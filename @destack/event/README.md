@@ -4,10 +4,11 @@ Store the append-only events of scopes, hot in their database and sealed into th
 
 ## Overview
 
-`@destack/event` is an event log after OpenTelemetry's log records: recent events in the database, older ones in Parquet segments, and folded series.
+`@destack/event` is a scope's event log, like OpenTelemetry's log records with recent events in the database and older ones in Parquet segments.
+You append events, and read them as pages or folded series.
 
 1. **Kinds**: declare a kind of event over a table of `eventColumns()` with `EventKind`.
-2. **Events**: append `Event`s to an `EventStore`, which keeps recent ones in the database and older ones in Parquet segments.
+2. **Events**: append `Event`s to an `EventStore`, which stores recent ones in the database and older ones in Parquet segments.
 3. **Reads**: query, follow and fold a kind's events with an `EventFilter` and a `SeriesRequest`.
 
 For example, this is how you declare a kind of sensor readings, then append and read them through a store.
@@ -66,7 +67,7 @@ Packages declare kinds as object types with `storage: { kind: "events" }`, whose
 | `policy.retention`      | `retention`           | how long segments stay: milliseconds, or `{ setting }`, a package setting of days per scope |
 | `delivery`              | `delivery`            | `"exactly-once"`, appended in the caller's transaction, or `"at-most-once"` outside it      |
 | `isLocked`              | `isLocked`            | that segments are locked and chained for the retention                                      |
-| `subject`               | `subject`             | the keys naming the person whose key encrypts personal values, such as an actor             |
+| `subject`               | `subject`             | the keys that identify the person whose key encrypts personal values, such as an actor      |
 | `distribution`          | `distribution`        | the data entry with a `Histogram` of values, which quantile folds merge                     |
 
 ### Events
@@ -88,17 +89,28 @@ export const event = {
 
 Events may arrive up to five minutes late, and a changed one is refused.
 
-| Field   | What it is                             |
-| ------- | -------------------------------------- |
-| `scope` | the space it happened in               |
-| `id`    | its identity within the scope and kind |
-| `time`  | when it happened, in Unix microseconds |
-| `keys`  | the query keys of its kind             |
-| `data`  | the rest, by its kind's data schema    |
+```ts excerpt src/kind/kind.ts
+/** One append-only event of a scope: its identity, time, query keys and data. */
+export interface Event<
+    Fields extends EventKeyFields = EventKeyFields,
+    Data extends JsonValue = JsonValue,
+> {
+    /** The scope the event happened in, its home. */
+    readonly scope: string;
+    /** The event's identity, which makes appending it again while it is hot change nothing. */
+    readonly id: string;
+    /** When the event happened, in Unix microseconds. */
+    readonly time: number;
+    /** The values of the kind's query keys. */
+    readonly keys: EventKeyValues<Fields>;
+    /** The data. */
+    readonly data: Data;
+}
+```
 
 #### EventStore
 
-An `EventStore` keeps recent events in the database, and older ones in segments stored as blobs.
+An `EventStore` stores recent events in the database, and older ones in segments stored as blobs.
 
 ```ts
 import type { EventStore } from "@destack/event/store";
@@ -110,19 +122,69 @@ export async function forgetPerson(store: EventStore, person: string) {
 ```
 
 `EventStore.controllers` flush, compact and expire the segments; the blob store's collection deletes their blobs.
-`EventStore.cursors` flush the latest images of `"log"` kinds' events once the oldest reaches `maxAge`, their checkpoint retaining the log's entries until then.
+`EventStore.cursors` flush the latest images of `"log"` kinds' events once the oldest reaches `maxAge`, and their checkpoint retains the log's entries until then.
 
-| Verb                                                      | What it does                                                                          |
-| --------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| `EventStore.append(kind, events, transaction)`            | appends events, in a transaction for an exactly-once kind                             |
-| `EventStore.update(kind, changes, transaction)`           | replaces events of a `"log"` kind by later images, which reads take over earlier ones |
-| `EventStore.query(kind, filter, { after, limit, order })` | reads a page in time order, `"ascending"` or `"descending"`, hot and flushed alike    |
-| `EventStore.get(kind, { scopes, id })`                    | reads one event by its identity                                                       |
-| `EventStore.export(kind, filter)`                         | yields every selected event in time order, page by page                               |
-| `EventStore.series(kind, filter, request)`                | folds the selected events into series                                                 |
-| `EventStore.changes(kind, filter, after, limit)`          | reads a page of events in commit order after a log sequence                           |
-| `EventStore.range(kind, filter, after, through)`          | reads the events appended between two log sequences                                   |
-| `EventStore.forget(subject)`                              | erases a person's key, so their personal values read no more                          |
+```ts excerpt src/store/store.ts
+export class EventStore {
+    /** Append events of a kind once each, sealing personal values. */
+    append<Fields extends EventKeyFields, Data extends JsonValue>(
+        kind: EventKind<Fields, Data>,
+        events: readonly Event<Fields, Data>[],
+        transaction?: DatabaseConnection,
+    ): Promise<void>;
+    /** Replace the latest image of hot events in the log. */
+    async update<Fields extends EventKeyFields, Data extends JsonValue>(
+        kind: EventKind<Fields, Data>,
+        changes: readonly {
+            readonly before: Event<Fields, Data>;
+            readonly after: Event<Fields, Data>;
+        }[],
+        transaction: DatabaseConnection,
+    ): Promise<void>;
+    /** Read a page of some scopes' events in time order, hot and flushed alike. */
+    query<Fields extends EventKeyFields, Data extends JsonValue>(
+        kind: EventKind<Fields, Data>,
+        filter: EventFilter,
+        page: {
+            readonly after?: EventCursor;
+            readonly limit?: number;
+            readonly order?: EventOrder;
+        } = {},
+    ): Promise<EventPage<Fields, Data>>;
+    /** Read one event of some scopes by its identity, hot or flushed. */
+    async get<Fields extends EventKeyFields, Data extends JsonValue>(
+        kind: EventKind<Fields, Data>,
+        key: Pick<EventFilter, "scopes"> & Pick<Event, "id">,
+    ): Promise<Event<Fields, Data> | undefined>;
+    /** Read every event of a scope a filter selects in time order, page by page. */
+    async *export<Fields extends EventKeyFields, Data extends JsonValue>(
+        kind: EventKind<Fields, Data>,
+        filter: EventFilter,
+    ): AsyncGenerator<Event<Fields, Data>>;
+    /** Fold a scope's events into a series per group of key values. */
+    series<Fields extends EventKeyFields, Data extends JsonValue>(
+        kind: EventKind<Fields, Data>,
+        filter: EventFilter,
+        request: SeriesRequest<Fields>,
+    ): Promise<Series[]>;
+    /** Read a page of some scopes' events in commit order after a log sequence. */
+    changes<Fields extends EventKeyFields, Data extends JsonValue>(
+        kind: EventKind<Fields, Data>,
+        filter: EventFilter,
+        after: number,
+        limit?: number,
+    ): Promise<{ readonly events: readonly Event<Fields, Data>[]; readonly sequence: number }>;
+    /** Read the events some scopes appended after a log sequence through another, as one page. */
+    range<Fields extends EventKeyFields, Data extends JsonValue>(
+        kind: EventKind<Fields, Data>,
+        filter: EventFilter,
+        after: number,
+        through: number,
+    ): Promise<readonly Event<Fields, Data>[]>;
+    /** Forget a person by their subject keys' values, erasing their sealed personal values. */
+    forget(subject: readonly string[]): Promise<void>;
+}
+```
 
 ### Reads
 
@@ -144,13 +206,21 @@ export const filter: EventFilter = {
 #### Series
 
 `EventStore.series` folds a `SeriesRequest` into one series per group, each step `{ start, value, events }`.
+The quantile folds `p50`, `p90` and `p99` merge the histograms of a kind's `distribution`.
 
-| Field     | What it is                                                                                |
-| --------- | ----------------------------------------------------------------------------------------- |
-| `measure` | the key folded, numeric for arithmetic folds, needed by all but `count` and the quantiles |
-| `fold`    | `sum`, `count`, `min`, `max`, `average`, `last`, `unique`, `p50`, `p90` or `p99`          |
-| `group`   | the keys or map entries whose values each get a series of their own, or `scope`           |
-| `step`    | the width of each step in milliseconds, one step over the whole range when absent         |
+```ts excerpt src/query/series.ts
+/** How a series folds a kind's events: measured key, fold, grouping keys and step. */
+export interface SeriesRequest<Fields extends EventKeyFields> {
+    /** The key folded, numeric for arithmetic folds, needed by all but count and quantiles. */
+    readonly measure?: SeriesField<Fields>;
+    /** The fold. */
+    readonly fold: Fold;
+    /** The keys whose values each get a separate series. */
+    readonly group?: readonly SeriesField<Fields>[];
+    /** The width of each step, in milliseconds, one step over the whole range when absent. */
+    readonly step?: number;
+}
+```
 
 ## Examples
 
@@ -180,7 +250,7 @@ export async function callsPerHour(store: EventStore, kind: EventKind, scope: st
 import type { Event, EventKind } from "@destack/event";
 import type { EventStore } from "@destack/event/store";
 
-/** Read the next events a scope appended, answering where to continue. */
+/** Read the next events a scope appended, returning where to continue. */
 export async function readNext(
     store: EventStore,
     kind: EventKind,
@@ -221,11 +291,12 @@ await fixture.simulation.idle();
 ### OpenTelemetry logs
 
 Events follow OpenTelemetry's log records, and distributions its exponential histograms.
+Events live in the database of their scope, then in Parquet segments among its blobs, instead of an exporter's backend.
 
-| OpenTelemetry            | `@destack/event`                   | Difference                                                              |
-| ------------------------ | ---------------------------------- | ----------------------------------------------------------------------- |
-| `LogRecord`              | `Event`                            | Keyed by its declared query keys, in one scope.                         |
-| attributes               | a map key, read as `<key>.<entry>` | The same.                                                               |
-| `ExponentialHistogram`   | `Histogram`                        | The same, merged by the `p50`, `p90` and `p99` folds.                   |
-| an exporter to a backend | `EventStore`                       | Stored in the scope's database, then in Parquet segments in its blobs.  |
-| none                     | `delivery`, `forget`               | Exactly once in the caller's transaction, and erasable personal values. |
+| OpenTelemetry            | `@destack/event`                   | Difference                                 |
+| ------------------------ | ---------------------------------- | ------------------------------------------ |
+| `LogRecord`              | `Event`                            | keyed by declared query keys               |
+| attributes               | a map key, read as `<key>.<entry>` |                                            |
+| `ExponentialHistogram`   | `Histogram`                        | merged by the quantile folds               |
+| an exporter to a backend | `EventStore`                       | the scope's database, then its blobs       |
+| none                     | `delivery`, `forget`               | exactly once, and erasable personal values |
