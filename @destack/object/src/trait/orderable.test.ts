@@ -323,6 +323,24 @@ test("keep a plain list's order", async () => {
     expect(new Set(items.map((row) => row.position)).size).toBe(CARD_COUNT);
 });
 
+test("order within a field and the nesting's parent", () => {
+    // nest shapes in shapes, ordering each among its siblings on one board
+    const shape = defineObject({
+        name: "shape",
+        plural: "shapes",
+        title: t`${plural(argument("count"), { one: "Shape", other: "Shapes" })}`,
+        scope: space,
+        fields: { board: field.string() },
+        access: { permissions: ["write"] },
+        traits: [
+            nested({ in: "self", optional: true, add: "write", move: "write" }),
+            orderable({ within: ["board", "parent"] }),
+        ],
+    });
+
+    expect(shape.ordering).toEqual({ within: ["board", "parentId"] });
+});
+
 test("refuse conflicting moves", () => {
     expect(() =>
         defineObject({

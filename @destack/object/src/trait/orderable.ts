@@ -70,26 +70,31 @@ export const Orderable = {
             return undefined;
         }
 
-        // order within the given fields, the parent, or the whole scope
-        if (orderable !== true && orderable.within !== undefined) {
-            const within =
-                typeof orderable.within === "string" ? [orderable.within] : orderable.within;
-
-            return { within: within.flatMap((each) => Orderable.columns(definition, each)) };
-        } else if (definition.nested === undefined) {
-            return { within: [] };
-        } else if (definition.nested.in === "any") {
-            return { within: ["parentType", "parentId"] };
+        // order within the given fields, else the parent of a nested type, else the whole scope
+        const given = orderable === true ? undefined : orderable.within;
+        let within: readonly string[];
+        if (given !== undefined) {
+            within = typeof given === "string" ? [given] : given;
+        } else if (definition.nested !== undefined) {
+            within = ["parent"];
         } else {
-            return { within: ["parentId"] };
+            within = [];
         }
+
+        return { within: within.flatMap((each) => Orderable.columns(definition, each)) };
     },
 
-    /** Read the columns a field orders within: an identifier, or a type's package and name. */
+    /** Read the columns a field orders within: the nesting's parent, or a declared field's. */
     columns(
-        definition: Pick<ObjectDefinition, "name" | "fields">,
+        definition: Pick<ObjectDefinition, "name" | "nested" | "fields">,
         within: string,
     ): readonly string[] {
+        // take the parent's type and identifier among attachments, its identifier otherwise
+        const { nested } = definition;
+        if (within === "parent" && nested !== undefined) {
+            return nested.in === "any" ? ["parentType", "parentId"] : ["parentId"];
+        }
+
         // take the declared field's column
         const declared = definition.fields?.[within];
         if (declared === undefined) {
