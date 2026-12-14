@@ -18,7 +18,7 @@ const Actor = schema.string().regex(/^[a-z][a-zA-Z0-9]*$/u);
 /** One input step a person takes on a page, after WebDriver BiDi's input actions. */
 export const Step = schema.union([
     schema.object({
-        /** Move the focus to the element. */
+        /** Move the focus to the element, as the keyboard does. */
         focus: Locator,
         /** The person. */
         as: Actor.exactOptional(),
