@@ -3,7 +3,7 @@
     "license": "Apache-2.0",
     "type": "module",
     "sideEffects": false,
-    "description": "Declare Git storage in Destack and keep its repositories locally or in Cloudflare Artifacts.",
+    "description": "Declare Git storage in Destack and store its repositories locally or in Cloudflare Artifacts.",
     "exports": {
         ".": "./src/index.ts",
         "./error": "./src/error/index.ts",

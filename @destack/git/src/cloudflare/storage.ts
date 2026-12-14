@@ -60,7 +60,7 @@ export interface ArtifactsRepositoryHandle extends Disposable {
 
 /** Repositories stored in an Artifacts namespace binding, named below a prefix. */
 export class ArtifactsStorage implements GitStorage {
-    /** The provider name repositories stored here record. */
+    /** The name of the provider that repositories stored here record. */
     readonly provider = ARTIFACTS_PROVIDER;
     /** The namespace binding. */
     readonly #namespace: ArtifactsNamespace;
@@ -110,7 +110,7 @@ export class ArtifactsStorage implements GitStorage {
         return this.#scope.span(name, provider, run, { duration: { attributes: provider } });
     }
 
-    /** Create an empty repository, or leave an existing one, and answer its remote. */
+    /** Create an empty repository, or leave an existing one, and return its remote. */
     create(id: string): Promise<string> {
         return this.#span("destack.git.create", async () => {
             // create the repository under its name, answering an existing one's remote

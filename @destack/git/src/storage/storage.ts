@@ -139,9 +139,9 @@ export const GitCredential = Object.assign(credential, {
 
 /** Storage for the repositories the platform hosts, supplied by the host like a bucket. */
 export interface GitStorage {
-    /** The provider name repositories stored here record. */
+    /** The name of the provider that repositories stored here record. */
     readonly provider: string;
-    /** Create an empty repository, or leave an existing one, and answer its remote. */
+    /** Create an empty repository, or leave an existing one, and return its remote. */
     readonly create: (id: string) => Promise<string>;
     /** Delete a repository and its history, accepting one already gone. */
     readonly delete: (id: string) => Promise<void>;
@@ -149,6 +149,6 @@ export interface GitStorage {
     readonly references: (id: string) => Promise<GitListing>;
     /** Lease a Git client access to a repository for a checkout. */
     readonly open: (id: string, mode: LeaseMode) => Promise<Lease>;
-    /** Answer a smart HTTP request below a repository, such as `/info/refs`, through a lease. */
+    /** Serve a smart HTTP request below a repository, such as `/info/refs`, through a lease. */
     readonly serve: (lease: Lease, path: string, request: Request) => Promise<Response>;
 }

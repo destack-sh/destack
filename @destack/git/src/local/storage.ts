@@ -51,7 +51,7 @@ export type LocalGitEnvironment = Environment<"files" | "process" | "host">;
 
 /** Bare repositories in a host directory, run by the git command line. */
 export class LocalGitStorage implements GitStorage {
-    /** The provider name repositories stored here record. */
+    /** The name of the provider that repositories stored here record. */
     readonly provider = LOCAL_PROVIDER;
     /** The directory with one bare repository per name. */
     readonly directory: string;
