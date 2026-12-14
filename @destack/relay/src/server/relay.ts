@@ -174,9 +174,7 @@ export class Relay {
             if (Failure.isDeclared(error)) {
                 const failure = Failure.of(error);
                 this.#instruments.log.warn("destack.tunnel.refused", {
-                    "error.type": failure.code,
-                    "destack.error.reason": failure.reason,
-                    "error.message": failure.message,
+                    ...Failure.attributes(failure),
                 });
             }
 
