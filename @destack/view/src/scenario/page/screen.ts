@@ -29,6 +29,9 @@ const SHOWN_POPOVER = "[data-popover-open]";
 /** How long a step waits on a settled page for its target, Playwright's default expect timeout. */
 const WAIT_TIMEOUT = 5000;
 
+/** The characters of a loading frame's text a refused settle shows, enough to tell its screen. */
+const TEXT_LENGTH = 80;
+
 /** The element a loading boundary shows while its content loads. */
 const LOADING = '[data-slot="loading"]';
 
@@ -138,8 +141,8 @@ export class Screen {
         }
 
         // refuse to go on while a boundary still loads, listing what each shows meanwhile
-        const loading = [...this.container.querySelectorAll(LOADING)].map(
-            (element) => element.textContent,
+        const loading = [...this.container.querySelectorAll(LOADING)].map((element) =>
+            Screen.#loading(element),
         );
         if (loading.length > 0) {
             throw new TypeError(
@@ -164,6 +167,27 @@ export class Screen {
 
         // take the one match, failing on several, since a person cannot tell which one the step means
         return this.locate(locator);
+    }
+
+    /** Describe what a loading element shows, or a frame's page and what it shows and loads. */
+    static #loading(element: Element): JsonValue {
+        // describe a frame by its title and its page's address, state, text and loading elements
+        if (element instanceof HTMLIFrameElement) {
+            const framed = element.contentDocument;
+            const loading = [...(framed?.querySelectorAll(LOADING) ?? [])];
+
+            return {
+                frame: element.title,
+                url: framed?.URL ?? null,
+                state: framed?.readyState ?? null,
+                text: framed?.body?.textContent.slice(0, TEXT_LENGTH) ?? null,
+                loading: loading.map((each) => Screen.#loading(each)),
+            };
+        }
+        // describe any other element by its text
+        else {
+            return element.textContent;
+        }
     }
 
     /** Read where an element's content starts along the line, from the screen's start. */
