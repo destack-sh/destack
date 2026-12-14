@@ -1,5 +1,5 @@
 import { Search, type JsonCondition } from "@destack/db";
-import { t } from "@destack/locale";
+import { argument, t } from "@destack/locale";
 import type { Choice, ObjectType, ObjectValue } from "@destack/object";
 import * as style from "@destack/style";
 import { color, space } from "@destack/theme/tokens.stylex";
@@ -10,6 +10,7 @@ import {
     type JSX,
     Loading,
     Match,
+    Show,
     type SearchState,
     Switch,
     useContext,
@@ -30,7 +31,11 @@ import {
     useCommand,
 } from "../command/index.ts";
 import { Highlight } from "../highlight/index.ts";
+import { Icon } from "../icon/index.ts";
 import { Value } from "../value-field/value.tsx";
+
+/** The value of the item creating an object, apart from every object's reference. */
+const CREATE = "create";
 
 /** The most objects a picker finds, as many as a person reads. */
 const FOUND = 50;
@@ -99,12 +104,12 @@ export function ObjectPickerInput(properties: Parameters<typeof CommandInput>[0]
     );
 }
 
-/** Render the objects the nearest picker found, each as its children draw it. */
+/** Render the list of the nearest picker: its objects, and what else it offers. */
 export function ObjectPickerList(properties: {
-    /** Draw one object, usually as an item. */
-    readonly children: (choice: Choice, index: Accessor<number>) => JSX.Element;
+    /** The objects, then what else it offers, such as creating one. */
+    readonly children: JSX.Element;
 }): JSX.Element {
-    // say what the list waits for, and title what a corrected search found
+    // say what the list waits for, and that the search found nothing
     const locale = useLocale();
     const { found } = useObjectPicker();
     const searching = (
@@ -119,12 +124,67 @@ export function ObjectPickerList(properties: {
                         ? locale().render(t.context("option")`Searching…`)
                         : locale().render(t.context("title")`No results.`)}
                 </CommandEmpty>
-                <CommandGroup>
-                    <CommandGroupLabel>{found.title()}</CommandGroupLabel>
-                    <For each={found.choices() ?? []}>{properties.children}</For>
-                </CommandGroup>
+                {properties.children}
             </Loading>
         </CommandList>
+    );
+}
+
+/** Render the objects the nearest picker found, titled by a corrected search, each as drawn. */
+export function ObjectPickerItems(properties: {
+    /** Draw one object, usually as an item. */
+    readonly children: (choice: Choice, index: Accessor<number>) => JSX.Element;
+}): JSX.Element {
+    const { found } = useObjectPicker();
+
+    return (
+        <CommandGroup>
+            <CommandGroupLabel>{found.title()}</CommandGroupLabel>
+            <For each={found.choices() ?? []}>{properties.children}</For>
+        </CommandGroup>
+    );
+}
+
+/** Render the creation of an object titled by the text typed, absent while an object has it. */
+export function ObjectPickerCreate(properties: {
+    /** The type of the object. */
+    readonly type: ObjectType;
+    /** Create the object titled by the text. */
+    readonly onCreate: (title: string) => void;
+}): JSX.Element {
+    // offer the text typed, unless empty or an object found has it as its title
+    const locale = useLocale();
+    const command = useCommand();
+    const { found } = useObjectPicker();
+    const typed = () => command.search.value().trim();
+    const isOffered = () => {
+        const text = typed().toLocaleLowerCase();
+        const choices = found.choices() ?? [];
+
+        return text !== "" && !choices.some((each) => each.title.toLocaleLowerCase() === text);
+    };
+
+    return (
+        <Show when={isOffered()}>
+            <CommandGroup>
+                <CommandItem
+                    value={CREATE}
+                    forceMount
+                    onSelect={() => properties.onCreate(typed())}
+                >
+                    <CommandItemIcon>
+                        <Icon icon="plus" />
+                    </CommandItemIcon>
+                    {locale().render(
+                        t.context("action")`Create ${argument("type")} '${argument("title")}'`,
+                        {
+                            type: locale().render(properties.type.declared.title, { count: 1 }),
+                            title: typed(),
+                        },
+                    )}
+                </CommandItem>
+            </CommandGroup>
+        </Show>
     );
 }
 

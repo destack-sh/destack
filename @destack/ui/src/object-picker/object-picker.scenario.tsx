@@ -11,6 +11,7 @@ import {
     ObjectPicker,
     ObjectPickerInput,
     ObjectPickerItem,
+    ObjectPickerItems,
     ObjectPickerList,
     ObjectPickerValues,
 } from "./object-picker.tsx";
@@ -47,11 +48,13 @@ export const objectPickerProjects = defineScenario({
                     <ObjectPicker types={[project]}>
                         <ObjectPickerInput />
                         <ObjectPickerList>
-                            {(choice) => (
-                                <ObjectPickerItem choice={choice} onSelect={setPicked}>
-                                    <ObjectPickerValues choice={choice} />
-                                </ObjectPickerItem>
-                            )}
+                            <ObjectPickerItems>
+                                {(choice) => (
+                                    <ObjectPickerItem choice={choice} onSelect={setPicked}>
+                                        <ObjectPickerValues choice={choice} />
+                                    </ObjectPickerItem>
+                                )}
+                            </ObjectPickerItems>
                         </ObjectPickerList>
                     </ObjectPicker>
                 </Command>

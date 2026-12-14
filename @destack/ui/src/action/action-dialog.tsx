@@ -3,7 +3,13 @@ import { media } from "@destack/style/media.stylex";
 import { color, space, weight } from "@destack/theme/tokens.stylex";
 import { text } from "@destack/theme/text";
 import { plural, t } from "@destack/locale";
-import type { ActionInput, Choice, Presentation } from "@destack/object";
+import {
+    Choice,
+    type Action,
+    type ActionInput,
+    type ObjectType,
+    type Presentation,
+} from "@destack/object";
 import { present, schema, type JsonObject, type JsonValue } from "@destack/schema";
 import { Hue } from "@destack/style";
 import { ObjectReference } from "@destack/sync";
@@ -22,6 +28,8 @@ import {
     untrack,
     useAction,
     useActions,
+    useActionContext,
+    ActionRegistry,
     useContext,
     Loading,
     useLocale,
@@ -61,7 +69,9 @@ import { itemMarker } from "../command/command.stylex.ts";
 import {
     ObjectPicker,
     ObjectPickerInput,
+    ObjectPickerCreate,
     ObjectPickerItem,
+    ObjectPickerItems,
     ObjectPickerList,
     ObjectPickerValues,
     useObjectPicker,
@@ -101,6 +111,9 @@ const NUMBERED = 9;
 
 /** The values an action's form keeps while open, as JSON writes them. */
 const KEPT_VALUES = schema.record(schema.string(), schema.json());
+
+/** The identity of the object a creation answers. */
+const CREATED = schema.looseObject({ id: schema.string(), scope: schema.string() });
 
 /** The layout of the dialog's form. */
 const styles = style.create({
@@ -226,8 +239,12 @@ export function ActionDialog(): JSX.Element {
     const actions = useActions();
     const locale = useLocale();
     const [asking, setAsking] = createSignal<Asking | undefined>(undefined, { ownedWrite: true });
-    const cancel = () => untrack(asking)?.answer(undefined);
-    onCleanup(cancel);
+    onCleanup(() => {
+        // cancel each question on screen, the outer ones after those asked within them
+        for (let current = untrack(asking); current?.isOpen() === true; current = untrack(asking)) {
+            current.answer(undefined);
+        }
+    });
     const prompt: ActionPrompt = async (question) => {
         // read the choices of each input but objects, which their picker follows once opened
         const { action, element } = question;
@@ -245,23 +262,30 @@ export function ActionDialog(): JSX.Element {
             ),
         );
 
-        // read what it runs on, and cancel a question on screen
+        // read what it runs on, and the question on screen it asks within, such as a pick creating
         const target = await actions.targetTitle(action, element, locale());
-        cancel();
+        const outer = untrack(asking);
 
-        // answer once the person gives the values or cancels
+        // answer once the person gives the values or cancels, then show the outer question again,
+        //  so a question shows while on top and unanswered, closing in place when it is the last
         return new Promise<ActionAnswer | undefined>((resolve) => {
-            const [isOpen, setOpen] = createSignal(true, { ownedWrite: true });
-            setAsking({
+            const [isAnswered, setAnswered] = createSignal(false, { ownedWrite: true });
+            const shown: Asking = {
                 question,
                 choices,
                 target,
-                isOpen,
+                isOpen: () => !isAnswered() && asking() === shown,
                 answer: (answer) => {
-                    setOpen(false);
-                    resolve(answer);
+                    if (untrack(shown.isOpen)) {
+                        setAnswered(true);
+                        if (outer !== undefined) {
+                            setAsking(outer);
+                        }
+                        resolve(answer);
+                    }
                 },
-            });
+            };
+            setAsking(shown);
         });
     };
 
@@ -390,6 +414,16 @@ interface ActionChoicesProperties {
     readonly onPick: (choice: Choice) => void;
 }
 
+/** An object type a picker creates in, by the creation that takes its title. */
+interface Creatable {
+    /** The type. */
+    readonly type: ObjectType;
+    /** The creation, titled for people. */
+    readonly creation: Action;
+    /** The field titling each object. */
+    readonly field: string;
+}
+
 /** Render the search and the list of an input's choices, those it has marked. */
 function ActionChoices(properties: ActionChoicesProperties): JSX.Element {
     // pick an object from those the input offers, live, besides those the other inputs have
@@ -419,25 +453,60 @@ function ActionChoices(properties: ActionChoicesProperties): JSX.Element {
     return <ActionValues {...properties} />;
 }
 
-/** Render the objects the picker around it found, numbered while short. */
+/** Render the objects the picker around it found, numbered while short, then creating one. */
 function ActionObjects(properties: ActionChoicesProperties): JSX.Element {
+    // number the objects found while few
     const { found } = useObjectPicker();
     const digits = numbered(() => found.choices() ?? [], properties.onPick);
+
+    // offer to create an object of the input's one type by its titled creation
+    const actions = useActions();
+    const locale = useLocale();
+    const context = useActionContext();
+    const creatable = creatableOf(untrack(() => properties.input));
+    const create = async ({ type, creation, field }: Creatable, title: string) => {
+        // run the creation with the text as its title, and leave it once canceled
+        const { element } = properties.asking.question;
+        const results = await actions.run(creation, element, { [field]: title });
+        const created = results?.[0];
+        if (created === undefined) {
+            return;
+        }
+
+        // pick what it created
+        const row = KEPT_VALUES.parse(created);
+        const { id, scope } = CREATED.parse(row);
+        properties.onPick(Choice.object(type, type.reference(scope, id), row, context(), locale()));
+    };
 
     return (
         <>
             <ObjectPickerInput onKeyDown={digits.pick} />
             <ObjectPickerList>
-                {(choice, index) => (
-                    <ObjectPickerItem choice={choice} onSelect={properties.onPick}>
-                        <ObjectPickerValues choice={choice} />
-                        <ActionChoiceMarks
-                            choice={choice}
-                            chosen={properties.chosen}
-                            digit={digits.isNumbered() ? index() + 1 : undefined}
+                <ObjectPickerItems>
+                    {(choice, index) => (
+                        <ObjectPickerItem choice={choice} onSelect={properties.onPick}>
+                            <ObjectPickerValues choice={choice} />
+                            <ActionChoiceMarks
+                                choice={choice}
+                                chosen={properties.chosen}
+                                digit={digits.isNumbered() ? index() + 1 : undefined}
+                            />
+                        </ObjectPickerItem>
+                    )}
+                </ObjectPickerItems>
+                <Show when={creatable}>
+                    {(offered) => (
+                        <ObjectPickerCreate
+                            type={offered().type}
+                            onCreate={(title) => {
+                                void create(offered(), title).catch((error: unknown) =>
+                                    actions.fail(ActionRegistry.change(offered().creation), error),
+                                );
+                            }}
                         />
-                    </ObjectPickerItem>
-                )}
+                    )}
+                </Show>
             </ObjectPickerList>
         </>
     );
@@ -1081,4 +1150,18 @@ function referencesOf(
     const [first, ...rest] = schema.array(ObjectReference).parse(listed);
 
     return first === undefined ? undefined : [first, ...rest];
+}
+
+/** Read how an input creates its objects: of its one type, titled, absent otherwise. */
+function creatableOf(input: ActionInput): Creatable | undefined {
+    // take the input's one object type, its titled creation and its title field
+    const { value } = input;
+    const [only] = value.kind === "object" && value.types.length === 1 ? value.types : [];
+    const type = typeof only === "object" ? only : undefined;
+    const creation = type?.creation();
+    const field = type?.presentation.title;
+
+    return type === undefined || creation === undefined || field === undefined
+        ? undefined
+        : { type, creation, field };
 }

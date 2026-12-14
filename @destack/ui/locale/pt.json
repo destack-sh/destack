@@ -4126,6 +4126,12 @@
             "locations": ["src/player/actions.ts"],
             "translation": "Legendas"
         },
+        "2d080jzr1c1a5": {
+            "source": "Create {$type} '{$title}'",
+            "context": "action",
+            "locations": ["src/object-picker/object-picker.tsx"],
+            "translation": "Criar {$type} «{$title}»"
+        },
         "2d2lcbzj0tajc": {
             "source": "removed",
             "context": "option",
