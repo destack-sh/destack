@@ -354,6 +354,29 @@ test("roundtrip write modes", () => {
     });
 });
 
+test("roundtrip integer choices", () => {
+    // describe a type with an integer chosen from numbers, and declare it again
+    const urgent = { title: t`Urgent`, icon: "circle-alert", color: "red" } as const;
+    const flag = defineObject(
+        {
+            name: "flag",
+            plural: "flags",
+            title: t`${plural(argument("count"), { one: "Flag", other: "Flags" })}`,
+            scope: space,
+            fields: { priority: field.integer({ 0: { title: t`None` }, 1: urgent }) },
+            access: { permissions: ["read"] },
+        },
+        () => ({}),
+    );
+    const declared = nth(ObjectTypePool.of(TYPES).declare([ObjectDescription.of(flag)]), 0);
+
+    // take the written choices, each by its number
+    expect(declared.fields["priority"]?.choices).toEqual([
+        { value: 0, title: t`None` },
+        { value: 1, ...urgent },
+    ]);
+});
+
 test("describe as written calls", () => {
     // read the calls of a few fields and methods
     const { definition } = ObjectDescription.of(sample);

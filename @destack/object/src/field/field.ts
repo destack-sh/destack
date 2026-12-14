@@ -261,7 +261,13 @@ export const StateMachine = {
 export type FieldSource =
     | { readonly builder: "string"; readonly arguments: readonly [schema.Schema<string>] }
     | {
-          readonly builder: "integer" | "number";
+          readonly builder: "integer";
+          readonly arguments:
+              | readonly []
+              | readonly [schema.Schema<number> | Readonly<Record<string, ChoiceDefinition>>];
+      }
+    | {
+          readonly builder: "number";
           readonly arguments: readonly [] | readonly [schema.Schema<number>];
       }
     | {
@@ -655,8 +661,6 @@ interface FieldOptions<Configuration extends FieldConfiguration> {
     readonly referenced?: string;
     /** How people read a number field's values. */
     readonly format?: NumberFormat;
-    /** The values an integer field takes, with how each looks. */
-    readonly choices?: Readonly<Record<string, ChoiceDefinition>>;
     /** Whether a subject field accepts the subjects and sets other types contribute. */
     readonly isOpen?: boolean;
     /** Whether a reference points into its object's own scope, storing no scope of its own. */
@@ -705,8 +709,6 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
     readonly referenced: string | undefined;
     /** How people read a number field's values, absent for plain numbers and other fields. */
     readonly format: NumberFormat | undefined;
-    /** The values an integer field takes, with how each looks, absent for any whole number. */
-    readonly #choices: Readonly<Record<string, ChoiceDefinition>> | undefined;
     /** The schema of the field's merge patches once built, null for a field of no JSON object. */
     #patch: schema.Schema<JsonValue> | null | undefined;
     /** The schema of the field's values in JSON once built. */
@@ -740,7 +742,6 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
         this.none = definition.none;
         this.referenced = definition.referenced;
         this.format = definition.format;
-        this.#choices = definition.choices;
         this.isOpen = definition.isOpen ?? false;
         this.isLocal = definition.isLocal ?? false;
         this.encryption = definition.encryption ?? "randomized";
@@ -874,9 +875,9 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
 
     /** The values an enum, a state or an integer with choices takes, with how each looks. */
     get choices(): readonly FieldChoice[] | undefined {
-        // read the builder's values, a machine's states, or the declared choices
+        // read the builder's values, a machine's states, or an integer's choices
         const { machine, source } = this;
-        const own = this.#choices;
+        const [chosen] = source.builder === "integer" ? source.arguments : [];
 
         // read an enum's values
         if (source.builder === "enum") {
@@ -891,8 +892,8 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
             return StateMachine.states(machine).map((value) => ({ value, ...looks?.[value] }));
         }
         // read an integer's declared choices, each by its number
-        else if (own !== undefined) {
-            return Object.entries(own).map(([key, look]) => ({ value: Number(key), ...look }));
+        else if (chosen !== undefined && !(chosen instanceof schema.Schema)) {
+            return Object.entries(chosen).map(([key, look]) => ({ value: Number(key), ...look }));
         }
 
         return undefined;
@@ -1585,7 +1586,6 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
             ...(this.none === undefined ? {} : { none: this.none }),
             ...(this.referenced === undefined ? {} : { referenced: this.referenced }),
             ...(this.format === undefined ? {} : { format: this.format }),
-            ...(this.#choices === undefined ? {} : { choices: this.#choices }),
             isOpen: this.isOpen,
             isLocal: this.isLocal,
             encryption: this.encryption,
@@ -1644,9 +1644,8 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
         const chosen = schema.literal(values);
 
         return new Field<FieldConfigurationOf<{ value: number }>>({
-            source: { builder: "integer", arguments: [] },
+            source: { builder: "integer", arguments: [choices] },
             build: (name) => integer(name).validate(chosen),
-            choices,
             ...WRITTEN,
         });
     }
@@ -1664,7 +1663,7 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
         const [validator] = source.arguments;
         const plain = source.builder === "integer" ? schema.number().int() : schema.number();
 
-        return NumberInput.of(validator ?? plain, format);
+        return NumberInput.of(validator instanceof schema.Schema ? validator : plain, format);
     }
 
     /** Key an identifier column to its type's table, unkeyed in memory and in the event log. */
