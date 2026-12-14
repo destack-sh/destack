@@ -41,7 +41,6 @@ export const site = defineView({
     render: {
         mode: "static",
         origin,
-        hydrate: "islands",
         document: () => import("./document.tsx"),
         pages: () => import("./pages.ts"),
     },
