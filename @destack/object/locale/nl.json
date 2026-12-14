@@ -281,6 +281,12 @@
             "locations": ["src/trait/controlled.ts"],
             "translation": "Observeren"
         },
+        "1u1lzam33y9k9": {
+            "source": "New tag",
+            "context": "action",
+            "locations": ["src/tag/tag.ts"],
+            "translation": "Nieuwe tag"
+        },
         "1v8pd0taysyz7": {
             "source": "Verified until",
             "context": "label",
