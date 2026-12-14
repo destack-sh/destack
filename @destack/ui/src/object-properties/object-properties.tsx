@@ -224,7 +224,7 @@ export interface ObjectCustomPropertiesProperties {
 export function ObjectCustomProperties(properties: ObjectCustomPropertiesProperties): JSX.Element {
     // follow the type's active properties in the space, by key
     const locale = useLocale();
-    const catalog = new ObjectViewCatalog(properties.object, []);
+    const catalog = new ObjectViewCatalog(properties.object);
     const keyed = () =>
         Object.entries(catalog.active()).map(([name, field]) => ({
             key: Property.keyOf(name),
@@ -267,7 +267,7 @@ export interface ObjectPropertyAddProperties {
 /** Render the button adding a property to a type in the space, by the name and type people give. */
 export function ObjectPropertyAdd(properties: ObjectPropertyAddProperties): JSX.Element {
     // add the property where the button stands, with the field of its type as one builder call
-    const catalog = new ObjectViewCatalog(properties.object, []);
+    const catalog = new ObjectViewCatalog(properties.object);
     const adding = handle(addProperty, {
         run: async ({ values }) => {
             await catalog.addProperty(values.name, [{ builder: values.type, arguments: [] }]);

@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { ObjectView, term, type Term } from "@destack/object";
+import { term, type Term } from "@destack/object";
 import { defineScenario } from "@destack/scenario";
 import {
     createSignal,
@@ -14,17 +14,6 @@ import { WIKI_CALLS, wiki } from "../../tests/fixture/wiki.ts";
 import { Button } from "../button/index.ts";
 import { ObjectViewStatus } from "./status.tsx";
 
-/** The views of the terms: the deprecated ones, and all of them. */
-const VIEWS: readonly ObjectView[] = [
-    ObjectView.of({
-        name: "deprecated",
-        title: t.context("title")`Deprecated`,
-        where: { status: { in: ["deprecated"] } },
-        layout: { kind: "list" },
-    }),
-    ObjectView.of({ name: "all", title: t.context("title")`All`, layout: { kind: "list" } }),
-];
-
 /** A space without terms, offering to make one. */
 export const objectViewStatusNone = defineScenario({
     of: wiki,
@@ -32,7 +21,7 @@ export const objectViewStatusNone = defineScenario({
     name: "none",
     description: t`A space without terms, offering to make one.`,
     parameters: {},
-    render: () => <Terms view="all" />,
+    render: () => <Terms view="dictionary" />,
     then: [
         { count: { text: "No Terms" }, is: 1 },
         { count: { role: "button", name: "Make a term" }, is: 1 },
@@ -44,43 +33,43 @@ export const objectViewStatusNoneNarrowed = defineScenario({
     of: wiki,
     interaction: viewInteraction,
     name: "noneNarrowed",
-    description: t`A view of deprecated terms in a space without terms, offering to make one.`,
+    description: t`A view of proposed terms in a space without terms, offering to make one.`,
     parameters: {},
-    render: () => <Terms view="deprecated" />,
+    render: () => <Terms view="proposed" />,
     then: [
         { count: { text: "No Terms" }, is: 1 },
         { count: { role: "button", name: "Make a term" }, is: 1 },
-        { count: { role: "button", name: "All" }, is: 0 },
+        { count: { role: "button", name: "Dictionary" }, is: 0 },
     ],
 });
 
-/** A view whose condition takes none of the terms, offering all of them. */
+/** A view whose condition takes none of the terms, offering the dictionary. */
 export const objectViewStatusNarrowed = defineScenario({
     of: wiki,
     interaction: viewInteraction,
     name: "narrowed",
-    description: t`A view of deprecated terms while none is deprecated.`,
+    description: t`A view of proposed terms while none is proposed.`,
     parameters: {},
-    render: () => <Terms view="deprecated" />,
+    render: () => <Terms view="proposed" />,
     when: WIKI_CALLS,
     then: [
-        { count: { text: "Nothing in Deprecated" }, is: 1 },
-        { count: { role: "button", name: "All" }, is: 1 },
+        { count: { text: "Nothing in Proposed" }, is: 1 },
+        { count: { role: "button", name: "Dictionary" }, is: 1 },
     ],
 });
 
-/** Show every term from a view that takes none. */
+/** Show the dictionary from a view that takes none of the terms. */
 export const objectViewStatusShowAll = defineScenario({
     of: wiki,
     interaction: viewInteraction,
     name: "showAll",
-    description: t`Show every term from a view that takes none.`,
+    description: t`Show the dictionary from a view that takes none of the terms.`,
     from: objectViewStatusNarrowed,
     parameters: {},
-    when: [{ click: { role: "button", name: "All" } }],
+    when: [{ click: { role: "button", name: "Dictionary" } }],
     then: [
         { count: { text: "Incident · accepted" }, is: 1 },
-        { count: { text: "Nothing in Deprecated" }, is: 0 },
+        { count: { text: "Nothing in Proposed" }, is: 0 },
     ],
 });
 
@@ -113,7 +102,7 @@ function Terms(properties: { readonly view: string }): JSX.Element {
             totals: (options) => client.term.totals(options),
         },
         {
-            catalog: new ObjectViewCatalog(term, VIEWS),
+            catalog: new ObjectViewCatalog(term),
             get view() {
                 return view();
             },

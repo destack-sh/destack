@@ -768,12 +768,6 @@
             "locations": ["src/motion-field/animation.tsx"],
             "translation": "Spuren"
         },
-        "1afg3q3x39f6a": {
-            "source": "Deprecated",
-            "context": "title",
-            "locations": ["src/object-view/status.browser.scenario.tsx"],
-            "translation": "Veraltet"
-        },
         "1ahxdec370k2p": {
             "source": "Synced",
             "context": "label",
@@ -1262,6 +1256,11 @@
             "source": "A note's title, body and action stacked with one space between each.",
             "locations": ["src/stack/stack.scenario.tsx"],
             "translation": "Titel, Text und Aktion einer Notiz, gestapelt mit je einem Abstand."
+        },
+        "1frvfpwyuahsp": {
+            "source": "A view of proposed terms in a space without terms, offering to make one.",
+            "locations": ["src/object-view/status.browser.scenario.tsx"],
+            "translation": "Eine Ansicht vorgeschlagener Begriffe in einem Bereich ohne Begriffe, die anbietet, einen anzulegen."
         },
         "1fy7c1s0ak8ys": {
             "source": "Stretch",
@@ -5121,6 +5120,11 @@
             "locations": ["src/cluster/cluster.tsx"],
             "translation": "Der Abstand zwischen den Elementen und zwischen ihren Zeilen."
         },
+        "2pde319jahli7": {
+            "source": "Show the dictionary from a view that takes none of the terms.",
+            "locations": ["src/object-view/status.browser.scenario.tsx"],
+            "translation": "Das Wörterbuch aus einer Ansicht zeigen, die keinen der Begriffe enthält."
+        },
         "2pfr98vwvm92l": {
             "source": "Brands",
             "context": "title",
@@ -5424,11 +5428,6 @@
             "source": "A help page's questions with every answer open.",
             "locations": ["src/accordion/accordion.scenario.tsx"],
             "translation": "Die Fragen einer Hilfeseite mit allen Antworten geöffnet."
-        },
-        "2t2wmmxxl132s": {
-            "source": "A view of deprecated terms while none is deprecated.",
-            "locations": ["src/object-view/status.browser.scenario.tsx"],
-            "translation": "Eine Ansicht veralteter Begriffe, während keiner veraltet ist."
         },
         "2t3qpz0y7d5vc": {
             "source": "Move earlier",
@@ -6197,11 +6196,6 @@
             "locations": ["src/filter/filter.tsx"],
             "translation": "Alle Filter erfüllen"
         },
-        "34qhotrmw4u2e": {
-            "source": "A view of deprecated terms in a space without terms, offering to make one.",
-            "locations": ["src/object-view/status.browser.scenario.tsx"],
-            "translation": "Eine Ansicht veralteter Begriffe in einem Bereich ohne Begriffe, die anbietet, einen anzulegen."
-        },
         "34s3gkvx1g2yy": {
             "source": "Letter spacing",
             "context": "label",
@@ -6649,12 +6643,6 @@
             "source": "A note's actions open below their button.",
             "locations": ["src/dropdown-menu/dropdown-menu.scenario.tsx"],
             "translation": "Die Aktionen einer Notiz, unter ihrer Schaltfläche geöffnet."
-        },
-        "39pvg1ley5rse": {
-            "source": "All",
-            "context": "title",
-            "locations": ["src/object-view/status.browser.scenario.tsx"],
-            "translation": "Alle"
         },
         "39qn6a3cl348o": {
             "source": "Whether they hide until the message is pointed at.",
@@ -8139,11 +8127,6 @@
             "locations": ["src/diff/lines.tsx"],
             "translation": "Kein Zeilenumbruch am Ende"
         },
-        "3reytnysriyza": {
-            "source": "Show every term from a view that takes none.",
-            "locations": ["src/object-view/status.browser.scenario.tsx"],
-            "translation": "Alle Begriffe aus einer Ansicht zeigen, die keinen enthält."
-        },
         "3rkrow5tltvck": {
             "source": "A sidebar's width, its number and its unit.",
             "locations": ["src/dimension-field/dimension-field.scenario.tsx"],
@@ -8555,6 +8538,11 @@
             "source": "The work it reports, which its words say too.",
             "locations": ["src/marker/marker.tsx"],
             "translation": "Die Arbeit, über die es berichtet, die auch seine Worte nennen."
+        },
+        "4e8bfpya1df6": {
+            "source": "A view of proposed terms while none is proposed.",
+            "locations": ["src/object-view/status.browser.scenario.tsx"],
+            "translation": "Eine Ansicht vorgeschlagener Begriffe, während keiner vorgeschlagen ist."
         },
         "4gl85ilrhuy7": {
             "source": "The side of its trigger it opens on, where it fits.",
