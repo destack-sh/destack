@@ -18,6 +18,8 @@ const activityFields = {
     from: field.position(),
     /** The fields the session changed. */
     fields: field.json(schema.array(schema.string())),
+    /** The methods the session ran, each once, in the order first run. */
+    methods: field.json(schema.array(schema.string())),
     /** How many changes the session records. */
     changes: field.integer(),
 };

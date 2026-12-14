@@ -65,6 +65,7 @@ export const TrackedHistory = {
         const session = Duration.milliseconds(options.session ?? SESSION);
         if (latest !== undefined && latest.endedAt >= context.now - session) {
             const fields = [...new Set([...latest.fields, ...changed])];
+            const methods = [...new Set([...latest.methods, context.name])];
             await context.write({
                 table,
                 before: latest,
@@ -72,6 +73,7 @@ export const TrackedHistory = {
                     ...latest,
                     endedAt: context.now,
                     fields,
+                    methods,
                     changes: latest.changes + 1,
                     revision: latest.revision + 1,
                     updatedAt: context.now,
@@ -92,6 +94,7 @@ export const TrackedHistory = {
                     endedAt: context.now,
                     from,
                     fields: [...changed],
+                    methods: [context.name],
                     changes: 1,
                     createdAt: context.now,
                     updatedAt: context.now,
