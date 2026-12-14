@@ -104,7 +104,10 @@ export function ObjectHeader(properties: ObjectHeaderProperties): JSX.Element {
         await actions
             .run(setter, header() ?? null, { [field]: value })
             .catch((error: unknown) =>
-                actions.fail(ActionRegistry.change(setter, { [field]: value ?? null }), error),
+                actions.fail(
+                    ActionRegistry.change(setter, { [field]: value ?? null }, null),
+                    error,
+                ),
             );
     };
     const current = place(() => Place.current(reference()));

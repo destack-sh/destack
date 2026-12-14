@@ -488,7 +488,7 @@ function ActionObjects(properties: ActionChoicesProperties): JSX.Element {
                             onCreate={(title) => {
                                 void create(type(), title).catch((error: unknown) => {
                                     const creation = present(type().creation(), "the creation");
-                                    actions.fail(ActionRegistry.change(creation, {}), error);
+                                    actions.fail(ActionRegistry.change(creation, {}, null), error);
                                 });
                             }}
                         />
@@ -596,7 +596,7 @@ function ActionConfirm(properties: {
             <AlertDialogContent>
                 <AlertDialogHeader>
                     <AlertDialogTitle>
-                        {locale().render(action.message("question", values))}
+                        {locale().render(action.message("question", values, null))}
                     </AlertDialogTitle>
                     <AlertDialogDescription>
                         {locale().render(

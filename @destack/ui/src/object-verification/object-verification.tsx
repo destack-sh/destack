@@ -75,7 +75,7 @@ export function ObjectVerification(properties: ObjectVerificationProperties): JS
     const run = (method: string, given: Readonly<Record<string, number | null>> = {}) =>
         actions.start(properties.object.action(method), trigger() ?? null, given);
     const methodTitle = (method: string) =>
-        locale().render(properties.object.message(method, "title", 1));
+        locale().render(properties.object.message(method, "title", properties.object.amount(1)));
 
     return (
         <DropdownMenu>
