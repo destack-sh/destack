@@ -28,6 +28,8 @@ import {
 
 /** A refused mutation the shell dismisses. */
 const REFUSED = "01996ab0-0000-7000-8000-00000000000a";
+/** A mutation waiting for its home. */
+const WAITING = "01996ab0-0000-7000-8000-00000000000b";
 
 /** The state of replicas that lost their network. */
 const OFFLINE = ObjectConnectionState.offline(new Error("connection is unavailable"));
@@ -197,7 +199,7 @@ test("follow what a frame's own app says, and do what it asks of the shell", asy
     app.channel.notify("status.show", item);
     app.channel.notify("sync.set", {
         connection: OFFLINE,
-        push: { waiting: 2, refusals: [] },
+        push: { waiting: [WAITING], refusals: [] },
         pull: { pending: 0 },
     });
     app.channel.notify("size.set", { height: 480 });
@@ -206,7 +208,7 @@ test("follow what a frame's own app says, and do what it asks of the shell", asy
     app.channel.notify("focus.leave", { direction: "forward" });
     other.channel.notify("sync.set", {
         connection: ObjectConnectionState.online,
-        push: { waiting: 0, refusals: [] },
+        push: { waiting: [], refusals: [] },
         pull: { pending: 0 },
     });
     await frame.dismiss(REFUSED);
@@ -232,7 +234,7 @@ test("follow what a frame's own app says, and do what it asks of the shell", asy
             items: [item],
             sync: {
                 connection: OFFLINE,
-                push: { waiting: 2, refusals: [] },
+                push: { waiting: [WAITING], refusals: [] },
                 pull: { pending: 0 },
             },
             size: 480,
@@ -418,12 +420,14 @@ test("list a view's frames until they go", () => {
     });
 });
 
-test("join a framed app's sync with its view's, and dismiss its refusal in the app", async () => {
-    // follow the sync of a view framing an app
+test("join a framed app's sync with its view's once, and dismiss its refusal in the app", async () => {
+    // follow the sync of a view framing an app twice, as in a tab and a panel
     const { element, frame, closing } = frameApp();
+    const panel = frameApp();
     let sync: ViewSync | undefined;
     const Framing = () => {
         useFrames()().adopt(frame, closing.signal);
+        useFrames()().adopt(panel.frame, panel.closing.signal);
         sync = useSync();
 
         return null;
@@ -447,16 +451,20 @@ test("join a framed app's sync with its view's, and dismiss its refusal in the a
         title: "Rename task",
     });
     const app = connect(element.contentWindow, APP_ORIGIN, closing.signal);
+    const panelApp = connect(panel.element.contentWindow, APP_ORIGIN, panel.closing.signal);
     const told = {
         connection: OFFLINE,
-        push: { waiting: 1, refusals: [refusal] },
+        push: { waiting: [WAITING], refusals: [refusal] },
         pull: { pending: 2 },
     };
     app.channel.notify("sync.set", told);
+    panelApp.channel.notify("sync.set", told);
     const joined = present(sync, "the view's sync");
-    await expect.poll(() => joined.sync()).toEqual(told);
 
-    // dismiss the refusal in the app that made it
+    // show the device's changes once, and each frame's pending queries
+    await expect.poll(() => joined.sync()).toEqual({ ...told, pull: { pending: 4 } });
+
+    // dismiss the refusal in each frame listing it
     await joined.dismiss(REFUSED);
-    expect(app.called.dismissed).toEqual([REFUSED]);
+    expect([app.called.dismissed, panelApp.called.dismissed]).toEqual([[REFUSED], [REFUSED]]);
 });

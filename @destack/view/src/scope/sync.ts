@@ -55,8 +55,9 @@ export function useSync(): ViewSync {
         return { ...refusal, title: locale().render(type.methodTitle(call.method)) };
     };
 
-    // combine the replicas' syncs, their refusals titled, with each frame's
+    // combine the replicas' syncs with each frame's
     const sync = (): FrameSync => {
+        // read the replicas' syncs, their refusals titled, and each frame's
         const all: readonly FrameSync[] = [
             ...replicas().map((each) => ({
                 ...each,
@@ -66,16 +67,18 @@ export function useSync(): ViewSync {
                 .frames()
                 .map((frame) => frame.sync()),
         ];
-        const sum = (count: (each: FrameSync) => number) =>
-            all.reduce((total, each) => total + count(each), 0);
+
+        // take each change once, as the frames of one app share its device's changes
+        const waiting = new Set(all.flatMap((each) => each.push.waiting));
+        const refusals = new Map(
+            all.flatMap((each) => each.push.refusals).map((refusal) => [refusal.id, refusal]),
+        );
+        const pending = all.reduce((total, each) => total + each.pull.pending, 0);
 
         return {
             connection: ObjectConnectionState.combine(all.map((each) => each.connection)),
-            push: {
-                waiting: sum((each) => each.push.waiting),
-                refusals: all.flatMap((each) => each.push.refusals),
-            },
-            pull: { pending: sum((each) => each.pull.pending) },
+            push: { waiting: [...waiting], refusals: [...refusals.values()] },
+            pull: { pending },
         };
     };
 
