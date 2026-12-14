@@ -975,16 +975,10 @@ export class MethodCall<
             return sql`${Condition.render(sync.Node.scoped(scopes), table)} AND ${visible}`;
         });
 
-        // read the object with its rollups
+        // read the object with its rollups by key
         const view = reader instanceof Transaction ? reader.view() : reader;
-        const [row] = await view.ordered(object.table, {
-            where: { id },
-            orderBy: { id: "asc" },
-            limit: 1,
-            namespace,
-        });
 
-        return row;
+        return (await view.row(object.table, { id }, namespace)) ?? undefined;
     }
 
     /** Reference the object the call acts on, in the call's scope. */
