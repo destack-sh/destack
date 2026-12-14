@@ -744,7 +744,7 @@ test("trace member builds", async () => {
         ),
     );
 
-    // expect each member compiled once on one started compiler, then taken from the cache
+    // expect each member compiled and indexed once on one compiler lease, then taken from the cache
     expect({ spans, counts }).toEqual({
         spans: {
             "destack.build.move": 2,
