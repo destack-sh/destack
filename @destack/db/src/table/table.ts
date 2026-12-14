@@ -256,13 +256,7 @@ export class Table<
         row: Row,
     ): RowImage<Definition> & Row {
         // require every logged column
-        const definition = table[TABLE];
-        const missing = Object.keys(definition.logged).find(
-            (property) => !Object.hasOwn(row, property),
-        );
-        if (missing !== undefined) {
-            throw new TypeError(`logged column '${missing}' of '${definition.name}' has no value`);
-        }
+        table[TABLE].requireLogged(row);
 
         return mapValues<Row, RowImage<Definition> & Row>(row, (value) => value);
     }
@@ -422,6 +416,8 @@ export class TableDefinition<
     #entries: readonly (readonly [string, Column])[] | undefined;
     /** The logged columns, read on first use. */
     #logged: Readonly<Record<string, Column>> | undefined;
+    /** The logged column entries, read on first use. */
+    #loggedEntries: readonly (readonly [string, Column])[] | undefined;
     /** The redactions of the columns whose schemas mark personal values, read on first use. */
     #personal: ReadonlyMap<string, schema.Redaction> | undefined;
     /** The constraints by dialect, collected on first use. */
@@ -616,11 +612,27 @@ export class TableDefinition<
 
     /** The logged columns: every column but sensitive ones. */
     get logged(): Readonly<Record<string, Column>> {
-        this.#logged ??= Object.fromEntries(
-            this.entries.filter(([, column]) => column.definition.classification !== "sensitive"),
-        );
+        this.#logged ??= Object.fromEntries(this.#loggedColumnEntries());
 
         return this.#logged;
+    }
+
+    /** Require every logged column to be present on a row. */
+    requireLogged(row: Row): void {
+        for (const [property] of this.#loggedColumnEntries()) {
+            if (!Object.hasOwn(row, property)) {
+                throw new TypeError(`logged column '${property}' of '${this.name}' has no value`);
+            }
+        }
+    }
+
+    /** Return cached entries of logged columns. */
+    #loggedColumnEntries(): readonly (readonly [string, Column])[] {
+        this.#loggedEntries ??= this.entries.filter(
+            ([, column]) => column.definition.classification !== "sensitive",
+        );
+
+        return this.#loggedEntries;
     }
 
     /** The redactions of the columns marking personal values, which concealment masks. */
@@ -743,19 +755,24 @@ export class TableDefinition<
     /** Select a row's logged columns, as log readers see it. */
     image(row: Row): Row {
         // pass the row on when the table logs every column
-        const logged = this.logged;
-        if (Object.keys(logged).length === this.entries.length) {
+        const entries = this.#loggedColumnEntries();
+        if (entries.length === this.entries.length) {
             return row;
         }
+        const selected: Record<string, ColumnValue> = {};
+        for (const [property] of entries) {
+            const value = row[property];
+            if (value !== undefined) {
+                selected[property] = value;
+            }
+        }
 
-        return Object.fromEntries(
-            Object.entries(row).filter(([property]) => Object.hasOwn(logged, property)),
-        );
+        return selected;
     }
 
     /** Write a row's logged columns as JSON without concealed ones, as log readers see it. */
     encodeLogged(row: Row, concealed: readonly string[]): Record<string, JsonValue> {
-        return encodeRow(Object.entries(this.logged), this.conceal(row, concealed));
+        return encodeRow(this.#loggedColumnEntries(), this.conceal(row, concealed));
     }
 
     /** Complete an inserted row in memory with its defaults, requiring every column. */
