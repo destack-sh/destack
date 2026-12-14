@@ -146,8 +146,8 @@ export class ModuleRunner {
                 }
             }
         } catch (error) {
-            // end at a closed socket, failing on anything else
-            if (!Failure.isUnavailable(error)) {
+            // end at a closed socket or dropped stream, failing on anything else
+            if (Failure.condition(Failure.of(error)) !== "UNAVAILABLE") {
                 throw error;
             }
         }
