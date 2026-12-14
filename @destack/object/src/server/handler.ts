@@ -12,7 +12,7 @@ import {
     type Context,
     type Router,
 } from "@orpc/server";
-import type { ProcedureRouter } from "../procedure/index.ts";
+import type { ProcedureAccess, ProcedureRouter } from "../procedure/index.ts";
 import { ProcedureMetadata, EDITION_HEADER, VERSION_HEADER } from "../procedure/procedure.ts";
 import {
     type JsonSchema,
@@ -44,6 +44,19 @@ function toOpenApiSchema(description: JsonSchema): Exclude<JSONSchema, boolean> 
 /** Implement a package's procedures. */
 export { createRouterClient, implement } from "@orpc/server";
 
+/** Precomputed metadata and access requirements for one procedure. */
+interface ProcedureEntry {
+    /** The declared procedure metadata. */
+    readonly meta: ProcedureMetadata;
+    /** The access requirements passed to ProcedureCall. */
+    readonly access: ProcedureAccess;
+    /** The highest input edition this procedure serves. */
+    readonly servedEdition: number;
+}
+
+/** Maximum distinct version headers cached per handler instance. */
+const VERSION_CACHE_LIMIT = 64;
+
 /** Dispatch requests to a package's procedures. */
 export class RequestHandler<State extends RequestState> extends OpenAPIHandler<State> {
     /** The health. */
@@ -54,7 +67,8 @@ export class RequestHandler<State extends RequestState> extends OpenAPIHandler<S
     /** Create the handler. */
     constructor(router: Router<ProcedureRouter, State>, options: HandlerOptions<State>) {
         // reject missing enforcement, and collect the payloads and each procedure's requirements
-        const metas = new Map<string, ProcedureMetadata>();
+        const metas = new Map<string, ProcedureEntry>();
+        const versions = new Map<string, Version | undefined>();
         const payloads = new Set(
             RequestHandler.#checkAccess(router, options, [], new Set(), metas),
         );
@@ -69,12 +83,13 @@ export class RequestHandler<State extends RequestState> extends OpenAPIHandler<S
                 RequestHandler.#releasePlugin<State>(
                     options.package,
                     metas,
+                    versions,
                     options.environment.telemetry,
                 ),
                 ...(options.plugins ?? []),
             ],
             clientInterceptors: [
-                ...RequestHandler.#callInterceptors(options, metas),
+                ...RequestHandler.#callInterceptors(options, metas, versions),
                 ...(options.clientInterceptors ?? []),
             ],
 
@@ -87,16 +102,17 @@ export class RequestHandler<State extends RequestState> extends OpenAPIHandler<S
         this.connections =
             connections === undefined
                 ? undefined
-                : RequestHandler.#connections(connections, options);
+                : RequestHandler.#connections(connections, options, versions);
     }
 
     /** Build the handler of a connection's calls, checked and traced as requests are. */
     static #connections<State extends RequestState>(
         connections: Router<ProcedureRouter, State>,
         options: HandlerOptions<State>,
+        versions: Map<string, Version | undefined>,
     ): StandardRPCHandler<State> {
         // reject missing enforcement, and collect each procedure's requirements
-        const metas = new Map<string, ProcedureMetadata>();
+        const metas = new Map<string, ProcedureEntry>();
         RequestHandler.#checkAccess(connections, options, [], new Set(), metas);
 
         return new StandardRPCHandler(connections, {
@@ -104,11 +120,12 @@ export class RequestHandler<State extends RequestState> extends OpenAPIHandler<S
                 RequestHandler.#releasePlugin<State>(
                     options.package,
                     metas,
+                    versions,
                     options.environment.telemetry,
                 ),
             ],
             clientInterceptors: [
-                ...RequestHandler.#callInterceptors(options, metas),
+                ...RequestHandler.#callInterceptors(options, metas, versions),
                 ...(options.clientInterceptors ?? []),
             ],
         });
@@ -143,7 +160,8 @@ export class RequestHandler<State extends RequestState> extends OpenAPIHandler<S
     /** Refuse unserved releases and convert earlier inputs as JSON. */
     static #releasePlugin<State extends RequestState>(
         served: Package,
-        metas: ReadonlyMap<string, ProcedureMetadata>,
+        metas: ReadonlyMap<string, ProcedureEntry>,
+        versions: Map<string, Version | undefined>,
         telemetry: Environment["telemetry"],
     ): NonNullable<OpenAPIHandlerOptions<State>["plugins"]>[number] {
         return {
@@ -152,13 +170,18 @@ export class RequestHandler<State extends RequestState> extends OpenAPIHandler<S
                 handler.clientInterceptors ??= [];
                 handler.clientInterceptors.unshift((call) => {
                     // refuse releases the procedure's package does not serve, and convert earlier inputs as JSON
-                    const meta = RequestHandler.#meta(metas, call.path);
-                    RequestHandler.#requireRelease(call.context.request, meta.package, served);
+                    const entry = RequestHandler.#meta(metas, call.path);
+                    RequestHandler.#requireRelease(
+                        call.context.request,
+                        entry.meta.package,
+                        served,
+                        versions,
+                    );
                     const input = RequestHandler.#convert(
                         call.procedure,
-                        meta,
+                        entry,
                         call.input,
-                        RequestHandler.#requireEdition(call.context.request, meta),
+                        RequestHandler.#requireEdition(call.context.request, entry),
                     );
 
                     return call.next({ ...call, input });
@@ -179,7 +202,8 @@ export class RequestHandler<State extends RequestState> extends OpenAPIHandler<S
     /** Trace each call with the caller's release, and check access before its handler. */
     static #callInterceptors<State extends RequestState>(
         options: HandlerOptions<State>,
-        metas: ReadonlyMap<string, ProcedureMetadata>,
+        metas: ReadonlyMap<string, ProcedureEntry>,
+        versions: Map<string, Version | undefined>,
     ): NonNullable<OpenAPIHandlerOptions<State>["clientInterceptors"]> {
         const trace = traceCalls("server", "orpc", options.environment);
 
@@ -189,17 +213,14 @@ export class RequestHandler<State extends RequestState> extends OpenAPIHandler<S
                     labels: {
                         "destack.caller.version": RequestHandler.#observedRelease(
                             call.context.request,
+                            versions,
                         ),
                     },
                     signal: call.signal,
                 }),
             async (interception) => {
                 // check access before the handler
-                const {
-                    convert: _convert,
-                    package: _package,
-                    ...access
-                } = RequestHandler.#meta(metas, interception.path);
+                const { access } = RequestHandler.#meta(metas, interception.path);
                 const procedure: ProcedureContext<State> = {
                     access,
                     path: interception.path,
@@ -226,18 +247,43 @@ export class RequestHandler<State extends RequestState> extends OpenAPIHandler<S
         return super.handle(...args);
     }
 
+    /** Parse and cache a version header value per handler instance. */
+    static #parseVersion(
+        header: string,
+        versions: Map<string, Version | undefined>,
+    ): Version | undefined {
+        if (versions.has(header)) {
+            return versions.get(header);
+        }
+        const parsed = Version.safeParse(header).data;
+        if (versions.size < VERSION_CACHE_LIMIT) {
+            versions.set(header, parsed);
+        }
+
+        return parsed;
+    }
+
     /** Read a request's release for telemetry, bounded to releases and two markers. */
-    static #observedRelease(request: Request): string {
+    static #observedRelease(request: Request, versions: Map<string, Version | undefined>): string {
         const header = request.headers.get(VERSION_HEADER);
 
-        return header === null ? "absent" : Version.safeParse(header).success ? header : "invalid";
+        return header === null
+            ? "absent"
+            : RequestHandler.#parseVersion(header, versions) !== undefined
+              ? header
+              : "invalid";
     }
 
     /** Require a request's release, refusing one the served package retired. */
-    static #requireRelease(request: Request, defining: PackageVersion, served: Package): Version {
+    static #requireRelease(
+        request: Request,
+        defining: PackageVersion,
+        served: Package,
+        versions: Map<string, Version | undefined>,
+    ): Version {
         // read the caller's release, and the oldest one a served package's procedures take
         const header = request.headers.get(VERSION_HEADER);
-        const caller = header === null ? undefined : Version.safeParse(header).data;
+        const caller = header === null ? undefined : RequestHandler.#parseVersion(header, versions);
         const { name } = defining;
         const since = defining.id === served.id ? served.since : undefined;
 
@@ -267,12 +313,12 @@ export class RequestHandler<State extends RequestState> extends OpenAPIHandler<S
     }
 
     /** Read the edition of a procedure's input its caller was built against. */
-    static #requireEdition(request: Request, meta: ProcedureMetadata): number {
+    static #requireEdition(request: Request, entry: ProcedureEntry): number {
         // require an edition up to the one served
         const header = request.headers.get(EDITION_HEADER);
-        const caller = Edition.safeParse(Number(header)).data;
-        const served = Edition.of(meta.convert ?? {});
-        if (header === null || caller === undefined || caller > served) {
+        const served = entry.servedEdition;
+        const caller = header === null || header.length === 0 ? NaN : Number(header);
+        if (!Number.isInteger(caller) || caller < 1 || caller > served) {
             throw ObjectError.of(
                 "VERSION_INVALID",
                 `${EDITION_HEADER} '${header}' is invalid: must be an edition up to '${served}'`,
@@ -285,14 +331,18 @@ export class RequestHandler<State extends RequestState> extends OpenAPIHandler<S
     /** Convert an input of an earlier edition through each later edition's conversion. */
     static #convert(
         procedure: AnyProcedure,
-        meta: ProcedureMetadata,
+        entry: ProcedureEntry,
         input: unknown,
         caller: number,
     ): unknown {
         // take an input of this edition as it is
-        const convert = meta.convert ?? {};
-        const served = Edition.of(convert);
-        if (Edition.between(convert, caller, served).length === 0) {
+        const convert = entry.meta.convert;
+        const served = entry.servedEdition;
+        if (
+            convert === undefined ||
+            caller === served ||
+            Edition.between(convert, caller, served).length === 0
+        ) {
             return input;
         }
 
@@ -324,9 +374,9 @@ export class RequestHandler<State extends RequestState> extends OpenAPIHandler<S
 
     /** Read the requirements the handler recorded for the procedure at a path of its router. */
     static #meta(
-        metas: ReadonlyMap<string, ProcedureMetadata>,
+        metas: ReadonlyMap<string, ProcedureEntry>,
         path: readonly string[],
-    ): ProcedureMetadata {
+    ): ProcedureEntry {
         return present(
             metas.get(path.join(".")),
             `the requirements of procedure ${path.join(".")}`,
@@ -339,7 +389,7 @@ export class RequestHandler<State extends RequestState> extends OpenAPIHandler<S
         options: Pick<HandlerOptions<State>, "authorize" | "audit">,
         path: readonly string[],
         ancestors: Set<object>,
-        metas: Map<string, ProcedureMetadata>,
+        metas: Map<string, ProcedureEntry>,
     ): schema.Schema[] {
         // reject lazy routers
         if (isLazy(router)) {
@@ -353,15 +403,20 @@ export class RequestHandler<State extends RequestState> extends OpenAPIHandler<S
 
         // require the callbacks each procedure needs
         if (isProcedure(router)) {
-            const access = ProcedureMetadata.of(router);
-            metas.set(path.join("."), access);
+            const meta = ProcedureMetadata.of(router);
+            const { convert: _convert, package: _package, ...access } = meta;
+            metas.set(path.join("."), {
+                meta,
+                access,
+                servedEdition: Edition.of(meta.convert ?? {}),
+            });
             if (
-                (access.authentication !== "public" || access.permission !== "anyone") &&
+                (meta.authentication !== "public" || meta.permission !== "anyone") &&
                 !options.authorize
             ) {
                 throw new TypeError("protected procedures require authorization");
             }
-            if (access.audit !== false && !options.audit) {
+            if (meta.audit !== false && !options.audit) {
                 throw new TypeError("audited procedures require audit recording");
             }
 
