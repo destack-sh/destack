@@ -52,14 +52,13 @@ test("replace a tab's selection, apart from other tabs and devices", async () =>
         desk: AccessContext.of(Caller.of(desk), world.clock.now()),
     };
 
-    // select shapes of a canvas in two tabs, then select again in the first
+    // select shapes in two tabs, then select again in the first
     const shape = (id: string) => ({
         packageId: Identifier.create("package", world),
         type: "shape",
         scope: "space",
         id,
     });
-    const canvas = { ...shape("plan"), type: "canvas" };
     const select = (caller: AccessContext, tab: string, items: readonly string[]) =>
         refusal(
             store.mutate(caller, {
@@ -68,7 +67,6 @@ test("replace a tab's selection, apart from other tabs and devices", async () =>
                     selection.call("set", {
                         deviceId: laptop.id,
                         tab,
-                        object: canvas,
                         items: items.map((id) => shape(id)),
                     }),
                 ],

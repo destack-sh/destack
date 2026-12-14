@@ -23,8 +23,6 @@ export const selection = defineObject(
         fields: {
             /** The tab, as its shell keys it. */
             tab: field.string(schema.string().min(1).max(TAB_LENGTH)).immutable(),
-            /** The object the tab shows. */
-            object: field.json(ObjectReference),
             /** The objects selected in it, in the order the person selected them. */
             items: field.json(schema.array(ObjectReference).max(SELECTION_LENGTH)),
         },
@@ -43,7 +41,7 @@ export const selection = defineObject(
     (method) => ({
         /** Select objects in a tab, replacing what it selected before. */
         set: method.create({
-            onConflict: { key: "tab", update: ["object", "items"] },
+            onConflict: { key: "tab", update: ["items"] },
             isUndoable: false,
         }),
         /** Forget a tab's selection. */

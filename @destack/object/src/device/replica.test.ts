@@ -211,8 +211,7 @@ test("replace a local object on conflict, at once across tabs", async () => {
         scope: spaceId,
         id,
     });
-    const set = (id: string) =>
-        first.selection.set({ tab: "tab-1", object: reference("plan"), items: [reference(id)] });
+    const set = (id: string) => first.selection.set({ tab: "tab-1", items: [reference(id)] });
     await Promise.all([set("draft"), set("ship")]);
     const selections = second.selection.findMany().subscribe();
     await selections.ready;
