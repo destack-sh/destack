@@ -279,7 +279,7 @@ export function useClient<const Objects extends Readonly<Record<string, ObjectTy
 
             // tell the person of a change its home refused
             const key = `call-${object.package.id}/${object.name}.${name}`;
-            const message = (which: MethodMessage) => object.message(name, which, 1);
+            const message = (which: MethodMessage) => object.message(name, which, object.amount(1));
             answered.catch((error: unknown) => actions.refuse({ key, message }, error));
 
             return new Submission(
