@@ -1,11 +1,11 @@
 import { Failure } from "@destack/error";
 import type { LogReplay } from "@destack/db";
-import type { DatabaseConnection, TransactionOptions } from "@destack/db/database";
+import type { DatabaseConnection } from "@destack/db/database";
 import { type EventKind, EventTime } from "@destack/event";
 import type { EventStore } from "@destack/event/store";
 import { canonicalize, Digest, schema } from "@destack/schema";
 import type { CallKey } from "./key.ts";
-import { RequestId, type Outcome, Subject } from "@destack/sync";
+import { RequestId, Outcome, Subject } from "@destack/sync";
 
 import { ObjectError } from "../error/index.ts";
 import { call } from "./call.ts";
@@ -58,6 +58,16 @@ const UTF8_UNIT_BYTES = 3;
 
 /** The encoder measuring a recorded call's bytes. */
 const ENCODER = new TextEncoder();
+
+/** One replayed call result stored on a transaction's begin entry. */
+const ReplayEntry = schema.object({
+    /** The fingerprinted input digest checked on retries. */
+    digest: schema.string(),
+    /** The call's final outcome. */
+    outcome: Outcome,
+});
+/** One replayed call result stored on a transaction's begin entry. */
+type ReplayEntry = schema.Infer<typeof ReplayEntry>;
 
 /** The recent requests and audited calls of one database. */
 export class Journal {
@@ -120,34 +130,37 @@ export class Journal {
         records: readonly JournalRecord[],
         transaction?: DatabaseConnection,
     ): Promise<void> {
-        // bound what each call event records
-        for (const { entry } of records) {
+        // bound what each call event records, reusing the redacted entry for insertion
+        const entries = records.map((record) => {
             // measure the text, encoding it only when its UTF-8 bytes, at most three per unit, may pass the bound
-            const recorded = JSON.stringify(Journal.recorded(entry));
+            const item = Journal.recorded(record.entry);
+            const text = JSON.stringify(item);
             const isLarge =
-                recorded.length * UTF8_UNIT_BYTES > MAX_EXECUTION_BYTES &&
-                ENCODER.encode(recorded).byteLength > MAX_EXECUTION_BYTES;
+                text.length * UTF8_UNIT_BYTES > MAX_EXECUTION_BYTES &&
+                ENCODER.encode(text).byteLength > MAX_EXECUTION_BYTES;
             if (isLarge) {
                 throw ObjectError.of(
                     "CALL_INVALID",
                     `call is invalid: must take at most ${MAX_EXECUTION_BYTES} bytes`,
                 );
             }
-        }
+
+            return { ...record, item };
+        });
 
         // write in the caller's transaction, or in a separate one of the journal
-        if (records.length === 0) {
+        if (entries.length === 0) {
             return;
         } else if (transaction === undefined) {
-            await this.database.transaction((opened) => this.#insert(records, opened));
+            await this.database.transaction((opened) => this.#insert(entries, opened));
         } else {
-            await this.#insert(records, transaction);
+            await this.#insert(entries, transaction);
         }
     }
 
     /** Record a request's results and audited calls. */
     async #insert(
-        records: readonly JournalRecord[],
+        records: readonly (JournalRecord & { readonly item: JournalEntry })[],
         transaction: DatabaseConnection,
     ): Promise<void> {
         // record the results of the request a retry replays
@@ -158,16 +171,16 @@ export class Journal {
 
         // append the audited calls and finish the running ones
         const audited = records.filter(({ recording }) => recording.isAudited);
-        const appended = audited.flatMap(({ entry, running }) =>
-            running === undefined ? [Journal.event(Journal.recorded(entry))] : [],
+        const appended = audited.flatMap(({ item, running }) =>
+            running === undefined ? [Journal.event(item)] : [],
         );
-        const updated = audited.flatMap(({ entry, running }) =>
+        const updated = audited.flatMap(({ item, running }) =>
             running === undefined
                 ? []
                 : [
                       {
                           before: Journal.event(Journal.recorded(running)),
-                          after: Journal.event(Journal.recorded(entry)),
+                          after: Journal.event(item),
                       },
                   ],
         );
@@ -184,9 +197,24 @@ export class Journal {
         // key the calls a retry replays in request order
         const keyed = records
             .flatMap(({ entry, recording }) => {
-                const key = Journal.#replayKey(entry.execution, recording.caller);
+                // include only calls whose final outcome a retry replays
+                const { execution } = entry;
+                const key = Journal.#replayKey(execution, recording.caller);
+                if (
+                    key === null ||
+                    execution.digest === undefined ||
+                    execution.outcome === undefined
+                ) {
+                    return [];
+                }
 
-                return key === null ? [] : [{ key, entry, position: recording.position ?? 0 }];
+                return [
+                    {
+                        key,
+                        result: { digest: execution.digest, outcome: execution.outcome },
+                        position: recording.position ?? 0,
+                    },
+                ];
             })
             .toSorted((left, right) => left.position - right.position);
         const [first] = keyed;
@@ -199,7 +227,7 @@ export class Journal {
             throw new TypeError("cannot record calls of two requests in one transaction");
         }
 
-        return { ...first.key, results: keyed.map(({ entry }) => entry) };
+        return { ...first.key, results: keyed.map(({ result }) => result) };
     }
 
     /** The call events type's kind, which the journal appends to. */
@@ -271,44 +299,6 @@ export class Journal {
         return { caller, request: Journal.#request({ scope: execution.context.scope, requestId }) };
     }
 
-    /** Execute a request once in one transaction, replaying the calls a previous run recorded. */
-    async execute<Authorized>(
-        request: RequestIdentity,
-        fingerprint: string,
-        steps: {
-            /** Authorize the request, returning what running it needs. */
-            readonly authorize: (transaction: DatabaseConnection) => Promise<Authorized>;
-            /** Run the authorized request, recording its calls, and return their results. */
-            readonly run: (
-                transaction: DatabaseConnection,
-                authorized: Authorized,
-            ) => Promise<unknown[]>;
-        },
-        options: TransactionOptions = {},
-    ): Promise<unknown[]> {
-        // reject a key expired or in the future on the journal's clock
-        RequestId.expiry(request.requestId, this.clock.now());
-
-        try {
-            return await this.database.transaction(async (transaction) => {
-                // authorize before replaying a recorded request
-                const authorized = await steps.authorize(transaction);
-
-                return (
-                    (await this.replay(request, fingerprint, transaction)) ??
-                    steps.run(transaction, authorized)
-                );
-            }, options);
-        } catch (error) {
-            // answer the outcome a concurrent replica committed, which made this replica fail
-            const committed = await this.replay(request, fingerprint);
-            if (committed !== undefined) {
-                return committed;
-            }
-            throw error;
-        }
-    }
-
     /** Answer a request a previous replica recorded, with its results or its failure. */
     async replay(
         request: RequestIdentity,
@@ -329,17 +319,17 @@ export class Journal {
     ): Promise<Outcome | undefined> {
         const recorded = await this.#recorded(database, request);
 
-        return recorded.at(-1)?.execution.outcome;
+        return recorded.at(-1)?.outcome;
     }
 
-    /** Read a request's recorded calls in order. */
+    /** Read a request's recorded call results in order. */
     async #recorded(
         database: DatabaseConnection,
         request: RequestIdentity,
-    ): Promise<JournalEntry[]> {
+    ): Promise<ReplayEntry[]> {
         const results = await database.log.replay(request.caller, Journal.#request(request));
 
-        return schema.array(JournalEntry).parse(results ?? []);
+        return schema.array(ReplayEntry).parse(results ?? []);
     }
 
     /** Key a request among its caller's by its scope and identifier's key. */
@@ -348,9 +338,9 @@ export class Journal {
     }
 
     /** Replay a request's recorded calls: their results, or the failure that ended them. */
-    static #replay(calls: readonly JournalEntry[], fingerprint: string): unknown[] {
+    static #replay(calls: readonly ReplayEntry[], fingerprint: string): unknown[] {
         // refuse other input
-        if (calls.some((entry) => entry.execution.digest !== fingerprint)) {
+        if (calls.some((entry) => entry.digest !== fingerprint)) {
             throw ObjectError.of(
                 "REQUEST_BLOCKED",
                 "cannot record the request: its identifier has already been used",
@@ -359,11 +349,8 @@ export class Journal {
 
         // throw a recorded failure, else return the results
         const values: unknown[] = [];
-        for (const entry of calls) {
-            const outcome = entry.execution.outcome;
-            if (outcome === undefined) {
-                throw new TypeError(`replayed call '${entry.execution.id}' has no outcome`);
-            } else if (outcome.kind !== "success") {
+        for (const { outcome } of calls) {
+            if (outcome.kind !== "success") {
                 throw Failure.error(outcome.error);
             }
             values.push(outcome.value);
