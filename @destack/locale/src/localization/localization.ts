@@ -4,7 +4,6 @@ import { type Direction, Locale, type LocaleTag } from "../locale/locale.ts";
 import type { Catalog } from "../message/catalog.ts";
 import { Message } from "../message/message.ts";
 import { type JsonValue, type PlainDate, TimeZone, type Week } from "@destack/schema";
-import type { PackageId } from "@destack/package";
 
 /** The smallest relative time unit, with its length in milliseconds. */
 const SECOND: readonly [Intl.RelativeTimeFormatUnit, number] = ["second", 1000];
@@ -100,8 +99,6 @@ export interface LocalizationOptions {
     readonly source?: LocaleTag;
     /** The direction text and controls run in, the locale's own when absent. */
     readonly direction?: Direction;
-    /** Ask for the catalogs of a package whose message renders without any. */
-    readonly request?: (packageId: PackageId) => void;
     /** The time zone instants are written in. */
     readonly timeZone: TimeZone;
 }
@@ -121,13 +118,12 @@ export const Localization = {
     of(
         tag: LocaleTag,
         catalogs: readonly Catalog[],
-        { source = SOURCE_LOCALE, direction, request, timeZone }: LocalizationOptions,
+        { source = SOURCE_LOCALE, direction, timeZone }: LocalizationOptions,
     ): Localization {
         // index the translations by package and locale, and walk the fallback chain once
         const translations = new Map(
             catalogs.map((catalog) => [`${catalog.package}\u0000${catalog.locale}`, catalog]),
         );
-        const packages = new Set(catalogs.map((catalog) => catalog.package));
         const chain = Locale.fallback(tag, source);
         const runs = direction ?? Locale.direction(tag);
 
@@ -166,11 +162,6 @@ export const Localization = {
                 // show a person's text as written
                 if (typeof message === "string") {
                     return message;
-                }
-
-                // ask for the catalogs of a package rendering without any
-                if (!packages.has(message.package)) {
-                    request?.(message.package);
                 }
 
                 // render each value that is a message itself, such as a field's label in an action's title
