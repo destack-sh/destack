@@ -26,7 +26,6 @@ import { TelemetryMeterProvider } from "@destack/telemetry/sdk";
 import { CONTEXT_ELEMENT, CONTEXT_SCOPES, ViewContext } from "../declare/context.ts";
 import { ScopePath } from "@destack/object";
 import { account, space, user } from "@destack/account/object";
-import { setting } from "@destack/setting/object";
 import type { View } from "../declare/view.ts";
 import {
     CONSENT_EVENT,
@@ -49,6 +48,7 @@ import { ViewError } from "../error/error.ts";
 import { ReloadStream } from "./reload.ts";
 import { IconSpriteDocument } from "../page/sprite.ts";
 import { Language } from "../page/locale.ts";
+import { syncOwn } from "../scope/own.ts";
 
 /** A view mounted on a page, with its device's tabs and its connections. */
 class BrowserMount {
@@ -660,19 +660,4 @@ async function openTabs(
         ready,
         close: () => base.$close(),
     };
-}
-
-/** Follow the person's settings and profile in their tab, settling once their first rows arrive. */
-async function syncOwn(tab: ChannelReplica, scope: string): Promise<void> {
-    // follow the profile and settings of the person's own scope
-    const profile = tab.$collection(user);
-    const settings = tab.$collection(setting);
-
-    // settle once both have their first rows
-    await Promise.all([
-        profile
-            .findMany({ scopes: "every", where: { id: schema.identifier("user").parse(scope) } })
-            .subscribe().ready,
-        settings.findMany({ where: { scope } }).subscribe().ready,
-    ]);
 }

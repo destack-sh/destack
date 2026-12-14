@@ -55,6 +55,7 @@ import { type Accessor, useContext } from "solid-js";
 import { useEnvironment, ViewHost, ViewMount } from "../../page/context.ts";
 import { useDisplay, useTheme } from "../../page/theme.ts";
 import { Language } from "../../page/locale.ts";
+import { syncOwn } from "../../scope/own.ts";
 import { ViewRoot } from "../../page/mount.ts";
 import { mountPackages } from "../../page/view.ts";
 import type { Endpoint } from "@destack/object/client";
@@ -369,8 +370,11 @@ export class MemorySpace {
 
     /** Open the person's scope, as a browser does. */
     async #own(): Promise<void> {
+        // open the replica, then settle once the person's profile and settings arrive, as a browser's tab does
         const own = Object.values(DeviceRole.objects([], ["user"]));
-        this.clients.set(this.person.id, await this.replica(this.person.id, own));
+        const replica = await this.replica(this.person.id, own);
+        await syncOwn(replica, this.person.id);
+        this.clients.set(this.person.id, replica);
     }
 
     /** Open a memory space for a view, or join the framing page's, after its scenario's calls. */
