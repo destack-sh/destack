@@ -12,6 +12,7 @@ import {
 } from "@destack/object";
 import { TABLE } from "@destack/db";
 import { account, space, user } from "@destack/account/object";
+import { t } from "@destack/locale";
 import { installation } from "@destack/installation/object";
 import { type JsonObject, type JsonValue, present, schema, type TimeScale } from "@destack/schema";
 import { ObjectReference } from "@destack/sync";
@@ -331,15 +332,19 @@ export class Frame {
         });
     }
 
-    /** Head a column by its field's label, else its name, a reference by its relation. */
+    /** Head a column by its label, the identifier as ID, else by its name or its relation. */
     heading(type: ObjectType, column: string): string {
+        // read the column's label, the identifier's for the id column
         const field = type.fields[column];
         const name = field?.reference === undefined ? column : field.relationAt(column);
+        const label = column === "id" ? t.context("label")`ID` : type.label(column);
 
-        // write a field without a label as its words, such as due at for dueAt
-        return field?.label === undefined
-            ? Casing.kebab(name).replaceAll("-", " ")
-            : this.terminal.localization.render(field.label);
+        // write a column without a label as a sentence of its words, such as Due at for dueAt
+        const words = Casing.kebab(name).replaceAll("-", " ");
+
+        return label === undefined
+            ? `${words.charAt(0).toUpperCase()}${words.slice(1)}`
+            : this.terminal.localization.render(label);
     }
 
     /** Draw rows as a table: a header, one row a line and their count, else tab-separated rows. */
