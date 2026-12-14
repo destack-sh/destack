@@ -4,13 +4,13 @@ Sell products with features, bill accounts for subscriptions and usage, and deri
 
 ## Overview
 
-`@destack/finance` is Stripe Billing driven by declarations: packages declare features, sellers sell products granting them, and entitlements derive from subscriptions and usage.
+`@destack/finance` is billing from declarations, like Stripe Billing with features that packages declare.
+You sell products that grant features, and entitlements derive from subscriptions and usage.
 
 1. **Features**: declare the features products grant with `defineFeature`.
 2. **Prices**: declare a provider's list price per unit of a meter with `defineSku`.
 3. **Purchases**: sell a `subscription` through a `checkout-session` with a `PaymentProvider`, and rate usage into each `charge`.
 4. **Entitlements**: decide a use of an account's plan with `Entitlement`.
-5. **Testing**: run finance over a test database with `TestFinance`.
 
 For example, this is how you declare a meter and two features, and sell a product granting them.
 
@@ -128,7 +128,7 @@ export const storage = defineSku({
 
 ### Purchases
 
-A `checkout-session` sends the buyer to the provider's payment page, and the `subscription` follows once they paid.
+A `checkout-session` sends the buyer to the provider's payment page, and the `subscription` follows once they pay.
 
 ```ts
 import type financePackage from "@destack/finance/package";
@@ -137,7 +137,7 @@ import type { ObjectClient, ObjectsOf } from "@destack/object/client";
 import type { Identifier } from "@destack/schema";
 import type { ObjectReference } from "@destack/sync";
 
-/** Open a checkout for a product, answering the payment page. */
+/** Open a checkout for a product, returning the payment page. */
 export async function checkout(
     client: ObjectClient<ObjectsOf<typeof financePackage>>,
     spaceId: Identifier<"space">,
@@ -178,7 +178,9 @@ export async function canCall(database: DatabaseConnection, accountId: Identifie
 }
 ```
 
-### Testing
+## Examples
+
+### Test with finance
 
 `TestFinance` runs finance over a test database, with Stripe in process.
 
@@ -206,10 +208,10 @@ Features and SKUs follow the copy conventions of [`@destack/locale`](../locale#c
 
 ### Stripe Billing
 
-Products, prices, subscriptions and checkout follow Stripe Billing.
+Products, prices, subscriptions and checkout follow Stripe Billing, declared in packages and stacks.
 
-| Stripe Billing      | `@destack/finance`         | Difference                                                   |
-| ------------------- | -------------------------- | ------------------------------------------------------------ |
-| products and prices | `defineCatalog`            | Declared in a stack.                                         |
-| entitlements        | features                   | Packages declare features, and products grant them.          |
-| meters              | `defineMeter`, `defineSku` | Usage is rated at the paying account's home, at list prices. |
+| Stripe Billing      | `@destack/finance`         | Difference                                  |
+| ------------------- | -------------------------- | ------------------------------------------- |
+| products and prices | `defineCatalog`            | declared in a stack                         |
+| entitlements        | features                   | packages declare them                       |
+| meters              | `defineMeter`, `defineSku` | rated at the account's home, at list prices |
