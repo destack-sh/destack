@@ -44,6 +44,7 @@ import { Hint } from "../tooltip/index.ts";
 import { useJoin } from "../join/index.ts";
 import { Spinner } from "../spinner/index.ts";
 import { icons } from "../icon/icons.stylex.ts";
+import { header } from "../header/container.stylex.ts";
 
 /** The variants that are clear at rest and fill under the pointer. */
 const HOVER_VARIANTS: ReadonlySet<ButtonVariant> = new Set(["outline", "ghost"]);
@@ -265,14 +266,6 @@ const sizes = style.create({
     lg: { height: size[3], paddingInline: PADDINGS.lg },
 });
 
-/**
- * A header too narrow for its actions' words, at 640 pixels.
- *
- * A title takes about 80 pixels, the shown view and the fold about 180.
- * Four labelled actions take about 380.
- */
-const NARROW = "@container header (max-width: 40rem)";
-
 /** A button that shows an icon, which alone stays where its words do not fit. */
 const ICONED = ":has([data-slot=icon])";
 
@@ -282,40 +275,49 @@ export const CompactContext = createContext(false);
 /** The square of each size where the header is narrow, the words clipped after the icon. */
 const compacts = style.create({
     sm: {
-        width: { default: null, [ICONED]: { default: null, [NARROW]: size[1] } },
+        width: { default: null, [ICONED]: { default: null, [header.narrow]: size[1] } },
         paddingInline: {
             default: PADDINGS.sm,
             [ICONED]: {
                 default: PADDINGS.sm,
-                [NARROW]: `calc((${size[1]} - ${icon.base}) / 2 - ${stroke.border})`,
+                [header.narrow]: `calc((${size[1]} - ${icon.base}) / 2 - ${stroke.border})`,
             },
         },
-        justifyContent: { default: "center", [ICONED]: { default: "center", [NARROW]: "start" } },
-        overflow: { default: null, [ICONED]: { default: null, [NARROW]: "clip" } },
+        justifyContent: {
+            default: "center",
+            [ICONED]: { default: "center", [header.narrow]: "start" },
+        },
+        overflow: { default: null, [ICONED]: { default: null, [header.narrow]: "clip" } },
     },
     default: {
-        width: { default: null, [ICONED]: { default: null, [NARROW]: size[2] } },
+        width: { default: null, [ICONED]: { default: null, [header.narrow]: size[2] } },
         paddingInline: {
             default: PADDINGS.default,
             [ICONED]: {
                 default: PADDINGS.default,
-                [NARROW]: `calc((${size[2]} - ${icon.base}) / 2 - ${stroke.border})`,
+                [header.narrow]: `calc((${size[2]} - ${icon.base}) / 2 - ${stroke.border})`,
             },
         },
-        justifyContent: { default: "center", [ICONED]: { default: "center", [NARROW]: "start" } },
-        overflow: { default: null, [ICONED]: { default: null, [NARROW]: "clip" } },
+        justifyContent: {
+            default: "center",
+            [ICONED]: { default: "center", [header.narrow]: "start" },
+        },
+        overflow: { default: null, [ICONED]: { default: null, [header.narrow]: "clip" } },
     },
     lg: {
-        width: { default: null, [ICONED]: { default: null, [NARROW]: size[3] } },
+        width: { default: null, [ICONED]: { default: null, [header.narrow]: size[3] } },
         paddingInline: {
             default: PADDINGS.lg,
             [ICONED]: {
                 default: PADDINGS.lg,
-                [NARROW]: `calc((${size[3]} - ${icon.base}) / 2 - ${stroke.border})`,
+                [header.narrow]: `calc((${size[3]} - ${icon.base}) / 2 - ${stroke.border})`,
             },
         },
-        justifyContent: { default: "center", [ICONED]: { default: "center", [NARROW]: "start" } },
-        overflow: { default: null, [ICONED]: { default: null, [NARROW]: "clip" } },
+        justifyContent: {
+            default: "center",
+            [ICONED]: { default: "center", [header.narrow]: "start" },
+        },
+        overflow: { default: null, [ICONED]: { default: null, [header.narrow]: "clip" } },
     },
 });
 
