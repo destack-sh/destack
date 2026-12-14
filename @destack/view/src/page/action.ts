@@ -5,7 +5,14 @@ import { TelemetryScope } from "@destack/telemetry";
 import { PageUndo } from "./undo.ts";
 import { isServer } from "@solidjs/web";
 import { type DeclarationKey, DeclarationReference } from "@destack/package/declare";
-import { type Accessor, createSignal, onCleanup, type Setter, useContext } from "solid-js";
+import {
+    type Accessor,
+    createEffect,
+    createSignal,
+    onCleanup,
+    type Setter,
+    useContext,
+} from "solid-js";
 import { ObjectReference, ObjectTypeReference, Scope } from "@destack/sync";
 import {
     Keyboard,
@@ -38,6 +45,7 @@ import {
 } from "@destack/object";
 import { type Observable, type ObjectReplica, Subscription } from "@destack/object/client";
 import { FamilyError, Failure } from "@destack/error";
+import { ViewState } from "../declare/state.ts";
 import {
     canonicalize,
     type JsonObject,
@@ -2010,8 +2018,26 @@ export function isTextField(target: EventTarget | null): boolean {
     );
 }
 
-/** Give a place to the actions in the element this is the `ref` of, by where a person is in it. */
-export function place(at: PlaceAt): (element: Element) => void {
+/**
+ * Give the place of a part to the actions in the element this is the `ref` of.
+ *
+ * The part reads its place in its own effect, and the actions read the last place it gave.
+ * So readers outside the part never read its state, which may fail or end with it.
+ */
+export function place(at: () => Place): (element: Element) => void {
+    // read the place in the part, giving the actions each new one,
+    //  reporting only an unexpected failure: the part shows the failure of what it reads itself
+    const [given, setGiven] = createSignal(new Place(), { equals: false });
+    createEffect(at, {
+        effect: (read) => void setGiven(read),
+        error: (error) => void ViewState.fail(error),
+    });
+
+    return attached((actions, element) => actions.place(given, element));
+}
+
+/** Give the place at each element inside the element this is the `ref` of, from local state. */
+export function placeAt(at: PlaceAt): (element: Element) => void {
     return attached((actions, element) => actions.place(at, element));
 }
 
