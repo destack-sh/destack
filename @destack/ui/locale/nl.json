@@ -225,10 +225,7 @@
         "138ktrmlkryb3": {
             "source": "Priority",
             "context": "label",
-            "locations": [
-                "src/data-table/data-table.scenario.tsx",
-                "src/object-display/object-display.scenario.tsx"
-            ],
+            "locations": ["src/object-display/object-display.scenario.tsx"],
             "translation": "Prioriteit"
         },
         "138stidpcnczm": {
@@ -351,21 +348,6 @@
             "locations": ["src/player/player.tsx"],
             "translation": "Snelheid"
         },
-        "14bjspzbim8r0": {
-            "source": [
-                ".input {$p0 :number}",
-                ".match $p0",
-                "one {{{$p0} row selected}}",
-                "* {{{$p0} rows selected}}"
-            ],
-            "locations": ["src/data-table/data-table.tsx"],
-            "translation": [
-                ".input {$p0 :number}",
-                ".match $p0",
-                "one {{{$p0} rij geselecteerd}}",
-                "* {{{$p0} rijen geselecteerd}}"
-            ]
-        },
         "14geyjvv9vq24": {
             "source": "Header row",
             "context": "action",
@@ -408,11 +390,6 @@
             "source": "A date field that types a person's birthday, labelled and described by its field.",
             "locations": ["src/date-field/date-field.scenario.tsx"],
             "translation": "Een datumveld waarin je een verjaardag typt, gelabeld en beschreven door zijn veld."
-        },
-        "14qc5hncyclht": {
-            "source": "Move the focus to a row's last cell with End, a page of rows down with Page Down, and to the grid's last and first cells with Control and End or Home.",
-            "locations": ["src/data-table/data-table.scenario.tsx"],
-            "translation": "De focus naar de laatste cel van een rij met End, een pagina rijen omlaag met Page Down, en naar de laatste en eerste cel van het raster met Control en End of Home."
         },
         "14xjst4tx9x0y": {
             "source": "The due day picker with its calendar open below its fields.",
@@ -469,11 +446,6 @@
             "locations": ["src/context-menu/context-menu.scenario.tsx"],
             "translation": "De acties van een notitiekaart met rechtsklik."
         },
-        "15roiqrtzaoiu": {
-            "source": "Tasks with subtasks in a table that expands each task to its subtasks.",
-            "locations": ["src/data-table/data-table.scenario.tsx"],
-            "translation": "Taken met subtaken in een tabel die elke taak uitklapt tot de subtaken."
-        },
         "15xix1mrug6a7": {
             "source": "A pane below this one",
             "locations": ["src/pane/handle.ts"],
@@ -489,11 +461,6 @@
             "context": "label",
             "locations": ["src/code-block/code-block.tsx", "src/value-field/design.scenario.tsx"],
             "translation": "Overloop"
-        },
-        "16196agy9obep": {
-            "source": "Notes grouped by notebook with every group expanded to its notes.",
-            "locations": ["src/data-table/data-table.scenario.tsx"],
-            "translation": "Notities gegroepeerd per notitieboek, elke groep uitgeklapt tot de notities."
         },
         "1638n20wo7e5a": {
             "source": "Every tab as wide as the others.",
@@ -1119,11 +1086,6 @@
             "locations": ["src/tabs/actions.ts"],
             "translation": "Gesloten tabblad heropenen"
         },
-        "1ek7qbpomu76i": {
-            "source": "Notes in a table whose shared notes cannot be selected, the others selected.",
-            "locations": ["src/data-table/data-table.scenario.tsx"],
-            "translation": "Notities in een tabel waarvan de gedeelde niet selecteerbaar zijn, de rest geselecteerd."
-        },
         "1ekorhmafnowe": {
             "source": "Low",
             "context": "option",
@@ -1339,17 +1301,6 @@
             "locations": ["src/action/action.scenario.tsx"],
             "translation": "Status wijzigen"
         },
-        "1glgmrmgocz82": {
-            "source": "Rows",
-            "context": "label",
-            "locations": ["src/data-table/data-table.tsx"],
-            "translation": "Rijen"
-        },
-        "1gmmuqukd7lsf": {
-            "source": "Can't paste “{$p0}” into {$p1}",
-            "locations": ["src/data-table/data-table.tsx"],
-            "translation": "‘{$p0}’ kan niet in {$p1} worden geplakt"
-        },
         "1gphi71ntugct": {
             "source": "Number",
             "context": "option",
@@ -1462,11 +1413,7 @@
         "1idmg522i46c1": {
             "source": "Status",
             "context": "label",
-            "locations": [
-                "src/action/action.scenario.tsx",
-                "src/data-table/data-table.scenario.tsx",
-                "src/marker/marker.tsx"
-            ],
+            "locations": ["src/action/action.scenario.tsx", "src/marker/marker.tsx"],
             "translation": "Status"
         },
         "1iem8ic4moxpz": {
@@ -1535,12 +1482,6 @@
             "locations": ["src/text-editor/actions.ts"],
             "translation": "Kolom ervoor invoegen"
         },
-        "1j8wmhb2zx3jl": {
-            "source": "Expand row",
-            "context": "action",
-            "locations": ["src/data-table/data-table.tsx"],
-            "translation": "Rij uitvouwen"
-        },
         "1jaqbntmbyfh": {
             "source": "Buttons that save, fail and warn, a toast of each kind.",
             "locations": ["src/toast/toast.scenario.tsx"],
@@ -1585,11 +1526,7 @@
         "1k48s53dwfowd": {
             "source": "Estimate",
             "context": "label",
-            "locations": [
-                "src/data-table/data-table.scenario.tsx",
-                "src/filter/filter.scenario.tsx",
-                "src/sort/sort.scenario.tsx"
-            ],
+            "locations": ["src/filter/filter.scenario.tsx", "src/sort/sort.scenario.tsx"],
             "translation": "Schatting"
         },
         "1k6toqegt76x6": {
@@ -1940,7 +1877,7 @@
         },
         "1o5ph3cr1xhi5": {
             "source": "Go to the previous page",
-            "locations": ["src/data-table/data-table.tsx", "src/pagination/pagination.tsx"],
+            "locations": ["src/pagination/pagination.tsx"],
             "translation": "Naar de vorige pagina"
         },
         "1o5rr7zgyx6eb": {
@@ -2051,7 +1988,6 @@
             "locations": [
                 "src/action/action-dialog.tsx",
                 "src/action/shortcut-dialog.tsx",
-                "src/data-table/data-table.tsx",
                 "src/filter/filter.tsx",
                 "src/list-box/typeahead.tsx",
                 "src/object-picker/object-picker.tsx",
@@ -2220,7 +2156,7 @@
         },
         "1r48ur004r4gt": {
             "source": "{$p0} options",
-            "locations": ["src/board/board.tsx", "src/data-table/data-table.tsx"],
+            "locations": ["src/board/board.tsx"],
             "translation": "Opties voor {$p0}"
         },
         "1r5ub6g179i90": {
@@ -2516,12 +2452,6 @@
             "context": "option",
             "locations": ["src/alignment-field/alignment-field.tsx"],
             "translation": "Boven eind"
-        },
-        "1uypzm260v5t9": {
-            "source": "No numbers",
-            "context": "option",
-            "locations": ["src/data-table/data-table.tsx"],
-            "translation": "Geen getallen"
         },
         "1v35e6mr3aauo": {
             "source": "Top right",
@@ -2858,17 +2788,6 @@
             "locations": ["src/timing-field/timing-field.tsx"],
             "translation": "Stappen"
         },
-        "1yy53q9itoufi": {
-            "source": "Move right",
-            "context": "action",
-            "locations": ["src/data-table/actions.ts"],
-            "translation": "Naar rechts verplaatsen"
-        },
-        "1z281yqrnfhlp": {
-            "source": "A notes table with no notes.",
-            "locations": ["src/data-table/data-table.scenario.tsx"],
-            "translation": "Een notitietabel zonder notities."
-        },
         "1z3t32sub9dj8": {
             "source": "{$p0}, {$p1} transparent",
             "locations": ["src/color-picker/name.ts"],
@@ -2884,12 +2803,6 @@
             "source": "Turn a switch off with Space and back on with a press.",
             "locations": ["src/switch/switch.scenario.tsx"],
             "translation": "Een schakelaar uitzetten met spatie en weer aanzetten met een druk."
-        },
-        "1za13jqifle89": {
-            "source": "Unpin",
-            "context": "action",
-            "locations": ["src/data-table/actions.ts"],
-            "translation": "Losmaken"
         },
         "1zannxlnelrgd": {
             "source": "Show every line",
@@ -2915,18 +2828,13 @@
         "1zk6a1rgkhs21": {
             "source": "Expand",
             "context": "action",
-            "locations": ["src/data-table/data-table.tsx", "src/timeline/row.tsx"],
+            "locations": ["src/timeline/row.tsx"],
             "translation": "Uitvouwen"
         },
         "1zn184fah8oyi": {
             "source": "Notes as tabs whose names are longer than their room, which fade at their end.",
             "locations": ["src/tabs/tabs.scenario.tsx"],
             "translation": "Notities als tabbladen waarvan de namen langer zijn dan de ruimte en aan het eind vervagen."
-        },
-        "1znd1n46i2aws": {
-            "source": "Rows per page",
-            "locations": ["src/data-table/data-table.tsx"],
-            "translation": "Rijen per pagina"
         },
         "1znoen7b2tz6c": {
             "source": "Select a tab that drags by pressing it, and go on by the keys.",
@@ -2988,7 +2896,7 @@
         "20jrw3285vb8q": {
             "source": "Select all",
             "context": "action",
-            "locations": ["src/action/action.ts", "src/data-table/data-table.tsx"],
+            "locations": ["src/action/action.ts"],
             "translation": "Alles selecteren"
         },
         "20mnnmm6utwyv": {
@@ -4074,11 +3982,6 @@
             "locations": ["src/kbd/kbd.scenario.tsx"],
             "translation": "De sneltoets die het opdrachtmenu opent."
         },
-        "2c9wsx5bl9g0e": {
-            "source": "Go to the last page",
-            "locations": ["src/data-table/data-table.tsx"],
-            "translation": "Naar de laatste pagina"
-        },
         "2cdawmfipz788": {
             "source": "Pick another view by its tab.",
             "locations": ["src/object-view/object-view.scenario.tsx"],
@@ -4316,7 +4219,6 @@
             "context": "label",
             "locations": [
                 "src/color-swatch-picker/color-swatch-picker.tsx",
-                "src/data-table/data-table.tsx",
                 "src/emoji-picker/emoji-picker.tsx",
                 "src/icon-picker/icon-picker.tsx"
             ],
@@ -4696,12 +4598,6 @@
             "locations": ["src/combobox/combobox.scenario.tsx"],
             "translation": "Een keuzelijst die personen zoekt terwijl de resultaten laden."
         },
-        "2jbpfu4542c49": {
-            "source": "Blocked",
-            "context": "label",
-            "locations": ["src/data-table/data-table.scenario.tsx"],
-            "translation": "Geblokkeerd"
-        },
         "2jco2pv7qv1so": {
             "source": "Popover",
             "context": "label",
@@ -4793,11 +4689,6 @@
             "context": "title",
             "locations": ["src/object-view/status.tsx"],
             "translation": "Geen {$type}"
-        },
-        "2krbsoptjvtvr": {
-            "source": "Notes in a table that sorts, filters, selects, hides columns and pages.",
-            "locations": ["src/data-table/data-table.scenario.tsx"],
-            "translation": "Notities in een tabel die sorteert, filtert, selecteert, kolommen verbergt en pagineert."
         },
         "2krdtpaoron79": {
             "source": "Blocks",
@@ -5455,11 +5346,6 @@
             "locations": ["src/value-field/color.tsx"],
             "translation": "Naar voren"
         },
-        "2t8qup4rsu46n": {
-            "source": "Narrow the tasks to one status, then rename a task in place.",
-            "locations": ["src/data-table/data-table.scenario.tsx"],
-            "translation": "De taken beperken tot één status en dan een taak ter plekke hernoemen."
-        },
         "2ta9sb58y3un4": {
             "source": "Whether the options run one after another or in rows.",
             "locations": ["src/list-box/list-box.tsx"],
@@ -5534,12 +5420,6 @@
             "source": "Write a heading and a bold word into an empty text, by its shortcuts.",
             "locations": ["src/text-editor/text-editor.scenario.tsx"],
             "translation": "Een kop en een vetgedrukt woord met sneltoetsen in een lege tekst schrijven."
-        },
-        "2uu2odlb5p6nj": {
-            "source": "Sort ascending",
-            "context": "action",
-            "locations": ["src/data-table/actions.ts"],
-            "translation": "Oplopend sorteren"
         },
         "2uwla52aemfu7": {
             "source": "How wide the dialog grows.",
@@ -5688,7 +5568,6 @@
             "source": "None",
             "context": "option",
             "locations": [
-                "src/data-table/data-table.tsx",
                 "src/motion-field/animation.tsx",
                 "src/object-display/object-display.tsx",
                 "src/sidebar/sidebar.tsx"
@@ -5704,12 +5583,6 @@
             "source": "Take back what a reply answers and the file it brings.",
             "locations": ["src/composer/composer.scenario.tsx"],
             "translation": "Terugnemen waarop een antwoord reageert en het bestand dat het meebrengt."
-        },
-        "2wuu49o0r28wg": {
-            "source": "View",
-            "context": "action",
-            "locations": ["src/data-table/data-table.tsx"],
-            "translation": "Weergave"
         },
         "2wzmmcaxsl0b8": {
             "source": "End",
@@ -6144,7 +6017,7 @@
         "33efq55jxfavh": {
             "source": "Table",
             "context": "title",
-            "locations": ["src/data-table/actions.ts", "src/text-editor/actions.ts"],
+            "locations": ["src/text-editor/actions.ts"],
             "translation": "Tabel"
         },
         "33lougtg6bc9w": {
@@ -6292,11 +6165,6 @@
             "source": "A page that loads, with the spinner over a line saying what it waits for.",
             "locations": ["src/spinner/spinner.scenario.tsx"],
             "translation": "Een ladende pagina, de laadindicator boven een regel die zegt waarop hij wacht."
-        },
-        "35as21n845w5k": {
-            "source": "Count {$p0}",
-            "locations": ["src/data-table/data-table.tsx"],
-            "translation": "Aantal {$p0}"
         },
         "35d67m228cqbj": {
             "source": "The channels a person is told by, under their legend.",
@@ -6589,11 +6457,6 @@
             "locations": ["src/number-field/number-field.tsx"],
             "translation": "Verlagen"
         },
-        "38m8kdxd1ynq2": {
-            "source": "Pin to end",
-            "locations": ["src/data-table/actions.ts"],
-            "translation": "Vastzetten aan het einde"
-        },
         "38oiwl8f6h94s": {
             "source": "Indented beside a line, as nested items are.",
             "locations": ["src/collapsible/collapsible.tsx"],
@@ -6704,7 +6567,7 @@
         "3a33o4hfxfzu6": {
             "source": "Clear sort",
             "context": "action",
-            "locations": ["src/data-table/actions.ts", "src/sort/sort.tsx"],
+            "locations": ["src/sort/sort.tsx"],
             "translation": "Sortering wissen"
         },
         "3a51coq5vu513": {
@@ -6829,12 +6692,6 @@
             "source": "A photo's thirds over its frame, to line up a horizon.",
             "locations": ["src/cropper/cropper.scenario.tsx"],
             "translation": "De derden van een foto over het kader, om een horizon uit te lijnen."
-        },
-        "3be28vjtqhymr": {
-            "source": "Selected rows",
-            "context": "title",
-            "locations": ["src/data-table/data-table.tsx"],
-            "translation": "Geselecteerde rijen"
         },
         "3bii52j4bbak": {
             "source": "Refuses the option where it cannot be chosen now.",
@@ -7046,12 +6903,6 @@
             "locations": ["src/sort/sort.tsx"],
             "translation": "Of de velden in een rij of een kolom liggen."
         },
-        "3dlbv1fmvo1qm": {
-            "source": "Collapse row",
-            "context": "action",
-            "locations": ["src/data-table/data-table.tsx"],
-            "translation": "Rij samenvouwen"
-        },
         "3dlqikpteq7ej": {
             "source": "A donut of the share of each notebook, its total of notes in the middle.",
             "locations": ["src/chart/chart.scenario.tsx"],
@@ -7097,7 +6948,7 @@
         },
         "3dxo3c8vsihw1": {
             "source": "Go to the next page",
-            "locations": ["src/data-table/data-table.tsx", "src/pagination/pagination.tsx"],
+            "locations": ["src/pagination/pagination.tsx"],
             "translation": "Naar de volgende pagina"
         },
         "3e00zk7ivg272": {
@@ -7134,11 +6985,6 @@
             "source": "Run an action through the palette, as a browser opens it and types.",
             "locations": ["src/action/action-palette.scenario.tsx"],
             "translation": "Een actie via het palet uitvoeren, zoals een browser het opent en typt."
-        },
-        "3e8mbx3eutorn": {
-            "source": "Min {$p0}",
-            "locations": ["src/data-table/data-table.tsx"],
-            "translation": "Min. {$p0}"
         },
         "3e8vtligz479l": {
             "source": "An agent's turn as it happens: open while it works, and a summary once done.",
@@ -7727,11 +7573,6 @@
             "locations": ["src/composer/mention.tsx"],
             "translation": "Vermelden"
         },
-        "3m879noki0spe": {
-            "source": "Go to the first page",
-            "locations": ["src/data-table/data-table.tsx"],
-            "translation": "Naar de eerste pagina"
-        },
         "3m88ifmgr362": {
             "source": "A combobox that picks the notebook a note moves to.",
             "locations": ["src/combobox/combobox.scenario.tsx"],
@@ -7809,11 +7650,6 @@
             "locations": ["src/dropdown-menu/dropdown-menu.scenario.tsx"],
             "translation": "Een vervolgkeuzemenu met de aanwijzer op het menu openen, dan zijn items in en erdoorheen gaan."
         },
-        "3mt4o04j2gkcq": {
-            "source": "Latest {$p0}",
-            "locations": ["src/data-table/data-table.tsx"],
-            "translation": "Laatste datum {$p0}"
-        },
         "3n2takeuou0k1": {
             "source": "The notes counted by stage, picking the done ones in the filter, then every note again.",
             "locations": ["src/filter/facet.scenario.tsx"],
@@ -7856,12 +7692,6 @@
             "source": "A space's usage as three small cards, each a figure and its label.",
             "locations": ["src/card/card.scenario.tsx"],
             "translation": "Het gebruik van een ruimte als drie kleine kaarten, elk een getal met label."
-        },
-        "3nnk1s8gdk425": {
-            "source": "Select row",
-            "context": "action",
-            "locations": ["src/data-table/data-table.tsx"],
-            "translation": "Rij selecteren"
         },
         "3nov4o6dgh1do": {
             "source": "Open row menu",
@@ -7954,11 +7784,6 @@
             "source": "Move the focus along a row and down a column of a grid layout, to the row's end and the grid's start, each option it lands on selected.",
             "locations": ["src/list-box/list-box.scenario.tsx"],
             "translation": "De focus langs een rij en een kolom van een raster af bewegen, naar het eind van de rij en het begin van het raster, elke bereikte optie geselecteerd."
-        },
-        "3ovhbs3y3gexl": {
-            "source": "A launch's tasks with a filter, resizable pinned columns, editable titles and row actions.",
-            "locations": ["src/data-table/data-table.scenario.tsx"],
-            "translation": "De taken van een lancering met een filter, vastgezette kolommen van aanpasbare breedte, bewerkbare titels en rijacties."
         },
         "3ox4xu5lyxaqj": {
             "source": "Toggle",
@@ -8082,11 +7907,6 @@
             "locations": ["src/dropzone/dropzone.tsx"],
             "translation": "Het kader op volle hoogte, of klein in één rij."
         },
-        "3qazhufr7a694": {
-            "source": "Earliest {$p0}",
-            "locations": ["src/data-table/data-table.tsx"],
-            "translation": "Vroegste datum {$p0}"
-        },
         "3qdrx8eqq6g8f": {
             "source": "Refuses the item where its action cannot run now.",
             "locations": ["src/menu/menu.tsx"],
@@ -8128,11 +7948,6 @@
             "context": "option",
             "locations": ["src/file-item/file-item.tsx"],
             "translation": "Niet verzonden"
-        },
-        "3r7rtez8vpasg": {
-            "source": "Page {$p0} of {$p1}",
-            "locations": ["src/data-table/data-table.tsx"],
-            "translation": "Pagina {$p0} van {$p1}"
         },
         "3r83fheqhuf8p": {
             "source": "Smileys and emotion",
@@ -8393,11 +8208,6 @@
             "locations": ["src/composer/composer.tsx"],
             "translation": "Verhoogd"
         },
-        "3u55on0c1imzz": {
-            "source": "Pin to start",
-            "locations": ["src/data-table/actions.ts"],
-            "translation": "Vastzetten aan het begin"
-        },
         "3u5ak4l4bfj0e": {
             "source": "An app's sidebar of notebooks beside its main content.",
             "locations": ["src/sidebar/sidebar.scenario.tsx"],
@@ -8503,11 +8313,6 @@
             "context": "title",
             "locations": ["src/action/action.ts"],
             "translation": "Hulp"
-        },
-        "3vhk0sya1w7e": {
-            "source": "Move the focus between a data table's cells with the arrow keys, Home and End, onto a cell's single control.",
-            "locations": ["src/data-table/data-table.scenario.tsx"],
-            "translation": "De focus met pijltoetsen, Home en End tussen de cellen van een gegevenstabel bewegen, op het enige bedieningselement van een cel."
         },
         "3vjwxx8ut4yps": {
             "source": "Into the pane",
@@ -8782,21 +8587,6 @@
             "locations": ["src/alert/alert.tsx", "src/status-bar/sync.tsx"],
             "translation": "Sluiten"
         },
-        "7rh8p0ir36hy": {
-            "source": [
-                ".input {$p1 :number}",
-                ".match $p1",
-                "one {{{$p0} of {$p1} row selected}}",
-                "* {{{$p0} of {$p1} rows selected}}"
-            ],
-            "locations": ["src/data-table/data-table.tsx"],
-            "translation": [
-                ".input {$p1 :number}",
-                ".match $p1",
-                "one {{{$p0} van {$p1} rij geselecteerd}}",
-                "* {{{$p0} van {$p1} rijen geselecteerd}}"
-            ]
-        },
         "7rth0ridshmh": {
             "source": "Add state",
             "context": "action",
@@ -8929,8 +8719,7 @@
             "context": "action",
             "locations": [
                 "src/action/action-bar.scenario.tsx",
-                "src/action/action-menu.scenario.tsx",
-                "src/data-table/data-table.scenario.tsx"
+                "src/action/action-menu.scenario.tsx"
             ],
             "translation": "Archiveren"
         },
@@ -9143,11 +8932,6 @@
             "locations": ["src/object-view/object-view.scenario.tsx"],
             "translation": "De weergaven van taken als kiezer, voor de kop van een sectie."
         },
-        "cmt8nowvmrfo": {
-            "source": "Average {$p0}",
-            "locations": ["src/data-table/data-table.tsx"],
-            "translation": "Gemiddelde {$p0}"
-        },
         "cnu1vs3bo5aq": {
             "source": "Lines",
             "context": "label",
@@ -9320,11 +9104,6 @@
             "locations": ["src/resizable/resizable.scenario.tsx"],
             "translation": "Een splitser slepen vanaf een paar pixels naast de lijn."
         },
-        "eaxz1h2d0qys": {
-            "source": "A thousand notes in a scrolling table that renders only the rows in view.",
-            "locations": ["src/data-table/data-table.scenario.tsx"],
-            "translation": "Duizend notities in een scrollende tabel die alleen de zichtbare rijen weergeeft."
-        },
         "eg8kp59jvljr": {
             "source": "A launch plan of linked tasks that move and stretch along the days.",
             "locations": ["src/timeline/timeline.scenario.tsx"],
@@ -9403,11 +9182,6 @@
             "source": "This shows once you are back online.",
             "locations": ["src/object-view/status.tsx"],
             "translation": "Dit verschijnt zodra je weer online bent."
-        },
-        "f0dys2zi5zi4": {
-            "source": "Sum {$p0}",
-            "locations": ["src/data-table/data-table.tsx"],
-            "translation": "Som {$p0}"
         },
         "f0i9m8a5uy91": {
             "source": "Flip horizontally",
@@ -9695,11 +9469,6 @@
             "source": "Move a splitter with Home and End to its panel's limits in pixels.",
             "locations": ["src/resizable/resizable.scenario.tsx"],
             "translation": "Een splitser met Home en End naar de grenzen van het paneel in pixels verplaatsen."
-        },
-        "ix4gmq0j5tf6": {
-            "source": "Notes grouped by notebook, each group collapsed to its words sum.",
-            "locations": ["src/data-table/data-table.scenario.tsx"],
-            "translation": "Notities gegroepeerd per notitieboek, elke groep ingeklapt tot de som van de woorden."
         },
         "ixwyl2cem3z7": {
             "source": "A switch composed from its root and thumb parts.",
@@ -10901,32 +10670,15 @@
             "locations": ["src/input-group/input-group.scenario.tsx"],
             "translation": "De link van een notitie, het adres naast het veld."
         },
-        "xs6w9kzliwmt": {
-            "source": "Move left",
-            "context": "action",
-            "locations": ["src/data-table/actions.ts"],
-            "translation": "Naar links verplaatsen"
-        },
         "xyzyctp05vuv": {
             "source": "A due day in a field that takes no input while its form saves.",
             "locations": ["src/date-picker/date-picker.scenario.tsx"],
             "translation": "Een vervaldag in een veld dat niets aanneemt terwijl het formulier opslaat."
         },
-        "xzaw5u9cpblh": {
-            "source": "Sort descending",
-            "context": "action",
-            "locations": ["src/data-table/actions.ts"],
-            "translation": "Aflopend sorteren"
-        },
         "y0og7ppbw9ji": {
             "source": "Medium-light skin tone",
             "locations": ["src/emoji-picker/emoji-picker.tsx"],
             "translation": "Lichtgetinte huidskleur"
-        },
-        "y3mk4cvr6c2t": {
-            "source": "Max {$p0}",
-            "locations": ["src/data-table/data-table.tsx"],
-            "translation": "Max. {$p0}"
         },
         "y3sob19rjvvq": {
             "source": "the list",
@@ -11020,12 +10772,6 @@
             "context": "option",
             "locations": ["src/object-picker/object-picker.tsx", "src/palette/palette.tsx"],
             "translation": "Zoeken…"
-        },
-        "zobhg1w2nev8": {
-            "source": "Toggle columns",
-            "context": "title",
-            "locations": ["src/data-table/data-table.tsx"],
-            "translation": "Kolommen tonen of verbergen"
         },
         "zvu0oqatqx7f": {
             "source": "A label's color in a popover, with its opacity, presets and the screen's colors.",

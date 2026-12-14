@@ -54,11 +54,6 @@
             ],
             "translation": "Grösse"
         },
-        "1gmmuqukd7lsf": {
-            "source": "Can't paste “{$p0}” into {$p1}",
-            "locations": ["src/data-table/data-table.tsx"],
-            "translation": "«{$p0}» kann nicht in {$p1} eingesetzt werden"
-        },
         "1i41c2w3ppc5x": {
             "source": "Create \"{$p0}\"",
             "locations": ["src/combobox/combobox.tsx"],

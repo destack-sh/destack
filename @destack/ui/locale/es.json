@@ -225,10 +225,7 @@
         "138ktrmlkryb3": {
             "source": "Priority",
             "context": "label",
-            "locations": [
-                "src/data-table/data-table.scenario.tsx",
-                "src/object-display/object-display.scenario.tsx"
-            ],
+            "locations": ["src/object-display/object-display.scenario.tsx"],
             "translation": "Prioridad"
         },
         "138stidpcnczm": {
@@ -351,21 +348,6 @@
             "locations": ["src/player/player.tsx"],
             "translation": "Velocidad"
         },
-        "14bjspzbim8r0": {
-            "source": [
-                ".input {$p0 :number}",
-                ".match $p0",
-                "one {{{$p0} row selected}}",
-                "* {{{$p0} rows selected}}"
-            ],
-            "locations": ["src/data-table/data-table.tsx"],
-            "translation": [
-                ".input {$p0 :number}",
-                ".match $p0",
-                "one {{{$p0} fila seleccionada}}",
-                "* {{{$p0} filas seleccionadas}}"
-            ]
-        },
         "14geyjvv9vq24": {
             "source": "Header row",
             "context": "action",
@@ -408,11 +390,6 @@
             "source": "A date field that types a person's birthday, labelled and described by its field.",
             "locations": ["src/date-field/date-field.scenario.tsx"],
             "translation": "Un campo de fecha donde se escribe un cumpleaños, con etiqueta y descripción de su campo."
-        },
-        "14qc5hncyclht": {
-            "source": "Move the focus to a row's last cell with End, a page of rows down with Page Down, and to the grid's last and first cells with Control and End or Home.",
-            "locations": ["src/data-table/data-table.scenario.tsx"],
-            "translation": "Mover el foco a la última celda de una fila con Fin, una página de filas abajo con Av Pág, y a la última y primera celda de la cuadrícula con Control y Fin o Inicio."
         },
         "14xjst4tx9x0y": {
             "source": "The due day picker with its calendar open below its fields.",
@@ -469,11 +446,6 @@
             "locations": ["src/context-menu/context-menu.scenario.tsx"],
             "translation": "Las acciones de una tarjeta de nota con clic derecho."
         },
-        "15roiqrtzaoiu": {
-            "source": "Tasks with subtasks in a table that expands each task to its subtasks.",
-            "locations": ["src/data-table/data-table.scenario.tsx"],
-            "translation": "Tareas con subtareas en una tabla que despliega cada tarea en sus subtareas."
-        },
         "15xix1mrug6a7": {
             "source": "A pane below this one",
             "locations": ["src/pane/handle.ts"],
@@ -489,11 +461,6 @@
             "context": "label",
             "locations": ["src/code-block/code-block.tsx", "src/value-field/design.scenario.tsx"],
             "translation": "Desbordamiento"
-        },
-        "16196agy9obep": {
-            "source": "Notes grouped by notebook with every group expanded to its notes.",
-            "locations": ["src/data-table/data-table.scenario.tsx"],
-            "translation": "Notas agrupadas por cuaderno con cada grupo desplegado en sus notas."
         },
         "1638n20wo7e5a": {
             "source": "Every tab as wide as the others.",
@@ -1119,11 +1086,6 @@
             "locations": ["src/tabs/actions.ts"],
             "translation": "Reabrir la pestaña cerrada"
         },
-        "1ek7qbpomu76i": {
-            "source": "Notes in a table whose shared notes cannot be selected, the others selected.",
-            "locations": ["src/data-table/data-table.scenario.tsx"],
-            "translation": "Notas en una tabla cuyas notas compartidas no se pueden seleccionar, con el resto seleccionado."
-        },
         "1ekorhmafnowe": {
             "source": "Low",
             "context": "option",
@@ -1339,17 +1301,6 @@
             "locations": ["src/action/action.scenario.tsx"],
             "translation": "Cambiar estado"
         },
-        "1glgmrmgocz82": {
-            "source": "Rows",
-            "context": "label",
-            "locations": ["src/data-table/data-table.tsx"],
-            "translation": "Filas"
-        },
-        "1gmmuqukd7lsf": {
-            "source": "Can't paste “{$p0}” into {$p1}",
-            "locations": ["src/data-table/data-table.tsx"],
-            "translation": "No se puede pegar «{$p0}» en {$p1}"
-        },
         "1gphi71ntugct": {
             "source": "Number",
             "context": "option",
@@ -1462,11 +1413,7 @@
         "1idmg522i46c1": {
             "source": "Status",
             "context": "label",
-            "locations": [
-                "src/action/action.scenario.tsx",
-                "src/data-table/data-table.scenario.tsx",
-                "src/marker/marker.tsx"
-            ],
+            "locations": ["src/action/action.scenario.tsx", "src/marker/marker.tsx"],
             "translation": "Estado"
         },
         "1iem8ic4moxpz": {
@@ -1535,12 +1482,6 @@
             "locations": ["src/text-editor/actions.ts"],
             "translation": "Insertar columna antes"
         },
-        "1j8wmhb2zx3jl": {
-            "source": "Expand row",
-            "context": "action",
-            "locations": ["src/data-table/data-table.tsx"],
-            "translation": "Expandir fila"
-        },
         "1jaqbntmbyfh": {
             "source": "Buttons that save, fail and warn, a toast of each kind.",
             "locations": ["src/toast/toast.scenario.tsx"],
@@ -1585,11 +1526,7 @@
         "1k48s53dwfowd": {
             "source": "Estimate",
             "context": "label",
-            "locations": [
-                "src/data-table/data-table.scenario.tsx",
-                "src/filter/filter.scenario.tsx",
-                "src/sort/sort.scenario.tsx"
-            ],
+            "locations": ["src/filter/filter.scenario.tsx", "src/sort/sort.scenario.tsx"],
             "translation": "Estimación"
         },
         "1k6toqegt76x6": {
@@ -1940,7 +1877,7 @@
         },
         "1o5ph3cr1xhi5": {
             "source": "Go to the previous page",
-            "locations": ["src/data-table/data-table.tsx", "src/pagination/pagination.tsx"],
+            "locations": ["src/pagination/pagination.tsx"],
             "translation": "Ir a la página anterior"
         },
         "1o5rr7zgyx6eb": {
@@ -2051,7 +1988,6 @@
             "locations": [
                 "src/action/action-dialog.tsx",
                 "src/action/shortcut-dialog.tsx",
-                "src/data-table/data-table.tsx",
                 "src/filter/filter.tsx",
                 "src/list-box/typeahead.tsx",
                 "src/object-picker/object-picker.tsx",
@@ -2220,7 +2156,7 @@
         },
         "1r48ur004r4gt": {
             "source": "{$p0} options",
-            "locations": ["src/board/board.tsx", "src/data-table/data-table.tsx"],
+            "locations": ["src/board/board.tsx"],
             "translation": "Opciones de {$p0}"
         },
         "1r5ub6g179i90": {
@@ -2516,12 +2452,6 @@
             "context": "option",
             "locations": ["src/alignment-field/alignment-field.tsx"],
             "translation": "Arriba al final"
-        },
-        "1uypzm260v5t9": {
-            "source": "No numbers",
-            "context": "option",
-            "locations": ["src/data-table/data-table.tsx"],
-            "translation": "Sin números"
         },
         "1v35e6mr3aauo": {
             "source": "Top right",
@@ -2858,17 +2788,6 @@
             "locations": ["src/timing-field/timing-field.tsx"],
             "translation": "Pasos"
         },
-        "1yy53q9itoufi": {
-            "source": "Move right",
-            "context": "action",
-            "locations": ["src/data-table/actions.ts"],
-            "translation": "Mover a la derecha"
-        },
-        "1z281yqrnfhlp": {
-            "source": "A notes table with no notes.",
-            "locations": ["src/data-table/data-table.scenario.tsx"],
-            "translation": "Una tabla de notas sin notas."
-        },
         "1z3t32sub9dj8": {
             "source": "{$p0}, {$p1} transparent",
             "locations": ["src/color-picker/name.ts"],
@@ -2884,12 +2803,6 @@
             "source": "Turn a switch off with Space and back on with a press.",
             "locations": ["src/switch/switch.scenario.tsx"],
             "translation": "Apagar un interruptor con Espacio y volver a encenderlo pulsándolo."
-        },
-        "1za13jqifle89": {
-            "source": "Unpin",
-            "context": "action",
-            "locations": ["src/data-table/actions.ts"],
-            "translation": "Dejar de fijar"
         },
         "1zannxlnelrgd": {
             "source": "Show every line",
@@ -2915,18 +2828,13 @@
         "1zk6a1rgkhs21": {
             "source": "Expand",
             "context": "action",
-            "locations": ["src/data-table/data-table.tsx", "src/timeline/row.tsx"],
+            "locations": ["src/timeline/row.tsx"],
             "translation": "Expandir"
         },
         "1zn184fah8oyi": {
             "source": "Notes as tabs whose names are longer than their room, which fade at their end.",
             "locations": ["src/tabs/tabs.scenario.tsx"],
             "translation": "Notas como pestañas cuyos nombres son más largos que su espacio y se desvanecen al final."
-        },
-        "1znd1n46i2aws": {
-            "source": "Rows per page",
-            "locations": ["src/data-table/data-table.tsx"],
-            "translation": "Filas por página"
         },
         "1znoen7b2tz6c": {
             "source": "Select a tab that drags by pressing it, and go on by the keys.",
@@ -2988,7 +2896,7 @@
         "20jrw3285vb8q": {
             "source": "Select all",
             "context": "action",
-            "locations": ["src/action/action.ts", "src/data-table/data-table.tsx"],
+            "locations": ["src/action/action.ts"],
             "translation": "Seleccionar todo"
         },
         "20mnnmm6utwyv": {
@@ -4074,11 +3982,6 @@
             "locations": ["src/kbd/kbd.scenario.tsx"],
             "translation": "El atajo que abre el menú de comandos."
         },
-        "2c9wsx5bl9g0e": {
-            "source": "Go to the last page",
-            "locations": ["src/data-table/data-table.tsx"],
-            "translation": "Ir a la última página"
-        },
         "2cdawmfipz788": {
             "source": "Pick another view by its tab.",
             "locations": ["src/object-view/object-view.scenario.tsx"],
@@ -4316,7 +4219,6 @@
             "context": "label",
             "locations": [
                 "src/color-swatch-picker/color-swatch-picker.tsx",
-                "src/data-table/data-table.tsx",
                 "src/emoji-picker/emoji-picker.tsx",
                 "src/icon-picker/icon-picker.tsx"
             ],
@@ -4696,12 +4598,6 @@
             "locations": ["src/combobox/combobox.scenario.tsx"],
             "translation": "Un cuadro combinado que busca personas mientras cargan sus resultados."
         },
-        "2jbpfu4542c49": {
-            "source": "Blocked",
-            "context": "label",
-            "locations": ["src/data-table/data-table.scenario.tsx"],
-            "translation": "Bloqueada"
-        },
         "2jco2pv7qv1so": {
             "source": "Popover",
             "context": "label",
@@ -4793,11 +4689,6 @@
             "context": "title",
             "locations": ["src/object-view/status.tsx"],
             "translation": "No hay {$type}"
-        },
-        "2krbsoptjvtvr": {
-            "source": "Notes in a table that sorts, filters, selects, hides columns and pages.",
-            "locations": ["src/data-table/data-table.scenario.tsx"],
-            "translation": "Notas en una tabla que ordena, filtra, selecciona, oculta columnas y pagina."
         },
         "2krdtpaoron79": {
             "source": "Blocks",
@@ -5455,11 +5346,6 @@
             "locations": ["src/value-field/color.tsx"],
             "translation": "Mover antes"
         },
-        "2t8qup4rsu46n": {
-            "source": "Narrow the tasks to one status, then rename a task in place.",
-            "locations": ["src/data-table/data-table.scenario.tsx"],
-            "translation": "Limitar las tareas a un estado y luego cambiar el nombre de una en su sitio."
-        },
         "2ta9sb58y3un4": {
             "source": "Whether the options run one after another or in rows.",
             "locations": ["src/list-box/list-box.tsx"],
@@ -5534,12 +5420,6 @@
             "source": "Write a heading and a bold word into an empty text, by its shortcuts.",
             "locations": ["src/text-editor/text-editor.scenario.tsx"],
             "translation": "Escribir un título y una palabra en negrita en un texto vacío, con sus atajos."
-        },
-        "2uu2odlb5p6nj": {
-            "source": "Sort ascending",
-            "context": "action",
-            "locations": ["src/data-table/actions.ts"],
-            "translation": "Ordenar de forma ascendente"
         },
         "2uwla52aemfu7": {
             "source": "How wide the dialog grows.",
@@ -5688,7 +5568,6 @@
             "source": "None",
             "context": "option",
             "locations": [
-                "src/data-table/data-table.tsx",
                 "src/motion-field/animation.tsx",
                 "src/object-display/object-display.tsx",
                 "src/sidebar/sidebar.tsx"
@@ -5704,12 +5583,6 @@
             "source": "Take back what a reply answers and the file it brings.",
             "locations": ["src/composer/composer.scenario.tsx"],
             "translation": "Retirar lo que responde una respuesta y el archivo que trae."
-        },
-        "2wuu49o0r28wg": {
-            "source": "View",
-            "context": "action",
-            "locations": ["src/data-table/data-table.tsx"],
-            "translation": "Vista"
         },
         "2wzmmcaxsl0b8": {
             "source": "End",
@@ -6144,7 +6017,7 @@
         "33efq55jxfavh": {
             "source": "Table",
             "context": "title",
-            "locations": ["src/data-table/actions.ts", "src/text-editor/actions.ts"],
+            "locations": ["src/text-editor/actions.ts"],
             "translation": "Tabla"
         },
         "33lougtg6bc9w": {
@@ -6292,11 +6165,6 @@
             "source": "A page that loads, with the spinner over a line saying what it waits for.",
             "locations": ["src/spinner/spinner.scenario.tsx"],
             "translation": "Una página que carga, con el indicador sobre una línea que dice qué espera."
-        },
-        "35as21n845w5k": {
-            "source": "Count {$p0}",
-            "locations": ["src/data-table/data-table.tsx"],
-            "translation": "Recuento {$p0}"
         },
         "35d67m228cqbj": {
             "source": "The channels a person is told by, under their legend.",
@@ -6589,11 +6457,6 @@
             "locations": ["src/number-field/number-field.tsx"],
             "translation": "Disminuir"
         },
-        "38m8kdxd1ynq2": {
-            "source": "Pin to end",
-            "locations": ["src/data-table/actions.ts"],
-            "translation": "Fijar al final"
-        },
         "38oiwl8f6h94s": {
             "source": "Indented beside a line, as nested items are.",
             "locations": ["src/collapsible/collapsible.tsx"],
@@ -6704,7 +6567,7 @@
         "3a33o4hfxfzu6": {
             "source": "Clear sort",
             "context": "action",
-            "locations": ["src/data-table/actions.ts", "src/sort/sort.tsx"],
+            "locations": ["src/sort/sort.tsx"],
             "translation": "Quitar orden"
         },
         "3a51coq5vu513": {
@@ -6829,12 +6692,6 @@
             "source": "A photo's thirds over its frame, to line up a horizon.",
             "locations": ["src/cropper/cropper.scenario.tsx"],
             "translation": "Los tercios de una foto sobre su marco, para alinear un horizonte."
-        },
-        "3be28vjtqhymr": {
-            "source": "Selected rows",
-            "context": "title",
-            "locations": ["src/data-table/data-table.tsx"],
-            "translation": "Filas seleccionadas"
         },
         "3bii52j4bbak": {
             "source": "Refuses the option where it cannot be chosen now.",
@@ -7046,12 +6903,6 @@
             "locations": ["src/sort/sort.tsx"],
             "translation": "Si los campos están en una fila o en una columna."
         },
-        "3dlbv1fmvo1qm": {
-            "source": "Collapse row",
-            "context": "action",
-            "locations": ["src/data-table/data-table.tsx"],
-            "translation": "Contraer fila"
-        },
         "3dlqikpteq7ej": {
             "source": "A donut of the share of each notebook, its total of notes in the middle.",
             "locations": ["src/chart/chart.scenario.tsx"],
@@ -7097,7 +6948,7 @@
         },
         "3dxo3c8vsihw1": {
             "source": "Go to the next page",
-            "locations": ["src/data-table/data-table.tsx", "src/pagination/pagination.tsx"],
+            "locations": ["src/pagination/pagination.tsx"],
             "translation": "Ir a la página siguiente"
         },
         "3e00zk7ivg272": {
@@ -7134,11 +6985,6 @@
             "source": "Run an action through the palette, as a browser opens it and types.",
             "locations": ["src/action/action-palette.scenario.tsx"],
             "translation": "Ejecutar una acción desde la paleta, como un navegador la abre y escribe."
-        },
-        "3e8mbx3eutorn": {
-            "source": "Min {$p0}",
-            "locations": ["src/data-table/data-table.tsx"],
-            "translation": "Mín. {$p0}"
         },
         "3e8vtligz479l": {
             "source": "An agent's turn as it happens: open while it works, and a summary once done.",
@@ -7727,11 +7573,6 @@
             "locations": ["src/composer/mention.tsx"],
             "translation": "Mencionar"
         },
-        "3m879noki0spe": {
-            "source": "Go to the first page",
-            "locations": ["src/data-table/data-table.tsx"],
-            "translation": "Ir a la primera página"
-        },
         "3m88ifmgr362": {
             "source": "A combobox that picks the notebook a note moves to.",
             "locations": ["src/combobox/combobox.scenario.tsx"],
@@ -7809,11 +7650,6 @@
             "locations": ["src/dropdown-menu/dropdown-menu.scenario.tsx"],
             "translation": "Abrir un menú desplegable con el puntero sobre el menú y luego entrar en sus elementos y recorrerlos."
         },
-        "3mt4o04j2gkcq": {
-            "source": "Latest {$p0}",
-            "locations": ["src/data-table/data-table.tsx"],
-            "translation": "Última fecha {$p0}"
-        },
         "3n2takeuou0k1": {
             "source": "The notes counted by stage, picking the done ones in the filter, then every note again.",
             "locations": ["src/filter/facet.scenario.tsx"],
@@ -7856,12 +7692,6 @@
             "source": "A space's usage as three small cards, each a figure and its label.",
             "locations": ["src/card/card.scenario.tsx"],
             "translation": "El uso de un espacio en tres tarjetas pequeñas, cada una con una cifra y su etiqueta."
-        },
-        "3nnk1s8gdk425": {
-            "source": "Select row",
-            "context": "action",
-            "locations": ["src/data-table/data-table.tsx"],
-            "translation": "Seleccionar fila"
         },
         "3nov4o6dgh1do": {
             "source": "Open row menu",
@@ -7954,11 +7784,6 @@
             "source": "Move the focus along a row and down a column of a grid layout, to the row's end and the grid's start, each option it lands on selected.",
             "locations": ["src/list-box/list-box.scenario.tsx"],
             "translation": "Mover el foco por una fila y bajar por una columna de una cuadrícula, al final de la fila y al inicio de la cuadrícula, seleccionando cada opción alcanzada."
-        },
-        "3ovhbs3y3gexl": {
-            "source": "A launch's tasks with a filter, resizable pinned columns, editable titles and row actions.",
-            "locations": ["src/data-table/data-table.scenario.tsx"],
-            "translation": "Las tareas de un lanzamiento con un filtro, columnas fijas redimensionables, títulos editables y acciones de fila."
         },
         "3ox4xu5lyxaqj": {
             "source": "Toggle",
@@ -8082,11 +7907,6 @@
             "locations": ["src/dropzone/dropzone.tsx"],
             "translation": "Su recuadro a toda altura, o pequeño en una fila."
         },
-        "3qazhufr7a694": {
-            "source": "Earliest {$p0}",
-            "locations": ["src/data-table/data-table.tsx"],
-            "translation": "Primera fecha {$p0}"
-        },
         "3qdrx8eqq6g8f": {
             "source": "Refuses the item where its action cannot run now.",
             "locations": ["src/menu/menu.tsx"],
@@ -8128,11 +7948,6 @@
             "context": "option",
             "locations": ["src/file-item/file-item.tsx"],
             "translation": "No enviado"
-        },
-        "3r7rtez8vpasg": {
-            "source": "Page {$p0} of {$p1}",
-            "locations": ["src/data-table/data-table.tsx"],
-            "translation": "Página {$p0} de {$p1}"
         },
         "3r83fheqhuf8p": {
             "source": "Smileys and emotion",
@@ -8393,11 +8208,6 @@
             "locations": ["src/composer/composer.tsx"],
             "translation": "Elevado"
         },
-        "3u55on0c1imzz": {
-            "source": "Pin to start",
-            "locations": ["src/data-table/actions.ts"],
-            "translation": "Fijar al principio"
-        },
         "3u5ak4l4bfj0e": {
             "source": "An app's sidebar of notebooks beside its main content.",
             "locations": ["src/sidebar/sidebar.scenario.tsx"],
@@ -8503,11 +8313,6 @@
             "context": "title",
             "locations": ["src/action/action.ts"],
             "translation": "Ayuda"
-        },
-        "3vhk0sya1w7e": {
-            "source": "Move the focus between a data table's cells with the arrow keys, Home and End, onto a cell's single control.",
-            "locations": ["src/data-table/data-table.scenario.tsx"],
-            "translation": "Mover el foco entre las celdas de una tabla de datos con las flechas, Inicio y Fin, hasta el control único de una celda."
         },
         "3vjwxx8ut4yps": {
             "source": "Into the pane",
@@ -8782,21 +8587,6 @@
             "locations": ["src/alert/alert.tsx", "src/status-bar/sync.tsx"],
             "translation": "Cerrar"
         },
-        "7rh8p0ir36hy": {
-            "source": [
-                ".input {$p1 :number}",
-                ".match $p1",
-                "one {{{$p0} of {$p1} row selected}}",
-                "* {{{$p0} of {$p1} rows selected}}"
-            ],
-            "locations": ["src/data-table/data-table.tsx"],
-            "translation": [
-                ".input {$p1 :number}",
-                ".match $p1",
-                "one {{{$p0} de {$p1} fila seleccionada}}",
-                "* {{{$p0} de {$p1} filas seleccionadas}}"
-            ]
-        },
         "7rth0ridshmh": {
             "source": "Add state",
             "context": "action",
@@ -8929,8 +8719,7 @@
             "context": "action",
             "locations": [
                 "src/action/action-bar.scenario.tsx",
-                "src/action/action-menu.scenario.tsx",
-                "src/data-table/data-table.scenario.tsx"
+                "src/action/action-menu.scenario.tsx"
             ],
             "translation": "Archivar"
         },
@@ -9143,11 +8932,6 @@
             "locations": ["src/object-view/object-view.scenario.tsx"],
             "translation": "Las vistas de tareas como selector, para el encabezado de una sección."
         },
-        "cmt8nowvmrfo": {
-            "source": "Average {$p0}",
-            "locations": ["src/data-table/data-table.tsx"],
-            "translation": "Promedio {$p0}"
-        },
         "cnu1vs3bo5aq": {
             "source": "Lines",
             "context": "label",
@@ -9320,11 +9104,6 @@
             "locations": ["src/resizable/resizable.scenario.tsx"],
             "translation": "Arrastrar un divisor desde unos píxeles junto a su línea."
         },
-        "eaxz1h2d0qys": {
-            "source": "A thousand notes in a scrolling table that renders only the rows in view.",
-            "locations": ["src/data-table/data-table.scenario.tsx"],
-            "translation": "Mil notas en una tabla desplazable que solo renderiza las filas visibles."
-        },
         "eg8kp59jvljr": {
             "source": "A launch plan of linked tasks that move and stretch along the days.",
             "locations": ["src/timeline/timeline.scenario.tsx"],
@@ -9403,11 +9182,6 @@
             "source": "This shows once you are back online.",
             "locations": ["src/object-view/status.tsx"],
             "translation": "Esto aparece cuando vuelvas a estar en línea."
-        },
-        "f0dys2zi5zi4": {
-            "source": "Sum {$p0}",
-            "locations": ["src/data-table/data-table.tsx"],
-            "translation": "Suma {$p0}"
         },
         "f0i9m8a5uy91": {
             "source": "Flip horizontally",
@@ -9695,11 +9469,6 @@
             "source": "Move a splitter with Home and End to its panel's limits in pixels.",
             "locations": ["src/resizable/resizable.scenario.tsx"],
             "translation": "Mover un divisor con Inicio y Fin hasta los límites de su panel en píxeles."
-        },
-        "ix4gmq0j5tf6": {
-            "source": "Notes grouped by notebook, each group collapsed to its words sum.",
-            "locations": ["src/data-table/data-table.scenario.tsx"],
-            "translation": "Notas agrupadas por cuaderno, cada grupo plegado en su suma de palabras."
         },
         "ixwyl2cem3z7": {
             "source": "A switch composed from its root and thumb parts.",
@@ -10901,32 +10670,15 @@
             "locations": ["src/input-group/input-group.scenario.tsx"],
             "translation": "El enlace de una nota, con su dirección junto al campo."
         },
-        "xs6w9kzliwmt": {
-            "source": "Move left",
-            "context": "action",
-            "locations": ["src/data-table/actions.ts"],
-            "translation": "Mover a la izquierda"
-        },
         "xyzyctp05vuv": {
             "source": "A due day in a field that takes no input while its form saves.",
             "locations": ["src/date-picker/date-picker.scenario.tsx"],
             "translation": "Un día de vencimiento en un campo que no admite entrada mientras su formulario guarda."
         },
-        "xzaw5u9cpblh": {
-            "source": "Sort descending",
-            "context": "action",
-            "locations": ["src/data-table/actions.ts"],
-            "translation": "Ordenar de forma descendente"
-        },
         "y0og7ppbw9ji": {
             "source": "Medium-light skin tone",
             "locations": ["src/emoji-picker/emoji-picker.tsx"],
             "translation": "Tono de piel claro medio"
-        },
-        "y3mk4cvr6c2t": {
-            "source": "Max {$p0}",
-            "locations": ["src/data-table/data-table.tsx"],
-            "translation": "Máx. {$p0}"
         },
         "y3sob19rjvvq": {
             "source": "the list",
@@ -11020,12 +10772,6 @@
             "context": "option",
             "locations": ["src/object-picker/object-picker.tsx", "src/palette/palette.tsx"],
             "translation": "Buscando…"
-        },
-        "zobhg1w2nev8": {
-            "source": "Toggle columns",
-            "context": "title",
-            "locations": ["src/data-table/data-table.tsx"],
-            "translation": "Mostrar u ocultar columnas"
         },
         "zvu0oqatqx7f": {
             "source": "A label's color in a popover, with its opacity, presets and the screen's colors.",

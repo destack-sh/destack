@@ -133,7 +133,7 @@ export class FieldState {
     }
 
     /** Return the attributes that connect a control element to its field. */
-    attributes(): FieldControlAttributes {
+    attributes(): FieldStateAttributes {
         // read each as it is read, so that they follow the field
         const { id, value, descriptions, isInvalid, isDisabled } = this;
 
@@ -166,7 +166,7 @@ interface FieldDescriptionState {
 }
 
 /** The attributes that connect a control element to its field. */
-export type FieldControlAttributes = {
+export type FieldStateAttributes = {
     /** The id the field's label points at. */
     readonly id: string;
     /** The name a browser fills it in by, its path in the form. */
