@@ -61,6 +61,34 @@ test("start on the ready socket", async () => {
     await files.remove(exited, { recursive: true });
 });
 
+test("listen in a home made at start", async () => {
+    // listen for a machine in a home that does not exist yet, as a fresh device's first launch does
+    const environment = testHost();
+    const { clock, files, process } = environment;
+    const temporary = await files.makeTemporaryDirectory("process-");
+    const directory = join(temporary, "home");
+    const machine = new MachineProcess(directory, environment);
+    let child: ReturnType<typeof process.spawn> | undefined;
+    await machine.listen(clock.timeout(START_MILLISECONDS), undefined, async () => {
+        child = process.spawn([process.executable, "run", READY], {
+            isDetached: true,
+            stdin: "ignore",
+            variables: { DESTACK_DIRECTORY: directory },
+        });
+
+        return undefined;
+    });
+
+    // expect the machine to serve from the made home
+    expect(await machine.loopback.probe(clock.now())).toEqual({
+        status: "down",
+        reason: "space space-1 failed",
+    });
+
+    child?.kill();
+    await files.remove(temporary, { recursive: true });
+});
+
 test("start once a stopping machine lets its lock go", async () => {
     // hold the lock as a machine that left its endpoint and still stops
     const environment = testHost();
