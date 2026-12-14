@@ -30,6 +30,7 @@ export {
     isTextField,
     palette,
     place,
+    placeAt,
     redo,
     undo,
     useActions,

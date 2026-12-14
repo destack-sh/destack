@@ -373,7 +373,12 @@ function connect(shell: Shell, host: ViewHost, signal: AbortSignal): void {
                 icon: action.icon ?? null,
                 shortcut: actions.shortcut(action) ?? null,
             })),
-        { effect: (listed) => shell.list(listed), error: (error) => void ViewState.report(error) },
+        {
+            effect: (listed) => shell.list(listed),
+            error: (error) => {
+                ViewState.report(error);
+            },
+        },
     );
 
     // tell a framing shell about focus and height

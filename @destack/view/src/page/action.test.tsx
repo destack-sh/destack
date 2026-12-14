@@ -1,6 +1,15 @@
 import { Localization, t, argument, plural } from "@destack/locale";
 import { expect, expectTypeOf, onTestFinished, test, vi } from "@destack/test";
-import { createMemo, createRoot, createSignal, flush, Loading, onCleanup } from "solid-js";
+import {
+    createEffect,
+    createMemo,
+    createRoot,
+    createSignal,
+    flush,
+    Loading,
+    onCleanup,
+    Show,
+} from "solid-js";
 import {
     type Action,
     Keybinding,
@@ -27,6 +36,7 @@ import {
     type ActionQuestion,
     ActionRegistry,
     type ActionResult,
+    place,
     undo,
 } from "./action.ts";
 import { none, principal, relation } from "@destack/access";
@@ -1433,7 +1443,7 @@ test("give the page a place that follows its component", () => {
     const shown = () => {
         flush();
 
-        return actions.places(null).map((place) => JSON.stringify(place));
+        return actions.places(null).map((given) => JSON.stringify(given));
     };
     const first = shown();
     setCurrent(card.policy.reference("board-1", "card-2"));
@@ -1445,6 +1455,43 @@ test("give the page a place that follows its component", () => {
         [JSON.stringify(Place.current(card.policy.reference("board-1", "card-2")))],
         [],
     ]);
+});
+
+test("give the actions a part's last place, never its state once it ends", () => {
+    // show a card's part, which gives its place, and follow the places at it from outside
+    const actions = new ActionRegistry();
+    const [current, setCurrent] = createSignal<ObjectReference | undefined>(
+        card.policy.reference("board-1", "card-1"),
+    );
+    let inside: Element | undefined;
+    render(
+        () => (
+            <Show when={current()}>
+                {(shown) => (
+                    <div ref={place(() => Place.current(shown()))}>
+                        <output ref={(element) => void (inside = element)} />
+                    </div>
+                )}
+            </Show>
+        ),
+        { actions },
+    );
+    const followed: number[] = [];
+    const errors: unknown[] = [];
+    createRoot(() =>
+        createEffect(() => (inside === undefined ? 0 : actions.places(inside).length), {
+            effect: (count) => void followed.push(count),
+            error: (error) => void errors.push(error),
+        }),
+    );
+    flush();
+
+    // end the part
+    setCurrent(undefined);
+    flush();
+
+    // expect its place, then none, and no read of its ended state
+    expect({ followed, errors }).toEqual({ followed: [1, 0], errors: [] });
 });
 
 test("pick from search results", async () => {

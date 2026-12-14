@@ -300,7 +300,9 @@ export class FrameRegistry {
         const actions = this.#actions;
         createEffect(() => actions.actions(null).flatMap((action) => actions.keybindings(action)), {
             effect: (keybindings) => frame.forward(keybindings),
-            error: (error) => void ViewState.report(error),
+            error: (error) => {
+                ViewState.report(error);
+            },
         });
 
         // list the frame until it goes
