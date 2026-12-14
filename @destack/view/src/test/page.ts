@@ -180,9 +180,8 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
         const host = inject("host");
         const tab =
             host.kind === "memory"
-                ? await ScenarioTab.show(scenario, simulation, host)
-                : await ScenarioTab.space(scenario, host);
-        await BrowserScreen.trace(tab.page, scenario.name, testContext);
+                ? await ScenarioTab.show(scenario, simulation, host, testContext)
+                : await ScenarioTab.space(scenario, host, testContext);
         const load = present(tab.load, "the tab's load");
         const screen = new BrowserScreen(tab.page, tab.time, tab.pointer, tab.errors, load);
         Driver.report(scenario, "page", opened);
@@ -415,6 +414,7 @@ class ScenarioTab {
         scenario: Scenario<unknown, Step | SimulationStep, Observation, Globals, JSX.Element>,
         simulation: Simulation,
         host: Extract<ScenarioHost, { readonly kind: "memory" }>,
+        testContext: TestContext | undefined,
     ): Promise<ScenarioTab> {
         // take an idle tab, else open one, rendering at the world's time unless a bench plays in real time
         const kind = scenario.globals?.pointer ?? "mouse";
@@ -424,6 +424,9 @@ class ScenarioTab {
             (await ScenarioTab.#open(scenario.name, kind, time, host, true));
         tab.name = scenario.name;
         tab.errors.length = 0;
+
+        // trace where the page is once its test fails, from before it loads, as its load may hang
+        await BrowserScreen.trace(tab.page, scenario.name, testContext);
 
         // profile the page's start when the run profiles
         const { profiler } = tab;
@@ -501,6 +504,7 @@ class ScenarioTab {
     static async space(
         scenario: Scenario<unknown, Step | SimulationStep, Observation, Globals, JSX.Element>,
         host: Extract<ScenarioHost, { readonly kind: "space" }>,
+        testContext: TestContext | undefined,
     ): Promise<ScenarioTab> {
         // refuse a scenario of anything but a view, which alone has a page in a space
         if (!(scenario.of instanceof View)) {
@@ -510,6 +514,7 @@ class ScenarioTab {
         // open the view at the universe, which sends the page on to its installation's origin
         const kind = scenario.globals?.pointer ?? "mouse";
         const tab = await ScenarioTab.#open(scenario.name, kind, "real", host, false);
+        await BrowserScreen.trace(tab.page, scenario.name, testContext);
         const view = scenario.of.categories.includes("main") ? {} : { view: scenario.of.name };
         const address = ViewAddress.of({
             space: host.space,
