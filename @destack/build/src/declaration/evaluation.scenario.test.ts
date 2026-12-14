@@ -355,7 +355,7 @@ test("report why a declaration cannot be described", async () => {
     expect(await refusal(workspacePackage.build({ outputs: OUTPUTS }))).toEqual([
         "BAD_REQUEST",
         "INSPECTION_INVALID",
-        "declaration thing 'greeting' in 'src/app.ts' is invalid: failed with 'a thing cannot be described'",
+        "declaration thing 'greeting' in 'src/app.ts' is invalid: a thing cannot be described",
     ]);
 });
 

@@ -728,7 +728,7 @@ async function describeDeclaration(
         const failure = cause instanceof Error ? cause : new Error(String(cause));
         throw BuildError.of(
             "INSPECTION_INVALID",
-            `declaration ${kind.kind} '${name}' in '${site.module}' is invalid: failed with '${failure.message}'`,
+            `declaration ${kind.kind} '${name}' in '${site.module}' is invalid: ${failure.message}`,
             { cause },
         );
     }
