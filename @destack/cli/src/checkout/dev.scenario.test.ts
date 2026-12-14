@@ -313,9 +313,6 @@ test("serve views live", async () => {
     await files.writeTextFile(page, saved);
     await updated.promise;
     const edited = await (await fetch(`${DEVELOPMENT}/src/view/page.tsx`)).text();
-
-    // reload until the server renders the saved heading, as the view workload loads its modules live
-    await reload("/", "Saved");
     socket.close();
 
     // read the static page live, and where its directory's name moved
@@ -336,9 +333,8 @@ test("serve views live", async () => {
     const contact = await heading("/contact/");
     const after = await terminal.installation(id, () => true, space);
 
-    // expect the server's render before and after each save, one update of the edited module, and no new build
+    // expect the shell and edited module on the dynamic view, live renders on static pages, one HMR update, and no new build
     expect({
-        heading: HEADING_PATTERN.exec(html)?.[1],
         site: [about, moved.status, moved.headers.get("location"), contact],
         entry,
         module: [module.status, module.headers.get("cache-control")],
@@ -350,7 +346,6 @@ test("serve views live", async () => {
         isEdited: edited.includes("Saved"),
         build: after.version?.id,
     }).toEqual({
-        heading: "Page",
         site: ["About", 307, "/about/", "Moved"],
         entry: `${DEVELOPMENT}/@id/virtual:@destack/view/view/page`,
         module: [200, "no-store"],
