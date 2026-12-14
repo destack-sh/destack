@@ -1,16 +1,16 @@
 import { type Digest, present } from "@destack/schema";
 import { PackageError } from "../error/error.ts";
 import { BuildImage } from "./image.ts";
-import type { BuildManifest } from "./manifest.ts";
+import { BuildManifest } from "./manifest.ts";
 
-/** The builtin builds a host links an app's images to, from the images it ships. */
+/** The builds a host links an app's images to: its builtins and the packages they reach. */
 export class BuildHost {
-    /** The builtin build of each package name. */
+    /** The build of each Destack package the builtins reach, the builtins among them, by name. */
     readonly builds: ReadonlyMap<string, Digest>;
     /** The links of each shipped build, from the image that ships it. */
     readonly links: ReadonlyMap<Digest, Readonly<Record<string, Digest>>>;
 
-    /** Keep the builtin builds and the links of every shipped build. */
+    /** Keep the builds the builtins reach and the links of every shipped build. */
     constructor(
         builds: ReadonlyMap<string, Digest>,
         links: ReadonlyMap<Digest, Readonly<Record<string, Digest>>>,
@@ -24,32 +24,57 @@ export class BuildHost {
         images: readonly BuildImage[],
         manifest: (digest: Digest) => Promise<BuildManifest>,
     ): Promise<BuildHost> {
-        // read each shipped build's links, and the package of each builtin build
-        const builds = new Map<string, Digest>();
+        // read each shipped build's links, and each builtin build
+        const builtins: Digest[] = [];
         const links = new Map<Digest, Readonly<Record<string, Digest>>>();
         for (const image of images) {
             for (const build of BuildImage.builds(image)) {
                 links.set(build, BuildImage.links(image, build));
-                const read = await manifest(build);
-                if (read.role === "builtin") {
-                    builds.set(read.package.name, build);
+                if ((await manifest(build)).role === "builtin") {
+                    builtins.push(build);
                 }
+            }
+        }
+
+        // index each Destack package the builtins reach by name, as a page loads one build of each
+        const builds = new Map<string, Digest>();
+        const reached = new Set(builtins);
+        for (const build of reached) {
+            const read = await manifest(build);
+            if (BuildManifest.isPackage(read)) {
+                const { name } = read.package;
+                if ((builds.get(name) ?? build) !== build) {
+                    throw PackageError.of(
+                        "BUILD_INVALID",
+                        `host is invalid: its builtins reach two builds of package '${name}'`,
+                    );
+                }
+                builds.set(name, build);
+            }
+            for (const linked of Object.values(
+                present(links.get(build), `the links of build '${build}'`),
+            )) {
+                reached.add(linked);
             }
         }
 
         return new BuildHost(builds, links);
     }
 
-    /** Link the builtins an image leaves to its host, refusing one the host lacks. */
+    /** Link an image to its host's builtins and to the host's build of each package they reach. */
     async link(
         image: BuildImage,
         manifest: (digest: Digest) => Promise<BuildManifest>,
     ): Promise<BuildImage> {
-        // link each build to the image's builtins it requires unlinked
+        // link each build to the host's build of each package the host reaches, and to its builtins
         const builds: Record<Digest, Readonly<Record<string, Digest>>> = { ...image.builds };
         const pending = BuildImage.builds(image);
         for (const digest of pending) {
-            const own = { ...builds[digest] };
+            const own = Object.fromEntries(
+                Object.entries(present(builds[digest], `the links of build '${digest}'`)).map(
+                    ([name, linked]) => [name, this.builds.get(name) ?? linked],
+                ),
+            );
             const required = Object.keys((await manifest(digest)).requires);
             const builtins = required.filter((name) => image.builtins.includes(name));
             for (const name of builtins.filter((each) => own[each] === undefined)) {
@@ -72,6 +97,7 @@ export class BuildHost {
             }
         }
 
-        return BuildImage.of(image.root, builds);
+        // keep the builds the root reaches, leaving out the image's own builds the host replaced
+        return BuildImage.at(BuildImage.of(image.root, builds), image.root);
     }
 }
