@@ -856,25 +856,28 @@ export class FlagSet {
 }
 
 /** Write the JSON Schema a flag reads an action's input by, an object's its identifier's. */
-function jsonOf({ value }: ActionInput): JsonObject {
+function jsonOf({ type }: ActionInput): JsonObject {
     // read a number within its limits, a yes or no, a choice, or text
-    if (value.kind === "number") {
-        const { minimum, maximum } = value;
+    if (type.kind === "number") {
+        const { minimum, maximum } = type;
 
         return {
             type: "number",
             ...(minimum === undefined ? {} : { minimum }),
             ...(maximum === undefined ? {} : { maximum }),
         };
-    } else if (value.kind === "time") {
+    } else if (type.kind === "time" || type.kind === "duration") {
         return { type: "number" };
-    } else if (value.kind === "date") {
+    } else if (type.kind === "date") {
         return { type: "string", format: "date" };
-    } else if (value.kind === "boolean") {
+    } else if (type.kind === "boolean") {
         return { type: "boolean" };
-    } else if (value.kind === "choice") {
-        return { type: "string", enum: value.choices.map((each) => each.value) };
+    } else if (type.kind === "choice") {
+        return { type: "string", enum: type.choices.map((each) => each.value) };
     }
 
-    return { type: value.kind === "json" ? "object" : "string" };
+    // read JSON and a message as an object, else text
+    const isObject = type.kind === "json" || type.kind === "message";
+
+    return { type: isObject ? "object" : "string" };
 }

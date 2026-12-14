@@ -397,9 +397,9 @@ export class Pager {
                     ? ""
                     : question === "confirmation"
                       ? `type ${CONFIRMATION} to ${title.toLowerCase()} for good`
-                      : question.value.kind === "choice"
-                        ? `${question.name} (${question.value.choices.map((each) => each.value).join("/")})`
-                        : question.value.kind === "boolean"
+                      : question.type.kind === "choice"
+                        ? `${question.name} (${question.type.choices.map((each) => each.value).join("/")})`
+                        : question.type.kind === "boolean"
                           ? `${question.name} (yes/no)`
                           : question.name;
 
@@ -456,14 +456,18 @@ function answerOf(question: Question, text: string): Typed {
 
     // read a number or a time, a boolean, a choice or text by the input's kind
     const number = Number(text);
-    if (question.value.kind === "number" || question.value.kind === "time") {
+    if (
+        question.type.kind === "number" ||
+        question.type.kind === "time" ||
+        question.type.kind === "duration"
+    ) {
         return Number.isFinite(number) && question.takes(number) ? { value: number } : "invalid";
-    } else if (question.value.kind === "date") {
+    } else if (question.type.kind === "date") {
         return question.takes(text) ? { value: text } : "invalid";
-    } else if (question.value.kind === "boolean") {
+    } else if (question.type.kind === "boolean") {
         return text === "yes" ? { value: true } : text === "no" ? { value: false } : "invalid";
-    } else if (question.value.kind === "choice") {
-        return question.value.choices.some((each) => each.value === text)
+    } else if (question.type.kind === "choice") {
+        return question.type.choices.some((each) => each.value === text)
             ? { value: text }
             : "invalid";
     }

@@ -141,7 +141,7 @@ test("draw states", () => {
             color: null,
         },
     ];
-    const every = ["title", "state", "estimate", "dueAt", "color", "id"];
+    const every = ["title", "state", "estimate", "dueAt", "id"];
     const narrow = TestCli.terminal({ columns: 40, rows: 24 });
 
     expect({

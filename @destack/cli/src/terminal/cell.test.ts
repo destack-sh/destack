@@ -1,3 +1,4 @@
+import { Localization, SOURCE_LOCALE } from "@destack/locale";
 import { expect, test } from "@destack/test";
 import { ObjectReference } from "@destack/sync";
 import { Cell } from "./cell.ts";
@@ -19,9 +20,10 @@ function written(isTerminal: boolean): string {
         swatch: (_hue: unknown, text: string) => text,
         timeZone: "UTC",
         locale: "en",
+        localization: Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" }),
     };
 
-    return Cell.of({ kind: "reference", value: TASK }, surface, 0).text;
+    return Cell.of({ kind: "object", types: "any" }, TASK, surface, 0).text;
 }
 
 test("write a reference by its object's id", () => {

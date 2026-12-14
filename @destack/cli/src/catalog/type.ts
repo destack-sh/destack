@@ -493,7 +493,7 @@ async function invoke(
     const { revision } = values;
     const required = revision === undefined ? {} : { revision };
     const referred = Object.fromEntries(
-        call.inputs.map(({ name, value: takes }) => {
+        call.inputs.map(({ name, type: takes }) => {
             const value = values[name];
             if (typeof value === "string" && takes.kind === "person") {
                 return [name, principal.user.reference(Scope.universe.id, value)];

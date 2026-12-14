@@ -6,7 +6,6 @@ import {
     ObjectAppearance,
     type ObjectGroup,
     type ObjectType,
-    ObjectValue,
     ObjectView,
     ObjectTableLayout,
 } from "@destack/object";
@@ -307,16 +306,12 @@ export class Frame {
             }
 
             // write a reference as its object's label, any other value by its meaning
-            const value = row[column];
+            const value = type.value(row, column);
             const id = Frame.#identifier(type, column, value);
             const referenced = id === undefined ? undefined : this.references.get(column)?.get(id);
             const cell =
                 referenced === undefined
-                    ? Cell.of(
-                          ObjectValue.of(type, column, value, terminal.localization),
-                          terminal,
-                          this.context.moment.now,
-                      )
+                    ? Cell.of(type.valueType(column), value, terminal, this.context.moment.now)
                     : Cell.plain(this.label(referenced));
 
             // mark the title with the object's color

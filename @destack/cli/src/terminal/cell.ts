@@ -1,5 +1,7 @@
-import type { ObjectValue, StateStage } from "@destack/object";
-import { PlainDate, TimeZone } from "@destack/schema";
+import { ActionInput, type StateStage, ValueType } from "@destack/object";
+import type { Localization } from "@destack/locale";
+import { type JsonValue, PlainDate, schema, TimeZone } from "@destack/schema";
+import { ObjectReference } from "@destack/sync";
 import type { Terminal } from "./index.ts";
 
 /** The nearest a time lies to now and still reads relative, a week in milliseconds. */
@@ -32,7 +34,10 @@ const ABSENT = "–";
 const ABSENT_PROGRAM = "-";
 
 /** The styles, zone and locale a cell writes its value in. */
-type Surface = Pick<Terminal, "style" | "tone" | "swatch" | "isTerminal" | "timeZone" | "locale">;
+type Surface = Pick<
+    Terminal,
+    "style" | "tone" | "swatch" | "isTerminal" | "timeZone" | "locale" | "localization"
+>;
 
 /** One value as a terminal draws it: its text, its alignment and the paint fitted text takes. */
 export interface Cell {
@@ -51,81 +56,62 @@ export const Cell = {
         return { text: flatten(text), align: "start", paint: (fitted) => fitted };
     },
 
-    /** Write an object's value for a person, or whole for a program, at a moment. */
-    of(value: ObjectValue, surface: Surface, now: number): Cell {
-        // write a program's value whole
+    /** Write a value of a type for a person, or whole for a program, at a moment. */
+    of(type: ValueType, value: JsonValue | undefined, surface: Surface, now: number): Cell {
+        // write a program's value whole, and absence dim
         const dim = (fitted: string) => surface.style("dim", fitted);
         if (!surface.isTerminal) {
-            return Cell.plain(program(value));
-        }
-        // write absence dim
-        else if (value.kind === "absent") {
+            return Cell.plain(program(type, value, surface.localization));
+        } else if (value === undefined) {
             return { text: ABSENT, align: "start", paint: dim };
         }
         // write a number in the locale, at the end
-        else if (value.kind === "number") {
-            return {
-                ...Cell.plain(
-                    new Intl.NumberFormat(surface.locale, value.format).format(value.value),
-                ),
-                align: "end",
-            };
+        else if (type.kind === "number") {
+            const number = schema.number().parse(value);
+            const text = new Intl.NumberFormat(surface.locale, type.format).format(number);
+
+            return { ...Cell.plain(text), align: "end" };
         }
-        // write an event's time on its clock to the millisecond
-        else if (value.kind === "time" && value.precision === "millisecond") {
-            return Cell.plain(timestamp(value.value, surface, now));
-        }
-        // write any other time near now relative, else as a date
-        else if (value.kind === "time") {
-            return Cell.plain(time(value.value, surface, now));
+        // write an event's time on its clock to the millisecond, any other time near now relative
+        else if (type.kind === "time") {
+            const instant = ValueType.milliseconds(type, value);
+
+            return Cell.plain(
+                type.precision === "millisecond"
+                    ? timestamp(instant, surface, now)
+                    : time(instant, surface, now),
+            );
         }
         // write a date in the locale, with its year when it differs from now's
-        else if (value.kind === "date") {
-            return Cell.plain(day(value.value, surface, now));
+        else if (type.kind === "date") {
+            return Cell.plain(day(PlainDate.parse(value), surface, now));
         }
         // write a duration in its largest fitting unit, at the end
-        else if (value.kind === "duration") {
-            return { ...Cell.plain(Cell.duration(value.value)), align: "end" };
+        else if (type.kind === "duration") {
+            const text = Cell.duration(ValueType.milliseconds(type, value));
+
+            return { ...Cell.plain(text), align: "end" };
         }
         // write a boolean as a check, false dim
-        else if (value.kind === "boolean") {
-            return value.value ? Cell.plain("✓") : { text: ABSENT, align: "start", paint: dim };
+        else if (type.kind === "boolean") {
+            return value === true ? Cell.plain("✓") : { text: ABSENT, align: "start", paint: dim };
         }
-        // mark a state by its stage, toned by it
-        else if (value.kind === "state") {
-            const text = `${STAGE_MARKS[value.stage]} ${value.title}`;
-            const paint =
-                value.stage === "initial"
-                    ? dim
-                    : (fitted: string) =>
-                          surface.tone(value.stage === "final" ? "done" : "accent", fitted);
-
-            return { text, align: "start", paint };
-        }
-        // write a choice by its title, in its hue
-        else if (value.kind === "choice") {
-            const { color } = value;
-            const paint =
-                color === undefined
-                    ? (fitted: string) => fitted
-                    : (fitted: string) => surface.swatch(color, fitted);
-
-            return { text: flatten(value.title), align: "start", paint };
+        // mark a state by its stage and tone, and a choice by its title in its hue
+        else if (type.kind === "choice") {
+            return choice(type, value, surface);
         }
         // write another object or a principal by its id
-        else if (value.kind === "reference" || value.kind === "subject") {
-            return Cell.plain(value.value.id);
+        else if (type.kind === "object" || type.kind === "person") {
+            return Cell.plain(ObjectReference.parse(value).id);
         }
-        // write a list of texts as a list
-        else if (value.kind === "texts") {
-            return Cell.plain(value.value.join(", "));
-        }
-        // write structure as JSON, dim
-        else if (value.kind === "json") {
-            return { ...Cell.plain(JSON.stringify(value.value)), paint: dim };
+        // write text as it reads, a list of texts as a list, and other structure as JSON, dim
+        else if (type.kind === "text" || type.kind === "message") {
+            return Cell.plain(ValueType.text(type, value, surface.localization));
+        } else if (ActionInput.item(type)?.kind === "text") {
+            return Cell.plain(schema.array(schema.string()).parse(value).join(", "));
         }
 
-        return Cell.plain(value.value);
+        return { ...Cell.plain(JSON.stringify(value)), paint: dim };
     },
 
     /** Write a duration in milliseconds as people read it, such as 120ms or 1.20s. */
@@ -176,19 +162,53 @@ export const Cell = {
 };
 
 /** Write a value whole for a program: times in ISO 8601, structure as JSON. */
-function program(value: ObjectValue): string {
-    // write absence as a dash, a time in ISO 8601, an object by its id and structure as JSON
-    if (value.kind === "absent") {
+function program(
+    type: ValueType,
+    value: JsonValue | undefined,
+    localization: Localization,
+): string {
+    // write absence as a dash, a time in ISO 8601, an object by its id, text as it reads
+    if (value === undefined) {
         return ABSENT_PROGRAM;
-    } else if (value.kind === "time") {
-        return new Date(value.value).toISOString();
-    } else if (value.kind === "reference" || value.kind === "subject") {
-        return value.value.id;
-    } else if (value.kind === "json") {
-        return JSON.stringify(value.value);
+    } else if (type.kind === "time") {
+        return new Date(ValueType.milliseconds(type, value)).toISOString();
+    } else if (type.kind === "object" || type.kind === "person") {
+        return ObjectReference.parse(value).id;
+    } else if (type.kind === "text" || type.kind === "message") {
+        return ValueType.text(type, value, localization);
+    } else if (typeof value === "object") {
+        return JSON.stringify(value);
     }
 
-    return String(value.value);
+    return String(value);
+}
+
+/** Write a choice by its title in its hue, and a state by its stage's mark and tone. */
+function choice(
+    type: Extract<ValueType, { readonly kind: "choice" }>,
+    value: JsonValue,
+    surface: Surface,
+): Cell {
+    // mark a state by its stage, the initial one dim
+    const { title, color } = ValueType.choice(type, value, surface.localization);
+    const stage = ValueType.stage(type, value);
+    if (stage !== undefined) {
+        const tone = stage === "final" ? "done" : "accent";
+        const paint =
+            stage === "initial"
+                ? (fitted: string) => surface.style("dim", fitted)
+                : (fitted: string) => surface.tone(tone, fitted);
+
+        return { text: `${STAGE_MARKS[stage]} ${title}`, align: "start", paint };
+    }
+
+    // write a choice in its hue
+    const paint =
+        color === undefined
+            ? (fitted: string) => fitted
+            : (fitted: string) => surface.swatch(color, fitted);
+
+    return { text: flatten(title), align: "start", paint };
 }
 
 /** Write a time near a moment relative to it, any other as a date in the locale and zone. */
