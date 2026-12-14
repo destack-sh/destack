@@ -39,6 +39,20 @@ const EDIT_INPUT = schema.looseObject({
     edits: schema.array(TextEdit),
 });
 
+/** Report whether a call's input has a text edit's field and edits. */
+function isEditInput(
+    value: unknown,
+): value is { readonly field: string; readonly edits: readonly TextEdit[] } {
+    return (
+        typeof value === "object" &&
+        value !== null &&
+        "field" in value &&
+        typeof value.field === "string" &&
+        "edits" in value &&
+        Array.isArray(value.edits)
+    );
+}
+
 /** The columns of an included chunk that assemble its owner's text. */
 const INCLUDED_CHUNK = schema.looseObject({
     field: schema.string(),
@@ -192,7 +206,10 @@ export const Chunk = {
 
     /** Apply a call's edits to one text field, writing the changed chunks. */
     async edit(context: MethodCall): Promise<Undo> {
-        const { field, edits } = EDIT_INPUT.parse(context.input);
+        if (!isEditInput(context.input)) {
+            throw new TypeError("text edit call input is invalid");
+        }
+        const { field, edits } = context.input;
         const id = present(context.id, `the edited ${context.object.name}'s identifier`);
 
         return { inverse: await Chunk.apply(context, id, field, edits) };
@@ -205,21 +222,21 @@ export const Chunk = {
         field: string,
         edits: readonly TextEdit[],
     ): Promise<TextEdit[]> {
-        // read the chunks the edits touch
+        // read the touched chunks, run ownership and mark order counter together
         const owner = context.object;
         const parent: Parent = {
             scope: context.scope,
             parent: owner.reference(context.scope, id),
             field,
         };
-        const rows = await readTouched(context, parent, edits);
+        const marked = edits.filter((edit) => "mark" in edit).length;
+        const [rows, runs, first] = await Promise.all([
+            readTouched(context, parent, edits),
+            context.isPredicted ? [] : startRuns(context, parent, edits),
+            !context.isPredicted && marked > 0 ? issueOrders(context, parent, marked) : undefined,
+        ]);
 
         // order the marks at the home, a prediction leaving them last until it does
-        const marked = edits.filter((edit) => "mark" in edit).length;
-        const first =
-            !context.isPredicted && marked > 0
-                ? await issueOrders(context, parent, marked)
-                : undefined;
         let issued = 0;
         const ordered = edits.map((edit): TextEdit => {
             if (!("mark" in edit)) {
@@ -239,8 +256,7 @@ export const Chunk = {
         const chunks = await recut(context, parent, rows, sequence);
         const nodes = await recount(context, parent, chunks, allowed);
 
-        // record the writer of each new run at the home
-        const runs = context.isPredicted ? [] : await startRuns(context, parent, edits);
+        // write the changed chunks, node counts and new runs
         await context.write(
             ...chunks.map(({ before, after }) => ({ table: textChunkTable, before, after })),
             ...nodes.map(({ before, after }) => ({ table: textNodeTable, before, after })),
@@ -440,17 +456,33 @@ function isCharacter(text: string): boolean {
     return first !== undefined && second === undefined;
 }
 
-/** A piece's run index entry: its chunk, run and first offset. */
-const RUN_ENTRY = schema.looseObject({
-    /** The chunk holding the piece. */
-    row: schema.identifier("chunk"),
-    /** The piece's run. */
-    run: schema.string(),
-    /** The piece's first offset in its run. */
-    start: schema.number().int(),
-});
 /** A piece's entry in the run index. */
-type RunEntry = schema.Infer<typeof RUN_ENTRY>;
+interface RunEntry {
+    /** The chunk holding the piece. */
+    readonly row: Identifier<"chunk">;
+    /** The piece's run. */
+    readonly run: string;
+    /** The piece's first offset in its run. */
+    readonly start: number;
+}
+
+/** Report whether a run index row has the run entry fields. */
+function isRunEntry(entry: Record<string, unknown>): entry is Record<string, unknown> & RunEntry {
+    return (
+        typeof entry["row"] === "string" &&
+        typeof entry["run"] === "string" &&
+        typeof entry["start"] === "number"
+    );
+}
+
+/** Read a run index row as a run entry. */
+function readRunEntry(entry: Record<string, unknown>): RunEntry {
+    if (!isRunEntry(entry)) {
+        throw new TypeError("run index entry is invalid");
+    }
+
+    return entry;
+}
 
 /** The elements of one run an edit inserts: from its start to before its end. */
 interface Segment {
@@ -538,13 +570,12 @@ async function readTouched(
     const ids = holders(entries, named, inserted, parent.field);
 
     // read the chunks with those runs, and the field's first chunk for an insertion at the start
-    const rows =
+    const [rows, first] = await Promise.all([
         ids.length === 0
             ? []
-            : await context
-                  .read(textChunkTable)
-                  .findMany({ where: { ...parent, id: { in: ids } } });
-    const first = isAtStart ? await readFirst(context, parent) : [];
+            : context.read(textChunkTable).findMany({ where: { ...parent, id: { in: ids } } }),
+        isAtStart ? readFirst(context, parent) : [],
+    ]);
     const found = orderChunks([...rows, ...first.filter((row) => !ids.includes(row.id))]);
 
     // take one chunk as it is, else read every chunk from the first touched to the last
@@ -591,7 +622,7 @@ async function seekEntries(
         ),
     );
 
-    return found.flat().map((row) => RUN_ENTRY.parse(row));
+    return found.flat().map((row) => readRunEntry(row));
 }
 
 /** Choose the chunks holding some elements. */
