@@ -408,7 +408,7 @@ export class TableDefinition<
     /** The multikey indexes, built on first read. */
     #multikeyIndexes: readonly MultikeyIndex[] | undefined;
     /** The declared composite entries in declaration order. */
-    readonly #compositeEntries: readonly (readonly [string, Composite])[];
+    readonly #compositeEntries: readonly (readonly [string, Stored])[];
     /** The column names stored inside composite fields. */
     readonly #storedColumns: ReadonlySet<string>;
     /** The primary key properties, read on first use. */
@@ -1588,7 +1588,14 @@ function encodeRow(
         // write the columns the row has
         const value = row[property];
         if (value !== undefined) {
-            encoded[property] = value === null ? null : column.definition.toJson(value);
+            encoded[property] =
+                value === null ||
+                (Column.isPlain(column) &&
+                    (typeof value === "string" ||
+                        typeof value === "number" ||
+                        typeof value === "boolean"))
+                    ? value
+                    : column.definition.toJson(value);
         }
     }
 
