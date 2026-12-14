@@ -55,7 +55,7 @@ export type VaultSelection = schema.Infer<typeof VaultSelection>;
 
 /** A vault a workload binds, as its code reads its secrets. */
 export interface Vault {
-    /** The vault object the binding names, which its package's code puts secrets into. */
+    /** The vault object the binding refers to, which its package's code puts secrets into. */
     readonly reference: ObjectReference;
     /** Read a version of the vault's secret of a name, refusing a secret of any other vault. */
     readonly read: (name: string, selection?: SecretSelection) => Promise<SecretReading>;

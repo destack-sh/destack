@@ -4,167 +4,156 @@ Keep secrets as encrypted versions and rotate them without redeploying.
 
 ## Overview
 
-`@destack/vault` is a secret manager after GCP Secret Manager: vaults, secrets, and numbered versions encrypted at rest.
+`@destack/vault` is Destack's secret manager, like GCP Secret Manager with versions encrypted at rest.
+You store credentials as numbered versions, and rotate them while deployments run.
 
-1. **Declarations**: declare the vaults and secrets your package uses with `defineVault` and `defineSecret`.
-2. **Reads**: read a `Secret` at the version its deployment captured.
-3. **Writes**: store and rotate a `secret`'s numbered `version`s in a `vault`.
+1. **Vaults**: declare a vault with `defineVault`, and put credentials into the `vault` object.
+2. **Secrets**: declare a secret with `defineSecret`, read the `Secret` in your server, and rotate the `secret` object.
+3. **Versions**: read, expire and destroy each version of a `secret` separately.
 
-For example, this is how you declare a vault and a generated signing key, then read the key in your package's server.
+For example, this is how you declare a vault with a signing key the space generates at install, and read the key in your package's server.
 
 ```ts
-import { t } from "@destack/locale";
-import { definePackage, defineMount } from "@destack/object";
-import { implementPackage } from "@destack/object/server";
+import type { PackageContext } from "@destack/object/workload";
 import { SecretReading } from "@destack/resource";
 import { defineSecret, defineVault } from "@destack/vault";
 
-// declare a vault and a signing key generated at install
-const keys = defineVault({ name: "keys" });
-const signingKey = defineSecret({
+declare const context: PackageContext;
+
+// declare a vault, and a signing key generated in the vault at install
+export const keys = defineVault({ name: "keys" });
+export const signingKey = defineSecret({
     name: "signing-key",
     generated: { vault: "keys", algorithm: "ES256" },
 });
-const status = defineMount({ name: "status", path: "/status" });
-const push = definePackage({
-    title: t`Push`,
-    description: t`Push notifications to devices.`,
-    icon: "bell-ring",
-    color: "pink",
-    resources: [keys, signingKey],
-    mounts: [status],
-});
 
-export default implementPackage(push, (context) => {
-    // read the bound secret
-    const secret = context.resources.get(signingKey);
-
-    return {
-        mounts: {
-            status: async () => {
-                // read the key as a JSON Web Key
-                const reading = await secret.read();
-                const key = JSON.parse(SecretReading.text(reading));
-
-                return Response.json({ version: reading.version, algorithm: key.alg });
-            },
-        },
-    };
-});
+// read the key as a JSON Web Key
+const reading = await context.resources.get(signingKey).read();
+const key = JSON.parse(SecretReading.text(reading));
 ```
 
 ## Reference
 
-### Declarations
+### Vaults
 
-`defineVault({ name })` declares a vault, and `defineSecret({ name, generated })` a secret.
+A package that stores credentials, such as OAuth tokens, declares a vault for them.
+`defineVault({ name })` declares the vault for the `resources` of `definePackage`, and your server reads the bound vault as a `Vault`.
 
-```ts
-import { defineSecret, defineVault } from "@destack/vault";
-
-// declare a vault, and a secret an installation binds
-export const keys = defineVault({ name: "keys" });
-export const github = defineSecret({ name: "github" });
-```
-
-The bound `Vault` reads a secret by name with `Vault.read(name, { version })`.
-
-| Option                | What it declares                                                                       |
-| --------------------- | -------------------------------------------------------------------------------------- |
-| `name`                | the name within the package, which an installation binds                               |
-| `generated.vault`     | the package's vault the space generates the secret in at install, instead of a binding |
-| `generated.algorithm` | `"ES256"`: an ECDSA P-256 private key in JSON Web Key form                             |
-
-### Reads
-
-A `Secret` reads the version its deployment captured, and `Secret.versions` every one still readable, so older signatures still verify.
-
-```ts
-import { type Secret, SecretReading } from "@destack/resource";
-
-/** Report whether a webhook's token matches any readable version of its secret. */
-export async function isKnownToken(secret: Secret, token: string): Promise<boolean> {
-    const readings = await secret.versions();
-
-    return readings.some((reading) => SecretReading.text(reading) === token);
+```ts excerpt src/secret/secret.ts
+export interface Vault {
+    /** The vault object the binding refers to, which its package's code puts secrets into. */
+    readonly reference: ObjectReference;
+    /** Read a version of the vault's secret of a name, refusing a secret of any other vault. */
+    readonly read: (name: string, selection?: SecretSelection) => Promise<SecretReading>;
 }
 ```
 
-`Secret.of(value)`, from `@destack/resource`, makes a one-version secret from a value.
-
-| Verb                          | What it does                                                                                                              |
-| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| `Secret.read()`               | reads the captured version as `{ version, value }`, its value `{ encoding: "text" \| "base64", value }` of at most 64 KiB |
-| `Secret.versions()`           | reads the captured version and the earlier ones still retiring, newest first                                              |
-| `SecretReading.text(reading)` | reads a text value, refusing a base64 one                                                                                 |
-
-### Writes
-
-#### Storing
-
-An installation stores a credential with a `vault`'s `put` call.
+`vault.put` writes a credential as the one version of a secret and destroys the earlier versions.
 
 ```ts
 import type { MethodCall } from "@destack/object";
 import type { Identifier } from "@destack/schema";
-import type { ObjectReference } from "@destack/sync";
+import type { Vault } from "@destack/vault";
 import { vault } from "@destack/vault/object";
 
-/** Store a GitHub token in the package's vault, as the installation the method runs for. */
-export async function storeToken(
-    call: MethodCall,
-    keys: ObjectReference,
-    secret: Identifier<"secret">,
-    token: string,
-) {
-    // store the token as the only version
-    const target = vault.target({ scope: keys.scope, id: vault.identifier(keys.id) });
-    const value = { encoding: "text", value: token } as const;
-    await call.mutate(call.caller, [
-        vault.call("put", { ...target, secret, name: "github", value }),
-    ]);
+declare const call: MethodCall;
+declare const keys: Vault;
+declare const secret: Identifier<"secret">;
+declare const token: string;
+
+// store the token in the package's vault, as the installation the method runs for
+const target = vault.target({
+    scope: keys.reference.scope,
+    id: vault.identifier(keys.reference.id),
+});
+const value = { encoding: "text", value: token } as const;
+await call.mutate(call.caller, [vault.call("put", { ...target, secret, name: "github", value })]);
+```
+
+### Secrets
+
+A package declares each secret its server reads, such as an API key or a signing key.
+`defineSecret({ name })` declares a secret an installation binds; with `generated`, the space generates the first version at install.
+
+```ts
+import { type Secret, SecretReading } from "@destack/resource";
+import { defineSecret } from "@destack/vault";
+
+// a secret the installation binds, and an ES256 key (a P-256 JSON Web Key) the space generates
+export const github = defineSecret({ name: "github" });
+export const signing = defineSecret({
+    name: "signing",
+    generated: { vault: "keys", algorithm: "ES256" },
+});
+```
+
+`Secret.read` returns the version **the deployment captured** as a `SecretReading` (text or base64, up to 64 KiB), and returns it through a rotation too.
+
+```ts excerpt ../resource/src/secret/secret.ts
+export interface Secret {
+    /** Read the captured version's value. */
+    readonly read: () => Promise<SecretReading>;
+    /** Read the captured version and the earlier versions still readable, newest first. */
+    readonly versions: () => Promise<readonly [SecretReading, ...SecretReading[]]>;
 }
 ```
 
-#### Rotation
+`Secret.versions` returns the older versions too, so a webhook still accepts signatures of the previous secret during a rotation.
 
-`secret.rotate` makes a new version current, and the old one stays readable for `expiresIn`.
+```ts
+declare const secret: Secret;
+declare const token: string;
+
+// accept a token of any readable version
+const readings = await secret.versions();
+const isKnown = readings.some((reading) => SecretReading.text(reading) === token);
+```
+
+### Versions
+
+Each write to a secret makes a new version, so you can rotate a secret while deployments still read the old version.
+`secret.rotate` makes a new version current, and the old version stays readable for `expiresIn` (a day by default).
 
 ```ts
 import type { ObjectClient, ObjectsOf } from "@destack/object/client";
 import type { Identifier } from "@destack/schema";
 import type vaultPackage from "@destack/vault/package";
 
-/** Rotate a webhook secret to a new value, the old one readable for a week. */
-export async function rotateWebhookSecret(
-    client: ObjectClient<ObjectsOf<typeof vaultPackage>>,
-    scope: string,
-    id: Identifier<"secret">,
-    value: string,
-) {
-    await client.secret.rotate({
-        scope,
-        id,
-        value: { encoding: "text", value },
-        expiresIn: { days: 7 },
-    });
-}
+declare const client: ObjectClient<ObjectsOf<typeof vaultPackage>>;
+declare const scope: string;
+declare const id: Identifier<"secret">;
+
+// rotate a webhook secret, and leave the old version readable for a week
+// (without `value`, rotate generates the new value)
+await client.secret.rotate({
+    scope,
+    id,
+    value: { encoding: "text", value: "whsec_…" },
+    expiresIn: { days: 7 },
+});
 ```
+
+`disable`, `enable` and `destroy` change the state of a version; `currentVersion` of the `secret` sets the version reads return by default.
+
+| State         | Reads                       |
+| ------------- | --------------------------- |
+| `"enabled"`   | return the value            |
+| `"disabled"`  | fail, until `enable`        |
+| `"destroyed"` | fail, and the value is gone |
 
 ## Comparison
 
 ### GCP Secret Manager
 
-Secrets, versions, their states and the current version follow GCP Secret Manager.
-Deployments read the version they captured.
+Secrets, versions and the states of a version follow GCP Secret Manager.
+A deployment reads the version it captured instead of `latest`, and reads it through a rotation too.
 
-| Secret Manager                      | `@destack/vault`                         | Difference                                                               |
-| ----------------------------------- | ---------------------------------------- | ------------------------------------------------------------------------ |
-| `Secret`                            | `secret`                                 | Lives in a `vault` of a space, an account or an organization.            |
-| `SecretVersion`                     | `version`                                | The same, its value bound to its secret and version.                     |
-| `ENABLED`, `DISABLED`, `DESTROYED`  | `"enabled"`, `"disabled"`, `"destroyed"` | The same.                                                                |
-| the `latest` alias, version aliases | `currentVersion`                         | One alias, which reads take by default.                                  |
-| `AddSecretVersion`                  | `vault.put`, `secret.rotate`             | `put` destroys the earlier versions, `rotate` expires the old one later. |
-| `expire_time` of a secret           | `expiresAt` of a version                 | Each version expires on its own.                                         |
-| `DeleteSecret`                      | `delete`, then `purge`                   | A deleted secret stays restorable for 30 days.                           |
-| `AccessSecretVersion`               | `Secret.read`                            | Reads the version the deployment captured.                               |
+| Secret Manager                   | `@destack/vault`         | Difference                                               |
+| -------------------------------- | ------------------------ | -------------------------------------------------------- |
+| secret                           | `secret`                 | in the `vault` of a space, an account or an organization |
+| `latest` alias                   | `currentVersion`         | the only alias                                           |
+| `AddSecretVersion`               | `secret.rotate`          | the old version expires after `expiresIn`                |
+| `AddSecretVersion`, then destroy | `vault.put`              |                                                          |
+| `expire_time` of a secret        | `expiresAt` of a version |                                                          |
+| `DeleteSecret`                   | `delete`, then `purge`   | restorable for 30 days until `purge`                     |
+| `AccessSecretVersion`            | `Secret.read`            |                                                          |
