@@ -412,6 +412,8 @@ export class TableDefinition<
     readonly #treeColumns: TreeColumns | undefined;
     /** The multikey indexes, built on first read. */
     #multikeyIndexes: readonly MultikeyIndex[] | undefined;
+    /** Whether the table declares no composite columns. */
+    readonly #hasNoComposites: boolean;
     /** The primary key properties, read on first use. */
     #key: readonly string[] | undefined;
     /** The unique keys, read on first use. */
@@ -459,6 +461,7 @@ export class TableDefinition<
         this.dependents = declaration.dependents;
         this.fullText = declaration.fullText;
         this.composites = declaration.composites;
+        this.#hasNoComposites = Object.keys(declaration.composites).length === 0;
         this.predefined = declaration.predefined.map((row) => this.row(row));
         this.#globalIndexes = declaration.globalIndexes;
         this.source = options.source;
@@ -848,35 +851,43 @@ export class TableDefinition<
         record: Readonly<Record<string, Value | JsonValue | ColumnValue | undefined>>,
     ): Readonly<Record<string, Value | ColumnValue>> {
         // take a table without composites as it is, its absent values left out
-        if (Object.keys(this.composites).length === 0) {
-            return Object.fromEntries(
-                Object.entries(record).flatMap(
-                    ([property, value]): [string, Value | ColumnValue][] =>
-                        value === undefined ? [] : [[property, value]],
-                ),
-            );
+        if (this.#hasNoComposites) {
+            const result: Record<string, Value | ColumnValue> = {};
+            for (const [property, value] of Object.entries(record)) {
+                if (value !== undefined) {
+                    result[property] = value;
+                }
+            }
+
+            return result;
         }
 
-        return Object.fromEntries(
-            Object.entries(record).flatMap(([property, value]): [string, Value | ColumnValue][] => {
-                // leave out an absent value, and spread a composite's value into its columns
-                const composite = this.composites[property];
-                if (value === undefined) {
-                    return [];
-                } else if (composite !== undefined) {
-                    return Object.entries(composite.write(property, JsonValue.of(value), record));
-                }
+        // spread each composite's value into its columns, leaving out absent values
+        const result: Record<string, Value | ColumnValue> = {};
+        for (const [property, value] of Object.entries(record)) {
+            if (value === undefined) {
+                continue;
+            }
+            const composite = this.composites[property];
+            if (composite !== undefined) {
+                Object.assign(result, composite.write(property, JsonValue.of(value), record));
+            } else {
                 this.#requireUnstored(property);
+                result[property] = value;
+            }
+        }
 
-                return [[property, value]];
-            }),
-        );
+        return result;
     }
 
     /** Write an order on records as one on rows, each composite by its key column. */
     order<Direction>(
         orderBy: Readonly<Record<string, Direction>>,
     ): Readonly<Record<string, Direction>> {
+        if (this.#hasNoComposites) {
+            return orderBy;
+        }
+
         return Object.fromEntries(
             Object.entries(orderBy).map(([name, direction]) => [
                 this.composites[name]?.keyColumn ?? name,
@@ -888,7 +899,7 @@ export class TableDefinition<
     /** Write a condition on records as one on rows, each composite's entry on its columns. */
     condition(where: OpenCondition): OpenCondition {
         // take a table without composites as it is
-        if (Object.keys(this.composites).length === 0) {
+        if (this.#hasNoComposites) {
             return where;
         }
 
