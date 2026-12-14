@@ -1,16 +1,16 @@
-import { type Digest, present } from "@destack/schema";
+import { type Digest, present, Version } from "@destack/schema";
 import { PackageError } from "../error/error.ts";
 import { BuildImage } from "./image.ts";
-import type { BuildManifest } from "./manifest.ts";
+import { BuildManifest } from "./manifest.ts";
 
-/** The builtin builds a host links an app's images to, from the images it ships. */
+/** The builds a host links an app's images to: its builtins, its libraries and what they reach. */
 export class BuildHost {
-    /** The builtin build of each package name. */
+    /** The build of each Destack package the host's builtins and libraries reach, by name. */
     readonly builds: ReadonlyMap<string, Digest>;
-    /** The links of each shipped build, from the image that ships it. */
+    /** The links of each build of the host's images. */
     readonly links: ReadonlyMap<Digest, Readonly<Record<string, Digest>>>;
 
-    /** Keep the builtin builds and the links of every shipped build. */
+    /** Keep the host's package builds and the links of its images' builds. */
     constructor(
         builds: ReadonlyMap<string, Digest>,
         links: ReadonlyMap<Digest, Readonly<Record<string, Digest>>>,
@@ -19,38 +19,67 @@ export class BuildHost {
         this.links = links;
     }
 
-    /** Index the builds of some shipped images, the builtins among them by package name. */
+    /** Index the packages that the images' builtins and libraries reach, by name. */
     static async of(
         images: readonly BuildImage[],
-        manifest: (digest: Digest) => Promise<BuildManifest>,
+        read: (digest: Digest) => Promise<BuildManifest>,
     ): Promise<BuildHost> {
-        // read each shipped build's links, and the package of each builtin build
-        const builds = new Map<string, Digest>();
+        // read each build's links, and take the builtins and root libraries as roots
+        const roots: Digest[] = [];
         const links = new Map<Digest, Readonly<Record<string, Digest>>>();
         for (const image of images) {
             for (const build of BuildImage.builds(image)) {
                 links.set(build, BuildImage.links(image, build));
-                const read = await manifest(build);
-                if (read.role === "builtin") {
-                    builds.set(read.package.name, build);
+                const { role } = await read(build);
+                if (role === "builtin" || (role === "library" && build === image.root)) {
+                    roots.push(build);
                 }
+            }
+        }
+
+        // index each Destack package the roots reach by name
+        const builds = new Map<string, Digest>();
+        const queue = new Set(roots);
+        for (const build of queue) {
+            const manifest = await read(build);
+            if (BuildManifest.isPackage(manifest)) {
+                const { name } = manifest.package;
+                const known = builds.get(name);
+                if (known !== undefined && known !== build) {
+                    throw PackageError.of(
+                        "BUILD_INVALID",
+                        `host is invalid: it reaches two builds of package '${name}'`,
+                    );
+                }
+                builds.set(name, build);
+            }
+            for (const link of Object.values(
+                present(links.get(build), `the links of build '${build}'`),
+            )) {
+                queue.add(link);
             }
         }
 
         return new BuildHost(builds, links);
     }
 
-    /** Link the builtins an image leaves to its host, refusing one the host lacks. */
+    /** Link an image to the host's builds. */
     async link(
         image: BuildImage,
-        manifest: (digest: Digest) => Promise<BuildManifest>,
+        read: (digest: Digest) => Promise<BuildManifest>,
     ): Promise<BuildImage> {
-        // link each build to the image's builtins it requires unlinked
+        // link each build to the host's builds
         const builds: Record<Digest, Readonly<Record<string, Digest>>> = { ...image.builds };
         const pending = BuildImage.builds(image);
         for (const digest of pending) {
-            const own = { ...builds[digest] };
-            const required = Object.keys((await manifest(digest)).requires);
+            const manifest = await read(digest);
+            const own: Record<string, Digest> = {};
+            for (const [name, link] of Object.entries(
+                present(builds[digest], `the links of build '${digest}'`),
+            )) {
+                own[name] = (await this.#resolve(digest, manifest, name, read)) ?? link;
+            }
+            const required = Object.keys(manifest.requires);
             const builtins = required.filter((name) => image.builtins.includes(name));
             for (const name of builtins.filter((each) => own[each] === undefined)) {
                 const provided = this.builds.get(name);
@@ -64,14 +93,48 @@ export class BuildHost {
             }
             builds[digest] = own;
 
-            // add each newly linked builtin build with its own links
-            const added = Object.values(own).filter((linked) => builds[linked] === undefined);
-            for (const linked of added) {
-                builds[linked] = present(this.links.get(linked), `the links of build '${linked}'`);
-                pending.push(linked);
+            // add each host build the links bring in, with its own links
+            const missing = Object.values(own).filter((link) => builds[link] === undefined);
+            for (const link of missing) {
+                builds[link] = present(this.links.get(link), `the links of build '${link}'`);
+                pending.push(link);
             }
         }
 
-        return BuildImage.of(image.root, builds);
+        // drop the builds the root no longer reaches
+        return BuildImage.at(BuildImage.of(image.root, builds), image.root);
+    }
+
+    /** Resolve a package a build links to the host's build, refusing one outside its range. */
+    async #resolve(
+        digest: Digest,
+        manifest: BuildManifest,
+        name: string,
+        read: (digest: Digest) => Promise<BuildManifest>,
+    ): Promise<Digest | undefined> {
+        // take none when the host has no build of the package
+        const build = this.builds.get(name);
+        if (build === undefined) {
+            return undefined;
+        }
+
+        // refuse the host's version when the build's range does not meet it
+        const candidate = await read(build);
+        if (!BuildManifest.isPackage(candidate)) {
+            throw PackageError.of("BUILD_INVALID", `host build '${build}' is invalid: no package`);
+        }
+        const { version } = candidate.package;
+        const range = present(
+            manifest.requires[name],
+            `the range of '${name}' in build '${digest}'`,
+        );
+        if (!Version.meets(version, range)) {
+            throw PackageError.of(
+                "BUILD_INVALID",
+                `build '${digest}' is invalid: requires '${name}' at '${range}', the host ships '${version}'`,
+            );
+        }
+
+        return build;
     }
 }
