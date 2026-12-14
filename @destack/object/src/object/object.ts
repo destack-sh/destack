@@ -869,6 +869,8 @@ type ObjectDerived<Configuration extends ObjectConfiguration> = {
     readonly setters: () => ReadonlyMap<string, Action>;
     /** The update clients call to set the properties people define, absent without one. */
     readonly propertyUpdate: () => string | undefined;
+    /** The compiled conditions of the methods that declare one, by method. */
+    readonly matchers: () => ReadonlyMap<Method, (record: JsonObject) => boolean>;
 };
 
 /** A definition as declared: expanded by traits and lists present, before its derived members. */
@@ -1474,8 +1476,32 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         else if (isArchived && !isOwn && method.mutates && !ARCHIVE_METHODS.has(method.kind)) {
             throw ObjectError.of("OBJECT_BLOCKED", `cannot change ${kind}: archived`);
         }
+        // refuse a target outside the method's condition
+        else if (this.derived.matchers().get(method)?.(Table.json(this.table, target)) === false) {
+            throw ObjectError.of(
+                "OBJECT_BLOCKED",
+                `cannot change ${kind}: does not meet the condition of the method`,
+            );
+        }
     }
 
+    /** Compile each method's condition once, refusing a variable, which a target lacks. */
+    #matchers(): ReadonlyMap<Method, (record: JsonObject) => boolean> {
+        return new Map(
+            Object.keys(this.methods).flatMap((name) => {
+                const method = this.method(name);
+
+                return method.where === undefined
+                    ? []
+                    : [
+                          [
+                              method,
+                              Condition.matcher(method.where, this.table, refuseVariable),
+                          ] as const,
+                      ];
+            }),
+        );
+    }
     /** Refuse writing one of the type's predefined rows. */
     refusePredefined(id: string): void {
         if (Key.isPredefined(this.table, { id })) {
@@ -2858,18 +2884,24 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
     #runsOn(name: string, row: JsonObject): boolean {
         // compare each column the state needs with the row's, an object without it never in it
         const isSet = (column: string) => row[column] !== undefined && row[column] !== null;
-        const states = METHOD_STATES[this.method(name).kind] ?? {};
+        const method = this.method(name);
+        const states = METHOD_STATES[method.kind] ?? {};
         const isFit = (["deleted", "archived"] as const).every((state) => {
             const needed = states[state];
 
             return needed === undefined || needed === isSet(STATE_COLUMNS[state]);
         });
 
+        // run only on objects that meet the method's condition
+        const matcher = this.derived.matchers().get(method);
+        const isMet = matcher === undefined || matcher(row);
+
         // let go of and take back only what a declaration manages
         const isDetached = MANAGED_METHODS[name];
 
         return (
             isFit &&
+            isMet &&
             (isDetached === undefined ||
                 (isSet("managerInstallationId") && isDetached === isSet("detachedAt")))
         );
@@ -4487,6 +4519,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                         type.inputs(name).some((input) => input.name === PROPERTIES_FIELD),
                 ),
             ),
+            matchers: once(() => type.#matchers()),
             parent: once(() => ObjectType.#nestedParent(type, withMethods())),
             roles: once(() => Roles.of(type.declared)),
             presentation: once(() => Presentable.of(type.declared)),
@@ -4608,6 +4641,11 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                 );
             }
             declared.validate?.(type);
+
+            // require the columns a method's condition reads
+            if (declared.where !== undefined) {
+                Condition.render(type.table[TABLE].condition(declared.where), type.table);
+            }
 
             // require the unique key a method finds its object by
             if (declared.key !== undefined) {
@@ -5881,4 +5919,12 @@ function once<Value>(derive: () => Value): () => Value {
 
         return derived.value;
     };
+}
+
+/** Refuse a variable in a method's condition, which reads only its target. */
+function refuseVariable(variable: string): never {
+    throw ObjectError.of(
+        "DECLARATION_INVALID",
+        `variable '${variable}' is invalid: a method's condition reads only its target`,
+    );
 }

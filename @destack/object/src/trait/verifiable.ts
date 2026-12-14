@@ -150,6 +150,7 @@ export const Verifiable = {
             .mutation({
                 title: t.context("action")`Unverify`,
                 permission,
+                where: { verifiedBy: { isNotNull: true } },
                 isPredicted: true,
             })
             .replace(async (call) => await call.update({ verifiedBy: null, verifiedUntil: null }));

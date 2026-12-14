@@ -1,5 +1,5 @@
 import { principal, relation, through } from "@destack/access";
-import { schema } from "@destack/schema";
+import { type JsonObject, schema } from "@destack/schema";
 import { type ObjectReference, Scope } from "@destack/sync";
 import { expect, refusal, test } from "@destack/test";
 import { defineObject, definePackage, field, verifiable, Verifiable } from "../index.ts";
@@ -80,11 +80,25 @@ test("verify, flag and unverify a guide by its owner's permission", async () => 
 
     // flag it as bob, then verify it for good, then unverify it
     const flagged = verificationOf(await bob.guide.flag({ ...request(), id }), now);
-    const forever = verificationOf(
-        await alice.guide.verify({ ...request(), id, until: null }),
-        now,
-    );
-    const unverified = verificationOf(await alice.guide.unverify({ ...request(), id }), now);
+    const verifiedRow = await alice.guide.verify({ ...request(), id, until: null });
+    const forever = verificationOf(verifiedRow, now);
+    const unverifiedRow = await alice.guide.unverify({ ...request(), id });
+    const unverified = verificationOf(unverifiedRow, now);
+
+    // offer unverify only on a verified guide, and refuse it on an unverified one
+    const context = {
+        subject: owner,
+        scope: objects.scope,
+        installation: undefined,
+        moment: { now, timeZone: "UTC" },
+    };
+    const offeredOn = (row: JsonObject) =>
+        guide
+            .actions([row], [], context)
+            .map(({ name }) => name)
+            .filter((name) => name.includes("verify"));
+    const offered = { verified: offeredOn(verifiedRow), unverified: offeredOn(unverifiedRow) };
+    const again = await refusal(alice.guide.unverify({ ...request(), id }));
 
     // read the month's verification as expired once the month passed, and running at an unknown time
     const monthly = { verifiedBy: owner, verifiedUntil: month, flaggedBy: null };
@@ -92,7 +106,17 @@ test("verify, flag and unverify a guide by its owner's permission", async () => 
     const unknown = Verifiable.state(monthly, undefined);
 
     // verifying needs the owner, which the access model reads from the guide's relation
-    expect({ verified, refused, flagged, forever, unverified, expired, unknown }).toEqual({
+    expect({
+        verified,
+        refused,
+        flagged,
+        forever,
+        unverified,
+        offered,
+        again,
+        expired,
+        unknown,
+    }).toEqual({
         verified: { verifiedBy: owner, verifiedUntil: month, flaggedBy: null, state: "verified" },
         refused: [
             [
@@ -114,6 +138,12 @@ test("verify, flag and unverify a guide by its owner's permission", async () => 
         },
         forever: { verifiedBy: owner, verifiedUntil: null, flaggedBy: null, state: "verified" },
         unverified: { verifiedBy: null, verifiedUntil: null, flaggedBy: null, state: "unverified" },
+        offered: { verified: ["guide.verify", "guide.unverify"], unverified: ["guide.verify"] },
+        again: [
+            "PRECONDITION_FAILED",
+            "OBJECT_BLOCKED",
+            "cannot change guide: does not meet the condition of the method",
+        ],
         expired: "expired",
         unknown: "verified",
     });
