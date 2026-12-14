@@ -4,14 +4,14 @@ Sign people and machines in, and manage their accounts, organizations and spaces
 
 ## Overview
 
-`@destack/account` is the universe's OAuth 2.1 and OpenID Connect issuer over Better Auth: people, machines, accounts, organizations and spaces, and the tokens packages are called with.
+`@destack/account` is the universe's sign-in service, like Better Auth behind an OAuth 2.1 and OpenID Connect issuer.
+You sign people and machines in, manage their accounts, organizations and spaces, and call packages with a token for each.
 
 1. **Accounts**: create the `user`s, `account`s, `organization`s and `space`s that own what the universe serves.
-2. **Sign-in**: sign people in with the `Issuer`, on a computer with a `NativeClient`.
+2. **Sign-in**: sign people in with the `Issuer`, or on a computer with a `NativeClient`.
 3. **Calls**: call packages as a principal with a `Session`, with a token per package.
 4. **Machines**: enroll a `machine`, and prove it with its `MachineKey`.
 5. **Names**: address installations, spaces and machines by name, such as with `SpaceAddress`.
-6. **Testing**: sign people in through the real issuer in tests with `TestAccount`.
 
 For example, this is how you create a shared account and a space in it.
 
@@ -77,20 +77,40 @@ export async function signIn(native: NativeClient) {
 }
 ```
 
-Each login keeps its own refresh token in the keychain.
+Each login has its own refresh token in the keychain, and `NativeClient.issue` refreshes its token from there.
 
-| Verb                         | What it does                                                    |
-| ---------------------------- | --------------------------------------------------------------- |
-| `NativeClient.browser(…)`    | signs in through the browser, with PKCE and a loopback redirect |
-| `NativeClient.device(show)`  | signs in with a device code                                     |
-| `NativeClient.email(…)`      | signs in, or up, with a mailed code                             |
-| `NativeClient.issue(login)`  | refreshes a login's token                                       |
-| `NativeClient.forget(login)` | forgets a login and its refresh token                           |
+```ts excerpt src/native/client.ts
+export class NativeClient {
+    /** Sign people in with an issuer, the keychain's refresh tokens and the client's logins. */
+    constructor(options: NativeClientOptions);
+    /** Sign a person in through the browser with PKCE and a loopback redirect. */
+    async browser(
+        open: (url: string) => Promise<void>,
+        stepUp?: StepUp,
+        signal?: AbortSignal,
+    ): Promise<Login["row"]>;
+    /** Sign a person in with a device code. */
+    async device(
+        show: (started: Pick<DeviceSignIn, "url" | "userCode">) => Promise<void>,
+        signal?: AbortSignal,
+    ): Promise<Login["row"]>;
+    /** Sign a person in with a code mailed to their email, or sign a new person up. */
+    async email(
+        email: string,
+        ask: (started: EmailSignIn) => Promise<string>,
+        signUp?: schema.Input<typeof SignUp>,
+    ): Promise<Login["row"]>;
+    /** Refresh a login's account token, storing the refresh token the issuer rotates to. */
+    issue(signedIn: Login): Promise<string>;
+    /** Forget a person whose client was withdrawn: their refresh token and their login here. */
+    async forget(current: Login["row"]): Promise<void>;
+}
+```
 
 #### Issuer
 
 An `Issuer` signs people in by redirect, code or page session, and `Issuer.signOut` ends a page's session.
-It serves its metadata at `/.well-known/openid-configuration`, its keys at `/.well-known/jwks.json`, and its endpoints below `/oauth`.
+The issuer serves its metadata at `/.well-known/openid-configuration`, its keys at `/.well-known/jwks.json`, and its endpoints below `/oauth`.
 
 ```ts
 import type { Issuer } from "@destack/account/client";
@@ -99,6 +119,23 @@ import type { Issuer } from "@destack/account/client";
 export async function signOutAfterCode(issuer: Issuer, email: string) {
     await issuer.sendCode(email);
     await issuer.signOut();
+}
+```
+
+A mailed code signs a person in, or up, and a second factor follows where they set one.
+
+```ts excerpt src/client/issuer.ts
+export class Issuer {
+    /** Mail a person a sign-in code. */
+    async sendCode(email: string): Promise<void>;
+    /** Sign a person in with a mailed code, a second factor following where they set one. */
+    async signIn(email: string, code: string): Promise<SignInStep>;
+    /** Sign a new person up with a mailed code and their profile. */
+    async signUp(email: string, code: string, signUp: SignUp): Promise<void>;
+    /** Sign the browser's person out, ending its session. */
+    async signOut(): Promise<void>;
+    /** Read the person the browser's session signs in, undefined for a signed-out browser. */
+    async person(): Promise<Identifier<"user"> | undefined>;
 }
 ```
 
@@ -122,13 +159,20 @@ export function connectNotes(
 }
 ```
 
-Each token's audience is the package it calls.
+Each token's audience is the package it calls, and a host binds it to the space, account or machine it serves.
 
-| Verb                                        | What it does                                     |
-| ------------------------------------------- | ------------------------------------------------ |
-| `Session.client(handle, endpoint, binding)` | a typed client of a package below an endpoint    |
-| `Session.fetch(audience, binding)`          | a fetch with the principal's token for a package |
-| `Session.accounts()`, `.objects()`          | clients of the account and object packages       |
+```ts excerpt src/client/session.ts
+export class Session {
+    /** Create a fetch calling a package with the principal's tokens, bound as asked. */
+    fetch(audience: PackageId, binding: TokenBinding = {}, stepUp?: StepUp): Fetch;
+    /** Connect to a package on a host, locating it anew at each call. */
+    endpoint(audience: PackageId, host: SessionHost = "universe"): ClientOptions;
+    /** Read and call a package's objects on a host over HTTP. */
+    client<Handle extends Package>(handle: Handle, host: SessionHost = "universe");
+    /** List the addresses of the spaces the person can open: their accounts' and others'. */
+    async spaces(this: Session<UserIdentity>): Promise<SpaceAddress[]>;
+}
+```
 
 ### Machines
 
@@ -164,14 +208,28 @@ export async function enrollLaptop(
 }
 ```
 
-`MachineKey.rotate` signs the new key with the current one.
+`MachineKey.rotate` registers a new key through a client signed with the current one.
 
-| Verb                                 | What it does                                           |
-| ------------------------------------ | ------------------------------------------------------ |
-| `MachineKey.enroll(client, machine)` | enrolls a new key, through a client a person signed in |
-| `MachineKey.rotate(client, account)` | registers a new key, signed with the current one       |
-| `MachineKey.assert(endpoint)`        | signs an assertion for a token endpoint (RFC 7523)     |
-| `MachineKey.forget()`                | forgets the private key                                |
+```ts excerpt src/client/machine-key.ts
+export class MachineKey {
+    /** Prove a machine's identity with the key in its keychain, in an environment. */
+    constructor(machineId: Identifier<"machine">, keys: Keychain, environment: Environment);
+    /** Enroll this machine with a new key through a client the approving user signed in. */
+    async enroll(
+        client: ObjectClient<ObjectsOf<typeof accountPackage>>,
+        enrollment: Enrollment,
+    ): Promise<Machine>;
+    /** Register a new key through a client signed with the current key. */
+    async rotate(
+        client: ObjectClient<ObjectsOf<typeof accountPackage>>,
+        accountId: string,
+    ): Promise<void>;
+    /** Sign an assertion of this machine for a token endpoint now (RFC 7523). */
+    async assert(endpoint: string): Promise<string>;
+    /** Forget the machine's private key. */
+    async forget(): Promise<void>;
+}
+```
 
 ### Names
 
@@ -186,15 +244,17 @@ export const origin = InstallationOrigin.parse("notes--work--example.destack.spa
 
 `SpaceAddress`, `InstallationOrigin` and `MachineAddress` read and write these names.
 
-| Name                                                         | Is                                              |
-| ------------------------------------------------------------ | ----------------------------------------------- |
-| `<installation>--<space>--<handle>.destack.space`            | an installation in a space                      |
-| `<installation>--<branch>---<space>--<handle>.destack.space` | the same, on a branch                           |
-| `<digest>---<space>--<handle>.destack.space`                 | the same, for a branch label over 63 characters |
-| `s3--<space identifier>.destack.space`                       | a space's buckets over S3                       |
-| `<machine>--<handle>.destack.computer`                       | a machine                                       |
+| Name                                                         | Is                                         |
+| ------------------------------------------------------------ | ------------------------------------------ |
+| `<installation>--<space>--<handle>.destack.space`            | an installation in a space                 |
+| `<installation>--<branch>---<space>--<handle>.destack.space` | an installation on a branch                |
+| `<digest>---<space>--<handle>.destack.space`                 | a branch whose label is over 63 characters |
+| `s3--<space identifier>.destack.space`                       | a space's buckets over S3                  |
+| `<machine>--<handle>.destack.computer`                       | a machine                                  |
 
-### Testing
+## Examples
+
+### Test a sign-in
 
 `TestAccount` signs people in through the real issuer, over a test database.
 
@@ -212,9 +272,10 @@ const { accountId, spaceId } = await accounts.createSpace(owner);
 ### Better Auth
 
 Sign-in methods, sessions, passkeys and second factors follow Better Auth, which the issuer runs.
+A session calls each package with a token exchanged for that package.
 
-| Better Auth             | `@destack/account`      | Difference                                                   |
-| ----------------------- | ----------------------- | ------------------------------------------------------------ |
-| sessions                | `Session`               | Every package call sends a token exchanged for that package. |
-| the organization plugin | `organization`          | Relationships follow `@destack/access`, like any object.     |
-| none                    | `machine`, `MachineKey` | Machines sign in with their own key.                         |
+| Better Auth             | `@destack/account`      | Difference                         |
+| ----------------------- | ----------------------- | ---------------------------------- |
+| sessions                | `Session`               | one token per package              |
+| the organization plugin | `organization`          | relationships of `@destack/access` |
+| none                    | `machine`, `MachineKey` | machines sign in with their key    |
