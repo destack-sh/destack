@@ -31,6 +31,10 @@ export const Observation = schema.union([
         value: Locator,
     }),
     schema.object({
+        /** Where each match's content starts along the line, in pixels from the screen's start. */
+        starts: Locator,
+    }),
+    schema.object({
         /** An attribute by its name, none when the element lacks it. */
         attribute: schema.string().min(1),
         /** The element. */
@@ -73,6 +77,7 @@ export const LOCATED_OBSERVATIONS = [
     "text",
     "texts",
     "value",
+    "starts",
     "of",
     "visible",
     "count",
