@@ -142,7 +142,7 @@ export class Relay {
         return new URL(TUNNEL_PATH, this.#origin).href;
     }
 
-    /** Answer its tunnel's metadata, open a machine's tunnel, and relay every other request. */
+    /** Return its tunnel's metadata, open a machine's tunnel, and relay every other request. */
     async fetch(request: Request): Promise<Response> {
         // answer the tunnel's metadata, naming the relay's package as the resource its tokens are for
         const url = new URL(request.url);

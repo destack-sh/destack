@@ -37,7 +37,7 @@ export interface RelayHostOptions {
     readonly principal: Subject;
     /** The universe's publisher of the rows the relay follows, the machine's own. */
     readonly publisher: (scope: string) => Publisher;
-    /** Call the root, or the tunnel a call's partition names, where the runtime runs it. */
+    /** Call the root, or the tunnel of a call's partition, where the runtime runs it. */
     readonly tunnels: Fetch;
     /** Send a request to another origin as it is, a WebSocket upgrade as a socket. */
     readonly send: (request: Request, options?: FetchOptions) => Promise<Response>;
