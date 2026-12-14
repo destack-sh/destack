@@ -847,9 +847,14 @@ export class Transaction {
             async (where) => {
                 // record the existence check, using a point read for a single key
                 this.reads.exists(table, where);
-                const key = Key.from(table, where);
-                if (key !== undefined) {
-                    return (await this.#row(table, key)) !== null;
+                const split = Key.split(table, where);
+                if (split !== undefined) {
+                    const row = await this.#row(table, split.key);
+
+                    return (
+                        row !== null &&
+                        split.rest.every(([property, expected]) => row[property] === expected)
+                    );
                 }
                 const predicate = Condition.resolve(where, Namespace.fields(table));
 

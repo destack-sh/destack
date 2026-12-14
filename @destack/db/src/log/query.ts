@@ -42,14 +42,19 @@ export class RelationalQueryBuilder<Definition extends Table, Read = RecordImage
     async findFirst(
         options: Omit<QueryOptions<NoInfer<Read>, CompositeName<Definition>>, "limit"> = {},
     ): Promise<Read | undefined> {
-        // read a key's row by one point read
+        // read a key's row by one point read and verify any extra scalar filters in memory
         const query = this.#query(options);
-        const key =
-            query.orderBy === undefined ? Key.from(this.#table, query.where ?? {}) : undefined;
-        if (key !== undefined) {
-            const row = await this.#row(key);
+        const split = Key.split(this.#table, query.where ?? {});
+        if (split !== undefined) {
+            const row = await this.#row(split.key);
+            if (
+                row === null ||
+                split.rest.some(([property, expected]) => row[property] !== expected)
+            ) {
+                return undefined;
+            }
 
-            return row === null ? undefined : this.#record(row);
+            return this.#record(row);
         }
 
         // read the first of the ordered rows

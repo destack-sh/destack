@@ -1,7 +1,7 @@
 import { schema } from "@destack/schema";
 import { and, isNull, sql, type SQL, type SQLWrapper } from "../sql/index.ts";
 import { TABLE, Table, type Select } from "../table/table.ts";
-import type { Column, ColumnValue } from "../table/column.ts";
+import { Column, type ColumnValue } from "../table/column.ts";
 import type { Row } from "../table/row.ts";
 import { DatabaseError } from "../error/error.ts";
 import { Condition, Scalar } from "./condition.ts";
@@ -111,24 +111,54 @@ export const Key = {
         return key;
     },
 
-    /** Read the key a condition selects by equal values of exactly the key's columns, if any. */
-    from(table: Table, where: Condition): Key | undefined {
-        // take only a plain equality on each key column and nothing else
-        const properties = table[TABLE].key;
+    /** Split a scalar condition with every key column into the key and remaining filters. */
+    split(
+        table: Table,
+        where: Condition,
+    ):
+        | { readonly key: Key; readonly rest: readonly (readonly [string, ColumnValue])[] }
+        | undefined {
+        // require plain scalar equalities for every key column and any extra plain columns
+        const definition = table[TABLE];
+        const properties = definition.key;
         const key: Record<string, ColumnValue> = {};
+        const rest: [string, ColumnValue][] = [];
+        let keyCount = 0;
         for (const [property, value] of Object.entries(where)) {
             if (
-                !properties.includes(property) ||
-                (typeof value !== "string" &&
-                    typeof value !== "number" &&
-                    typeof value !== "boolean")
+                typeof value !== "string" &&
+                typeof value !== "number" &&
+                typeof value !== "boolean"
             ) {
                 return undefined;
             }
-            key[property] = table[TABLE].column(property).definition.fromJson(value);
+            const column = definition.columns[property];
+            if (column === undefined) {
+                return undefined;
+            }
+            // collect primary key values
+            if (properties.includes(property)) {
+                key[property] = Column.isPlain(column) ? value : column.definition.fromJson(value);
+                keyCount++;
+            }
+            // collect extra plain-column equalities for in-memory filtering
+            else if (Column.isPlain(column)) {
+                rest.push([property, value]);
+            }
+            // fall back when an extra column requires custom decoding or comparison
+            else {
+                return undefined;
+            }
         }
 
-        return Object.keys(key).length === properties.length ? key : undefined;
+        return keyCount === properties.length ? { key, rest } : undefined;
+    },
+
+    /** Read the key a condition selects by equal values of exactly the key's columns, if any. */
+    from(table: Table, where: Condition): Key | undefined {
+        const split = Key.split(table, where);
+
+        return split !== undefined && split.rest.length === 0 ? split.key : undefined;
     },
 
     /** Report whether a row is one of its table's predefined rows, by key. */

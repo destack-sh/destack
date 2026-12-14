@@ -226,9 +226,14 @@ export class Snapshot {
                       undefined,
                       this.#committed,
                   );
-        const key = Key.from(table, where);
-        if (key !== undefined) {
-            return (await unrecorded.#row(table, key)) !== null;
+        const split = Key.split(table, where);
+        if (split !== undefined) {
+            const row = await unrecorded.#row(table, split.key);
+
+            return (
+                row !== null &&
+                split.rest.every(([property, expected]) => row[property] === expected)
+            );
         }
 
         return (await unrecorded.rows(table, { where, limit: 1 })).length > 0;
