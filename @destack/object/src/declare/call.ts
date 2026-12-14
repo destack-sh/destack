@@ -270,12 +270,12 @@ export class ActionCall {
         return where === undefined || ActionContext.matches(where, this.object.table, row, context);
     }
 
-    /** Read the value a target has for an input, absent for one that sets no field of it. */
+    /** Read a target's value for an input: null while empty, absent where it sets no field. */
     chosen(input: ActionInput, row: JsonObject): JsonValue | undefined {
         // read the field the input sets by its path, a reference as its record holds it
         const path = this.target === undefined ? undefined : this.template.fieldOf(input.name);
 
-        return path === undefined ? undefined : this.object.value(row, path);
+        return path === undefined ? undefined : (this.object.value(row, path) ?? null);
     }
 
     /** Query the targets the call applies to: every one, or those among some objects. */

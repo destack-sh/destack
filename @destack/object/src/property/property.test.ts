@@ -339,12 +339,14 @@ test("set a property through its action", async () => {
         title: Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" }).render(action.title),
         isPresetting: call.isPresetting,
         chosen: call.chosen(input, row),
+        cleared: call.chosen(input, { id: "deal-1", properties: { customer: null } }),
         calls,
     }).toEqual({
         name: "deal.setPropertyCustomer",
         title: "Change \u2068Customer\u2069",
         isPresetting: false,
         chosen: "Acme",
+        cleared: null,
         calls: [
             { scope: "device-1", input: { id: "deal-1", properties: { customer: "Initech" } } },
         ],
