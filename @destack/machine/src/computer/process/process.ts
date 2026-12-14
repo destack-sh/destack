@@ -337,7 +337,7 @@ export class MachineProcess {
         log: string | undefined,
         start: () => Promise<AbortSignal | undefined>,
     ): Promise<void> {
-        // make the machine's directory, then wait for a machine that still stops to let its lock go
+        // make the machine's directory, then wait for the last machine to stop
         await this.createDirectory();
         await this.#awaitStop();
 
