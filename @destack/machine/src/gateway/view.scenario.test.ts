@@ -123,7 +123,7 @@ test("launch a view", async () => {
         );
         const objectContext = Launched.parse(await contextOf(objectDocument));
 
-        return [location.pathname, objectContext.view, objectContext.objects];
+        return [location.pathname, objectContext.view];
     };
     const strongest = await openIn();
     const asked = await openIn("home");
@@ -159,11 +159,8 @@ test("launch a view", async () => {
         document: document.status,
         context,
         policy,
-        root: [root.status, Launched.pick({ view: true }).parse(await contextOf(root)).view],
-        unnamed: [
-            unnamed.status,
-            Launched.pick({ view: true }).parse(await contextOf(unnamed)).view,
-        ],
+        root: [root.status, Launched.parse(await contextOf(root)).view],
+        unnamed: [unnamed.status, Launched.parse(await contextOf(unnamed)).view],
         strongest,
         asked,
         ambiguous,
@@ -187,7 +184,6 @@ test("launch a view", async () => {
             address: `@${owner.handle}`,
             home: owner.home,
             view: "home",
-            objects: {},
             build: image,
             base: "",
             universe: computer.world.universe.origin,
@@ -200,8 +196,8 @@ test("launch a view", async () => {
         policy: Sandbox.policy({ "clipboard-write": {}, camera: {} }),
         root: [200, "home"],
         unnamed: [200, "home"],
-        strongest: ["/editor/groceries", "editor", { note: groceries }],
-        asked: ["/home/groceries", "home", { note: groceries }],
+        strongest: ["/editor/groceries", "editor"],
+        asked: ["/home/groceries", "home"],
         ambiguous: [
             "BAD_REQUEST",
             "VIEW_INVALID",

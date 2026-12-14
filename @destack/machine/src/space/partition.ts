@@ -129,14 +129,7 @@ import {
     present,
     schema,
 } from "@destack/schema";
-import {
-    type ObjectReference,
-    type ObjectTypeReference,
-    REQUEST_LIFETIME_MILLISECONDS,
-    Scope,
-    Subject,
-    type Subscription,
-} from "@destack/sync";
+import { REQUEST_LIFETIME_MILLISECONDS, Scope, Subject, type Subscription } from "@destack/sync";
 import type * as sync from "@destack/sync";
 import { InstallationError } from "@destack/installation/error";
 import { GitAuthor } from "@destack/git";
@@ -1410,14 +1403,6 @@ export class SpacePartition {
         return { key, credential: this.identityOf(acting).onBehalfOf(caller, requested) };
     }
 
-    /** Find the object a value names in the space: by identifier, live key, or former key. */
-    async find(type: ObjectTypeReference, value: string): Promise<ObjectReference | undefined> {
-        // find it in the space's current store
-        const store = await this.#current().store.promise;
-
-        return await store.find(type, value);
-    }
-
     /** Read the permission a call needs. */
     async permission(call: sync.Call): Promise<PermissionPrompt> {
         // find the call's type among the store's
@@ -2077,7 +2062,7 @@ export class SpacePartition {
                     // read the image's view workload
                     const workload = await this.machine.cache.views(image);
 
-                    // render as visitors confined to reads, at every scope through its primary
+                    // confine the workload's connections to reads, at every scope through its primary
                     const signer = principal.installation.reference(
                         server.scope,
                         server.installation,

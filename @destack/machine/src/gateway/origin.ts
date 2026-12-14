@@ -37,7 +37,7 @@ import {
 import { Proof, PROOF_HEADER } from "@destack/identity";
 import { BearerProtocol, copyRequest, Deadline, WebSocketUpgrade } from "@destack/environment";
 import installationPackage from "@destack/installation/package";
-import { ObjectReference, Scope, Subject } from "@destack/sync";
+import { Scope, Subject } from "@destack/sync";
 import accountPackage from "@destack/account/package";
 import {
     type BuildReader,
@@ -1620,7 +1620,11 @@ export class Origin {
                 requested: [],
             });
         }
-        const objects = await this.#objects(view.screens, view.path);
+
+        // refuse a path no screen reads, leaving its objects to the page
+        if (!ViewDescription.shows(view, view.path)) {
+            throw MachineError.of("SCREEN_NOT_FOUND", `screen of '${view.path}' not found`);
+        }
 
         // mount it in its context, for the person in their home or for an anonymous visitor
         const { visitor } = page;
@@ -1650,7 +1654,6 @@ export class Origin {
             account: space.scope,
             address: SpaceAddress.of({ space: space.name, handle: owner.handle }),
             view: name,
-            objects,
             build: page.image,
             base,
             universe: this.#space.universe.origin,
@@ -1696,29 +1699,16 @@ export class Origin {
             );
         }
 
-        // render the scenario page on the device
-        let rendered: Response;
-        if (name === SCENARIO_VIEW) {
-            rendered = PageHead.document(context, head);
-        }
-        // render the view on the server as its visitor
-        else {
-            rendered = await this.#gateway.render(found.id, {
-                mode: "client",
-                view: name,
-                url: url.href,
-                head,
-                context,
-                visitor:
-                    visitor.kind === "person"
-                        ? {
-                              subject: visitor.subject,
-                              grants: visitor.grants,
-                              credential: visitor.credential,
-                          }
-                        : { subject: ANONYMOUS, grants: [] },
-            });
-        }
+        // prerender links to the origins beside an installation's own, which sit one label below a domain
+        const [, ...below] = url.hostname.split(".");
+        const port = url.port === "" ? "" : `:${url.port}`;
+        const domain =
+            page.mount.kind === "origin"
+                ? new URL(`${url.protocol}//${below.join(".")}${port}`)
+                : null;
+
+        // send the document the view renders into
+        const rendered = PageHead.document(context, head, domain);
         const document = new Response(rendered.body, rendered);
         document.headers.set("cache-control", "no-store");
         document.headers.set("permissions-policy", policy);
@@ -1774,7 +1764,6 @@ export class Origin {
         // render the path with the view's live module, as its build prerenders it
         const { base } = page.mount;
         const rendered = await this.#gateway.render(page.installation.id, {
-            mode: "static",
             view: name,
             url: url.href,
             head: OriginView.live(base, name),
@@ -1950,22 +1939,6 @@ export class Origin {
                 ...new OriginCookie(LINK_COOKIE, url).write(secrets.join(".")),
             ],
         });
-    }
-
-    /** Read the objects a path below a view opens on the first screen that reads it. */
-    async #objects(
-        screens: readonly ViewScreen[],
-        path: string,
-    ): Promise<Record<string, ObjectReference>> {
-        // find each object in the space, refusing a path no screen reads
-        const found = await ViewScreen.objects(screens, path, (type, text) =>
-            this.#space.find(type, text),
-        );
-        if (found === null) {
-            throw MachineError.of("SCREEN_NOT_FOUND", `screen of '${path}' not found`);
-        }
-
-        return found;
     }
 }
 

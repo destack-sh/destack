@@ -16,12 +16,13 @@ import {
 import { ObjectCollection } from "@destack/object/client";
 import { OriginPath, PackageId } from "@destack/package";
 import { RequestId } from "@destack/sync";
-import { Digest, Identifier, nth, schema } from "@destack/schema";
+import { Digest, Identifier, nth, present, schema } from "@destack/schema";
 import * as stackObject from "@destack/installation/object";
 import installationPackage from "@destack/installation/package";
 import { expect, test } from "@destack/test";
 import {
     BUILD_PARAMETER,
+    CONTEXT_ELEMENT,
     OpenPath,
     RELOAD_EVENT,
     TOKEN_PARAMETER,
@@ -181,9 +182,15 @@ test("open Home in a second space at its origin", async () => {
         new Request(page.href, { headers: { cookie, ...DOCUMENT } }),
     );
     const body = await document.text();
-    const heading = /<h1[^>]*>(.*?)<\/h1>/su.exec(body)?.[1]?.replaceAll(/<!--.*?-->/gu, "");
+    const json = new RegExp(
+        `<script type="application/json" id="${CONTEXT_ELEMENT}">(.*?)</script>`,
+        "su",
+    );
+    const context = ViewContext.parse(
+        JSON.parse(present(json.exec(body)?.[1], "the page's context")),
+    );
 
-    // read the view failures the render recorded, each with its reason and message
+    // read the view failures the origin recorded, each with its reason and message
     const failed = telemetry.logs
         .slice(before)
         .filter((record) => record.eventName === "destack.view.failed")
@@ -192,16 +199,16 @@ test("open Home in a second space at its origin", async () => {
             record.attributes["error.message"],
         ]);
 
-    // expect the second space's Home origin to sign the visit in and render the page without failures
+    // expect the second space's Home origin to sign the visit in and send the start view's document
     expect({
         origin: page.origin,
         statuses: [exchanged.status, document.status],
-        heading,
+        page: [context.address, context.view],
         failed,
     }).toEqual({
         origin: await originOf(opened, HOME_INSTALLATION),
         statuses: [303, 200],
-        heading: "Start: 0",
+        page: [opened.address, "start"],
         failed: [],
     });
 });
@@ -349,7 +356,6 @@ test("serve notes' origin by session", async () => {
                 catalogs: [],
                 locale: "en",
                 timeZone: "UTC",
-                objects: {},
                 user: ANONYMOUS,
             },
         ],

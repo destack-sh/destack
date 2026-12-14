@@ -812,7 +812,7 @@ export class Gateway {
         return HandlerAnswer.parse(await answered.json());
     }
 
-    /** Render an installation's view for its visitor, streaming the page. */
+    /** Render a static view's page in an installation's view workload. */
     async render(
         installationId: Identifier<"installation">,
         render: RenderRequest,
@@ -831,7 +831,7 @@ export class Gateway {
         // else pick the newest running instance of the view workload
         const newest = await this.#newest(installationId, (endpoint) => endpoint.kind === "view");
 
-        // send the render and stream its page back
+        // send the render and pass its page back
         return await this.#runtime(newest.runtime).deliver(
             newest.instanceId,
             WorkloadPath.view,

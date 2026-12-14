@@ -26,7 +26,7 @@ import { OriginPath, PackageVersion } from "@destack/package";
 import type { BuildReader } from "@destack/package/manifest";
 import { MemoryBuild } from "@destack/package/manifest";
 import objectDefinition from "@destack/object/destack.json" with { type: "json" };
-import { ObjectReference, Scope } from "@destack/sync";
+import { Scope } from "@destack/sync";
 import { Identifier, nth, present, schema } from "@destack/schema";
 import { setting } from "@destack/setting/object";
 import * as stackObject from "@destack/installation/object";
@@ -268,10 +268,7 @@ export const DOCUMENT = { "sec-fetch-mode": "navigate", "sec-fetch-dest": "docum
 export const FRAME = { "sec-fetch-mode": "navigate", "sec-fetch-dest": "iframe" };
 
 /** The launch in a view's document, in the parts a scenario reads. */
-export const Launched = schema.looseObject({
-    view: schema.string(),
-    objects: schema.record(schema.string(), ObjectReference),
-});
+export const Launched = schema.looseObject({ view: schema.string() });
 
 /** Write a notes build with a home view listing notes and an editor presenting them. */
 export function notesBuild(
@@ -405,10 +402,8 @@ export function tasksBuild(
         },
     ];
 
-    // render the board in the view workload a view build derives
-    const rendering = TestViewBuild.views(tasks);
+    // serve the board from the browser output
     const outputs = {
-        ...rendering.outputs,
         browser: {
             runtime: "browser" as const,
             emit: true,
@@ -424,7 +419,6 @@ export function tasksBuild(
         files: new Map([
             [board.entrypoint, new TextEncoder().encode("export {};\n")],
             [board.render.module, new TextEncoder().encode("export {};\n")],
-            ...rendering.files,
         ]),
         ...describedBuild(declared, tasks.id, KNOWN_TYPES, outputs),
         outputs,
@@ -792,9 +786,7 @@ export async function contextOf(document: Response): Promise<unknown> {
 export async function viewOf(document: Response): Promise<string> {
     const context = await contextOf(document);
 
-    return typeof context === "string"
-        ? context
-        : Launched.pick({ view: true }).parse(context).view;
+    return typeof context === "string" ? context : Launched.parse(context).view;
 }
 
 /** Write the origin of a space's installation at the scenario's listener. */
