@@ -88,7 +88,7 @@ export interface InstallOptions {
     readonly executable: string;
     /** The directory Mac applications install into. */
     readonly applications: string;
-    /** The profile installed, which names its commands, application and identifier. */
+    /** The profile installed, with its commands, application and identifier. */
     readonly profile: Profile;
     /** The clock, network, files and processes updates run on. */
     readonly environment: InstallEnvironment;
@@ -161,7 +161,7 @@ export class Install {
         await files.rename(pending, join(this.options.home, "distribution.json"));
     }
 
-    /** Register an installed application and link its command, answering its machine. */
+    /** Register an installed application and link its command, returning its machine. */
     async link(
         record: DistributionRecord,
         options: {
