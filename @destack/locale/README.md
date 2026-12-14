@@ -4,7 +4,8 @@ Localise messages and format numbers, money and dates for a person's language an
 
 ## Overview
 
-`@destack/locale` is Lingui's `t` macro over Unicode MessageFormat 2: messages as JSON, catalogs, and per-reader rendering and formatting.
+`@destack/locale` is Destack's message system, like Lingui's `t` macro over Unicode MessageFormat 2.
+You write messages as JSON, and each reader sees them in their language, with numbers, money and dates for their region.
 
 1. **Messages**: write messages in the source language with `t`, `argument`, `plural` and `select`, kept as `Message` JSON.
 2. **Catalogs**: translate a package's messages in `CatalogSource` files, which builds compile to `Catalog`s.
@@ -69,7 +70,7 @@ A `Message` is JSON, rendered later by each reader.
 
 #### CatalogSource
 
-A `CatalogSource` is one language's translations in `locale/<tag>.json`, after XLIFF 2 and Apple's String Catalogs.
+A `CatalogSource` is one language's translations in `locale/<tag>.json`, like XLIFF 2 and Apple's String Catalogs.
 `destack fix` adds new messages untranslated, and marks a removed message's translation stale with no locations until a person moves or removes it.
 
 ```json
@@ -87,7 +88,7 @@ A `CatalogSource` is one language's translations in `locale/<tag>.json`, after X
 }
 ```
 
-A region such as `de-CH` holds only what differs from its language.
+A region such as `de-CH` contains only what differs from its language.
 
 | Field         | What it is                                                     |
 | ------------- | -------------------------------------------------------------- |
@@ -127,17 +128,17 @@ export const people = french.list(["Ada", "Grace", "Linus"]);
 
 `Localization.money` formats minor units, such as `1200` cents as `€12.00`.
 
-| Verb                                          | What it does                                                                                       |
-| --------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| `Localization.render(message, arguments)`     | renders a message with the arguments its reader supplies                                           |
-| `Localization.number(value, options)`         | formats a number with `Intl.NumberFormat`                                                          |
-| `Localization.parseNumber(text, format)`      | reads a number as people write it, such as `1.234,50 €` in German, undefined for text that is none |
-| `Localization.money(amount, currency)`        | formats minor units, such as `1200` `"EUR"` as `€12.00`, and `"x-credits"` as `1200 credits`       |
-| `Localization.date(time, options)`            | formats an instant in epoch milliseconds with `Intl.DateTimeFormat`                                |
-| `Localization.dateRange(start, end, options)` | formats the span between two instants, sharing their common parts                                  |
-| `Localization.list(items, options)`           | joins items, such as `Ada, Grace, and Linus`                                                       |
-| `Localization.relative(time, now, format?)`   | formats an instant in its largest whole unit, such as `3 days ago`                                 |
-| `Localization.tag`, `Localization.direction`  | the locale, and the direction its text runs in                                                     |
+| Verb                                          | What it does                                                                                               |
+| --------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `Localization.render(message, arguments)`     | renders a message with the arguments its reader supplies                                                   |
+| `Localization.number(value, options)`         | formats a number with `Intl.NumberFormat`                                                                  |
+| `Localization.parseNumber(text, format)`      | reads a number as people write it, such as `1.234,50 €` in German, undefined for text that is not a number |
+| `Localization.money(amount, currency)`        | formats minor units, such as `1200` `"EUR"` as `€12.00`, and `"x-credits"` as `1200 credits`               |
+| `Localization.date(time, options)`            | formats an instant in epoch milliseconds with `Intl.DateTimeFormat`                                        |
+| `Localization.dateRange(start, end, options)` | formats the span between two instants, sharing their common parts                                          |
+| `Localization.list(items, options)`           | joins items, such as `Ada, Grace, and Linus`                                                               |
+| `Localization.relative(time, now, format?)`   | formats an instant in its largest whole unit, such as `3 days ago`                                         |
+| `Localization.tag`, `Localization.direction`  | the locale, and the direction its text runs in                                                             |
 
 #### Locale
 
@@ -153,13 +154,13 @@ export const direction = Locale.direction("ar"); // "rtl"
 
 `LocaleTag`, `Country` and `Direction` are their schemas.
 
-| Verb                                     | What it does                                                                      |
-| ---------------------------------------- | --------------------------------------------------------------------------------- |
-| `Locale.parse(tag)`                      | reads a tag in its canonical casing, such as `en-GB`, refusing one that is no tag |
-| `Locale.accepted(header)`                | reads the tags of an `Accept-Language` header, most preferred first               |
-| `Locale.negotiate(preferred, available)` | picks the available tag nearest to a person's preferred ones by RFC 4647 lookup   |
-| `Locale.fallback(tag, source)`           | lists the tags a message is read in, through CLDR's parents to the source         |
-| `Locale.direction(tag)`                  | reads `"ltr"` or `"rtl"` from the tag's likely script                             |
+| Verb                                     | What it does                                                                          |
+| ---------------------------------------- | ------------------------------------------------------------------------------------- |
+| `Locale.parse(tag)`                      | reads a tag in its canonical casing, such as `en-GB`, refusing text that is not a tag |
+| `Locale.accepted(header)`                | reads the tags of an `Accept-Language` header, most preferred first                   |
+| `Locale.negotiate(preferred, available)` | picks the available tag nearest to a person's preferred ones by RFC 4647 lookup       |
+| `Locale.fallback(tag, source)`           | lists the tags a message is read in, through CLDR's parents to the source             |
+| `Locale.direction(tag)`                  | reads `"ltr"` or `"rtl"` from the tag's likely script                                 |
 
 ### Keys
 
@@ -232,9 +233,9 @@ import { argument, plural, select, t } from "@destack/locale";
 export const shared = t`${select(argument("pronoun"), { woman: "She", man: "He", other: "They" })} shared ${plural(argument("count"), { one: "# note", other: "# notes" })}`;
 ```
 
-### Tell two messages with one text apart
+### Translate one text two ways
 
-`t.context` gives a short message one of four contexts, after gettext's `msgctxt`, so one text can translate two ways.
+`t.context` gives a short message a context, like gettext's `msgctxt`, so one text can translate two ways.
 
 | Context  | What the message is                     | Such as             |
 | -------- | --------------------------------------- | ------------------- |
@@ -243,7 +244,7 @@ export const shared = t`${select(argument("pronoun"), { woman: "She", man: "He",
 | `option` | a value among choices                   | Default, Low, Done  |
 | `title`  | the heading or name of a place          | Properties, Steps   |
 
-A note tells translators more, after FormatJS's `description`.
+A note gives translators more context, like FormatJS's `description`.
 
 ```ts
 import { t } from "@destack/locale";
@@ -303,7 +304,7 @@ A person or an agent writes only the `translation`: `destack fix` adds the overv
 ### Copy
 
 Every text a person reads speaks in one voice: plain, direct and calm, written to the reader as "you".
-These rules follow Apple's Human Interface Guidelines on writing, the GOV.UK style guide and the Microsoft Writing Style Guide.
+The rules follow Apple's Human Interface Guidelines on writing, the GOV.UK style guide and the Microsoft Writing Style Guide.
 
 | Rule                             | Write                                             | Avoid                                                                                         |
 | -------------------------------- | ------------------------------------------------- | --------------------------------------------------------------------------------------------- |
@@ -339,7 +340,7 @@ The context of a short message sets its shape, siblings share one shape, and non
 #### Sentences
 
 A sentence holds one idea, leads with what the reader decides or learns, and ends with a period.
-It never restates its title in vaguer words.
+A sentence adds what its title leaves out.
 
 | Text         | Shape                                                                                       | Write                                                            | Avoid                                                                                                |
 | ------------ | ------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
@@ -355,14 +356,39 @@ It never restates its title in vaguer words.
 
 #### Personality
 
-Personality fits where the reader is not in the middle of a task, and stays to a few plain words.
-Exclamation marks, emoji and jokes stay out of the interface.
+Personality fits where the reader is not in the middle of a task, and should be limited to a few plain words.
+Exclamation marks, emoji and jokes stay out of the interface, please :)
 
-| Where                                 | Personality      | Write                                                                                   |
-| ------------------------------------- | ---------------- | --------------------------------------------------------------------------------------- |
-| settings, forms, actions, errors      | none             | "Failed and slow traces are always kept."                                               |
-| empty states, first runs, about pages | a little         | "You're all caught up."                                                                 |
-| docs and READMEs                      | the README voice | "Destack is an open-source software engine, much like what Unreal Engine is for games." |
+| Where                                 | Personality   | Write                                                                                   |
+| ------------------------------------- | ------------- | --------------------------------------------------------------------------------------- |
+| settings, forms, actions, errors      | none          | "Failed and slow traces are always kept."                                               |
+| empty states, first runs, about pages | a little      | "You're all caught up."                                                                 |
+| docs and READMEs                      | [docs](#docs) | "Destack is an open-source software engine, much like what Unreal Engine is for games." |
+
+#### Docs
+
+READMEs and doc comments talk to a developer about code, so let the code concept be the subject whenever it does something.
+The rules borrow from the Google developer documentation style guide, ASD-STE100 and Rust RFC 1574.
+
+| Rule                                                                   | Write                                                                                   | Avoid                                                                                                          |
+| ---------------------------------------------------------------------- | --------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| Make the code concept the subject                                      | "`TunnelClient.open` dials the relay."                                                  | "Code dials the relay.", "It dials the relay."                                                                 |
+| Write "you" for what the reader does                                   | "You merge when two sides change the same file."                                        | "A merge comes up when two sides change the same file."                                                        |
+| Use plain technical verbs                                              | "checks", "returns", "receives", "describes"                                            | "tells", "gets", "says", "answers", and the sludge words of `AGENTS.md` (WN14)                                 |
+| Describe what a thing does, not what it has                            | "`Mail.compose` writes a `MimeMessage`."                                                | "`Mail` has a `compose` method."                                                                               |
+| Repeat the noun where "it" is unclear                                  | "`Source.edit` updates the index without reading the text again."                       | "It updates its index without reading it again."                                                               |
+| Put one idea in each clause                                            | "`TunnelClient.open` dials the relay, and `TunnelClient.close` ends the tunnel."        | "`TunnelClient.open` dials the relay, redials after a drop with a backoff, and stops at `TunnelClient.close`." |
+| Join related clauses with `;`, `:` or `—` (or subordinate with parens) | "Callers receive the errors as declared; only the host's logs contain the reason."      | "Callers receive the errors as declared. The reason is in the host's logs."                                    |
+| Start with where the reader meets the noun                             | "`ErrorFamily.of` takes the reason of an error first."                                  | "A reason is `<NOUN>_<CONDITION>`."                                                                            |
+| State a fact the listing does not show                                 | "`key` makes the `Message-ID` the same when you send an email again."                   | "The schema of `Mail` checks each field."                                                                      |
+| Compare directly, with "like" or a contrast                            | "A kubelet runs pods; a `Machine` runs spaces."                                         | "A machine converges its spaces, as a kubelet does."                                                           |
+| Give a reason only where the reader would not infer it                 | "`SesClient` calls `credentials` once per send, so temporary credentials stay current." | "Issues are objects of the space, so an issue rule can act on them."                                           |
+| State what happens, not what never happens                             | "`migrate` plans the changes from the declared tables."                                 | "`migrate` plans the changes, so a package never writes a migration by hand."                                  |
+| Contrast only in a comparison                                          | "`key` addresses an object by a field."                                                 | "`key` addresses an object by a field instead of its identifier."                                              |
+| Lead with what the reader learns, not a count                          | "`interruption` sets how a notification alerts."                                        | "`interruption` is one of four levels.", "Three inputs are always known."                                      |
+| Name the content, not the listing                                      | "A view reads its live data with hooks."                                                | "These hooks read the live data of a view."                                                                    |
+| Name the prior art with "follows" or "like"                            | "Secrets and versions follow GCP Secret Manager."                                       | "A secret manager after GCP Secret Manager."                                                                   |
+| Bold at most one fact a reader would get wrong                         | "`Secret.read` returns the version **the deployment captured**."                        | "**64 KiB**", "**only**", "**everywhere**"                                                                     |
 
 #### Format
 
@@ -392,24 +418,24 @@ Source texts are in American English, `en-US`, as the source locale is `en`.
 ### Lingui
 
 `t`, `plural` and `select` follow Lingui's macros, with messages in MessageFormat 2 instead of ICU MessageFormat.
-Messages are JSON, rendered by each reader.
+A `Message` stays JSON until a reader renders it, so one stored message renders in each reader's language.
 
-| Lingui                         | `@destack/locale`                | Difference                                                      |
-| ------------------------------ | -------------------------------- | --------------------------------------------------------------- |
-| `` t`…` ``                     | `` t`…` ``                       | Writes a `Message` as JSON instead of the rendered text.        |
-| `plural`, `select`             | the same                         | The same.                                                       |
-| `t({ message, context })`      | `` t.context(context)`…` ``      | A tag of its own for each of four contexts, with a note.        |
-| ICU MessageFormat              | MessageFormat 2                  | Rendered by the `messageformat` library.                        |
-| `locales/<locale>/messages.po` | `locale/<tag>.json`              | JSON, each entry with its source, context, note and locations.  |
-| `i18n.number`, `i18n.date`     | `Localization.number`, `date`, … | Adds `money` in minor units and `relative` in the largest unit. |
+| Lingui                         | `@destack/locale`                | Difference                             |
+| ------------------------------ | -------------------------------- | -------------------------------------- |
+| `` t`…` ``                     | `` t`…` ``                       | returns a `Message`, not the text      |
+| `plural`, `select`             | `plural`, `select`               |                                        |
+| `t({ message, context })`      | `` t.context(context)`…` ``      | four fixed contexts, with a note       |
+| ICU MessageFormat              | MessageFormat 2                  |                                        |
+| `locales/<locale>/messages.po` | `locale/<tag>.json`              | JSON, with the locations of each entry |
+| `i18n.number`, `i18n.date`     | `Localization.number`, `date`, … | adds `money` and `relative`            |
 
 ### Writing guides
 
-The copy follows the common ground of the public writing guides.
+The copy follows what the public writing guides agree on.
 
-| Guide                         | Ours                                                | Difference                                   |
-| ----------------------------- | --------------------------------------------------- | -------------------------------------------- |
-| Apple HIG, Writing            | sentence case, the reader's words, verbs on buttons | The same.                                    |
-| GOV.UK style guide            | plain words, one idea per sentence                  | The same.                                    |
-| Microsoft Writing Style Guide | "you", the active voice, a little warmth            | Warmth only away from tasks.                 |
-| Material Design, Writing      | a context on each short message                     | The context also tells translators the word. |
+| Guide                         | Ours                                                | Difference                         |
+| ----------------------------- | --------------------------------------------------- | ---------------------------------- |
+| Apple HIG, Writing            | sentence case, the reader's words, verbs on buttons |                                    |
+| GOV.UK style guide            | plain words, one idea per sentence                  |                                    |
+| Microsoft Writing Style Guide | "you", the active voice, a little warmth            | warmth only away from tasks        |
+| Material Design, Writing      | a context on each short message                     | the context guides translators too |
