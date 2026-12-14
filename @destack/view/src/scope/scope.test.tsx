@@ -25,7 +25,7 @@ import { deviceSetting, setting } from "@destack/setting/object";
 import { openSettingReplica, openSettingStore } from "@destack/setting/test";
 import { changed, frame } from "../test/dom.ts";
 import { type Environment, waitAborted, yieldToEventLoop } from "@destack/environment";
-import { ActionRegistry } from "../page/action.ts";
+import { ActionRegistry, type ActionResult } from "../page/action.ts";
 import { IconSpriteDocument } from "../page/sprite.ts";
 
 /** Open no other space, as a test page's view opens only its context's scopes. */
@@ -278,8 +278,8 @@ test("tell of a refused change", async () => {
     const client = await openClient(simulation.environment("view"));
     const settings = await openSettingReplica(CONTEXT.user, simulation.environment("view"), {});
     const actions = new ActionRegistry();
-    const told: [string, string | undefined][] = [];
-    actions.report(({ key, reason }) => void told.push([key, reason]));
+    const told: Omit<ActionResult, "title">[] = [];
+    actions.report(({ title: _title, ...result }) => void told.push(result));
     const reported: unknown[] = [];
     const report = vi.spyOn(globalThis, "reportError").mockImplementation((error) => {
         reported.push(error);
@@ -322,7 +322,7 @@ test("tell of a refused change", async () => {
 
     // tell of the update by its method, leaving the refusal to its replica's list
     expect([told, reported.map(failureMessage)]).toEqual([
-        [[`call-${card.package.id}/card.update`, undefined]],
+        [{ kind: "failed", key: `call-${card.package.id}/card.update`, reason: undefined }],
         [],
     ]);
 });

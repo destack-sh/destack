@@ -15,12 +15,20 @@ import {
     picked,
     searchable,
     selected,
+    trashable,
     type ObjectType,
 } from "@destack/object";
 import { PackageId } from "@destack/package";
 import { DeclarationReference } from "@destack/package/declare";
 import { schema, type JsonValue, present } from "@destack/schema";
-import { type ActionHandler, ActionHost, type ActionQuestion, ActionRegistry } from "./action.ts";
+import {
+    type ActionHandler,
+    ActionHost,
+    type ActionQuestion,
+    ActionRegistry,
+    type ActionResult,
+    undo,
+} from "./action.ts";
 import { none, principal, relation } from "@destack/access";
 import { TestDatabase } from "@destack/db/test";
 import { Observable } from "@destack/object/client";
@@ -593,7 +601,7 @@ test("read where actions run in a computation", () => {
 
 test("report failed actions", async () => {
     // run an action whose error is declared, then one whose error is not
-    const told: [string, string | undefined][] = [];
+    const told: Omit<ActionResult, "title">[] = [];
     const reported: unknown[] = [];
     const report = vi.spyOn(globalThis, "reportError").mockImplementation((error) => {
         reported.push(error);
@@ -608,7 +616,7 @@ test("report failed actions", async () => {
             throw failures.shift() ?? broken;
         },
     });
-    const stop = actions.report(({ key, reason }) => void told.push([key, reason]));
+    const stop = actions.report(({ title: _title, ...result }) => void told.push(result));
     actions.start(bold, null);
     actions.start(bold, null);
     await Promise.resolve();
@@ -621,8 +629,12 @@ test("report failed actions", async () => {
 
     expect({ told, reported }).toEqual({
         told: [
-            [`action-${bold.package.id}/bold`, "cannot bold: locked"],
-            [`action-${bold.package.id}/bold`, undefined],
+            {
+                kind: "failed",
+                key: `action-${bold.package.id}/bold`,
+                reason: "cannot bold: locked",
+            },
+            { kind: "failed", key: `action-${bold.package.id}/bold`, reason: undefined },
         ],
         reported: [broken, refused],
     });
@@ -883,6 +895,81 @@ test("call across spaces", async () => {
         again: `FamilyError: cannot call 'card.update': does not apply to card '${apples?.id}'`,
         nowhere: ["undo", "card.add"],
         bread: first.$scope,
+    });
+});
+
+test("offer to undo a deletion", async () => {
+    // keep notes in a trash, on a board the person opens
+    const note = defineObject(
+        {
+            name: "note",
+            plural: "notes",
+            title: t`${plural(argument("count"), { one: "Note", other: "Notes" })}`,
+            scope: board,
+            fields: {
+                owner: field.reference(principal.user).caller(),
+                title: field.string(schema.string()).labeled(t`Title`),
+            },
+            access: { permissions: { read: relation("owner"), write: relation("owner") } },
+            traits: [trashable({ within: { days: 30 }, by: "write" })],
+        },
+        (method) => ({ list: method.list(), create: method.create() }),
+    );
+    const [client] = await openBoards({ note });
+    const actions = new ActionRegistry();
+    const attaching = new AbortController();
+    onTestFinished(() => attaching.abort());
+    const host = {
+        open: ActionHost.closed,
+        clients: new Map([[client.$scope, client]]),
+        scope: client.$scope,
+        installation: "installation-1",
+        person: PERSON,
+    };
+    actions.attach(host, attaching.signal);
+
+    // select a note in a part of the page, telling the person of results
+    const { id } = await client.note.create({ title: "Groceries" });
+    const part = document.createElement("section");
+    document.body.append(part);
+    onTestFinished(() => part.remove());
+    const selection = [note.policy.reference(client.$scope, id)];
+    const stop = actions.place(() => new Place().with(selected(note), selection), part);
+    const told: Omit<ActionResult, "title">[] = [];
+    const titles: string[] = [];
+    const localization = Localization.of("en", [], { timeZone: "UTC" });
+    const stopTelling = actions.report(({ title, ...result }) => {
+        told.push(result);
+        titles.push(localization.render(title));
+    });
+
+    // delete it through its offered action
+    const deletion = present(
+        (await actions.at(part)).find(({ name }) => name === "note.delete"),
+        "the note's deletion",
+    );
+    const titlesOf = async () => {
+        const live = client.$collection(note).findMany({}).subscribe();
+        const rows = await live.read();
+        await live.close();
+
+        return rows.map((row) => row.title);
+    };
+    await actions.run(deletion, part);
+    await expect.poll(() => told.length).toBe(1);
+    const deleted = await titlesOf();
+
+    // undo it as the toast's button does, bringing the note back
+    await actions.run(undo, part);
+    await expect.poll(titlesOf).toEqual(["Groceries"]);
+    stop();
+    stopTelling();
+
+    // tell the deletion as undoable under the action's key, as moved to the trash
+    expect({ deleted, told, titles }).toEqual({
+        deleted: [],
+        told: [{ kind: "undoable", key: `action-${note.package.id}/note.delete` }],
+        titles: ["Moved to trash"],
     });
 });
 

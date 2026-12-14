@@ -217,18 +217,21 @@ export const ActionAnswer = schema.object({
 /** What a person answers a question with. */
 export type ActionAnswer = schema.Infer<typeof ActionAnswer>;
 
-/** A change that did not work, as the person who made it reads it. */
-export interface ActionFailure {
-    /** The key a later failure of the same change replaces this one by. */
+/** A change a person made, as they read it. */
+export interface ActionChange {
+    /** The key a later result of the same change replaces this one's by. */
     readonly key: string;
-    /** What the person did, such as an action's title. */
+    /** What the person did, such as an action's title, or what it did, such as "Archived". */
     readonly title: Message;
-    /** The reason the change's error declares, absent for none. */
-    readonly reason: string | undefined;
 }
 
-/** Tell a person a change they made did not work. */
-export type ActionReport = (failure: ActionFailure) => void;
+/** How a change a person made ended: failed for a declared reason, or done and undoable. */
+export type ActionResult =
+    | (ActionChange & { readonly kind: "failed"; readonly reason: string | undefined })
+    | (ActionChange & { readonly kind: "undoable" });
+
+/** Tell a person how a change they made ended. */
+export type ActionReport = (result: ActionResult) => void;
 
 /** The keys a page's registry binds, beside the actions' own. */
 export interface ActionRegistryOptions {
@@ -1300,7 +1303,7 @@ export class ActionRegistry {
         return prompt(question);
     }
 
-    /** Report failures to the person through a part of the page until it stops. */
+    /** Report results to the person through a part of the page until it stops. */
     report(report: ActionReport): () => void {
         this.#reports = [...this.#reports, report];
 
@@ -1836,17 +1839,28 @@ export class ActionRegistry {
         // tell of a refusal after the prediction, whose own failure the caller takes
         const submission = client.$perform(action, resolved);
         const { predicted } = submission;
-        const refuse = (error: unknown): void => this.refuse(ActionRegistry.change(action), error);
+        const change = ActionRegistry.change(action);
+        const refuse = (error: unknown): void => this.refuse(change, error);
         void predicted.then(
             () => Promise.resolve(submission).catch(refuse),
             () => undefined,
         );
 
+        // offer to undo a change that took objects out of view, once predicted
+        const { call } = action;
+        const success = call === undefined ? undefined : call.object.actionSuccess(call.method);
+        if (success !== undefined) {
+            void predicted.then(
+                () => this.#reports.at(-1)?.({ key: change.key, title: success, kind: "undoable" }),
+                () => undefined,
+            );
+        }
+
         return predicted;
     }
 
     /** Tell the person a change failed, and report a failure nothing declares. */
-    fail(change: Omit<ActionFailure, "reason">, error: unknown): void {
+    fail(change: ActionChange, error: unknown): void {
         // leave a change a closing client still queues
         if (error instanceof DOMException && error.name === "AbortError") {
             return;
@@ -1855,7 +1869,7 @@ export class ActionRegistry {
         // report it through the latest part
         const report = this.#reports.at(-1);
         const reason = error instanceof FamilyError ? error.message : undefined;
-        report?.({ ...change, reason });
+        report?.({ ...change, kind: "failed", reason });
 
         // report what no declared error explains, or nobody was told
         if (report === undefined || reason === undefined) {
@@ -1864,11 +1878,11 @@ export class ActionRegistry {
     }
 
     /** Tell the person of a predicted change its home refused, listed by its replica. */
-    refuse(change: Omit<ActionFailure, "reason">, error: unknown): void {
+    refuse(change: ActionChange, error: unknown): void {
         // tell a refusal through the latest part
         if (Failure.isRefusal(error)) {
             const reason = error instanceof FamilyError ? error.message : undefined;
-            this.#reports.at(-1)?.({ ...change, reason });
+            this.#reports.at(-1)?.({ ...change, kind: "failed", reason });
         }
         // fail anything else
         else {
@@ -1877,7 +1891,7 @@ export class ActionRegistry {
     }
 
     /** Read an action as the change it makes. */
-    static change(action: Action): Omit<ActionFailure, "reason"> {
+    static change(action: Action): ActionChange {
         return { key: `action-${action.package.id}/${action.name}`, title: action.title };
     }
 
