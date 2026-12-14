@@ -14,6 +14,7 @@ import {
 } from "@destack/theme/tokens.stylex";
 import { text } from "@destack/theme/text";
 import {
+    createContext,
     createEffect,
     createSignal,
     type JSX,
@@ -22,6 +23,7 @@ import {
     onCleanup,
     Show,
     untrack,
+    useContext,
     useEnvironment,
 } from "@destack/view";
 import {
@@ -249,11 +251,72 @@ const variants = style.create({
     },
 });
 
-/** The height and padding of each size, the border counted inside the padding. */
+/** The inline padding of each size, the border counted inside it. */
+const PADDINGS = {
+    sm: `calc(${space[2]} - ${stroke.border})`,
+    default: `calc(${space[3]} - ${stroke.border})`,
+    lg: `calc(${space[4]} - ${stroke.border})`,
+};
+
+/** The height and padding of each size. */
 const sizes = style.create({
-    sm: { height: size[1], paddingInline: `calc(${space[2]} - ${stroke.border})` },
-    default: { height: size[2], paddingInline: `calc(${space[3]} - ${stroke.border})` },
-    lg: { height: size[3], paddingInline: `calc(${space[4]} - ${stroke.border})` },
+    sm: { height: size[1], paddingInline: PADDINGS.sm },
+    default: { height: size[2], paddingInline: PADDINGS.default },
+    lg: { height: size[3], paddingInline: PADDINGS.lg },
+});
+
+/**
+ * A header too narrow for its actions' words, at 640 pixels.
+ *
+ * A title takes about 80 pixels, the shown view and the fold about 180.
+ * Four labelled actions take about 380.
+ */
+const NARROW = "@container header (max-width: 40rem)";
+
+/** A button that shows an icon, which alone stays where its words do not fit. */
+const ICONED = ":has([data-slot=icon])";
+
+/** Whether the buttons inside show only their icon where their header is narrow. */
+export const CompactContext = createContext(false);
+
+/** The square of each size where the header is narrow, the words clipped after the icon. */
+const compacts = style.create({
+    sm: {
+        width: { default: null, [ICONED]: { default: null, [NARROW]: size[1] } },
+        paddingInline: {
+            default: PADDINGS.sm,
+            [ICONED]: {
+                default: PADDINGS.sm,
+                [NARROW]: `calc((${size[1]} - ${icon.base}) / 2 - ${stroke.border})`,
+            },
+        },
+        justifyContent: { default: "center", [ICONED]: { default: "center", [NARROW]: "start" } },
+        overflow: { default: null, [ICONED]: { default: null, [NARROW]: "clip" } },
+    },
+    default: {
+        width: { default: null, [ICONED]: { default: null, [NARROW]: size[2] } },
+        paddingInline: {
+            default: PADDINGS.default,
+            [ICONED]: {
+                default: PADDINGS.default,
+                [NARROW]: `calc((${size[2]} - ${icon.base}) / 2 - ${stroke.border})`,
+            },
+        },
+        justifyContent: { default: "center", [ICONED]: { default: "center", [NARROW]: "start" } },
+        overflow: { default: null, [ICONED]: { default: null, [NARROW]: "clip" } },
+    },
+    lg: {
+        width: { default: null, [ICONED]: { default: null, [NARROW]: size[3] } },
+        paddingInline: {
+            default: PADDINGS.lg,
+            [ICONED]: {
+                default: PADDINGS.lg,
+                [NARROW]: `calc((${size[3]} - ${icon.base}) / 2 - ${stroke.border})`,
+            },
+        },
+        justifyContent: { default: "center", [ICONED]: { default: "center", [NARROW]: "start" } },
+        overflow: { default: null, [ICONED]: { default: null, [NARROW]: "clip" } },
+    },
 });
 
 /** The square of each size, for a button showing only its icon. */
@@ -316,8 +379,9 @@ export const Button = Object.assign(
         render(
             properties: RenderProperties<ButtonAttributes, typeof BUTTON_PROPERTIES>,
         ): JSX.Element {
-            // join the button to its neighbours in a button group
+            // join the button to its neighbours in a button group, and show only its icon in a narrow header
             const join = useJoin();
+            const isCompact = useContext(CompactContext);
             const rest = omit(
                 properties,
                 "variant",
@@ -377,7 +441,12 @@ export const Button = Object.assign(
                         mergeProperties(attributes, rest),
                         isWaiting ? { onClick: click } : {},
                     ),
-                    () => [buttonVariants(properties), isWaiting && styles.busy, join()],
+                    () => [
+                        buttonVariants(properties),
+                        isCompact && !properties.isIconOnly && compacts[properties.size],
+                        isWaiting && styles.busy,
+                        join(),
+                    ],
                     {
                         get "data-variant"() {
                             return properties.variant;

@@ -5614,6 +5614,11 @@
             "locations": ["src/diff/diff.tsx"],
             "translation": "Aggiunto"
         },
+        "2vs8sck6rvmuc": {
+            "source": "Fold a narrow bar's views and actions, keeping its title, and pick a folded view.",
+            "locations": ["src/object-view/object-view.browser.scenario.tsx"],
+            "translation": "Ripiegare le viste e le azioni di una barra stretta, mantenerne il titolo e scegliere una vista ripiegata."
+        },
         "2vsg168kku9mi": {
             "source": "Long",
             "context": "option",
@@ -8517,11 +8522,6 @@
             "context": "action",
             "locations": ["src/sidebar/actions.ts", "src/sidebar/sidebar.tsx"],
             "translation": "Mostra o nascondi barra laterale"
-        },
-        "3vxekm4tcags2": {
-            "source": "Keep the title and the shown view in a narrow bar, and pick a folded view from its menu.",
-            "locations": ["src/object-view/object-view.browser.scenario.tsx"],
-            "translation": "Mantenere il titolo e la vista mostrata in una barra stretta, e scegliere una vista ripiegata dal suo menu."
         },
         "3w1e5kbd35k9g": {
             "source": "The filters of a note list in a panel from the right.",

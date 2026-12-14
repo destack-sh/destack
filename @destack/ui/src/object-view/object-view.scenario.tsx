@@ -5,6 +5,7 @@ import { createSignal } from "@destack/view";
 import { viewInteraction } from "@destack/view/scenario";
 import * as style from "@destack/style";
 import { Button } from "../button/index.ts";
+import { Icon } from "../icon/index.ts";
 import { Header, HeaderActions, HeaderTitle } from "../header/index.ts";
 import { ObjectViewPicker, ObjectViewTabs } from "./object-view.tsx";
 
@@ -101,9 +102,18 @@ export const objectViewTabsNarrow = defineScenario({
                 <HeaderTitle>Tasks</HeaderTitle>
                 <ObjectViewTabs views={MORE_VIEWS} value={view()} onValueChange={setView} />
                 <HeaderActions>
-                    <Button variant="ghost">Filter</Button>
-                    <Button variant="ghost">Display</Button>
-                    <Button>New task</Button>
+                    <Button variant="ghost">
+                        <Icon icon="funnel" />
+                        Filter
+                    </Button>
+                    <Button variant="ghost">
+                        <Icon icon="sliders-horizontal" />
+                        Display
+                    </Button>
+                    <Button>
+                        <Icon icon="plus" />
+                        New task
+                    </Button>
                 </HeaderActions>
             </Header>
         );
