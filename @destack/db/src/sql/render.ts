@@ -93,20 +93,25 @@ export function render(
 
     // take the shape's rendering, its values collected in render order
     const values: Parameter[] = [];
-    const parts = [`${dialect}\u0000${place.namespace ?? ""}\u0000${place.schema ?? ""}\u0000`];
-    shapeOf(fragment, dialect, values, undefined, parts);
-    const key = parts.join("");
-    const template = renderings.take(key, () => renderAnew(fragment, dialect, place, true));
+    const state: { key: string; commons: Set<string> | undefined } = {
+        key: `${dialect}\u0000${place.namespace ?? ""}\u0000${place.schema ?? ""}\u0000`,
+        commons: undefined,
+    };
+    shapeOf(fragment, dialect, values, state);
+    const template = renderings.take(state.key, () => renderAnew(fragment, dialect, place, true));
     if (values.length === 0) {
         return template;
     }
 
     // bind each value, encoded through its column, to its slot
-    const parameters = template.parameters.map((parameter) =>
-        parameter instanceof Placeholder && parameter.slot !== undefined
-            ? (values[parameter.slot]?.encode(dialect, place.cipher) ?? null)
-            : parameter,
-    );
+    const parameters: (DriverValue | Placeholder)[] = [];
+    for (const parameter of template.parameters) {
+        parameters.push(
+            parameter instanceof Placeholder && parameter.slot !== undefined
+                ? (values[parameter.slot]?.encode(dialect, place.cipher) ?? null)
+                : parameter,
+        );
+    }
 
     return { ...template, parameters };
 }
@@ -161,66 +166,64 @@ export function inline(value: SQLWrapper | DriverValue, dialect: Dialect): strin
     });
 }
 
-/** Write a fragment's shape into parts and collect its values. */
+/** Write a fragment's shape into the key and collect its values, hottest chunk kinds first. */
 function shapeOf(
     chunk: Chunk,
     dialect: Dialect,
     values: Parameter[],
-    commons: Set<string> | undefined,
-    parts: string[],
-): Set<string> | undefined {
-    // write text as it is, and each listed chunk
+    state: { key: string; commons: Set<string> | undefined },
+): void {
+    // write text, chunk lists and SQL fragments first, as they make up most of every tree
     if (typeof chunk === "string") {
-        parts.push(chunk);
+        state.key += chunk;
     } else if (isChunkList(chunk)) {
         for (const entry of chunk) {
-            commons = shapeOf(entry, dialect, values, commons, parts);
+            shapeOf(entry, dialect, values, state);
+        }
+    } else if (chunk instanceof SQL) {
+        for (const entry of chunk.chunks) {
+            shapeOf(entry, dialect, values, state);
         }
     }
-    // collect a value, and write a placeholder by its name
+    // collect bound parameters, then columns and tables
     else if (chunk instanceof Parameter) {
         values.push(chunk);
-        parts.push("\u0001");
-    } else if (chunk instanceof Placeholder) {
-        parts.push("\u0002", chunk.placeholder);
-    }
-    // write names, relations, columns and tables by what they render
-    else if (chunk instanceof Name) {
-        parts.push("\u0003", chunk.value);
-    } else if (chunk instanceof RelationName) {
-        parts.push("\u0004", chunk.value);
+        state.key += "\u0001";
     } else if (Column.is(chunk)) {
-        parts.push("\u0005", chunk.table, ".", chunk.definition.name, chunk.isAliased ? "@" : "");
+        state.key += `\u0005${chunk.table}.${chunk.definition.name}${chunk.isAliased ? "@" : ""}`;
     } else if (chunk instanceof Table) {
         const { source, sqlName } = chunk[TABLE];
-        parts.push("\u0006", sqlName, source === undefined ? "" : `@${source[TABLE].sqlName}`);
+        state.key += `\u0006${sqlName}${source === undefined ? "" : `@${source[TABLE].sqlName}`}`;
+    }
+    // write dialect fragments, names, placeholders and aliases
+    else if (chunk instanceof DialectSQL) {
+        shapeOf(chunk.fragments[dialect], dialect, values, state);
+    } else if (chunk instanceof Name) {
+        state.key += `\u0003${chunk.value}`;
+    } else if (chunk instanceof RelationName) {
+        state.key += `\u0004${chunk.value}`;
+    } else if (chunk instanceof Placeholder) {
+        state.key += `\u0002${chunk.placeholder}`;
+    } else if (chunk instanceof Alias) {
+        shapeOf(chunk.sql, dialect, values, state);
     }
     // write a common table's query at its first read, as the rendering defines it once
     else if (chunk instanceof CommonTable) {
-        const seen = commons ?? new Set<string>();
+        const seen = state.commons ?? new Set<string>();
         const isFirst = !seen.has(chunk.name);
         seen.add(chunk.name);
-        parts.push("\u0007", chunk.name);
+        state.commons = seen;
+        state.key += `\u0007${chunk.name}`;
         if (isFirst) {
-            parts.push("(");
-            shapeOf(chunk.query, dialect, values, seen, parts);
-            parts.push(")");
+            state.key += "(";
+            shapeOf(chunk.query, dialect, values, state);
+            state.key += ")";
         }
-
-        return seen;
     }
-    // write the dialect's fragment, a fragment's chunks, a named fragment and any other value
-    else if (chunk instanceof DialectSQL) {
-        return shapeOf(chunk.fragments[dialect], dialect, values, commons, parts);
-    } else if (chunk instanceof SQL) {
-        return shapeOf(chunk.chunks, dialect, values, commons, parts);
-    } else if (chunk instanceof Alias) {
-        return shapeOf(chunk.sql, dialect, values, commons, parts);
-    } else {
-        return shapeOf(chunk.getSQL(), dialect, values, commons, parts);
+    // fall back to any other SQL wrapper
+    else {
+        shapeOf(chunk.getSQL(), dialect, values, state);
     }
-
-    return commons;
 }
 
 /** Report whether a fragment binds no value, so it renders alike on every run. */
