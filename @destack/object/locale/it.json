@@ -189,6 +189,12 @@
             "locations": ["src/object/object.ts", "src/trait/archivable.ts"],
             "translation": "Ripristina dall'archivio"
         },
+        "1jzp7phreyqwk": {
+            "source": "Deleted",
+            "context": "title",
+            "locations": ["src/object/object.ts"],
+            "translation": "Eliminato"
+        },
         "1mb3v1cg9ut5o": {
             "source": "has",
             "context": "option",
@@ -687,6 +693,12 @@
             "locations": ["src/trait/presentable.ts"],
             "translation": "Colore"
         },
+        "3b9bu0k2oz5p1": {
+            "source": "Archived",
+            "context": "title",
+            "locations": ["src/object/object.ts"],
+            "translation": "Archiviato"
+        },
         "3fggkahcyi79c": {
             "source": "is none of",
             "locations": ["src/filter/comparison.ts"],
@@ -1094,6 +1106,12 @@
                 "one {{Richiesta di autorizzazione}}",
                 "* {{Richieste di autorizzazione}}"
             ]
+        },
+        "yipvzqzwyf4x": {
+            "source": "Moved to trash",
+            "context": "title",
+            "locations": ["src/object/object.ts"],
+            "translation": "Spostato nel cestino"
         },
         "ylqm2v57myqz": {
             "source": "is on or after",

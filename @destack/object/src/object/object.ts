@@ -369,6 +369,13 @@ const METHOD_TITLES: Readonly<Partial<Record<MethodKind, Message>>> = {
     purge: t`Delete for good`,
 };
 
+/** What people read once a built-in method took objects out of view, by kind. */
+const METHOD_SUCCESSES = {
+    trash: t.context("title")`Moved to trash`,
+    delete: t.context("title")`Deleted`,
+    archive: t.context("title")`Archived`,
+} as const;
+
 /** The columns telling what state an object is in, each set while it is. */
 const STATE_COLUMNS = { deleted: "deletedAt", archived: "archivedAt" } as const;
 
@@ -2933,6 +2940,29 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
 
         // title a custom method by its declaration, and the built-in ones by their kind
         return method.kind === "custom" ? method.title : METHOD_TITLES[method.kind];
+    }
+
+    /** Read what people see once a method took objects out of view, absent without undo. */
+    actionSuccess(name: string): Message | undefined {
+        // tell only a change undo takes back
+        const method = this.method(name);
+        if (method.inverse === undefined) {
+            return undefined;
+        }
+        // a deletion into the trash, or for good
+        else if (method.kind === "delete") {
+            return this.lifecycle.trashable === undefined
+                ? METHOD_SUCCESSES.delete
+                : METHOD_SUCCESSES.trash;
+        }
+        // an archiving
+        else if (method.kind === "archive") {
+            return METHOD_SUCCESSES.archive;
+        }
+        // any other change, which stays in view
+        else {
+            return undefined;
+        }
     }
 
     /** Read the title of the state a transition enters, or its stored name. */

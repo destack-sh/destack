@@ -189,6 +189,12 @@
             "locations": ["src/object/object.ts", "src/trait/archivable.ts"],
             "translation": "Desarquivar"
         },
+        "1jzp7phreyqwk": {
+            "source": "Deleted",
+            "context": "title",
+            "locations": ["src/object/object.ts"],
+            "translation": "Eliminado"
+        },
         "1mb3v1cg9ut5o": {
             "source": "has",
             "context": "option",
@@ -687,6 +693,12 @@
             "locations": ["src/trait/presentable.ts"],
             "translation": "Cor"
         },
+        "3b9bu0k2oz5p1": {
+            "source": "Archived",
+            "context": "title",
+            "locations": ["src/object/object.ts"],
+            "translation": "Arquivado"
+        },
         "3fggkahcyi79c": {
             "source": "is none of",
             "locations": ["src/filter/comparison.ts"],
@@ -1094,6 +1106,12 @@
                 "one {{Pedido de permissão}}",
                 "* {{Pedidos de permissão}}"
             ]
+        },
+        "yipvzqzwyf4x": {
+            "source": "Moved to trash",
+            "context": "title",
+            "locations": ["src/object/object.ts"],
+            "translation": "Movido para a lixeira"
         },
         "ylqm2v57myqz": {
             "source": "is on or after",
