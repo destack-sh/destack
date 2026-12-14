@@ -104,6 +104,11 @@ export class Node {
     readonly #fields: ReadonlySet<string>;
     /** The name of what the node selects. */
     readonly selection: string;
+    /** Cached list of relation nodes. */
+    #relationList: readonly Node[] | undefined;
+
+    /** Shared empty condition for unfiltered relation lookups so the WeakMap cache hits. */
+    static readonly #emptyCondition: Condition = {};
 
     /** Resolve a query or include as a node. */
     constructor(
@@ -567,7 +572,7 @@ export class Node {
         return {
             lookup: (via, column) => {
                 // read the related row's column as the minimum over its one related row
-                const relation = this.relation(via, {});
+                const relation = this.relation(via, Node.#emptyCondition);
 
                 return relation.fromJson(
                     column,
@@ -603,8 +608,10 @@ export class Node {
     }
 
     /** The nodes of the relations the condition follows. */
-    get relations(): Node[] {
-        return [...this.#relations.values()];
+    get relations(): readonly Node[] {
+        this.#relationList ??= [...this.#relations.values()];
+
+        return this.#relationList;
     }
 
     /** Select the node's rows, within one partition when given one. */
