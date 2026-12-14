@@ -20,7 +20,7 @@ import { ObjectTypeReference } from "@destack/sync";
 import { type Accessor, createMemo, createSignal } from "../solid/reactive.ts";
 import { objectViews } from "../setting/view.ts";
 import { useEnvironment, useView } from "../page/context.ts";
-import { useClient, useQuery } from "./query.ts";
+import { type QueryAccessor, useClient, useQuery } from "./query.ts";
 import { type SettingState, useSetting } from "./scope.ts";
 
 /** A view the space saved, as its queries find it. */
@@ -28,6 +28,8 @@ type ObjectViewRow = FindResult<typeof objectView, typeof objectView>;
 
 /** The views a space keeps of a type, declared, saved and arranged, and its properties. */
 export class ObjectViewCatalog {
+    /** The type whose views it keeps. */
+    readonly type: ObjectType;
     /** The views in order, a saved one replacing the declared one of its name, each as arranged. */
     readonly views: Accessor<readonly ObjectView[]>;
     /** The fields of the type's properties in the space, archived ones too, for saved views. */
@@ -42,8 +44,6 @@ export class ObjectViewCatalog {
     readonly #set: SettingState<typeof objectViews.definition.schema>[1];
     /** The page's installation, where the person's arrangement of its views applies. */
     readonly #installation: Accessor<Identifier<"installation">>;
-    /** The type whose views it keeps. */
-    readonly #type: ObjectType;
     /** The randomness new properties draw their keys from. */
     readonly #random: Random;
     /** The space's saved views of the type. */
@@ -57,7 +57,7 @@ export class ObjectViewCatalog {
     /** Follow a page's views of a type, the space's saved ones, and the person's arrangements. */
     constructor(type: ObjectType, declared: readonly ObjectView[]) {
         // follow the space's saved views of the type
-        this.#type = type;
+        this.type = type;
         this.#key = ObjectTypeReference.key(type.typeReference);
         this.#random = useEnvironment().random;
         const client = useClient({ objectView, property });
@@ -151,7 +151,7 @@ export class ObjectViewCatalog {
         const row = this.#saved().find((each) => each.name === kept);
         const saved =
             row === undefined
-                ? this.#client.objectView.create({ of: this.#type.typeReference, name: kept, view })
+                ? this.#client.objectView.create({ of: this.type.typeReference, name: kept, view })
                 : this.#client.objectView.update({ id: row.id, view });
 
         // drop the person's own, answered once the home took both
@@ -167,13 +167,13 @@ export class ObjectViewCatalog {
     save(view: ObjectView): Submission<unknown> {
         const { name, ...stored } = view;
 
-        return this.#client.objectView.create({ of: this.#type.typeReference, name, view: stored });
+        return this.#client.objectView.create({ of: this.type.typeReference, name, view: stored });
     }
 
     /** Add a property to the type's objects in the space, under a key of its own. */
     addProperty(name: string, field: PropertyField): Submission<unknown> {
         return this.#client.property.create({
-            of: this.#type.typeReference,
+            of: this.type.typeReference,
             key: Property.key(this.#random),
             name,
             field,
@@ -216,10 +216,10 @@ export interface ObjectViewQueryProperties {
 export class ObjectViewQuery<Row extends ObjectRow> {
     /** The views of the type. */
     readonly catalog: ObjectViewCatalog;
-    /** The view's groups of the objects shown. */
-    readonly groups: Accessor<readonly ObjectGroup<Row>[]>;
+    /** The view's groups of the objects shown, and whether the replica has them whole. */
+    readonly groups: QueryAccessor<readonly ObjectGroup<Row>[]>;
     /** The totals of the objects shown. */
-    readonly totals: Accessor<ObjectTotals>;
+    readonly totals: QueryAccessor<ObjectTotals>;
     /** The person's filter. */
     readonly filter: Accessor<JsonCondition>;
     /** The properties it follows. */
@@ -259,6 +259,15 @@ export class ObjectViewQuery<Row extends ObjectRow> {
     /** Count the objects shown. */
     count(): number {
         return this.groups().reduce((count, group) => count + group.rows.length, 0);
+    }
+
+    /** Report whether it shows nothing: no objects, and no empty groups the view keeps. */
+    isEmpty(): boolean {
+        // count the empty groups a grouped view keeps as shown, such as a board's columns
+        const view = this.view();
+        const isKept = (view.groupBy ?? []).length > 0 && view.hasEmptyGroups === true;
+
+        return this.count() === 0 && !(isKept && this.groups().length > 0);
     }
 
     /** List the fields the rows show, without those every object within shares. */
