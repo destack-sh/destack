@@ -1111,7 +1111,7 @@ export class ActionRegistry {
             : schema.array(ObjectReference).parse(Array.isArray(given) ? given : [given]);
     }
 
-    /** Follow the rows of an action's targets, telling the values all of them have. */
+    /** Follow the rows of an action's targets, telling each value they have once. */
     follow(
         action: Action,
         input: ActionInput,
@@ -1145,11 +1145,15 @@ export class ActionRegistry {
                 for await (const rows of Subscription.values(live, stopping)) {
                     const values = rows.map((row) => call.chosen(input, JsonValue.object(row)));
                     read.set(scope, values);
-                    const all = [...read.values()].flat();
-                    const keys = new Set(all.map((value) => JSON.stringify(value)));
-                    const [first] = all;
                     if (read.size === spaces.size) {
-                        tell(keys.size === 1 && first !== undefined ? [first] : []);
+                        // tell each value once, in the order the rows have them
+                        const all = [...read.values()]
+                            .flat()
+                            .filter((value) => value !== undefined);
+                        const distinct = new Map(
+                            all.map((value) => [JSON.stringify(value), value]),
+                        );
+                        tell([...distinct.values()]);
                     }
                 }
             } finally {

@@ -306,7 +306,7 @@ export interface ActionState {
     readonly isListed: Accessor<boolean>;
     /** List what the place's text finds to pick the input from, none without a text. */
     readonly choices: Accessor<readonly Choice[]>;
-    /** List the values the input has: its handler's, else those its rows share. */
+    /** List the values the input has: its handler's, else each value its rows have, once. */
     readonly values: Accessor<readonly JsonValue[]>;
     /** The chosen values as titled choices. */
     readonly chosen: Accessor<readonly Choice[]>;

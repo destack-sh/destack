@@ -13,10 +13,8 @@ import {
     createSignal,
     getOwner,
     onCleanup,
-    untrack,
     type Owner,
     runWithOwner,
-    type Setter,
 } from "../solid/reactive.ts";
 
 /** An object a view shows by reference, as its type presents it. */
@@ -126,25 +124,46 @@ export function useObject(
     return () => held()();
 }
 
+/** Follow objects by their references, the found ones in order, read with the view's others. */
+export function useObjects(
+    references: Accessor<readonly ObjectReference[]>,
+): Accessor<readonly LookupObject[]> {
+    // read the view's lookup
+    const lookup = useContext(ObjectLookupContext);
+    if (lookup === null) {
+        throw new TypeError("an object lookup needs a mounted view around it");
+    }
+
+    // hold each object anew only when the references change
+    const held = createMemo(() => references().map((reference) => lookup.hold(reference)));
+
+    return () => held().flatMap((read) => read() ?? []);
+}
+
 /** The objects of one type in one scope a view shows, followed as one query. */
 class LookupGroup {
     /** How many readers hold each key. */
     readonly #holds = new Map<string, number>();
-    /** The queried objects' identifiers. */
-    readonly #ids: Accessor<readonly string[]>;
-    /** Set the queried objects' identifiers. */
-    readonly #setIds: Setter<readonly string[]>;
-    /** Whether a query of the held objects waits for the flush to end. */
-    #isQuerying = false;
+    /** Count a change of the held objects, which the query follows once per flush. */
+    readonly #change: () => void;
     /** The latest read of the held objects, pending until the first and throwing a failed one. */
     readonly #read: Accessor<LookupRead>;
 
     /** Follow the objects of a type and scope through a mount's replicas. */
     constructor(mount: ViewMount, type: ObjectTypeReference & { readonly scope: string }) {
+        // read the held objects once per flush of changes, the same ones in another order as before
+        const [changes, setChanges] = createSignal(0, { ownedWrite: true });
+        this.#change = () => setChanges((count) => count + 1);
+        const ids = createMemo(
+            (): readonly string[] => {
+                changes();
+
+                return [...this.#holds.keys()];
+            },
+            { equals: isSameIds },
+        );
+
         // follow the held objects anew whenever they change, until the view ends
-        const [ids, setIds] = createSignal<readonly string[]>([], { ownedWrite: true });
-        this.#ids = ids;
-        this.#setIds = setIds;
         this.#read = createMemo(() => {
             // stop the read with the next one or the view
             const held = ids();
@@ -162,7 +181,7 @@ class LookupGroup {
         const count = this.#holds.get(id) ?? 0;
         this.#holds.set(id, count + 1);
         if (count === 0) {
-            this.#query();
+            this.#change();
         }
     }
 
@@ -173,30 +192,8 @@ class LookupGroup {
             this.#holds.set(id, count);
         } else {
             this.#holds.delete(id);
-            this.#query();
+            this.#change();
         }
-    }
-
-    /** Query the held objects once the flush ends, which may release and hold the same ones. */
-    #query(): void {
-        // query once per flush, and only for a change in the held objects
-        if (this.#isQuerying) {
-            return;
-        }
-        this.#isQuerying = true;
-        queueMicrotask(() => {
-            // compare the held objects with the queried ones
-            this.#isQuerying = false;
-            const held = [...this.#holds.keys()];
-            const queried = untrack(this.#ids);
-            const isSame =
-                held.length === queried.length && held.every((id, index) => id === queried[index]);
-
-            // query anew for a change
-            if (!isSame) {
-                this.#setIds(held);
-            }
-        });
     }
 
     /** Find a held object as its type presents it, undefined when missing to the reader. */
@@ -270,4 +267,11 @@ async function openType(
     );
 
     return { replica, type };
+}
+
+/** Report whether two lists hold the same identifiers, in any order. */
+function isSameIds(one: readonly string[], other: readonly string[]): boolean {
+    const others = new Set(other);
+
+    return one.length === other.length && one.every((id) => others.has(id));
 }
