@@ -417,6 +417,13 @@ export async function mount(
                 stopping.signal,
                 environment,
             ).catch(reportError);
+            // hydrate once the document is whole, as the values of fragments streamed after the shell
+            //  arrive with them, and a fragment hydrated before its values waits on the device
+            if (document.readyState === "loading") {
+                await new Promise((resolve) => {
+                    document.addEventListener("DOMContentLoaded", resolve, { once: true });
+                });
+            }
             const dispose = await instruments.span("destack.page.hydrate", {}, () =>
                 hydrate(
                     () =>
