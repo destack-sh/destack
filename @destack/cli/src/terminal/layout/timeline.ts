@@ -125,7 +125,7 @@ export const TimelinePage = {
         return new Page(header, lines, `${MARGIN}${terminal.style("dim", summary)}`);
     },
 
-    /** Write each timed row's start, end and title for a program. */
+    /** Write each timed row's start, end, id and title for a program. */
     records(frame: Frame, rows: readonly JsonObject[], type: ObjectType): string[][] {
         // read the times, then each timed row
         const timed = present(type.timed, `the times of ${type.name}`);
@@ -133,6 +133,7 @@ export const TimelinePage = {
         return (timed.axis(rows)?.entries ?? []).map((each) => [
             new Date(each.start).toISOString(),
             new Date(each.end).toISOString(),
+            Frame.key(each.row["id"]),
             frame.titleText(type, each.row),
         ]);
     },

@@ -50,8 +50,8 @@ export const GalleryPage = {
         return lines.join("\n").trimEnd();
     },
 
-    /** Write each row's title for a program. */
+    /** Write each row's id and title for a program. */
     records(frame: Frame, rows: readonly JsonObject[], type: ObjectType): string[][] {
-        return rows.map((row) => [frame.titleText(type, row)]);
+        return rows.map((row) => [Frame.key(row["id"]), frame.titleText(type, row)]);
     },
 };

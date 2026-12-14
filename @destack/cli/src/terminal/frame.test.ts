@@ -89,7 +89,7 @@ test("show a table", () => {
         ),
     ).toBe(
         [
-            "  headline       author  body            id",
+            "  Headline       Author  Body            ID",
             "  ─────────────  ──────  ──────────────  ──────",
             "  Launch         ada     Write the post  card-1",
             "  ● Intel start  grace   Fix it          card-2",
@@ -108,7 +108,7 @@ test("show one object", () => {
         ),
         program: new Frame(TestCli.terminal(), CONTEXT, new Map()).record(launch ?? {}, card),
     }).toEqual({
-        person: ["  Launch  card-1", "", "  author  ada", "  body    Write the post"].join("\n"),
+        person: ["  Launch  card-1", "", "  Author  ada", "  Body    Write the post"].join("\n"),
         program: "id\tcard-1\nheadline\tLaunch\nauthor\tada\nbody\tWrite the post\ncolor\t-",
     });
 });
@@ -151,7 +151,7 @@ test("draw states", () => {
         narrow: new Frame(narrow, CONTEXT, new Map()).table(issues, every, issue).split("\n"),
     }).toEqual({
         wide: [
-            "  title                                state      estimate  Due at       id",
+            "  Title                                State      Estimate  Due at       ID",
             "  ───────────────────────────────────  ─────────  ────────  ───────────  ───────",
             "  Write the release notes for the be…  ○ todo            3  in 2 days    issue-1",
             "  Ship the beta                        ◐ started        13  Thu, Dec 24  issue-2",
@@ -160,7 +160,7 @@ test("draw states", () => {
             "  3 issues",
         ],
         narrow: [
-            "  title     state     id       …",
+            "  Title     State     ID       …",
             "  ────────  ────────  ───────  ─",
             "  Write t…  ○ todo    issue-1  …",
             "  Ship th…  ◐ start…  issue-2  …",
@@ -365,8 +365,21 @@ test("draw a board", () => {
             "                                                      read",
             "                                                      b · a",
         ].join("\n"),
-        program: ["queued\tcommit", "running\twrite", "done\trequest", "done\tread"].join("\n"),
+        program: [
+            "queued\ts4\tcommit",
+            "running\ts3\twrite",
+            "done\ts1\trequest",
+            "done\ts2\tread",
+        ].join("\n"),
     });
+});
+
+test("draw a list without groups", () => {
+    const list = viewOf({ kind: "list" });
+
+    expect(
+        new Frame(TestCli.terminal(), CONTEXT, new Map()).draw(steps, list, step).split("\n"),
+    ).toEqual(["s1\trequest", "s2\tread", "s3\twrite", "s4\tcommit"]);
 });
 
 test("draw a calendar", () => {
@@ -496,9 +509,9 @@ test("draw groups inside groups", () => {
             "  Bump the deps",
         ],
         program: [
-            "open\tbug\tFix the login",
-            "open\tchore\tBump the deps",
-            "closed\tbug\tFix the logout",
+            "open\tbug\tt1\tFix the login",
+            "open\tchore\tt2\tBump the deps",
+            "closed\tbug\tt3\tFix the logout",
         ],
     });
 });
