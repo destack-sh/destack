@@ -11,6 +11,7 @@ import { type Keybinding, ObjectSync } from "@destack/object";
 import type { LocationState } from "../location/location.ts";
 import type { Log } from "@destack/telemetry";
 import { FrameChannel, type FrameHandlers } from "./channel.ts";
+import { ViewState } from "../declare/state.ts";
 import type {
     FrameAction,
     FrameDirection,
@@ -305,12 +306,13 @@ export class FrameRegistry {
 
     /** Add a frame until the signal aborts, forwarding it the view's keybindings meanwhile. */
     adopt(frame: Frame, signal: AbortSignal): void {
-        // forward the keybindings as they change
+        // forward the keybindings as they change, reporting only an unexpected failure of a place:
+        //  its part's boundary shows the failure
         const actions = this.#actions;
-        createEffect(
-            () => actions.actions(null).flatMap((action) => actions.keybindings(action)),
-            (keybindings) => frame.forward(keybindings),
-        );
+        createEffect(() => actions.actions(null).flatMap((action) => actions.keybindings(action)), {
+            effect: (keybindings) => frame.forward(keybindings),
+            error: (error) => void ViewState.fail(error),
+        });
 
         // list the frame until it goes
         this.#change((frames) => [...frames, frame]);

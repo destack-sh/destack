@@ -6,14 +6,20 @@ import { TelemetryScope } from "@destack/telemetry";
 import { testHost } from "@destack/test/host";
 import { present } from "@destack/schema";
 import { expect, onTestFinished, test, vi } from "@destack/test";
-import { flush } from "../solid/reactive.ts";
+import { createMemo, createSignal, flush } from "../solid/reactive.ts";
 import { render, renderHook } from "../test/dom.ts";
 import { MountRoot } from "../page/mount.ts";
 import { ActionRegistry } from "../page/action.ts";
 import type { LocationState } from "../location/location.ts";
 import { useSync, type ViewSync } from "../scope/sync.ts";
 import { defineStatus } from "../status/status.ts";
-import { type Keybinding, ObjectConnectionState } from "@destack/object";
+import {
+    CallError,
+    defineAction,
+    type Keybinding,
+    ObjectConnectionState,
+    Place,
+} from "@destack/object";
 import { FrameChannel } from "./channel.ts";
 import { Frame, FrameRegistry, useFrames } from "./frame.ts";
 import { framedMount } from "../test/frame.ts";
@@ -416,6 +422,47 @@ test("list a view's frames until they go", () => {
     expect({ before, after: registry.frames() }).toEqual({
         before: [going, staying],
         after: [staying],
+    });
+});
+
+test("forward the keybindings on beside a place that fails, which its part shows", () => {
+    // place the task while its part finds it, with a key to mark it
+    const errors = vi.spyOn(console, "error");
+    onTestFinished(() => errors.mockRestore());
+    const mark = defineAction({ name: "mark", title: t`Mark`, keybinding: "mod+k" });
+    const actions = new ActionRegistry();
+    actions.handle(mark, { run: () => undefined });
+    const registry = new FrameRegistry(actions);
+    const { frame } = frameApp();
+    const forwarded: string[][] = [];
+    vi.spyOn(frame, "forward").mockImplementation(
+        (keybindings) => void forwarded.push(keybindings.flatMap(({ key }) => key)),
+    );
+    const [isFound, setFound] = createSignal(true);
+    let unplace: (() => void) | undefined;
+    renderHook(() => {
+        const found = createMemo(() => {
+            if (!isFound()) {
+                throw CallError.http("NOT_FOUND", { message: "task not found" });
+            }
+
+            return TASK;
+        });
+        unplace = actions.place(() => Place.current(found()));
+        registry.adopt(frame, new AbortController().signal);
+    });
+    flush();
+
+    // lose the task, then take its part away
+    setFound(false);
+    flush();
+    unplace?.();
+    flush();
+
+    // expect the keys again once the part goes, without logging its failure
+    expect({ forwarded, errors: errors.mock.calls }).toEqual({
+        forwarded: [["mod+k"], ["mod+k"]],
+        errors: [],
     });
 });
 

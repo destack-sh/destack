@@ -6,6 +6,7 @@ import type { ObjectReference } from "@destack/sync";
 import { type ActionRegistry, useActions } from "../page/action.ts";
 import type { BrowserEnvironment } from "@destack/environment/browser";
 import type { ViewContext } from "../declare/context.ts";
+import { ViewState } from "../declare/state.ts";
 import { EnvironmentContext, useEnvironment, useMount, type ViewHost } from "../page/context.ts";
 import { useLocale } from "../page/locale.ts";
 import { useSync, type ViewSync } from "../scope/sync.ts";
@@ -363,7 +364,8 @@ function connect(shell: Shell, host: ViewHost, signal: AbortSignal): void {
     // tell each change of the sync, and dismiss what the shell dismisses
     shell.sync(sync);
 
-    // tell the actions where the person is, as the palette lists them
+    // tell the actions where the person is, as the palette lists them,
+    //  reporting only an unexpected failure of a place: its part's boundary shows the failure
     createEffect(
         () =>
             actions.actions(actions.last()).map((action) => ({
@@ -372,7 +374,7 @@ function connect(shell: Shell, host: ViewHost, signal: AbortSignal): void {
                 icon: action.icon ?? null,
                 shortcut: actions.shortcut(action) ?? null,
             })),
-        (listed) => shell.list(listed),
+        { effect: (listed) => shell.list(listed), error: (error) => void ViewState.fail(error) },
     );
 
     // tell a framing shell about focus and height
