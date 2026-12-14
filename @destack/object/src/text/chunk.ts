@@ -564,19 +564,23 @@ async function readTouched(
     parent: Parent,
     edits: readonly TextEdit[],
 ): Promise<Chunk[]> {
-    // find the chunks holding the edited elements
+    // seek the edited elements and the first chunk in parallel when inserting at the start
     const { named, inserted, isAtStart } = editedElements(edits);
-    const entries = await seekEntries(context, parent, named, inserted);
-    const ids = holders(entries, named, inserted, parent.field);
-
-    // read the chunks with those runs, and the field's first chunk for an insertion at the start
-    const [rows, first] = await Promise.all([
-        ids.length === 0
-            ? []
-            : context.read(textChunkTable).findMany({ where: { ...parent, id: { in: ids } } }),
+    const [entries, first] = await Promise.all([
+        seekEntries(context, parent, named, inserted),
         isAtStart ? readFirst(context, parent) : [],
     ]);
-    const found = orderChunks([...rows, ...first.filter((row) => !ids.includes(row.id))]);
+    const ids = holders(entries, named, inserted, parent.field);
+    const missing = ids.filter((id) => !first.some((row) => row.id === id));
+
+    // read the remaining chunks holding those runs
+    const rows =
+        missing.length === 0
+            ? []
+            : await context
+                  .read(textChunkTable)
+                  .findMany({ where: { ...parent, id: { in: missing } } });
+    const found = orderChunks([...rows, ...first]);
 
     // take one chunk as it is, else read every chunk from the first touched to the last
     const [from] = found;
@@ -606,23 +610,38 @@ async function seekEntries(
         }
     }
 
-    // read each seek's latest entry through the run index
-    const found = await Promise.all(
-        [...seeks.values()].map((element) =>
-            view.read(runEntry).findMany({
-                where: {
-                    parentId: parent.parent.id,
-                    field: parent.field,
-                    run: element.run,
-                    start: { lte: element.offset },
-                },
-                orderBy: { start: "desc" },
-                limit: 1,
-            }),
-        ),
-    );
+    // return early when no elements need seeking
+    const targets = [...seeks.values()];
+    if (targets.length === 0) {
+        return [];
+    }
 
-    return found.flat().map((row) => readRunEntry(row));
+    // seek a single element with limit 1, or batch multiple elements in one query
+    const [single] = targets;
+    const rows =
+        targets.length === 1 && single !== undefined
+            ? await view.read(runEntry).findMany({
+                  where: {
+                      parentId: parent.parent.id,
+                      field: parent.field,
+                      run: single.run,
+                      start: { lte: single.offset },
+                  },
+                  orderBy: { start: "desc" },
+                  limit: 1,
+              })
+            : await view.read(runEntry).findMany({
+                  where: {
+                      parentId: parent.parent.id,
+                      field: parent.field,
+                      OR: targets.map((element) => ({
+                          run: element.run,
+                          start: { lte: element.offset },
+                      })),
+                  },
+              });
+
+    return rows.map((row) => readRunEntry(row));
 }
 
 /** Choose the chunks holding some elements. */
