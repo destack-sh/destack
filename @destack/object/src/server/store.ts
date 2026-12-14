@@ -526,6 +526,11 @@ export type ObjectRouter = Readonly<Record<string, Router<ProcedureRouter, Reque
 
 /** A store serving object types' methods over one database. */
 export class ObjectStore {
+    /** The access replica subjects cached by scope at the replica table's commit version. */
+    readonly #accessSubjects = new Map<
+        string,
+        { readonly version: number; readonly subjects: readonly Subject[] }
+    >();
     /** The database with the objects. */
     readonly database: DatabaseConnection;
     /** Open a package's release a scope runs, or a given version, absent for none. */
@@ -1720,7 +1725,28 @@ export class ObjectStore {
         scope: string,
         database: DatabaseConnection = this.database,
     ): Promise<AccessContext> {
-        const subjects = await this.accessReplica(scope).subjects(database);
+        // read the replica table commit version when the store cache applies
+        const table = sync.replica[TABLE].sqlName;
+        const { commits } = database.state;
+        const isWritten = database.driver.transaction?.written.has(table) === true;
+        const isCacheable =
+            database.state === this.database.state && !isWritten && commits.isVersioned(table);
+        const version = isCacheable ? commits.versions([table])[0] : undefined;
+
+        // reuse cached subjects at a matching commit version, else read from the replica
+        const entry = version === undefined ? undefined : this.#accessSubjects.get(scope);
+        let subjects: readonly Subject[];
+        // reuse the cached subjects
+        if (entry !== undefined && entry.version === version) {
+            subjects = entry.subjects;
+        }
+        // read from the replica and update the cache
+        else {
+            subjects = await this.accessReplica(scope).subjects(database);
+            if (version !== undefined) {
+                this.#accessSubjects.set(scope, { version, subjects });
+            }
+        }
         const groups = subjects.filter((subject) => !Subject.same(subject, this.principal));
 
         return AccessContext.of({ ...Caller.of(this.principal), groups }, this.clock.now());
