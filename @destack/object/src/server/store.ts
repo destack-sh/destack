@@ -2846,8 +2846,8 @@ export class ObjectStore {
 
         // write a change of the store's own local objects without a journal, as their device writes them for its tabs
         if (this.#journal === undefined && mutation.calls.every((call) => this.#isLocal(call))) {
-            return this.database.transaction((transaction) =>
-                this.predict(transaction, mutation, caller),
+            return this.database.transaction(
+                async (transaction) => (await this.predict(transaction, mutation, caller)).results,
             );
         }
 
@@ -2924,14 +2924,14 @@ export class ObjectStore {
             .map(([result]) => result);
     }
 
-    /** Predict a mutation of rows homed elsewhere, writing its calls' changes. */
+    /** Predict a mutation of rows homed elsewhere, returning its results and written changes. */
     async predict(
         database: DatabaseConnection,
         mutation: { readonly id: string; readonly calls: readonly sync.Call[] },
         caller: AccessContext,
-    ): Promise<unknown[]> {
-        // run each predicted call in one transaction over the replica, as the caller
-        const transaction = await Transaction.open(database);
+    ): Promise<{ readonly results: unknown[]; readonly changes: readonly RowChange[] }> {
+        // run each predicted call in one uncommitted transaction over the replica, as the caller
+        const transaction = Transaction.reading(database);
         const results: unknown[] = [];
         for (const entry of mutation.calls) {
             const { object, name, input } = ObjectType.resolve(
@@ -2963,7 +2963,7 @@ export class ObjectStore {
         // write the predicted changes into the database
         await transaction.changes.apply(database);
 
-        return results;
+        return { results, changes: transaction.changes.changes };
     }
 
     /** Report whether a call changes a local object this store serves. */

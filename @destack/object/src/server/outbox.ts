@@ -1,6 +1,6 @@
 import { Observable } from "../client/observable.ts";
 import { type Table, TABLE } from "@destack/db";
-import type { DatabaseConnection } from "@destack/db/database";
+import type { DatabaseConnection, RowChange } from "@destack/db/database";
 import { Failure } from "@destack/error";
 import { Backoff, RetryPolicy, TaskGroup } from "@destack/environment";
 import type { Subject } from "@destack/sync";
@@ -160,9 +160,18 @@ export class Outbox {
                             // predict it as the principal with its groups at the mutation's home
                             const home = this.#home(nth(mutation.calls, 0));
                             const caller = await this.#store.callerContext(home, transaction);
-                            await this.#store.predict(transaction, mutation, caller);
+                            const { changes } = await this.#store.predict(
+                                transaction,
+                                mutation,
+                                caller,
+                            );
 
-                            return { kind: "add", calls: mutation.calls, result: undefined };
+                            return {
+                                kind: "add",
+                                calls: mutation.calls,
+                                result: undefined,
+                                changes,
+                            };
                         },
                         { isMainLine: true },
                     );
@@ -447,17 +456,25 @@ export class Outbox {
     }
 
     /** Predict a queued mutation again, leaving one its home refuses for good. */
-    async #predict(transaction: DatabaseConnection, pending: sync.Mutation): Promise<void> {
+    async #predict(
+        transaction: DatabaseConnection,
+        pending: sync.Mutation,
+    ): Promise<readonly RowChange[]> {
         try {
+            let changes: readonly RowChange[] = [];
             await transaction.transaction(async (savepoint) => {
                 const home = this.#home(nth(pending.calls, 0));
                 const caller = await this.#store.callerContext(home, savepoint);
-                await this.#store.predict(savepoint, pending, caller);
+                ({ changes } = await this.#store.predict(savepoint, pending, caller));
             });
+
+            return changes;
         } catch (error) {
             if (Replay.failure(error) === undefined) {
                 throw error;
             }
+
+            return [];
         }
     }
 
@@ -575,16 +592,24 @@ export class Outbox {
         const followed = await this.#store.sink.followedTables(pushed.home);
         await database.transaction(
             async (transaction) => {
-                // acknowledge each executed mutation with its result, collecting the ones no replica confirms and the rejected
+                // acknowledge followed mutations at the watermark, settling unfollowed ones directly
                 const settled: string[] = [];
                 const rejected: string[] = [];
-                for (const { id, outcome } of outcomes) {
-                    if ("value" in outcome) {
+                const acknowledgeOrSettle = async (id: string) => {
+                    const tables = found(pushed.written, id);
+                    // acknowledge when a replica will confirm the mutation
+                    if (tables.some((table) => followed.has(table))) {
                         await this.prediction.acknowledge(transaction, id, watermark);
-                        const tables = found(pushed.written, id);
-                        if (!tables.some((table) => followed.has(table))) {
-                            settled.push(id);
-                        }
+                    }
+                    // settle immediately when no replica follows the written tables
+                    else {
+                        settled.push(id);
+                    }
+                };
+                for (const { id, outcome } of outcomes) {
+                    // record an executed mutation's acknowledgement, results and undo settlement
+                    if ("value" in outcome) {
+                        await acknowledgeOrSettle(id);
                         // keep the results for this node's own waiters, another party's reaching it on its pages
                         if (this.#waiting.has(id)) {
                             this.#results.set(id, outcome.value);
@@ -592,7 +617,9 @@ export class Outbox {
                         if (!edits.has(id)) {
                             await this.#options.executed?.(transaction, id, outcome.value);
                         }
-                    } else {
+                    }
+                    // record a rejected mutation
+                    else {
                         await this.prediction.reject(transaction, id, outcome.error);
                         rejected.push(id);
                     }
@@ -600,11 +627,7 @@ export class Outbox {
 
                 // acknowledge each mutation a queueing receiver took at its position, its outcome to arrive on a page
                 for (const id of queued) {
-                    await this.prediction.acknowledge(transaction, id, watermark);
-                    const tables = found(pushed.written, id);
-                    if (!tables.some((table) => followed.has(table))) {
-                        settled.push(id);
-                    }
+                    await acknowledgeOrSettle(id);
                 }
 
                 // drop what the rejected left, then settle the unconfirmed and predict the rest again, once

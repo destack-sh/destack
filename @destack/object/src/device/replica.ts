@@ -30,7 +30,12 @@ import {
     asc,
     type Select,
 } from "@destack/db";
-import { BlobStore, type DatabaseConnection, Transaction } from "@destack/db/database";
+import {
+    BlobStore,
+    type DatabaseConnection,
+    type RowChange,
+    Transaction,
+} from "@destack/db/database";
 import {
     canonicalize,
     Digest,
@@ -919,9 +924,10 @@ export class DeviceReplica<
             id,
             this.$party,
             async (database, latest) => {
-                // collect calls and steps
+                // collect calls, steps and predicted row changes
                 const calls: sync.Call[] = [];
                 const steps: StoredStep[] = [];
+                const changes: RowChange[] = [];
                 const checkedOut = isMainLine
                     ? undefined
                     : await this.$prediction.checkedOut(database);
@@ -944,6 +950,7 @@ export class DeviceReplica<
                     calls.push(entry);
                     const stepped = await this.$step(database, object, name, entry.input);
                     steps.push(stepped.step);
+                    changes.push(...stepped.changes);
 
                     return stepped.result;
                 };
@@ -963,7 +970,12 @@ export class DeviceReplica<
 
                 // queue the calls, or replace the latest mutation's with the composed ones
                 if (composed === undefined || latest === undefined) {
-                    return { kind: "add", calls, result: { value: result, isComposed: false } };
+                    return {
+                        kind: "add",
+                        calls,
+                        result: { value: result, isComposed: false },
+                        changes,
+                    };
                 }
                 const replaced = latest.calls.map((call, position) => ({
                     ...call,
@@ -974,6 +986,7 @@ export class DeviceReplica<
                     kind: "compose",
                     calls: replaced,
                     result: { value: result, isComposed: true },
+                    changes,
                 };
             },
             { isMainLine },
@@ -2294,46 +2307,53 @@ export class DeviceReplica<
         }
     }
 
-    /** Predict one call as a step with the target's row before and after. */
+    /** Predict one call as a step with its before and after rows and written changes. */
     async $step(
         database: DatabaseConnection,
         object: ObjectType,
         name: string,
         input: sync.Call["input"],
         isInverse = false,
-    ): Promise<{ readonly step: StoredStep; readonly result: unknown }> {
+    ): Promise<{
+        readonly step: StoredStep;
+        readonly result: unknown;
+        readonly changes: readonly RowChange[];
+    }> {
         // prepare the method metadata and target identifier
         const method = object.method(name);
         const table = object.table[TABLE];
         const given = typeof input["id"] === "string" ? input["id"] : undefined;
         let before: Row | undefined;
         let result: unknown;
+        let changes: readonly RowChange[] = [];
 
         // predict a conflict creation once and read its prior row from the log
         if (method.onConflict !== undefined) {
             const start = (await database.log.readTransaction({ tables: [object.table] })).after;
-            result = await this.#predictCall(database, object, name, input);
+            ({ result, changes } = await this.#predictCall(database, object, name, input));
             const created = Method.resultId(result) ?? given;
             if (created !== undefined) {
-                const { changes } = await database.log.readTransaction({
+                const { changes: logged } = await database.log.readTransaction({
                     tables: [object.table],
                     after: start,
                 });
-                const first = changes.find((change) => change.key["id"] === created);
+                const first = logged.find((change) => change.key["id"] === created);
                 before =
                     first === undefined
                         ? await this.$row(database, object, created)
                         : (Change.before(first) ?? undefined);
             }
         }
-        // read the target before predicting a regular method
+        // read the target before predicting a regular method, skipping creations with no prior row
         else {
-            before = given === undefined ? undefined : await this.$row(database, object, given);
-            const hasTarget = !Method.loads(method) || before !== undefined;
-            result =
-                isInverse && !hasTarget
+            before =
+                method.kind === "create" || given === undefined
                     ? undefined
-                    : await this.#predictCall(database, object, name, input);
+                    : await this.$row(database, object, given);
+            const hasTarget = !Method.loads(method) || before !== undefined;
+            if (!isInverse || hasTarget) {
+                ({ result, changes } = await this.#predictCall(database, object, name, input));
+            }
         }
 
         // reuse a returned object row, else read the target row from the database
@@ -2360,7 +2380,7 @@ export class DeviceReplica<
             ...(after === undefined ? {} : { after }),
         };
 
-        return { step, result: answered };
+        return { step, result: answered, changes };
     }
 
     /** Read an object's row as the client has it, absent when it has none. */
@@ -2399,26 +2419,27 @@ export class DeviceReplica<
 
     /** Write one local call in the client's database, returning its result. */
     #write(object: ObjectType, name: string, call: sync.Call): Promise<unknown> {
-        return this.$database.transaction((transaction) =>
-            this.#predictCall(transaction, object, name, call.input),
+        return this.$database.transaction(
+            async (transaction) =>
+                (await this.#predictCall(transaction, object, name, call.input)).result,
         );
     }
 
-    /** Predict one call in the node's store, as the caller, answering its result. */
+    /** Predict one call in the node's store, returning its result and written changes. */
     async #predictCall(
         database: DatabaseConnection,
         object: ObjectType,
         name: string,
         input: JsonObject,
-    ): Promise<unknown> {
+    ): Promise<{ readonly result: unknown; readonly changes: readonly RowChange[] }> {
         const call = object.call(name, input);
-        const [result] = await this.$store.predict(
+        const { results, changes } = await this.$store.predict(
             database,
             { id: RequestId.create(this.$environment), calls: [call] },
             await this.$store.callerContext(this.#readScope(object), database),
         );
 
-        return result;
+        return { result: results[0], changes };
     }
 
     /** Read an object type's scope here: the client's scope, or a local type's partition. */
