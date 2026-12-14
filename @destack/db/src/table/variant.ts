@@ -33,12 +33,12 @@ export class Variant<Value extends JsonObject = JsonObject, Columns extends stri
         this.members = definition.members;
     }
 
-    /** Read the schema of written values: each kind's member as it is written, with the kind. */
+    /** Read the schema of written values: the kind, then its member as it is written. */
     get input(): schema.Schema<JsonObject> {
         // tell the written kinds apart by the tag, once the members resolve their inputs
         if (this.#input === undefined) {
             const [first, ...rest] = Object.entries(this.members).map(([kind, member]) =>
-                member.input.extend({ [this.tag]: schema.literal(kind) }),
+                schema.object({ [this.tag]: schema.literal(kind) }).extend(member.input.shape),
             );
             this.#input = schema.discriminatedUnion(this.tag, [present(first, "a kind"), ...rest]);
         }
