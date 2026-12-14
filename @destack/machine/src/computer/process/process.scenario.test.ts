@@ -1,6 +1,7 @@
 import { join } from "node:path";
 import { expect, refusal, test } from "@destack/test";
 import { testHost } from "@destack/test/host";
+import { LOCK_FILE } from "./endpoint.ts";
 import { MachineProcess } from "./process.ts";
 
 /** A machine program that publishes its endpoint and stays up. */
@@ -11,6 +12,9 @@ const EXIT = join(import.meta.dirname, "test/exit.ts");
 
 /** How long a test machine may take to start, in milliseconds. */
 const START_MILLISECONDS = 5000;
+
+/** How long a stopping machine holds its lock, past a fixture's start, in milliseconds. */
+const STOPPING_MILLISECONDS = 1000;
 
 test("start on the ready socket", async () => {
     // start a machine that publishes its endpoint, and one that exits at once
@@ -55,4 +59,29 @@ test("start on the ready socket", async () => {
 
     await files.remove(started, { recursive: true });
     await files.remove(exited, { recursive: true });
+});
+
+test("start once a stopping machine lets its lock go", async () => {
+    // hold the lock as a machine that left its endpoint and still stops
+    const environment = testHost();
+    const { clock, files, process } = environment;
+    const directory = await files.makeTemporaryDirectory("process-");
+    const stopping = await files.lock(join(directory, LOCK_FILE), "exclusive");
+
+    // start a machine, which takes the lock, and let the stopping one go after a while
+    const starting = refusal(
+        new MachineProcess(directory, environment).start(
+            clock.timeout(START_MILLISECONDS),
+            READY,
+            process.executable,
+            false,
+        ),
+    );
+    await clock.sleep(STOPPING_MILLISECONDS);
+    await stopping.close();
+
+    // expect the start to wait for the lock, so the machine takes it
+    expect(await starting).toEqual("done");
+
+    await files.remove(directory, { recursive: true });
 });

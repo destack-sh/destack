@@ -1,6 +1,7 @@
 import { BunEnvironment } from "@destack/environment/bun";
 import { schema } from "@destack/schema";
-import { ENDPOINT_FORMAT } from "../endpoint.ts";
+import { join } from "node:path";
+import { ENDPOINT_FORMAT, LOCK_FILE } from "../endpoint.ts";
 import { MachineProcess } from "../process.ts";
 
 /** How long the fixture stays up after it published its endpoint, past its test. */
@@ -14,6 +15,14 @@ const directory = schema.string().parse(environment.process.variables["DESTACK_D
 
 /** The endpoint's removal once the fixture ends. */
 await using cleanup = new AsyncDisposableStack();
+
+/** The directory's lock, which the fixture takes as a machine does. */
+const lock = await environment.files.tryLock(join(directory, LOCK_FILE), "exclusive");
+// fail while another machine holds it
+if (lock === undefined) {
+    throw new Error("cannot start the machine: already running");
+}
+cleanup.defer(() => lock.close());
 
 /** The readiness answers the fixture gives in turn: down with a reason, then ready. */
 const answers = [() => new Response("down: space space-1 failed\n", { status: 503 })];

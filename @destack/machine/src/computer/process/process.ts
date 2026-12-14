@@ -154,6 +154,10 @@ export class MachineProcess {
             else if (running !== undefined) {
                 await this.stop();
             }
+            // wait for a machine that no longer answers to release its lock, as one stopping does
+            else {
+                await this.#awaitStop();
+            }
 
             // let the OS supervisor start a registered machine
             const autostart = await Autostart.of(this.directory, this.environment);
@@ -198,6 +202,12 @@ export class MachineProcess {
         }
 
         // observe completion without forcing a process to exit
+        await this.#awaitStop();
+    }
+
+    /** Wait until no machine holds the directory's process lock, failing after the stop timeout. */
+    async #awaitStop(): Promise<void> {
+        // take the lock once its holder lets it go, and give it back
         try {
             const lock = await this.environment.files.lock(
                 join(this.directory, LOCK_FILE),
