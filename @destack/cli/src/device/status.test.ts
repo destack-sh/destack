@@ -21,10 +21,16 @@ test("render stopped, signed-out, and active status snapshots", () => {
         PLAIN,
     );
 
-    // render a running signed-in snapshot
+    // render a running enrolled snapshot with an open tunnel
     const running = renderStatus(
         {
-            machine: { status: "up", version: "2026.12.0" },
+            machine: {
+                status: "up",
+                id: "machine-1",
+                version: "2026.12.0",
+                tunnel: "open",
+                enrollment: { kind: "self", accountId: "account-1", status: "enrolled" },
+            },
             universe: "https://destack.app",
             directory: "/home/florian/.destack",
             account: { name: "Florian", user: "user-1", session: "active" },
@@ -42,7 +48,8 @@ test("render stopped, signed-out, and active status snapshots", () => {
             "space     -",
         ].join("\n"),
         [
-            "machine   up (2026.12.0)",
+            "machine   up (2026.12.0) · machine-1",
+            "tunnel    open",
             "universe  https://destack.app",
             "home      /home/florian/.destack",
             "account   Florian (active)",

@@ -1,19 +1,32 @@
+import type { MachineEnrollment } from "@destack/machine/device";
 import { MachineHome } from "@destack/machine/process";
+import type { HealthState } from "@destack/object/server";
 import type { CommandBody } from "../command/command.ts";
+import type { CommandContext } from "../command/context.ts";
 import type { Terminal } from "../terminal/index.ts";
 import { Setup } from "./setup.ts";
 
 /** How long `destack status` waits for a running machine to answer its loopback probe. */
 const PROBE_MILLISECONDS = 2000;
 
-/** Snapshot of this computer's Destack machine, identity, and active space. */
+/** The health statuses a running machine reports. */
+type RunningHealth = Exclude<HealthState["status"], "stopped">;
+
+/** The status of this computer's Destack machine, identity, and active space. */
 export interface StatusSnapshot {
-    /** Whether the local machine is stopped or answering with its health and version. */
+    /** Whether the local machine is stopped or running with its health, tunnel, and enrollment. */
     readonly machine:
         | { readonly status: "stopped" }
         | {
-              readonly status: "up" | "starting" | "draining" | "stopped" | "down";
+              readonly status: RunningHealth;
+              readonly id: string;
               readonly version: string | null;
+              readonly tunnel: string;
+              readonly enrollment: {
+                  readonly kind: MachineEnrollment["kind"];
+                  readonly accountId: string;
+                  readonly status: MachineEnrollment["status"];
+              } | null;
               readonly reason?: string;
           };
     /** The universe origin this machine signs in at. */
@@ -41,44 +54,67 @@ export const statusCommand: CommandBody = {
         const deadline = environment.clock.timeout(PROBE_MILLISECONDS);
         const version = await setup.version(deadline);
 
-        // collect machine health, account, and space when the machine answers
-        let machine: StatusSnapshot["machine"] = { status: "stopped" };
-        let account: StatusSnapshot["account"] = null;
-        let space: string | null = null;
-        if (version !== undefined) {
-            const probed = await setup.machine.loopback.probe(
-                environment.clock.now() + PROBE_MILLISECONDS,
-            );
-            machine = {
-                status: probed.status,
-                version,
-                ...(probed.reason === undefined ? {} : { reason: probed.reason }),
-            };
-            const login = await context.login();
-            if (login !== undefined) {
-                account = {
-                    name: login.name,
-                    user: login.subject.id,
-                    session: login.status,
-                };
-                const acting = await context.space();
-                space = acting === undefined ? null : await context.spaceAddress(acting);
-            }
-        }
+        // collect local machine, account, and space state when the machine answers
+        const collected =
+            version === undefined
+                ? { machine: { status: "stopped" } as const, account: null, space: null }
+                : await readRunning(setup, version, context);
 
         // print the status as JSON or labeled lines
         const snapshot: StatusSnapshot = {
-            machine,
+            ...collected,
             universe: home.universe,
             directory: home.directory,
-            account,
-            space,
         };
         await context.terminal.print(
             json ? JSON.stringify(snapshot) : renderStatus(snapshot, context.terminal),
         );
     },
 };
+
+/** Read a running machine's local health, computer record, signed-in account, and active space. */
+async function readRunning(
+    setup: Setup,
+    version: string | null,
+    context: CommandContext,
+): Promise<Pick<StatusSnapshot, "machine" | "account" | "space">> {
+    // probe loopback health and read the local computer record
+    const probed = await setup.machine.loopback.probe(
+        context.environment.clock.now() + PROBE_MILLISECONDS,
+    );
+    const device = await context.device();
+    const computer = await device.loopback.computer();
+
+    // assemble the running machine snapshot from local state
+    const status: RunningHealth = probed.status === "stopped" ? "down" : probed.status;
+    const enrollment =
+        computer.enrollment === null
+            ? null
+            : {
+                  kind: computer.enrollment.kind,
+                  accountId: computer.enrollment.accountId,
+                  status: computer.enrollment.status,
+              };
+    const machine: StatusSnapshot["machine"] = {
+        status,
+        id: computer.machine.id,
+        version,
+        tunnel: computer.tunnel,
+        enrollment,
+        ...(probed.reason === undefined ? {} : { reason: probed.reason }),
+    };
+
+    // read the signed-in account and active space locally
+    const login = await context.login();
+    if (login === undefined) {
+        return { machine, account: null, space: null };
+    }
+    const account = { name: login.name, user: login.subject.id, session: login.status };
+    const acting = await context.space();
+    const space = acting === undefined ? null : await context.spaceAddress(acting);
+
+    return { machine, account, space };
+}
 
 /** Render a status snapshot as aligned key-value lines. */
 export function renderStatus(
@@ -89,31 +125,38 @@ export function renderStatus(
     const { machine, account, space, universe, directory } = snapshot;
     const machineLine = formatMachine(machine);
     const accountLine = formatAccount(account, machine.status === "stopped");
+    const tunnelLine =
+        machine.status !== "stopped" && machine.tunnel !== "none" ? machine.tunnel : undefined;
 
-    // write each fact under its label
-    const margin = terminal.isTerminal ? "  " : "";
-    const facts = [
-        ["machine", machineLine],
+    // list each fact under its label
+    const facts: [string, string][] = [["machine", machineLine]];
+    if (tunnelLine !== undefined) {
+        facts.push(["tunnel", tunnelLine]);
+    }
+    facts.push(
         ["universe", universe],
         ["home", directory],
         ["account", accountLine],
         ["space", space ?? "-"],
-    ] as const;
+    );
+
+    // render aligned key-value lines
+    const margin = terminal.isTerminal ? "  " : "";
 
     return facts
         .map(([label, value]) => `${margin}${terminal.style("dim", label.padEnd(8))}  ${value}`)
         .join("\n");
 }
 
-/** Format the machine status line with its version or start hint. */
+/** Format the machine status line with its version, identifier, or start hint. */
 function formatMachine(machine: StatusSnapshot["machine"]): string {
     // suggest starting when stopped
     if (machine.status === "stopped") {
         return "stopped (run `destack self start`)";
     }
-    // show version when up
+    // show version and machine identifier when up
     else if (machine.status === "up") {
-        return `up (${machine.version ?? "unknown"})`;
+        return `up (${machine.version ?? "unknown"}) · ${machine.id}`;
     }
     // show status and reason otherwise
     else {
