@@ -54,8 +54,8 @@ export class ObjectViewCatalog {
         readonly property: typeof property;
     }>;
 
-    /** Follow a page's views of a type, the space's saved ones, and the person's arrangements. */
-    constructor(type: ObjectType, declared: readonly ObjectView[]) {
+    /** Follow a type's views, the space's saved ones, and the person's arrangements. */
+    constructor(type: ObjectType) {
         // follow the space's saved views of the type
         this.type = type;
         this.#key = ObjectTypeReference.key(type.typeReference);
@@ -84,7 +84,8 @@ export class ObjectViewCatalog {
 
         // list the views as the person sees them
         this.views = createMemo(() => {
-            // read the saved views over the declared ones, each replacing the one of its name
+            // read the saved views over the type's, each replacing the one of its name
+            const declared = type.views;
             const stored = this.#saved().map((row): ObjectView => ({
                 name: row.name,
                 ...row.view,
@@ -220,6 +221,8 @@ export class ObjectViewQuery<Row extends ObjectRow> {
     readonly groups: QueryAccessor<readonly ObjectGroup<Row>[]>;
     /** The totals of the objects shown. */
     readonly totals: QueryAccessor<ObjectTotals>;
+    /** The totals of all objects within, whatever the view and the person's filter. */
+    readonly all: QueryAccessor<ObjectTotals>;
     /** The person's filter. */
     readonly filter: Accessor<JsonCondition>;
     /** The properties it follows. */
@@ -239,6 +242,21 @@ export class ObjectViewQuery<Row extends ObjectRow> {
         // follow the view's groups of the objects, and their totals
         this.groups = useQuery(() => source.groups({ view: this.view(), where: this.filtered() }));
         this.totals = useQuery(() => source.totals({ view: this.view(), where: this.filtered() }));
+
+        // count all objects within: the view without its condition, groups or hidden objects
+        this.all = useQuery(() => {
+            const {
+                where: _where,
+                groupBy: _groupBy,
+                completed: _completed,
+                ...view
+            } = this.view();
+
+            return source.totals({
+                view: { ...view, hasNested: true, totals: { count: { function: "count" } } },
+                where: properties.within,
+            });
+        });
     }
 
     /** Read the name of the view shown. */
@@ -259,6 +277,14 @@ export class ObjectViewQuery<Row extends ObjectRow> {
     /** Count the objects shown. */
     count(): number {
         return this.groups().reduce((count, group) => count + group.rows.length, 0);
+    }
+
+    /** Report whether no object exists within, whatever the view and the person's filter. */
+    isNone(): boolean {
+        // read the whole view's count, absent when no object was measured
+        const totals = this.all().of();
+
+        return totals === undefined || Number(totals["count"]) === 0;
     }
 
     /** Report whether it shows nothing: no objects, and no empty groups the view keeps. */
