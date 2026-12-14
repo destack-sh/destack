@@ -1,4 +1,10 @@
-import { ActionInput, type StateStage, ValueType } from "@destack/object";
+import {
+    ActionInput,
+    Choice,
+    type StateStage,
+    ValueType,
+    type ValueStructure,
+} from "@destack/object";
 import type { Localization } from "@destack/locale";
 import { type JsonValue, PlainDate, schema, TimeZone } from "@destack/schema";
 import { ObjectReference } from "@destack/sync";
@@ -109,6 +115,19 @@ export const Cell = {
             return Cell.plain(ValueType.text(type, value, surface.localization));
         } else if (ActionInput.item(type)?.kind === "text") {
             return Cell.plain(schema.array(schema.string()).parse(value).join(", "));
+        }
+
+        // write a struct's members, a variant's kind before its members, an unnamed object's too
+        const structure =
+            type.kind === "struct" || type.kind === "variant" ? type : ActionInput.structure(type);
+        if (structure !== undefined) {
+            return Cell.plain(
+                structureOf(
+                    ValueType.structure(structure, schema.jsonObject().parse(value)),
+                    surface,
+                    now,
+                ),
+            );
         }
 
         return { ...Cell.plain(JSON.stringify(value)), paint: dim };
@@ -288,4 +307,15 @@ function day(date: PlainDate, surface: Surface, now: number): string {
 /** Write text on one line, its tabs and line breaks as spaces, so each row stays one record. */
 function flatten(written: string): string {
     return written.replaceAll(/[\t\r\n]/gu, " ");
+}
+
+/** Write a struct's given members, or a variant's kind title before its members, for a person. */
+function structureOf(structure: ValueStructure, surface: Surface, now: number): string {
+    const title =
+        structure.kind === undefined ? [] : [Choice.of(structure.kind, surface.localization).title];
+    const members = structure.members.map(
+        (member) => Cell.of(member.type, member.value, surface, now).text,
+    );
+
+    return [...title, members.join(", ")].filter((each) => each !== "").join(" · ");
 }

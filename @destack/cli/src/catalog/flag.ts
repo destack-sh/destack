@@ -1,5 +1,6 @@
 import {
     type ActionInput,
+    type ActionType,
     Casing,
     type Field,
     type ObjectFileLimits,
@@ -421,7 +422,7 @@ export class FlagSet {
     ): FlagSet {
         const given = inputs.filter(({ name }) => name !== target);
         const properties = {
-            ...Object.fromEntries(given.map((input) => [input.name, [jsonOf(input)]])),
+            ...Object.fromEntries(given.map((input) => [input.name, [jsonOf(input.type)]])),
             ...(target === undefined ? {} : { revision: [{ type: "number" }] }),
         };
 
@@ -856,7 +857,7 @@ export class FlagSet {
 }
 
 /** Write the JSON Schema a flag reads an action's input by, an object's its identifier's. */
-function jsonOf({ type }: ActionInput): JsonObject {
+function jsonOf(type: ActionType): JsonObject {
     // read a number within its limits, a yes or no, a choice, or text
     if (type.kind === "number") {
         const { minimum, maximum } = type;
@@ -876,8 +877,25 @@ function jsonOf({ type }: ActionInput): JsonObject {
         return { type: "string", enum: type.choices.map((each) => each.value) };
     }
 
+    // read a struct's members, and each kind of a variant as an object of its tag and members
+    else if (type.kind === "struct") {
+        return { type: "object", properties: membersOf(type.members) };
+    } else if (type.kind === "variant") {
+        const kinds = type.kinds.map(({ value, members }) => ({
+            type: "object",
+            properties: { [type.tag]: { type: "string", const: value }, ...membersOf(members) },
+        }));
+
+        return { oneOf: kinds };
+    }
+
     // read JSON and a message as an object, else text
     const isObject = type.kind === "json" || type.kind === "message";
 
     return { type: isObject ? "object" : "string" };
+}
+
+/** Write the JSON Schema of each member of a struct or a kind, by its name. */
+function membersOf(members: readonly ActionInput[]): JsonObject {
+    return Object.fromEntries(members.map((member) => [member.name, jsonOf(member.type)]));
 }

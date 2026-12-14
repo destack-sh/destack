@@ -1,5 +1,6 @@
 import { Localization, SOURCE_LOCALE } from "@destack/locale";
 import { expect, test } from "@destack/test";
+import { field } from "@destack/object";
 import { ObjectReference } from "@destack/sync";
 import { Cell } from "./cell.ts";
 
@@ -11,9 +12,24 @@ const TASK = ObjectReference.parse({
     id: "task-01996ab0-0000-7000-8000-000000000001",
 });
 
-/** Write a value on an unpainted surface, a terminal's or a program's. */
-function written(isTerminal: boolean): string {
-    const surface = {
+/** A shape's form: a box of a geometry at a point, or a group. */
+const FORM = field.variant({
+    box: {
+        title: "Box",
+        members: {
+            geo: field.enum({
+                rectangle: { title: "Rectangle" },
+                ellipse: { title: "Ellipse" },
+            }),
+            at: field.struct({ x: field.number(), y: field.number() }),
+        },
+    },
+    group: { title: "Group", members: {} },
+});
+
+/** Draw on an unpainted surface, a terminal's or a program's. */
+function surfaceOf(isTerminal: boolean) {
+    return {
         isTerminal,
         style: (_format: unknown, text: string) => text,
         tone: (_tone: unknown, text: string) => text,
@@ -22,11 +38,25 @@ function written(isTerminal: boolean): string {
         locale: "en",
         localization: Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" }),
     };
+}
 
-    return Cell.of({ kind: "object", types: "any" }, TASK, surface, 0).text;
+/** Write a reference on an unpainted surface, a terminal's or a program's. */
+function written(isTerminal: boolean): string {
+    return Cell.of({ kind: "object", types: "any" }, TASK, surfaceOf(isTerminal), 0).text;
 }
 
 test("write a reference by its object's id", () => {
     // write the id for a person and for a program alike
     expect([written(true), written(false)]).toEqual([TASK.id, TASK.id]);
+});
+
+test("write a variant's kind before its members", () => {
+    // write a box with its point, and a group by its kind alone, then a box whole for a program
+    const box = { kind: "box", geo: "ellipse", at: { x: 0, y: 2.5 } };
+
+    expect([
+        Cell.of(FORM.valueType, box, surfaceOf(true), 0).text,
+        Cell.of(FORM.valueType, { kind: "group" }, surfaceOf(true), 0).text,
+        Cell.of(FORM.valueType, box, surfaceOf(false), 0).text,
+    ]).toEqual(["Box · Ellipse, 0, 2.5", "Group", JSON.stringify(box)]);
 });

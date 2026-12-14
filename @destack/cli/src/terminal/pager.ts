@@ -1,13 +1,14 @@
 import {
     Action,
     type ActionInput,
+    type InputPresence,
     Keybinding,
     type MethodKind,
     type ObjectType,
     type ObjectView,
 } from "@destack/object";
 import { Keyboard, type KeyPress } from "@destack/locale";
-import type { JsonObject, JsonValue } from "@destack/schema";
+import { type JsonObject, JsonValue } from "@destack/schema";
 import type { Frame } from "./frame.ts";
 import { type Page, type PageKey, PageState } from "./page.ts";
 
@@ -70,8 +71,17 @@ export type PagerMode =
           readonly text: string;
       };
 
-/** A question the pager asks before running an action: one of its arguments, or a confirmation. */
-type Question = ActionInput | "confirmation";
+/** A question the pager asks before running an action: a value at its path, or a confirmation. */
+type Question =
+    | {
+          /** The input the answer gives, a variant's to ask its kind. */
+          readonly input: ActionInput;
+          /** Where the answer goes in the action's input, such as `form.end.x`. */
+          readonly path: readonly string[];
+          /** Whether the person must answer, optional inside an optional struct. */
+          readonly presence: InputPresence;
+      }
+    | "confirmation";
 
 /** An answer read by its question: its value, none for a skipped argument, or invalid. */
 type Typed = { readonly value: JsonValue | undefined } | "invalid";
@@ -299,20 +309,40 @@ export class Pager {
         const [question, ...rest] = mode.questions;
         const typed = question === undefined ? { value: undefined } : answerOf(question, mode.text);
         if (typed === "invalid") {
-            const asked = question === "confirmation" ? CONFIRMATION : (question?.name ?? "");
+            const asked =
+                question === "confirmation" ? CONFIRMATION : (question?.path.join(".") ?? "");
 
             return {
                 pager: new Pager(this, this.state, mode, this.filter, `${asked} is invalid`),
                 step: { kind: "draw" },
             };
         }
-        const values =
-            question === undefined || question === "confirmation" || typed.value === undefined
-                ? mode.values
-                : { ...mode.values, [question.name]: typed.value };
+        const isGiven =
+            question !== undefined && question !== "confirmation" && typed.value !== undefined;
+        const values = isGiven ? assigned(mode.values, question.path, typed.value) : mode.values;
+
+        // ask a chosen kind's members next
+        const type = isGiven ? question.input.type : undefined;
+        const kind =
+            type?.kind === "variant"
+                ? type.kinds.find((each) => each.value === typed.value)
+                : undefined;
+        const next =
+            question === undefined || question === "confirmation" || kind === undefined
+                ? rest
+                : [
+                      ...kind.members.flatMap((member) =>
+                          questionsOf(
+                              member,
+                              question.path.slice(0, -1),
+                              question.presence === "required" ? member.presence : "optional",
+                          ),
+                      ),
+                      ...rest,
+                  ];
 
         // run once every field is given
-        return rest.length === 0
+        return next.length === 0
             ? {
                   pager: this.#browsing(),
                   step: {
@@ -322,7 +352,7 @@ export class Pager {
                       input: values,
                   },
               }
-            : this.#with({ ...mode, questions: rest, values, text: "" });
+            : this.#with({ ...mode, questions: next, values, text: "" });
     }
 
     /** Take a chosen action with given values: run it, or ask its input and a confirmation. */
@@ -331,7 +361,8 @@ export class Pager {
         const questions: Question[] = [
             ...(chosen.call
                 ?.resolve([], given)
-                .asked.filter((input) => input.name !== chosen.call?.target) ?? []),
+                .asked.filter((input) => input.name !== chosen.call?.target)
+                .flatMap((input) => questionsOf(input, [], input.presence)) ?? []),
             ...(chosen.isDestructive ? ["confirmation" as const] : []),
         ];
 
@@ -397,11 +428,7 @@ export class Pager {
                     ? ""
                     : question === "confirmation"
                       ? `type ${CONFIRMATION} to ${title.toLowerCase()} for good`
-                      : question.type.kind === "choice"
-                        ? `${question.name} (${question.type.choices.map((each) => each.value).join("/")})`
-                        : question.type.kind === "boolean"
-                          ? `${question.name} (yes/no)`
-                          : question.name;
+                      : askedOf(question);
 
             return [
                 `${MARGIN}${terminal.style("bold", title)} ${terminal.style("dim", asked)} ${mode.text}`,
@@ -453,24 +480,76 @@ function answerOf(question: Question, text: string): Typed {
     } else if (text === "") {
         return question.presence === "required" ? "invalid" : { value: undefined };
     }
+    const { input } = question;
 
-    // read a number or a time, a boolean, a choice or text by the input's kind
+    // read a number or a time, a boolean, a choice, a variant's kind or text by the input's kind
     const number = Number(text);
     if (
-        question.type.kind === "number" ||
-        question.type.kind === "time" ||
-        question.type.kind === "duration"
+        input.type.kind === "number" ||
+        input.type.kind === "time" ||
+        input.type.kind === "duration"
     ) {
-        return Number.isFinite(number) && question.takes(number) ? { value: number } : "invalid";
-    } else if (question.type.kind === "date") {
-        return question.takes(text) ? { value: text } : "invalid";
-    } else if (question.type.kind === "boolean") {
+        return Number.isFinite(number) && input.takes(number) ? { value: number } : "invalid";
+    } else if (input.type.kind === "date") {
+        return input.takes(text) ? { value: text } : "invalid";
+    } else if (input.type.kind === "boolean") {
         return text === "yes" ? { value: true } : text === "no" ? { value: false } : "invalid";
-    } else if (question.type.kind === "choice") {
-        return question.type.choices.some((each) => each.value === text)
-            ? { value: text }
-            : "invalid";
+    } else if (input.type.kind === "choice" || input.type.kind === "variant") {
+        const choices = input.type.kind === "choice" ? input.type.choices : input.type.kinds;
+
+        return choices.some((each) => each.value === text) ? { value: text } : "invalid";
     }
 
     return { value: text };
+}
+
+/** List the questions of an input at a path: a struct's members, a variant's kind, or its value. */
+function questionsOf(
+    input: ActionInput,
+    path: readonly string[],
+    presence: InputPresence,
+): Question[] {
+    // ask a struct's members in turn, optional inside an optional struct
+    const at = [...path, input.name];
+    const { type } = input;
+    if (type.kind === "struct") {
+        return type.members.flatMap((member) =>
+            questionsOf(member, at, presence === "required" ? member.presence : "optional"),
+        );
+    }
+    // ask a variant's kind under its tag, and its value otherwise
+    else if (type.kind === "variant") {
+        return [{ input, path: [...at, type.tag], presence }];
+    }
+
+    return [{ input, path: at, presence }];
+}
+
+/** Write what a question asks: its path, with the choices or words it takes. */
+function askedOf(question: Exclude<Question, "confirmation">): string {
+    // name it by its path, with a choice's, a kind's or a boolean's words
+    const name = question.path.join(".");
+    const { type } = question.input;
+    if (type.kind === "choice" || type.kind === "variant") {
+        const choices = type.kind === "choice" ? type.choices : type.kinds;
+
+        return `${name} (${choices.map((each) => each.value).join("/")})`;
+    } else if (type.kind === "boolean") {
+        return `${name} (yes/no)`;
+    }
+
+    return name;
+}
+
+/** Set a value at a path within an object, making the objects on the way. */
+function assigned(object: JsonObject, path: readonly string[], value: JsonValue): JsonObject {
+    // take the first key, and the object below it to set the rest in
+    const [head, ...rest] = path;
+    if (head === undefined) {
+        return object;
+    }
+    const inner = object[head];
+    const nested = inner !== undefined && JsonValue.isObject(inner) ? inner : {};
+
+    return { ...object, [head]: rest.length === 0 ? value : assigned(nested, rest, value) };
 }

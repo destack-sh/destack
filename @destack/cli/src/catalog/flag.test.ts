@@ -62,6 +62,25 @@ const step = defineObject(
     (method) => ({ create: method.create() }),
 );
 
+/** A shape at a point, as a box of a geometry or a group. */
+const shape = defineObject(
+    {
+        name: "shape",
+        plural: "shapes",
+        title: t`${plural(argument("count"), { one: "Shape", other: "Shapes" })}`,
+        scope: space,
+        fields: {
+            position: field.struct({ x: field.number(), y: field.number() }),
+            form: field.variant({
+                box: { title: t`Box`, members: { geo: field.enum(["rectangle", "ellipse"]) } },
+                group: { title: t`Group`, members: {} },
+            }),
+        },
+        access: { permissions: { read: relation("owner"), write: relation("owner") } },
+    },
+    (method) => ({ create: method.create() }),
+);
+
 /** Tuesday 6 October 2026, 15:00 local time, when the flags are read. */
 const NOW = Date.UTC(2026, 9, 6, 15, 0);
 
@@ -230,4 +249,22 @@ test("take a parent flag by its identifier", () => {
         ],
         { title: "Draft", parent: { id: "step-1" } },
     ]);
+});
+
+test("build structs and variants from nested flags", () => {
+    // give each member its own flag, and a variant's kind as one of its kinds
+    const flags = FlagSet.input(shape, "create");
+    const filter = flags.filter("user-1", NOW, "UTC");
+
+    expect({
+        options: Object.keys(flags.options()),
+        input: flags.input(
+            { "position-x": "1", "position-y": "2.5", "form-kind": "box", "form-geo": "ellipse" },
+            {},
+            filter,
+        ),
+    }).toEqual({
+        options: ["position-x", "position-y", "form-kind", "form-geo"],
+        input: { position: { x: 1, y: 2.5 }, form: { kind: "box", geo: "ellipse" } },
+    });
 });

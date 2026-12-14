@@ -7,6 +7,7 @@ import {
     field,
     presentable,
     type ObjectLayout,
+    type ObjectType,
     type ObjectView,
 } from "@destack/object";
 import { expect, test } from "@destack/test";
@@ -49,6 +50,34 @@ const ticket = defineObject(
     }),
 );
 
+/** Shapes on a board, each at a point as a box of a geometry or a group. */
+const shape = defineObject(
+    {
+        name: "shape",
+        plural: "shapes",
+        title: t`${plural(argument("count"), { one: "Shape", other: "Shapes" })}`,
+        scope: space,
+        fields: {
+            /** The shape's name. */
+            title: field.string(),
+            /** Where the shape sits. */
+            at: field.struct({ x: field.number(), y: field.number() }).optional(),
+            /** The shape's form, a box of a geometry or a group. */
+            form: field
+                .variant({
+                    box: { title: t`Box`, members: { geo: field.enum(["rectangle", "ellipse"]) } },
+                    group: { title: t`Group`, members: {} },
+                })
+                .optional(),
+        },
+        access: {
+            permissions: { read: through("scope", "read"), write: through("scope", "read") },
+        },
+        traits: [presentable({ title: "title" })],
+    },
+    (method) => ({ place: method.update({ fields: ["at", "form"] }) }),
+);
+
 /** Two tickets: one to do, one started. */
 const ROWS = [
     { id: "ticket-1", title: "Write the notes", state: "todo", color: null },
@@ -59,7 +88,7 @@ const ROWS = [
 const NOW = Date.UTC(2026, 10, 19, 12);
 
 /** Press a sequence of keys, a name such as Enter or a character each, returning the last step. */
-function pressed(keys: readonly string[]): PagerAnswer {
+function pressed(keys: readonly string[], type: ObjectType = ticket): PagerAnswer {
     // draw the tickets as a table, and press each key in order
     const frame = new Frame(
         TestCli.terminal(TerminalSize.VT100),
@@ -71,9 +100,9 @@ function pressed(keys: readonly string[]): PagerAnswer {
         },
         new Map(),
     );
-    const page = frame.page(ROWS, viewOf({ kind: "table" }), ticket);
+    const page = frame.page(ROWS, viewOf({ kind: "table" }), type);
     let answered: PagerAnswer = {
-        pager: Pager.start(ticket, []),
+        pager: Pager.start(type, []),
         step: { kind: "draw" },
     };
     for (const key of keys) {
@@ -85,7 +114,7 @@ function pressed(keys: readonly string[]): PagerAnswer {
             metaKey: false,
             shiftKey: false,
         };
-        answered = answered.pager.press(event, page, ticket.view, frame, TerminalSize.VT100.rows);
+        answered = answered.pager.press(event, page, type.view, frame, TerminalSize.VT100.rows);
     }
 
     return answered;
@@ -144,3 +173,22 @@ function viewOf(layout: ObjectLayout, groupBy?: string): ObjectView {
         ...(groupBy === undefined ? {} : { groupBy: [groupBy], hasEmptyGroups: true }),
     };
 }
+
+test("ask a struct's members and a variant's kind before its members", () => {
+    // place a shape at a point as an ellipse, then as a group without a point
+    const box = ["e", "1", "Enter", "2", "Enter", "b", "o", "x", "Enter"];
+    const ellipse = [...box, "e", "l", "l", "i", "p", "s", "e", "Enter"];
+    const group = ["e", "Enter", "Enter", "g", "r", "o", "u", "p", "Enter"];
+
+    expect({
+        box: ran(pressed(ellipse, shape).step),
+        group: ran(pressed(group, shape).step),
+    }).toEqual({
+        box: {
+            method: "place",
+            targets: ["ticket-1"],
+            input: { at: { x: 1, y: 2 }, form: { kind: "box", geo: "ellipse" } },
+        },
+        group: { method: "place", targets: ["ticket-1"], input: { form: { kind: "group" } } },
+    });
+});
