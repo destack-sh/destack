@@ -6,7 +6,7 @@ import { radius, space, weight } from "@destack/theme/tokens.stylex";
 import { viewInteraction } from "@destack/view/scenario";
 import { Mark } from "../mark/index.ts";
 import { Sky } from "../sky/index.ts";
-import { Canvas } from "./canvas.tsx";
+import { Backdrop } from "./backdrop.tsx";
 
 /** The height of the band, the size of a greeting's band in an app. */
 const BAND_HEIGHT = "8rem";
@@ -47,22 +47,22 @@ const ZURICH = Sky.of("Europe/Zurich");
 function Skies() {
     return (
         <div {...style.attrs(styles.page)}>
-            <Canvas painter={ZURICH.strip} xstyle={[Sky.ground, styles.band]}>
+            <Backdrop painter={ZURICH.strip} xstyle={[Sky.ground, styles.band]}>
                 <span {...style.attrs(text.xl, styles.brand)}>Destack</span>
-            </Canvas>
-            <Canvas painter={ZURICH.plate} xstyle={[Sky.ground, styles.plate]}>
+            </Backdrop>
+            <Backdrop painter={ZURICH.plate} xstyle={[Sky.ground, styles.plate]}>
                 <span {...style.attrs(text.lg, styles.brand)}>
                     <Mark />
                     Destack
                 </span>
-            </Canvas>
+            </Backdrop>
         </div>
     );
 }
 
 /** The sky over Zurich late in the evening, its stars out. */
-export const canvasNight = defineScenario({
-    of: Canvas,
+export const backdropNight = defineScenario({
+    of: Backdrop,
     interaction: viewInteraction,
     name: "night",
     description: t`The sky over Zurich late in the evening, its stars out.`,
@@ -74,8 +74,8 @@ export const canvasNight = defineScenario({
 });
 
 /** The sky over Zurich just after sunset, warm in the west. */
-export const canvasDusk = defineScenario({
-    of: Canvas,
+export const backdropDusk = defineScenario({
+    of: Backdrop,
     interaction: viewInteraction,
     name: "dusk",
     description: t`The sky over Zurich just after sunset, warm in the west.`,
@@ -87,8 +87,8 @@ export const canvasDusk = defineScenario({
 });
 
 /** The sky over Zurich at noon, a clean day's blue. */
-export const canvasNoon = defineScenario({
-    of: Canvas,
+export const backdropNoon = defineScenario({
+    of: Backdrop,
     interaction: viewInteraction,
     name: "noon",
     description: t`The sky over Zurich at noon, a clean day's blue.`,

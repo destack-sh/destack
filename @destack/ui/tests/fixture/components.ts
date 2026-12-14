@@ -18,7 +18,7 @@ const STATE = new Set([
 ]);
 
 /** The components only browser scenarios show: painters, and readers of a view's objects. */
-const BROWSER: ReadonlySet<string> = new Set(["canvas", "frame", "object-chip", "object-term"]);
+const BROWSER: ReadonlySet<string> = new Set(["backdrop", "frame", "object-chip", "object-term"]);
 
 /** The component directories the package exports with examples, outside its styles. */
 export const DIRECTORIES = Object.keys(manifest.exports)

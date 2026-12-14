@@ -1,5 +1,5 @@
-/** A canvas's box in CSS pixels. */
-export type CanvasSize = { readonly width: number; readonly height: number };
+/** A backdrop's box in CSS pixels. */
+export type BackdropSize = { readonly width: number; readonly height: number };
 
 /**
  * Size a canvas to its box at the screen's density, then answer its context in CSS pixels.
@@ -8,7 +8,7 @@ export type CanvasSize = { readonly width: number; readonly height: number };
  */
 export function fit(
     canvas: HTMLCanvasElement,
-): { context: CanvasRenderingContext2D; size: CanvasSize } | undefined {
+): { context: CanvasRenderingContext2D; size: BackdropSize } | undefined {
     // skip a canvas without a context or a box
     const context = canvas.getContext("2d", { willReadFrequently: true });
     const ratio = globalThis.devicePixelRatio || 1;

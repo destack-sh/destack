@@ -2,7 +2,7 @@ import * as style from "@destack/style";
 import { createSignal, type JSX, onSettled, untrack, useEnvironment } from "@destack/view";
 import { createMutationObserver } from "@destack/view/primitives/mutation-observer";
 import { createResizeObserver } from "@destack/view/primitives/resize-observer";
-import { type CanvasSize, fit, resolve } from "./host.ts";
+import { type BackdropSize, fit, resolve } from "./host.ts";
 
 /** A picture painted by code: a size at a moment in the colours where it stands. */
 export interface Painter<Name extends string> {
@@ -15,14 +15,14 @@ export interface Painter<Name extends string> {
     /** Paint onto a context of a size at a time in milliseconds, in its colours resolved. */
     readonly paint: (
         context: CanvasRenderingContext2D,
-        size: CanvasSize,
+        size: BackdropSize,
         time: number,
         colors: Readonly<Record<Name, string>>,
     ) => void;
 }
 
-/** The properties of a canvas. */
-export interface CanvasProperties<Name extends string> {
+/** The properties of a backdrop. */
+export interface BackdropProperties<Name extends string> {
     /** What paints it, such as `Sky.of(zone).plate`. */
     readonly painter: Painter<Name>;
     /** The content drawn over it. */
@@ -32,7 +32,7 @@ export interface CanvasProperties<Name extends string> {
 }
 
 /** Fill a box with a painter's picture behind its content, in the colours where it stands. */
-export function Canvas<Name extends string>(properties: CanvasProperties<Name>): JSX.Element {
+export function Backdrop<Name extends string>(properties: BackdropProperties<Name>): JSX.Element {
     // fit the canvas to its box and paint it in its colours now, then each interval and on each resize
     const { clock } = useEnvironment();
     const [canvas, setCanvas] = createSignal<HTMLCanvasElement | undefined>(undefined, {
@@ -60,7 +60,7 @@ export function Canvas<Name extends string>(properties: CanvasProperties<Name>):
     createMutationObserver(() => document.documentElement, { attributes: true }, paint);
 
     return (
-        <div data-slot="canvas" {...style.attrs(styles.root, properties.xstyle)}>
+        <div data-slot="backdrop" {...style.attrs(styles.root, properties.xstyle)}>
             {/* The picture */}
             <canvas
                 ref={(created: HTMLCanvasElement) => setCanvas(created)}
@@ -73,7 +73,7 @@ export function Canvas<Name extends string>(properties: CanvasProperties<Name>):
     );
 }
 
-/** The styles of a canvas: its box, the picture filling it, the content over it. */
+/** The styles of a backdrop: its box, the picture filling it, the content over it. */
 const styles = style.create({
     root: {
         position: "relative",

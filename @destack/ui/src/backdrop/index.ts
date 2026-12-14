@@ -1,2 +1,2 @@
-export * from "./canvas.tsx";
+export * from "./backdrop.tsx";
 export * from "./host.ts";

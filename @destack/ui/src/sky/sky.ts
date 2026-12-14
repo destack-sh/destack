@@ -2,7 +2,7 @@ import * as style from "@destack/style";
 import type { ColorScheme } from "@destack/theme";
 import { brand } from "@destack/theme/brand.stylex";
 import { color, shadow } from "@destack/theme/tokens.stylex";
-import { type CanvasSize, fit, type Painter, resolve } from "../canvas/index.ts";
+import { type BackdropSize, fit, type Painter, resolve } from "../backdrop/index.ts";
 import { present, schema, type TimeZone } from "@destack/schema";
 import places from "./places.json" with { type: "json" };
 import chart from "./stars.json" with { type: "json" };
@@ -420,7 +420,7 @@ function paintSky(
     state: SkyState,
     latitude: number,
     context: CanvasRenderingContext2D,
-    size: CanvasSize,
+    size: BackdropSize,
     view: SkyView,
     tint: string,
 ): void {
