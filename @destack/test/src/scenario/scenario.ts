@@ -373,15 +373,15 @@ export const Driver = {
                     }
                 }
 
-                // halt the driver once the step runs past its limit
+                // halt the driver once the step runs past its limit, and end the play,
+                //  since a halted driver has nothing more to read
                 if (taken === undefined) {
                     const halted = (await driver.halt?.()) ?? "";
                     failures.push(
                         `${labelOf(entry)}: did not finish within ${limit} ms\n${halted}`,
                     );
-                    failures.push(...(await Driver.saveFailure(driver, scenario, index, files)));
-                    isBroken = true;
-                    break;
+
+                    return { failures, measurements, fingerprints, errors: [], telemetry: [] };
                 }
 
                 // add its failures and its measurement
