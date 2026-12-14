@@ -328,7 +328,7 @@ export class MachineProcess {
     }
 
     /**
-     * Start a machine once the last one lets its lock go, and wait until it serves, exits or aborts.
+     * Start a machine once the last one lets its lock go, and wait until it serves or exits.
      *
      * The log is the file the machine's output goes to, absent when it goes to the caller's output.
      */
