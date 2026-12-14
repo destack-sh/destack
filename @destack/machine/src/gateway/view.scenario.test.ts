@@ -1,3 +1,5 @@
+import * as accountObject from "@destack/account/object";
+import accountPackage from "@destack/account/package";
 import { Pipe } from "@destack/environment";
 import { testHost } from "@destack/test/host";
 import { principal } from "@destack/access";
@@ -47,6 +49,27 @@ test("launch a view", async () => {
     const installation = await install(opened, build, "notes");
     const image = await world.distribution.image(build);
     const login = await device.session(opened.login);
+
+    // choose the owner's language and time zone, which the page renders in
+    const accounts = owner.client(accountPackage);
+    const profile = await accounts.user.get({ id: owner.id });
+    await accounts.user.update({
+        id: owner.id,
+        revision: profile.revision,
+        timeZone: "Europe/London",
+        locale: "en-GB",
+    });
+
+    // wait until the space's replica of the profile has them, as the page reads it there
+    const { database } = await computer.computer.machine.space(spaceId);
+    await computer.waitUntil(database, async () => {
+        const followed = await database
+            .snapshot()
+            .read(accountObject.user.table)
+            .findFirst({ where: { id: owner.id } });
+
+        return followed?.locale === "en-GB";
+    });
     const address = ViewAddress.of({
         space: opened.address,
         installation: "notes",
@@ -169,6 +192,8 @@ test("launch a view", async () => {
             base: "",
             universe: computer.world.universe.origin,
             catalogs: [],
+            locale: "en-GB",
+            timeZone: "Europe/London",
             user: person,
         },
         // let the page use the camera its capability declares
