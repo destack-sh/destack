@@ -94,6 +94,8 @@ export class Node {
     readonly aggregate: Aggregate | undefined;
     /** Whether the node selects rows rather than only groups. */
     readonly hasRows: boolean;
+    /** The cached row comparator for this node's order and table. */
+    readonly #compare: (left: Row, right: Row) => number;
     /** The rows in the tree's scopes meeting the condition. */
     readonly #selection: Condition;
     /** The node's selection, resolved on first render. */
@@ -157,6 +159,7 @@ export class Node {
         }
         this.aggregate = query.aggregate;
         this.hasRows = query.aggregate === undefined && (parent?.hasRows ?? true);
+        this.#compare = Order.comparator(this.order, this.table);
 
         // resolve the includes, each measured relation once, and the join row node of each junction include
         ({
@@ -534,7 +537,7 @@ export class Node {
 
     /** Compare two rows by the node's order. */
     compare(left: Row, right: Row): number {
-        return Order.compare(this.order, this.table, left, right);
+        return this.#compare(left, right);
     }
 
     /** Find the node of a relation under a condition. */
