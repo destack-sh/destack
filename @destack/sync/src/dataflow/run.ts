@@ -128,8 +128,9 @@ export class Run {
         const deciding = Run.#under(this.#deciding, permission);
         const visible = Run.#under(this.#visible, permission);
         const pending = rows.filter((row) => !deciding.has(row));
+        let decided: Promise<void> | undefined;
         if (pending.length > 0) {
-            const decided = this.#audience
+            decided = this.#audience
                 .visible(table, pending, this.position, permission)
                 .then((shown) => {
                     for (const [index, row] of pending.entries()) {
@@ -139,6 +140,13 @@ export class Run {
             for (const row of pending) {
                 deciding.set(row, decided);
             }
+        }
+
+        // wait directly when every row joined the new decision batch
+        if (decided !== undefined && pending.length === rows.length) {
+            await decided;
+
+            return;
         }
 
         // wait for every row's decision
