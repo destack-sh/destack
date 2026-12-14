@@ -404,9 +404,23 @@ Every phase takes reads.
 Lists show live and suspended objects, and the trash, the archive and the templates on request.
 
 ```ts
-// list a space's tasks, then its archived tasks alone
-await client.task.findMany({ scope });
-await client.task.findMany({ scope, archived: "only" });
+import { archivable } from "@destack/object";
+import type { DeviceClient } from "@destack/object/device";
+
+const project = defineObject({
+    name: "project",
+    plural: "projects",
+    title: t`Projects`,
+    fields: { title: field.string() },
+    access: { permissions: ["read", "write"] },
+    traits: [archivable({ by: "write" })],
+});
+declare const work: DeviceClient<{ readonly project: typeof project }>;
+declare const space: string;
+
+// list a space's projects, then its archived projects alone
+await work.project.findMany({ scope: space });
+await work.project.findMany({ scope: space, archived: "only" });
 ```
 
 `customizable()` lets people add their own fields to a type in their space, and queries read them like any other field.
@@ -786,21 +800,41 @@ A method implementation gives one handler, or these phases in order.
 Children come along when their type declares `copy`, and references inside the copied tree point at the copies.
 
 ```ts
-// duplicate a task with its sub-tasks and tags, under a new title
-const copy = await client.task.copy({ scope, id: task.id, title: "Launch v2" });
+import { nested, template, templated } from "@destack/object";
+
+const issue = defineObject(
+    {
+        name: "issue",
+        plural: "issues",
+        title: t`Issues`,
+        fields: { title: field.string() },
+        access: { permissions: ["read", "write"] },
+        traits: [nested({ in: "self", optional: true, add: "write" }), templated({ by: "write" })],
+    },
+    (method) => ({ create: method.create(), copy: method.copy() }),
+);
+declare const issues: DeviceClient<{
+    readonly issue: typeof issue;
+    readonly template: typeof template;
+}>;
+declare const launch: { readonly id: string };
+
+// duplicate an issue with its sub-issues, under a new title
+await issues.issue.copy({ scope, id: launch.id, title: "Launch v2" });
 ```
 
 `template.save` copies an object of a `templated` type and its children into a template, out of lists and numbers.
 `template.use` copies them back as live objects, over the template's `values` with each `{ variable }` bound.
 
 ```ts
-// save a task as a template, then make a task from it
-const plan = await client.template.save({
+// save an issue as a template whose title each use asks for, then use it
+const plan = await issues.template.save({
     scope,
-    object: task.reference(scope, id),
-    title: "Launch",
+    object: issue.reference(scope, launch.id),
+    title: "Launch plan",
+    values: { title: { placeholder: "name" } },
 });
-const task = await client.template.use({ scope, id: plan.id, values: { project: "Atlas" } });
+await issues.template.use({ scope, id: plan.id, values: { name: "Launch v3" } });
 ```
 
 ### Controllers

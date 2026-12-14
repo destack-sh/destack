@@ -13,6 +13,7 @@ export * from "./history/index.ts";
 export * from "./sequence/index.ts";
 export * from "./text/index.ts";
 export * from "./tag/index.ts";
+export * from "./template/index.ts";
 export * from "./property/index.ts";
 export * from "./draft/index.ts";
 export * from "./selection/index.ts";
