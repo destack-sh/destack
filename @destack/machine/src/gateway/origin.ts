@@ -1,4 +1,4 @@
-import { Catalog } from "@destack/locale";
+import { Catalog, Locale, SOURCE_LOCALE } from "@destack/locale";
 import * as accountObject from "@destack/account/object";
 import { OriginPath, PackageId, PackageModule, Sandbox } from "@destack/package";
 import { Digest, schema, type Identifier, present, Uuid } from "@destack/schema";
@@ -34,7 +34,7 @@ import {
     LinkSecret,
 } from "@destack/access";
 import { Proof, PROOF_HEADER } from "@destack/identity";
-import { BearerProtocol, copyRequest, WebSocketUpgrade } from "@destack/environment";
+import { BearerProtocol, copyRequest, Deadline, WebSocketUpgrade } from "@destack/environment";
 import installationPackage from "@destack/installation/package";
 import { ObjectReference, Scope, Subject } from "@destack/sync";
 import accountPackage from "@destack/account/package";
@@ -713,6 +713,9 @@ export class Origin {
                 ? launched
                 : await this.#granted(request, token, found);
 
+        // wait for the person's profile, which the space follows through their grant and every page reads
+        await this.#profile(claims.sub);
+
         // sign the origin's session
         const now = Math.floor(this.#space.machine.clock.now() / 1000);
         const session = await this.#sessions.sign(OriginSessionClaims, {
@@ -737,6 +740,23 @@ export class Origin {
                 ...new OriginCookie(SESSION_COOKIE, url).write(session, SESSION_SECONDS),
             ],
         });
+    }
+
+    /** Read a person's profile once the space follows it, within the request's deadline. */
+    async #profile(id: Identifier<"user">): Promise<accountObject.User> {
+        // read the profile, waiting while it is still on its way
+        const { database, machine } = this.#space;
+        const read = async () =>
+            await database.snapshot().read(accountObject.user.table).findFirst({ where: { id } });
+        const deadline = Deadline.request(
+            machine.environment.telemetry.context.active(),
+            machine.environment.clock,
+        );
+        await database.log.waitUntil(async () => (await read()) !== undefined, deadline.signal, {
+            tables: [accountObject.user.table],
+        });
+
+        return present(await read(), "the person's profile");
     }
 
     /** Read the session of a universe token. */
@@ -1606,6 +1626,20 @@ export class Origin {
         const snapshot = this.#space.database.snapshot();
         const space = await accountObject.Space.read(snapshot, this.#space.id);
         const owner = await accountObject.Account.of(snapshot, space.scope);
+        const catalogs = await this.#catalogs.read(`${page.image} ${base}`, () =>
+            this.#catalogPaths(reader, builds),
+        );
+
+        // render in the person's language and time zone, else in the visitor's best served language in UTC
+        const served = [
+            SOURCE_LOCALE,
+            ...catalogs.map((path) => present(Catalog.at(path), `the catalog at '${path}'`).locale),
+        ];
+        const asked = Locale.accepted(request.headers.get("accept-language") ?? "");
+        const language =
+            visitor.kind === "person"
+                ? await this.#profile(schema.identifier("user").parse(visitor.subject.id))
+                : { locale: Locale.negotiate(asked, served) ?? SOURCE_LOCALE, timeZone: "UTC" };
         const context: ViewContext = {
             installation: found.id,
             space: this.#space.id,
@@ -1616,9 +1650,9 @@ export class Origin {
             build: page.image,
             base,
             universe: this.#space.universe.origin,
-            catalogs: await this.#catalogs.read(`${page.image} ${base}`, () =>
-                this.#catalogPaths(reader, builds),
-            ),
+            catalogs,
+            locale: language.locale,
+            timeZone: language.timeZone,
             ...(visitor.kind === "person"
                 ? {
                       user: visitor.subject,

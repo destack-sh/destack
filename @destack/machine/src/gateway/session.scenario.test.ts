@@ -347,6 +347,8 @@ test("serve notes' origin by session", async () => {
                 base: "",
                 universe: computer.world.universe.origin,
                 catalogs: [],
+                locale: "en",
+                timeZone: "UTC",
                 objects: {},
                 user: ANONYMOUS,
             },
