@@ -3,6 +3,7 @@ import { type JsonObject, JsonValue, schema, toJsonSchema } from "@destack/schem
 import { FieldChoice } from "../field/choice.ts";
 import { StateMachine, type StateStage } from "../field/field.ts";
 import { TimeUnit } from "../field/unit.ts";
+import type { ActionInput } from "../declare/input.ts";
 import type { NumberInput } from "../declare/number.ts";
 import type { ObjectType } from "../object/object.ts";
 import { TextSpan } from "../sequence/mark.ts";
@@ -43,10 +44,30 @@ export type ValueType =
           readonly types: readonly ObjectType[] | "any";
       }
     | {
+          readonly kind: "struct";
+          /** The members, each taken as an input of its own. */
+          readonly members: readonly ActionInput[];
+      }
+    | {
+          readonly kind: "variant";
+          /** The member a value stores its kind under. */
+          readonly tag: string;
+          /** The kinds it takes one of, each a choice with its members. */
+          readonly kinds: readonly (FieldChoice & { readonly members: readonly ActionInput[] })[];
+      }
+    | {
           readonly kind: "json";
           /** The JSON Schema the value meets, whose name, such as a color's, picks its input. */
           readonly schema: JsonObject;
       };
+
+/** A struct's or a variant's value as it reads: its kind, and its members given a value. */
+export interface ValueStructure {
+    /** The kind a variant's value names, none for a struct or a kind no longer listed. */
+    readonly kind: FieldChoice | undefined;
+    /** The members given a value, each with its type. */
+    readonly members: readonly { readonly type: ValueType; readonly value: JsonValue }[];
+}
 
 /** What a value is, and how its stored form reads. */
 export const ValueType = {
@@ -94,6 +115,28 @@ export const ValueType = {
         const listed = type.choices.find((each) => each.value === chosen);
 
         return Choice.of(listed ?? { value: chosen }, localization);
+    },
+
+    /** Read a struct's given members, or a variant's kind and its given members. */
+    structure(
+        type: Extract<ValueType, { readonly kind: "struct" | "variant" }>,
+        value: JsonObject,
+    ): ValueStructure {
+        // read the kind a variant's value names, and the members of it or of the struct
+        const kind =
+            type.kind === "variant"
+                ? type.kinds.find((each) => each.value === value[type.tag])
+                : undefined;
+        const members = type.kind === "struct" ? type.members : (kind?.members ?? []);
+
+        // take each member given a value
+        const given = members.flatMap((member) => {
+            const each = value[member.name];
+
+            return each === undefined || each === null ? [] : [{ type: member.type, value: each }];
+        });
+
+        return { kind, members: given };
     },
 
     /** Read the stage of a state, none for a plain choice. */

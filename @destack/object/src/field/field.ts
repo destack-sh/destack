@@ -1069,6 +1069,20 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
         } else if (source.builder === "subject" || this.principals !== undefined) {
             return { kind: "person" };
         }
+        // take a struct's members, and one of a variant's kinds with its members
+        else if (source.builder === "struct") {
+            return { kind: "struct", members: Field.#inputs(source.arguments[0]) };
+        } else if (source.builder === "variant") {
+            const kinds = Object.entries(source.arguments[0]).map(
+                ([value, { members, ...look }]) => ({
+                    value,
+                    ...look,
+                    members: Field.#inputs(members),
+                }),
+            );
+
+            return { kind: "variant", tag: VARIANT_TAG, kinds };
+        }
         // take a time to the minute, a duration in its unit, a count, a date and a truth
         else if (source.builder === "time") {
             return { kind: "time", unit: "millisecond", precision: "minute" };
@@ -1809,6 +1823,11 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
     /** Join a member to a property, as `formBoxGeo` for `geo` of `formBox`. */
     static #member(property: string, name: string): string {
         return `${property}${name.charAt(0).toUpperCase()}${name.slice(1)}`;
+    }
+
+    /** Read the inputs of a struct's or a kind's members. */
+    static #inputs(members: FieldMembers): ActionInput[] {
+        return Object.entries(members).map(([name, member]) => member.actionInput(name));
     }
 
     /** Build the schema of a variant's values: each kind's tag, then its members. */

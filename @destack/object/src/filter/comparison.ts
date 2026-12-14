@@ -371,6 +371,8 @@ const COMPARISONS: Readonly<Record<ValueType["kind"], readonly Comparison[]>> = 
     object: [nested("id", IS), nested("id", IS_NOT), IS_EMPTY, IS_PRESENT],
     json: [IS_EMPTY, IS_PRESENT],
     message: [IS_EMPTY, IS_PRESENT],
+    struct: [IS_EMPTY, IS_PRESENT],
+    variant: [IS_EMPTY, IS_PRESENT],
 };
 
 /** The comparisons fields take, by what they hold. */

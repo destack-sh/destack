@@ -41,6 +41,8 @@ const VALUE_KINDS = [
     "json",
     "choice",
     "object",
+    "struct",
+    "variant",
 ] as const satisfies readonly ValueType["kind"][];
 
 /** The type of the JSON value of each kind its JSON type alone checks. */
@@ -62,6 +64,8 @@ const EXPECTED = {
     message: "a message",
     number: "a number within its limits",
     json: "a value its schema takes",
+    struct: "an object of its members",
+    variant: "an object of one of its kinds",
 } as const;
 
 /** What a schema that wraps another says of a value's presence, by its type. */
@@ -92,6 +96,13 @@ const PROPERTY = schema.looseObject({
     type: schema.unknown().exactOptional(),
     enum: schema.array(schema.string()).exactOptional(),
     default: schema.json().exactOptional(),
+});
+
+/** An object's JSON Schema: its properties, the ones it requires, and the union it is one of. */
+const OBJECT = schema.looseObject({
+    properties: schema.record(schema.string(), schema.jsonObject()).exactOptional(),
+    required: schema.array(schema.string()).exactOptional(),
+    oneOf: schema.array(schema.jsonObject()).exactOptional(),
 });
 
 /** Whether a person must give an input, may, or leaves it to its default. */
@@ -367,6 +378,20 @@ export class ActionInput {
         } else if (taken.kind === "message") {
             return Message.safeParse(value).success;
         }
+        // take an object of its members, a variant's of the kind it names
+        else if (taken.kind === "struct" || taken.kind === "variant") {
+            const object = JsonValue.isObject(value) ? value : undefined;
+            const members =
+                taken.kind === "struct"
+                    ? taken.members
+                    : taken.kinds.find((each) => each.value === object?.[taken.tag])?.members;
+
+            return (
+                object !== undefined &&
+                members !== undefined &&
+                ActionInput.#takesMembers(members, object)
+            );
+        }
 
         return typeof value === VALUE_TYPES[taken.kind];
     }
@@ -408,6 +433,15 @@ export class ActionInput {
             return Object.keys(numbers).length === 0 ? shared : { ...shared, numbers };
         } else if (type.kind === "json") {
             return { ...shared, schema: type.schema };
+        } else if (type.kind === "struct") {
+            return { ...shared, members: type.members.map((member) => member.describe()) };
+        } else if (type.kind === "variant") {
+            const kinds = type.kinds.map(({ members, ...choice }) => ({
+                ...choice,
+                members: members.map((member) => member.describe()),
+            }));
+
+            return { ...shared, tag: type.tag, kinds };
         } else if (type.kind === "object") {
             return {
                 ...shared,
@@ -475,6 +509,23 @@ export class ActionInput {
         } else if (kind === "json") {
             return { kind, schema: present(description.schema, `the schema of input '${name}'`) };
         }
+        // read a struct's members, and a variant's kinds with theirs
+        else if (kind === "struct") {
+            const members = present(description.members, `the members of input '${name}'`);
+
+            return { kind, members: ActionInput.#members(members, typeOf) };
+        } else if (kind === "variant") {
+            const kinds = present(description.kinds, `the kinds of input '${name}'`);
+
+            return {
+                kind,
+                tag: present(description.tag, `the tag of input '${name}'`),
+                kinds: kinds.map(({ members, ...choice }) => ({
+                    ...choice,
+                    members: ActionInput.#members(members, typeOf),
+                })),
+            };
+        }
         // read a text's form, its spans by the core text schema, and a time's or duration's unit
         else if (kind === "text") {
             const form = present(description.form, `the form of input '${name}'`);
@@ -499,6 +550,47 @@ export class ActionInput {
         typeOf: (reference: ObjectTypeReference) => ObjectType,
     ): readonly ObjectType[] | "any" {
         return types === "any" ? "any" : types.map((each) => typeOf(each));
+    }
+
+    /** Read the inputs of a struct's or a kind's described members. */
+    static #members(
+        members: readonly JsonObject[],
+        typeOf: (reference: ObjectTypeReference) => ObjectType,
+    ): ActionInput[] {
+        return members.map((member) =>
+            ActionInput.from(ActionInputDescription.parse(member), typeOf),
+        );
+    }
+
+    /** Report whether each member takes its value in an object, an absent one where optional. */
+    static #takesMembers(members: readonly ActionInput[], value: JsonObject): boolean {
+        return members.every((member) => {
+            const given = value[member.name];
+
+            return given === undefined || given === null
+                ? member.presence !== "required"
+                : member.takes(given);
+        });
+    }
+
+    /** Read an unnamed JSON schema as a struct of its properties, or a variant of its union. */
+    static structure(
+        type: ValueType,
+    ): Extract<ActionType, { kind: "struct" | "variant" }> | undefined {
+        // leave a named schema to its own input
+        if (type.kind !== "json" || typeof type.schema["$ref"] === "string") {
+            return undefined;
+        }
+
+        // read an object's properties as members, a union of objects as kinds, and others as JSON
+        const { properties, oneOf } = OBJECT.safeParse(type.schema).data ?? {};
+        if (properties !== undefined && Object.keys(properties).length > 0) {
+            return { kind: "struct", members: membersOf(type.schema, type.schema) };
+        } else if (oneOf !== undefined) {
+            return variantOf(oneOf, type.schema);
+        }
+
+        return undefined;
     }
 
     /** Read the input of each item of a list value. */
@@ -564,6 +656,14 @@ export const ActionInputDescription = schema.object({
     numbers: NumberInput.exactOptional(),
     /** The JSON Schema of a JSON value. */
     schema: schema.jsonObject().exactOptional(),
+    /** The members of a struct, each described as an input. */
+    members: schema.array(schema.jsonObject()).exactOptional(),
+    /** The member a variant stores its kind under. */
+    tag: schema.string().min(1).exactOptional(),
+    /** The kinds of a variant, each a choice with its members described as inputs. */
+    kinds: schema
+        .array(FieldChoice.extend({ members: schema.array(schema.jsonObject()) }))
+        .exactOptional(),
     /** The choices of a choice. */
     choices: schema.array(FieldChoice).exactOptional(),
     /** The types of an input's objects, any type for a reference that names none. */
@@ -585,6 +685,50 @@ export const ActionInputDescription = schema.object({
 });
 /** An input of an action, as its declaration describes it. */
 export type ActionInputDescription = schema.Infer<typeof ActionInputDescription>;
+
+/** Read a union of objects as a variant, told apart by a constant text each gives. */
+function variantOf(
+    branches: readonly JsonObject[],
+    around: JsonObject,
+): Extract<ActionType, { kind: "variant" }> | undefined {
+    // find the property each branch gives a constant text
+    const shapes = branches.map((branch) => ({
+        branch,
+        properties: OBJECT.parse(branch).properties ?? {},
+    }));
+    const [first] = shapes;
+    const tag =
+        first === undefined
+            ? undefined
+            : Object.keys(first.properties).find((key) =>
+                  shapes.every(({ properties }) => typeof properties[key]?.["const"] === "string"),
+              );
+    if (tag === undefined) {
+        return undefined;
+    }
+
+    // read each branch as the kind of its constant, its other properties as members
+    const kinds = shapes.map(({ branch, properties: { [tag]: kind, ...rest } }) => ({
+        value: schema.string().parse(kind?.["const"]),
+        members: membersOf({ ...branch, properties: rest }, around),
+    }));
+
+    return { kind: "variant", tag, kinds };
+}
+
+/** Read an object schema's properties as inputs, with the definitions of the schema around it. */
+function membersOf(object: JsonObject, around: JsonObject): ActionInput[] {
+    const { properties = {}, required = [] } = OBJECT.parse(object);
+    const definitions = around["$defs"];
+
+    return Object.entries(properties).map(([name, property]) =>
+        ActionInput.ofSchema(
+            name,
+            definitions === undefined ? property : { ...property, $defs: definitions },
+            required.includes(name) ? "required" : "optional",
+        ),
+    );
+}
 
 /** Read what a schema takes: its plain kind, or JSON of it where it is named or of no kind. */
 function plainOr(description: JsonObject, plain: "text" | "boolean" | undefined): ActionType {

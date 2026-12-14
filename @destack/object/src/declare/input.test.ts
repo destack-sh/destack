@@ -76,6 +76,44 @@ test("read what a list's items take", () => {
     ]);
 });
 
+test("read an unnamed object as a struct and a tagged union as a variant", () => {
+    // declare an anchor, an end told apart by its type, an untagged union, and a named gradient
+    const anchor = schema.object({ x: schema.number(), y: schema.number().exactOptional() });
+    const end = schema.discriminatedUnion("type", [
+        schema.object({ type: schema.literal("free"), point: anchor }),
+        schema.object({ type: schema.literal("none") }),
+    ]);
+    const schemas = [
+        anchor,
+        end,
+        schema.union([schema.string(), schema.number()]),
+        Gradient.schema,
+    ];
+
+    // read members by presence and kind, nested objects as JSON to read in turn
+    expect(
+        schemas.map((each) => outline(ActionInput.structure(ActionInput.of("value", each).type))),
+    ).toEqual([
+        {
+            kind: "struct",
+            members: [
+                ["x", "required", "number"],
+                ["y", "optional", "number"],
+            ],
+        },
+        {
+            kind: "variant",
+            tag: "type",
+            kinds: [
+                ["free", [["point", "required", "json"]]],
+                ["none", []],
+            ],
+        },
+        undefined,
+        undefined,
+    ]);
+});
+
 /** Colors in order, at least two of them. */
 const PAIR = schema.array(Color.schema).min(2);
 
@@ -139,4 +177,22 @@ function described(definition: schema.Schema): {
     readonly schema: JsonValue;
 } {
     return { kind: "json", schema: JsonValue.object(toJsonSchema(definition)) };
+}
+
+/** Outline a struct's or a variant's members by name, presence and kind. */
+function outline(type: ReturnType<typeof ActionInput.structure>) {
+    return type === undefined
+        ? undefined
+        : type.kind === "struct"
+          ? { kind: type.kind, members: type.members.map(member) }
+          : {
+                kind: type.kind,
+                tag: type.tag,
+                kinds: type.kinds.map((each) => [each.value, each.members.map(member)]),
+            };
+}
+
+/** Outline a member by its name, presence and kind. */
+function member(input: ActionInput) {
+    return [input.name, input.presence, input.type.kind];
 }
