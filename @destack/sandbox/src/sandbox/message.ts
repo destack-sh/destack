@@ -2,23 +2,23 @@ import { schema } from "@destack/schema";
 
 /** Explicit process inputs and host-approved access. */
 export const SandboxOptions = schema.object({
-    /** Absolute executable path. */
+    /** The absolute path of the executable. */
     executable: schema.string().min(1),
-    /** Arguments passed unchanged to the executable. */
+    /** The arguments, passed unchanged. */
     arguments: schema.array(schema.string()),
-    /** Absolute working directory. */
+    /** The absolute working directory. */
     directory: schema.string().min(1),
-    /** Environment supplied to the workload, excluding inherited host variables. */
+    /** The whole environment of the process (no host variable is inherited). */
     environment: schema.record(schema.string(), schema.string()),
-    /** Absolute readable paths, in addition to the executable and required OS runtime files. */
+    /** The absolute paths the process reads, beside the executable and the runtime files. */
     read: schema.array(schema.string()),
-    /** Absolute writable files and directories, also readable. */
+    /** The absolute files and directories the process writes (and reads). */
     write: schema.array(schema.string()),
-    /** Allowed outgoing domains through the supplied proxies, optionally qualified by port. */
+    /** The hosts the process calls through the filtering proxy, each with an optional port. */
     network: schema.array(schema.string()),
-    /** Unix sockets available for host-mediated service connections, none when empty. */
+    /** The extra Unix sockets the process connects to. */
     sockets: schema.array(schema.string()),
-    /** Where the workload may listen: nowhere, or on loopback ports. */
+    /** Where the process listens: `"denied"`, or `"loopback"` for loopback ports. */
     listening: schema.enum(["denied", "loopback"]),
 });
 /** Explicit process inputs and host-approved access. */
@@ -26,9 +26,9 @@ export type SandboxOptions = schema.Infer<typeof SandboxOptions>;
 
 /** Process termination reported after sandbox cleanup. */
 export const SandboxExit = schema.object({
-    /** Exit code, absent when a signal terminates the process. */
+    /** The exit code, `null` when a signal ended the process. */
     code: schema.int().nullable(),
-    /** The signal that ended it, by name or by number if it has none, absent otherwise. */
+    /** The signal that ended the process, by name (or by number without a name), else `null`. */
     signal: schema.union([schema.string().min(1), schema.int()]).nullable(),
 });
 /** Process termination reported after sandbox cleanup. */

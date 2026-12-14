@@ -29,15 +29,15 @@ type Launcher = Subprocess & { readonly channel: ProcessChannel };
 
 /** A process running under independent filesystem and network restrictions. */
 export class Sandbox implements AsyncDisposable {
-    /** Workload standard input. */
+    /** The standard input of the process. */
     readonly stdin: WritableStream<Uint8Array>;
-    /** Workload standard output. */
+    /** The standard output of the process. */
     readonly stdout: ReadableStream<Uint8Array>;
-    /** Workload standard error. */
+    /** The standard error of the process. */
     readonly stderr: ReadableStream<Uint8Array>;
-    /** The workload's exit after manager cleanup, rejecting on a launcher or cleanup failure. */
+    /** The exit after cleanup, rejecting on a launcher or cleanup failure. */
     readonly exited: Promise<SandboxExit>;
-    /** The socket the workload serves its host on, in its temporary folder. */
+    /** The socket the process serves the host on, also in `DESTACK_SERVER_SOCKET`. */
     readonly socket: string;
     /** The launcher process outside the workload sandbox. */
     readonly #launcher: Launcher;
@@ -67,7 +67,7 @@ export class Sandbox implements AsyncDisposable {
         this.socket = socket;
     }
 
-    /** Spawn a restricted command, whose application reports its own readiness. */
+    /** Start a process under the grants of `options`, with a private `TMPDIR`. */
     static start(
         options: SandboxOptions,
         environment: Environment<"files" | "process" | "host">,
@@ -170,7 +170,7 @@ export class Sandbox implements AsyncDisposable {
         }
     }
 
-    /** Stop the workload's process group and release its proxies. */
+    /** Stop the process group after `gracePeriod`, and release the proxies. */
     stop(gracePeriod = STOP_TIMEOUT_MILLISECONDS): Promise<SandboxExit> {
         // require a bounded grace period
         if (
