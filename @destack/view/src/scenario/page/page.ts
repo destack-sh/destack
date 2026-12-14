@@ -580,8 +580,8 @@ export class ScenarioPage {
             matrix: MatrixAxes.nullable().parse(
                 JSON.parse(url.searchParams.get("matrix") ?? "null"),
             ),
-            // play the start on the page for a person, unless a test's driver plays it
-            start: url.searchParams.get("start") === "driver" ? "driver" : "page",
+            // play the start on the page for a person, unless a test's driver or the framing page plays it
+            start: space === null && url.searchParams.get("start") !== "driver" ? "page" : "driver",
         });
     }
 
@@ -758,6 +758,9 @@ export class ScenarioPage {
         // serve the globals and the space of the scenario to the framed pages
         this.#hosted = {
             globals: schema.jsonObject().parse(synthetic.globals),
+            get channel() {
+                return synthetic.memory().channel;
+            },
             socket: (url, protocols) => synthetic.memory().machine.socket(url, protocols),
             find: async (type, text) => await synthetic.memory().find(type, text),
         };

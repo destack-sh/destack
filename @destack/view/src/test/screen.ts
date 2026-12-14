@@ -267,6 +267,19 @@ export class BrowserScreen {
             return `data:image/png;base64,${png.toBase64()}`;
         }
 
+        // read the page's markup, then each framed page's after a comment with its frame's title
+        else if ("markup" in observation) {
+            const markup = schema.string();
+            const parts = [markup.parse(await this.call("screen", "observe", observation))];
+            for (const frame of this.#framed()) {
+                const title = await (await frame.frameElement()).getAttribute("title");
+                const framed = await this.#call(frame, "screen", "observe", [observation]);
+                parts.push(`<!-- frame '${title ?? ""}' -->`, markup.parse(framed));
+            }
+
+            return parts.join("\n");
+        }
+
         // read the other observations in the page of the locator
         const key = LOCATED_OBSERVATIONS.find((each) => each in observation);
         if (key === undefined) {
@@ -286,11 +299,8 @@ export class BrowserScreen {
             throw error;
         });
 
-        // settle each framed scenario page, and skip a frame without an address
-        const framed = this.page
-            .frames()
-            .slice(1)
-            .filter((frame) => URL.parse(frame.url())?.pathname === OriginPath.scenario);
+        // settle each framed scenario page
+        const framed = this.#framed();
         for (const frame of framed) {
             await BrowserScreen.ready(frame);
             await this.#call(frame, "screen", "settle", []);
@@ -326,6 +336,14 @@ export class BrowserScreen {
     /** Call a verb of an object the page exposes, such as its screen. */
     async call(target: TestTarget, verb: string, ...values: unknown[]): Promise<JsonValue> {
         return await this.#call(this.page.mainFrame(), target, verb, values);
+    }
+
+    /** List the page's framed scenario pages, leaving out frames without an address. */
+    #framed(): Frame[] {
+        return this.page
+            .frames()
+            .slice(1)
+            .filter((frame) => URL.parse(frame.url())?.pathname === OriginPath.scenario);
     }
 
     /** Call a verb of an object a frame of the page exposes. */

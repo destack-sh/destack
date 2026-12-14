@@ -34,8 +34,16 @@ import { BlobStore } from "@destack/db/database";
 import { MemoryBlobStorage } from "@destack/resource";
 import { SqliteDatabase } from "@destack/db/sqlite";
 import { call, CallKey, CallStep, grant, ObjectType, Package, Published } from "@destack/object";
-import { ObjectConnection, ObjectRemote, ObjectStoreDescription } from "@destack/object/client";
+import {
+    ObjectConnection,
+    ObjectRemote,
+    type ObjectReplica,
+    ObjectStoreDescription,
+} from "@destack/object/client";
 import { DeviceReplica } from "@destack/object/device";
+import { RequestId } from "@destack/sync";
+import { ChannelReplica, DeviceElection, ObjectChannel } from "@destack/object/client/browser";
+import { broadcastChannel } from "@destack/db/channel";
 import { Digest, type JsonValue, nth, present, schema, type TimeZone } from "@destack/schema";
 import {
     type ObjectReference,
@@ -243,9 +251,17 @@ export class MemorySpace {
     /** The homes of the scopes the view opens, by scope, empty on a framed page. */
     readonly homes = new Map<string, ObjectStore>();
     /** The environment the replicas run in. */
-    readonly #environment: Environment;
-    /** The person's replicas, by scope. */
-    readonly clients = new Map<string, DeviceReplica>();
+    readonly #environment: BrowserEnvironment;
+    /** The channel the person's device serves its pages on, which its framed pages share. */
+    readonly channel: string;
+    /** The person's replicas, by scope: the device's own, or a framed page's on the device. */
+    readonly clients = new Map<string, ObjectReplica>();
+    /** The device's own replicas, by scope, which it serves to its framed pages. */
+    readonly #devices = new Map<string, DeviceReplica>();
+    /** The scopes the page opens as it or its framed pages reach them, by scope. */
+    readonly #reaching = new Map<string, Promise<ObjectReplica>>();
+    /** The framed page's election, which waits on the framing page's device, null on that page. */
+    readonly #tab: DeviceElection | null;
     /** The connections of the person's replicas to their homes, by scope. */
     readonly #remotes = new Map<string, ObjectConnection>();
     /** The machine serving the homes to the person's device. */
@@ -262,7 +278,7 @@ export class MemorySpace {
         fixtures: ReadonlyMap<PackageId, readonly ObjectType[]>,
         dependencies: () => Promise<readonly BuildReader[]>,
         universe: ObjectStore | MemoryPort,
-        environment: Environment,
+        environment: BrowserEnvironment,
         lifetime: MemoryLifetime,
     ) {
         // set the person, the types, the builds and the universe
@@ -274,15 +290,31 @@ export class MemorySpace {
         this.#environment = environment;
         this.#lifetime = lifetime;
 
-        // open sockets through the port to the framing page
-        if (universe instanceof MemoryPort) {
+        // open sockets through the port to the framing page, reading through its device as a tab
+        if (universe instanceof MemoryPort && universe.channel !== null) {
             this.machine = new MemoryMachine(person, environment, universe);
+            this.channel = universe.channel;
+            this.#tab = DeviceElection.start(
+                this.channel,
+                async () => await MemorySpace.#refuse(),
+                environment,
+            );
+            const tab = this.#tab;
+            lifetime.resources.defer(async () => await tab.close());
+        }
+        // open sockets through the port to a framing page on another origin, leading this origin's device
+        else if (universe instanceof MemoryPort) {
+            this.machine = new MemoryMachine(person, environment, universe);
+            this.channel = `memory:${RequestId.create(environment)}`;
+            this.#tab = null;
         }
         // serve the universe's home to the person's device, for the universe and the person's scope
         else {
             this.machine = new MemoryMachine(person, environment, null);
             this.machine.serve(universe, [Scope.universe.id, person.id]);
             lifetime.resources.defer(async () => this.machine.close());
+            this.channel = `memory:${RequestId.create(environment)}`;
+            this.#tab = null;
         }
     }
 
@@ -292,7 +324,7 @@ export class MemorySpace {
         objects: readonly ObjectType[],
         fixtures: ReadonlyMap<PackageId, readonly ObjectType[]>,
         dependencies: () => Promise<readonly BuildReader[]>,
-        environment: Environment,
+        environment: BrowserEnvironment,
         signal: AbortSignal,
     ): Promise<MemorySpace> {
         // close what the space opens once the signal aborts
@@ -346,7 +378,7 @@ export class MemorySpace {
         person: ViewContext["user"],
         objects: readonly ObjectType[],
         port: MemoryPort,
-        environment: Environment,
+        environment: BrowserEnvironment,
         signal: AbortSignal,
     ): Promise<MemorySpace> {
         // open the person's scope, as a second page of the same device
@@ -375,6 +407,58 @@ export class MemorySpace {
         const replica = await this.replica(this.person.id, objects);
         await new ViewPerson(this.person.id).follow(replica);
         this.clients.set(this.person.id, replica);
+
+        // serve the framed pages as the device, unless this page is one of them
+        if (this.#tab === null) {
+            this.#lead();
+        }
+    }
+
+    /** Serve the person's replicas to the framed pages, as a device worker serves its tabs. */
+    #lead(): void {
+        // lead the device on its channel, serving each scope's replica on the device
+        const election = DeviceElection.start(
+            this.channel,
+            async () => {
+                const node = await this.#served(this.person.id);
+                const remote = present(
+                    this.#remotes.get(this.person.id),
+                    "the connection of the person's scope",
+                );
+
+                return ObjectChannel.serve(
+                    broadcastChannel(`destack:${this.channel}`, this.#environment),
+                    node,
+                    {
+                        ...node.$store.asRemote(Caller.of(this.person)),
+                        reconnect: () => remote.reconnect(),
+                        describe: (signal) => remote.describe(signal),
+                        declarations: (build, kind, signal) =>
+                            remote.declarations(build, kind, signal),
+                        types: (types, signal) => remote.types(types, signal),
+                    },
+                    this.#environment,
+                    async (scope) => await this.#served(scope),
+                );
+            },
+            this.#environment,
+        );
+        this.#lifetime.resources.defer(async () => await election.close());
+    }
+
+    /** Read the device's replica of a scope, opening one a framed page reaches first. */
+    async #served(scope: string): Promise<DeviceReplica> {
+        // open a scope the device has not opened, once, for the device's lifetime
+        if (!this.#devices.has(scope)) {
+            await this.reach(scope);
+        }
+
+        return present(this.#devices.get(scope), `the device's replica of scope '${scope}'`);
+    }
+
+    /** Refuse to lead a framing page's device from a framed page, which reads through it. */
+    static async #refuse(): Promise<() => Promise<void>> {
+        throw new TypeError("device is invalid: a framed page reads through its framing page's");
     }
 
     /** Open a memory space for a view, or join the framing page's, after its scenario's calls. */
@@ -492,7 +576,7 @@ export class MemorySpace {
         }
         actions.attach(
             {
-                open: async (scope, closing) => await this.reach(scope, closing),
+                open: async (scope) => await this.reach(scope),
                 clients: this.clients,
                 scope: MemorySpace.space,
                 installation: MemorySpace.installation,
@@ -518,7 +602,7 @@ export class MemorySpace {
                 context: { ...context, objects },
                 clients: () => this.clients,
                 signal,
-                open: async (scope, closing) => await this.reach(scope, closing),
+                open: async (scope) => await this.reach(scope),
                 packages: mountPackages(view.packages, context.space, origin),
                 origin,
                 connect: (path, scope) =>
@@ -534,7 +618,7 @@ export class MemorySpace {
     }
 
     /** Open a scope's home and the person's replica, none when the view opens no types in it. */
-    async scope(scope: string, lives: ObjectType): Promise<DeviceReplica | undefined> {
+    async scope(scope: string, lives: ObjectType): Promise<ObjectReplica | undefined> {
         // open a scope's replica only when the view opens its types
         if (!this.objects.some((object) => object.livesInType(lives))) {
             return undefined;
@@ -554,27 +638,35 @@ export class MemorySpace {
         return client;
     }
 
-    /** Open the person's replica of a scope the view reaches later. */
-    async reach(scope: string, closing: AbortSignal): Promise<DeviceReplica> {
+    /** Open the person's replica of a scope the view reaches later, once per page. */
+    async reach(scope: string): Promise<ObjectReplica> {
+        // open it once, as a device keeps its replicas open while its tabs come and go
+        const reaching = this.#reaching.get(scope) ?? this.#reach(scope);
+        this.#reaching.set(scope, reaching);
+
+        return await reaching;
+    }
+
+    /** Open the person's replica of a scope, at its home or a new one on this page. */
+    async #reach(scope: string): Promise<ObjectReplica> {
         // open the universe's types at its home, else a space's types at a new home
-        const reached = this.#lifetime.child(closing);
         if (scope === Scope.universe.id) {
             const opened = [
                 user,
                 ...MemorySpace.#universal(this.objects).filter((object) => !object.same(user)),
             ];
 
-            return await this.replica(scope, opened, reached);
+            return await this.replica(scope, opened, this.#lifetime);
         }
         // open another space, with a new home on this page
         else {
             const opened = Object.values(DeviceRole.objects(this.objects, ["space"]));
             const { universe } = this;
             if (!(universe instanceof MemoryPort)) {
-                await this.#home(universe, scope, space, opened, reached);
+                await this.#home(universe, scope, space, opened, this.#lifetime);
             }
 
-            return await this.replica(scope, opened, reached);
+            return await this.replica(scope, opened, this.#lifetime);
         }
     }
 
@@ -661,12 +753,32 @@ export class MemorySpace {
         home.apply([...home.servers, server], home.isolates);
     }
 
-    /** Open the person's replica of a scope in memory. */
+    /** Open the person's replica of a scope: on the device, or on the framing page's device. */
     async replica(
         scope: string,
         objects: readonly ObjectType[],
         lifetime: MemoryLifetime = this.#lifetime,
-    ): Promise<DeviceReplica> {
+    ): Promise<ObjectReplica> {
+        // read through the framing page's device as one of its tabs
+        const tab = this.#tab;
+        if (tab !== null) {
+            return await lifetime.open(async () => {
+                // open the tab's replica, and connect to the home to describe it
+                const client = ChannelReplica.open({
+                    name: this.channel,
+                    objects: ObjectType.keyed(objects),
+                    scope,
+                    caller: this.person,
+                    election: tab,
+                    environment: this.#environment,
+                });
+                await client.$ready;
+                this.#remotes.set(scope, this.machine.connect(scope));
+
+                return client;
+            });
+        }
+
         // open within the lifetime, which closes only once the opening ends
         return await lifetime.open(async () => {
             // keep the replica's database in memory, closed once the replica closes
@@ -698,6 +810,7 @@ export class MemorySpace {
             });
             lifetime.resources.defer(async () => client.$close());
             lifetime.run((running) => client.$run(running));
+            this.#devices.set(scope, client);
 
             return client;
         });
@@ -746,8 +859,11 @@ export class MemorySpace {
                 await MemorySpace.#create(universe, reference, { owner: this.person });
             }
 
-            // receive the scope with its settings at its home, through its chain from the universe's home
-            const served = objects.filter((object) => object.package.id !== settingPackage.id);
+            // receive the scope with its settings at its home, through its chain from the universe's home,
+            //  serving no local objects, which live on devices alone
+            const served = objects.filter(
+                (object) => object.package.id !== settingPackage.id && object.storage !== "local",
+            );
             const memory = await MemorySpace.#memory(
                 scope,
                 [settingPackage, ...MemorySpace.#packages(served)],

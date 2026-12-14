@@ -59,6 +59,8 @@ type MemoryResponse =
 export interface MemoryPortHost {
     /** The globals of the scenario on the framing page. */
     readonly globals: JsonObject;
+    /** The channel of the framing page's device, which the framed pages read through. */
+    readonly channel: string;
     /** Open a socket to the home of the scope its URL's path names. */
     readonly socket: (url: string, protocols: readonly string[]) => ClientSocket;
     /** Find an object of a type by its text in the space. */
@@ -74,6 +76,8 @@ const MemoryWelcome = schema.object({
     greeting: schema.literal("destack.memory.port"),
     /** The globals of the scenario on the framing page. */
     globals: schema.jsonObject(),
+    /** The channel of the framing page's device. */
+    channel: schema.string().min(1),
 });
 
 /** A framed page's port to the framing page, which homes the space. */
@@ -82,6 +86,8 @@ export class MemoryPort {
     static readonly greeting = "destack.memory.port";
     /** The globals of the scenario on the framing page. */
     readonly globals: JsonObject;
+    /** The channel of the framing page's device, null on another origin, which has its own. */
+    readonly channel: string | null;
     /** The port. */
     readonly #port: MessagePort;
     /** The open sockets, by number. */
@@ -91,10 +97,11 @@ export class MemoryPort {
     /** The number of the next socket or lookup. */
     #next = 0;
 
-    /** Receive the responses on a port, with the globals of the framing page. */
-    constructor(port: MessagePort, globals: JsonObject) {
+    /** Receive the responses on a port, with the globals and the device of the framing page. */
+    constructor(port: MessagePort, globals: JsonObject, channel: string | null) {
         // pass each response to its socket or lookup
         this.globals = globals;
+        this.channel = channel;
         this.#port = port;
         port.addEventListener("message", (event: MessageEvent<MemoryResponse>) => {
             this.#receive(event.data);
@@ -111,8 +118,11 @@ export class MemoryPort {
             const [port] = event.ports;
             const welcome = MemoryWelcome.safeParse(event.data);
             if (event.source === window.parent && welcome.success && port !== undefined) {
+                // share the framing page's device only within its origin, as browsers scope devices
                 welcomed.abort();
-                resolve(new MemoryPort(port, welcome.data.globals));
+                const isShared = event.origin === window.location.origin;
+                const channel = isShared ? welcome.data.channel : null;
+                resolve(new MemoryPort(port, welcome.data.globals, channel));
             }
         };
         window.addEventListener("message", listener, { signal: welcomed.signal });
@@ -134,6 +144,7 @@ export class MemoryPort {
                 const welcome: schema.Infer<typeof MemoryWelcome> = {
                     greeting: MemoryPort.greeting,
                     globals: host.globals,
+                    channel: host.channel,
                 };
                 event.source.postMessage(welcome, {
                     targetOrigin: event.origin,
