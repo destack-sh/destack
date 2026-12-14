@@ -4,13 +4,14 @@ Lint, format and check Destack packages and their READMEs with one command.
 
 ## Overview
 
-`@destack/check` is Destack's toolchain: one fixed configuration of Oxlint, Oxfmt and TypeScript, Destack's lint rules, and the rule book, pinned per project as a development dependency.
+`@destack/check` is Destack's toolchain, like Oxlint and Oxfmt with TypeScript and Destack's lint rules in one fixed configuration.
+You pin it as a development dependency, and lint, format and typecheck a package, its tests and its README with one command.
 
 1. **Projects**: open a package as a `Project` with its `Toolchain`, then check, fix and configure it.
 2. **Tests**: run a package's tests once per input, recorded in a `TestStore` and packed onto CI runners by a `Schedule`.
 3. **Rules**: lint with Destack's rules, and add your own with `defineRule`.
 
-For example, this is how you check a package, then run its tests not yet passed.
+For example, this is how you check a package, then run its tests.
 
 ```ts
 import { Project } from "@destack/check";
@@ -44,14 +45,14 @@ export const code = result.diagnostics.length === 0 ? await project.test() : 1;
 
 `destack-check <command> [files]` runs in a package directory, on its files or the ones given.
 
-| Command     | What it does                                               |
-| ----------- | ---------------------------------------------------------- |
-| `check`     | lints sources and checks Markdown                          |
-| `fix`       | applies the safe fixes, then checks                        |
-| `format`    | formats the files, `format-check` only reports             |
-| `configure` | writes the tools' settings for the workspace               |
-| `readme`    | typechecks the README's `ts` listings in their own program |
-| `schedule`  | packs packages' checks and test files onto CI runners      |
+| Command     | What it does                                                                             |
+| ----------- | ---------------------------------------------------------------------------------------- |
+| `check`     | lints sources and checks Markdown                                                        |
+| `fix`       | applies the safe fixes, then checks                                                      |
+| `format`    | formats the files, `format-check` only reports                                           |
+| `configure` | writes the tools' settings for the workspace                                             |
+| `readme`    | typechecks the README's `ts` listings, one module per section, and compares its excerpts |
+| `schedule`  | packs packages' checks and test files onto CI runners                                    |
 
 ### Tests
 
@@ -67,7 +68,7 @@ const store = await TestStore.open(system);
 export const schedule = await Schedule.of("/work", ["@destack/db", "@destack/sync"], store, system);
 ```
 
-`TestStore.open` keeps records in a shared S3 bucket when CI sets its variables.
+`TestStore.open` stores records in a shared S3 bucket when CI sets its variables.
 
 | Verb                                                    | What it does                                                 |
 | ------------------------------------------------------- | ------------------------------------------------------------ |
@@ -142,59 +143,20 @@ Every rule is an error, beside Oxlint's own rules.
 
 Markdown files have their own rules.
 
-| Markdown rule           | What it requires                                                    |
-| ----------------------- | ------------------------------------------------------------------- |
-| `one-sentence-per-line` | one sentence per line                                               |
-| `single-title`          | one title                                                           |
-| `heading-increment`     | headings one level apart                                            |
-| `fenced-code-language`  | a language on every code block                                      |
-| `readme-description`    | a README's first line equal to its package's description            |
-| `readme-structure`      | a README's sections and parts in the standard's order and shape     |
-| `readme-name`           | each code name in a README's prose resolving to an export or global |
+| Markdown rule           | What it requires                                                                       |
+| ----------------------- | -------------------------------------------------------------------------------------- |
+| `one-sentence-per-line` | one sentence per line                                                                  |
+| `single-title`          | one title                                                                              |
+| `heading-increment`     | headings one level apart                                                               |
+| `fenced-code-language`  | a language on every code block                                                         |
+| `readme-description`    | a README's first line equal to its package's description                               |
+| `readme-structure`      | a README's sections and parts in the standard's order and shape                        |
+| `readme-name`           | each code name in a README's prose resolving to an export or global                    |
+| `readme-excerpt`        | each member and function of a `ts excerpt <path>` listing equal to the one in `<path>` |
 
 ## Examples
 
 ### Accept a finding
-
-An expectation names its files, rules and reason.
-
-```json
-{
-    "check": {
-        "expect": [
-            {
-                "files": ["src/telemetry/line.ts"],
-                "rules": ["eslint/no-console"],
-                "reason": "the line exporter writes log records to the runtime's console"
-            }
-        ]
-    }
-}
-```
-
-### Add a lint rule
-
-A host passes its own rules as a plugin.
-
-```ts
-import { checkPackage, defineRule, Toolchain } from "@destack/check";
-import { BunEnvironment } from "@destack/environment/bun";
-
-// refuse debugger statements
-const noDebugger = defineRule({
-    create: (context) => ({
-        DebuggerStatement: (node) => context.report({ node, message: "debugger is forbidden" }),
-    }),
-});
-
-// check a package with the rule
-await checkPackage({
-    directory: "/work/site",
-    toolchain: Toolchain.workspace(),
-    environment: BunEnvironment.system,
-    plugins: [{ name: "site", specifier: "/work/rules.ts", rules: { "no-debugger": noDebugger } }],
-});
-```
 
 `check.expect` in `destack.json` accepts named rules in named files with a reason, and an entry that matches nothing fails.
 
@@ -217,9 +179,10 @@ await checkPackage({
 ### Oxlint
 
 Rules, plugins and fixes follow Oxlint, which `check` runs.
+Every package shares one configuration, so a finding is accepted in `destack.json` with a reason instead of a disable comment.
 
-| Oxlint                       | `@destack/check`  | Difference                                                   |
-| ---------------------------- | ----------------- | ------------------------------------------------------------ |
-| `.oxlintrc.json` per project | one configuration | Packages can't override rules.                               |
-| `// oxlint-disable`          | `check.expect`    | Accepts a finding with a reason, and fails once it is stale. |
-| JavaScript and TypeScript    | also Markdown     | READMEs get their own rules and typechecks.                  |
+| Oxlint                       | `@destack/check`  | Difference                        |
+| ---------------------------- | ----------------- | --------------------------------- |
+| `.oxlintrc.json` per project | one configuration | packages do not override rules    |
+| `// oxlint-disable`          | `check.expect`    | with a reason, and fails if stale |
+| JavaScript and TypeScript    | also Markdown     | READMEs have their own rules      |
