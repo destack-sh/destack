@@ -340,6 +340,7 @@ test("halt a step past its limit", async () => {
     // hang on the second mark, halting with where it ran
     await using started = await Driver.start(createTallyMarkTwice, TallyDriver);
     let marks = 0;
+    let isHalted = false;
     const driver: Driver<Marking, Marks> = {
         ...started,
         async act(step) {
@@ -353,7 +354,17 @@ test("halt a step past its limit", async () => {
 
             return await started.act(step);
         },
-        halt: async () => "the tally ran: mark",
+        async halt() {
+            isHalted = true;
+
+            return "the tally ran: mark";
+        },
+        // hang on every flush once halted, as a stuck page does
+        async flush() {
+            if (isHalted) {
+                await new Promise<void>(() => {});
+            }
+        },
     };
     const { failures } = await Driver.play(driver, createTallyMarkTwice, {
         tier: "scenario",
@@ -361,7 +372,7 @@ test("halt a step past its limit", async () => {
         limit: 50,
     });
 
-    // fail the hung step with the halt's report, and skip the steps after it
+    // fail the hung step with the halt's report, skipping the steps after it and the driver's flush
     expect(failures).toEqual(['{"mark":{}}: did not finish within 50 ms\nthe tally ran: mark']);
 });
 

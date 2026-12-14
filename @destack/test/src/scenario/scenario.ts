@@ -350,7 +350,7 @@ export const Driver = {
         const watched = new Watch(Watch.listed(), files);
         await watched.read(driver, scenario, 0);
         let cost = await Driver.cost(driver);
-        let isBroken = false;
+        let ending: "complete" | "broken" | "halted" = "complete";
         for (const [index, entry] of when.entries()) {
             // take the step within its limit, the step limit for each take
             const failed = failures.length;
@@ -373,14 +373,13 @@ export const Driver = {
                     }
                 }
 
-                // halt the driver once the step runs past its limit
+                // halt the driver and end the play once the step runs past its limit
                 if (taken === undefined) {
                     const halted = (await driver.halt?.()) ?? "";
                     failures.push(
                         `${labelOf(entry)}: did not finish within ${limit} ms\n${halted}`,
                     );
-                    failures.push(...(await Driver.saveFailure(driver, scenario, index, files)));
-                    isBroken = true;
+                    ending = "halted";
                     break;
                 }
 
@@ -392,7 +391,7 @@ export const Driver = {
             } catch (error) {
                 failures.push(`${labelOf(entry)}: ${Failure.of(error).message}`);
                 failures.push(...(await Driver.saveFailure(driver, scenario, index, files)));
-                isBroken = true;
+                ending = "broken";
                 break;
             }
             cost = await Driver.measure(driver, scenario, labelOf(entry), cost);
@@ -405,12 +404,21 @@ export const Driver = {
             fingerprints.push(driver.fingerprint());
         }
 
-        // check the end of a complete play and its telemetry, then read the error records
-        const played = (await recordingOf(driver)).since(start);
-        failures.push(
-            ...(isBroken ? [] : await observe(driver, then, "the end")),
-            ...played.failures("the play", 1, then),
-        );
+        // check the end of a complete play
+        const ended = ending === "complete" ? await observe(driver, then, "the end") : [];
+
+        // save what the page shows once the end fails
+        if (ended.length > 0) {
+            ended.push(...(await Driver.saveFailure(driver, scenario, when.length, files)));
+        }
+
+        // check the play's telemetry, then read the error records, past the halted driver's flush
+        const recording =
+            ending === "halted"
+                ? await Recording.read(driver.simulation.telemetry)
+                : await recordingOf(driver);
+        const played = recording.since(start);
+        failures.push(...ended, ...played.failures("the play", 1, then));
         const declared = [
             ...then,
             ...when.flatMap((entry) => (Operation.is(entry) ? (entry.then ?? []) : [])),
