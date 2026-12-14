@@ -4,7 +4,8 @@ Define Destack's portable values: validation schemas, identifiers, versions, tim
 
 ## Overview
 
-`@destack/schema` is Zod 4 with the limits a value needs to travel: a schema that is sent or stored converts to JSON Schema and back without loss.
+`@destack/schema` describes values, like Zod 4 with the limits a value needs to travel.
+You send and store schemas, and convert them to JSON Schema and back without loss.
 
 1. **Schemas**: describe values with `schema`, Zod 4's builders, and mark sensitive fields with `schema.sensitive`.
 2. **Values**: give values a shared shape with `Identifier`, `Version`, `Format` and the time values such as `Instant`.
@@ -79,13 +80,37 @@ export const prefix = Identifier.prefix(id); // "note"
 
 `Identifier` creates, derives and reads identifiers.
 
-| Verb                                               | What it does                                                |
-| -------------------------------------------------- | ----------------------------------------------------------- |
-| `Identifier.create(prefix, environment)`           | creates a UUIDv7 identifier at the environment's time       |
-| `Identifier.hash(prefix, namespace, name, crypto)` | hashes a name into a UUIDv8 identifier, the same everywhere |
-| `Identifier.derive(prefix, requestId)`             | derives the identifier of an object a request creates       |
-| `Identifier.filter(prefix, values)`                | keeps the values that are identifiers of a prefix           |
-| `Identifier.prefix(id)`, `Identifier.uuid(id)`     | reads its prefix or its UUID                                |
+```ts excerpt src/identifier/identifier.ts
+export const Identifier = {
+    /** Create a new identifier with a prefix at the environment's time from its randomness. */
+    create<const Prefix extends string>(
+        prefix: Prefix,
+        environment: UuidEnvironment,
+    ): Identifier<Prefix>;
+    /** Hash a name in a namespace into a prefixed UUIDv8 identifier, the same everywhere. */
+    async hash<const Prefix extends string>(
+        prefix: Prefix,
+        namespace: Uuid,
+        name: string,
+        crypto: DigestCrypto,
+    ): Promise<Identifier<Prefix>>;
+    /** Derive a request object's identifier: the request's time and bits as a UUIDv7. */
+    derive<const Prefix extends string>(
+        prefix: Prefix,
+        requestId: string,
+        position?: number,
+    ): Identifier<Prefix>;
+    /** Filter the values that are identifiers of a prefix, in their order. */
+    filter<const Prefix extends string>(
+        prefix: Prefix,
+        values: readonly unknown[],
+    ): Identifier<Prefix>[];
+    /** Read the prefix an identifier starts with, its type's identity. */
+    prefix(value: Identifier<string>): string;
+    /** Read the UUID an identifier ends with. */
+    uuid(value: Identifier<string>): string;
+}
+```
 
 #### Version
 
@@ -100,13 +125,22 @@ export const next = Version.next("2026.11.0"); // "2026.11.1"
 
 `Version` orders and reads versions.
 
-| Verb                                  | What it does                                             |
-| ------------------------------------- | -------------------------------------------------------- |
-| `Version.compare(left, right)`        | orders versions, source between its releases             |
-| `Version.next(version)`               | reads the next release in the same month                 |
-| `Version.after(newest, now)`          | reads the release after the newest one at a time         |
-| `Version.isRelease(version)`          | reports whether a version is a release, not source       |
-| `Version.between(keyed, after, upto)` | lists entries keyed by the releases between two versions |
+```ts excerpt src/version/version.ts
+export const Version = Object.assign(versionSchema, {
+    /** Order versions by release, source just before the release it is on its way to. */
+    compare(left: string, right: string): number;
+    /** Read the next release after a release, in its year and month. */
+    next(version: string): string;
+    /** Read the release after the newest one at a time: the next this month, else the first. */
+    after(newest: string | undefined, now: number): string;
+    /** Report whether a version is a release, not source on its way to one. */
+    isRelease(version: string): boolean;
+    /** Report whether a version meets a dependency spec: a range by its release, or any tag. */
+    meets(version: string, spec: string): boolean;
+    /** Write the version of source after a release at a time, marked as source. */
+    source(release: string, now: number): string;
+}
+```
 
 #### Time values
 
@@ -159,14 +193,22 @@ A format is written in one of two forms, and each transport uses one.
 | tag   | `<scope>.<package>.<name>/<number>` | a field of a stored value or of a protocol's first message |
 | token | `<scope>.<package>.<name>.<number>` | an HTTP token, such as a WebSocket subprotocol             |
 
-Its verbs write the current number, or read a number in the range.
+A format writes the current number, and reads any number in the range.
 
-| Verb                             | What it does                                                       |
-| -------------------------------- | ------------------------------------------------------------------ |
-| `format.tag`, `format.token`     | writes the current number                                          |
-| `format.field()`                 | gives the schema of a field whose tag is in the range              |
-| `format.select(offered)`         | selects the newest offered token in the range                      |
-| `format.describe(shape, crypto)` | digests a shape beside the tag and the oldest number, for its test |
+```ts excerpt src/format/format.ts
+export class Format {
+    /** The tag this code writes, such as `destack.build.bundle/7`. */
+    get tag(): FormatTag;
+    /** The token this code offers where a slash cannot travel, such as `destack.object.store.1`. */
+    get token(): FormatToken;
+    /** The schema of a field with a tag in the range, which refuses any other value. */
+    field(): z.ZodType<FormatTag>;
+    /** Select the newest offered token in the range, refusing an offer without one. */
+    select(offered: readonly string[]): FormatToken;
+    /** Digest a description of the shape this format covers, beside its tag and oldest number. */
+    async describe(shape: unknown, crypto: DigestCrypto): Promise<FormatDescription>;
+}
+```
 
 A field and a selection refuse every other value with one message, which states the range.
 
@@ -201,9 +243,9 @@ const after = toJsonSchema(schema.string().max(200));
 export const change = compareJsonSchemas(before, after); // "wider"
 ```
 
-`compareJsonSchemas` answers one of four values.
+`compareJsonSchemas` returns one of four values.
 
-| Answer           | Meaning                                             |
+| Value            | Meaning                                             |
 | ---------------- | --------------------------------------------------- |
 | `"same"`         | both accept the same values                         |
 | `"wider"`        | `after` accepts every value `before` does, and more |
@@ -223,13 +265,24 @@ export const text = canonicalize({ b: 1, a: 2 }); // {"a":2,"b":1}
 
 `JsonValue` reads and checks JSON values.
 
-| Verb                                             | What it does                                |
-| ------------------------------------------------ | ------------------------------------------- |
-| `canonicalize(value)`                            | writes a value's canonical JSON             |
-| `JsonValue.parse(text)`                          | parses JSON text                            |
-| `JsonValue.of(value)`, `JsonValue.object(value)` | checks a value is JSON, or a JSON object    |
-| `JsonValue.isObject`, `JsonValue.isArray`        | tells objects and arrays apart              |
-| `JsonValue.entries`, `JsonValue.values`          | lists an object's present entries or values |
+```ts excerpt src/json/json.ts
+export const JsonValue = {
+    /** Parse JSON text, absent for invalid JSON, such as an untrusted header a schema refuses. */
+    parse(text: string): unknown;
+    /** Read a value in its JSON form, as `JSON.stringify` writes it. */
+    of(value: unknown): JsonValue;
+    /** Read an unknown value as a JSON object, refusing any other value. */
+    object(value: unknown): JsonObject;
+    /** Report whether a JSON value is an object, neither an array nor a scalar. */
+    isObject(value: JsonValue): value is JsonObject;
+    /** Report whether a JSON value is an array. */
+    isArray(value: JsonValue): value is readonly JsonValue[];
+    /** List a JSON object's present fields with their values. */
+    entries(object: JsonObject): [string, JsonValue][];
+    /** List a JSON object's present values. */
+    values(object: JsonObject): JsonValue[];
+}
+```
 
 ### Digests
 
@@ -245,10 +298,17 @@ export const digest = await Digest.json({ title: "Plans" }, BunEnvironment.syste
 
 `Digest` hashes bytes or values.
 
-| Verb                         | What it does                              |
-| ---------------------------- | ----------------------------------------- |
-| `Digest.of(bytes, crypto)`   | hashes bytes, a stream of chunks, or text |
-| `Digest.json(value, crypto)` | hashes a value's canonical JSON           |
+```ts excerpt src/digest/digest.ts
+export const Digest = Object.assign(digestSchema, {
+    /** Hash bytes, a stream of chunks, or the UTF-8 bytes of text. */
+    async of(
+        content: string | Uint8Array<ArrayBuffer> | AsyncIterable<Uint8Array>,
+        crypto: DigestCrypto,
+    ): Promise<Digest>;
+    /** Hash a JSON value's canonical form. */
+    json(value: unknown, crypto: DigestCrypto): Promise<Digest>;
+}
+```
 
 ## Examples
 
@@ -276,7 +336,7 @@ export function logCall(call: schema.Infer<typeof Call>) {
 
 ### Check a schema change
 
-`compareJsonSchemas` tells whether stored values still parse after a field's schema changes.
+`compareJsonSchemas` reports whether stored values still parse after a field's schema changes.
 
 ```ts
 import { compareJsonSchemas, type JsonSchema } from "@destack/schema";
@@ -321,7 +381,7 @@ export function nextDigest(now: number): number {
 
 ### Order source between releases
 
-Source carries the version of the release it is on its way to, marked `-dev`.
+Source has the version of the release it is on its way to, marked `-dev`.
 
 ```ts
 import { Version } from "@destack/schema";
@@ -385,24 +445,24 @@ Name a cache key after the work it marks, and declare it as a number beside the 
 
 ### Zod
 
-Schemas are Zod 4's, with the limits a schema needs to travel as JSON Schema.
+Schemas follow Zod 4, with the limits a schema needs to travel as JSON Schema.
 
-| Zod                         | `@destack/schema`                   | Difference                                                       |
-| --------------------------- | ----------------------------------- | ---------------------------------------------------------------- |
-| `z.object`, `z.string`, …   | `schema.object`, `schema.string`, … | The same.                                                        |
-| `z.toJSONSchema`            | `toJsonSchema`                      | Refuses custom refinements, which Zod leaves out of JSON Schema. |
-| none                        | `fromJsonSchema`                    | Turns JSON Schema back into a schema.                            |
-| `z.string().regex(pattern)` | the same                            | Runs on RE2.                                                     |
-| `.meta`, registries         | `sensitive`, `Redaction`            | Marks secrets and personal data.                                 |
+| Zod                         | `@destack/schema`                   | Difference                      |
+| --------------------------- | ----------------------------------- | ------------------------------- |
+| `z.object`, `z.string`, …   | `schema.object`, `schema.string`, … |                                 |
+| `z.toJSONSchema`            | `toJsonSchema`                      | refuses custom refinements      |
+| none                        | `fromJsonSchema`                    | JSON Schema back to a schema    |
+| `z.string().regex(pattern)` | `schema.string().regex(pattern)`    | runs on RE2                     |
+| `.meta`, registries         | `sensitive`, `Redaction`            | marks secrets and personal data |
 
 ### Temporal
 
-Time values follow Temporal's names in plain JSON instead of objects.
+Time values follow Temporal's names, in plain JSON instead of objects.
 
-| Temporal                 | `@destack/schema`    | Difference                                                      |
-| ------------------------ | -------------------- | --------------------------------------------------------------- |
-| `Temporal.Instant`       | `Instant`            | A number of epoch milliseconds.                                 |
-| `Temporal.Duration`      | `Duration`, `Period` | `Duration` has fixed-length units, `Period` has calendar units. |
-| `Temporal.PlainDate`     | `PlainDate`          | `YYYY-MM-DD` in the ISO calendar.                               |
-| `Temporal.PlainTime`     | `PlainTime`          | `HH:MM`, without seconds.                                       |
-| `Temporal.ZonedDateTime` | `TimeZone` verbs     | Converts instants to and from a zone's dates and times.         |
+| Temporal                 | `@destack/schema`    | Difference                     |
+| ------------------------ | -------------------- | ------------------------------ |
+| `Temporal.Instant`       | `Instant`            | epoch milliseconds             |
+| `Temporal.Duration`      | `Duration`, `Period` | fixed and calendar units apart |
+| `Temporal.PlainDate`     | `PlainDate`          | `YYYY-MM-DD`                   |
+| `Temporal.PlainTime`     | `PlainTime`          | `HH:MM`, without seconds       |
+| `Temporal.ZonedDateTime` | `TimeZone` verbs     | verbs over instants            |
