@@ -1,6 +1,6 @@
 import { callableTrait } from "./trait.ts";
 import { IconName } from "@destack/icon/name";
-import { Hue, HUES } from "@destack/style";
+import { Hue } from "@destack/style";
 import { type SchemaRegistry, type JsonValue, schema } from "@destack/schema";
 import { type Localization, Message, t } from "@destack/locale";
 import { field, type Field } from "../field/field.ts";
@@ -368,7 +368,7 @@ export const Presentable = {
     /** The field storing an object's color. */
     colorField() {
         return field
-            .enum(HUES)
+            .enum(Hue.choices)
             .optional()
             .labeled(t.context("label")`Color`);
     },
