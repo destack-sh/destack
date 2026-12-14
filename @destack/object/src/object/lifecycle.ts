@@ -53,10 +53,9 @@ const PHASE_KINDS: Readonly<Partial<Record<MethodKind, ObjectPhase>>> = {
     unarchive: "archived",
 };
 
-/** The further method kinds each phase allows, all but those of other phases when absent. */
+/** The method kinds each listed phase allows, the trash's reads among them. */
 const PHASE_METHODS: Readonly<Partial<Record<ObjectPhase, ReadonlySet<MethodKind>>>> = {
-    trashed: new Set(["restore", "purge"]),
-    expired: new Set(),
+    trashed: new Set(["get", "relationships", "restore", "purge"]),
     archived: new Set(["unarchive", "delete", "grant", "revoke"]),
     template: new Set(["update", "move", "delete", "grant", "revoke", "edit"]),
 };
@@ -156,12 +155,16 @@ export class ObjectLifecycle<Permissions extends string = string> {
         method: { readonly kind: MethodKind; readonly mutates: boolean },
         phase: ObjectPhase,
     ): boolean {
-        // allow nothing once expired, and every read before
+        // allow nothing once expired, and in the trash only its listed kinds
+        const listed = PHASE_METHODS[phase];
         const only = PHASE_KINDS[method.kind];
-        const further = PHASE_METHODS[phase];
         if (phase === "expired") {
             return false;
-        } else if (!method.mutates) {
+        } else if (phase === "trashed") {
+            return listed?.has(method.kind) === true;
+        }
+        // allow every read in the other phases
+        else if (!method.mutates) {
             return true;
         }
         // allow every kind but deleting again while deleting
@@ -169,8 +172,8 @@ export class ObjectLifecycle<Permissions extends string = string> {
             return method.kind !== "delete" && only === undefined;
         }
         // allow a phase's listed kinds
-        else if (further !== undefined) {
-            return further.has(method.kind);
+        else if (listed !== undefined) {
+            return listed.has(method.kind);
         }
         // allow every kind but those of other phases
         else {

@@ -393,14 +393,14 @@ An object is in the first phase whose mark it has, in this order.
 | Phase       | Trait         | Mark          | What it allows                                        |
 | ----------- | ------------- | ------------- | ----------------------------------------------------- |
 | `deleting`  | `controlled`  | `deletedAt`   | every method but `delete`, until its finalizers end   |
-| `trashed`   | `trashable`   | `deletedAt`   | `restore` and `purge`                                 |
+| `trashed`   | `trashable`   | `deletedAt`   | `get`, `relationships`, `restore` and `purge`         |
 | `expired`   | `expiring`    | its window    | nothing; the store removes it at once                 |
 | `suspended` | `suspendable` | `suspendedAt` | every method                                          |
 | `archived`  | `archivable`  | `archivedAt`  | `unarchive`, `delete`, `grant` and `revoke`           |
 | `template`  | `templated`   | `templateId`  | `update`, `move`, `edit`, `delete`, `grant`, `revoke` |
 | `live`      |               |               | every method                                          |
 
-Every phase allows reads.
+The other phases allow every read.
 Lists show live and suspended objects, and the trash, the archive and the templates on request.
 
 ```ts
