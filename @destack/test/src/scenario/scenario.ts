@@ -405,12 +405,15 @@ export const Driver = {
             fingerprints.push(driver.fingerprint());
         }
 
-        // check the end of a complete play and its telemetry, then read the error records
+        // check the end of a complete play, saving what the page shows once its checks fail
+        const ended = isBroken ? [] : await observe(driver, then, "the end");
+        if (ended.length > 0) {
+            ended.push(...(await Driver.saveFailure(driver, scenario, when.length, files)));
+        }
+
+        // check the play's telemetry, then read the error records
         const played = (await recordingOf(driver)).since(start);
-        failures.push(
-            ...(isBroken ? [] : await observe(driver, then, "the end")),
-            ...played.failures("the play", 1, then),
-        );
+        failures.push(...ended, ...played.failures("the play", 1, then));
         const declared = [
             ...then,
             ...when.flatMap((entry) => (Operation.is(entry) ? (entry.then ?? []) : [])),
