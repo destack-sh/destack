@@ -2704,6 +2704,18 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return { ...change, values: { type: { ...this.source.title, values: { count: 1 } } } };
     }
 
+    /** Build the action creating an object, if the type has a titled creation clients call. */
+    creation(this: ObjectType): Action | undefined {
+        // take the first titled creation clients call
+        const name = Object.keys(this.methods).find((each) => {
+            const { kind, title, visibility = "client" } = this.method(each);
+
+            return kind === "create" && title !== undefined && visibility === "client";
+        });
+
+        return name === undefined ? undefined : this.action(name);
+    }
+
     /** Build a titled method's action, under each selected object of a host where given. */
     action(this: ObjectType, method: string, host?: ObjectType): Action {
         // call the method on its own, by its title

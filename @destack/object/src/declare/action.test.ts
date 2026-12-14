@@ -339,6 +339,29 @@ test("type action calls", () => {
     expectTypeOf<"hyper+x">().not.toExtend<ActionKeybindingDefinition<"hyper+x">>();
 });
 
+test("find a type's creation", () => {
+    // declare a titled creation under its own name, an untitled one, and one only installations call
+    const shape = {
+        title: t`${plural(argument("count"), { one: "Term", other: "Terms" })}`,
+        scope: device,
+        fields: { title: field.string(schema.string()) },
+    };
+    const titled = defineObject({ name: "term", plural: "terms", ...shape }, (method) => ({
+        define: method.create({ title: t`Make a term` }),
+    }));
+    const untitled = defineObject({ name: "plain", plural: "plains", ...shape }, (method) => ({
+        create: method.create(),
+    }));
+    const hidden = defineObject({ name: "hidden", plural: "hiddens", ...shape }, (method) => ({
+        create: method.create({ title: t`Make one`, visibility: "installation" }),
+    }));
+
+    // offer the titled creation by its own name, and none for the others
+    expect(titled.creation()?.name).toBe(Action.nameOf(titled, "define"));
+    expect(untitled.creation()).toBeUndefined();
+    expect(hidden.creation()).toBeUndefined();
+});
+
 test("give places what objects start with", () => {
     // give an issue's start, then a start of a type known only as some type
     const known = new Place().with(creating(issue), { status: "doing" });
