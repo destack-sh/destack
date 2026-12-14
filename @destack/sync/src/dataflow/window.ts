@@ -52,9 +52,19 @@ export class Window {
 
     /** Whether the window has a row. */
     has(key: string): boolean {
+        // check membership in O(1) when all known rows fit within the limit
         const row = this.#rows.get(key);
+        if (row === undefined) {
+            return false;
+        }
+        if (this.#rows.size <= this.#limit) {
+            return true;
+        }
 
-        return row !== undefined && this.#isPresentAt(...this.#locate(row));
+        // compare once against the last present entry when arranged past the limit
+        const cutoff = this.#at(this.#limit - 1);
+
+        return cutoff === undefined || this.#compare(row, cutoff.row) <= 0;
     }
 
     /** The keys of the present rows, in order. */
