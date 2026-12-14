@@ -95,7 +95,7 @@ const universeRow = defineTable("universe", {
 export interface UniverseOptions {
     /** The universe's definition. */
     readonly definition: UniverseDefinition;
-    /** The universe's address, below whose origin each package answers at its mount. */
+    /** The universe's address, below whose origin each package serves at its mount. */
     readonly origin: UniverseOrigin;
     /** The migrated account database. */
     readonly database: DatabaseConnection;
@@ -115,7 +115,7 @@ export interface UniverseOptions {
     readonly environment: Environment;
     /** The wake-up of a host that evicts the universe between requests. */
     readonly alarm?: Alarm;
-    /** Report a failure the universe answers to no one. */
+    /** Report a failure that no caller receives. */
     readonly report: (error: unknown) => void;
     /** The releases the universe's distribution has, which it opens before any forge's. */
     readonly distribution: readonly PackageRelease[];

@@ -4,23 +4,23 @@ Run a universe: the account, object, setting and universe packages over one stor
 
 ## Overview
 
-`@destack/universe` is a universe's server: its packages, its routes, and its declared definition.
+`@destack/universe` is a universe's server: the account, object, setting and universe packages over one database.
+You start a universe, serve requests at its origin, and apply its definition.
 
 1. **Definitions**: declare a universe's regions and platform organization as a `UniverseDefinition`.
-2. **Servers**: start a `Universe` with its `UniverseOptions`, and answer requests at its origin.
-3. **Testing**: run a universe over a test database with `TestUniverse`.
+2. **Servers**: start a `Universe` with its `UniverseOptions`, and serve requests at its origin.
 
-For example, this is how you start a universe, answer a request, and wait for its background work.
+For example, this is how you start a universe, serve a request, and wait for its background work.
 
 ```ts
 import { Universe, type UniverseOptions } from "@destack/universe";
 
-/** Answer one request at a universe's origin, then wait until its controllers idle. */
-export async function answer(options: UniverseOptions, request: Request): Promise<Response> {
+/** Serve one request at a universe's origin, then wait until its controllers idle. */
+export async function serve(options: UniverseOptions, request: Request): Promise<Response> {
     // migrate the database and start the packages
     await using universe = await Universe.start(options);
 
-    // answer the request, then wait for idle
+    // serve the request, then wait for idle
     const response = await universe.fetch(request);
     await universe.idle();
 
@@ -53,7 +53,7 @@ export function europeOnly(platform: UniverseDefinition["platform"]): UniverseDe
 }
 ```
 
-The `apply` workflow applies a definition at start.
+A definition has these fields, which the `apply` workflow applies at start.
 
 | Field                                          | What it is                                                                                         |
 | ---------------------------------------------- | -------------------------------------------------------------------------------------------------- |
@@ -63,7 +63,7 @@ The `apply` workflow applies a definition at start.
 | `platform.operator`                            | the email of the operator, invited as the organization's owner                                     |
 | `platform.reserved`, `transfers`, `publishers` | the handles it reserves, transfers to accounts, and publishes under                                |
 | `platform.clients`                             | the CI workflows publishing its releases, by OIDC issuer and subject                               |
-| `platform.domains`                             | the domains the organization holds                                                                 |
+| `platform.domains`                             | the domains the organization owns                                                                  |
 | `platform.homes`, `stacks`                     | the stack of the platform's home in each region, and the stacks new homes and spaces are born with |
 | `platform.hostnames`                           | the hostnames the organization's account serves its homes' routes on                               |
 | `platform.machines`                            | the managed machines serving the regions                                                           |
@@ -84,55 +84,104 @@ export async function settle(universe: Universe) {
 `Universe.idle(deadline)` also stops waiting at a time on the universe's clock.
 `Universe.fetch(request)` routes `/oauth` to the issuer, app links to their installation, repository links to their registry, and the rest to mounts.
 
-| Option         | What it is                                                                     |
-| -------------- | ------------------------------------------------------------------------------ |
-| `definition`   | the `UniverseDefinition`                                                       |
-| `origin`       | the universe's address: its origin, and the domains of its names               |
-| `database`     | the universe's database                                                        |
-| `keyring`      | the universe's root keys, which store its identity keys and derive its secrets |
-| `callKey`      | the key the call journals fingerprint sensitive inputs under                   |
-| `mail`         | the transport mailing sign-in codes                                            |
-| `providers`    | the applications at the providers people sign in through                       |
-| `events`       | the bucket with the segments of the universe's call events                     |
-| `blobs`        | the storage of the universe's blobs                                            |
-| `ipAddress`    | the proxy and address headers the host's ingress sets                          |
-| `environment`  | the clock and network the universe runs on                                     |
-| `alarm`        | the wake-up of a host that evicts the universe between requests                |
-| `report`       | reports a failure the universe answers to no one                               |
-| `distribution` | the releases the universe's distribution has, opened before any forge's        |
-| `layer`        | the builds of the distribution's releases                                      |
+```ts excerpt src/universe/universe.ts
+/** What a host runs a universe with. */
+export interface UniverseOptions {
+    /** The universe's definition. */
+    readonly definition: UniverseDefinition;
+    /** The universe's address, below whose origin each package serves at its mount. */
+    readonly origin: UniverseOrigin;
+    /** The migrated account database. */
+    readonly database: DatabaseConnection;
+    /** The universe's root keys, which store its identity keys and derive its secrets. */
+    readonly keyring: Keyring;
+    /** The key the journals fingerprint sensitive inputs under. */
+    readonly callKey: CallKey;
+    /** The transport mailing sign-in codes. */
+    readonly mail: MailTransport;
+    /** The applications at the providers people sign in through, none where the host has none. */
+    readonly providers: BetterAuthAuthenticatorOptions["providers"];
+    /** The storage of the universe's blobs, which its rows and call events reference. */
+    readonly blobs: BlobStorage;
+    /** The proxy and address headers the host's ingress sets. */
+    readonly ipAddress: BetterAuthAuthenticatorOptions["ipAddress"];
+    /** The clock the universe runs at, and the network it sends to other origins through. */
+    readonly environment: Environment;
+    /** The wake-up of a host that evicts the universe between requests. */
+    readonly alarm?: Alarm;
+    /** Report a failure that no caller receives. */
+    readonly report: (error: unknown) => void;
+    /** The releases the universe's distribution has, which it opens before any forge's. */
+    readonly distribution: readonly PackageRelease[];
+    /** The builds of the distribution's releases. */
+    readonly layer: BuildLayer;
+}
+```
 
-### Testing
+## Examples
 
-`TestUniverse.open(options)` starts a universe with mail and storage in memory, and signs people up to call packages as them.
+### Test with a universe
+
+`TestUniverse.open(options)` starts a universe with mail and storage in memory, and signs people up.
 
 ```ts
-import accountPackage from "@destack/account/package";
+import { Account, Placement } from "@destack/account/object";
 import { TestUniverse } from "@destack/universe/test";
 import { expect, test } from "@destack/test";
 
-test("list a new account's groups", async () => {
-    // start a universe, and sign a person up
+test("place a person's home", async () => {
+    // start a universe and its machine, and sign a person up
     await using universe = await TestUniverse.open();
     const ada = await universe.signIn("ada@example.test");
+    const machine = await universe.machine();
+    await universe.simulation.idle();
 
-    // find the account's groups as that person
-    const groups = await ada.client(accountPackage).group.findMany({ scope: ada.account });
+    // read where the person's home is placed
+    const home = Account.home(ada.account);
+    const [placed] = await Placement.find(machine.directory.snapshot, [home]);
 
-    expect(Array.isArray(groups)).toBe(true);
+    expect(placed).toEqual({ space: home, scope: ada.account, machine: machine.id, epoch: 1 });
 });
 ```
 
-`TestUniverse.world` lets a later test restore the same universe.
+`TestUniverse.world` reads what a later test needs to restore the same universe.
 
-| Verb                                    | What it does                                                                   |
-| --------------------------------------- | ------------------------------------------------------------------------------ |
-| `TestUniverse.signIn(email)`            | signs a person up or in with a mailed code, on a new client                    |
-| `TestUniverse.operator()`               | signs the operator in as an owner of the platform organization                 |
-| `TestUniverse.elevate(person)`          | steps a person up with their authenticator by RFC 9470                         |
-| `TestUniverse.machine(code)`            | opens a region's managed machine, following the directory                      |
-| `TestUniverse.enroll(…)`, `.declare(…)` | enrolls a person's machine, or declares an account's dedicated managed machine |
-| `TestUniverse.grant(…)`, `.quota(…)`    | grants an account a feature, or sets a metered quota for finance's replica     |
-| `TestUniverse.upgrade(…)`               | moves a space to another stack                                                 |
-| `TestUniverse.given(example, person)`   | makes an example's calls in the person's account                               |
-| `TestUniverse.world()`                  | reads the universe's keys and sign-ins, to restore it later                    |
+```ts excerpt src/test/universe.ts
+export class TestUniverse implements AsyncDisposable {
+    /** Start a universe over a database of the project's target, mail and storage in memory. */
+    static async open(options: TestUniverseOptions = {}): Promise<TestUniverse>;
+    /** Sign a person up or in with a mailed code, like a native client, on a new client. */
+    async signIn(email: string): Promise<TestPerson>;
+    /** Sign the operator in as an owner of the platform organization, accepting its invitation. */
+    async operator(): Promise<TestPerson>;
+    /** Step a person up with their authenticator in a browser on a new client, by RFC 9470. */
+    async elevate(person: TestPerson): Promise<TestPerson>;
+    /** Open a region's managed machine following the directory, from a world when restored. */
+    async machine(
+        code: RegionCode = TEST_REGION,
+        restored: Pick<Parameters<typeof TestMachine.open>[0], "storage" | "world"> = {},
+    ): Promise<TestMachine>;
+    /** Enroll a machine of an account as a person, self-hosted by default, relayed at an origin. */
+    async enroll(
+        person: TestPerson,
+        accountId: Identifier<"account">,
+        origin: string,
+        declared: MachineDeclaration = SELF_MACHINE,
+    ): Promise<TestMachine>;
+    /** Declare an account's managed machine at its origin, like the platform. */
+    async declare(
+        accountId: Identifier<"account">,
+        origin: string,
+        declared: CloudDeclaration = { region: TEST_REGION, ...TEST_LOCATION },
+    ): Promise<TestMachine>;
+    /** Grant an account a feature by an active subscription in the universe's replica. */
+    async grant(accountId: Identifier<"account">, granted: FeatureGrant): Promise<void>;
+    /** Set where an account's metered usage of a feature stands in finance's replica. */
+    async quota(
+        account: AccountReference,
+        terms: Pick<Quota, "packageId" | "feature" | "limit" | "state">,
+    ): Promise<void>;
+    /** Read the universe's keys and its people's sign-ins, to restore the universe later. */
+    async world(): Promise<UniverseWorld>;
+}
+```

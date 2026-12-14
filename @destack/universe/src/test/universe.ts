@@ -438,7 +438,7 @@ export class TestUniverse implements AsyncDisposable {
         return simulation;
     }
 
-    /** Sign a person up or in with a mailed code, as a native client does, on a new client. */
+    /** Sign a person up or in with a mailed code, like a native client, on a new client. */
     async signIn(email: string): Promise<TestPerson> {
         // sign the person in, keeping them for the world
         const person = await TestPerson.signIn(this.#signIn(), email);
@@ -479,7 +479,7 @@ export class TestUniverse implements AsyncDisposable {
         return present(this.#people.get(email), `a sign-in of ${email}`);
     }
 
-    /** Read the universe's keys and its people's sign-ins, as a template's value keeps them. */
+    /** Read the universe's keys and its people's sign-ins, to restore the universe later. */
     async world(): Promise<UniverseWorld> {
         // read each person's sign-in with their client's current tokens
         const people = await Promise.all(
@@ -516,7 +516,7 @@ export class TestUniverse implements AsyncDisposable {
         };
     }
 
-    /** Step a person up with their authenticator in a browser on a new client, as RFC 9470 does. */
+    /** Step a person up with their authenticator in a browser on a new client, by RFC 9470. */
     async elevate(person: TestPerson): Promise<TestPerson> {
         // ask the issuer to sign the person in again with their second factor
         const clientId = Identifier.create("client", this.environment);
@@ -555,7 +555,7 @@ export class TestUniverse implements AsyncDisposable {
         return Account.home(present(platform, "the platform's account").id);
     }
 
-    /** Grant an account a feature by an active subscription, as the universe replicates it. */
+    /** Grant an account a feature by an active subscription in the universe's replica. */
     async grant(accountId: Identifier<"account">, granted: FeatureGrant): Promise<void> {
         // stand in for the replica of the platform home's rows
         const home = await this.platformHome();
@@ -564,7 +564,7 @@ export class TestUniverse implements AsyncDisposable {
         await TestPlan.grant(database, accountId, granted, followed, home, this.environment);
     }
 
-    /** Set where an account's metered usage of a feature stands, as finance last derived it. */
+    /** Set where an account's metered usage of a feature stands in finance's replica. */
     async quota(
         account: AccountReference,
         terms: Pick<Quota, "packageId" | "feature" | "limit" | "state">,
@@ -712,7 +712,7 @@ export class TestUniverse implements AsyncDisposable {
         return await this.#published(id, keychain, accountId, { kind: "relayed", relay: origin });
     }
 
-    /** Declare an account's managed machine at its origin, as the platform does. */
+    /** Declare an account's managed machine at its origin, like the platform. */
     async declare(
         accountId: Identifier<"account">,
         origin: string,

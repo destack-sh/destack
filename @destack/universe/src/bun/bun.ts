@@ -31,7 +31,7 @@ export interface BunUniverseOptions {
     readonly providers: ProviderClients;
     /** The directory of the universe's blobs. */
     readonly directory: string;
-    /** Report a failure the universe answers to no one. */
+    /** Report a failure that no caller receives. */
     readonly report: (error: unknown) => void;
     /** The releases the universe's distribution has, which it opens before any forge's. */
     readonly distribution: readonly PackageRelease[];
