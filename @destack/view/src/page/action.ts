@@ -1,3 +1,4 @@
+import type { FrameQuestion } from "../frame/method.ts";
 import { principal } from "@destack/access";
 import { TaskGroup } from "@destack/environment";
 import type { BrowserEnvironment } from "@destack/environment/browser";
@@ -15,14 +16,7 @@ import {
     useContext,
 } from "solid-js";
 import { ObjectReference, ObjectTypeReference, Scope } from "@destack/sync";
-import {
-    Keyboard,
-    KeyPress,
-    type Localization,
-    type Message,
-    type Shortcut,
-    t,
-} from "@destack/locale";
+import { Keyboard, KeyPress, type Localization, Message, type Shortcut, t } from "@destack/locale";
 import {
     type Action,
     type ActionCall,
@@ -1110,11 +1104,11 @@ export class ActionRegistry {
             return [];
         }
         const given = this.#resolve(action, element, {}).values[call.target];
-        const targets = schema
-            .array(ObjectReference)
-            .safeParse(Array.isArray(given) ? given : [given]).data;
 
-        return targets ?? [];
+        // read none where no place gives the target, and refuse a target that is no reference
+        return given === undefined
+            ? []
+            : schema.array(ObjectReference).parse(Array.isArray(given) ? given : [given]);
     }
 
     /** Follow the rows of an action's targets, telling the values all of them have. */
@@ -1139,12 +1133,12 @@ export class ActionRegistry {
             references: readonly ObjectReference[],
             stopping: AbortSignal,
         ) => {
-            // follow the rows until the caller stops
-            const client = this.#host?.clients.get(scope);
+            // follow the rows until the caller stops, refusing a space the page does not open
+            const client = present(
+                this.#host?.clients.get(scope),
+                `the page's client of scope '${scope}'`,
+            );
             const where = { id: { in: references.map(({ id }) => id) } };
-            if (client === undefined) {
-                return;
-            }
             const followed = client.$collection(call.object).findMany({ where }).subscribe();
             const live = Subscription.counted(followed, client.$environment.scheduler);
             try {
@@ -1319,6 +1313,29 @@ export class ActionRegistry {
         }
 
         return prompt(question);
+    }
+
+    /** Answer a frame's question where the person last was, null once they cancel. */
+    async ask(question: FrameQuestion): Promise<ActionAnswer | null> {
+        // read the action and the inputs the question asks for
+        const action = this.require(question.action);
+        const asked = question.asked.map((name) =>
+            present(
+                action.inputs.find((input) => input.name === name),
+                `the input '${name}' of the action '${action.name}'`,
+            ),
+        );
+
+        // prompt where the person last was
+        const answer = await this.answer({
+            action,
+            values: question.values,
+            asked,
+            element: this.last(),
+            isAgain: question.isAgain,
+        });
+
+        return answer ?? null;
     }
 
     /** Report results to the person through a part of the page until it stops. */
@@ -1634,7 +1651,7 @@ export class ActionRegistry {
         given: Partial<ValuesOf<Inputs>> = {},
     ): void {
         void this.run(action, element, given).catch((error: unknown) =>
-            this.fail(ActionRegistry.change(action, JsonValue.object(given)), error),
+            this.fail(ActionRegistry.change(action, JsonValue.object(given), null), error),
         );
     }
 
@@ -1689,29 +1706,36 @@ export class ActionRegistry {
             const run: ActionRun = { action, place: element };
             this.#undo?.act(run);
 
-            // call its method in the space of each target, or hand the handler what its inputs take
-            const results =
-                handler === undefined
-                    ? await this.#perform(
-                          action,
-                          present(call, "the call of an action without a handler"),
-                          present(client, "the client of an action without a handler"),
-                          resolved,
-                      )
-                    : await this.#hand(action, handler, element, resolved);
-
-            // tell the person what a call did, once predicted
+            // call its method in the space of each target, named by its one target's title read before
+            let results: readonly unknown[];
             if (handler === undefined) {
-                void this.#succeed(action, resolved.values, run).catch((error: unknown) =>
+                const called = present(call, "the call of an action without a handler");
+                const title = await this.#title(called, resolved.values);
+                const change = ActionRegistry.change(action, resolved.values, title);
+                results = await this.#perform(
+                    action,
+                    called,
+                    present(client, "the client of an action without a handler"),
+                    resolved,
+                    change,
+                );
+
+                // tell the person what it did, once predicted
+                void this.#succeed(change, run).catch((error: unknown) =>
                     globalThis.reportError(error),
                 );
+            }
+            // hand the handler what its inputs take
+            else {
+                results = await this.#hand(action, handler, element, resolved);
             }
 
             // ask again at the same place from the values the person goes on with, as when creating more
             const { again } = answer;
             if (again !== null) {
                 void this.#run(action, element, { ...given, ...again }, true).catch(
-                    (error: unknown) => this.fail(ActionRegistry.change(action, again), error),
+                    (error: unknown) =>
+                        this.fail(ActionRegistry.change(action, again, null), error),
                 );
             }
 
@@ -1827,11 +1851,12 @@ export class ActionRegistry {
         call: ActionCall,
         client: ObjectReplica,
         resolved: ActionResolution,
+        change: ActionChange,
     ): Promise<readonly unknown[]> {
         // call a method on a scope at once
         const { target } = call;
         if (target === undefined) {
-            return this.#predicted(action, client, resolved);
+            return this.#predicted(action, client, resolved, change);
         }
 
         // call it for each space's targets together
@@ -1849,7 +1874,7 @@ export class ActionRegistry {
                 }
                 const values = { ...resolved.values, [target]: targets };
 
-                return this.#predicted(action, own, { ...resolved, values });
+                return this.#predicted(action, own, { ...resolved, values }, change);
             }),
         );
 
@@ -1861,11 +1886,11 @@ export class ActionRegistry {
         action: Action,
         client: ObjectReplica,
         resolved: ActionResolution,
+        change: ActionChange,
     ): Promise<readonly unknown[]> {
         // tell of a refusal after the prediction, whose own failure the caller takes
         const submission = client.$perform(action, resolved);
         const { predicted } = submission;
-        const change = ActionRegistry.change(action, resolved.values);
         const refuse = (error: unknown): void => this.refuse(change, error);
         void predicted.then(
             () => Promise.resolve(submission).catch(refuse),
@@ -1875,15 +1900,32 @@ export class ActionRegistry {
         return predicted;
     }
 
-    /** Tell the person a call succeeded, once the frame after it shows whether its place left. */
-    async #succeed(action: Action, values: JsonObject, run: ActionRun): Promise<void> {
-        // wait for the frame showing the change
+    /** Tell the person a call succeeded, and again once its place leaves while it is the newest. */
+    async #succeed(change: ActionChange, run: ActionRun): Promise<void> {
+        // tell the change on the frame showing it, hidden where its place already left
         await this.#environment?.display.frame();
+        const report = (isHidden: boolean): void =>
+            this.#reports.at(-1)?.({ ...change, kind: "succeeded", run, isHidden });
+        const at = run.place;
+        const isShown = at?.isConnected === true;
+        report(at !== null && !isShown);
 
-        // report it as hidden once the place it ran at left the page
-        const isHidden = run.place !== null && !run.place.isConnected;
-        const change = ActionRegistry.change(action, values);
-        this.#reports.at(-1)?.({ ...change, kind: "succeeded", run, isHidden });
+        // tell it again as hidden once the page's reads take its place away, until undo moves on
+        const history = this.#undo;
+        if (isShown && history !== undefined) {
+            const watching = new MutationObserver(() => {
+                // stop once another change is the newest
+                if (history.newest() !== run) {
+                    watching.disconnect();
+                }
+                // tell the change hidden once its place left
+                else if (!at.isConnected) {
+                    watching.disconnect();
+                    report(true);
+                }
+            });
+            watching.observe(at.ownerDocument, { childList: true, subtree: true });
+        }
     }
 
     /** Tell the person a change failed, and report a failure nothing declares. */
@@ -1917,12 +1959,40 @@ export class ActionRegistry {
         }
     }
 
-    /** Read an action as the change it makes over some values. */
-    static change(action: Action, values: JsonObject): ActionChange {
+    /** Read an action as the change it makes over some values, by title for one titled object. */
+    static change(
+        action: Action,
+        values: JsonObject,
+        title: string | Message | null,
+    ): ActionChange {
         return {
             key: `action-${action.package.id}/${action.name}`,
-            message: (which) => action.message(which, values),
+            message: (which) => action.message(which, values, title),
         };
+    }
+
+    /** Read the title of a call's one target before it changes, null for several or none. */
+    async #title(call: ActionCall, values: JsonObject): Promise<string | Message | null> {
+        // take the one target, and the client of its space
+        const given = call.target === undefined ? undefined : values[call.target];
+        const references = schema.array(ObjectReference).safeParse([given].flat()).data ?? [];
+        const [reference] = references;
+        const client =
+            reference === undefined ? undefined : this.#clientOf(call.object, reference.scope);
+        if (reference === undefined || references.length > 1 || client === undefined) {
+            return null;
+        }
+
+        // read its title field, a text or a message
+        const [row] = await client.$collection(call.object).getMany([reference]);
+        const { title } = call.object.presentation;
+        const stored = row === undefined || title === undefined ? undefined : row[title];
+        const message = Message.safeParse(stored);
+        if (message.success) {
+            return message.data;
+        }
+
+        return typeof stored === "string" && stored !== "" ? stored : null;
     }
 
     /** Find the client with the type an action calls: the page's space's, else another's. */

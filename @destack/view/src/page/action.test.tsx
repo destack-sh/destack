@@ -969,24 +969,29 @@ test("offer to undo a deletion", async () => {
     await expect.poll(() => told.length).toBe(1);
     const deleted = await noteTitles();
 
+    // take its place away after the first frame, as a later read of the page does
+    part.remove();
+    await expect.poll(() => told.length).toBe(2);
+
     // undo it as the toast's button does, bringing the note back
     await actions.run(undo, part);
     await expect.poll(noteTitles).toEqual(["Groceries"]);
     stop();
     stopTelling();
 
-    // tell the deletion under the action's key as moved to the trash, its place still shown
+    // tell the deletion under the action's key as moved to the trash, shown, then hidden once its place left
+    const result = {
+        kind: "succeeded",
+        key: `action-${note.package.id}/note.delete`,
+        run: { action: deletion, place: part },
+    };
     expect({ deleted, told, titles }).toEqual({
         deleted: [],
         told: [
-            {
-                kind: "succeeded",
-                key: `action-${note.package.id}/note.delete`,
-                run: { action: deletion, place: part },
-                isHidden: false,
-            },
+            { ...result, isHidden: false },
+            { ...result, isHidden: true },
         ],
-        titles: ["⁨⁨Note⁩⁩ moved to trash"],
+        titles: ["⁨“⁨Groceries⁩”⁩ moved to trash", "⁨“⁨Groceries⁩”⁩ moved to trash"],
     });
 });
 
