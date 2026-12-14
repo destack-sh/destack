@@ -1110,7 +1110,7 @@ export class Machine {
             : undefined;
     }
 
-    /** Serve a request at the machine's own hosts, in the space it names. */
+    /** Serve a request at the machine's own hosts, in the space of the host. */
     async serve(request: Request, voucher?: Voucher): Promise<Response> {
         // answer probes at the machine's own host
         const probed = this.#isOwnHost(request) ? await this.probe(request) : undefined;
