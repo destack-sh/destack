@@ -139,10 +139,10 @@ export function exchangeGrant(options: ExchangeOptions): GrantType {
             audience,
             now,
         ).catch((error: unknown) => {
-            // refuse a subject token that no longer authenticates as an invalid token (RFC 6750 3.1)
+            // refuse a subject token that no longer authenticates as an invalid request (RFC 8693 2.2.2)
             const refused = CallError.refusal(error);
             throw refused?.code === "UNAUTHORIZED"
-                ? OAuthError.of("TOKEN_UNAUTHENTICATED", refused.message, { cause: error })
+                ? OAuthError.of("REQUEST_INVALID", refused.message, { cause: error })
                 : error;
         });
 
