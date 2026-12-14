@@ -3,17 +3,17 @@ import { principal } from "@destack/access";
 import { Digest } from "@destack/schema";
 import { ObjectReference, Scope } from "@destack/sync";
 import { expect, test } from "@destack/test";
-import type { ViewContext } from "../declare/context.ts";
+import { ViewContext } from "../declare/context.ts";
 import { ObjectLookup } from "./lookup.ts";
 
 /** The origin the test view reaches its stores below. */
 const ORIGIN = "https://notes--personal--florian.localhost";
 
 /** What a host gives a view mounted in a test. */
-const CONTEXT: ViewContext = {
-    installation: "installation-notes",
-    space: "space-personal",
-    account: "account-florian",
+const CONTEXT = ViewContext.parse({
+    installation: "installation-01996ab0-0000-7000-8000-00000000f001",
+    space: "space-01996ab0-0000-7000-8000-00000000f002",
+    account: "account-01996ab0-0000-7000-8000-00000000f003",
     address: "@example",
     view: "notes",
     objects: {},
@@ -21,8 +21,10 @@ const CONTEXT: ViewContext = {
     base: "",
     universe: "https://destack.app",
     catalogs: [],
+    locale: "en",
+    timeZone: "UTC",
     user: principal.user.reference(Scope.universe.id, "user-01996ab0-0000-7000-8000-000000000001"),
-};
+});
 
 /** A project in the test space. */
 const PROJECT = ObjectReference.parse({

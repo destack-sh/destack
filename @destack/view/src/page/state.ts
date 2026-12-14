@@ -185,20 +185,27 @@ export function useAction<Inputs extends ActionInputs>(
         chosen,
         isChosen: (choice) => keys().has(JSON.stringify(choice.value)),
         start: (value) => {
-            // give the input's value beside those given
+            // refuse a start without a place, or a value without the one input it answers
             const own = place();
             const asked = input();
+            if (own === undefined) {
+                throw new TypeError("action is invalid: it starts without a place");
+            } else if (value !== undefined && asked === undefined) {
+                throw new TypeError(
+                    `action '${own.action.reference.name}' is invalid: a value starts it without one input`,
+                );
+            }
+
+            // give the input's value beside those given
             const picked: Record<string, JsonValue> =
                 value === undefined || asked === undefined ? {} : { [asked.name]: value };
-            if (own !== undefined) {
-                actions.start(own.action, own.element, {
-                    ...own.given,
-                    ...mapValues<Record<string, JsonValue>, Partial<ValuesOf<Inputs>>>(
-                        picked,
-                        (each) => each,
-                    ),
-                });
-            }
+            actions.start(own.action, own.element, {
+                ...own.given,
+                ...mapValues<Record<string, JsonValue>, Partial<ValuesOf<Inputs>>>(
+                    picked,
+                    (each) => each,
+                ),
+            });
         },
     };
 }

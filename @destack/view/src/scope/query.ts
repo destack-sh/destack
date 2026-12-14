@@ -199,8 +199,8 @@ export function useQuery<Value>(query: () => ObjectQuery<Value>): QueryAccessor<
         return built().query.shape(read());
     });
 
-    // wait for the follow of the query as built now
-    const ready = () => present(follow(), "the follow of the query").ready;
+    // wait for the follow of the query as built now, a one-time read wherever it runs
+    const ready = () => present(untrack(follow), "the follow of the query").ready;
 
     return Object.assign(value, { status, ready });
 }

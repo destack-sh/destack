@@ -8,10 +8,10 @@ import { ViewContext } from "./context.ts";
 import { ViewState } from "./state.ts";
 
 /** What the host gives Ada's view of her space, without a home. */
-const CONTEXT: ViewContext = {
+const CONTEXT = ViewContext.parse({
     installation: "installation-01a0c80b-614e-739e-a21a-66fd749e17cc",
     space: "space-01a0c80b-614e-739e-a21a-66fd749e17cd",
-    account: "account-ada",
+    account: "account-01996ab0-0000-7000-8000-00000000f006",
     address: "@example",
     view: "tasks",
     objects: {},
@@ -20,7 +20,9 @@ const CONTEXT: ViewContext = {
     user: principal.user.reference(Scope.universe.id, "user-01a0c80b-614e-739e-a21a-66fd749e17cb"),
     universe: "https://destack.example",
     catalogs: [],
-};
+    locale: "en",
+    timeZone: "UTC",
+});
 
 /** Read the reason and the page state of reading a scope, or what it reads. */
 function read(context: ViewContext, name: "space" | "home" | "user"): unknown {

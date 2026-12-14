@@ -13,7 +13,6 @@ export const layouts = defineSetting({
     schema: schema.record(schema.string(), schema.array(schema.number().min(0).max(100))),
     default: {},
     scope: "user",
-    overrides: ["device"],
     apply: "immediate",
 });
 
@@ -32,7 +31,6 @@ export const sidebar = defineSetting({
     }),
     default: { isOpen: true, width: null },
     scope: "user",
-    overrides: ["device"],
     apply: "immediate",
 });
 
@@ -46,6 +44,5 @@ export const inspector = defineSetting({
     schema: sidebar.definition.schema,
     default: { isOpen: true, width: null },
     scope: "user",
-    overrides: ["device"],
     apply: "immediate",
 });

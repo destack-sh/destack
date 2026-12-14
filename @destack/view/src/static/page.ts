@@ -2,7 +2,7 @@ import type { BrowserEnvironment } from "@destack/environment/browser";
 import { LineExporter, LOG_LEVEL_VARIABLE } from "@destack/environment/line";
 import { Version } from "@destack/schema";
 import "../styles/styles.ts";
-import { SOURCE_LOCALIZATION } from "@destack/locale";
+import type { Localization } from "@destack/locale";
 import type { Theme } from "@destack/theme";
 import { IconLibrary, IconSprite, type IconSpriteTarget } from "@destack/icon";
 import type { PageDeclarations } from "../page/view.ts";
@@ -61,7 +61,6 @@ export class ViewPage {
             own ??
             ((properties: { readonly children?: JSX.Element }) =>
                 createComponent(ViewDocument, {
-                    ...(declared.theme === undefined ? {} : { theme: declared.theme }),
                     get children() {
                         return properties.children;
                     },
@@ -91,43 +90,30 @@ export class ViewPage {
         mount: ViewMount | null,
         root: Pick<
             ViewRootProperties,
-            "actions" | "localization" | "environment" | "components" | "sprite"
+            "actions" | "localization" | "environment" | "theme" | "sprite"
         >,
     ): JSX.Element {
-        const { component } = this;
-        const { actions, localization, environment, components, sprite } = root;
-
-        return createComponent(ViewRoot, {
-            package: this.view.package,
-            environment,
-            actions,
-            localization,
-            components,
-            sprite,
-            ...(mount === null ? {} : { mount }),
-            get children() {
-                return createComponent(component, {});
-            },
-        });
+        return this.#root(mount, root, () => createComponent(this.component, {}));
     }
 
-    /** Render the content inside the page shell. */
+    /** Render the component inside the page shell, both under the view root. */
     render(
         mount: ViewMount | null,
         root: Pick<
             ViewRootProperties,
-            "actions" | "localization" | "environment" | "components" | "sprite"
+            "actions" | "localization" | "environment" | "theme" | "sprite"
         >,
     ): JSX.Element {
-        // render the content inside the shell
-        const { view } = this;
-        const content = () => this.content(mount, root);
+        // render the shell under the root, so it shows the person's theme and language
+        const { view, component, document } = this;
         const page = (): JSX.Element =>
-            createComponent(this.document, {
-                get children() {
-                    return content();
-                },
-            });
+            this.#root(mount, root, () =>
+                createComponent(document, {
+                    get children() {
+                        return createComponent(component, {});
+                    },
+                }),
+            );
 
         // hydrate the page whole, or render it without hydration but for its islands
         if (view.render.mode !== "static" || view.render.hydrate !== "islands") {
@@ -146,19 +132,36 @@ export class ViewPage {
         });
     }
 
-    /** Read the root a render starts with: its own actions and sprite, in the source language. */
+    /** Render children under the view root, with the page's mount where it has one. */
+    #root(
+        mount: ViewMount | null,
+        root: Pick<
+            ViewRootProperties,
+            "actions" | "localization" | "environment" | "theme" | "sprite"
+        >,
+        children: () => JSX.Element,
+    ): JSX.Element {
+        return createComponent(ViewRoot, {
+            package: this.view.package,
+            ...root,
+            ...(mount === null ? {} : { mount }),
+            get children() {
+                return children();
+            },
+        });
+    }
+
+    /** Read the root a render starts with: its own actions and sprite, in a localization. */
     root(
         environment: BrowserEnvironment,
         target: IconSpriteTarget,
-    ): Pick<
-        ViewRootProperties,
-        "actions" | "localization" | "environment" | "components" | "sprite"
-    > {
+        localization: Localization,
+    ): Pick<ViewRootProperties, "actions" | "localization" | "environment" | "theme" | "sprite"> {
         return {
             actions: new ActionRegistry({ keys: this.view.keys }),
-            localization: () => SOURCE_LOCALIZATION,
+            localization: () => localization,
             environment,
-            components: () => this.theme.components,
+            theme: this.theme,
             sprite: new IconSprite(this.icons, target),
         };
     }

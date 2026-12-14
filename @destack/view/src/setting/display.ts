@@ -1,7 +1,4 @@
-import { DeclarationReference } from "@destack/package/declare";
-import type { SettingSelection } from "@destack/setting";
 import { defineSetting, type SettingDefinition } from "@destack/setting/declare";
-import type { DeviceSettingValue, SettingValue } from "@destack/setting/object";
 import {
     Accent,
     Appearance,
@@ -17,12 +14,11 @@ import { t } from "@destack/locale";
 import { Hue } from "@destack/style";
 import { accessibilityGroup, displayGroup } from "./group.ts";
 
-/** The scope of a display setting: the person, with device overrides, applied at once. */
+/** The scope of a display setting: the person, applied at once. */
 const PREFERENCE = {
     scope: "user",
-    overrides: ["device"],
     apply: "immediate",
-} satisfies Pick<SettingDefinition, "scope" | "overrides" | "apply">;
+} satisfies Pick<SettingDefinition, "scope" | "apply">;
 
 /** The appearance a person selects. */
 export const appearance = defineSetting({
@@ -148,33 +144,3 @@ export const typeface = defineSetting({
     default: DEFAULT_DISPLAY.typeface,
     ...PREFERENCE,
 });
-
-/** The settings a person's display comes from. */
-export const DISPLAY_SETTINGS: readonly DeclarationReference[] = [
-    appearance,
-    accent,
-    contrast,
-    density,
-    motion,
-    textSize,
-    theme,
-    typeface,
-].map((setting) => setting.reference);
-
-/** Resolve the display of a selection from the values along its scope chain and on its device. */
-export function resolveDisplay(
-    selection: SettingSelection,
-    values: readonly SettingValue[],
-    chain: readonly string[],
-    device: readonly DeviceSettingValue[],
-): Display {
-    return {
-        appearance: appearance.resolve(selection, values, chain, device).value,
-        accent: accent.resolve(selection, values, chain, device).value,
-        contrast: contrast.resolve(selection, values, chain, device).value,
-        density: density.resolve(selection, values, chain, device).value,
-        motion: motion.resolve(selection, values, chain, device).value,
-        textSize: textSize.resolve(selection, values, chain, device).value,
-        typeface: typeface.resolve(selection, values, chain, device).value,
-    };
-}

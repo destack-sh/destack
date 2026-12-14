@@ -12,5 +12,4 @@ export const start = defineSetting({
     schema: Address.nullable(),
     default: null,
     scope: "user",
-    overrides: ["device"],
 });

@@ -4,7 +4,7 @@ import { BuildBundle } from "@destack/build/bundle";
 import { testStore } from "@destack/build/test";
 import { Toolchain } from "@destack/package/toolchain";
 import { TelemetryScope } from "@destack/telemetry";
-import { Catalog } from "@destack/locale";
+import { Catalog, SOURCE_LOCALE } from "@destack/locale";
 import { join } from "node:path";
 import { OriginPath, PackageModule, PackageName } from "@destack/package";
 import { Resolver } from "@destack/package/resolver";
@@ -38,6 +38,14 @@ const IMMUTABLE = "public, max-age=31536000, immutable";
 
 /** The space a test scenario page's context names, which no page opens. */
 const SPACE = schema.identifier("space").parse("space-01996ab0-0000-7000-8000-000000000001");
+
+/** The installation a test scenario page's context names, which no space holds. */
+const INSTALLATION = schema
+    .identifier("installation")
+    .parse("installation-01996ab0-0000-7000-8000-000000000002");
+
+/** The account of the test scenario page's space. */
+const ACCOUNT = schema.identifier("account").parse("account-01996ab0-0000-7000-8000-000000000003");
 
 /** The field of a package.json the scenario server reads: its name. */
 const PackageManifest = schema.looseObject({ name: schema.string() });
@@ -320,15 +328,17 @@ class ScenarioServer {
                 "the package's scenario page",
             );
             const context = {
-                installation: SCENARIO_VIEW,
+                installation: INSTALLATION,
                 space: SPACE,
-                account: SPACE,
+                account: ACCOUNT,
                 address: SCENARIO_ADDRESS,
                 view: SCENARIO_VIEW,
                 objects: {},
                 build: imageDigest,
                 base: "",
                 user: Caller.anonymous().subject,
+                locale: SOURCE_LOCALE,
+                timeZone: "UTC",
                 universe: UNIVERSE,
                 catalogs: (await reader.files())
                     .map((file) => file.path)

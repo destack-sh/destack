@@ -2,13 +2,7 @@ import { type Environment, TaskGroup } from "@destack/environment";
 import { MemoryMachine } from "./machine.ts";
 import { MemoryPort } from "./port.ts";
 import { type BrowserEnvironment, MemoryNavigation } from "@destack/environment/browser";
-import {
-    BuildImage,
-    BuildListCache,
-    BuildManifest,
-    BuildReader,
-    ViewScreen,
-} from "@destack/package/manifest";
+import { BuildReader, ViewScreen } from "@destack/package/manifest";
 import { AccessContext, Authorization, Caller, type Creation, principal } from "@destack/access";
 import {
     Account,
@@ -20,7 +14,8 @@ import {
     space,
     user,
 } from "@destack/account/object";
-import { SOURCE_LOCALE } from "@destack/locale";
+import { type Localization, type LocaleTag, SOURCE_LOCALE } from "@destack/locale";
+import type { Display, Theme } from "@destack/theme";
 import { DatabasePersonalKeyring, EventStore } from "@destack/event/store";
 import { LocalKeyring } from "@destack/identity";
 import objectPackage from "@destack/object/package";
@@ -32,7 +27,7 @@ import {
     type PackageServer,
     RemoteStore,
 } from "@destack/object/server";
-import { OriginPath, PackageVersion } from "@destack/package";
+import { PackageVersion } from "@destack/package";
 import settingPackage from "@destack/setting/package";
 import { WasmClient } from "@destack/db/browser";
 import { BlobStore } from "@destack/db/database";
@@ -41,7 +36,7 @@ import { SqliteDatabase } from "@destack/db/sqlite";
 import { call, CallKey, CallStep, grant, ObjectType, Package, Published } from "@destack/object";
 import { ObjectConnection, ObjectRemote, ObjectStoreDescription } from "@destack/object/client";
 import { DeviceReplica } from "@destack/object/device";
-import { Digest, type JsonValue, nth, present, schema } from "@destack/schema";
+import { Digest, type JsonValue, nth, present, schema, type TimeZone } from "@destack/schema";
 import {
     type ObjectReference,
     type ObjectTypeReference,
@@ -50,24 +45,18 @@ import {
     Subject,
 } from "@destack/sync";
 import { DeviceRole } from "../../browser/request.ts";
-import {
-    CONTEXT_ELEMENT,
-    CONTEXT_SCOPES,
-    SCENARIO_ADDRESS,
-    ViewContext,
-} from "../../declare/context.ts";
+import { CONTEXT_SCOPES, SCENARIO_ADDRESS, ViewContext } from "../../declare/context.ts";
 import type { View, ViewProperties } from "../../declare/view.ts";
 import { ViewError } from "../../error/error.ts";
 import { type Component, type JSX, createComponent } from "../../solid/component.ts";
 import { Loading } from "../../solid/loading.ts";
-import { createMemo, onCleanup } from "../../solid/reactive.ts";
+import { createEffect, createMemo, createSignal, onCleanup } from "../../solid/reactive.ts";
 import { useContext } from "solid-js";
 import { useEnvironment, ViewHost, ViewMount } from "../../page/context.ts";
-import { useLocale } from "../../page/locale.ts";
+import { useDisplay, useTheme } from "../../page/theme.ts";
 import { ViewRoot } from "../../page/mount.ts";
 import { mountPackages } from "../../page/view.ts";
 import type { Endpoint } from "@destack/object/client";
-import { ComponentDefaultsContext } from "../../declare/component.ts";
 import { IconSpriteContext } from "../../declare/icon.ts";
 import { type ActionRegistry, useActions } from "../../page/action.ts";
 import type { ActionDeclaration } from "../../palette/declaration.ts";
@@ -83,13 +72,15 @@ const InstallInput = schema.looseObject({ packageId: PackageId });
 const MEMORY_DEVICE = "device";
 
 /** What a memory view renders. */
-interface MemoryViewProperties {
+export interface MemoryViewProperties {
     /** The view to render. */
     readonly view: View;
     /** The object types of the packages the view opens, which its scopes' homes serve. */
     readonly objects: readonly ObjectType[];
     /** The object types of the fixture apps that the calls install, by package. */
     readonly fixtures: ReadonlyMap<PackageId, readonly ObjectType[]>;
+    /** Open the builds of the page's image, which the homes read their dependencies from. */
+    readonly dependencies: () => Promise<readonly BuildReader[]>;
     /** The calls made in its scopes once they open, each the person's own local change. */
     readonly calls: readonly CallStep[];
     /** The actions its package declares, offered on the types it opens. */
@@ -100,8 +91,15 @@ interface MemoryViewProperties {
     readonly render?: () => JSX.Element;
     /** Take the memory space once it opens, for the steps that cut its link or call in it. */
     readonly opened: (memory: MemorySpace) => void;
+    /** Show the theme and display the person sees the view in, on each change. */
+    readonly presented: (theme: Theme, display: Display) => void;
     /** The port to the space of the framing page, or null on a page that homes the space. */
     readonly space: MemoryPort | null;
+    /** Localize the view for the person's language and time zone, as a page's host does. */
+    readonly localize: (profile: {
+        readonly locale: LocaleTag;
+        readonly timeZone: TimeZone;
+    }) => Localization;
 }
 
 /** Render a view in a memory space, after the calls its scenario makes. */
@@ -116,41 +114,60 @@ export function MemoryView(properties: MemoryViewProperties): JSX.Element {
     // open a static view at its path below the origin, as it reads its location, else below its name
     const path = view.render.mode === "static" ? location.path : `/${view.name}${location.path}`;
     const url = new URL(query === "" ? path : `${path}?${query}`, host.navigation.currentEntry.url);
-    const environment = { ...host, navigation: new MemoryNavigation(url.href) };
+    const navigation = new MemoryNavigation(url.href);
+    const environment = { ...host, navigation };
 
     // connect to Home where it frames the page, as a framed app does
     const frame = ViewHost.read(new URL(host.navigation.currentEntry.url));
 
-    // open the memory space and load the view's component as the world's work, closing it on unmount
+    // count the view's loads, each a new document over the same space
+    const [loads, setLoads] = createSignal(0);
+    const listening = navigation.onLoad(() => setLoads((count) => count + 1));
+    onCleanup(() => listening[Symbol.dispose]());
+
+    // open the memory space once, and mount the view on each load, as the world's work closed on unmount
     const actions = useActions();
-    const localization = useLocale();
-    const components = useContext(ComponentDefaultsContext);
+    const theme = useTheme();
     const sprite = useContext(IconSpriteContext);
     const closing = new AbortController();
     onCleanup(() => closing.abort());
-    const opened = createMemo(() =>
+    const started = createMemo(() =>
         environment.scheduler.task(() =>
-            MemorySpace.mount(properties, actions, frame, environment, closing.signal),
+            MemorySpace.start(properties, environment, closing.signal),
         ),
     );
+    const opened = createMemo(() => {
+        // mount after the last load, closing the mount of the load before
+        loads();
+        const memory = started();
+        const loading = new AbortController();
+        onCleanup(() => loading.abort());
+
+        return environment.scheduler.task(() =>
+            memory.mount(properties, actions, frame, environment, loading.signal),
+        );
+    });
 
     return createComponent(Loading, {
         get children() {
-            // mount the view as a page does, under its package's telemetry and the frame's locale
-            const { component, mount } = opened();
+            // mount the view as a page does, under its package's telemetry and the person's language
+            const { component, mount, localization } = opened();
 
             return createComponent(ViewRoot, {
                 package: properties.view.package,
                 environment,
                 actions,
-                localization,
-                components,
+                localization: () => localization,
+                theme: theme(),
                 sprite,
                 mount,
                 get children() {
-                    return properties.render === undefined
-                        ? createComponent(component, {})
-                        : properties.render();
+                    return [
+                        createComponent(Presentation, { presented: properties.presented }),
+                        properties.render === undefined
+                            ? createComponent(component, {})
+                            : properties.render(),
+                    ];
                 },
             });
         },
@@ -160,9 +177,13 @@ export function MemoryView(properties: MemoryViewProperties): JSX.Element {
 /** A space in memory: the homes of the scopes a view opens, and the person's replicas of them. */
 export class MemorySpace {
     /** The space a view opens in. */
-    static readonly space = "space-01996ab0-0000-7000-8000-00000000e001";
+    static readonly space = schema
+        .identifier("space")
+        .parse("space-01996ab0-0000-7000-8000-00000000e001");
     /** Another space of the space's account, which the person can open too. */
-    static readonly #work = "space-01996ab0-0000-7000-8000-00000000e007";
+    static readonly #work = schema
+        .identifier("space")
+        .parse("space-01996ab0-0000-7000-8000-00000000e007");
     /** The universe's origin, the platform's own. */
     static readonly #universe = "https://destack.app";
     /** The image of the scenario page's build: the SHA-256 digest of no bytes. */
@@ -170,7 +191,9 @@ export class MemorySpace {
         "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     );
     /** The person. */
-    static readonly user = "user-01996ab0-0000-7000-8000-00000000e004";
+    static readonly user = schema
+        .identifier("user")
+        .parse("user-01996ab0-0000-7000-8000-00000000e004");
     /** The space's account, the person's personal account. */
     static readonly #account = Account.personal(MemorySpace.user);
     /** The person's home, their personal account's. */
@@ -191,15 +214,16 @@ export class MemorySpace {
     /** The person's time zone, the fixtures' people's. */
     static readonly #timeZone = "Europe/Zurich";
     /** The installation serving the view. */
-    static readonly installation = "installation-01996ab0-0000-7000-8000-00000000e005";
+    static readonly installation = schema
+        .identifier("installation")
+        .parse("installation-01996ab0-0000-7000-8000-00000000e005");
     /** The person's device, which keeps their settings for this device. */
-    static readonly #device = "device-01996ab0-0000-7000-8000-00000000e006";
+    static readonly #device = schema
+        .identifier("device")
+        .parse("device-01996ab0-0000-7000-8000-00000000e006");
     // NOTE #Performance: the page keeps each image until it unloads, as an image is a function of its stamp
     /** The images of migrated databases by stamp, which every space of the page copies. */
     static readonly #images = new Map<string, Promise<Uint8Array>>();
-    // NOTE #Performance: the page caches its image's builds until it unloads
-    /** The builds of the page's image, opened on first use. */
-    static #image: Promise<readonly BuildReader[]> | undefined;
 
     /** The person, signed up in the universe's home. */
     readonly person: ViewContext["user"];
@@ -209,6 +233,8 @@ export class MemorySpace {
     readonly objects: readonly ObjectType[];
     /** The object types of the fixture apps that the calls install, by package. */
     readonly #fixtures: ReadonlyMap<PackageId, readonly ObjectType[]>;
+    /** Open the builds of the page's image, which the homes read their dependencies from. */
+    readonly #dependencies: () => Promise<readonly BuildReader[]>;
     /** The universe's home, or the port to the framing page that homes the universe. */
     readonly universe: ObjectStore | MemoryPort;
     /** The homes of the scopes the view opens, by scope, empty on a framed page. */
@@ -231,14 +257,16 @@ export class MemorySpace {
         person: ViewContext["user"],
         objects: readonly ObjectType[],
         fixtures: ReadonlyMap<PackageId, readonly ObjectType[]>,
+        dependencies: () => Promise<readonly BuildReader[]>,
         universe: ObjectStore | MemoryPort,
         environment: Environment,
         lifetime: MemoryLifetime,
     ) {
-        // set the person, the types and the universe
+        // set the person, the types, the builds and the universe
         this.person = person;
         this.objects = objects;
         this.#fixtures = fixtures;
+        this.#dependencies = dependencies;
         this.universe = universe;
         this.#environment = environment;
         this.#lifetime = lifetime;
@@ -260,6 +288,7 @@ export class MemorySpace {
         person: ViewContext["user"],
         objects: readonly ObjectType[],
         fixtures: ReadonlyMap<PackageId, readonly ObjectType[]>,
+        dependencies: () => Promise<readonly BuildReader[]>,
         environment: Environment,
         signal: AbortSignal,
     ): Promise<MemorySpace> {
@@ -278,6 +307,7 @@ export class MemorySpace {
             const memory = await MemorySpace.#memory(
                 Scope.universe.id,
                 [settingPackage, ...MemorySpace.#packages([...always, ...served])],
+                dependencies,
                 environment,
                 lifetime,
             );
@@ -296,6 +326,7 @@ export class MemorySpace {
                 person,
                 objects,
                 fixtures,
+                dependencies,
                 universe,
                 environment,
                 lifetime,
@@ -319,7 +350,15 @@ export class MemorySpace {
         const lifetime = MemoryLifetime.on(signal);
 
         return await lifetime.open(async () => {
-            const joined = new MemorySpace(person, objects, new Map(), port, environment, lifetime);
+            const joined = new MemorySpace(
+                person,
+                objects,
+                new Map(),
+                async () => [],
+                port,
+                environment,
+                lifetime,
+            );
             await joined.#own();
 
             return joined;
@@ -332,15 +371,72 @@ export class MemorySpace {
         this.clients.set(this.person.id, await this.replica(this.person.id, own));
     }
 
-    /** Open a memory space with a view's scopes after its scenario's calls, and load the view. */
-    static async mount(
+    /** Open a memory space for a view, or join the framing page's, after its scenario's calls. */
+    static async start(
+        properties: MemoryViewProperties,
+        environment: BrowserEnvironment,
+        signal: AbortSignal,
+    ): Promise<MemorySpace> {
+        // open a new space, or join the space of the framing page
+        const person = principal.user.reference(Scope.universe.id, MemorySpace.user);
+        const { objects: types, space: joined } = properties;
+        const memory =
+            joined === null
+                ? await MemorySpace.open(
+                      person,
+                      types,
+                      properties.fixtures,
+                      properties.dependencies,
+                      environment,
+                      signal,
+                  )
+                : await MemorySpace.join(person, types, joined, environment, signal);
+
+        // hand the space to the page's steps, which cut its link and make later calls in it
+        properties.opened(memory);
+
+        // open each scope of the context
+        const scopes = {
+            space: MemorySpace.space,
+            account: MemorySpace.#account,
+            home: MemorySpace.#userHome,
+        };
+        for (const name of CONTEXT_SCOPES) {
+            await memory.scope(scopes[name], name === "account" ? account : space);
+        }
+
+        // make the scenario's calls on the page that homes the space
+        for (const step of joined === null ? properties.calls : []) {
+            await memory.call(step);
+        }
+
+        return memory;
+    }
+
+    /** Mount a view in the space in the person's language and time zone, as a page loads. */
+    async mount(
         properties: MemoryViewProperties,
         actions: ActionRegistry,
         host: ViewHost | null,
         environment: BrowserEnvironment,
         signal: AbortSignal,
-    ): Promise<{ readonly component: Component; readonly mount: ViewMount }> {
-        // place the person in the space, opening no objects until the calls made them
+    ): Promise<{
+        readonly component: Component;
+        readonly mount: ViewMount;
+        readonly localization: Localization;
+    }> {
+        // localize in the person's profile, as a page's host does
+        const own = present(this.clients.get(this.person.id), "the person's own scope");
+        const profile = present(
+            await own.$collection(user).findFirst({
+                scopes: "every",
+                where: { id: schema.identifier("user").parse(this.person.id) },
+            }),
+            "the person's profile",
+        );
+        const localization = properties.localize(profile);
+
+        // place the person in the space
         const { view } = properties;
         const context: ViewContext = {
             installation: MemorySpace.installation,
@@ -354,44 +450,18 @@ export class MemorySpace {
             base: "",
             universe: MemorySpace.#universe,
             catalogs: [],
-            user: principal.user.reference(Scope.universe.id, MemorySpace.user),
+            locale: localization.tag,
+            timeZone: localization.timeZone,
+            user: this.person,
             device: MemorySpace.#device,
         };
-        // open a new space, or join the space of the framing page
-        const { objects: types, space: joined } = properties;
-        const memory =
-            joined === null
-                ? await MemorySpace.open(
-                      context.user,
-                      types,
-                      properties.fixtures,
-                      environment,
-                      signal,
-                  )
-                : await MemorySpace.join(context.user, types, joined, environment, signal);
-
-        // hand the space to the page's steps, which cut its link and make later calls in it
-        properties.opened(memory);
-
-        // open each scope of the context
-        for (const name of CONTEXT_SCOPES) {
-            const scope = context[name];
-            if (scope !== undefined) {
-                await memory.scope(scope, name === "account" ? account : space);
-            }
-        }
-
-        // make the scenario's calls on the page that homes the space
-        for (const step of joined === null ? properties.calls : []) {
-            await memory.call(step);
-        }
 
         // find the objects the location's path opens, in the space's home
         const below = view.properties.parse({ path: "/", state: {}, ...properties.location }).path;
         const objects = await ViewScreen.objects(
             view.screens.map((screen) => screen.describe()),
             below,
-            async (type, text) => await memory.find(type, text),
+            async (type, text) => await this.find(type, text),
         );
         if (objects === null) {
             throw ViewError.of(
@@ -412,8 +482,8 @@ export class MemorySpace {
         }
         actions.attach(
             {
-                open: async (scope, closing) => await memory.reach(scope, closing),
-                clients: memory.clients,
+                open: async (scope, closing) => await this.reach(scope, closing),
+                clients: this.clients,
                 scope: MemorySpace.space,
                 installation: MemorySpace.installation,
                 person: context.user,
@@ -432,13 +502,14 @@ export class MemorySpace {
 
         return {
             component,
+            localization,
             mount: {
-                describe: async () => await memory.describe(context.space),
+                describe: async () => await this.describe(context.space),
                 consents: new EventTarget(),
                 context: { ...context, objects },
-                clients: () => memory.clients,
+                clients: () => this.clients,
                 signal,
-                open: async (scope, closing) => await memory.reach(scope, closing),
+                open: async (scope, closing) => await this.reach(scope, closing),
                 packages: mountPackages(view.packages, context.space, origin),
                 origin,
                 connect: (path, scope) =>
@@ -671,6 +742,7 @@ export class MemorySpace {
             const memory = await MemorySpace.#memory(
                 scope,
                 [settingPackage, ...MemorySpace.#packages(served)],
+                this.#dependencies,
                 environment,
                 lifetime,
             );
@@ -782,54 +854,11 @@ export class MemorySpace {
         );
     }
 
-    /** Open the builds of the page's image once. */
-    static #dependencies(environment: Environment): Promise<readonly BuildReader[]> {
-        MemorySpace.#image ??= MemorySpace.#open(environment);
-
-        return MemorySpace.#image;
-    }
-
-    /** Open the builds of the page's image by its context's digest. */
-    static async #open(environment: Environment): Promise<readonly BuildReader[]> {
-        // read the image digest from the page's context
-        const element = document.getElementById(CONTEXT_ELEMENT);
-        if (element === null) {
-            throw new TypeError(`the page has no '${CONTEXT_ELEMENT}' context`);
-        }
-        const context = ViewContext.parse(JSON.parse(element.textContent));
-        const base = new URL(`${OriginPath.build}/`, document.URL);
-        const fetch = async (input: URL, initialize: RequestInit) =>
-            await environment.network.fetch(new Request(input, initialize));
-        const response = await fetch(new URL(context.build, base), {});
-        if (!response.ok) {
-            throw new TypeError(
-                `could not read the page's image: status '${String(response.status)}'`,
-            );
-        }
-        const image = BuildImage.parse(await response.json());
-
-        // open each build with shared lists, and take the package builds
-        const lists = new BuildListCache();
-        const builds = await Promise.all(
-            Object.keys(image.builds).map(
-                async (digest) =>
-                    await BuildReader.origin(
-                        base,
-                        Digest.parse(digest),
-                        fetch,
-                        environment.crypto,
-                        lists,
-                    ),
-            ),
-        );
-
-        return builds.filter((build) => BuildManifest.isPackage(build.manifest));
-    }
-
     /** Open a scope's home servers, database and event log in memory. */
     static async #memory(
         scope: string,
         packages: readonly ObjectPackage[],
+        dependencies: () => Promise<readonly BuildReader[]>,
         environment: Environment,
         lifetime: MemoryLifetime,
     ): Promise<{
@@ -847,7 +876,7 @@ export class MemorySpace {
                     each.id === user.package.id ? { objects: [MemorySpace.#user()] } : {},
                 ),
                 build: await ObjectPackage.build(each, environment.crypto),
-                dependencies: async () => await MemorySpace.#dependencies(environment),
+                dependencies,
             })),
         );
         const declared = ObjectStore.declare(packages, [account.table, space.table]);
@@ -966,4 +995,17 @@ class MemoryLifetime {
 
         await this.#closed;
     }
+}
+
+/** Show the theme and display of the view's root on each change. */
+function Presentation(properties: Pick<MemoryViewProperties, "presented">): JSX.Element {
+    // follow the root's theme and display
+    const theme = useTheme();
+    const display = useDisplay();
+    createEffect(
+        () => [theme(), display()] as const,
+        ([shown, displayed]) => properties.presented(shown, displayed),
+    );
+
+    return null;
 }

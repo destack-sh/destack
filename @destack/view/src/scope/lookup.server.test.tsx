@@ -10,7 +10,7 @@ import { Digest, Identifier, schema } from "@destack/schema";
 import { Scope } from "@destack/sync";
 import { expect, onTestFinished, test } from "@destack/test";
 import { testHost } from "@destack/test/host";
-import type { ViewContext } from "../declare/context.ts";
+import { ViewContext } from "../declare/context.ts";
 import { defineView } from "../declare/view.ts";
 import { ViewServer } from "../static/server.ts";
 import { useObject } from "./lookup.ts";
@@ -40,10 +40,10 @@ const card = defineObject(
 );
 
 /** What the host gives the served view: Tasks in Ada's home. */
-const CONTEXT: ViewContext = {
-    installation: "installation-tasks",
-    space: "space-home",
-    account: "account-ada",
+const CONTEXT = ViewContext.parse({
+    installation: "installation-01996ab0-0000-7000-8000-00000000f009",
+    space: "space-01996ab0-0000-7000-8000-00000000f005",
+    account: "account-01996ab0-0000-7000-8000-00000000f006",
     address: "@example",
     view: "tasks",
     objects: {},
@@ -52,7 +52,9 @@ const CONTEXT: ViewContext = {
     user: { packageId: tasks.id, type: "anonymous", scope: "universe", id: "anonymous" },
     universe: "https://destack.example",
     catalogs: [],
-};
+    locale: "en",
+    timeZone: "UTC",
+});
 
 /** Refuse what a render must not reach: another origin or store. */
 function unreachable(): never {
@@ -101,7 +103,7 @@ test("show a mention in a server render", async () => {
         },
         { package: tasks },
     );
-    const server = await ViewServer.open(view, { actions: [], icons: [] }, environment);
+    const server = await ViewServer.open(view, { actions: [], icons: [] }, environment, []);
     const response = await server.respond(
         new Request("https://tasks--home--ada.space.example/tasks"),
         { script: "/view.js", stylesheets: [], preloads: [], context: CONTEXT },

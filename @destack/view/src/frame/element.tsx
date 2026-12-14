@@ -5,14 +5,11 @@ import { present, schema } from "@destack/schema";
 import type { JSX } from "../solid/component.ts";
 import type { Address } from "@destack/object";
 import { OpenPath } from "../declare/address.ts";
-import { ComponentDefaultsContext } from "../declare/component.ts";
 import type { ViewCategory } from "@destack/package";
 import { CATEGORY_PARAMETER, PANEL_PARAMETER, ViewContext } from "../declare/context.ts";
 import { useActions } from "../page/action.ts";
 import { CONSENT_EVENT, useEnvironment, useMount, type ViewMount } from "../page/context.ts";
 import { ErrorFallback } from "../page/fallback.tsx";
-import { useLocale } from "../page/locale.ts";
-import { useContext } from "../solid/context.ts";
 import { Show } from "../solid/flow.ts";
 import { createEffect, createSignal, onCleanup, untrack } from "../solid/reactive.ts";
 import { type Frame, useFrames } from "./frame.ts";
@@ -182,11 +179,9 @@ export function MountElement(properties: {
     /** Styles beside the element's own. */
     readonly xstyle?: style.Styles;
 }): JSX.Element {
-    // take the page's actions, language and components
+    // take the page's mount, actions and environment
     const mount = useMount();
     const actions = useActions();
-    const localization = useLocale();
-    const components = useContext(ComponentDefaultsContext);
     const environment = useEnvironment();
     const closing = new AbortController();
     onCleanup(() => closing.abort());
@@ -246,9 +241,6 @@ export function MountElement(properties: {
                     panel: untrack(() => properties.panel) ?? null,
                 },
                 actions,
-                locale: () => localization().tag,
-                timeZone: () => localization().timeZone,
-                components,
             },
             signal,
         );

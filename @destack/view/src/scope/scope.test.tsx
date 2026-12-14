@@ -1,31 +1,27 @@
+import { destackTheme } from "@destack/theme/declare";
 import { ViewMount } from "../page/context.ts";
+import { ViewContext } from "../declare/context.ts";
+import { space } from "@destack/account/object";
 import { testWorld } from "../test/browser.ts";
 import { IconLibrary, IconSprite } from "@destack/icon";
 import { argument, Localization, plural, SOURCE_LOCALE, t } from "@destack/locale";
 import { none, principal, relation } from "@destack/access";
 import { TestDatabase } from "@destack/db/test";
 import { defineObject, field, ObjectError } from "@destack/object";
-import { ObjectRemote, type Subscription } from "@destack/object/client";
+import { ObjectRemote, type ObjectReplica, type Subscription } from "@destack/object/client";
 import { DeviceReplica, type DeviceClient } from "@destack/object/device";
-import { Digest, type Identifier, present, schema } from "@destack/schema";
+import { Digest, present, schema } from "@destack/schema";
 import { type ObjectReference, Scope } from "@destack/sync";
 import { expect, onTestFinished, test, vi } from "@destack/test";
 import { renderView } from "../page/mount.ts";
 import { Errored, For } from "../solid/flow.ts";
 import { Loading } from "../solid/loading.ts";
-import { createSignal, onSettled } from "../solid/reactive.ts";
-import {
-    type SettingState,
-    type SettingTarget,
-    useClient,
-    useObject,
-    useQuery,
-    useSetting,
-    useSync,
-} from "./index.ts";
+import { createEffect, createSignal, onSettled } from "../solid/reactive.ts";
+import { type SettingState, useClient, useObject, useQuery, useSetting, useSync } from "./index.ts";
 import { QueryState } from "./query.ts";
 import { defineSetting, defineSettingGroup } from "@destack/setting/declare";
-import { followScope, openSettings } from "@destack/setting/test";
+import { deviceSetting, setting } from "@destack/setting/object";
+import { openSettingReplica, openSettingStore } from "@destack/setting/test";
 import { changed, frame } from "../test/dom.ts";
 import { type Environment, waitAborted, yieldToEventLoop } from "@destack/environment";
 import { ActionRegistry } from "../page/action.ts";
@@ -52,13 +48,13 @@ const board = defineObject({
     },
 });
 
-/** A card on a board. */
+/** A card in a space. */
 const card = defineObject(
     {
         name: "card",
         plural: "cards",
         title: t`${plural(argument("count"), { one: "Card", other: "Cards" })}`,
-        scope: board,
+        scope: space,
         fields: { owner: field.reference(principal.user).caller(), title: field.string() },
         access: {
             permissions: { read: relation("owner"), write: relation("owner") },
@@ -71,13 +67,13 @@ const card = defineObject(
     }),
 );
 
-/** The board the view opens. */
-const BOARD_ID = schema.identifier("board").parse("board-01996ab0-0000-7000-8000-000000000001");
+/** The space the view opens, with its cards. */
+const SPACE_ID = schema.identifier("space").parse("space-01996ab0-0000-7000-8000-000000000001");
 
 /** The view context the tests mount. */
-const CONTEXT = {
-    installation: "installation-cards",
-    space: BOARD_ID,
+const CONTEXT = ViewContext.parse({
+    installation: "installation-01996ab0-0000-7000-8000-00000000f00c",
+    space: SPACE_ID,
     account: "account-01996ab0-0000-7000-8000-000000000002",
     address: "@example",
     view: "cards",
@@ -86,10 +82,12 @@ const CONTEXT = {
     base: "",
     universe: "https://destack.app",
     catalogs: [],
+    locale: "en",
+    timeZone: "UTC",
     user: principal.user.reference(Scope.universe.id, "user-01996ab0-0000-7000-8000-000000000003"),
-};
+});
 
-/** Open a board's cards offline, as a view's page keeps them, predicting every change locally. */
+/** Open a space's cards offline, as a view's page keeps them, predicting every change locally. */
 async function openClient(
     environment: Environment,
     remote: ObjectRemote = ObjectRemote.unanswered(),
@@ -98,12 +96,12 @@ async function openClient(
     const storage = await TestDatabase.create(DeviceReplica.tables({ card }), {
         environment,
     });
-    await DeviceReplica.migrate(storage.database, BOARD_ID, { card });
+    await DeviceReplica.migrate(storage.database, SPACE_ID, { card });
     const client = await DeviceReplica.open({
         environment,
         database: storage.database,
         objects: { card },
-        scope: BOARD_ID,
+        scope: SPACE_ID,
         caller: CONTEXT.user,
         remote,
     });
@@ -115,7 +113,7 @@ async function openClient(
     return client;
 }
 
-/** List the board's cards by title, renaming one through the view's mutations. */
+/** List the space's cards by title, renaming one through the view's mutations. */
 function Cards() {
     const objects = useClient({ card });
     const cards = useQuery(() => objects.card.findMany({ orderBy: { title: "asc" } }));
@@ -158,6 +156,7 @@ test("show and rerender rows", async () => {
     // render two predicted cards under a loading boundary
     const { simulation, tab } = testWorld();
     const client = await openClient(simulation.environment("view"));
+    const settings = await openSettingReplica(CONTEXT.user, simulation.environment("view"), {});
     const created = client.$mutation(async (mutation) => {
         await mutation.collection(card).create({ title: "Apples" });
         await mutation.collection(card).create({ title: "Bread" });
@@ -175,11 +174,15 @@ test("show and rerender rows", async () => {
             {
                 package: import.meta.destack.package,
                 actions: new ActionRegistry(),
-                components: () => [],
+                theme: destackTheme,
                 sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
                 mount: ViewMount.detached({
                     context: CONTEXT,
-                    clients: () => new Map([[BOARD_ID, client]]),
+                    clients: () =>
+                        new Map<string, ObjectReplica>([
+                            [SPACE_ID, client],
+                            [CONTEXT.user.id, settings],
+                        ]),
                     signal: new AbortController().signal,
                     open: noSpace,
                 }),
@@ -209,10 +212,68 @@ test("show and rerender rows", async () => {
     expect([element.querySelectorAll("li")[1], rendered.at(-1)]).toEqual([bread, 2]);
 });
 
+/** Ask for the cards whole from an effect's callback, telling each wait. */
+function CardsReady(properties: { readonly onWait: (wait: Promise<void>) => void }) {
+    const objects = useClient({ card });
+    const cards = useQuery(() => objects.card.findMany({}));
+    createEffect(
+        () => cards().length,
+        () => properties.onWait(cards.ready()),
+    );
+
+    return <p>{cards().length}</p>;
+}
+
+test("wait for a query whole from an effect", async () => {
+    // render cards that ask for their query whole from an effect, as the test fails on any warning
+    const { simulation, tab } = testWorld();
+    const client = await openClient(simulation.environment("view"));
+    const settings = await openSettingReplica(CONTEXT.user, simulation.environment("view"), {});
+    const created = client.$mutation(async (mutation) => {
+        await mutation.collection(card).create({ title: "Apples" });
+    });
+    await created.predicted;
+    const waits: Promise<void>[] = [];
+    const element = document.createElement("main");
+    onTestFinished(
+        renderView(
+            () => (
+                <Loading fallback={<p>Loading</p>}>
+                    <CardsReady onWait={(wait) => void waits.push(wait)} />
+                </Loading>
+            ),
+            element,
+            {
+                package: import.meta.destack.package,
+                actions: new ActionRegistry(),
+                theme: destackTheme,
+                sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
+                mount: ViewMount.detached({
+                    context: CONTEXT,
+                    clients: () =>
+                        new Map<string, ObjectReplica>([
+                            [SPACE_ID, client],
+                            [CONTEXT.user.id, settings],
+                        ]),
+                    signal: new AbortController().signal,
+                    open: noSpace,
+                }),
+                localization: () => Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" }),
+                environment: tab,
+            },
+        ),
+    );
+
+    // ask once for the local card, the server never answering
+    await changed(element, () => element.textContent === "1", RENDER_MILLISECONDS);
+    expect(waits.length).toBe(1);
+});
+
 test("tell of a refused change", async () => {
     // render a view that renames a card nobody has, telling the person of failures
     const { simulation, tab } = testWorld();
     const client = await openClient(simulation.environment("view"));
+    const settings = await openSettingReplica(CONTEXT.user, simulation.environment("view"), {});
     const actions = new ActionRegistry();
     const told: [string, string | undefined][] = [];
     actions.report(({ key, reason }) => void told.push([key, reason]));
@@ -237,11 +298,15 @@ test("tell of a refused change", async () => {
         renderView(() => <Rename />, element, {
             package: import.meta.destack.package,
             actions,
-            components: () => [],
+            theme: destackTheme,
             sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
             mount: ViewMount.detached({
                 context: CONTEXT,
-                clients: () => new Map([[BOARD_ID, client]]),
+                clients: () =>
+                    new Map<string, ObjectReplica>([
+                        [SPACE_ID, client],
+                        [CONTEXT.user.id, settings],
+                    ]),
                 signal: new AbortController().signal,
                 open: noSpace,
             }),
@@ -259,7 +324,7 @@ test("tell of a refused change", async () => {
 });
 
 test("show the connection and waiting changes", async () => {
-    // push a board's changes toward a home that never answers them
+    // push a space's changes toward a home that never answers them
     const { simulation, tab } = testWorld();
     const unanswered = ObjectRemote.unanswered();
     const client = await openClient(simulation.environment("view"), {
@@ -270,6 +335,7 @@ test("show the connection and waiting changes", async () => {
             throw aborted.reason;
         },
     });
+    const settings = await openSettingReplica(CONTEXT.user, simulation.environment("view"), {});
     const pushing = new AbortController();
     const pushed = client.$push(pushing.signal);
     const element = document.createElement("main");
@@ -284,11 +350,15 @@ test("show the connection and waiting changes", async () => {
             {
                 package: import.meta.destack.package,
                 actions: new ActionRegistry(),
-                components: () => [],
+                theme: destackTheme,
                 sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
                 mount: ViewMount.detached({
                     context: CONTEXT,
-                    clients: () => new Map([[BOARD_ID, client]]),
+                    clients: () =>
+                        new Map<string, ObjectReplica>([
+                            [SPACE_ID, client],
+                            [CONTEXT.user.id, settings],
+                        ]),
                     signal: new AbortController().signal,
                     open: noSpace,
                 }),
@@ -311,6 +381,7 @@ test("follow a changing filter", async () => {
     // follow the cards with one title under a loading boundary
     const { simulation, tab } = testWorld();
     const client = await openClient(simulation.environment("view"));
+    const settings = await openSettingReplica(CONTEXT.user, simulation.environment("view"), {});
     await client.card.create({ title: "Apples" }).predicted;
     await client.card.create({ title: "Bread" }).predicted;
     const [title, setTitle] = createSignal("Apples");
@@ -335,11 +406,15 @@ test("follow a changing filter", async () => {
             {
                 package: import.meta.destack.package,
                 actions: new ActionRegistry(),
-                components: () => [],
+                theme: destackTheme,
                 sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
                 mount: ViewMount.detached({
                     context: CONTEXT,
-                    clients: () => new Map([[BOARD_ID, client]]),
+                    clients: () =>
+                        new Map<string, ObjectReplica>([
+                            [SPACE_ID, client],
+                            [CONTEXT.user.id, settings],
+                        ]),
                     signal: new AbortController().signal,
                     open: noSpace,
                 }),
@@ -425,7 +500,8 @@ test("hold an empty value until the replica has the query whole", async () => {
 
 test("end a query quietly once its scope stops opening", async () => {
     // follow cards of a scope that opens only when aborted
-    const { tab } = testWorld();
+    const { simulation, tab } = testWorld();
+    const settings = await openSettingReplica(CONTEXT.user, simulation.environment("view"), {});
     const reported: unknown[] = [];
     const report = vi.spyOn(globalThis, "reportError").mockImplementation((error) => {
         reported.push(error);
@@ -447,11 +523,11 @@ test("end a query quietly once its scope stops opening", async () => {
         {
             package: import.meta.destack.package,
             actions: new ActionRegistry(),
-            components: () => [],
+            theme: destackTheme,
             sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
             mount: ViewMount.detached({
                 context: CONTEXT,
-                clients: () => new Map(),
+                clients: () => new Map([[CONTEXT.user.id, settings]]),
                 signal: new AbortController().signal,
                 open: async (_scope, signal) => {
                     await waitAborted(signal);
@@ -475,10 +551,11 @@ test("follow objects by reference", async () => {
     // refer to two cards and one that does not exist, read in one query
     const { simulation, tab } = testWorld();
     const client = await openClient(simulation.environment("view"));
+    const settings = await openSettingReplica(CONTEXT.user, simulation.environment("view"), {});
     const apples = await client.card.create({ title: "Apples" }).predicted;
     const bread = await client.card.create({ title: "Bread" }).predicted;
     const references = [apples.id, bread.id, "card-01996ab0-0000-7000-8000-00000000000f"].map(
-        (id) => ({ ...card.typeReference, scope: BOARD_ID, id }),
+        (id) => ({ ...card.typeReference, scope: SPACE_ID, id }),
     );
     const element = document.createElement("main");
     onTestFinished(
@@ -490,11 +567,15 @@ test("follow objects by reference", async () => {
             {
                 package: import.meta.destack.package,
                 actions: new ActionRegistry(),
-                components: () => [],
+                theme: destackTheme,
                 sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
                 mount: ViewMount.detached({
                     context: CONTEXT,
-                    clients: () => new Map([[BOARD_ID, client]]),
+                    clients: () =>
+                        new Map<string, ObjectReplica>([
+                            [SPACE_ID, client],
+                            [CONTEXT.user.id, settings],
+                        ]),
                     signal: new AbortController().signal,
                     open: noSpace,
                 }),
@@ -534,6 +615,7 @@ test("open and close a space", async () => {
     // keep a card in a space the view's context does not open, and open it on request
     const { simulation, tab } = testWorld();
     const client = await openClient(simulation.environment("view"));
+    const settings = await openSettingReplica(CONTEXT.user, simulation.environment("view"), {});
     await client.$mutation(async (mutation) => {
         await mutation.collection(card).create({ title: "Apples" });
     }).predicted;
@@ -548,7 +630,7 @@ test("open and close a space", async () => {
 
     // list the space's cards by its identifier
     const Opened = () => {
-        const objects = useClient({ card }, { scope: () => BOARD_ID });
+        const objects = useClient({ card }, { scope: () => SPACE_ID });
         const cards = useQuery(() => objects.card.findMany({ orderBy: { title: "asc" } }));
 
         return <For each={cards()}>{(entry) => <li>{entry.title}</li>}</For>;
@@ -564,11 +646,11 @@ test("open and close a space", async () => {
         {
             package: import.meta.destack.package,
             actions: new ActionRegistry(),
-            components: () => [],
+            theme: destackTheme,
             sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
             mount: ViewMount.detached({
                 context: CONTEXT,
-                clients: () => new Map(),
+                clients: () => new Map([[CONTEXT.user.id, settings]]),
                 signal: new AbortController().signal,
                 open,
             }),
@@ -580,17 +662,20 @@ test("open and close a space", async () => {
     unmount();
 
     // open the space once, and stop it with the component
-    expect({ asked, isClosed: closing?.aborted }).toEqual({ asked: [BOARD_ID], isClosed: true });
+    expect({ asked, isClosed: closing?.aborted }).toEqual({ asked: [SPACE_ID], isClosed: true });
 });
 
 test("keep an opened space as the page's tabs arrive", async () => {
     // open a space before the page's tabs arrive
     const { simulation, tab } = testWorld();
     const client = await openClient(simulation.environment("view"));
+    const settings = await openSettingReplica(CONTEXT.user, simulation.environment("view"), {});
     await client.$mutation(async (mutation) => {
         await mutation.collection(card).create({ title: "Apples" });
     }).predicted;
-    const [clients, setClients] = createSignal<ReadonlyMap<string, typeof client>>(new Map());
+    const [clients, setClients] = createSignal<ReadonlyMap<string, ObjectReplica>>(
+        new Map([[CONTEXT.user.id, settings]]),
+    );
     const closings: AbortSignal[] = [];
     const open = async (_scope: string, signal: AbortSignal) => {
         closings.push(signal);
@@ -600,7 +685,7 @@ test("keep an opened space as the page's tabs arrive", async () => {
 
     // list the space's cards
     const Opened = () => {
-        const objects = useClient({ card }, { scope: () => BOARD_ID });
+        const objects = useClient({ card }, { scope: () => SPACE_ID });
         const cards = useQuery(() => objects.card.findMany({ orderBy: { title: "asc" } }));
 
         return <For each={cards()}>{(entry) => <li>{entry.title}</li>}</For>;
@@ -617,7 +702,7 @@ test("keep an opened space as the page's tabs arrive", async () => {
             {
                 package: import.meta.destack.package,
                 actions: new ActionRegistry(),
-                components: () => [],
+                theme: destackTheme,
                 sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
                 mount: ViewMount.detached({
                     context: CONTEXT,
@@ -633,7 +718,12 @@ test("keep an opened space as the page's tabs arrive", async () => {
     await changed(element, () => element.textContent === "Apples", RENDER_MILLISECONDS);
 
     // keep the opened space and its rows once the tabs arrive with the same scope
-    setClients(new Map([[BOARD_ID, client]]));
+    setClients(
+        new Map<string, ObjectReplica>([
+            [SPACE_ID, client],
+            [CONTEXT.user.id, settings],
+        ]),
+    );
     await frame();
     expect({
         text: element.textContent,
@@ -651,6 +741,7 @@ test("fail types the home does not describe", async () => {
             ObjectError.of("TYPE_NOT_FOUND", "object type board of 'boards' not found"),
         ),
     );
+    const settings = await openSettingReplica(CONTEXT.user, simulation.environment("view"), {});
     const element = document.createElement("main");
     onTestFinished(
         renderView(
@@ -668,11 +759,15 @@ test("fail types the home does not describe", async () => {
             {
                 package: import.meta.destack.package,
                 actions: new ActionRegistry(),
-                components: () => [],
+                theme: destackTheme,
                 sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
                 mount: ViewMount.detached({
                     context: CONTEXT,
-                    clients: () => new Map([[BOARD_ID, client]]),
+                    clients: () =>
+                        new Map<string, ObjectReplica>([
+                            [SPACE_ID, client],
+                            [CONTEXT.user.id, settings],
+                        ]),
                     signal: new AbortController().signal,
                     open: noSpace,
                 }),
@@ -696,6 +791,7 @@ test("fail a query its home refuses for good", async () => {
             ),
         ),
     );
+    const settings = await openSettingReplica(CONTEXT.user, simulation.environment("view"), {});
     const element = document.createElement("main");
     onTestFinished(
         renderView(
@@ -708,11 +804,15 @@ test("fail a query its home refuses for good", async () => {
             {
                 package: import.meta.destack.package,
                 actions: new ActionRegistry(),
-                components: () => [],
+                theme: destackTheme,
                 sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
                 mount: ViewMount.detached({
                     context: CONTEXT,
-                    clients: () => new Map([[BOARD_ID, client]]),
+                    clients: () =>
+                        new Map<string, ObjectReplica>([
+                            [SPACE_ID, client],
+                            [CONTEXT.user.id, settings],
+                        ]),
                     signal: new AbortController().signal,
                     open: noSpace,
                 }),
@@ -733,7 +833,7 @@ const editorGroup = defineSettingGroup({
     icon: "text-cursor",
 });
 
-/** An editor mode the person sets, which a device may override. */
+/** An editor mode the person sets, which a space may override. */
 const editor = defineSetting({
     name: "editor.mode",
     group: editorGroup,
@@ -742,7 +842,7 @@ const editor = defineSetting({
     schema: schema.enum(["standard", "vim"]),
     default: "standard",
     scope: "user",
-    overrides: ["device"],
+    overrides: ["space"],
 });
 
 /** The editor mode's schema. */
@@ -750,69 +850,6 @@ type EditorMode = typeof editor.definition.schema;
 
 /** The device the settings page runs on. */
 const DEVICE_ID = schema.identifier("device").parse("device-01996ab0-0000-7000-8000-000000000004");
-
-/** Show the person's editor mode and where it applies, passing out where it applies. */
-function EditorMode(properties: { readonly onTarget: (target: SettingTarget) => void }) {
-    const [mode, , target] = useSetting(editor);
-    properties.onTarget(target);
-
-    return <p>{`${mode()} ${target.current()}`}</p>;
-}
-
-test("show a setting's value and move it", async () => {
-    // follow the person's and the device's settings from the person's home
-    const { simulation, tab } = testWorld();
-    await using served = await openSettings({
-        settings: [editor],
-        scope: CONTEXT.user,
-        simulation,
-    });
-    const client = await followScope(served, CONTEXT.user.id, CONTEXT.user, DEVICE_ID);
-
-    // show the default, then the value the device stores
-    const element = document.createElement("main");
-    let target: SettingTarget | undefined;
-    onTestFinished(
-        renderView(() => <EditorMode onTarget={(each) => (target = each)} />, element, {
-            package: import.meta.destack.package,
-            actions: new ActionRegistry(),
-            components: () => [],
-            sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
-            mount: ViewMount.detached({
-                context: {
-                    ...CONTEXT,
-                    space: "space-01996ab0-0000-7000-8000-000000000005",
-                    installation: "installation-01996ab0-0000-7000-8000-000000000006",
-                    device: DEVICE_ID,
-                },
-                clients: () => new Map([[CONTEXT.user.id, client]]),
-                signal: new AbortController().signal,
-                open: noSpace,
-            }),
-            localization: () => Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" }),
-            environment: tab,
-        }),
-    );
-    await changed(element, () => element.textContent === "standard default", RENDER_MILLISECONDS);
-    await client.deviceSetting.set({
-        packageId: editor.reference.packageId,
-        name: editor.reference.name,
-        value: "vim",
-        edition: 1,
-    }).predicted;
-    await changed(element, () => element.textContent === "vim device", RENDER_MILLISECONDS);
-
-    // move the value everywhere, which shows only once the device's value is removed, then back
-    const moving = present(target, "the editor mode's target");
-    expect(moving.options).toEqual(["everywhere", "device"]);
-    await moving.move("everywhere");
-    await changed(element, () => element.textContent === "vim everywhere", RENDER_MILLISECONDS);
-    await moving.move("device");
-    await changed(element, () => element.textContent === "vim device", RENDER_MILLISECONDS);
-});
-
-/** The second device the person opens settings on. */
-const PHONE_ID = schema.identifier("device").parse("device-01996ab0-0000-7000-8000-000000000007");
 
 /** Show the person's editor mode and where it applies, passing out the setting's state. */
 function EditorState(properties: { readonly onState: (state: SettingState<EditorMode>) => void }) {
@@ -823,112 +860,55 @@ function EditorState(properties: { readonly onState: (state: SettingState<Editor
     return <p>{`${mode()} ${target.current()}`}</p>;
 }
 
-test("set a value on one device alone", async () => {
-    // open the person's settings on a laptop and a phone
+test("show a setting's value and move it", async () => {
+    // follow the person's settings from the person's home
     const { simulation, tab } = testWorld();
-    await using served = await openSettings({
+    await using served = await openSettingStore({
         settings: [editor],
         scope: CONTEXT.user,
         simulation,
     });
-    const show = async (device: Identifier<"device">) => {
-        const client = await followScope(served, CONTEXT.user.id, CONTEXT.user, device);
-        const element = document.createElement("main");
-        let state: SettingState<EditorMode> | undefined;
-        onTestFinished(
-            renderView(() => <EditorState onState={(each) => (state = each)} />, element, {
-                package: import.meta.destack.package,
-                actions: new ActionRegistry(),
-                components: () => [],
-                sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
-                mount: ViewMount.detached({
-                    context: {
-                        ...CONTEXT,
-                        space: "space-01996ab0-0000-7000-8000-000000000005",
-                        installation: "installation-01996ab0-0000-7000-8000-000000000006",
-                        device,
-                    },
-                    clients: () => new Map([[CONTEXT.user.id, client]]),
-                    signal: new AbortController().signal,
-                    open: noSpace,
-                }),
-                localization: () => Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" }),
-                environment: tab,
-            }),
-        );
+    const client = await served.replicate(
+        { setting, deviceSetting },
+        { scope: CONTEXT.user.id, caller: CONTEXT.user },
+    );
 
-        return { element, state: () => present(state, "the editor mode's state") };
-    };
-    const laptop = await show(DEVICE_ID);
-    const phone = await show(PHONE_ID);
-    const shown = async (laptopText: string, phoneText: string) => {
-        await changed(
-            laptop.element,
-            () => laptop.element.textContent === laptopText,
-            RENDER_MILLISECONDS,
-        );
-        await changed(
-            phone.element,
-            () => phone.element.textContent === phoneText,
-            RENDER_MILLISECONDS,
-        );
-    };
-
-    // set vim everywhere from the laptop, which both devices show
-    const [, set, target] = laptop.state();
-    await set("vim").predicted;
-    await shown("vim everywhere", "vim everywhere");
-
-    // move it to the laptop alone, then set standard there, which the phone never shows
-    await target.move("device");
-    await shown("vim device", "vim everywhere");
-    await set("standard").predicted;
-    await shown("standard device", "vim everywhere");
-});
-
-test("show a setting on a page without a device", async () => {
-    // follow the person's settings from the person's home, on a page without a device
-    const { simulation, tab } = testWorld();
-    await using served = await openSettings({
-        settings: [editor],
-        scope: CONTEXT.user,
-        simulation,
-    });
-    const client = await followScope(served, CONTEXT.user.id, CONTEXT.user);
-
-    // show the default, and offer only everywhere
+    // show the default
     const element = document.createElement("main");
-    let target: SettingTarget | undefined;
+    let state: SettingState<EditorMode> | undefined;
     onTestFinished(
-        renderView(
-            () => (
-                <Errored fallback={(error) => <p>{failureMessage(error())}</p>}>
-                    <EditorMode onTarget={(each) => (target = each)} />
-                </Errored>
-            ),
-            element,
-            {
-                package: import.meta.destack.package,
-                actions: new ActionRegistry(),
-                components: () => [],
-                sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
-                mount: ViewMount.detached({
-                    context: {
-                        ...CONTEXT,
-                        space: "space-01996ab0-0000-7000-8000-000000000005",
-                        installation: "installation-01996ab0-0000-7000-8000-000000000006",
-                    },
-                    clients: () => new Map([[CONTEXT.user.id, client]]),
-                    signal: new AbortController().signal,
-                    open: noSpace,
+        renderView(() => <EditorState onState={(each) => (state = each)} />, element, {
+            package: import.meta.destack.package,
+            actions: new ActionRegistry(),
+            theme: destackTheme,
+            sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
+            mount: ViewMount.detached({
+                context: ViewContext.parse({
+                    ...CONTEXT,
+                    space: "space-01996ab0-0000-7000-8000-000000000005",
+                    installation: "installation-01996ab0-0000-7000-8000-000000000006",
                 }),
-                localization: () => Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" }),
-                environment: tab,
-            },
-        ),
+                clients: () => new Map([[CONTEXT.user.id, client]]),
+                signal: new AbortController().signal,
+                open: noSpace,
+            }),
+            localization: () => Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" }),
+            environment: tab,
+        }),
     );
     await changed(element, () => element.textContent === "standard default", RENDER_MILLISECONDS);
-    expect(present(target, "the editor mode's target").options).toEqual(["everywhere"]);
+
+    // set vim everywhere, offered everywhere and in the space
+    const [, set, target] = present(state, "the editor mode's state");
+    await set("vim").predicted;
+    await changed(element, () => element.textContent === "vim everywhere", RENDER_MILLISECONDS);
+    expect(target.options).toEqual(["everywhere", "space"]);
+
+    // move the value to the space, then back everywhere
+    await target.move("space");
+    await changed(element, () => element.textContent === "vim space", RENDER_MILLISECONDS);
+    await target.move("everywhere");
+    await changed(element, () => element.textContent === "vim everywhere", RENDER_MILLISECONDS);
 });
 
 /** A device's zoom, stored on the device. */
@@ -946,6 +926,7 @@ test("refuse a device setting on a page without a device", async () => {
     // render a device setting on a page without one
     const { simulation, tab } = testWorld();
     const client = await openClient(simulation.environment("view"));
+    const settings = await openSettingReplica(CONTEXT.user, simulation.environment("view"), {});
     const element = document.createElement("main");
     onTestFinished(
         renderView(
@@ -962,11 +943,15 @@ test("refuse a device setting on a page without a device", async () => {
             {
                 package: import.meta.destack.package,
                 actions: new ActionRegistry(),
-                components: () => [],
+                theme: destackTheme,
                 sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
                 mount: ViewMount.detached({
                     context: CONTEXT,
-                    clients: () => new Map([[BOARD_ID, client]]),
+                    clients: () =>
+                        new Map<string, ObjectReplica>([
+                            [SPACE_ID, client],
+                            [CONTEXT.user.id, settings],
+                        ]),
                     signal: new AbortController().signal,
                     open: noSpace,
                 }),
@@ -975,7 +960,11 @@ test("refuse a device setting on a page without a device", async () => {
             },
         ),
     );
-    expect(element.textContent).toBe("setting 'device.zoom' is invalid: the page has no device");
+
+    // show the refusal once the person's theme resolves
+    const refusal = "setting 'device.zoom' is invalid: the page has no device";
+    await changed(element, () => element.textContent === refusal, RENDER_MILLISECONDS);
+    expect(element.textContent).toBe(refusal);
 });
 
 /** Show the device's zoom and where it applies, setting it on a press. */
@@ -992,8 +981,15 @@ function Zoom() {
 test("show and set a device's own setting", async () => {
     // follow the device's settings from the person's home
     const { simulation, tab } = testWorld();
-    await using served = await openSettings({ settings: [zoom], scope: CONTEXT.user, simulation });
-    const client = await followScope(served, CONTEXT.user.id, CONTEXT.user, DEVICE_ID);
+    await using served = await openSettingStore({
+        settings: [zoom],
+        scope: CONTEXT.user,
+        simulation,
+    });
+    const client = await served.replicate(
+        { setting, deviceSetting },
+        { scope: CONTEXT.user.id, caller: CONTEXT.user, device: DEVICE_ID },
+    );
 
     // show the default on the device's page
     const element = document.createElement("main");
@@ -1001,7 +997,7 @@ test("show and set a device's own setting", async () => {
         renderView(() => <Zoom />, element, {
             package: import.meta.destack.package,
             actions: new ActionRegistry(),
-            components: () => [],
+            theme: destackTheme,
             sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
             mount: ViewMount.detached({
                 context: { ...CONTEXT, device: DEVICE_ID },

@@ -1,13 +1,13 @@
 import { IconSprite } from "@destack/icon";
-import { createEffect, createRoot, createSignal, untrack } from "solid-js";
+import { createSignal } from "solid-js";
 import { hydrate, render } from "@solidjs/web";
 import { TelemetryScope } from "@destack/telemetry";
 import { Failure } from "@destack/error";
 import type { Environment } from "@destack/environment";
 import type { BrowserCapability, BrowserEnvironment } from "@destack/environment/browser";
 import "../styles/styles.ts";
-import { Catalog, Locale, type LocaleTag, Localization, SOURCE_LOCALE } from "@destack/locale";
-import { type JsonObject, present, schema, type TimeZone, Version } from "@destack/schema";
+import { Catalog, Locale, Localization, SOURCE_LOCALE } from "@destack/locale";
+import { type JsonObject, present, schema, Version } from "@destack/schema";
 import { OriginPath, PackageId } from "@destack/package";
 import { ChannelReplica, DeviceElection } from "@destack/object/client/browser";
 import { BrowserClient } from "@destack/account/browser";
@@ -27,8 +27,6 @@ import { CONTEXT_ELEMENT, CONTEXT_SCOPES, ViewContext } from "../declare/context
 import { ScopePath } from "@destack/object";
 import { account, space, user } from "@destack/account/object";
 import { setting } from "@destack/setting/object";
-import { themeOf } from "@destack/theme/declare";
-import { Presentation, type Page } from "./presentation.ts";
 import type { View } from "../declare/view.ts";
 import {
     CONSENT_EVENT,
@@ -257,17 +255,21 @@ async function attach(
     const actions = page.actions.adopt(host.element, { keys: view.keys, environment }, signal);
     const attaching = opened.follow(actions, signal);
 
-    // render the view
-    const loaded = await ViewPage.open(view, declared);
-    const first = Localization.of(SOURCE_LOCALE, [], { timeZone: environment.timeZone });
-    const [localization, setLocalization] = createSignal(first, { ownedWrite: true });
+    // render the view in the context's language, its catalogs fetched beside its page
+    const [loaded, catalogs] = await Promise.all([
+        ViewPage.open(view, declared),
+        fetchCatalogs(context, root, view.package.id, environment),
+    ]);
+    const localization = Localization.of(context.locale, catalogs, {
+        timeZone: context.timeZone,
+    });
     const dispose = render(
         () =>
             loaded.content(opened.mount, {
                 actions,
-                localization,
+                localization: () => localization,
                 environment,
-                components: page.components,
+                theme: loaded.theme,
                 sprite: new IconSprite(loaded.icons, new IconSpriteDocument(document)),
             }),
         host.element,
@@ -276,26 +278,6 @@ async function attach(
     for (const action of module.actions()) {
         actions.offer(action);
     }
-
-    // localize it in the page's language as it changes
-    const localizing = await PageLocalization.open(setLocalization, {
-        owner: view.package.id,
-        locale: untrack(page.locale),
-        timeZone: untrack(page.timeZone),
-        signal,
-        environment,
-        origin: root,
-        catalogs: new Set(context.catalogs),
-    });
-    const stop = createRoot((release) => {
-        createEffect(
-            () => [page.locale(), page.timeZone()] as const,
-            ([locale, timeZone]) => localizing.switch(locale, timeZone),
-        );
-
-        return release;
-    });
-    signal.addEventListener("abort", stop, { once: true });
 
     // follow its scopes once its tabs open
     const { ready } = await attaching;
@@ -372,7 +354,6 @@ export async function mount(
                 stopping.signal,
                 rendered,
             );
-            const device = await devicing;
 
             // send through a tab once they open, else to the origin, failing the exports once they cannot open
             const target = {
@@ -394,15 +375,8 @@ export async function mount(
                 (error: unknown) => sending.reject(error),
             );
 
-            // present the page as this browser last showed it, else its defaults, under the package's theme
-            const theme = themeOf(declared.theme);
-            const presented = { context, packageId: view.package.id, theme };
-            const visiting = device === undefined ? visitor(presented, environment) : undefined;
-            const first = await instruments.span("destack.page.presentation", {}, () =>
-                firstPresentation(presented, visiting, environment),
-            );
+            // load Destack's typefaces
             appendFaces(document, destackFonts);
-            restyle(first);
 
             // reload a development build once its origin serves another build, as live reload servers do
             if (!Version.isRelease(release)) {
@@ -411,28 +385,25 @@ export async function mount(
                     .catch(reportError);
             }
 
-            // hydrate the server's page in the language it rendered, its scopes empty until the device's tabs open
-            const page = await opening;
-            const server = page.root(rendered, new IconSpriteDocument(document));
-            const [localization, setLocalization] = createSignal(server.localization, {
-                ownedWrite: true,
+            // hydrate the server's page in the context's language, its scopes empty until the device's tabs open
+            const [page, catalogs] = await Promise.all([
+                opening,
+                fetchCatalogs(context, root, view.package.id, environment),
+            ]);
+            const localization = Localization.of(context.locale, catalogs, {
+                timeZone: context.timeZone,
             });
-            const [keybindings, setKeybindings] = createSignal(first.keybindings, {
-                ownedWrite: true,
-            });
-            const [components, setComponents] = createSignal(server.components(), {
-                ownedWrite: true,
-            });
-            const actions = new ActionRegistry({ keybindings, keys: view.keys, environment });
+            const server = page.root(rendered, new IconSpriteDocument(document), localization);
+            const actions = new ActionRegistry({ keys: view.keys, environment });
             const attaching = opened.follow(actions, stopping.signal);
             const dispose = await instruments.span("destack.page.hydrate", {}, () =>
                 hydrate(
                     () =>
                         page.render(opened.mount, {
                             actions,
-                            localization,
+                            localization: server.localization,
                             environment: rendered,
-                            components,
+                            theme: page.theme,
                             sprite: server.sprite,
                         }),
                     document,
@@ -440,33 +411,17 @@ export async function mount(
             );
             performance.mark(HYDRATED_MARK);
 
-            // give components the person's theme defaults once the server's markup is hydrated
-            setComponents(first.components);
-
             // offer the package's actions and those the view offers
             for (const action of module.actions()) {
                 actions.offer(action);
             }
 
-            // localize the page in its person's language once its own package's catalogs arrive
-            const localizing = await PageLocalization.open(setLocalization, {
-                owner: view.package.id,
-                locale: first.locale,
-                timeZone: first.timeZone,
-                signal: stopping.signal,
-                environment,
-                origin: root,
-                catalogs: new Set(context.catalogs),
-            });
-
             // run the person's key combinations and open the command palette over the view
-            let shown = first;
             const overlay = new PaletteOverlay({
                 actions,
                 declared: declared.actions,
                 navigation,
-                localization: () => localizing.localization,
-                presentation: () => shown,
+                localization: () => localization,
             });
             overlay.listen(stopping.signal);
             actions.handle(palette, { run: (event) => overlay.open(event.element) });
@@ -487,34 +442,8 @@ export async function mount(
             };
             window.addEventListener("pagehide", () => void unmount(), { once: true });
 
-            // follow the device once its tabs open: its scopes, undo across them and the person's presentation
-            const { tabs, ready } = await attaching;
-            const following =
-                visiting ??
-                Presentation.follow(
-                    presented,
-                    present(tabs.get(context.user.id), "the person's own scope"),
-                    present(device, "the person's device").id,
-                    stopping.signal,
-                );
-
-            // restyle on each change, localize in a new language and follow the keybindings
-            void (async () => {
-                for await (const next of following) {
-                    restyle(next);
-                    localizing.switch(next.locale, next.timeZone);
-                    shown = next;
-                    setKeybindings(next.keybindings);
-                    setComponents(next.components);
-                    Presentation.cache(presented, next, environment.storage);
-                }
-            })().catch((error: unknown) => {
-                if (!stopping.signal.aborted) {
-                    globalThis.reportError(error);
-                }
-            });
-
             // fail with a device that cannot open
+            const { ready } = await attaching;
             await instruments.span("destack.page.ready", {}, () => ready);
 
             return unmount;
@@ -522,196 +451,23 @@ export async function mount(
     );
 }
 
-/** Where a rendering's catalogs sit, the language it starts in and how long it lives. */
-interface RenderingOptions {
-    /** The package whose build serves the page, beside whose catalogs the others sit. */
-    readonly owner: PackageId;
-    /** The language it starts in. */
-    readonly locale: LocaleTag;
-    /** The starting time zone. */
-    readonly timeZone: TimeZone;
-    /** Abort its loads once the page goes. */
-    readonly signal: AbortSignal;
-    /** The page's network its catalogs load through. */
-    readonly environment: Pick<BrowserEnvironment, "network">;
-    /** The page's origin with its base, below which its build serves the catalogs. */
-    readonly origin: string;
-    /** The catalogs the page's builds serve, by path below its base. */
-    readonly catalogs: ReadonlySet<string>;
-}
-
-/** A page's localization in its person's language, loading each package's catalogs on first use. */
-class PageLocalization {
-    /** Publish a localization to the page, which renders its messages again in place. */
-    readonly #publish: (localization: Localization) => void;
-    /** The package whose build serves the page, beside whose catalogs the others sit. */
-    readonly #owner: PackageId;
-    /** Abort the loads once the page goes. */
-    readonly #signal: AbortSignal;
-    /** The page's network and origin its catalogs load through, and the catalogs served. */
-    readonly #source: Pick<RenderingOptions, "environment" | "origin" | "catalogs">;
-    /** The packages whose messages the page renders, whose catalogs each language loads. */
-    readonly #packages: Set<PackageId>;
-    /** The loaded catalogs by language and package, none for a package without a translation. */
-    readonly #catalogs: Map<LocaleTag, Map<PackageId, Catalog[]>>;
-    /** The language rendered. */
-    #locale: LocaleTag;
-    /** The time zone instants are written in. */
-    #timeZone: TimeZone;
-    /** The localization published, which the page's own overlays render their messages in. */
-    #localization: Localization;
-
-    /** Localize a page in a language with its own package's catalogs. */
-    private constructor(
-        publish: (localization: Localization) => void,
-        options: RenderingOptions,
-        own: Catalog[],
-    ) {
-        // keep the publisher, the language and the own package's catalogs, and publish
-        this.#publish = publish;
-        this.#owner = options.owner;
-        this.#source = options;
-        this.#signal = options.signal;
-        this.#packages = new Set([options.owner]);
-        this.#catalogs = new Map([[options.locale, new Map([[options.owner, own]])]]);
-        this.#locale = options.locale;
-        this.#timeZone = options.timeZone;
-        this.#localization = this.#localize();
-        publish(this.#localization);
-    }
-
-    /** Localize a page in a language once its own package's catalogs arrive. */
-    static async open(
-        publish: (localization: Localization) => void,
-        options: RenderingOptions,
-    ): Promise<PageLocalization> {
-        const own = await fetchCatalogs(options.owner, options.locale, options.owner, options);
-
-        return new PageLocalization(publish, options, own);
-    }
-
-    /** The localization published. */
-    get localization(): Localization {
-        return this.#localization;
-    }
-
-    /** Localize in a language and time zone. */
-    switch(locale: LocaleTag, timeZone: TimeZone): void {
-        // skip an unchanged language and time zone
-        if (locale === this.#locale && timeZone === this.#timeZone) {
-            return;
-        }
-        // write instants in the new time zone
-        else if (locale === this.#locale) {
-            this.#timeZone = timeZone;
-            this.#localization = this.#localize();
-            this.#publish(this.#localization);
-        }
-        // draw in the latest language and time zone
-        else {
-            this.#locale = locale;
-            this.#timeZone = timeZone;
-            this.#refresh(locale, [...this.#packages]);
-        }
-    }
-
-    /** Load a package's catalogs once its first message renders, publishing again with them. */
-    #request(packageId: PackageId): void {
-        // load a package once, in the language shown
-        if (!this.#packages.has(packageId)) {
-            this.#packages.add(packageId);
-            this.#refresh(this.#locale, [packageId]);
-        }
-    }
-
-    /** Load some packages' catalogs in a language, publishing again while it is shown. */
-    #refresh(locale: LocaleTag, packages: readonly PackageId[]): void {
-        this.#load(locale, packages).then(
-            () => {
-                // publish while the page still shows the language
-                if (locale === this.#locale && !this.#signal.aborted) {
-                    this.#localization = this.#localize();
-                    this.#publish(this.#localization);
-                }
-            },
-            (error: unknown) => globalThis.reportError(error),
-        );
-    }
-
-    /** Load the catalogs of some packages in a language that it has yet to load. */
-    async #load(locale: LocaleTag, packages: readonly PackageId[]): Promise<void> {
-        // fetch the packages the language has no catalogs of yet
-        const loaded = this.#catalogs.get(locale) ?? new Map<PackageId, Catalog[]>();
-        this.#catalogs.set(locale, loaded);
-        const missing = packages.filter((packageId) => !loaded.has(packageId));
-        await Promise.all(
-            missing.map(async (packageId) => {
-                loaded.set(
-                    packageId,
-                    await fetchCatalogs(packageId, locale, this.#owner, this.#source),
-                );
-            }),
-        );
-    }
-
-    /** Bind the language shown to its loaded catalogs, asking for each package's on first use. */
-    #localize(): Localization {
-        const catalogs = [...(this.#catalogs.get(this.#locale)?.values() ?? [])].flat();
-
-        return Localization.of(this.#locale, catalogs, {
-            request: (packageId) => this.#request(packageId),
-            timeZone: this.#timeZone,
-        });
-    }
-}
-
-/** Present a page to an anonymous visitor once, in the browser's language and the defaults. */
-async function* visitor(
-    page: Page,
-    environment: Pick<BrowserEnvironment, "locale" | "timeZone">,
-): AsyncGenerator<Presentation, void> {
-    const { locale, timeZone } = environment;
-    yield Presentation.resolve(page, { locale, timeZone, chain: [] }, [], []);
-}
-
-/** Apply the theme's style and the language the page shows. */
-function restyle(display: Presentation): void {
-    // replace the root's custom properties and color scheme
-    const root = document.documentElement;
-    for (let index = root.style.length - 1; index >= 0; index--) {
-        const property = root.style.item(index);
-        if (!(property in display.style)) {
-            root.style.removeProperty(property);
-        }
-    }
-    for (const [property, value] of Object.entries(display.style)) {
-        root.style.setProperty(property, value);
-    }
-
-    // follow the color scheme in the page's metadata and the language in its root
-    document
-        .querySelector('meta[name="color-scheme"]')
-        ?.setAttribute("content", display.style["color-scheme"] ?? "light dark");
-    root.lang = display.locale;
-}
-
-/** Fetch a package's catalogs along a language's fallback chain from the page's build. */
+/** Fetch the catalogs of a page's language and its fallbacks from the page's builds. */
 async function fetchCatalogs(
-    packageId: PackageId,
-    locale: LocaleTag,
+    context: ViewContext,
+    root: string,
     owner: PackageId,
-    options: Pick<RenderingOptions, "environment" | "origin" | "catalogs">,
+    environment: Pick<BrowserEnvironment, "network">,
 ): Promise<Catalog[]> {
-    // fetch only the catalogs the page's builds serve
-    const served = Locale.fallback(locale, SOURCE_LOCALE).filter((tag) =>
-        options.catalogs.has(Catalog.path({ package: packageId, locale: tag }, owner)),
+    // fetch the served catalogs of the language's fallback chain
+    const chain = Locale.fallback(context.locale, SOURCE_LOCALE);
+    const paths = context.catalogs.filter((path) =>
+        chain.includes(present(Catalog.at(path), `the catalog at '${path}'`).locale),
     );
-    const fetched = await Promise.all(
-        served.map(async (tag) => {
-            // fetch the catalog at its build path
-            const path = `/${Catalog.path({ package: packageId, locale: tag }, owner)}`;
-            const request = new Request(`${options.origin}${path}`);
-            const response = await options.environment.network.fetch(request);
+
+    return await Promise.all(
+        paths.map(async (path) => {
+            // fetch the catalog at its build path, refusing a failed response
+            const response = await environment.network.fetch(new Request(`${root}/${path}`));
             if (!response.ok) {
                 throw ViewError.peer(
                     "CATALOG",
@@ -720,20 +476,9 @@ async function fetchCatalogs(
                 );
             }
 
-            // require the package and language of its path
-            const catalog = Catalog.parse(await response.json());
-            if (catalog.package !== packageId || catalog.locale !== tag) {
-                throw ViewError.of(
-                    "CATALOG_UNREACHABLE",
-                    `could not use the catalog at '${path}': it is for another package or language`,
-                );
-            }
-
-            return [catalog];
+            return Catalog.of(path, await response.json(), owner);
         }),
     );
-
-    return fetched.flat();
 }
 
 /** Open a tab for each scope a view's context opens over the person's device, and others later. */
@@ -875,32 +620,4 @@ async function syncOwn(tab: ChannelReplica, scope: string): Promise<void> {
             .subscribe().ready,
         settings.findMany({ where: { scope } }).subscribe().ready,
     ]);
-}
-
-/** Take a page's first presentation: the person's last in this browser, else defaults. */
-async function firstPresentation(
-    page: Page,
-    visiting: AsyncGenerator<Presentation, void> | undefined,
-    environment: Pick<BrowserEnvironment, "storage" | "locale" | "timeZone">,
-): Promise<Presentation> {
-    // show a person their last presentation in this browser, else the defaults until their device answers
-    const remembered =
-        visiting === undefined ? Presentation.cached(page, environment.storage) : undefined;
-    if (remembered !== undefined) {
-        return remembered;
-    }
-    // show a person this browser has not shown the page the defaults
-    else if (visiting === undefined) {
-        const { locale, timeZone } = environment;
-
-        return Presentation.resolve(page, { locale, timeZone, chain: [] }, [], []);
-    }
-
-    // show a visitor the page's own presentation
-    const opened = await visiting.next();
-    if (opened.done === true) {
-        throw new TypeError("the visitor's presentation ended before the page showed");
-    }
-
-    return opened.value;
 }

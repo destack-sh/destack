@@ -1,12 +1,12 @@
+import { destackTheme } from "@destack/theme/declare";
 import { ViewMount } from "../page/context.ts";
+import { ViewContext } from "../declare/context.ts";
+import { openSettingReplica } from "@destack/setting/test";
 import { testWorld } from "../test/browser.ts";
 import { IconLibrary, IconSprite } from "@destack/icon";
 import { Localization, SOURCE_LOCALE } from "@destack/locale";
 import { principal } from "@destack/access";
-import { TestDatabase } from "@destack/db/test";
 import { draft } from "@destack/object";
-import { ObjectRemote } from "@destack/object/client";
-import { DeviceReplica } from "@destack/object/device";
 import { Digest } from "@destack/schema";
 import { Scope } from "@destack/sync";
 import { expect, onTestFinished, test } from "@destack/test";
@@ -41,24 +41,9 @@ function Title() {
 }
 
 test("keep a draft after a pause", async () => {
-    // keep the person's drafts offline
+    // keep the person's drafts offline, beside their settings
     const { simulation, tab } = testWorld();
-    const storage = await TestDatabase.create(DeviceReplica.tables({ draft }), {
-        environment: simulation.environment("view"),
-    });
-    await DeviceReplica.migrate(storage.database, USER.id, { draft });
-    const client = await DeviceReplica.open({
-        environment: simulation.environment("view"),
-        database: storage.database,
-        objects: { draft },
-        scope: USER.id,
-        caller: USER,
-        remote: ObjectRemote.unanswered(),
-    });
-    onTestFinished(async () => {
-        await client.$close();
-        await storage.close();
-    });
+    const client = await openSettingReplica(USER, simulation.environment("view"), { draft });
     const rows = async () =>
         client.$database
             .select({ key: draft.table.key, value: draft.table.value })
@@ -70,10 +55,10 @@ test("keep a draft after a pause", async () => {
         renderView(() => <Title />, element, {
             package: import.meta.destack.package,
             actions: new ActionRegistry(),
-            components: () => [],
+            theme: destackTheme,
             sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
             mount: ViewMount.detached({
-                context: {
+                context: ViewContext.parse({
                     installation: INSTALLATION,
                     space: "space-01996ab0-0000-7000-8000-000000000005",
                     account: "account-01996ab0-0000-7000-8000-000000000002",
@@ -86,8 +71,10 @@ test("keep a draft after a pause", async () => {
                     base: "",
                     universe: "https://destack.app",
                     catalogs: [],
+                    locale: "en",
+                    timeZone: "UTC",
                     user: USER,
-                },
+                }),
                 clients: () => new Map([[USER.id, client]]),
                 signal: new AbortController().signal,
                 open: refuse,

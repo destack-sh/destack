@@ -771,7 +771,7 @@ function entryModule(
             `import { Environment, ViewServer } from "${VIEW_PACKAGE}/static";`,
             imported,
             ``,
-            `const page = await ViewServer.open(view, ${declared}, Environment.system);`,
+            `const page = await ViewServer.open(view, ${declared}, Environment.system, []);`,
             ``,
             `export function routes() {`,
             `    return page.routes();`,

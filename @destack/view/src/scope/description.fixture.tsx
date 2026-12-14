@@ -4,7 +4,7 @@ import { ObjectStoreDescription } from "@destack/object/client";
 import { PackageVersion } from "@destack/package";
 import { Digest } from "@destack/schema";
 import { testHost } from "@destack/test/host";
-import type { ViewContext } from "../declare/context.ts";
+import { ViewContext } from "../declare/context.ts";
 import { defineView } from "../declare/view.ts";
 import { ViewMount } from "../page/context.ts";
 import { Loading } from "../solid/loading.ts";
@@ -19,10 +19,10 @@ const STORE_PACKAGE = PackageVersion.parse({
 });
 
 /** What the host gives the served view. */
-const CONTEXT: ViewContext = {
-    installation: "installation-store",
-    space: "space-home",
-    account: "account-ada",
+const CONTEXT = ViewContext.parse({
+    installation: "installation-01996ab0-0000-7000-8000-00000000f00a",
+    space: "space-01996ab0-0000-7000-8000-00000000f005",
+    account: "account-01996ab0-0000-7000-8000-00000000f006",
     address: "@example",
     view: "store",
     objects: {},
@@ -31,7 +31,9 @@ const CONTEXT: ViewContext = {
     user: { packageId: STORE_PACKAGE.id, type: "anonymous", scope: "universe", id: "anonymous" },
     universe: "https://destack.example",
     catalogs: [],
-};
+    locale: "en",
+    timeZone: "UTC",
+});
 
 /** The digest of what the browser's machine serves. */
 export const DIGEST = Digest.parse("d".repeat(64));
@@ -69,7 +71,7 @@ export function mount(signal: AbortSignal): ViewMount {
 
 /** Serve the view's page, its server reaching no store. */
 export async function serve(): Promise<string> {
-    const server = await ViewServer.open(view, { actions: [], icons: [] }, testHost());
+    const server = await ViewServer.open(view, { actions: [], icons: [] }, testHost(), []);
     const response = await server.respond(
         new Request("https://store--home--ada.space.example/store"),
         { script: "/view.js", stylesheets: [], preloads: [], context: CONTEXT },

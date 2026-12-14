@@ -1,4 +1,6 @@
+import { destackTheme } from "@destack/theme/declare";
 import { ViewMount } from "../page/context.ts";
+import { ViewContext } from "../declare/context.ts";
 import { testWorld } from "../test/browser.ts";
 import { IconLibrary, IconSprite } from "@destack/icon";
 import { principal, through } from "@destack/access";
@@ -19,7 +21,8 @@ import { ObjectRemote } from "@destack/object/client";
 import { DeviceReplica, type DeviceClient } from "@destack/object/device";
 import type { ObjectReplica } from "@destack/object/client";
 import { Digest, schema } from "@destack/schema";
-import { followScope, openSettings } from "@destack/setting/test";
+import { deviceSetting, setting } from "@destack/setting/object";
+import { openSettingStore } from "@destack/setting/test";
 import { objectViews } from "../setting/view.ts";
 import { Scope } from "@destack/sync";
 import { expect, onTestFinished, test } from "@destack/test";
@@ -115,12 +118,15 @@ test("list declared, saved and arranged views, sharing and resetting them", asyn
     const { simulation, tab } = testWorld();
     const environment = simulation.environment("view");
     const space = await openClient(environment, { card, objectView, property }, SPACE_ID);
-    await using served = await openSettings({
+    await using served = await openSettingStore({
         settings: [objectViews],
         scope: USER,
         simulation,
     });
-    const person = await followScope(served, USER.id, USER);
+    const person = await served.replicate(
+        { setting, deviceSetting },
+        { scope: USER.id, caller: USER },
+    );
 
     // show the declared and derived views
     const element = document.createElement("main");
@@ -128,10 +134,10 @@ test("list declared, saved and arranged views, sharing and resetting them", asyn
         renderView(() => <Views />, element, {
             package: import.meta.destack.package,
             actions: new ActionRegistry(),
-            components: () => [],
+            theme: destackTheme,
             sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
             mount: ViewMount.detached({
-                context: {
+                context: ViewContext.parse({
                     installation: "installation-01996ab0-0000-7000-8000-000000000013",
                     space: SPACE_ID,
                     account: "account-01996ab0-0000-7000-8000-000000000014",
@@ -144,8 +150,10 @@ test("list declared, saved and arranged views, sharing and resetting them", asyn
                     base: "",
                     universe: "https://destack.app",
                     catalogs: [],
+                    locale: "en",
+                    timeZone: "UTC",
                     user: USER,
-                },
+                }),
                 clients: () =>
                     new Map<string, ObjectReplica>([
                         [SPACE_ID, space],

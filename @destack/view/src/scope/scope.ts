@@ -27,7 +27,7 @@ export type SettingState<Value extends schema.Schema> = readonly [
     value: Accessor<schema.Infer<Value>>,
     set: (
         value: schema.Infer<Value>,
-        place?: Omit<SettingPlacement, "scope"> | "device",
+        place?: Omit<SettingPlacement, "scope">,
     ) => Submission<unknown>,
     target: SettingTarget,
 ];
@@ -61,30 +61,23 @@ export function useSetting<Value extends schema.Schema>(
 
     // select the person's or space's installation, or the page's device through the person's scope
     const placement = createMemo(() => {
-        // read the scope from the view's context, and the device where it has one
-        const context = view();
-        const device =
-            context.device === undefined
-                ? {}
-                : { device: schema.identifier("device").parse(context.device) };
-
         // select the device's own setting
+        const context = view();
         if (kind === "device") {
-            const own = schema.identifier("device").parse(context.device);
+            const own = present(context.device, "the page's device");
             const person = ViewContext.scope(context, "user");
 
             return { selection: { scope: own }, at: { scope: person, device: own } };
         }
         // select the person's or the space's setting
         else {
-            const space = schema.identifier("space").parse(context.space);
-            const installation = schema.identifier("installation").parse(context.installation);
+            const { space, installation } = context;
             const selection =
                 kind === "user"
                     ? { scope: ViewContext.scope(context, "user"), space, installation, ...placed }
                     : { scope: space, installation, ...placed };
 
-            return { selection, at: { scope: selection.scope, ...device } };
+            return { selection, at: { scope: selection.scope } };
         }
     });
     const scope = () => placement().at.scope;
@@ -96,8 +89,7 @@ export function useSetting<Value extends schema.Schema>(
         // resolve a visitor's user setting from its default
         const context = view();
         if (kind === "user" && !principal.user.is(context.user)) {
-            const space = schema.identifier("space").parse(context.space);
-            const installation = schema.identifier("installation").parse(context.installation);
+            const { space, installation } = context;
 
             return declared.resolve({ scope: null, space, installation, ...placed }, [], []);
         }
@@ -126,15 +118,6 @@ export function useSetting<Value extends schema.Schema>(
     const onDevice = <Result>(
         call: (settings: ObjectCollection<typeof deviceSetting>) => Submission<Result>,
     ): Submission<Result> => {
-        // refuse a page without a device
-        const { at } = placement();
-        if (at.device === undefined) {
-            throw ViewError.of(
-                "SETTING_SCOPE_INVALID",
-                `setting '${declared.definition.name}' is invalid: the page has no device`,
-            );
-        }
-
         // submit once the replica opens, keeping the call's prediction apart from its answer
         const called = replica().replica.then((opened) => ({
             submission: call(opened.$collection(deviceSetting)),
@@ -149,45 +132,25 @@ export function useSetting<Value extends schema.Schema>(
     // place a value where it applies now, or where the caller places it
     const client = useClient({ setting }, { scope });
     const set: SettingState<Value>[1] = (next, place = applied()) =>
-        place === "device"
+        kind === "device"
             ? onDevice((settings) => settings.set(declared.deviceWrite(next)))
             : client.setting.set(declared.write(next, place));
 
-    // read the place of the value that applies: the device, the space, or the setting's place
-    const applied = (): Omit<SettingPlacement, "scope"> | "device" => {
-        const current = SettingSource.target(source(), scope());
-        // the device, for its own setting or a value moved there
-        if (kind === "device" || current === "device") {
-            return "device";
-        }
-        // the page's space
-        else if (current === "space") {
-            return { space: schema.identifier("space").parse(view().space) };
-        }
-        // the setting's place, everywhere by default
-        else {
-            return placed;
-        }
-    };
+    // read the place of the value that applies: the space, or the setting's place
+    const applied = (): Omit<SettingPlacement, "scope"> =>
+        SettingSource.target(source(), scope()) === "space" ? { space: view().space } : placed;
 
-    // offer everywhere, then the space, and the device where the page has one, as the setting permits
+    // offer the device alone for a device setting, else everywhere, then the space where it permits
     const { overrides } = declared.definition;
     const target: SettingTarget = {
         current: () => SettingSource.target(source(), scope()),
-        get options() {
-            // offer the device alone for a device setting
-            const { at } = placement();
-            if (kind === "device") {
-                return ["device"] as const;
-            }
-
-            return (["everywhere", "space", "device"] as const).filter(
-                (each) =>
-                    each === "everywhere" ||
-                    (overrides.some((override) => override === each) &&
-                        (each !== "device" || at.device !== undefined)),
-            );
-        },
+        options:
+            kind === "device"
+                ? ["device"]
+                : (["everywhere", "space"] as const).filter(
+                      (each) =>
+                          each === "everywhere" || overrides.some((override) => override === each),
+                  ),
         async move(next) {
             // leave a value that applies at the target already
             const before = source();
@@ -197,17 +160,9 @@ export function useSetting<Value extends schema.Schema>(
             }
 
             // place the value at the target, then remove the value placed before, each once queued
-            const space = schema.identifier("space").parse(view().space);
-            const place =
-                next === "device"
-                    ? "device"
-                    : next === "space"
-                      ? { space: present(space, "the page's space") }
-                      : {};
+            const place = next === "space" ? { space: view().space } : {};
             await set(value(), place).predicted;
-            if (before.kind === "device") {
-                await onDevice((settings) => settings.delete({ id: before.id })).predicted;
-            } else if (before.kind === "value" && was !== "default") {
+            if (before.kind === "value" && was !== "default") {
                 await client.setting.delete({ id: before.id }).predicted;
             }
         },

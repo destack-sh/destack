@@ -9,7 +9,7 @@ import { LineExporter } from "@destack/environment/line";
 import { t } from "@destack/locale";
 import { PackageId, PackageVersion } from "@destack/package";
 import { Digest, present, schema } from "@destack/schema";
-import type { ViewContext } from "../declare/context.ts";
+import { ViewContext } from "../declare/context.ts";
 import { defineScreen, defineView } from "../declare/view.ts";
 import { none, principal } from "@destack/access";
 import {
@@ -93,10 +93,10 @@ const DEVICE = principal.device.reference(
 );
 
 /** What the host gives the served view: Tasks in Ada's home, for an anonymous visitor. */
-const CONTEXT: ViewContext = {
-    installation: "installation-tasks",
-    space: "space-home",
-    account: "account-ada",
+const CONTEXT = ViewContext.parse({
+    installation: "installation-01996ab0-0000-7000-8000-00000000f009",
+    space: "space-01996ab0-0000-7000-8000-00000000f005",
+    account: "account-01996ab0-0000-7000-8000-00000000f006",
     address: "@example",
     view: "tasks",
     objects: {},
@@ -105,7 +105,9 @@ const CONTEXT: ViewContext = {
     user: { packageId: tasks.id, type: "anonymous", scope: "universe", id: "anonymous" },
     universe: "https://destack.example",
     catalogs: [],
-};
+    locale: "en",
+    timeZone: "UTC",
+});
 
 /** The pages of the served site. */
 const PATHS = ["/", "/about/"];
@@ -147,7 +149,7 @@ const site = defineView(
 
 test("serve a site's paths as prerendered", async () => {
     // render each route as the build prerenders it
-    const server = await ViewServer.open(site, { actions: [], icons: [] }, testHost());
+    const server = await ViewServer.open(site, { actions: [], icons: [] }, testHost(), []);
     const head = { script: "/view.js", stylesheets: [], preloads: [] };
     const routes = Site.routes("https://example.test", await server.routes());
     const prerendered = new Map(
@@ -187,7 +189,7 @@ test("prerender cross-origin links", async () => {
         { name: "tasks", title: t`Tasks`, component: async () => ({ default: () => "Tasks" }) },
         { package: tasks },
     );
-    const server = await ViewServer.open(view, { actions: [], icons: [] }, testHost());
+    const server = await ViewServer.open(view, { actions: [], icons: [] }, testHost(), []);
     const response = await server.respond(
         new Request("https://tasks--home--ada.space.example/tasks"),
         { script: "/view.js", stylesheets: [], preloads: [], context: CONTEXT },
@@ -511,7 +513,7 @@ test("run a render's actions for the mount's person in its space", async () => {
     // the page ends acting for the context's visitor in its space, with nothing reported
     const html = await response.text();
     expect([/\[acting [^\]]*\]/u.exec(html)?.[0], reported]).toEqual([
-        "[acting for anonymous in space-home]",
+        "[acting for anonymous in space-01996ab0-0000-7000-8000-00000000f005]",
         [],
     ]);
 });
@@ -529,7 +531,7 @@ test("refuse a mount read on a page without one", async () => {
         },
         { package: tasks },
     );
-    const server = await ViewServer.open(view, { actions: [], icons: [] }, testHost());
+    const server = await ViewServer.open(view, { actions: [], icons: [] }, testHost(), []);
     const response = await server.respond(
         new Request("https://tasks--home--ada.space.example/tasks"),
         { script: "/view.js", stylesheets: [], preloads: [], context: CONTEXT },
@@ -775,7 +777,7 @@ async function renderTasks(
     );
 
     // render it under a mount reaching nothing but the given scopes
-    const server = await ViewServer.open(view, { actions: [], icons: [] }, environment);
+    const server = await ViewServer.open(view, { actions: [], icons: [] }, environment, []);
     const mount = (lifetime: AbortSignal, opened: AsyncDisposableStack) => {
         opened.defer(closed);
 

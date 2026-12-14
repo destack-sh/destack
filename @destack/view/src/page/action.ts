@@ -232,8 +232,8 @@ export type ActionReport = (failure: ActionFailure) => void;
 
 /** The keys a page's registry binds, beside the actions' own. */
 export interface ActionRegistryOptions {
-    /** The person's key combinations by binding, null for an unbound one. */
-    readonly keybindings?: Accessor<Readonly<Record<KeybindingKey, Shortcut | null>>>;
+    /** The person's shortcuts by binding, null for an unbound one. */
+    readonly shortcuts?: Accessor<Readonly<Record<KeybindingKey, Shortcut | null>>>;
     /** The keys the view binds to actions, by declaration key. */
     readonly keys?: Readonly<Record<DeclarationKey, readonly Keybinding[]>>;
     /** The page's environment, whose display paints each run's result, absent off a page. */
@@ -274,8 +274,10 @@ export class ActionRegistry {
     #prompts: readonly ActionPrompt[] = [];
     /** The parts of the page reporting failures to the person, the latest last. */
     #reports: readonly ActionReport[] = [];
-    /** Read the person's key combinations by binding, null for an unbound one. */
-    readonly #keybindings: Accessor<Readonly<Record<KeybindingKey, Shortcut | null>>>;
+    /** Read the person's shortcuts by binding, null for an unbound one. */
+    #shortcuts: Accessor<Readonly<Record<KeybindingKey, Shortcut | null>>>;
+    /** Read whether the person offers the package's actions. */
+    #isOffered: Accessor<boolean> = () => true;
     /** The keys the view binds to actions, by action name, over the actions' own. */
     readonly #keys: Readonly<Record<DeclarationKey, readonly Keybinding[]>>;
     /** The page's environment, which spans each run, absent off a page. */
@@ -301,7 +303,7 @@ export class ActionRegistry {
     /** Create a page's registry without handlers, the person's keys over the view's. */
     constructor(options: ActionRegistryOptions = {}) {
         // follow the changes to the handlers, binding the view's keys over the actions' own
-        this.#keybindings = options.keybindings ?? (() => ({}));
+        this.#shortcuts = options.shortcuts ?? (() => ({}));
         this.#keys = options.keys ?? {};
         this.#environment = options.environment;
         this.#attachment = new AbortController();
@@ -1396,7 +1398,7 @@ export class ActionRegistry {
         const viewed = this.#keys[DeclarationReference.key(action.reference)];
         const declared = viewed ?? action.keybindings;
 
-        return Keybinding.choose(action.reference, action.focus, declared, this.#keybindings());
+        return Keybinding.choose(action.reference, action.focus, declared, this.#shortcuts());
     }
 
     /** Read the key combination menus show for an action with some input values. */
@@ -1521,7 +1523,7 @@ export class ActionRegistry {
         signal: AbortSignal,
     ): ActionRegistry {
         // give the view's registry the person's keys
-        const adopted = new ActionRegistry({ ...options, keybindings: this.#keybindings });
+        const adopted = new ActionRegistry({ ...options, shortcuts: () => this.#shortcuts() });
         adopted.setKeyboard(this.keyboard());
         this.#adopted.set(element, adopted);
         signal.addEventListener("abort", () => this.#adopted.delete(element), { once: true });
@@ -1541,6 +1543,26 @@ export class ActionRegistry {
     /** Replace the person's keyboard, once the page can read it. */
     setKeyboard(keyboard: Keyboard): void {
         this.#setKeyboard(keyboard);
+    }
+
+    /** Follow the person's shortcuts by binding, null for an unbound one. */
+    setShortcuts(shortcuts: Accessor<Readonly<Record<KeybindingKey, Shortcut | null>>>): void {
+        this.#shortcuts = shortcuts;
+    }
+
+    /** Follow whether the person offers the package's actions. */
+    setOffered(isOffered: Accessor<boolean>): void {
+        this.#isOffered = isOffered;
+    }
+
+    /** Read the person's shortcuts by binding, null for an unbound one. */
+    shortcuts(): Readonly<Record<KeybindingKey, Shortcut | null>> {
+        return this.#shortcuts();
+    }
+
+    /** Report whether the person offers the package's actions. */
+    isOffered(): boolean {
+        return this.#isOffered();
     }
 
     /** Run the actions key presses bind anywhere on the page until aborted. */

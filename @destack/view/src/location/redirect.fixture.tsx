@@ -2,7 +2,7 @@ import { t } from "@destack/locale";
 import { PackageVersion } from "@destack/package";
 import { Digest } from "@destack/schema";
 import { testHost } from "@destack/test/host";
-import type { ViewContext } from "../declare/context.ts";
+import { ViewContext } from "../declare/context.ts";
 import { defineView } from "../declare/view.ts";
 import { useEnvironment, ViewMount } from "../page/context.ts";
 import { Loading } from "../solid/loading.ts";
@@ -21,10 +21,10 @@ const START_PACKAGE = PackageVersion.parse({
 });
 
 /** What the host gives the served view. */
-const CONTEXT: ViewContext = {
-    installation: "installation-start",
-    space: "space-home",
-    account: "account-ada",
+const CONTEXT = ViewContext.parse({
+    installation: "installation-01996ab0-0000-7000-8000-00000000f004",
+    space: "space-01996ab0-0000-7000-8000-00000000f005",
+    account: "account-01996ab0-0000-7000-8000-00000000f006",
     address: "@example",
     view: "start",
     objects: {},
@@ -33,7 +33,9 @@ const CONTEXT: ViewContext = {
     user: { packageId: START_PACKAGE.id, type: "anonymous", scope: "universe", id: "anonymous" },
     universe: "https://destack.example",
     catalogs: [],
-};
+    locale: "en",
+    timeZone: "UTC",
+});
 
 /** Send the visitor to sign in once a read after the page's shell settles. */
 function Start() {
@@ -73,7 +75,7 @@ export function mount(signal: AbortSignal): ViewMount {
 
 /** Serve the view's page, which streams its shell before the redirect. */
 export async function serve(): Promise<string> {
-    const server = await ViewServer.open(view, { actions: [], icons: [] }, testHost());
+    const server = await ViewServer.open(view, { actions: [], icons: [] }, testHost(), []);
     const response = await server.respond(
         new Request("https://start--home--ada.space.example/start"),
         { script: "/view.js", stylesheets: [], preloads: [], context: CONTEXT },

@@ -1,3 +1,4 @@
+import { SOURCE_LOCALIZATION } from "@destack/locale";
 import { expect, onTestFinished, test, vi } from "@destack/test";
 import { hydrate } from "@solidjs/web";
 import { ViewPage } from "../static/page.ts";
@@ -27,7 +28,11 @@ test("load a redirect that settled after the shell in place of the page", async 
     const page = await ViewPage.open(view, { actions: [], icons: [] });
     const closing = new AbortController();
     const dispose = hydrate(
-        () => page.render(mount(closing.signal), page.root(tab, new IconSpriteDocument(document))),
+        () =>
+            page.render(
+                mount(closing.signal),
+                page.root(tab, new IconSpriteDocument(document), SOURCE_LOCALIZATION),
+            ),
         document,
     );
     onTestFinished(() => {
