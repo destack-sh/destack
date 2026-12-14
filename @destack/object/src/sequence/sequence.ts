@@ -1121,14 +1121,10 @@ export class TextSequence {
                 }
             }
             if (!hasFirst) {
-                throw new RangeError(
-                    `sequence has no element '${piece.run}' at offset '${firstOffset}'`,
-                );
+                throw TextSequence.#missing({ run: piece.run, offset: firstOffset });
             }
             if (!hasLast) {
-                throw new RangeError(
-                    `sequence has no element '${piece.run}' at offset '${lastOffset}'`,
-                );
+                throw TextSequence.#missing({ run: piece.run, offset: lastOffset });
             }
         }
         if (cutsByRun.size === 0) {
@@ -1440,12 +1436,17 @@ export class TextSequence {
     #find(element: TextElement): number {
         const index = this.runs.findIndex((piece) => TextSequence.contains(piece, element));
         if (index === -1) {
-            throw new RangeError(
-                `sequence has no element '${element.run}' at offset ${element.offset}`,
-            );
+            throw TextSequence.#missing(element);
         }
 
         return index;
+    }
+
+    /** Build the error for an element missing from the sequence. */
+    static #missing(element: TextElement): RangeError {
+        return new RangeError(
+            `sequence has no element '${element.run}' at offset ${element.offset}`,
+        );
     }
 
     /** Split a piece at an offset within it. */
