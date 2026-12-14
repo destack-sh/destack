@@ -1,6 +1,6 @@
 import { TelemetryScope } from "@destack/telemetry";
 import { IconLibrary, IconSprite } from "@destack/icon";
-import { IconSpriteStream } from "@destack/view";
+import { IconSpriteMarkup } from "@destack/view";
 import { principal } from "@destack/access";
 import typescript from "@destack/code/grammar/typescript";
 import { testSimulation } from "@destack/test/world";
@@ -8,7 +8,6 @@ import { afterAll, expect, test, vi } from "@destack/test";
 import { BrowserEnvironment } from "@destack/environment/browser";
 import { t } from "@destack/locale";
 import { PackageVersion } from "@destack/package";
-import { Digest } from "@destack/schema";
 import { testHost } from "@destack/test/host";
 import {
     ActionHost,
@@ -19,7 +18,7 @@ import {
     PageRoot,
     renderToString,
 } from "@destack/view";
-import { defineView, ViewContext } from "@destack/view/declare";
+import { defineView } from "@destack/view/declare";
 import { ViewServer } from "@destack/view/static";
 import { Scenario } from "@destack/scenario";
 import { Scope } from "@destack/sync";
@@ -53,23 +52,6 @@ const ICONS_PACKAGE = PackageVersion.parse({
     id: "package-01a0c80b-614e-739e-a21a-66fd749e17cc",
     name: "@example/icons",
     version: "2026.12.0",
-});
-
-/** What the host gives the served icons. */
-const ICONS_CONTEXT = ViewContext.parse({
-    installation: "installation-01996ab0-0000-7000-8000-00000000f00d",
-    space: "space-01996ab0-0000-7000-8000-00000000f005",
-    account: "account-01996ab0-0000-7000-8000-00000000f006",
-    address: "@example",
-    view: "icons",
-    objects: {},
-    build: Digest.parse("c".repeat(64)),
-    base: "",
-    user: { packageId: ICONS_PACKAGE.id, type: "anonymous", scope: "universe", id: "anonymous" },
-    universe: "https://destack.example",
-    catalogs: [],
-    locale: "en",
-    timeZone: "UTC",
 });
 
 /** The icons of a space's apps. */
@@ -123,7 +105,7 @@ test("render long code to strings", async () => {
             environment={server}
             telemetry={TelemetryScope.of(import.meta.destack.package, server.telemetry)}
             actions={new ActionRegistry()}
-            sprite={new IconSprite(new IconLibrary([]), new IconSpriteStream())}
+            sprite={new IconSprite(new IconLibrary([]), new IconSpriteMarkup())}
         >
             <CodeBlockContent code={lines.join("")} grammar={typescript} />
             <Diff
@@ -156,7 +138,7 @@ test("render shell regions and toaster", async () => {
             environment={server}
             telemetry={TelemetryScope.of(import.meta.destack.package, server.telemetry)}
             actions={new ActionRegistry()}
-            sprite={new IconSprite(new IconLibrary([]), new IconSpriteStream())}
+            sprite={new IconSprite(new IconLibrary([]), new IconSpriteMarkup())}
         >
             <Shell layout={ShellLayout.of()} onLayoutChange={() => undefined}>
                 <ShellStart>
@@ -192,15 +174,20 @@ test("render named icons from the page's sprite", async () => {
                     </Loading>
                 ),
             }),
+            render: {
+                mode: "static",
+                origin: "https://icons.example",
+                pages: async () => ({ paths: ["/"] }),
+            },
         },
         { package: ICONS_PACKAGE },
     );
-    const server = await ViewServer.open(view, { actions: [], icons: [] }, testHost(), []);
-    const response = await server.respond(
-        new Request("https://icons--home--ada.space.example/icons"),
-        { script: "/view.js", stylesheets: [], preloads: [], context: ICONS_CONTEXT },
-        null,
-    );
+    const server = new ViewServer(view, { actions: [], icons: [] }, testHost());
+    const response = await server.respond(new Request("https://icons.example/"), {
+        script: "/view.js",
+        stylesheets: [],
+        preloads: [],
+    });
 
     // draw each icon from its symbol, which the page holds once
     const html = await response.text();
@@ -239,7 +226,7 @@ test.each(RENDERED)("render %s to a string", async (_exported, scenario) => {
             environment={server}
             telemetry={TelemetryScope.of(import.meta.destack.package, server.telemetry)}
             actions={actions}
-            sprite={new IconSprite(new IconLibrary([]), new IconSpriteStream())}
+            sprite={new IconSprite(new IconLibrary([]), new IconSpriteMarkup())}
         >
             {scenario.render?.(Scenario.properties(scenario))}
         </PageRoot>

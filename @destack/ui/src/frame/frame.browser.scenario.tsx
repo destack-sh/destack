@@ -1,6 +1,6 @@
 import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
-import { loadView } from "@destack/view";
+import { ViewContent } from "@destack/view";
 import { defineScreen, defineView } from "@destack/view/declare";
 import { viewInteraction } from "@destack/view/scenario";
 import { PanelContent } from "../panel/index.ts";
@@ -47,7 +47,7 @@ const notes = defineView({
 });
 
 /** The notes' root, its screen and panel loaded. */
-const Notes = await loadView(notes);
+await notes.preload();
 
 /** An app's frame outside a shell, its start panel and the default inspector beside its screen. */
 export const frameNotes = defineScenario({
@@ -56,7 +56,7 @@ export const frameNotes = defineScenario({
     name: "notes",
     description: t`A frame outside a shell, its start panel and the default inspector framed beside its screen.`,
     layout: "fullscreen",
-    render: () => <Notes />,
+    render: () => <ViewContent view={notes} />,
     then: [
         { count: { text: "Milk, bread, apples" }, is: 1 },
         { count: { role: "button", name: "Toggle sidebar" }, is: 1 },
