@@ -4,14 +4,16 @@ import type { PanelRegion } from "@destack/package/manifest";
 import { present } from "@destack/schema";
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
-import { color, space, stroke, width } from "@destack/theme/tokens.stylex";
+import { color, shadow, space, stroke, width } from "@destack/theme/tokens.stylex";
 import {
     type Accessor,
     createContext,
+    createEffect,
     createSignal,
     type JSX,
     omit,
     onCleanup,
+    Show,
     useActions,
     useContext,
     useEnvironment,
@@ -22,6 +24,7 @@ import { Move } from "../interaction/index.ts";
 import { type ElementProperties, mergeProperties, renderElement } from "../render/index.ts";
 import { StatusBarButton, type StatusBarButtonProperties } from "../status-bar/index.ts";
 import { ShellLayout } from "@destack/view/frame/layout";
+import { createElementSize } from "@destack/view/primitives/resize-observer";
 import { toggleEnd, toggleStart } from "./actions.ts";
 
 /** The height of a shell: its host's size container. */
@@ -29,6 +32,12 @@ const VIEWPORT_HEIGHT = "100cqh";
 
 /** The largest share of the window a region takes, so the content has at least as much. */
 const LARGEST_SHARE = 0.5;
+
+/** The largest share of a narrow shell a side sheet takes, as drawers leave content to tap. */
+const SHEET_SHARE = 0.85;
+
+/** The rems under which a shell lays its sides over its content: the theme's medium breakpoint. */
+const NARROW_REMS = 48;
 
 /** The pixels a key moves a region's edge by, as it moves a line between panes. */
 const KEY_STEP = 16;
@@ -57,6 +66,8 @@ const styles = style.create({
             '"rail start content end" "rail start bottom end" "rail status status status"',
         gridTemplateColumns: "auto auto minmax(0, 1fr) auto",
         gridTemplateRows: "minmax(0, 1fr) auto auto",
+        position: "relative",
+        containerType: "inline-size",
         blockSize: VIEWPORT_HEIGHT,
         backgroundColor: color.sidebar,
     },
@@ -84,6 +95,20 @@ const styles = style.create({
         gridArea: "end",
         inlineSize: width.sidebar,
         maxInlineSize: `${String(LARGEST_SHARE * 100)}cqw`,
+    },
+    // lay a side region over the content as a sheet in a narrow shell, its column taking no room
+    sheet: {
+        position: "absolute",
+        insetBlock: 0,
+        zIndex: 2,
+        maxInlineSize: `${String(SHEET_SHARE * 100)}cqw`,
+        boxShadow: shadow.overlay,
+    },
+    // dim the content under an open sheet, closing the sheet once pressed
+    scrim: {
+        gridArea: "1 / 1 / -1 / -1",
+        zIndex: 1,
+        backgroundColor: color.scrim,
     },
     bottom: {
         gridArea: "bottom",
@@ -124,6 +149,17 @@ const styles = style.create({
         },
         "::after": { content: "''", position: "absolute" },
     },
+});
+
+/** The sheet each side region turns into in a narrow shell, on its own edge, the bottom none. */
+const sheets = style.create({
+    start: {
+        insetInlineStart: 0,
+    },
+    end: {
+        insetInlineEnd: 0,
+    },
+    bottom: {},
 });
 
 /** The handle of each region, on the edge it moves. */
@@ -170,13 +206,42 @@ export type ShellProperties = ShellElementProperties<HTMLDivElement> & {
 export class ShellState {
     /** How the person arranged the regions. */
     readonly layout: Accessor<ShellLayout>;
+    /** Whether the shell is too narrow to set its side regions beside its content. */
+    readonly isNarrow: Accessor<boolean>;
+    /** The side region open over the content of a narrow shell, null with none. */
+    readonly sheet: Accessor<PanelRegion | null>;
+    /** Open a side region over the content of a narrow shell, or close it with null. */
+    readonly #setSheet: (region: PanelRegion | null) => void;
     /** Handle the person arranging the regions. */
     readonly #change: (layout: ShellLayout) => void;
 
-    /** Read a shell's arrangement from its properties. */
-    constructor(properties: ShellProperties) {
+    /** Read a shell's arrangement from its properties and its width. */
+    constructor(properties: ShellProperties, isNarrow: Accessor<boolean>) {
+        // start narrow with every sheet closed
+        // NOTE #Incomplete: move the focus into an opened sheet and back once it closes, as drawers do
+        const [sheet, setSheet] = createSignal<PanelRegion | null>(null, { ownedWrite: true });
         this.layout = () => properties.layout;
+        this.isNarrow = isNarrow;
+        this.sheet = sheet;
+        this.#setSheet = setSheet;
         this.#change = (layout) => properties.onLayoutChange(layout);
+    }
+
+    /** Report whether a region is folded away: a closed sheet while narrow, else as arranged. */
+    isFolded(region: PanelRegion): boolean {
+        return this.isSheet(region)
+            ? this.sheet() !== region
+            : ShellLayout.isFolded(this.layout(), region);
+    }
+
+    /** Close the sheet open over the content. */
+    close(): void {
+        this.#setSheet(null);
+    }
+
+    /** Report whether a region is a sheet: a side region of a narrow shell. */
+    isSheet(region: PanelRegion): boolean {
+        return region !== "bottom" && this.isNarrow();
     }
 
     /** Set a region's size in pixels. */
@@ -184,14 +249,24 @@ export class ShellState {
         this.#change(ShellLayout.resize(this.layout(), region, size));
     }
 
-    /** Fold a region away, or unfold a folded one. */
+    /** Fold a region away, or unfold a folded one, a sheet alone at a time while narrow. */
     toggle(region: PanelRegion): void {
-        this.#change(ShellLayout.toggle(this.layout(), region));
+        // open or close the sheet, else fold the region as arranged
+        if (this.isSheet(region)) {
+            this.#setSheet(this.sheet() === region ? null : region);
+        } else {
+            this.#change(ShellLayout.toggle(this.layout(), region));
+        }
     }
 
     /** Step a region on: show it, run the bottom across, then fold it between the sides again. */
     cycle(region: PanelRegion): void {
-        this.#change(ShellLayout.cycle(this.layout(), region));
+        // open or close a sheet, else step the region as arranged
+        if (this.isSheet(region)) {
+            this.toggle(region);
+        } else {
+            this.#change(ShellLayout.cycle(this.layout(), region));
+        }
     }
 }
 
@@ -207,25 +282,78 @@ export function useShell(): ShellState {
 
 /** Render an app's frame: a rail, its regions around its content, and a status bar under them. */
 export function Shell(properties: ShellProperties): JSX.Element {
+    // measure whether it is narrow in rems of the page's root size
+    const [element, setElement] = createSignal<HTMLElement>();
+    const size = createElementSize(element);
+    const isNarrow = () => {
+        // measure nothing before the element has a width, as on the server or before layout
+        const { width: measured } = size;
+        if (measured === null || measured === 0) {
+            return false;
+        }
+        const root = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+
+        return measured < NARROW_REMS * root;
+    };
+
     // fold the side regions by their actions
-    const shell = new ShellState(properties);
+    const shell = new ShellState(properties, isNarrow);
     const actions = useActions();
     onCleanup(actions.handle(toggleStart, { run: () => shell.toggle("start") }));
     onCleanup(actions.handle(toggleEnd, { run: () => shell.toggle("end") }));
 
+    // close an open sheet on an escape nothing in it handled, wherever the focus is
+    const closeOnEscape = (event: KeyboardEvent) => {
+        if (event.key === "Escape" && !event.defaultPrevented) {
+            shell.close();
+        }
+    };
+    createEffect(
+        () => shell.sheet() !== null,
+        (isOpen) => {
+            if (!isOpen) {
+                return undefined;
+            }
+            document.addEventListener("keydown", closeOnEscape);
+
+            return () => document.removeEventListener("keydown", closeOnEscape);
+        },
+    );
+
     return (
         <ShellContext value={shell}>
-            {renderElement("div", "shell", omit(properties, "layout", "onLayoutChange"), () => [
-                styles.shell,
-                properties.layout.alignment === "justify" && styles.justify,
-            ])}
+            {renderElement(
+                "div",
+                "shell",
+                omit(properties, "layout", "onLayoutChange", "children"),
+                () => [styles.shell, properties.layout.alignment === "justify" && styles.justify],
+                {
+                    ref: setElement,
+                    get children() {
+                        return (
+                            <>
+                                {properties.children}
+
+                                {/* Scrim under an open sheet */}
+                                <Show when={shell.sheet() !== null}>
+                                    <div
+                                        data-slot="shell-scrim"
+                                        aria-hidden="true"
+                                        onClick={() => shell.close()}
+                                        {...style.attrs(styles.scrim)}
+                                    />
+                                </Show>
+                            </>
+                        );
+                    },
+                },
+            )}
         </ShellContext>
     );
 }
 
 /** Render a shell's start region, between its rail and its content. */
 export function ShellStart(properties: ShellElementProperties<HTMLElement>): JSX.Element {
-    // NOTE #Incomplete: show the side regions as sheets over the content on narrow screens
     return <ShellRegion {...properties} region="start" />;
 }
 
@@ -256,9 +384,7 @@ export function ShellToggle(
     return (
         <StatusBarButton
             {...omit(properties, "region")}
-            aria-pressed={
-                ShellLayout.isFolded(shell.layout(), properties.region) ? "false" : "true"
-            }
+            aria-pressed={shell.isFolded(properties.region) ? "false" : "true"}
             onClick={() => shell.toggle(properties.region)}
         >
             <Icon icon={TOGGLE_ICONS[properties.region]} />
@@ -296,12 +422,14 @@ function ShellRegion(
                 styles.region,
                 styles[properties.region],
                 sized,
-                ShellLayout.isFolded(shell.layout(), properties.region) && styles.folded,
+                shell.isSheet(properties.region) && styles.sheet,
+                shell.isNarrow() && sheets[properties.region],
+                shell.isFolded(properties.region) && styles.folded,
             ];
         },
         {
             get hidden() {
-                return ShellLayout.isFolded(shell.layout(), properties.region);
+                return shell.isFolded(properties.region);
             },
             ref: (created: HTMLElement) => {
                 element = created;

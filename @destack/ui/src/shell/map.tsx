@@ -10,7 +10,6 @@ import {
     renderElement,
 } from "../render/index.ts";
 import { Hint } from "../tooltip/index.ts";
-import { ShellLayout } from "@destack/view/frame/layout";
 import { type ShellElementProperties, useShell } from "./shell.tsx";
 
 /** The width of a map to its height, landscape like a window. */
@@ -98,7 +97,7 @@ export function ShellMapRegion(
 ): JSX.Element {
     // read whether the region shows
     const shell = useShell();
-    const isFolded = () => ShellLayout.isFolded(shell.layout(), properties.region);
+    const isFolded = () => shell.isFolded(properties.region);
     const rest = omit(properties, "region");
 
     // render the region, with its label in a hint
