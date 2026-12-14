@@ -2,7 +2,7 @@ import { testSimulation } from "@destack/test/world";
 import type { FileSystem } from "@destack/environment";
 import { join } from "node:path";
 import { expect, test } from "@destack/test";
-import { present } from "@destack/schema";
+import { present, Version } from "@destack/schema";
 import { Resolver } from "./resolver.ts";
 import { PackageName } from "../definition/package.ts";
 
@@ -162,4 +162,38 @@ test("pass unreadable manifests", async () => {
         await resolver.directory("@example/notes", join(installed, "src")),
         await resolver.directory("@example/tasks", join(installed, "src")),
     ]).toEqual([await files.realPath(installed), undefined]);
+});
+
+test("resolve source packages at a distribution's versions, else the source's", async () => {
+    // lay out two source packages outside any installation
+    await using simulation = testSimulation();
+    const { files } = simulation.environment("test");
+    const root = await files.makeTemporaryDirectory("resolver-");
+    const notes = join(root, "notes");
+    const tasks = join(root, "tasks");
+    await writePackage(
+        files,
+        notes,
+        "@destack/notes",
+        "package-01996ab0-0000-7000-8000-000000000001",
+    );
+    await writePackage(
+        files,
+        tasks,
+        "@destack/tasks",
+        "package-01996ab0-0000-7000-8000-000000000002",
+    );
+
+    // give notes a version, as a distribution ships each package at its own
+    const version = Version.parse("2026.12.0");
+    const resolver = new Resolver(files, {
+        versions: { "@destack/notes": version },
+        source: SOURCE,
+    });
+    const versions = await Promise.all(
+        [notes, tasks].map(async (directory) => (await resolver.package(directory))?.version),
+    );
+
+    // expect notes at its version, and tasks at the source's
+    expect(versions).toEqual([version, SOURCE]);
 });
