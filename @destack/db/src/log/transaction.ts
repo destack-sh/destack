@@ -70,6 +70,8 @@ export class TransactionIdentity {
     #token: CommitToken | undefined;
     /** The sequences the closed transaction stamped, absent when it logged nothing. */
     #stamp: Promise<LogStamp | undefined> | undefined;
+    /** Pending pipelined PostgreSQL log-only appends, settled at close. */
+    readonly #appends: Promise<unknown>[] = [];
     /** The transaction's writer and watermarks. */
     #attribution: Attribution | undefined;
     /** The results of the request the transaction runs. */
@@ -162,13 +164,15 @@ export class TransactionIdentity {
 
     /** Append change entries of log-only tables. */
     async append(changes: readonly StagedChange[]): Promise<void> {
-        // stage PostgreSQL's entries with the trigger entries
+        // stage PostgreSQL's entries with the trigger entries, pipelined ahead of the closing stamp
         if (this.#session.dialect === "postgresql") {
             this.stamp()?.catch(reportError);
-            await this.#session.run(
+            const appended = this.#session.run(
                 `SELECT ${placed(`${LOG}_insert`, this.#connection)}($1::JSONB)`,
                 [JSON.stringify(changes)],
             );
+            appended.catch(() => undefined);
+            this.#appends.push(appended);
 
             return;
         }
@@ -193,9 +197,11 @@ export class TransactionIdentity {
 
     /** Forget a stamp that a rolled back savepoint undid. */
     unstamp(): void {
+        // clear the pending stamp, time and pipelined appends
         this.abandon();
         this.#stamped = undefined;
         this.#timed = undefined;
+        this.#appends.length = 0;
     }
 
     /** Count a committed transaction's token in flight on the clock until it is delivered. */
@@ -260,7 +266,12 @@ export class TransactionIdentity {
                 token.isLogged = stamp.then((stamped) => stamped !== undefined);
                 token.isLogged.catch(() => undefined);
             }
-            this.#stamp = stamp;
+            const combined =
+                this.#appends.length === 0
+                    ? stamp
+                    : Promise.all([...this.#appends, stamp]).then(() => stamp);
+            combined.catch(() => undefined);
+            this.#stamp = combined;
 
             return;
         }
