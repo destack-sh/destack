@@ -251,12 +251,12 @@ export const Failure = Object.assign(failureSchema, {
         }
     },
 
-    /** Describe a failure no package gave a reason, as HTTP's: its code is its reason. */
+    /** Create a failure without a package reason, with the code as the reason. */
     http(code: CallErrorCode, message: string): Failure {
         return { code, reason: code, domain: HTTP_DOMAIN, message };
     },
 
-    /** Raise a failure a call answered again as an error for its caller, converting back to it. */
+    /** Raise a received failure again as the error of its family. */
     error(failure: Failure, options?: ErrorOptions): FamilyError {
         return new FamilyError(
             { ...failure, data: failure.data, audience: "caller" },
@@ -275,7 +275,7 @@ export const Failure = Object.assign(failureSchema, {
         return response.status >= FAILURE_STATUS;
     },
 
-    /** Read the failure a failed response answers: its body's, else its status's with the text. */
+    /** Read the failure of a failed response, from the body or else from the status and text. */
     async read(response: Pick<Response, "text" | "status">): Promise<Failure> {
         // refuse a response that did not fail
         if (!Failure.isFailed(response)) {

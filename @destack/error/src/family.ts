@@ -70,7 +70,7 @@ export type FamilyFailure<
 
 /** A package's errors: one declaration of every reason it fails with, read by its manifest. */
 export class ErrorFamily<Reasons extends ReasonDeclarations> {
-    /** The package whose reasons they are. */
+    /** The package of the reasons. */
     readonly domain: string;
     /** The declared reasons, by name. */
     readonly reasons: Reasons;
@@ -97,7 +97,7 @@ export class ErrorFamily<Reasons extends ReasonDeclarations> {
         this.#codes = new Map(Object.keys(reasons).map((name) => [name, ErrorFamily.code(name)]));
     }
 
-    /** Create a failure of a reason, with the data its schema checks when it declares one. */
+    /** Create a failure of a reason, and check `data` against the schema of the reason. */
     of<const Reason extends keyof Reasons & string>(
         reason: Reason,
         message: string,
@@ -146,7 +146,7 @@ export class ErrorFamily<Reasons extends ReasonDeclarations> {
         );
     }
 
-    /** Report whether a thrown value is a failure of this family, raised or decoded. */
+    /** Report whether a thrown or received value is a failure of the family, and type `data`. */
     is<const Reason extends keyof Reasons & string = keyof Reasons & string>(
         value: unknown,
         reason?: Reason,

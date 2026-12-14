@@ -4,12 +4,14 @@ Declare the errors a package's callers receive, each with a stable reason, an HT
 
 ## Overview
 
-`@destack/error` is gRPC's error model over HTTP: declared reason families, and one `Failure` shape on the wire.
+`@destack/error` is Destack's error model, like gRPC's over HTTP.
+You declare the reasons a package fails with, and callers receive each failure in one `Failure` shape.
 
-1. **Families**: declare a package's reasons and their data with `defineErrorFamily`, and throw errors of them.
-2. **Failures**: send an error as a `Failure`, and read and check it on the caller's side.
+1. **Families**: declare a package's reasons and their data with `defineErrorFamily`, and throw errors of the reasons.
+2. **Reasons**: name each reason `<NOUN>_<CONDITION>`, and the condition sets the HTTP code.
+3. **Failures**: send an error as a `Failure`, and check the `Failure` on the caller's side.
 
-For example, this is how you declare a family, throw an error by reason, and check it after a call.
+For example, this is how you declare a family, throw an error by reason, and check the error after a call.
 
 ```ts
 import { defineErrorFamily, Failure } from "@destack/error";
@@ -42,134 +44,133 @@ if (NoteError.is(raised, "NOTE_BLOCKED")) {
 
 ### Families
 
-#### ErrorFamily
+Each package declares its errors as one family: `defineErrorFamily` lists the reasons, each with a schema for its `data`.
+Callers receive the errors of a `"caller"` family as declared, and the errors of a `"host"` family as internal errors; only the host's logs contain the reason.
 
-`defineErrorFamily` declares a package's reasons, each with the schema of its data.
-
-```ts
-import { defineErrorFamily } from "@destack/error";
-
-// keep a host's reasons from its callers
-export const StoreError = defineErrorFamily({ reasons: { STORE_BROKEN: {} }, audience: "host" });
-```
-
-A `"host"` family's errors reach callers as internal errors, and a `"caller"` family's as declared.
-
-| Verb                                        | What it does                                                         |
-| ------------------------------------------- | -------------------------------------------------------------------- |
-| `ErrorFamily.of(reason, message, { data })` | creates an error of a reason, checking its data against the schema   |
-| `ErrorFamily.is(error, reason)`             | reports whether an error has the family's reason, and types its data |
-| `ErrorFamily.describe()`                    | lists the reasons with their codes for the package manifest          |
-| `ErrorFamily.reason`                        | the schema of the family's reason names, such as for a column        |
-
-#### Reason
-
-A reason is `<NOUN>_<CONDITION>`, and its condition sets the code and the shape of the message.
-A message is one lowercase sentence for developers, with each given value quoted.
-
-| Condition          | Code                      | Message                                        |
-| ------------------ | ------------------------- | ---------------------------------------------- |
-| `_NOT_FOUND`       | `"NOT_FOUND"`             | `<noun> '<value>' not found`                   |
-| `_EXISTS`          | `"CONFLICT"`              | `<noun> '<value>' already exists`              |
-| `_CONFLICT`        | `"CONFLICT"`              | `cannot <verb> <noun> '<value>': <why>`        |
-| `_INVALID`         | `"BAD_REQUEST"`           | `<noun> '<value>' is invalid: <why>`           |
-| `_REQUIRED`        | `"BAD_REQUEST"`           | `<what> is required`                           |
-| `_UNAUTHENTICATED` | `"UNAUTHORIZED"`          | `authentication required: <why>`               |
-| `_DENIED`          | `"FORBIDDEN"`             | `<noun> '<value>' is forbidden: <why>`         |
-| `_BLOCKED`         | `"PRECONDITION_FAILED"`   | `cannot <verb> <noun> '<value>': <why>`        |
-| `_EXHAUSTED`       | `"TOO_MANY_REQUESTS"`     | `<noun> '<value>' exceeds <limit>`             |
-| `_UNSUPPORTED`     | `"NOT_IMPLEMENTED"`       | `<thing> is not supported`                     |
-| `_MOVED`           | `"MISDIRECTED_REQUEST"`   | `<noun> '<value>' moved to '<where>'`          |
-| `_UNAVAILABLE`     | `"SERVICE_UNAVAILABLE"`   | `<noun> '<value>' is unavailable: <why>`       |
-| `_UNREACHABLE`     | `"BAD_GATEWAY"`           | `could not <verb> <noun> '<value>'`            |
-| `_CANCELLED`       | `"CLIENT_CLOSED_REQUEST"` | `<what> was cancelled`                         |
-| `_BROKEN`          | `"INTERNAL_SERVER_ERROR"` | `<noun> '<value>' <fact that must never hold>` |
-
-### Failures
-
-A `Failure` is the JSON a call answers with: `{ code, reason, domain, message, data }`.
-
-```ts
-import { Failure } from "@destack/error";
-
-/** Read a failed response, and tell whether to try again. */
-export async function isRetryable(response: Response): Promise<boolean> {
-    return Failure.isTransient(await Failure.read(response));
+```ts excerpt src/family.ts
+export class ErrorFamily<Reasons extends ReasonDeclarations> {
+    /** The package of the reasons. */
+    readonly domain: string;
+    /** The schema of the family's reason names, such as for a column storing a reason. */
+    readonly reason: schema.Schema<keyof Reasons & string, keyof Reasons & string>;
+    /** Who the family's failures are for. */
+    readonly audience: ErrorAudience;
+    /** Create a failure of a reason, and check `data` against the schema of the reason. */
+    of<const Reason extends keyof Reasons & string>(
+        reason: Reason,
+        message: string,
+        ...[options]: FailureOptions<ReasonData<Reasons[Reason]>, Reason>
+    ): FamilyError<Reason>;
+    /** Report whether a thrown or received value is a failure of the family, and type `data`. */
+    is<const Reason extends keyof Reasons & string = keyof Reasons & string>(
+        value: unknown,
+        reason?: Reason,
+    ): value is FamilyFailure<Reason, ReasonDetail<Reasons[Reason]>>;
+    /** Describe the family's reasons as the manifest lists them. */
+    describe(): ReasonDescription[];
 }
 ```
 
-Its code is an HTTP status name.
+### Reasons
 
-| Verb                           | What it does                                                            |
-| ------------------------------ | ----------------------------------------------------------------------- |
-| `Failure.of(error)`            | describes any thrown value, an undeclared one as an internal error      |
-| `Failure.error(failure)`       | raises a received failure again, so `is` checks it as the thrown error  |
-| `Failure.read(response)`       | reads a failed response's failure, else one from its status and text    |
-| `Failure.http(code, message)`  | creates a failure without a reason                                      |
-| `Failure.status(failure)`      | reads the HTTP status of its code                                       |
-| `Failure.isDeclared(error)`    | reports whether a thrown value has a failure other than an internal one |
-| `Failure.isTransient(failure)` | reports whether a later attempt may succeed, by AIP-194                 |
-| `Failure.isRefusal(error)`     | reports whether a thrown value is declared and no retry succeeds        |
+Callers branch on `Failure.reason`, so a reason stays the same once a package ships it.
+A reason is `<NOUN>_<CONDITION>`, and the condition sets the code and the message shape, so `NOTE_NOT_FOUND` is a 404 in every package.
+
+| Condition          | Code                      | Message                                           |
+| ------------------ | ------------------------- | ------------------------------------------------- |
+| `_NOT_FOUND`       | `"NOT_FOUND"`             | `<noun> '<value>' not found`                      |
+| `_EXISTS`          | `"CONFLICT"`              | `<noun> '<value>' already exists`                 |
+| `_CONFLICT`        | `"CONFLICT"`              | `cannot <verb> <noun> '<value>': <why>`           |
+| `_INVALID`         | `"BAD_REQUEST"`           | `<noun> '<value>' is invalid: <why>`              |
+| `_REQUIRED`        | `"BAD_REQUEST"`           | `<what> is required`                              |
+| `_UNAUTHENTICATED` | `"UNAUTHORIZED"`          | `authentication required: <why>`                  |
+| `_DENIED`          | `"FORBIDDEN"`             | `<noun> '<value>' is forbidden: <why>`            |
+| `_BLOCKED`         | `"PRECONDITION_FAILED"`   | `cannot <verb> <noun> '<value>': <why>`           |
+| `_EXHAUSTED`       | `"TOO_MANY_REQUESTS"`     | `<noun> '<value>' exceeds <limit>`                |
+| `_UNSUPPORTED`     | `"NOT_IMPLEMENTED"`       | `<thing> is not supported`                        |
+| `_MOVED`           | `"MISDIRECTED_REQUEST"`   | `<noun> '<value>' moved to '<where>'`             |
+| `_UNAVAILABLE`     | `"SERVICE_UNAVAILABLE"`   | `<noun> '<value>' is unavailable: <why>`          |
+| `_UNREACHABLE`     | `"BAD_GATEWAY"`           | `could not <verb> <noun> '<value>'`               |
+| `_CANCELLED`       | `"CLIENT_CLOSED_REQUEST"` | `<what> was cancelled`                            |
+| `_BROKEN`          | `"INTERNAL_SERVER_ERROR"` | `<noun> '<value>' <fact that must never be true>` |
+
+### Failures
+
+A failed call returns a `Failure`: JSON with the `code`, `reason` and `data` of the thrown error.
+`Failure.error` converts the `Failure` back to the error on the caller's side, and an error without a declared reason becomes an internal error.
+
+```ts excerpt src/failure.ts
+const failureSchema = schema.object({
+    /** The call error code, such as CONFLICT. */
+    code: schema.enum(CallErrorCode.codes),
+    /** The failure's stable cause within its domain, such as REVISION_STALE. */
+    reason: FailureReason,
+    /** The package whose reason it is, such as @destack/object, or http. */
+    domain: schema.string().min(1),
+    /** The readable message. */
+    message: schema.string(),
+    /** The structured details. */
+    data: schema.json().exactOptional(),
+    /** The milliseconds until a retry, as Retry-After states it (RFC 9110 10.2.3). */
+    retryAfter: schema.number().nonnegative().exactOptional(),
+});
+
+declare const Failure: {
+    /** Describe a thrown value as the failure its caller receives. */
+    of(error: unknown): Failure;
+    /** Raise a received failure again as the error of its family. */
+    error(failure: Failure, options?: ErrorOptions): FamilyError;
+    /** Read the failure of a failed response, from the body or else from the status and text. */
+    async read(response: Pick<Response, "text" | "status">): Promise<Failure>;
+    /** Create a failure without a package reason, with the code as the reason. */
+    http(code: CallErrorCode, message: string): Failure;
+    /** Read the HTTP status of a failure's code. */
+    status(failure: Failure): number;
+    /** Report whether a thrown value declares a failure other than an internal one. */
+    isDeclared(error: unknown): boolean;
+    /** Report whether a later attempt may succeed, by the failure's condition. */
+    isTransient(failure: Pick<Failure, "code" | "reason" | "domain" | "retryAfter">): boolean;
+    /** Report whether a thrown value refuses for good: declared, lasting and uncancelled. */
+    isRefusal(error: unknown): error is Error;
+};
+```
 
 ## Examples
 
 ### Read a failed response
 
-`Failure.read` reads the failure of a response, and `Failure.error` raises it with its reason intact.
+`Failure.read` reads the failure of a response, and `Failure.error` raises the failure as the declared error.
 
 ```ts
 import { Failure } from "@destack/error";
 
-/** Read a note's JSON, raising the failure the server answered with. */
-export async function fetchNote(url: string): Promise<unknown> {
-    // raise a failed response as its failure
-    const response = await fetch(url);
-    if (!response.ok) {
-        throw Failure.error(await Failure.read(response));
-    }
+declare const url: string;
 
-    return await response.json();
+// raise a failed response as its failure, else read the note
+const response = await fetch(url);
+if (!response.ok) {
+    throw Failure.error(await Failure.read(response));
 }
+const note = await response.json();
 ```
 
 ### Retry a lost race
 
-`Failure.isTransient` tells a lost race or a busy peer from a failure that stays.
+`Failure.isTransient` checks whether a retry may succeed, such as after a lost race or with a busy peer (AIP-194).
 
 ```ts
 import { Failure } from "@destack/error";
 
-/** Run an attempt, once more when it failed in a way a later attempt may not. */
-export async function runTwice<Value>(attempt: () => Promise<Value>): Promise<Value> {
-    try {
-        return await attempt();
-    } catch (error) {
-        // give up on a failure that stays
-        if (!Failure.isTransient(Failure.of(error))) {
-            throw error;
-        }
+declare function attempt(): Promise<void>;
 
-        return await attempt();
+// try once more only after a transient failure
+try {
+    await attempt();
+} catch (error) {
+    if (!Failure.isTransient(Failure.of(error))) {
+        throw error;
     }
-}
-```
-
-### Keep a failure from callers
-
-A `"host"` family's errors reach callers as internal errors, while the host's logs keep the reason.
-
-```ts
-import { defineErrorFamily } from "@destack/error";
-
-// declare failures only the host should read
-export const StorageError = defineErrorFamily({
-    reasons: { DISK_BROKEN: {} },
-    audience: "host",
-});
-
-/** Refuse a write the disk lost, which callers see as an internal error. */
-export function refuseLostWrite(path: string): never {
-    throw StorageError.of("DISK_BROKEN", `file '${path}' lost its last write`);
+    await attempt();
 }
 ```
 
@@ -177,7 +178,7 @@ export function refuseLostWrite(path: string): never {
 
 ### Messages
 
-A message says what failed and why; shared messages live in one method (such as `PermissionReference.forbidden`).
+A message describes what failed and why; messages that several packages share are defined in one method, such as `PermissionReference.forbidden`.
 
 | Rule                                     | Example                                                           |
 | ---------------------------------------- | ----------------------------------------------------------------- |
@@ -186,20 +187,20 @@ A message says what failed and why; shared messages live in one method (such as 
 | A missing piece is `missing <what>`.     | `request is invalid: missing client`                              |
 | The clause stands alone.                 | `measured key is required: 'sum' fold`                            |
 | A subject is its type and name.          | `machine 'release'`                                               |
-| Each check has its own message.          | `token is invalid: must expire after its issue`                   |
+| Each check has a separate message.       | `token is invalid: must expire after its issue`                   |
 | A `BROKEN` message states what it found. | `compiler returned 'ready' for a 'build' request`                 |
 
 ## Comparison
 
 ### gRPC ErrorInfo
 
-Reasons, domains and data follow gRPC's `ErrorInfo` in AIP-193.
-Codes are HTTP status names instead of gRPC codes, and a reason's condition picks its code.
+Reasons, domains and data follow gRPC's `ErrorInfo` (AIP-193).
+The code is an HTTP status name instead of a gRPC code, and the reason's condition sets it.
 
-| gRPC                 | `@destack/error`       | Difference                                                      |
-| -------------------- | ---------------------- | --------------------------------------------------------------- |
-| `ErrorInfo.reason`   | `reason`               | Ends with a condition, so `NOTE_NOT_FOUND` is a 404 everywhere. |
-| `ErrorInfo.domain`   | `domain`               | The package's name, which the build passes.                     |
-| `ErrorInfo.metadata` | `data`                 | Any JSON, checked by the reason's schema and typed by `is`.     |
-| `Status.code`        | `code`                 | An HTTP status name from RFC 9110, which oRPC also uses.        |
-| `RetryInfo`          | `retryAfter` in `data` | Read by `isTransient` for an `EXHAUSTED` reason.                |
+| gRPC                 | `@destack/error` | Difference                               |
+| -------------------- | ---------------- | ---------------------------------------- |
+| `ErrorInfo.reason`   | `reason`         | ends with a condition                    |
+| `ErrorInfo.domain`   | `domain`         | the package name                         |
+| `ErrorInfo.metadata` | `data`           | any JSON, checked by the reason's schema |
+| `Status.code`        | `code`           |                                          |
+| `RetryInfo`          | `retryAfter`     |                                          |
