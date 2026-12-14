@@ -211,6 +211,8 @@ export interface ObjectListOptions<Row extends ObjectRow> {
     readonly onMove?: (row: Row, group: ObjectGroup<Row>, after: string | null) => void;
     /** Open an object. */
     readonly onOpen?: (row: Row) => void;
+    /** Select objects, replacing the selection. */
+    readonly onSelect?: (references: readonly ObjectReference[]) => void;
     /** Follow the object the person is at, none before any. */
     readonly onActiveChange?: (row: Row | undefined) => void;
 }
@@ -307,7 +309,11 @@ export class ObjectListState<Row extends ObjectRow> {
                     })),
             key: (row) => row.id,
             text: (row) => appearance(row).title,
-            selection: { multiple: true, behavior: "replace" },
+            selection: {
+                multiple: true,
+                behavior: "replace",
+                onValueChange: (ids) => options.onSelect?.(ids.map((id) => this.reference(id))),
+            },
             rowHeight: ROW_HEIGHT,
             hasEmptySections: true,
             hasStickyHeadings: true,
