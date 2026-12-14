@@ -1845,10 +1845,12 @@ test("reject a refused queued write", async () => {
 });
 
 test("dismiss a refused write its consented retry replaces", async () => {
-    // rename an archived notebook, retrying once after a consent, which the tab refuses itself
+    // rename an archived notebook, waiting to consent until the tab lists the refusal
     const consents: string[] = [];
+    const gate = Promise.withResolvers<void>();
     const { simulation, tab, renamed } = await renameArchived(async (refused) => {
         consents.push(Failure.of(refused).reason);
+        await gate.promise;
 
         return true;
     });
@@ -1860,6 +1862,9 @@ test("dismiss a refused write its consented retry replaces", async () => {
         for await (const { push } of tab.$sync.watch(following)) {
             const { refusals } = push;
             listed.push(refusals.length);
+            if (refusals.length === 1) {
+                gate.resolve();
+            }
             if (listed.includes(1) && refusals.length === 0) {
                 return;
             }
