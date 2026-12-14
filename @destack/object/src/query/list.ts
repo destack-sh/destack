@@ -7,8 +7,8 @@ import { nth, canonicalize, present, schema, type JsonObject } from "@destack/sc
 import { type Audience, Dataflow, EVERYONE, Run } from "@destack/sync/dataflow";
 import type * as sync from "@destack/sync";
 import { Page } from "../method/page.ts";
-import { PageFields } from "../method/procedure.ts";
-import { QueryFields, ViewFields } from "../replica/replica.ts";
+import type { PageFields } from "../method/procedure.ts";
+import type { QueryFields, ViewFields } from "../replica/replica.ts";
 import { EventLog } from "./event.ts";
 import { nestItem } from "./item.ts";
 import type { MethodCall } from "../method/call.ts";
@@ -20,15 +20,25 @@ import type { ObjectStore } from "../server/store.ts";
 /** A rollup's value: a measure of related objects, absent without any. */
 export const ROLLUP_VALUE = schema.number().nullable();
 
-/** The query, page and view of a list's input, beside its scope fields. */
-const LIST_INPUT = schema.looseObject({ ...QueryFields, ...PageFields, ...ViewFields });
 /** The query, page and view of a list's input. */
-export type ListInput = schema.Infer<typeof LIST_INPUT>;
+export type ListInput = {
+    readonly [
+        Key in keyof (typeof QueryFields & typeof PageFields & typeof ViewFields)
+    ]?: schema.Infer<(typeof QueryFields & typeof PageFields & typeof ViewFields)[Key]>;
+};
+
+/** Report whether a call's input is an object of list options. */
+function isListInput(value: unknown): value is ListInput {
+    return typeof value === "object" && value !== null;
+}
 
 /** Read a page of a list call's query rows or its aggregate groups. */
 export async function list(call: MethodCall) {
     // read an events type's rows from the event log at the home, hot and flushed alike
-    const input = LIST_INPUT.parse(call.input);
+    const input: unknown = call.input;
+    if (!isListInput(input)) {
+        throw new TypeError("list call input is not an object");
+    }
     if (call.object.storage === "events" && !call.isPredicted) {
         return EventLog.page(call, input);
     }
@@ -91,7 +101,10 @@ export async function* watch(call: MethodCall) {
     }
 
     // collect the tables whose commits can change this query's rows or access
-    const input = LIST_INPUT.parse(call.input);
+    const input: unknown = call.input;
+    if (!isListInput(input)) {
+        throw new TypeError("watch call input is not an object");
+    }
     const { cursor: _cursor, limit: _limit, at: _at, branch: _branch, ...options } = input;
     const compiled = await compile(call, options);
     const tables = [...queryTables(compiled), ...call.execution.store.watched];
