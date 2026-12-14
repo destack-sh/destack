@@ -22,6 +22,7 @@ import {
     type ReadableLogRecord,
     SimpleLogRecordProcessor,
 } from "@opentelemetry/sdk-logs";
+import { Failure } from "@destack/error";
 import type { Clock } from "../clock/clock.ts";
 import { Telemetry } from "./telemetry.ts";
 
@@ -220,7 +221,8 @@ export class LineExporter {
 
     /** Report a failure of telemetry itself to the runtime's console, as a warning. */
     static reportToConsole(this: void, error: Error): void {
-        console.warn("telemetry failed:", error);
+        // name each gathered error in the text, for consoles that show only text
+        console.warn(`telemetry failed: ${Failure.message(error)}`, error);
     }
 
     /** Render a log record in the exporter's format, with the span it was written in. */
