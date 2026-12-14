@@ -66,25 +66,25 @@ export type TunnelMetadata = schema.Infer<typeof TunnelMetadata>;
 
 /** How a machine runs its tunnel. */
 export interface TunnelClientOptions {
-    /** Read the relay's tunnel URL before each dial. */
+    /** Read the relay's tunnel URL before each dial, ending in `/tunnel`. */
     readonly url: () => Promise<string>;
-    /** The machine dialing, whose identifier seeds the backoff's jitter. */
+    /** The machine, which also seeds the jitter of the backoff. */
     readonly machineId: Identifier<"machine">;
-    /** Read the machine's current access token for the package the relay names as its resource. */
+    /** Read the machine's access token for the relay's package. */
     readonly token: (audience: PackageId) => Promise<string>;
-    /** Answer a request the relay forwards. */
+    /** Serve a request the relay forwards (a thrown error becomes a 502). */
     readonly fetch: (request: Request) => Promise<Response>;
-    /** Open in the machine a WebSocket whose upgrade the relay forwards. */
+    /** Open a socket in the machine for an upgrade the relay forwards. */
     readonly websocket: (upgrade: Request) => ClientSocket;
-    /** Learn the renewal and the relay's URL. */
+    /** Receive each `Renewal` and the relay's URL. */
     readonly renewed: (renewal: Renewal, url: string) => void;
-    /** Learn that the tunnel opened, or ended and dials again, until the client closes. */
+    /** Receive each `TunnelStatus` until `TunnelClient.close`. */
     readonly changed: (status: TunnelStatus) => void;
-    /** How often to probe the tunnel's liveness, in milliseconds. */
+    /** The interval of the liveness probe in milliseconds, 15 seconds by default. */
     readonly heartbeat?: number;
-    /** How to wait between attempts, below the policy's interval. */
+    /** The backoff between dials, 0.5 to 30 seconds by default. */
     readonly retry?: Partial<RetryPolicy>;
-    /** The clock the tunnel waits its heartbeats and retries on, and the network it dials. */
+    /** The clock, network and telemetry of the tunnel. */
     readonly environment: Environment;
 }
 
@@ -117,7 +117,7 @@ export class TunnelClient {
         this.#heartbeat = options.heartbeat ?? HEARTBEAT_MILLISECONDS;
     }
 
-    /** Dial a relay, dialing again after each end until closed. */
+    /** Dial a relay, and dial again after each drop until `TunnelClient.close`. */
     static open(options: TunnelClientOptions): TunnelClient {
         const client = new TunnelClient(options);
         client.#tasks.run((signal) => client.#run(signal));
@@ -125,7 +125,7 @@ export class TunnelClient {
         return client;
     }
 
-    /** Wait until the tunnel is open and refuse when the client closes first. */
+    /** Wait until the tunnel is open, and reject when the client closes first. */
     opened(): Promise<void> {
         // answer at once while open or closed
         if (this.#session !== undefined) {

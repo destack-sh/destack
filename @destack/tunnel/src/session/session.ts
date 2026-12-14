@@ -52,7 +52,7 @@ export class Session {
     /** The writes waiting for the session's window. */
     readonly #waiting = new Set<PromiseWithResolvers<void>>();
 
-    /** Open a session over a channel, as the side that dialed or accepted it. */
+    /** Open a session over a transport, as the side that dialed or accepted the transport. */
     constructor(transport: Transport, role: SessionRole, options: SessionOptions) {
         this.#transport = transport;
         this.#options = options;
@@ -69,7 +69,7 @@ export class Session {
         return this.#streams.size;
     }
 
-    /** Open a stream forwarding a request's head. */
+    /** Open a stream with the head of a request. */
     open(head: RequestHead): Stream {
         // refuse streams on an ended session
         if (this.#isClosed) {
@@ -85,7 +85,7 @@ export class Session {
         return stream;
     }
 
-    /** Forward a request to the peer over a new stream, answering with the peer's response. */
+    /** Forward a request to the peer over a new stream, and return the peer's response. */
     async fetch(request: Request): Promise<Response> {
         // open the stream, resetting it once the request aborts
         const stream = this.open(Head.request(request));
@@ -108,7 +108,7 @@ export class Session {
         return new Response(body, { status: head.status, headers: Head.headers(head) });
     }
 
-    /** Probe the peer and resolve on an answer or reject when the session ends first. */
+    /** Probe the peer, and resolve on the peer's reply (or reject when the session ends first). */
     ping(): Promise<void> {
         // refuse pings on an ended session
         if (this.#isClosed) {
@@ -126,7 +126,7 @@ export class Session {
         return answer.promise;
     }
 
-    /** Take one message from the channel, ending the session when it breaks the protocol. */
+    /** Take one message from the transport, and end the session on a broken frame. */
     receive(message: Uint8Array): void {
         // dispatch the frame, ending the session on a protocol violation
         let accepted: Stream | undefined;
@@ -201,14 +201,14 @@ export class Session {
         }
     }
 
-    /** End the session: tell the peer, destroy every stream and close the channel. */
+    /** End the session: send `goAway` to the peer, destroy every stream and close the transport. */
     close(code: number = GoAwayCode.normal): void {
         this.send(new Frame(FrameType.goAway, 0, 0, code));
         this.terminate();
         this.#transport.close();
     }
 
-    /** Destroy every stream once the channel closed. */
+    /** Destroy every stream after the transport closed. */
     terminate(): void {
         // refuse further frames, fail unanswered pings, and end every stream
         this.#isClosed = true;

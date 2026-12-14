@@ -157,7 +157,7 @@ export class Stream {
         }
     }
 
-    /** Answer the peer's request with a response, its head before its body. */
+    /** Send the response to the peer's request, the head before the body. */
     async respond(response: Response): Promise<void> {
         // send the head
         const head = Head.response(response);
@@ -177,7 +177,7 @@ export class Stream {
         }
     }
 
-    /** Read the peer's request, with the stream's readable as its body. */
+    /** Read the peer's request, with the readable of the stream as the body. */
     request(): Request {
         const hasBody = Head.hasRequestBody(this.head);
 
