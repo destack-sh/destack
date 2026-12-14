@@ -1,12 +1,12 @@
-import { canonicalize, type JsonValue, schema } from "@destack/schema";
-import type { JsonOf } from "../table/column.ts";
+import { canonicalize, JsonValue, schema } from "@destack/schema";
+import type { ColumnValue, JsonOf } from "../table/column.ts";
 import { DatabaseError } from "../error/error.ts";
 import { Search } from "../search/search.ts";
 import { Predicate } from "./predicate.ts";
 import { JsonKey, type JsonKeyOf } from "./json.ts";
 import { Namespace } from "./namespace.ts";
 import { Placeholder, type SQL } from "../sql/index.ts";
-import type { Table } from "../table/table.ts";
+import { TABLE, type Table } from "../table/table.ts";
 
 /** The most terms one condition has. */
 const CONDITION_TERMS = 1000;
@@ -240,17 +240,34 @@ export const Condition = {
     union,
 };
 
-/** Decide a condition on a table row in memory, binding its placeholders, absence as null. */
+/** Decide a condition on a table record in memory, binding its placeholders, absence as null. */
 function matches(
     condition: OpenCondition,
     table: Table,
-    row: Readonly<Record<string, JsonValue | undefined>>,
+    record: Readonly<Record<string, JsonValue | undefined>>,
     read: (name: string) => Comparable,
 ): boolean {
-    const columns = Object.fromEntries(
-        Object.entries(row).map(([name, value]) => [name, value ?? null]),
-    );
-    const predicate = resolve(bind(condition, read), Namespace.fields(table));
+    // resolve the condition on the table's columns, each composite's on its own
+    const definition = table[TABLE];
+    const columnar = definition.condition(bind(condition, read));
+    const predicate = resolve(columnar, Namespace.fields(table));
+
+    // read each compared column of a composite from the composite's one value
+    const spread = [...Predicate.fields(predicate)].flatMap((column): [string, ColumnValue][] => {
+        // write the composite a column belongs to, skipping a plain column
+        const [name = column] = definition.names([column]);
+        const composite = definition.composites[name];
+        const value = composite?.write(name, JsonValue.of(record[name] ?? null))[column];
+
+        return composite === undefined ? [] : [[column, value ?? null]];
+    });
+
+    // take every other column as the record has it
+    const plain = Object.entries(record).map(([name, value]): [string, ColumnValue] => [
+        name,
+        value ?? null,
+    ]);
+    const columns = Object.fromEntries([...plain, ...spread]);
 
     return Predicate.matches(Predicate.compile(predicate, table), columns);
 }
