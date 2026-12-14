@@ -81,12 +81,13 @@ export async function main(environment: Environment<"files" | "process" | "host"
     else if (command === "format" || command === "format-check") {
         result = await formatPackage(options, command === "format");
     }
-    // resolve the README's names first, then compile its listings
+    // resolve the README's names and compare its excerpts first, then compile its listings
     else if (command === "readme") {
         const named = await Readme.resolve(options.directory, environment);
+        const quoted = await Readme.compare(options.directory, environment);
         result =
-            named.length > 0
-                ? { diagnostics: named }
+            named.length + quoted.length > 0
+                ? { diagnostics: [...named, ...quoted] }
                 : await Readme.check(options.directory, options.toolchain, environment);
     }
     // refuse any other command

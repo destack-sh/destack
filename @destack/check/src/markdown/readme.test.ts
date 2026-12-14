@@ -3,17 +3,23 @@ import { testHost } from "@destack/test/host";
 import { Toolchain } from "../toolchain/index.ts";
 import { Readme } from "./readme.ts";
 
-test("read TypeScript listings", () => {
+test("read TypeScript listings by section", () => {
     const markdown = [
         "# @destack/mail",
+        "",
+        "## Overview",
         "",
         "```ts",
         'export const outbound = defineMail({ name: "outbound" });',
         "```",
         "",
         "```sh",
-        "destack install @destack/mail",
+        "## destack install @destack/mail",
         "```",
+        "",
+        "### Transports",
+        "",
+        "#### SmtpTransport",
         "",
         "```ts no_run",
         "const smtp = new SmtpTransport(client, { from });",
@@ -22,8 +28,174 @@ test("read TypeScript listings", () => {
     ].join("\n");
 
     expect(Readme.listings(markdown)).toEqual([
-        { language: "ts", body: 'export const outbound = defineMail({ name: "outbound" });\n' },
-        { language: "ts", body: "const smtp = new SmtpTransport(client, { from });\n" },
+        {
+            section: "Overview",
+            language: "ts",
+            body: 'export const outbound = defineMail({ name: "outbound" });\n',
+        },
+        {
+            section: "Transports",
+            language: "ts",
+            body: "const smtp = new SmtpTransport(client, { from });\n",
+        },
+    ]);
+});
+
+test("read excerpts apart from listings", () => {
+    const markdown = [
+        "## Reference",
+        "",
+        "```ts excerpt src/tally.ts",
+        "export class Tally {}",
+        "```",
+        "",
+        "```ts",
+        "const tally = new Tally();",
+        "```",
+    ].join("\n");
+
+    expect({ excerpts: Readme.excerpts(markdown), listings: Readme.listings(markdown) }).toEqual({
+        excerpts: [{ path: "src/tally.ts", body: "export class Tally {}\n", line: 2 }],
+        listings: [{ section: "Reference", language: "ts", body: "const tally = new Tally();\n" }],
+    });
+});
+
+test("compare excerpt members with the quoted file", async () => {
+    // write a package whose tally has a field, methods, a private member, schema fields,
+    //  a type and a value of one name, and a function
+    const host = testHost();
+    const directory = await host.files.makeTemporaryDirectory("readme-excerpts-");
+    onTestFinished(() => host.files.remove(directory, { recursive: true }));
+    const source = [
+        "export class Tally {",
+        "    /** The marks. */",
+        "    readonly marks: number = 0;",
+        "    /** The secret. */",
+        "    #secret = 1;",
+        "    /** Add marks. */",
+        "    add(",
+        "        count: number = 1,",
+        "    ): Tally {",
+        "        return this;",
+        "    }",
+        "    /** Read the marks. */",
+        "    read(): number {",
+        "        return this.marks;",
+        "    }",
+        "    /** Read a tally's marks. */",
+        "    static read(tally: Tally): number {",
+        "        return tally.marks;",
+        "    }",
+        "}",
+        "export const TallyOptions = schema",
+        "    .object({",
+        "        /** The first count. */",
+        "        start: schema.number(),",
+        "    })",
+        '    .meta({ id: "tally.options" });',
+        "export type TallyPost = { readonly tally: Tally } & (",
+        "    | { /** The marks to add. */ readonly marks: number }",
+        "    | { readonly reset: true }",
+        ");",
+        "export const Tallies = Object.assign(TallyOptions, {",
+        "    /** Count every tally. */",
+        "    count(tallies: Tally[]): number {",
+        "        return tallies.length;",
+        "    },",
+        "});",
+        "export interface Tallies {",
+        "    /** Count the tallies of a kind. */",
+        "    count(kind: string): number;",
+        "}",
+        "/** Start a tally. */",
+        "export function tally(start: number = 0): Tally {",
+        "    return new Tally();",
+        "}",
+    ].join("\n");
+    const readme = [
+        "## Reference",
+        "",
+        "```ts excerpt src/tally.ts",
+        "export class Tally {",
+        "    /** The marks. */",
+        "    readonly marks: number;",
+        "    /** Add marks. */",
+        "    add(count: number = 1): Tally;",
+        "    /** Read a tally's marks. */",
+        "    static read(tally: Tally): number;",
+        "    /** Read the marks. */",
+        "    read(): string;",
+        "    /** Reset the marks. */",
+        "    reset(): void;",
+        "}",
+        "export const TallyOptions = schema.object({",
+        "    /** The first count. */",
+        "    start: schema.number(),",
+        "});",
+        "export type TallyPost = (",
+        "    | { /** The marks to add. */ readonly marks: number }",
+        ");",
+        "declare const Tallies: {",
+        "    /** Count every tally. */",
+        "    count(tallies: Tally[]): number;",
+        "};",
+        "/** Start a tally. */",
+        "export function tally(start: number): Tally;",
+        "```",
+        "",
+        "```ts excerpt src/gone.ts",
+        "export class Gone {}",
+        "```",
+        "",
+        "```ts excerpt src/tally.ts",
+        'export const TallyKinds = schema.union([schema.literal("a")]);',
+        "```",
+    ].join("\n");
+    await host.files.mkdir(`${directory}/src`, { recursive: true });
+    await host.files.writeTextFile(`${directory}/tsconfig.json`, "{}");
+    await host.files.writeTextFile(`${directory}/src/tally.ts`, source);
+    await host.files.writeTextFile(`${directory}/README.md`, readme);
+
+    // match formatting apart, and refuse changed members, a missing member and file,
+    //  and an excerpt without members
+    expect(await Readme.compare(directory, host)).toEqual([
+        {
+            code: "markdown(readme-excerpt)",
+            message:
+                "member 'Tally.read' differs from 'src/tally.ts': '/** Read the marks. */ read(): number'",
+            severity: "error",
+            filename: "README.md",
+            labels: [{ span: { offset: 0, length: 0, line: 3, column: 1 } }],
+        },
+        {
+            code: "markdown(readme-excerpt)",
+            message: "member 'Tally.reset' is missing: 'src/tally.ts' does not declare it",
+            severity: "error",
+            filename: "README.md",
+            labels: [{ span: { offset: 0, length: 0, line: 3, column: 1 } }],
+        },
+        {
+            code: "markdown(readme-excerpt)",
+            message:
+                "member 'tally' differs from 'src/tally.ts': '/** Start a tally. */ export function tally(start: number = 0): Tally'",
+            severity: "error",
+            filename: "README.md",
+            labels: [{ span: { offset: 0, length: 0, line: 3, column: 1 } }],
+        },
+        {
+            code: "markdown(readme-excerpt)",
+            message: "excerpt 'src/gone.ts' is invalid: no such file",
+            severity: "error",
+            filename: "README.md",
+            labels: [{ span: { offset: 0, length: 0, line: 31, column: 1 } }],
+        },
+        {
+            code: "markdown(readme-excerpt)",
+            message: "excerpt 'src/tally.ts' is invalid: no members to compare",
+            severity: "error",
+            filename: "README.md",
+            labels: [{ span: { offset: 0, length: 0, line: 35, column: 1 } }],
+        },
     ]);
 });
 

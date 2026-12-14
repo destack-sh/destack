@@ -131,15 +131,17 @@ export class Project {
             options.since === undefined
                 ? undefined
                 : await listChangedModules(this.directory, options.since, this.environment);
-        const [formatResult, typeResult, readmeResult, named, lintResult] = await Promise.all([
-            formatPackage(this.#options(), false),
-            this.#typecheck(),
-            Readme.check(this.directory, this.toolchain, this.environment),
-            Readme.resolve(this.directory, this.environment),
-            files?.length === 0
-                ? Promise.resolve({ diagnostics: [] })
-                : checkPackage(this.#options(files)),
-        ]);
+        const [formatResult, typeResult, readmeResult, named, quoted, lintResult] =
+            await Promise.all([
+                formatPackage(this.#options(), false),
+                this.#typecheck(),
+                Readme.check(this.directory, this.toolchain, this.environment),
+                Readme.resolve(this.directory, this.environment),
+                Readme.compare(this.directory, this.environment),
+                files?.length === 0
+                    ? Promise.resolve({ diagnostics: [] })
+                    : checkPackage(this.#options(files)),
+            ]);
         const formatted = Project.#formatDiagnostics(formatResult);
         const typed = Project.#typescriptDiagnostics(typeResult, this.directory);
         const listed = Project.#typescriptDiagnostics(readmeResult, this.directory);
@@ -156,7 +158,15 @@ export class Project {
             await store.check(member, this.environment.clock.now() - started);
         }
 
-        return this.#relative([...formatted, ...typed, ...listed, ...named, ...linted, ...own]);
+        return this.#relative([
+            ...formatted,
+            ...typed,
+            ...listed,
+            ...named,
+            ...quoted,
+            ...linted,
+            ...own,
+        ]);
     }
 
     /** Write the generated settings, format and fix lints, then run the package's own fix. */
