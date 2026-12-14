@@ -370,8 +370,65 @@ export type Machine = Omit<
 > &
     MachineVariant;
 
+/** A selector matching standing machines by name, role, runtime, and labels. */
+export interface MachineSelector {
+    /** The machine's name within its account. */
+    readonly name?: string;
+    /** The role the machine must serve, `"runner"` by default. */
+    readonly role?: MachineRole;
+    /** The runtime the machine must support. */
+    readonly runtime?: ServerRuntime;
+    /** The labels the machine must carry, every key matching its value. */
+    readonly labels?: Readonly<Record<string, string>>;
+}
+
 /** The checks and reads of machines that methods and the token endpoint route by. */
 export const Machine = {
+    /** Report whether a machine is standing and matches a selector. */
+    matches(
+        row: Pick<
+            SelectRecord<typeof machine.table>,
+            "name" | "status" | "deletedAt" | "roles" | "runtimes" | "labels"
+        >,
+        selector: MachineSelector = {},
+    ): boolean {
+        // require an enabled, live machine serving the asked role
+        const role = selector.role ?? "runner";
+        if (row.deletedAt !== null || row.status !== "enabled" || !row.roles.includes(role)) {
+            return false;
+        }
+
+        // check optional name and runtime filters
+        if (selector.name !== undefined && row.name !== selector.name) {
+            return false;
+        }
+        if (selector.runtime !== undefined && !row.runtimes.includes(selector.runtime)) {
+            return false;
+        }
+
+        // check every required label matches the machine's labels
+        if (selector.labels !== undefined) {
+            for (const [labelKey, value] of Object.entries(selector.labels)) {
+                if (row.labels[labelKey] !== value) {
+                    return false;
+                }
+            }
+        }
+
+        return true;
+    },
+
+    /** Select standing machines matching a selector, ordered by name. */
+    select<
+        Row extends Pick<
+            SelectRecord<typeof machine.table>,
+            "name" | "status" | "deletedAt" | "roles" | "runtimes" | "labels"
+        >,
+    >(rows: readonly Row[], selector: MachineSelector = {}): Row[] {
+        return rows
+            .filter((row) => Machine.matches(row, selector))
+            .toSorted((left, right) => left.name.localeCompare(right.name));
+    },
     /** Report whether a machine's record matches a report. */
     isReported(
         row: SelectRecord<typeof machine.table>,
