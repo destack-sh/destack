@@ -47,17 +47,17 @@ export class IconSpriteDocument implements IconSpriteTarget {
     }
 }
 
-/** A server render's sprite: symbols held until the stream writes them before the body's end. */
-export class IconSpriteStream implements IconSpriteTarget {
+/** A server render's sprite: symbols written as markup before the body's end. */
+export class IconSpriteMarkup implements IconSpriteTarget {
     /** The symbols appended since the last take. */
     readonly #symbols: string[] = [];
 
-    /** Report whether the stream holds a symbol, which it never does before writing it. */
+    /** Report whether the markup holds a symbol, which it never does before writing it. */
     has(): boolean {
         return false;
     }
 
-    /** Hold a symbol for the stream. */
+    /** Hold a symbol for the markup. */
     append(symbol: string): void {
         this.#symbols.push(symbol);
     }
