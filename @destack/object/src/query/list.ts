@@ -251,8 +251,13 @@ function split(
     compiled: sync.Query,
     object: ObjectType,
 ) {
-    // list the requested computed values, leaving the type's rollups in each item
+    // return nested items directly when no extra computed values were requested
     const extras = Object.keys(node.extras).filter((name) => !Object.hasOwn(object.rollups, name));
+    if (extras.length === 0) {
+        return { items: listed.map((item) => nestItem(item, compiled)) };
+    }
+
+    // list the requested computed values, leaving the type's rollups in each item
     const values = Object.fromEntries(
         listed.map(({ row }) => [
             schema.string().parse(row["id"]),
@@ -267,5 +272,5 @@ function split(
         ),
     );
 
-    return { items, ...(extras.length === 0 ? {} : { extras: values }) };
+    return { items, extras: values };
 }
