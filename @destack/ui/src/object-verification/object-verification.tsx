@@ -74,7 +74,8 @@ export function ObjectVerification(properties: ObjectVerificationProperties): JS
     const state = () => Verifiable.state(properties.row, now());
     const run = (method: string, given: Readonly<Record<string, number | null>> = {}) =>
         actions.start(properties.object.action(method), trigger() ?? null, given);
-    const methodTitle = (method: string) => locale().render(properties.object.methodTitle(method));
+    const methodTitle = (method: string) =>
+        locale().render(properties.object.message(method, "title", 1));
 
     return (
         <DropdownMenu>

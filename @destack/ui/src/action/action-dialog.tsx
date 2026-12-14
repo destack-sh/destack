@@ -579,12 +579,10 @@ function ActionConfirm(properties: {
     // count the objects it removes
     const locale = useLocale();
     const { question, answer } = properties.asking;
-    const { action, values, element } = question;
-    const actions = useActions();
+    const { action, values } = question;
     const target = action.call?.target;
     const given = target === undefined ? undefined : values[target];
     const count = Array.isArray(given) ? given.length : 1;
-    const sentence = () => actions.sentence(action, element, locale(), values);
 
     return (
         <AlertDialog
@@ -597,7 +595,9 @@ function ActionConfirm(properties: {
         >
             <AlertDialogContent>
                 <AlertDialogHeader>
-                    <AlertDialogTitle>{locale().render(t`${sentence()}?`)}</AlertDialogTitle>
+                    <AlertDialogTitle>
+                        {locale().render(action.message("question", values))}
+                    </AlertDialogTitle>
                     <AlertDialogDescription>
                         {locale().render(
                             t`${plural(count, { one: "This cannot be undone.", other: "This affects # items and cannot be undone." })}`,

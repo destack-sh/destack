@@ -10578,11 +10578,6 @@
             "locations": ["src/cropper/cropper.tsx"],
             "translation": "Área de recorte"
         },
-        "ul3g255a5l28": {
-            "source": "{$p0}?",
-            "locations": ["src/action/action-dialog.tsx"],
-            "translation": "{$p0}?"
-        },
         "unawu90sihfq": {
             "source": "A date picker that sets a task's due day.",
             "locations": ["src/date-picker/date-picker.scenario.tsx"],
