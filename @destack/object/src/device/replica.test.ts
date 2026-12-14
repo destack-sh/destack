@@ -51,6 +51,9 @@ import { deviceDatabase, deviceWorker, holdRemote } from "../../tests/fixture/br
 import { WasmClient, broadcastChannel, connectWasmSqlite } from "@destack/db/browser";
 import { ObjectCollection, type ObjectClient, ObjectSource } from "../client/index.ts";
 import { DeviceReplica } from "./index.ts";
+import { Observable } from "../client/observable.ts";
+import { ObjectConnectionState } from "../replica/remote.ts";
+import { CallError } from "../error/call.ts";
 import { CHANNEL_FORMAT, ObjectChannel } from "../replica/channel.ts";
 import { ObjectStore, implementPackage } from "../server/index.ts";
 import { serveNotes, spaceId } from "../../tests/fixture/device.ts";
@@ -434,6 +437,49 @@ test("cancel a closed follow's call", async () => {
     expect(calls.map((span) => [span.status.code, span.attributes["error.type"]])).toEqual([
         [UNSET_STATUS, "CLIENT_CLOSED_REQUEST"],
     ]);
+});
+
+test("fail follows once the remote refuses the connection for good", async () => {
+    // serve alice's space, and open a device over it whose connection the test sets
+    const alice = schema.identifier("user").parse("user-01996ab0-0000-7000-8000-000000000a01");
+    const caller = principal.user.reference(Scope.universe.id, alice);
+    await using objects = await TestObjectStore.open({
+        packages: [notesPackage],
+        scope: space.reference(Scope.universe.id, spaceId),
+        owners: [caller],
+    });
+    const { environment, scope } = objects;
+    const storage = await TestDatabase.create([], { environment, dialect: "sqlite" });
+    onTestFinished(() => storage.close());
+    await DeviceReplica.migrate(storage.database, scope, { notebook, note });
+    const connection = new Observable<ObjectConnectionState>(ObjectConnectionState.online);
+    const remote = { ...objects.store.asRemote(Caller.of(caller)), connection };
+    const replica = await DeviceReplica.open({
+        environment,
+        database: storage.database,
+        objects: { notebook, note },
+        scope,
+        caller,
+        remote,
+    });
+    onTestFinished(() => replica.$close());
+
+    // end the person's session while a follow waits, then follow again
+    const ended = CallError.http("UNAUTHORIZED", {
+        message: "authentication required: the person's session ended",
+    });
+    const open = replica.notebook.findMany().subscribe();
+    connection.set(ObjectConnectionState.offline(ended));
+    const later = replica.notebook.findMany().subscribe();
+
+    // expect both follows to fail with the refusal, neither to wait for the replica
+    const refused = [
+        "UNAUTHORIZED",
+        "UNAUTHORIZED",
+        "authentication required: the person's session ended",
+    ];
+    expect([await refusal(open.ready), await refusal(later.ready)]).toEqual([refused, refused]);
+    await Promise.all([open.close(), later.close()]);
 });
 
 test("open another scope over a party", async () => {
