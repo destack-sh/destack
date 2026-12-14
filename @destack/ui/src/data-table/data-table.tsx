@@ -106,7 +106,7 @@ import {
 import {
     type CellKey,
     type DataTableCellChange,
-    DataTableControl,
+    DataTableState,
     type DataTableEditor,
     type DataTableEditorKind,
     type DataTableRowMove,
@@ -119,7 +119,7 @@ import {
     isSelectableCell,
     keyText,
     metaOf,
-} from "./control.ts";
+} from "./state.ts";
 import { createGutter, type DataTableGutter } from "./gutter.ts";
 import type { DataTableInstance } from "./table.ts";
 import { Length, Virtualizer } from "../virtualizer/index.ts";
@@ -484,7 +484,7 @@ export function DataTable<Features extends TableFeatures, Row extends RowData>(
     });
     const isVirtual = untrack(() => properties.isVirtual === true);
     const gutter = createGutter(root, columns, () => properties.gutter ?? "outside");
-    const control = new DataTableControl({
+    const control = new DataTableState({
         locale: useLocale(),
         table: untrack(() => properties.table),
         rows,
@@ -563,7 +563,7 @@ export function DataTable<Features extends TableFeatures, Row extends RowData>(
     };
 
     // follow the state, and the slices of it the rows read apart from the cells' selection
-    const tracked: Accessor<DataTableState> = untrack(() => properties.table.tracked);
+    const tracked: Accessor<DataTableSnapshot> = untrack(() => properties.table.tracked);
     const slices: DataTableSlices = {
         state: tracked,
         rowSelection: createMemo(() => tracked().rowSelection),
@@ -769,7 +769,7 @@ export function DataTable<Features extends TableFeatures, Row extends RowData>(
 /** Render a header cell of a data table, marked with its column's sort. */
 function DataTableHeaderCell<Features extends TableFeatures, Data extends RowData>(properties: {
     /** The grid the cell is a place of. */
-    readonly control: DataTableControl<Features, Data>;
+    readonly control: DataTableState<Features, Data>;
     /** Each pinned column's offsets at its edges, by column id. */
     readonly pins: Accessor<ReadonlyMap<string, PinPlace | undefined>>;
     /** The header the cell shows. */
@@ -780,7 +780,7 @@ function DataTableHeaderCell<Features extends TableFeatures, Data extends RowDat
     readonly isOrdered: boolean;
 }): JSX.Element {
     // render the header, as an item of the sortable row where columns move by a drag of the header
-    const tracked = useDataTableState();
+    const tracked = useDataTableSnapshot();
     const pins = properties.pins;
     const header = properties.header;
     const cell = (attributes: object) => {
@@ -843,7 +843,7 @@ function DataTableHeaderCell<Features extends TableFeatures, Data extends RowDat
 /** Render a body row of a data table, marked with its selection, level and expansion. */
 function BodyRow<Features extends TableFeatures, Data extends RowData>(properties: {
     /** The grid the row is part of. */
-    readonly control: DataTableControl<Features, Data>;
+    readonly control: DataTableState<Features, Data>;
     /** Each pinned column's offsets at its edges, by column id. */
     readonly pins: Accessor<ReadonlyMap<string, PinPlace | undefined>>;
     /** The row, with its cells, the same record's newest row as the data changes. */
@@ -912,7 +912,7 @@ function BodyRow<Features extends TableFeatures, Data extends RowData>(propertie
 /** Render a body cell: its content, its editor while edited, a checkbox for a yes or no. */
 function DataTableBodyCell<Features extends TableFeatures, Data extends RowData>(properties: {
     /** The grid the cell is a place of. */
-    readonly control: DataTableControl<Features, Data>;
+    readonly control: DataTableState<Features, Data>;
     /** Each pinned column's offsets at its edges, by column id. */
     readonly pins: Accessor<ReadonlyMap<string, PinPlace | undefined>>;
     /** The cell, the same column's newest cell as the data changes. */
@@ -1073,7 +1073,7 @@ function ColumnResizer<Features extends TableFeatures, Data extends RowData>(pro
     readonly header: Header<Features, Data>;
 }): JSX.Element {
     // read the header and its column, which the table's features may size
-    const tracked = useDataTableState();
+    const tracked = useDataTableSnapshot();
     const header: object = properties.header;
     const column: object = properties.header.column;
     const drag = (event: MouseEvent | TouchEvent) => {
@@ -1237,7 +1237,7 @@ function SpacerRow(properties: {
 }
 
 /** The state of a data table a template reads: its sorting, grouping, selection and expansion. */
-export type DataTableState = Partial<
+export type DataTableSnapshot = Partial<
     TableState_RowSorting &
         TableState_ColumnGrouping &
         TableState_RowSelection &
@@ -1247,11 +1247,11 @@ export type DataTableState = Partial<
 /** A table's state, and the slices of it its rows read, each changing apart. */
 interface DataTableSlices {
     /** The whole state. */
-    readonly state: Accessor<DataTableState>;
+    readonly state: Accessor<DataTableSnapshot>;
     /** The selected rows. */
-    readonly rowSelection: Accessor<DataTableState["rowSelection"]>;
+    readonly rowSelection: Accessor<DataTableSnapshot["rowSelection"]>;
     /** The expanded rows. */
-    readonly expanded: Accessor<DataTableState["expanded"]>;
+    readonly expanded: Accessor<DataTableSnapshot["expanded"]>;
     /** Whether a sort or grouping sets the rows' order. */
     readonly isArranged: Accessor<boolean>;
     /** Run a change to a column, then focus its header, else the header that takes its place. */
@@ -1259,7 +1259,7 @@ interface DataTableSlices {
 }
 
 /** Read the nearest data table's state in a header or cell template. */
-export function useDataTableState(): Accessor<DataTableState> {
+export function useDataTableSnapshot(): Accessor<DataTableSnapshot> {
     return useDataTableSlices().state;
 }
 
@@ -1288,7 +1288,7 @@ export function DataTableColumnHeader<Features extends TableFeatures, Row extend
     properties: DataTableColumnHeaderProperties<Features, Row, Value>,
 ): JSX.Element {
     // read the column's sort and its place among the sorted columns
-    const tracked = useDataTableState();
+    const tracked = useDataTableSnapshot();
     const locale = useLocale();
     const column = properties.column;
     const sorted = () => follow(tracked, () => column.getIsSorted());
@@ -1815,7 +1815,7 @@ function PageSelection(properties: {
 }): JSX.Element {
     // read the table's selection where rows select
     const locale = useLocale();
-    const tracked = useDataTableState();
+    const tracked = useDataTableSnapshot();
     const table = properties.table;
     if (!isSelectableTable(table)) {
         return null;
@@ -2204,7 +2204,7 @@ function idOf(item: string): string {
 }
 
 /** Report whether a table's sort or grouping sets its rows' order, which rows then follow. */
-function isArranged(table: DataTableState): boolean {
+function isArranged(table: DataTableSnapshot): boolean {
     return (table.sorting ?? []).length > 0 || (table.grouping ?? []).length > 0;
 }
 
@@ -2319,7 +2319,7 @@ function isEnd<Features extends TableFeatures, Data extends RowData, Value>(
 /** Take a key on a data table's grid: toggle, edit, clear, or move and extend. */
 function keyDown<Features extends TableFeatures, Data extends RowData>(
     event: KeyboardEvent,
-    control: DataTableControl<Features, Data>,
+    control: DataTableState<Features, Data>,
     direction: Direction,
 ): void {
     // leave keys from outside the cells, a field's keys, and every key during an edit
@@ -2405,7 +2405,7 @@ function keyDown<Features extends TableFeatures, Data extends RowData>(
 /** Render the field a cell is edited in: text, a number, a date, or a choice. */
 function DataTableCellEditor<Features extends TableFeatures, Data extends RowData>(properties: {
     /** The grid whose edit the field is. */
-    readonly control: DataTableControl<Features, Data>;
+    readonly control: DataTableState<Features, Data>;
     /** The column's editor. */
     readonly editor: DataTableEditor;
     /** The cell's value. */
@@ -2536,7 +2536,7 @@ interface GridCellAttributes extends Record<"ref", (element: HTMLTableCellElemen
 
 /** Make a cell one place of its data table's grid, a body cell a place of its cell selection. */
 function useGridCell<Features extends TableFeatures, Data extends RowData>(
-    control: DataTableControl<Features, Data>,
+    control: DataTableState<Features, Data>,
     key: () => CellKey,
     cell: () => object | undefined,
 ): GridCellAttributes {

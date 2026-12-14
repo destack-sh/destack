@@ -18,11 +18,11 @@ import {
     defineComponent,
 } from "@destack/view/declare";
 import { t } from "@destack/locale";
-import { readChoices, useFieldControl, useFieldValue } from "../field/control.ts";
+import { readChoices, useFieldState, useFieldValue } from "../field/state.ts";
 import { ORIENTATION } from "../position/index.ts";
 
 /** The group of the nearest toggle group, null outside one. */
-const ToggleGroupContext = createContext<ToggleGroupControl | null>(null);
+const ToggleGroupContext = createContext<ToggleGroupState | null>(null);
 
 /** The layout of a toggle group in each orientation. */
 const orientations = style.create({
@@ -39,7 +39,7 @@ const variants = style.create({
 });
 
 /** The pressed values and focus of a toggle group, which its items share. */
-export class ToggleGroupControl {
+export class ToggleGroupState {
     /** The properties of the group root, read for its controlled state and look. */
     readonly properties: RenderProperties<ToggleGroupAttributes, typeof TOGGLE_GROUP_PROPERTIES>;
     /** The pressed values, controlled or the group's own. */
@@ -89,7 +89,7 @@ export interface ToggleGroupItemProperties extends Omit<
 }
 
 /** Read the nearest toggle group, refusing a part outside one. */
-export function useToggleGroup(): ToggleGroupControl {
+export function useToggleGroup(): ToggleGroupState {
     const control = useContext(ToggleGroupContext);
     if (control === null) {
         throw new TypeError("a toggle group item needs a toggle group around it");
@@ -122,11 +122,11 @@ export const ToggleGroup = defineComponent({
         });
 
         // label the group by the nearest field's label, as a field labels a group of controls
-        const fieldControl = useFieldControl();
+        const fieldControl = useFieldState();
         fieldControl?.group();
 
         // share one group with the items and read the text direction for the arrow keys
-        const control = new ToggleGroupControl(properties);
+        const control = new ToggleGroupState(properties);
         const locale = useLocale();
         const rest = omit(
             properties,

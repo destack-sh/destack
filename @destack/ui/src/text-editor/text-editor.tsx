@@ -50,7 +50,7 @@ import {
 } from "./actions.ts";
 import { placeItems } from "../action/place.ts";
 import type { TextEditorBlock } from "./block.tsx";
-import { TextEditorContext, TextEditorControl, useTextEditor } from "./control.ts";
+import { TextEditorContext, TextEditorState, useTextEditor } from "./state.ts";
 import type { TextEditorMark } from "./mark.tsx";
 import { useTextEditorGroup } from "./group.tsx";
 
@@ -105,7 +105,7 @@ export function TextEditor(properties: TextEditorProperties): JSX.Element {
     // join the surrounding group, if any
     const control = untrack(
         () =>
-            new TextEditorControl(properties.text, {
+            new TextEditorState(properties.text, {
                 kinds: properties.kinds,
                 marks: properties.marks,
             }),
@@ -118,7 +118,7 @@ export function TextEditor(properties: TextEditorProperties): JSX.Element {
 /** Render the element around an editor's parts, such as its content and grips, with its actions. */
 export function TextEditorRoot(properties: {
     /** The editor. */
-    readonly control: TextEditorControl;
+    readonly control: TextEditorState;
     /** The editor's parts. */
     readonly children: JSX.Element;
 }): JSX.Element {
@@ -618,7 +618,7 @@ export function TextEditorContent(properties: TextEditorContentProperties): JSX.
 }
 
 /** Handle the table actions in a table. */
-function tableHandlers(control: TextEditorControl): ((element: Element) => void)[] {
+function tableHandlers(control: TextEditorState): ((element: Element) => void)[] {
     // make new column identifiers from the page's randomness
     const { random } = useEnvironment();
     const column = () => Uuid.v4(random);
@@ -692,7 +692,7 @@ function nameOf(line: Pick<TextLine, "type" | "value">, locale: Localization): s
 function onKind(
     action: typeof turnBlock | typeof insertBlock,
     isTurned: boolean,
-    control: TextEditorControl,
+    control: TextEditorState,
     localization: Localization,
 ): (element: Element) => void {
     const kinds = () => control.kinds.filter((kind) => control.isTurnable(kind) === isTurned);
@@ -722,7 +722,7 @@ function onKind(
 function onColor(
     action: typeof colorText,
     type: TextMarkType,
-    control: TextEditorControl,
+    control: TextEditorState,
 ): (element: Element) => void {
     return handle(action, {
         isEnabled: () => control.text.schema.marks.has(type.name),
@@ -746,7 +746,7 @@ function onColor(
 }
 
 /** Handle toggling a mark, on while the whole selection has it. */
-function onMark(mark: TextEditorMark, control: TextEditorControl): (element: Element) => void {
+function onMark(mark: TextEditorMark, control: TextEditorState): (element: Element) => void {
     return handle(mark.action, {
         isOn: () => {
             control.lines();
@@ -763,10 +763,7 @@ function onMark(mark: TextEditorMark, control: TextEditorControl): (element: Ele
 }
 
 /** Handle the editor's actions on what its parts are on. */
-function actionsOf(
-    control: TextEditorControl,
-    locale: Localization,
-): ((element: Element) => void)[] {
+function actionsOf(control: TextEditorState, locale: Localization): ((element: Element) => void)[] {
     // leave block actions to the page in single-line texts, and line actions to tables in cells
     const isBlocks = () => !control.text.schema.isLine;
     const isLines = () => isBlocks() && control.selection().kind !== "cells";

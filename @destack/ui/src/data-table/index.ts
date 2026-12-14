@@ -7,7 +7,7 @@ export {
     type DataTableRowMove,
     type DataTableSummary,
     type DataTableValue,
-} from "./control.ts";
+} from "./state.ts";
 export * from "./data-table.tsx";
 export type { DataTableGutter } from "./gutter.ts";
 export * from "./table.ts";

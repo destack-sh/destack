@@ -19,7 +19,7 @@ import {
     type SingleSelection,
     valuesOf,
 } from "../selection/index.ts";
-import { readChoices, useFieldControl, useFieldValue } from "../field/control.ts";
+import { readChoices, useFieldState, useFieldValue } from "../field/state.ts";
 import { inputStyle } from "../input/index.ts";
 import { useJoin } from "../join/index.ts";
 import { type ElementProperties, mergeProperties, renderElement } from "../render/index.ts";
@@ -187,7 +187,7 @@ export const Select = defineComponent({
         });
 
         // take the id and state of the nearest field
-        const fieldControl = useFieldControl();
+        const fieldControl = useFieldState();
         const join = useJoin();
         const rest = omit(
             properties,

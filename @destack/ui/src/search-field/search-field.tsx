@@ -1,7 +1,7 @@
 import { t } from "@destack/locale";
 import * as style from "@destack/style";
 import { createControllableSignal, type JSX, omit, Show, untrack, useLocale } from "@destack/view";
-import { readText, useFieldControl, useFieldValue } from "../field/control.ts";
+import { readText, useFieldState, useFieldValue } from "../field/state.ts";
 import { handleFormReset } from "../form-input/index.ts";
 import { Icon } from "../icon/index.ts";
 import {
@@ -58,7 +58,7 @@ export const SearchField = defineComponent({
 
         // follow the controlled text or the field's own
         const locale = useLocale();
-        const fieldControl = useFieldControl();
+        const fieldControl = useFieldState();
         const [value, setValue] = createControllableSignal<string>({
             isControlled: () => properties.value !== undefined,
             value: () => properties.value ?? "",

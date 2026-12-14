@@ -16,7 +16,7 @@ import {
     useLocale,
 } from "@destack/view";
 import { openItem, openMenu } from "./action.ts";
-import { Autocomplete, AutocompleteContext, AutocompleteControl } from "../autocomplete/index.ts";
+import { Autocomplete, AutocompleteContext, AutocompleteState } from "../autocomplete/index.ts";
 import { Button, type ButtonProperties } from "../button/index.ts";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "../dropdown-menu/index.ts";
 import { focusableAround } from "../focus/index.ts";
@@ -27,7 +27,7 @@ import {
     Menu,
     MenuAction,
     MenuContent,
-    MenuControl,
+    MenuState,
     MenuEmpty,
     type MenuFocus,
     MenuSearch,
@@ -152,8 +152,8 @@ export function ActionMenuButton(properties: ButtonProperties): JSX.Element {
 export function ActionMenu(): JSX.Element {
     // open at a point, on the nearest thing around
     const actions = useActions();
-    const search = new AutocompleteControl({});
-    const control = new MenuControl(null, {}, search);
+    const search = new AutocompleteState({});
+    const control = new MenuState(null, {}, search);
     let content: HTMLElement | undefined;
     const open = (target: Element, point: Point, focus: MenuFocus): boolean => {
         // leave the browser's menu where no action acts on anything but the page

@@ -5,7 +5,7 @@ import {
     Viewer,
     ViewerActions,
     ViewerClose,
-    ViewerControl,
+    ViewerState,
     ViewerCount,
     ViewerHeader,
     ViewerNext,
@@ -56,7 +56,7 @@ function Photos(properties: {
     readonly count: number;
 }) {
     const photos = () => PHOTOS.slice(0, properties.count);
-    const viewer = new ViewerControl({ items: photos, key: (photo) => photo.title });
+    const viewer = new ViewerState({ items: photos, key: (photo) => photo.title });
 
     return (
         <>

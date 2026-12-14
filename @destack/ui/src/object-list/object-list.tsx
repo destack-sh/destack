@@ -42,7 +42,7 @@ import {
     GridList,
     GridListCell,
     type GridListCellFrameProperties,
-    GridListControl,
+    GridListState,
     type GridListCellProperties,
     type GridListMove,
     GridListProvider,
@@ -189,11 +189,11 @@ export interface ObjectListOptions<Row extends ObjectRow> {
 }
 
 /** A list of objects: its groups, how deep each object nests, what is folded and selected. */
-export class ObjectListControl<Row extends ObjectRow> {
+export class ObjectListState<Row extends ObjectRow> {
     /** The type of the objects. */
     readonly object: ObjectType;
     /** The grid the rows and headings are laid out in. */
-    readonly grid: GridListControl<Row>;
+    readonly grid: GridListState<Row>;
     /** What it lists. */
     readonly #options: ObjectListOptions<Row>;
     /** How deep each object nests under others of its group, by identifier. */
@@ -257,7 +257,7 @@ export class ObjectListControl<Row extends ObjectRow> {
         const isHidden = (group: ObjectGroup<Row>): boolean =>
             group.outer !== undefined &&
             (this.isCollapsed(group.outer.key) || isHidden(group.outer));
-        this.grid = new GridListControl<Row>({
+        this.grid = new GridListState<Row>({
             sections: () =>
                 groups()
                     .filter((group) => !isHidden(group))
@@ -397,7 +397,7 @@ export type ObjectListElementProperties<Element extends HTMLElement = HTMLElemen
 export type ObjectListProperties<Row extends ObjectRow> =
     ObjectListElementProperties<HTMLDivElement> & {
         /** The list. */
-        readonly control: ObjectListControl<Row>;
+        readonly control: ObjectListState<Row>;
     };
 
 /** Render a list of objects: the place that creates them, and its parts. */
@@ -480,7 +480,7 @@ export type ObjectListGroupHeaderCell<Row extends ObjectRow> = GridListGroupHead
 /** The properties of the rows of a list of objects. */
 export interface ObjectListRowsProperties<Row extends ObjectRow> {
     /** The list. */
-    readonly control: ObjectListControl<Row>;
+    readonly control: ObjectListState<Row>;
     /** Draw a group's heading. */
     readonly heading: (section: ObjectListGroupHeaderCell<Row>) => JSX.Element;
     /** Draw an object. */
@@ -531,7 +531,7 @@ export function ObjectListRows<Row extends ObjectRow>(
 /** The properties of the bar acting on a list's selected objects. */
 export interface ObjectListActionBarProperties<Row extends ObjectRow> {
     /** The list. */
-    readonly control: ObjectListControl<Row>;
+    readonly control: ObjectListState<Row>;
     /** The actions it offers, such as setters. */
     readonly children: JSX.Element;
 }
@@ -630,7 +630,7 @@ export function ObjectListItemCheck(): JSX.Element {
 interface ObjectListGroupHeaderValue {
     /** The list, as its heading reads it. */
     readonly control: Pick<
-        ObjectListControl<ObjectRow>,
+        ObjectListState<ObjectRow>,
         "object" | "view" | "isCollapsed" | "toggle" | "picked" | "pickGroup"
     >;
     /** The group. */
@@ -646,7 +646,7 @@ const HeadingContext = createContext<ObjectListGroupHeaderValue | null>(null);
 export type ObjectListGroupHeaderProperties<Row extends ObjectRow> =
     ObjectListGroupHeaderCell<Row> & {
         /** The list. */
-        readonly control: ObjectListControl<Row>;
+        readonly control: ObjectListState<Row>;
         /** The parts inside the heading's band, such as its fold, title and count. */
         readonly children: JSX.Element;
     };

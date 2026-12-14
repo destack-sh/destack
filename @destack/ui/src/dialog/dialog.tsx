@@ -103,10 +103,10 @@ const styles = style.create({
 });
 
 /** The dialog of the nearest dialog root, null outside one. */
-const DialogContext = createContext<DialogControl | null>(null);
+const DialogContext = createContext<DialogState | null>(null);
 
 /** The open state and ids of a dialog, which its trigger, content and text share. */
-export class DialogControl<Payload = unknown> {
+export class DialogState<Payload = unknown> {
     /** The id of the dialog element. */
     readonly id: string;
     /** The id of the dialog's title. */
@@ -222,7 +222,7 @@ export interface DialogOptions extends OpenProperties {
 /** The properties of a dialog root. */
 export interface DialogProperties<Payload = unknown> extends DialogOptions {
     /** The dialog that triggers elsewhere open, which holds the open state in the root's place. */
-    readonly control?: DialogControl<Payload>;
+    readonly control?: DialogState<Payload>;
     /** The trigger and content, or what it shows for the trigger it opened from. */
     readonly children?: OpenChildren<Payload>;
 }
@@ -233,7 +233,7 @@ export type DialogButtonProperties = ElementProperties &
 
 /** The properties of a dialog's trigger, a button's properties included. */
 export type DialogTriggerProperties<Payload = unknown> = DialogButtonProperties &
-    TriggerProperties<Payload, DialogControl<Payload>>;
+    TriggerProperties<Payload, DialogState<Payload>>;
 
 /** The properties of a dialog's content, the native dialog's attributes included. */
 export interface DialogContentAttributes extends Omit<
@@ -254,7 +254,7 @@ export type DialogElementProperties<Target extends HTMLElement> = Omit<
     ElementProperties;
 
 /** Read the dialog of the nearest dialog root, refusing elements outside one. */
-export function useDialog(): DialogControl {
+export function useDialog(): DialogState {
     const control = useContext(DialogContext);
     if (control === null) {
         throw new TypeError("dialog elements need a dialog root around them");
@@ -266,7 +266,7 @@ export function useDialog(): DialogControl {
 /** Hold the open state a dialog's trigger, content and text share. */
 export function Dialog<Payload = unknown>(properties: DialogProperties<Payload>): JSX.Element {
     // take the caller's dialog, else one of its own
-    const control = controlOf(properties, () => new DialogControl<Payload>(properties));
+    const control = controlOf(properties, () => new DialogState<Payload>(properties));
 
     return (
         <DialogContext value={control}>

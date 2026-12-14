@@ -13,7 +13,7 @@ import {
     TabsTitle,
     TabsTrigger,
 } from "../tabs/index.ts";
-import { usePane } from "./control.ts";
+import { usePane } from "./state.ts";
 import { PANE_TYPE, TAB_TYPE } from "./drag.ts";
 import { type PaneItem, PaneLayout } from "./layout.ts";
 

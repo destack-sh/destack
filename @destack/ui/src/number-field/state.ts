@@ -9,7 +9,7 @@ import {
     useContext,
 } from "@destack/view";
 import { Quantity } from "@destack/style";
-import type { FieldControl } from "../field/control.ts";
+import type { FieldState } from "../field/state.ts";
 
 /** The most digits after a decimal separator that Intl writes. */
 const MOST_DIGITS = 20;
@@ -90,11 +90,11 @@ export type NumberFieldOptions = {
 );
 
 /** The number of a field and the text a person types, which its parts share. */
-export class NumberFieldControl {
+export class NumberFieldState {
     /** The options. */
     readonly options: NumberFieldOptions;
     /** The field around it, null outside one. */
-    readonly field: FieldControl | null;
+    readonly field: FieldState | null;
     /** The number, undefined while none is entered. */
     readonly value: Accessor<number | undefined>;
     /** Replace the number and tell the change handler. */
@@ -117,7 +117,7 @@ export class NumberFieldControl {
     /** Create the state of a number field. */
     constructor(
         options: NumberFieldOptions,
-        field: FieldControl | null,
+        field: FieldState | null,
         locale: Accessor<Localization>,
     ) {
         // follow the controlled number or the field's own
@@ -448,10 +448,10 @@ function decimalsOf(value: number): number {
 }
 
 /** The nearest number field, null outside one. */
-export const NumberFieldContext = createContext<NumberFieldControl | null>(null);
+export const NumberFieldContext = createContext<NumberFieldState | null>(null);
 
 /** Read the nearest number field, refusing a part outside one. */
-export function useNumberField(): NumberFieldControl {
+export function useNumberField(): NumberFieldState {
     const control = useContext(NumberFieldContext);
     if (control === null) {
         throw new TypeError("a part of a number field needs a number field around it");

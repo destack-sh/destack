@@ -20,7 +20,7 @@ import { ToggleInput, isSubmitted } from "../toggle-state/index.ts";
 import { ListState } from "../focus/index.ts";
 import { Selection, type SingleSelection, valuesOf } from "../selection/index.ts";
 import { contentOr, type Render, renderElement } from "../render/index.ts";
-import { useFieldValue, readChoice } from "../field/control.ts";
+import { useFieldValue, readChoice } from "../field/state.ts";
 import {
     type ComponentProperties,
     defineComponent,
@@ -28,10 +28,10 @@ import {
 } from "@destack/view/declare";
 
 /** The checked value of the nearest radio group, null outside a group. */
-const RadioGroupContext = createContext<RadioGroupControl | null>(null);
+const RadioGroupContext = createContext<RadioGroupState | null>(null);
 
 /** Read the nearest radio group, refusing a radio outside one. */
-export function useRadioGroup(): RadioGroupControl {
+export function useRadioGroup(): RadioGroupState {
     const group = useContext(RadioGroupContext);
     if (group === null) {
         throw new TypeError("a radio group item needs a radio group around it");
@@ -158,7 +158,7 @@ export type RadioGroupIndicatorProperties = Omit<JSX.HTMLAttributes<HTMLSpanElem
 };
 
 /** The checked value and radios of a radio group, which its radios share. */
-export class RadioGroupControl {
+export class RadioGroupState {
     /** The group's properties, read for its availability and form. */
     readonly properties: RenderProperties<RadioGroupAttributes, typeof RADIO_GROUP_PROPERTIES>;
     /** The name the hidden native radios share, the group's or a generated one. */
@@ -250,7 +250,7 @@ export const RadioGroup = defineComponent({
         });
 
         // share the group with its radios and read the text direction for the arrow keys
-        const control = new RadioGroupControl(properties);
+        const control = new RadioGroupState(properties);
         const locale = useLocale();
         const rest = omit(
             properties,

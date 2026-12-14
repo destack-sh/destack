@@ -20,12 +20,7 @@ import {
 } from "@destack/view";
 import { Move } from "../interaction/index.ts";
 import { mergeProperties, renderElement } from "../render/index.ts";
-import {
-    leave,
-    TimelineTrackContext,
-    useTimeline,
-    type TimelinePartProperties,
-} from "./control.ts";
+import { leave, TimelineTrackContext, useTimeline, type TimelinePartProperties } from "./state.ts";
 import { places } from "./places.ts";
 
 /** The styles of a timeline's grid and markers. */

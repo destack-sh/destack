@@ -31,7 +31,7 @@ import { Icon } from "../icon/index.ts";
 import { TopLayer } from "../layer/index.ts";
 import { type AnchorBox, Position, PositionPopover } from "../position/index.ts";
 import { mergeProperties } from "../render/index.ts";
-import { type TextEditorControl, useTextEditor } from "./control.ts";
+import { type TextEditorState, useTextEditor } from "./state.ts";
 
 /** The gap between the handle and its line, in pixels. */
 const GAP = 4;
@@ -98,9 +98,9 @@ const styles = style.create({
 });
 
 /** The handle next to the pointed line. */
-export class TextEditorHandleControl {
+export class TextEditorHandleState {
     /** The editor. */
-    readonly editor: TextEditorControl;
+    readonly editor: TextEditorState;
     /** The index of the line, undefined while hidden. */
     readonly line: Accessor<number | undefined>;
     /** Move to another line, or hide. */
@@ -125,7 +125,7 @@ export class TextEditorHandleControl {
     readonly #popovers: Partial<Record<TextEditorGripTarget, PositionPopover>>;
 
     /** Place the handle next to an editor's lines and drag them. */
-    constructor(editor: TextEditorControl, manager: DragManager) {
+    constructor(editor: TextEditorState, manager: DragManager) {
         // track the line
         const [line, setLine] = createSignal<number | undefined>(undefined, { ownedWrite: true });
         this.editor = editor;
@@ -400,7 +400,7 @@ export function TextEditorHandle(): JSX.Element {
     const editor = useTextEditor();
     const drags = useDragManager();
     const locale = useLocale();
-    const control = new TextEditorHandleControl(editor, drags.manager);
+    const control = new TextEditorHandleState(editor, drags.manager);
     createEffect(
         () => [control.line(), control.cell(), editor.lines()],
         () => control.sync(),
@@ -477,7 +477,7 @@ export function TextEditorHandle(): JSX.Element {
 /** Render a grip: a press selects, a drag moves lines, and a click opens the menu. */
 function TextEditorGrip(properties: {
     /** The handle. */
-    readonly control: TextEditorHandleControl;
+    readonly control: TextEditorHandleState;
     /** What it stands for. */
     readonly target: TextEditorGripTarget;
     /** The accessible label. */

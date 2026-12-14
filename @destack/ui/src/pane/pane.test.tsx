@@ -9,7 +9,7 @@ import {
     PaneGroup,
     PaneLayout,
     type PaneChange,
-    type PaneGroupControl,
+    type PaneGroupState,
     type PaneMove,
     PaneTabsList,
     usePane,
@@ -210,7 +210,7 @@ test("edit layout by keys", () => {
 test("apply same-moment changes in order", () => {
     const layout = PaneLayout.of(["a", "b", "c"]);
     const given: PaneChange[] = [];
-    let control: PaneGroupControl | undefined;
+    let control: PaneGroupState | undefined;
     const Probe = (): JSX.Element => {
         control = usePaneGroup();
 
@@ -239,7 +239,7 @@ test("apply same-moment changes in order", () => {
 });
 
 test("open a closed pane's tabs again", () => {
-    let control: PaneGroupControl | undefined;
+    let control: PaneGroupState | undefined;
     const [layout, setLayout] = createSignal(PaneLayout.of(["a"], ["b", "c"]));
     const Probe = (): JSX.Element => {
         control = usePaneGroup();
@@ -272,7 +272,7 @@ test("pop a tab into a window", () => {
     stubPopovers();
     const opened: unknown[] = [];
     let isRefused = true;
-    let control: PaneGroupControl | undefined;
+    let control: PaneGroupState | undefined;
     const [layout, setLayout] = createSignal(PaneLayout.of(["a", "b"]));
     const Probe = (): JSX.Element => {
         control = usePaneGroup();

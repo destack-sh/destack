@@ -77,7 +77,7 @@ import {
 import { Highlight } from "../highlight/index.ts";
 import { Icon } from "../icon/index.ts";
 import { FieldGroup } from "../field/index.ts";
-import { useFieldControl } from "../field/control.ts";
+import { useFieldState } from "../field/state.ts";
 import { OpenContext } from "../layer/index.ts";
 import { Label } from "../label/index.ts";
 import { Popover, PopoverContent, PopoverTrigger } from "../popover/index.ts";
@@ -871,7 +871,7 @@ function ActionObjectInput(properties: {
     readonly field: InputProperties<JsonValue | undefined>;
 }): JSX.Element {
     // name the button by the field's label, then by the objects it shows once it has some
-    const control = present(useFieldControl(), "the field of an object input");
+    const control = present(useFieldState(), "the field of an object input");
     const linked = control.attributes();
     const button: Render = (attributes) => (
         <Button

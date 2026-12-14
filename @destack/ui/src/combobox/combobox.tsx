@@ -24,7 +24,7 @@ import {
     useEnvironment,
     useLocale,
 } from "@destack/view";
-import { AutocompleteContext, AutocompleteControl } from "../autocomplete/index.ts";
+import { AutocompleteContext, AutocompleteState } from "../autocomplete/index.ts";
 import { Badge } from "../badge/index.ts";
 import { CollectionBuilder } from "../collection/index.ts";
 import type { InputProperties } from "../input/index.ts";
@@ -33,7 +33,7 @@ import { OpenChange, type OpenProperties, OpenState, Overlay, TopLayer } from ".
 import {
     ListBox,
     ListBoxContext,
-    ListBoxControl,
+    ListBoxState,
     ListBoxEmpty,
     ListBoxItem,
     type ListBoxItemAttributes,
@@ -44,7 +44,7 @@ import {
 } from "../list-box/index.ts";
 import { Position } from "../position/index.ts";
 import { Selection, type SelectionProperties } from "../selection/index.ts";
-import { useFieldValue, readChoices } from "../field/control.ts";
+import { useFieldValue, readChoices } from "../field/state.ts";
 import {
     type ComponentProperties,
     defineComponent,
@@ -52,7 +52,7 @@ import {
 } from "@destack/view/declare";
 
 /** The combobox of the nearest combobox root, null outside one. */
-const ComboboxContext = createContext<ComboboxControl | null>(null);
+const ComboboxContext = createContext<ComboboxState | null>(null);
 
 /** The styles of a combobox's input and list. */
 const styles = style.create({
@@ -89,11 +89,11 @@ const styles = style.create({
 });
 
 /** The chosen values and open state of a combobox. */
-export class ComboboxControl {
+export class ComboboxState {
     /** The search typed into the input, which filters the list box. */
-    readonly autocomplete: AutocompleteControl;
+    readonly autocomplete: AutocompleteState;
     /** The list box of options. */
-    readonly list: ListBoxControl;
+    readonly list: ListBoxState;
     /** The chosen values, controlled or the combobox's own: one for a single combobox. */
     readonly selection: Selection;
     /** Whether the list is open. */
@@ -131,7 +131,7 @@ export class ComboboxControl {
         this.#typed = typed;
         this.#setTyped = setTyped;
         const shown = (): string => this.#shown();
-        this.autocomplete = new AutocompleteControl({
+        this.autocomplete = new AutocompleteState({
             get filter() {
                 return typed() === undefined && properties.inputValue === undefined
                     ? null
@@ -144,7 +144,7 @@ export class ComboboxControl {
         });
 
         // choose an option's value with its text from the list box
-        this.list = new ListBoxControl({
+        this.list = new ListBoxState({
             autocomplete: this.autocomplete,
             onAction: (option) => this.choose(option.value(), option.text()),
         });
@@ -316,7 +316,7 @@ export type ComboboxProperties = {
     SelectionProperties;
 
 /** Read the combobox of the nearest combobox root, refusing elements outside one. */
-export function useCombobox(): ComboboxControl {
+export function useCombobox(): ComboboxState {
     const control = useContext(ComboboxContext);
     if (control === null) {
         throw new TypeError("combobox elements need a combobox root around them");
@@ -343,7 +343,7 @@ export function Combobox(given: ComboboxProperties): JSX.Element {
         settles: true,
     });
 
-    const control = new ComboboxControl(properties);
+    const control = new ComboboxState(properties);
 
     return (
         <ComboboxContext value={control}>
@@ -564,7 +564,7 @@ export function ComboboxLoading(
 }
 
 /** Open, move through, choose from and close the list from the keyboard. */
-function steer(event: KeyboardEvent, control: ComboboxControl, direction: Direction): void {
+function steer(event: KeyboardEvent, control: ComboboxState, direction: Direction): void {
     // open with the down or up arrow key, else move the focus or choose with Enter
     const isVertical = event.key === "ArrowDown" || event.key === "ArrowUp";
     if (isVertical && !control.isOpen()) {

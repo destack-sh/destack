@@ -7,7 +7,7 @@ import { space } from "@destack/theme/tokens.stylex";
 import { type Accessor, For, type JSX, Show, untrack, useContext, useLocale } from "@destack/view";
 import { CollectionBuilder } from "../collection/index.ts";
 import { Button } from "../button/index.ts";
-import { FieldActionsContext, FieldContext, useFieldControl } from "../field/control.ts";
+import { FieldActionsContext, FieldContext, useFieldState } from "../field/state.ts";
 import { FieldAction, FieldLegend, FieldSet, FieldSetContext } from "../field/field.tsx";
 import { Icon } from "../icon/index.ts";
 import {
@@ -89,7 +89,7 @@ export interface ValueSetProperties {
 /** Render the set of a value's parts: its legend and actions, then its rows. */
 export function ValueSet(properties: ValueSetProperties): JSX.Element {
     // label the set by its legend, else by the nearest field, as a field labels a group of controls
-    const field = useFieldControl();
+    const field = useFieldState();
     field?.group();
     const isNested = useContext(FieldSetContext);
 

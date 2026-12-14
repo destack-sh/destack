@@ -26,7 +26,7 @@ import {
     useTimeline,
     useTimelineBar,
     useTimelineRow,
-} from "./control.ts";
+} from "./state.ts";
 import type { TimelineBarPart } from "./drag.ts";
 import { TimelineMarker, TimelineRange } from "./marker.tsx";
 import { rowMarker } from "./marker.stylex.ts";

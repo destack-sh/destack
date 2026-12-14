@@ -4,7 +4,7 @@ import { state } from "@destack/theme/state";
 import { color, radius, space, stroke, swatch } from "@destack/theme/tokens.stylex";
 import { type JSX, omit, Show, untrack, useLocale } from "@destack/view";
 import { mergeProperties, renderElement } from "../render/index.ts";
-import { leave, type TimelineElementProperties, useTimeline, useTimelineBar } from "./control.ts";
+import { leave, type TimelineElementProperties, useTimeline, useTimelineBar } from "./state.ts";
 import type { TimelineBarDrags } from "./drag.ts";
 import { rowMarker } from "./marker.stylex.ts";
 import { places } from "./places.ts";

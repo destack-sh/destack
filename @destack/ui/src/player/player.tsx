@@ -61,13 +61,7 @@ import {
     volumeDown,
     volumeUp,
 } from "./actions.ts";
-import {
-    PlayerContext,
-    PlayerControl,
-    type PlayerSessionOptions,
-    SKIP,
-    usePlayer,
-} from "./control.ts";
+import { PlayerContext, PlayerState, type PlayerSessionOptions, SKIP, usePlayer } from "./state.ts";
 
 /** How long the bar stays over a film once the pointer stands still, in milliseconds. */
 const IDLE = 2500;
@@ -365,7 +359,7 @@ export type PlayerButtonProperties = Omit<
 >;
 
 /** Offer what a person does with a film or a sound as actions. */
-function handlersOf(control: PlayerControl): ((element: Element) => void)[] {
+function handlersOf(control: PlayerState): ((element: Element) => void)[] {
     const isFilm = (): boolean => control.element() instanceof HTMLVideoElement;
 
     return [
@@ -729,7 +723,7 @@ export interface PlayerOptions {
     /** Handle its end. */
     readonly onEnded?: () => void;
     /** What steers it elsewhere, a control of its own by default. */
-    readonly control?: PlayerControl;
+    readonly control?: PlayerState;
 }
 
 /** The properties of what plays, with its element's attributes. */
@@ -772,7 +766,7 @@ const HiddenContext = createContext<Accessor<boolean>>(() => false);
 /** Play a film or a sound through the parts inside, offering what a person does as actions. */
 export function Player(properties: PlayerProperties): JSX.Element {
     // steer it from elsewhere, or by a control of its own
-    const control = untrack(() => properties.control ?? new PlayerControl(properties.length));
+    const control = untrack(() => properties.control ?? new PlayerState(properties.length));
     const locale = useLocale();
     const rest = omit(properties, ...OPTIONS);
     const handlers = [
@@ -829,7 +823,7 @@ export type PlayerAudioProperties = Omit<
 >;
 
 /** Make what the element of a player takes. */
-function sourceOf(control: PlayerControl, options: PlayerOptions): object {
+function sourceOf(control: PlayerState, options: PlayerOptions): object {
     // attach it until it goes
     const leaving = new AbortController();
     onCleanup(() => leaving.abort());
@@ -1026,7 +1020,7 @@ export function PlayerFrame(properties: PlayerFrameProperties): JSX.Element {
 }
 
 /** Report whether a film has started. */
-function isStarted(control: PlayerControl): boolean {
+function isStarted(control: PlayerState): boolean {
     return control.time() > 0 || !control.isPaused();
 }
 

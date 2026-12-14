@@ -4,7 +4,7 @@ import { color, radius, shadow, stroke } from "@destack/theme/tokens.stylex";
 import { type JSX, untrack, useEnvironment, useLocale } from "@destack/view";
 import { Frame, type FrameBounds } from "../interaction/index.ts";
 import { FrameSides } from "../floating-panel/index.ts";
-import { LEAST, type PaneGroupControl, usePaneGroup } from "./control.ts";
+import { LEAST, type PaneGroupState, usePaneGroup } from "./state.ts";
 import type { PaneBox, PaneFloat } from "./layout.ts";
 
 /** The layers each float takes: its frame, its panes, their contents, their lines and its sides. */
@@ -35,7 +35,7 @@ const styles = style.create({
 });
 
 /** Create the frame of a float, in the pixels of its group. */
-export function frameOf(group: PaneGroupControl, float: () => PaneFloat | undefined): Frame {
+export function frameOf(group: PaneGroupState, float: () => PaneFloat | undefined): Frame {
     // convert between the shares of the group and its pixels
     const locale = useLocale();
     const room = () => {

@@ -5,7 +5,7 @@ import * as style from "@destack/style";
 import { color, radius, size, space, stroke, swatch } from "@destack/theme/tokens.stylex";
 import { For, type JSX, omit, Show, useEnvironment, useLocale } from "@destack/view";
 import { Move } from "../interaction/index.ts";
-import { useTimeline, type TimelinePartProperties } from "./control.ts";
+import { useTimeline, type TimelinePartProperties } from "./state.ts";
 import { TimelineItem } from "./tree.ts";
 import { places } from "./places.ts";
 

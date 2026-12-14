@@ -1,2 +1,2 @@
 export * from "./checkbox.tsx";
-export { CheckboxGroup, CheckboxGroupControl, type CheckboxGroupProperties } from "./group.tsx";
+export { CheckboxGroup, CheckboxGroupState, type CheckboxGroupProperties } from "./group.tsx";

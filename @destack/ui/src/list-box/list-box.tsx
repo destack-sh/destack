@@ -20,7 +20,7 @@ import {
     useContext,
     useLocale,
 } from "@destack/view";
-import { AutocompleteContext, type AutocompleteControl } from "../autocomplete/index.ts";
+import { AutocompleteContext, type AutocompleteState } from "../autocomplete/index.ts";
 import { Collection, CollectionBuilder, type CollectionSection } from "../collection/index.ts";
 import { Focus, GridDelegate, ListDelegate, type Orientation } from "../focus/index.ts";
 import { Selection, type SelectionProperties } from "../selection/index.ts";
@@ -35,7 +35,7 @@ import {
 const UNSECTIONED = "";
 
 /** The list box of the nearest list box, null outside one. */
-export const ListBoxContext = createContext<ListBoxControl | null>(null);
+export const ListBoxContext = createContext<ListBoxState | null>(null);
 
 /** The section of the nearest list box section, null outside one. */
 const ListBoxGroupContext = createContext<ListBoxGroupControl | null>(null);
@@ -121,7 +121,7 @@ export interface ListBoxOption {
 /** The options a list box is created with. */
 export interface ListBoxOptions {
     /** The search field that drives the list box. */
-    readonly autocomplete?: AutocompleteControl | undefined;
+    readonly autocomplete?: AutocompleteState | undefined;
     /** The selected values, none without one. */
     readonly selection?: Selection | undefined;
     /** Whether choosing toggles an option's value or the focus moving selects it. */
@@ -145,7 +145,7 @@ export interface ListBoxOptions {
 }
 
 /** The options, focus and selection of a list box, which its options and sections share. */
-export class ListBoxControl {
+export class ListBoxState {
     /** The id of the list box element. */
     readonly id: string;
     /** The options in document order. */
@@ -330,7 +330,7 @@ const LIST_BOX_PROPERTIES = {
 export type ListBoxAttributes = ListBoxElementProperties<JSX.HTMLAttributes<HTMLDivElement>> &
     Omit<ListBoxOptions, "selection" | "autocomplete" | "layout"> & {
         /** The list box state a composite created. */
-        readonly control?: ListBoxControl;
+        readonly control?: ListBoxState;
         /** The selected values, none for a list box of actions. */
         readonly selection?: SelectionProperties;
     };
@@ -369,7 +369,7 @@ export interface ListBoxGroupProperties extends ListBoxElementProperties<
 }
 
 /** Read the list box of the nearest list box, refusing parts outside one. */
-export function useListBox(): ListBoxControl {
+export function useListBox(): ListBoxState {
     const control = useContext(ListBoxContext);
     if (control === null) {
         throw new TypeError("a list box part needs a list box around it");
@@ -391,7 +391,7 @@ export const ListBox = defineComponent({
         const control = untrack(
             () =>
                 properties.control ??
-                new ListBoxControl({
+                new ListBoxState({
                     ...ownOptions(properties),
                     autocomplete,
                     selection:
@@ -711,7 +711,7 @@ function ownOptions(
 /** Group the options a search shows by section. */
 function sectioned(
     options: readonly ListBoxOption[],
-    autocomplete: AutocompleteControl | undefined,
+    autocomplete: AutocompleteState | undefined,
 ): CollectionSection<ListBoxOption>[] {
     const sections = new Map<string, ListBoxOption[]>();
     for (const option of options) {
@@ -735,7 +735,7 @@ function sectioned(
 }
 
 /** Move the focus of a roving list box, and choose its focused option with Enter or Space. */
-function steer(event: KeyboardEvent, control: ListBoxControl, direction: Direction): void {
+function steer(event: KeyboardEvent, control: ListBoxState, direction: Direction): void {
     // leave keys to the search field of a virtual list box
     if (control.focus.mode === "virtual" || control.focus.move(event, direction) !== undefined) {
         return;

@@ -28,7 +28,7 @@ import {
     isSubmitted,
     ToggleState,
 } from "../toggle-state/index.ts";
-import { useFieldControl, useFieldValue } from "../field/control.ts";
+import { useFieldState, useFieldValue } from "../field/state.ts";
 import { contentOr, type ElementProperties, type Render, renderElement } from "../render/index.ts";
 import {
     type ComponentProperties,
@@ -182,7 +182,7 @@ export const Switch = defineComponent({
         });
 
         // take the id and state of the nearest field
-        const fieldControl = useFieldControl();
+        const fieldControl = useFieldState();
         const toggle = new ToggleState(properties);
         const rest = omit(
             properties,

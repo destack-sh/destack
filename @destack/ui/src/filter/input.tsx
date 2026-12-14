@@ -10,7 +10,7 @@ import { Icon } from "../icon/index.ts";
 import type { InputProperties } from "../input/index.ts";
 import { ListBox, ListBoxItem } from "../list-box/index.ts";
 import { Popover, PopoverAnchor, PopoverContent } from "../popover/index.ts";
-import { useFilter } from "./control.ts";
+import { useFilter } from "./state.ts";
 import { FilterText, type FilterToken } from "./text.ts";
 
 /** The width of an idle field: its icon, a gap and the placeholder, at the end of a bar. */

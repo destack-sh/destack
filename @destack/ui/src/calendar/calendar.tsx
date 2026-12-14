@@ -217,7 +217,7 @@ export type CalendarAttributes = Omit<
 } & CalendarSelection;
 
 /** The selection, focused day and months shown of a calendar, which its months and grids share. */
-export class CalendarControl {
+export class CalendarState {
     /** The calendar's properties, read for its mode, limits and change handler. */
     readonly properties: RenderProperties<CalendarAttributes, typeof CALENDAR_PROPERTIES>;
     /** The selection. */
@@ -449,7 +449,7 @@ function CalendarMonths(properties: {
         calendar.weekStartsOn === undefined
             ? locale().week
             : { ...locale().week, firstDay: calendar.weekStartsOn };
-    const control = new CalendarControl(
+    const control = new CalendarState(
         calendar,
         week,
         untrack(() => properties.month),

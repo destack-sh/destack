@@ -2,21 +2,21 @@ import { expect, onTestFinished, test } from "@destack/test";
 import { createRoot, flush } from "@destack/view";
 import { render } from "@destack/view/test";
 import { ListBox, ListBoxItem } from "../list-box/index.ts";
-import { Autocomplete, AutocompleteControl, AutocompleteInput } from "./index.ts";
+import { Autocomplete, AutocompleteState, AutocompleteInput } from "./index.ts";
 
 /** Create an autocomplete disposed after the test. */
 function createAutocomplete(
-    properties: ConstructorParameters<typeof AutocompleteControl>[0],
-): AutocompleteControl {
+    properties: ConstructorParameters<typeof AutocompleteState>[0],
+): AutocompleteState {
     return createRoot((dispose) => {
         onTestFinished(dispose);
 
-        return new AutocompleteControl(properties);
+        return new AutocompleteState(properties);
     });
 }
 
 /** Read whether three fruits match an autocomplete's search. */
-function matched(control: AutocompleteControl): boolean[] {
+function matched(control: AutocompleteState): boolean[] {
     return [
         control.matches("Mango", []),
         control.matches("Banana", ["tropical"]),

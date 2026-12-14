@@ -32,7 +32,7 @@ import { TEXT_EDITOR_MARKS } from "./mark.tsx";
 import { TextEditorMenu, TextEditorMenuBlocks, TextEditorMenuItem } from "./menu.tsx";
 import { TextEditorGroup } from "./group.tsx";
 import { commentText } from "./actions.ts";
-import { useTextEditor } from "./control.ts";
+import { useTextEditor } from "./state.ts";
 import {
     TextEditorCursors,
     TextEditorHighlights,

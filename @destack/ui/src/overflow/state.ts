@@ -46,10 +46,10 @@ export class OverflowEntry {
     /** What sets it apart. */
     readonly #options: OverflowEntryOptions;
     /** The overflow it stands in. */
-    readonly #control: OverflowControl;
+    readonly #control: OverflowState;
 
     /** Create an entry of an overflow. */
-    constructor(control: OverflowControl, options: OverflowEntryOptions) {
+    constructor(control: OverflowState, options: OverflowEntryOptions) {
         this.kind = options.kind;
         this.#options = options;
         this.#control = control;
@@ -128,13 +128,13 @@ export class OverflowEntry {
 }
 
 /** The overflow around an element, none outside one. */
-export const OverflowContext = createContext<OverflowControl | null>(null);
+export const OverflowContext = createContext<OverflowState | null>(null);
 
 /** The entry around an element, whose own parts then join no more. */
 export const OverflowEntryContext = createContext<OverflowEntry | null>(null);
 
 /** Read the nearest overflow, refusing elements outside one. */
-export function useOverflow(): OverflowControl {
+export function useOverflow(): OverflowState {
     const control = useContext(OverflowContext);
     if (control === null) {
         throw new TypeError("overflow elements need an overflow around them");
@@ -152,7 +152,7 @@ export function useOverflowEntry(options: OverflowEntryOptions): OverflowEntry |
 }
 
 /** What fits along an axis, and what hides. */
-export class OverflowControl {
+export class OverflowState {
     /** The entries that do not fit, in the order of their elements. */
     readonly hidden: Accessor<readonly OverflowEntry[]>;
     /** The entries in the order of their elements. */

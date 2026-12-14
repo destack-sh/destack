@@ -27,10 +27,10 @@ import {
 } from "@destack/view/declare";
 
 /** The open items of the nearest accordion, null outside one. */
-const AccordionContext = createContext<AccordionControl | null>(null);
+const AccordionContext = createContext<AccordionState | null>(null);
 
 /** Read the nearest accordion, refusing a part outside one. */
-export function useAccordion(): AccordionControl {
+export function useAccordion(): AccordionState {
     const accordion = useContext(AccordionContext);
     if (accordion === null) {
         throw new TypeError("an accordion part needs an accordion around it");
@@ -139,7 +139,7 @@ export type AccordionElementProperties<Attributes> = Omit<Attributes, "class"> &
 };
 
 /** The open items of an accordion and its triggers, which its items share. */
-export class AccordionControl {
+export class AccordionState {
     /** The properties of the accordion root, read for its controlled state. */
     readonly properties: RenderProperties<AccordionAttributes, typeof ACCORDION_PROPERTIES>;
     /** The name a single accordion's items share, so the platform has one open at a time. */
@@ -204,7 +204,7 @@ export const Accordion = defineComponent({
         properties: RenderProperties<AccordionAttributes, typeof ACCORDION_PROPERTIES>,
     ): JSX.Element {
         // share the open items with the items and read the text direction for the arrow keys
-        const control = new AccordionControl(properties);
+        const control = new AccordionState(properties);
         const locale = useLocale();
         const rest = omit(properties, ...SELECTION_OPTIONS, "orientation", "disabled");
 

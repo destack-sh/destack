@@ -36,7 +36,7 @@ import {
 } from "@destack/view/declare";
 
 /** The carousel of the nearest carousel, null outside one. */
-const CarouselContext = createContext<CarouselControl | null>(null);
+const CarouselContext = createContext<CarouselState | null>(null);
 
 /** The styles of a carousel and its elements. */
 const styles = style.create({
@@ -125,7 +125,7 @@ export interface CarouselApi {
 }
 
 /** The slide shown and the slides of a carousel, which its viewport, slides and buttons share. */
-export class CarouselControl {
+export class CarouselState {
     /** The direction the slides line up in. */
     readonly orientation: () => Axis;
     /** The number of slides. */
@@ -300,7 +300,7 @@ export interface CarouselAttributes extends Omit<JSX.HTMLAttributes<HTMLDivEleme
 export type CarouselElementProperties<Attributes> = Omit<Attributes, "class"> & ElementProperties;
 
 /** Read the carousel around an element, refusing elements outside one. */
-export function useCarousel(): CarouselControl {
+export function useCarousel(): CarouselState {
     const control = useContext(CarouselContext);
     if (control === null) {
         throw new TypeError("carousel elements need a carousel around them");
@@ -317,7 +317,7 @@ export const Carousel = defineComponent({
         properties: RenderProperties<CarouselAttributes, typeof CAROUSEL_PROPERTIES>,
     ): JSX.Element {
         // share one carousel with its slides and buttons
-        const control = new CarouselControl(properties, () => properties.orientation);
+        const control = new CarouselState(properties, () => properties.orientation);
         const locale = useLocale();
         const rest = omit(
             properties,

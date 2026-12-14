@@ -1,7 +1,7 @@
 export {
-    NumberFieldControl,
+    NumberFieldState,
     type NumberFieldOptions,
     type NumberFieldStep,
     useNumberField,
-} from "./control.ts";
+} from "./state.ts";
 export * from "./number-field.tsx";

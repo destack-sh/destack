@@ -1,7 +1,7 @@
 import type { Localization } from "@destack/locale";
 import { type Choice, Comparison } from "@destack/object";
 import type { JsonValue } from "@destack/schema";
-import type { FilterControl, FilterEntry, FilterRule, FilterSet } from "./control.ts";
+import type { FilterState, FilterEntry, FilterRule, FilterSet } from "./state.ts";
 
 /** The words of a filter's text: a key and its values, maybe negated, or free text. */
 const WORDS =
@@ -55,12 +55,12 @@ export interface FilterCompletion {
 /** A filter written as text, such as `status:todo,started -priority:low estimate:>3`. */
 export class FilterText {
     /** The filter it reads and writes. */
-    readonly control: FilterControl;
+    readonly control: FilterState;
     /** The language its values are read and written in. */
     readonly locale: Localization;
 
     /** Create the text form of a filter. */
-    constructor(control: FilterControl, locale: Localization) {
+    constructor(control: FilterState, locale: Localization) {
         this.control = control;
         this.locale = locale;
     }

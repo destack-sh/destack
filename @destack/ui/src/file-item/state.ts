@@ -43,7 +43,7 @@ export interface FileItemOptions {
 }
 
 /** A file as its parts read it and act on it. */
-export class FileItemControl {
+export class FileItemState {
     /** The address of its bytes, absent before it has one. */
     readonly source: Accessor<string | undefined>;
     /** The options, read as they change. */
@@ -157,10 +157,10 @@ export class FileItemControl {
 }
 
 /** The nearest file, null outside one. */
-export const FileItemContext = createContext<FileItemControl | null>(null);
+export const FileItemContext = createContext<FileItemState | null>(null);
 
 /** Read the nearest file, refusing a part outside one. */
-export function useFileItem(): FileItemControl {
+export function useFileItem(): FileItemState {
     const item = useContext(FileItemContext);
     if (item === null) {
         throw new TypeError("a part of a file needs a file around it");

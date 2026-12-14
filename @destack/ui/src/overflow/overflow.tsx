@@ -31,11 +31,11 @@ import {
 import { type Axis, ORIENTATION } from "../position/index.ts";
 import {
     OverflowContext,
-    OverflowControl,
+    OverflowState,
     OverflowEntry,
     OverflowEntryContext,
     useOverflow,
-} from "./control.ts";
+} from "./state.ts";
 import {
     type ComponentProperties,
     defineComponent,
@@ -103,7 +103,7 @@ export const Overflow = defineComponent({
     ): JSX.Element {
         // hide by the room of the element
         const orientation = (): Axis => properties.orientation;
-        const control = new OverflowControl(orientation, useEnvironment());
+        const control = new OverflowState(orientation, useEnvironment());
 
         return (
             <OverflowContext value={control}>

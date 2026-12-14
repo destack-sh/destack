@@ -29,7 +29,7 @@ import {
     useContext,
     useLocale,
 } from "@destack/view";
-import { type FieldControl, useFieldControl, useFieldValue } from "../field/control.ts";
+import { type FieldState, useFieldState, useFieldValue } from "../field/state.ts";
 import {
     contentOr,
     type ElementProperties,
@@ -229,11 +229,11 @@ const styles = style.create({
 });
 
 /** The values, range and thumbs of a slider, which its track, range and thumbs share. */
-export class SliderControl {
+export class SliderState {
     /** The slider's properties, read for its range, step, form and handlers. */
     readonly properties: RenderProperties<SliderAttributes, typeof SLIDER_PROPERTIES>;
     /** The field the slider's first thumb belongs to, null outside one. */
-    readonly field: FieldControl | null;
+    readonly field: FieldState | null;
     /** The values of the thumbs. */
     readonly values: Accessor<readonly number[]>;
     /** The thumb a pointer drags, undefined without one. */
@@ -250,7 +250,7 @@ export class SliderControl {
     /** Create the state of a slider from its root's properties. */
     constructor(
         properties: RenderProperties<SliderAttributes, typeof SLIDER_PROPERTIES>,
-        fieldControl: FieldControl | null,
+        fieldControl: FieldState | null,
         locale: Accessor<Localization>,
     ) {
         // follow the controlled values or the slider's own, the middle of the range by default
@@ -474,7 +474,7 @@ function decimalsOf(value: number): number {
 }
 
 /** The nearest slider, null outside one. */
-const SliderContext = createContext<SliderControl | null>(null);
+const SliderContext = createContext<SliderState | null>(null);
 
 /** The properties of a slider besides its declared ones: its values, range and form. */
 export interface SliderAttributes extends Omit<
@@ -543,7 +543,7 @@ export const Slider = defineComponent({
         });
 
         // share the values with the parts
-        const control = new SliderControl(properties, useFieldControl(), useLocale());
+        const control = new SliderState(properties, useFieldState(), useLocale());
         const rest = omit(
             properties,
             "value",
@@ -807,7 +807,7 @@ export function SliderThumb(properties: SliderThumbProperties): JSX.Element {
 }
 
 /** Read the nearest slider, refusing a part outside one. */
-export function useSlider(): SliderControl {
+export function useSlider(): SliderState {
     const control = useContext(SliderContext);
     if (control === null) {
         throw new TypeError("a slider part needs a slider around it");

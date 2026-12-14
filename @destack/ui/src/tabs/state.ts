@@ -33,7 +33,7 @@ import type { RenderProperties } from "@destack/view/declare";
 import type { Tabs, TabsAttributes } from "./tabs.tsx";
 
 /** The tabs of the nearest tabs root, null outside one. */
-export const TabsContext = createContext<TabsControl | null>(null);
+export const TabsContext = createContext<TabsState | null>(null);
 
 /** The item around a tab, null for a tab by itself. */
 export const TabsItemContext = createContext<TabsItemControl | null>(null);
@@ -68,7 +68,7 @@ export interface TabsItemControl {
 }
 
 /** The selected tab, ids and keyboard model of a set of tabs. */
-export class TabsControl {
+export class TabsState {
     /** The properties of the tabs root, read for its controlled state and keyboard model. */
     readonly properties: RenderProperties<TabsAttributes, typeof Tabs.properties> &
         Required<Pick<TabsAttributes, "activationMode">>;
@@ -152,15 +152,15 @@ export class TabsControl {
 
     /** List what handles the actions on tabs, read as they run, for an element's `ref`. */
     static handlers(
-        tabs: () => TabsControl | undefined,
+        tabs: () => TabsState | undefined,
         direction: () => Direction,
         reference: (value: string) => ObjectReference | undefined,
     ): ((element: Element) => void)[] {
         // handle an action on the tab a person is on, or the selected one
         const onTab = (
             action: Action,
-            isEnabled: (control: TabsControl, value: string) => boolean,
-            run: (control: TabsControl, value: string) => void,
+            isEnabled: (control: TabsState, value: string) => boolean,
+            run: (control: TabsState, value: string) => void,
         ) =>
             handle(action, {
                 isEnabled: (element) => {
@@ -397,7 +397,7 @@ export class TabsControl {
 }
 
 /** Read the tabs of the nearest tabs root, refusing elements outside one. */
-export function useTabs(): TabsControl {
+export function useTabs(): TabsState {
     const control = useContext(TabsContext);
     if (control === null) {
         throw new TypeError("tab elements need a tabs root around them");

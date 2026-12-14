@@ -1,6 +1,6 @@
 import { t } from "@destack/locale";
 import { createControllableSignal, type JSX, omit, useLocale } from "@destack/view";
-import { useFieldControl } from "../field/control.ts";
+import { useFieldState } from "../field/state.ts";
 import { Icon } from "../icon/index.ts";
 import {
     InputGroup,
@@ -35,7 +35,7 @@ export const PasswordField = defineComponent({
     ): JSX.Element {
         // show it by the owner's state or its own
         const locale = useLocale();
-        const fieldControl = useFieldControl();
+        const fieldControl = useFieldState();
         const [isVisible, setVisible] = createControllableSignal<boolean>({
             isControlled: () => "visible" in properties,
             value: () => properties.visible === true,

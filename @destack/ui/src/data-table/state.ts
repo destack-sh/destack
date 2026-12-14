@@ -262,7 +262,7 @@ export interface DataTableSpan {
 }
 
 /** What a data table's grid reads of its table and its element. */
-export interface DataTableControlOptions<Features extends TableFeatures, Data extends RowData> {
+export interface DataTableStateOptions<Features extends TableFeatures, Data extends RowData> {
     /** The language numbers are read and written in. */
     readonly locale: Accessor<Localization>;
     /** The table. */
@@ -282,7 +282,7 @@ export interface DataTableControlOptions<Features extends TableFeatures, Data ex
 }
 
 /** The grid of a data table: its focused cell, its edit, its clipboard and its cell selection. */
-export class DataTableControl<
+export class DataTableState<
     Features extends TableFeatures,
     Data extends RowData,
 > implements KeyboardDelegate<CellKey> {
@@ -295,7 +295,7 @@ export class DataTableControl<
     /** Replace the refused paste. */
     readonly #setRefusal: (refusal: DataTableRefusal | undefined) => void;
     /** What the grid reads. */
-    readonly #options: DataTableControlOptions<Features, Data>;
+    readonly #options: DataTableStateOptions<Features, Data>;
     /** Set the cell being edited. */
     readonly #setEdit: (edit: DataTableEdit | undefined) => void;
     /** Each shown row's place among the body rows, by id. */
@@ -306,7 +306,7 @@ export class DataTableControl<
     readonly #bounds: Accessor<readonly CellSelectionBounds[]>;
 
     /** Lay out a table's headers and rows as a grid, and follow its edit and cell selection. */
-    constructor(options: DataTableControlOptions<Features, Data>) {
+    constructor(options: DataTableStateOptions<Features, Data>) {
         // read the places of the rows and columns, and the selected blocks once per change
         this.#options = options;
         this.#rowPlaces = createMemo(

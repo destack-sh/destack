@@ -18,7 +18,7 @@ import {
     useEnvironment,
     useLocale,
 } from "@destack/view";
-import { type FieldControl, useFieldControl, useFieldValue } from "../field/control.ts";
+import { type FieldState, useFieldState, useFieldValue } from "../field/state.ts";
 import { ListState } from "../focus/index.ts";
 import { mergeProperties } from "../render/index.ts";
 import { FormInput, type FormInputProperties, isFormControl } from "../form-input/index.ts";
@@ -240,11 +240,11 @@ export interface DateSegmentGroupProperties extends Omit<
 }
 
 /** The digits typed into a segmented field's focused segment. */
-export class DateSegmentControl {
+export class DateSegmentState {
     /** The group's properties, read for its format, values and change handler. */
     readonly properties: DateSegmentGroupProperties;
     /** The field the group belongs to, null outside one. */
-    readonly field: FieldControl | null;
+    readonly field: FieldState | null;
     /** The reader's locale, which sets the arrow keys' direction and the day periods' letters. */
     readonly #locale: Accessor<Localization>;
     /** The segments in document order, which the arrow keys and finished segments move between. */
@@ -257,7 +257,7 @@ export class DateSegmentControl {
     /** Create the state of a segmented field from its group's properties. */
     constructor(
         properties: DateSegmentGroupProperties,
-        fieldControl: FieldControl | null,
+        fieldControl: FieldState | null,
         locale: Accessor<Localization>,
     ) {
         // set the properties and field, and the segments the arrow keys move between
@@ -417,7 +417,7 @@ export function DateSegmentField<Value>(
     // follow the value, and the segments typed so far
     const format = untrack(() => properties.format);
     const locale = useLocale();
-    const fieldControl = useFieldControl();
+    const fieldControl = useFieldState();
     const rest = omit(
         properties,
         "format",
@@ -517,9 +517,9 @@ export function DateSegmentField<Value>(
 /** Render a group of spinbuttons, one per part of a date or time. */
 export function DateSegmentGroup(properties: DateSegmentGroupProperties): JSX.Element {
     // label the group by its field's label and collect the digits typed into the focused segment
-    const fieldControl = useFieldControl();
+    const fieldControl = useFieldState();
     const locale = useLocale();
-    const control = new DateSegmentControl(properties, fieldControl, locale);
+    const control = new DateSegmentState(properties, fieldControl, locale);
     const rest = omit(
         properties,
         "format",

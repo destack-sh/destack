@@ -107,7 +107,7 @@ export interface CropBlobOptions {
 }
 
 /** The part of an image a person crops, whichever way the image is turned and shown. */
-export class CropperControl {
+export class CropperState {
     /** The size of the image as it is stored, undefined until it loads. */
     readonly image: Accessor<CropSize | undefined>;
     /** How the image is turned. */
@@ -510,10 +510,10 @@ function within(value: number, low: number, high: number): number {
 }
 
 /** The nearest cropper, null outside one. */
-export const CropperContext = createContext<CropperControl | null>(null);
+export const CropperContext = createContext<CropperState | null>(null);
 
 /** Read the nearest cropper, refusing a part outside one. */
-export function useCropper(): CropperControl {
+export function useCropper(): CropperState {
     const control = useContext(CropperContext);
     if (control === null) {
         throw new TypeError("a cropper part needs a cropper around it");

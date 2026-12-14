@@ -9,7 +9,7 @@ import {
     TextEditorContent,
     type TextEditorContentProperties,
     TextEditorRoot,
-    TextEditorControl,
+    TextEditorState,
     useTextEditor,
     useTextEditorGroup,
 } from "../text-editor/index.ts";
@@ -54,7 +54,7 @@ export function CodeEditor(properties: {
     readonly children: JSX.Element;
 }): JSX.Element {
     // join the surrounding group, if any
-    const control = new TextEditorControl(
+    const control = new TextEditorState(
         untrack(() => properties.text),
         { kinds: [], marks: [] },
         "code",

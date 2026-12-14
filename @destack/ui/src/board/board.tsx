@@ -588,7 +588,7 @@ export interface BoardItemProperties extends SortableElementProperties<
 }
 
 /** The cards of a board by cell, the one focused card, the selection and composers. */
-export class BoardControl {
+export class BoardState {
     /** The cards of cells without a virtual list, in document order. */
     readonly cards: CollectionBuilder<BoardCard>;
     /** The mounted cards of cells with a virtual list, which their elements come from. */
@@ -1495,12 +1495,12 @@ export class BoardControl {
 /** The keys that move the focus on a board: along a cell, across columns, and across lanes. */
 class BoardDelegate implements KeyboardDelegate<string> {
     /** The board, whose shown cells the keys follow. */
-    readonly #control: BoardControl;
+    readonly #control: BoardState;
     /** The shown cards' keys by lane and column, read once per change to the cards. */
     readonly #grid: Accessor<readonly (readonly (readonly string[])[])[]>;
 
     /** Follow a board's shown cells. */
-    constructor(control: BoardControl) {
+    constructor(control: BoardState) {
         // lay the shown cells out lane by lane, column by column
         this.#control = control;
         this.#grid = createMemo(() => {
@@ -1578,7 +1578,7 @@ class BoardDelegate implements KeyboardDelegate<string> {
 }
 
 /** The nearest board, null outside one. */
-const BoardContext = createContext<BoardControl | null>(null);
+const BoardContext = createContext<BoardState | null>(null);
 
 /** The nearest column, which its header and cards read. */
 const BoardColumnContext = createContext<BoardColumnTrack | null>(null);
@@ -1593,7 +1593,7 @@ const BoardCellContext = createContext<BoardCell | null>(null);
 export function Board(properties: BoardProperties): JSX.Element {
     // move one focus across the cards and run the board's keys, after the keys a drag takes
     const locale = useLocale();
-    const control = new BoardControl(properties, locale, useActions());
+    const control = new BoardState(properties, locale, useActions());
     const handlers = control.handleActions(() => locale().direction);
 
     // refuse a second hidden list once one replacing another has settled
@@ -2444,7 +2444,7 @@ export function BoardItemHandle(properties: SortableHandleProperties): JSX.Eleme
 }
 
 /** Read the nearest board, refusing a part outside one. */
-export function useBoard(): BoardControl {
+export function useBoard(): BoardState {
     const control = useContext(BoardContext);
     if (control === null) {
         throw new TypeError("a board part needs a board around it");

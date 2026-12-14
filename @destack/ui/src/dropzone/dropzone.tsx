@@ -30,7 +30,7 @@ import {
 import { createDropzone } from "@destack/view/primitives/upload";
 import { contentOr, type ElementProperties, renderElement } from "../render/index.ts";
 import { attachFiles } from "../action/index.ts";
-import { useFieldControl } from "../field/control.ts";
+import { useFieldState } from "../field/state.ts";
 import {
     describeLimits,
     describeRefusal,
@@ -40,11 +40,11 @@ import {
 import { visuallyHiddenStyle } from "../visually-hidden/index.ts";
 import {
     DropzoneContext,
-    DropzoneControl,
+    DropzoneState,
     type DropzoneOptions,
     fileOf,
     useDropzone,
-} from "./control.ts";
+} from "./state.ts";
 import {
     type ComponentProperties,
     defineComponent,
@@ -257,7 +257,7 @@ export const Dropzone = defineComponent({
         properties: RenderProperties<DropzoneAttributes, typeof DROPZONE_PROPERTIES>,
     ): JSX.Element {
         // take every file, one at a time, unless it sets otherwise
-        const formField = useFieldControl();
+        const formField = useFieldState();
         const given = merge(DEFAULTS, properties);
         const zone = merge(given, {
             get disabled() {
@@ -290,7 +290,7 @@ export const Dropzone = defineComponent({
             onDrop: (dropped) => control.take(dropped),
             onError: (error) => zone.onError?.(error),
         });
-        const control = new DropzoneControl(zone, dropzone.isDragging, dropzone.offered);
+        const control = new DropzoneState(zone, dropzone.isDragging, dropzone.offered);
         const paste = (event: ClipboardEvent): void => {
             // leave what a zone or a field inside took
             const pasted = [...(event.clipboardData?.files ?? [])];
@@ -438,7 +438,7 @@ export function DropzoneOpen(
     // label it by what the zone asks for and takes
     const zone = useDropzone();
     const locale = useLocale();
-    const formField = useFieldControl();
+    const formField = useFieldState();
 
     return renderElement("button", "dropzone-open", properties, [state.focus, styles.open], {
         type: "button",
@@ -622,7 +622,7 @@ function changeOf(files: readonly File[], before: readonly File[], locale: Local
 }
 
 /** Write what a zone asks for. */
-function titleOf(zone: DropzoneControl, locale: Localization): string {
+function titleOf(zone: DropzoneState, locale: Localization): string {
     return locale.render(
         zone.isMultiple ? t`Drop files here, or choose` : t`Drop a file here, or choose`,
     );

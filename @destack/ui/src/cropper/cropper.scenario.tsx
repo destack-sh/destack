@@ -5,7 +5,7 @@ import { radius, space } from "@destack/theme/tokens.stylex";
 import { createSignal, type JSX, Show } from "@destack/view";
 import { Button } from "../button/index.ts";
 import { PICTURES } from "../example/picture.ts";
-import { useCropper } from "./control.ts";
+import { useCropper } from "./state.ts";
 import {
     Cropper,
     CropperFlip,

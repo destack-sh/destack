@@ -1,5 +1,5 @@
 import { type JSX, Show } from "@destack/view";
-import { type EventCalendarView, useEventCalendar } from "./control.ts";
+import { type EventCalendarView, useEventCalendar } from "./state.ts";
 
 /** Offer a view part's views to the calendar, and render the part while one of them shows. */
 export function OfferedView(properties: {

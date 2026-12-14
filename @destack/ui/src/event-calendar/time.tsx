@@ -47,7 +47,7 @@ import {
     COLUMNS,
     DAY_MILLISECONDS,
     EVENT_TYPE,
-    type EventCalendarControl,
+    type EventCalendarState,
     EventCalendarDayContext,
     type EventCalendarDaysProperties,
     EventCalendarEventContext,
@@ -55,7 +55,7 @@ import {
     useEventCalendar,
     useEventCalendarDay,
     type EventCalendarView,
-} from "./control.ts";
+} from "./state.ts";
 import { EventCalendarSwipe } from "./swipe.ts";
 import { OfferedView } from "./view.tsx";
 import { CalendarEvent, type TimedCalendarEvent } from "./event.ts";
@@ -358,9 +358,9 @@ const places = style.create({
 });
 
 /** A day's column of hours: its time, the drop it takes, and the event swept out over it. */
-export class EventCalendarColumnControl {
+export class EventCalendarColumnState {
     /** The calendar. */
-    readonly control: EventCalendarControl;
+    readonly control: EventCalendarState;
     /** The day. */
     readonly day: PlainDate;
     /** The resource whose column it is, none without resources. */
@@ -372,7 +372,7 @@ export class EventCalendarColumnControl {
 
     /** Make a column of a day, following the span a sweep over it takes. */
     constructor(
-        control: EventCalendarControl,
+        control: EventCalendarState,
         day: PlainDate,
         resource: string | undefined,
         sweep: Accessor<TimeScale | undefined>,
@@ -424,10 +424,10 @@ export class EventCalendarColumnControl {
 }
 
 /** The column part the column's parts render in. */
-const EventCalendarColumnContext = createContext<EventCalendarColumnControl | null>(null);
+const EventCalendarColumnContext = createContext<EventCalendarColumnState | null>(null);
 
 /** Read the column a part of a day's column renders in. */
-export function useEventCalendarColumn(): EventCalendarColumnControl {
+export function useEventCalendarColumn(): EventCalendarColumnState {
     const column = useContext(EventCalendarColumnContext);
     if (column === null) {
         throw new TypeError("a calendar column part needs a calendar column around it");
@@ -1035,7 +1035,7 @@ export function EventCalendarColumn(properties: EventCalendarPartProperties): JS
         },
         useEnvironment().clock,
     );
-    const column = new EventCalendarColumnControl(control, day, resource, sweep.span);
+    const column = new EventCalendarColumnState(control, day, resource, sweep.span);
     const scale = () => column.scale();
     const rest = omit(properties, "children");
     let element: HTMLElement | undefined;

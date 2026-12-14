@@ -34,7 +34,7 @@ import {
 const KEYBOARD_STEP = 10;
 
 /** The panel group of the nearest group, null outside one. */
-const ResizableContext = createContext<ResizableControl | null>(null);
+const ResizableContext = createContext<ResizableState | null>(null);
 
 /** How far past its line a handle takes the pointer, more for a finger. */
 const REACH = {
@@ -126,7 +126,7 @@ export interface ResizablePanelState {
 }
 
 /** The panels of a resizable group in order and the shares a handle moves between neighbours. */
-export class ResizableControl {
+export class ResizableState {
     /** The direction the panels line up in. */
     readonly direction: () => Axis;
     /** The panels in document order. */
@@ -385,7 +385,7 @@ export interface ResizableHandleAttributes extends Omit<
 }
 
 /** Read the panel group around an element, refusing elements outside one. */
-export function useResizable(): ResizableControl {
+export function useResizable(): ResizableState {
     const control = useContext(ResizableContext);
     if (control === null) {
         throw new TypeError("resizable panels and handles need a panel group around them");
@@ -405,7 +405,7 @@ export const ResizablePanelGroup = defineComponent({
         >,
     ): JSX.Element {
         // share one group with its panels and handles
-        const control = new ResizableControl(() => properties.direction, properties);
+        const control = new ResizableState(() => properties.direction, properties);
         const rest = omit(properties, "direction", "layout", "onLayout", "onLayoutCommit");
 
         // follow each given layout once the panels exist, and leave moves in between
@@ -614,11 +614,11 @@ export const ResizableHandle = defineComponent({
 export type ResizableHandleProperties = ComponentProperties<typeof ResizableHandle>;
 
 /** Read a handle's limit as a rounded share, none for pixels before the group is measured. */
-function limitOf(control: ResizableControl, limit: ResizableSize): number | undefined {
+function limitOf(control: ResizableState, limit: ResizableSize): number | undefined {
     return control.isShareable(limit) ? Math.round(control.share(limit)) : undefined;
 }
 
 /** Read a panel's share, or zero before the panel mounts. */
-function sizeOrZero(control: ResizableControl, panel: ResizablePanelState | undefined): number {
+function sizeOrZero(control: ResizableState, panel: ResizablePanelState | undefined): number {
     return panel === undefined ? 0 : control.sizeOf(panel);
 }

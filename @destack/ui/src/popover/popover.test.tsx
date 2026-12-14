@@ -7,7 +7,7 @@ import {
     PopoverAnchor,
     PopoverClose,
     PopoverContent,
-    PopoverControl,
+    PopoverState,
     PopoverDescription,
     PopoverTitle,
     PopoverTrigger,
@@ -322,7 +322,7 @@ test("open from detached triggers", () => {
     showPopovers();
     const changes: unknown[] = [];
     const { container } = render(() => {
-        const card = new PopoverControl<string>({
+        const card = new PopoverState<string>({
             onOpenChange: (open, { reason, trigger }) =>
                 changes.push([open, reason, trigger?.payload]),
         });
@@ -375,7 +375,7 @@ test("close when the trigger goes", () => {
     showPopovers();
     const [isThere, setThere] = createSignal(true);
     const { container } = render(() => {
-        const card = new PopoverControl<string>();
+        const card = new PopoverState<string>();
 
         return (
             <>

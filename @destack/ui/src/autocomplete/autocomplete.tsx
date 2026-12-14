@@ -28,7 +28,7 @@ const MOVES: ReadonlySet<string> = new Set([
 ]);
 
 /** The search of the nearest autocomplete, null outside one. */
-export const AutocompleteContext = createContext<AutocompleteControl | null>(null);
+export const AutocompleteContext = createContext<AutocompleteState | null>(null);
 
 /** A collection a search field drives: its element, its focused key and the action of each key. */
 export interface AutocompleteTarget {
@@ -86,7 +86,7 @@ export interface AutocompleteInputAttributes {
 }
 
 /** The search field driving one collection's focused key. */
-export class AutocompleteControl {
+export class AutocompleteState {
     /** The typed text, controlled or the autocomplete's own. */
     readonly value: Accessor<string>;
     /** The words of the typed text. */
@@ -214,7 +214,7 @@ export class AutocompleteControl {
 }
 
 /** Read the nearest autocomplete, refusing parts outside one. */
-export function useAutocomplete(): AutocompleteControl {
+export function useAutocomplete(): AutocompleteState {
     const control = useContext(AutocompleteContext);
     if (control === null) {
         throw new TypeError("an autocomplete part needs an autocomplete around it");
@@ -228,7 +228,7 @@ export function Autocomplete(
     properties: AutocompleteProperties & { readonly children?: JSX.Element },
 ): JSX.Element {
     return (
-        <AutocompleteContext value={new AutocompleteControl(properties)}>
+        <AutocompleteContext value={new AutocompleteState(properties)}>
             {properties.children}
         </AutocompleteContext>
     );

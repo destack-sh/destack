@@ -1,9 +1,9 @@
 export * from "./actions.ts";
 export {
     type TabsActivationMode,
-    TabsControl,
+    TabsState,
     type TabsItemControl,
     type TabsPlace,
     useTabs,
-} from "./control.ts";
+} from "./state.ts";
 export * from "./tabs.tsx";

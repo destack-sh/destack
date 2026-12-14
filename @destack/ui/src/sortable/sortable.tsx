@@ -261,7 +261,7 @@ interface SortableList {
 }
 
 /** The items of a sortable and the drags that move them. */
-export class SortableControl {
+export class SortableState {
     /** The drags of the sortable. */
     readonly manager: DragManager;
     /** The root's properties, read for nesting. */
@@ -754,7 +754,7 @@ export class SortableControl {
 }
 
 /** The nearest sortable, null outside one. */
-const SortableContext = createContext<SortableControl | null>(null);
+const SortableContext = createContext<SortableState | null>(null);
 
 /** The id and direction of the nearest container, null outside one. */
 const SortableContainerContext = createContext<{
@@ -873,7 +873,7 @@ export type SortableHandleProperties = SortableElementProperties<
 export function Sortable(properties: SortableProperties): JSX.Element {
     // move the items by drags that report each drop as a move
     const drags = useDragManager();
-    const control = new SortableControl(properties, drags.manager);
+    const control = new SortableState(properties, drags.manager);
     const manager = control.manager;
     const rest = omit(properties, "onMove", "nesting", "indicator", "children");
 
@@ -1243,7 +1243,7 @@ export function SortableHandle(properties: SortableHandleProperties): JSX.Elemen
 }
 
 /** Read the nearest sortable, refusing a part outside one. */
-export function useSortable(): SortableControl {
+export function useSortable(): SortableState {
     const control = useContext(SortableContext);
     if (control === null) {
         throw new TypeError("a sortable part needs a sortable around it");

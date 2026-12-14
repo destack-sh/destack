@@ -21,7 +21,7 @@ import {
 } from "@destack/view";
 import { Badge } from "../badge/index.ts";
 import { Button, type ButtonProperties } from "../button/index.ts";
-import { type FieldControl, useFieldControl, useFieldValue } from "../field/control.ts";
+import { type FieldState, useFieldState, useFieldValue } from "../field/state.ts";
 import { Icon } from "../icon/index.ts";
 import {
     contentOr,
@@ -209,7 +209,7 @@ export type TagFieldAttributes = TagFieldElementProperties & {
 };
 
 /** The tags of a field and the text of the next one. */
-export class TagFieldControl {
+export class TagFieldState {
     /** The tags. */
     readonly values: Accessor<readonly string[]>;
     /** The text typed so far. */
@@ -223,7 +223,7 @@ export class TagFieldControl {
         { readonly kind: "added" | "removed"; readonly tag: string } | undefined
     >;
     /** The field around it, null outside one. */
-    readonly field: FieldControl | null;
+    readonly field: FieldState | null;
     /** The properties. */
     readonly properties: RenderProperties<TagFieldAttributes, typeof TAG_FIELD_PROPERTIES>;
     /** The element of the field. */
@@ -242,7 +242,7 @@ export class TagFieldControl {
     /** Follow a field's tags. */
     constructor(
         properties: RenderProperties<TagFieldAttributes, typeof TAG_FIELD_PROPERTIES>,
-        fieldControl: FieldControl | null,
+        fieldControl: FieldState | null,
     ) {
         // follow the controlled tags and text, or the field's own
         const [values, setValues] = createControllableSignal<readonly string[]>({
@@ -436,13 +436,13 @@ export class TagFieldControl {
 }
 
 /** The nearest tags field, null outside one. */
-const TagFieldContext = createContext<TagFieldControl | null>(null);
+const TagFieldContext = createContext<TagFieldState | null>(null);
 
 /** The place of the nearest tag, null outside one. */
 const TagContext = createContext<Accessor<number> | null>(null);
 
 /** Read the nearest tags field, refusing a part outside one. */
-export function useTagField(): TagFieldControl {
+export function useTagField(): TagFieldState {
     const control = useContext(TagFieldContext);
     if (control === null) {
         throw new TypeError("a tags field part needs a tags field around it");
@@ -464,7 +464,7 @@ export const TagField = defineComponent({
                 Array.isArray(value) ? value.filter((each) => typeof each === "string") : [],
             settles: true,
         });
-        const control = new TagFieldControl(properties, useFieldControl());
+        const control = new TagFieldState(properties, useFieldState());
         const locale = useLocale();
         const rest = omit(
             properties,

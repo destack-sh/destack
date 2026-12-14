@@ -6,7 +6,7 @@ import {
     AudioPlayer,
     Player,
     PlayerAudio,
-    PlayerControl,
+    PlayerState,
     PlayerTitle,
     seekTo,
     usePlayer,
@@ -138,7 +138,7 @@ test("offer what comes before and after", () => {
 test("seek by action", async () => {
     stubPopovers();
     const actions = new ActionRegistry();
-    const control = new PlayerControl();
+    const control = new PlayerState();
     const { container } = render(() => <AudioPlayer source="/one.mp3" control={control} />, {
         actions,
     });

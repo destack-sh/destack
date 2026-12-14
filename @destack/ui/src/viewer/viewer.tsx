@@ -51,7 +51,7 @@ import {
     mergeProperties,
     renderElement,
 } from "../render/index.ts";
-import { useViewer, ViewerContext, type ViewerControl, type ViewerState } from "./control.ts";
+import { useViewer, ViewerContext, type ViewerContextValue, type ViewerState } from "./state.ts";
 import { FIT, type Frame, type Place, type Point } from "./scale.ts";
 
 /** The share of the stage a finger moves the item past to leave it. */
@@ -305,7 +305,7 @@ const styles = style.create({
 /** The properties of a viewer. */
 export interface ViewerProperties<Item> {
     /** The items and the one it shows. */
-    readonly control: ViewerControl<Item>;
+    readonly control: ViewerState<Item>;
     /** Render the item it shows. */
     readonly children: (item: Accessor<Item>) => JSX.Element;
 }
@@ -610,7 +610,7 @@ export type ViewerElementProperties = Omit<JSX.HTMLAttributes<HTMLDivElement>, "
 /** The properties of a viewer's stage, with its element's attributes. */
 export type ViewerStageProperties<Item> = Omit<ViewerElementProperties, "children"> & {
     /** The viewer. */
-    readonly control: ViewerControl<Item>;
+    readonly control: ViewerState<Item>;
     /** Render an item: the one shown, and those beside it. */
     readonly children: (item: Accessor<Item>) => JSX.Element;
 };
@@ -861,7 +861,7 @@ export function ViewerZoom(properties: ViewerZoomProperties): JSX.Element {
 /** The properties of a viewer's strip, with its element's attributes. */
 export type ViewerStripProperties<Item> = Omit<ViewerElementProperties, "children"> & {
     /** The viewer. */
-    readonly control: ViewerControl<Item>;
+    readonly control: ViewerState<Item>;
     /** Read what an item is called. */
     readonly label: (item: Item) => string;
     /** Render an item's thumbnail. */
@@ -936,7 +936,7 @@ function Thumbnails<Item>(properties: ViewerStripProperties<Item>): JSX.Element 
 }
 
 /** Report whether what floats over the item is hidden, as while a finger takes it down. */
-function isBare(viewer: ViewerState): boolean {
+function isBare(viewer: ViewerContextValue): boolean {
     return viewer.isAlone() || viewer.pull() > 0;
 }
 
@@ -953,7 +953,7 @@ function center(strip: HTMLElement, isInstant: boolean): void {
 }
 
 /** Move between items by the arrow keys, Home and End, or leave the key alone. */
-function steer(event: KeyboardEvent, viewer: ViewerState, direction: "ltr" | "rtl"): void {
+function steer(event: KeyboardEvent, viewer: ViewerContextValue, direction: "ltr" | "rtl"): void {
     // read the step or the end the key asks for, mirrored in right-to-left text
     const forward = direction === "ltr" ? "ArrowRight" : "ArrowLeft";
     const backward = direction === "ltr" ? "ArrowLeft" : "ArrowRight";

@@ -104,7 +104,7 @@ export interface TimelineOptions {
 }
 
 /** A timeline as its parts read it: its window, rows, drags, focus, selection and links. */
-export class TimelineControl {
+export class TimelineState {
     /** The timeline's options. */
     readonly options: TimelineOptions;
     /** The time shown and how it maps onto the track. */
@@ -420,7 +420,7 @@ export interface TimelineRowPoint {
 }
 
 /** The nearest timeline, null outside one. */
-export const TimelineContext = createContext<TimelineControl | null>(null);
+export const TimelineContext = createContext<TimelineState | null>(null);
 
 /** A row as its parts read it: its item and its place among the visible rows. */
 export interface TimelineRowControl {
@@ -491,7 +491,7 @@ export function useTimelineBar(): TimelineBarControl {
 }
 
 /** Read the nearest timeline, refusing a part outside one. */
-export function useTimeline(): TimelineControl {
+export function useTimeline(): TimelineState {
     const control = useContext(TimelineContext);
     if (control === null) {
         throw new TypeError("timeline part is invalid: renders outside a timeline");

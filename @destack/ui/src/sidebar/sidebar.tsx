@@ -56,7 +56,7 @@ import { entryMarker } from "./marker.stylex.ts";
 import { Sheet, SheetContent, SheetTitle } from "../sheet/index.ts";
 import { Skeleton } from "../skeleton/index.ts";
 import { OpenChange, type OpenReason } from "../layer/index.ts";
-import { Tooltip, TooltipContent, TooltipControl } from "../tooltip/index.ts";
+import { Tooltip, TooltipContent, TooltipState } from "../tooltip/index.ts";
 import { visuallyHiddenStyle } from "../visually-hidden/index.ts";
 import {
     type ComponentProperties,
@@ -86,7 +86,7 @@ const widths = style.create({
 });
 
 /** The sidebar state of the nearest provider, null outside one. */
-const SidebarContext = createContext<SidebarControl | null>(null);
+const SidebarContext = createContext<SidebarState | null>(null);
 
 /** The group that a group label labels. */
 interface SidebarGroupControl {
@@ -363,7 +363,7 @@ export type SidebarVariant = keyof typeof SIDEBAR_VARIANTS;
 export type SidebarCollapsible = keyof typeof SIDEBAR_COLLAPSES;
 
 /** The open state of a sidebar on wide and on narrow screens, which its elements share. */
-export class SidebarControl {
+export class SidebarState {
     /** The id of the sidebar element. */
     readonly id: string;
     /** Whether the sidebar is open on wide screens, controlled or the provider's own. */
@@ -375,7 +375,7 @@ export class SidebarControl {
     /** The properties of the provider, read for its controlled state and change handler. */
     readonly #properties: SidebarProviderProperties;
     /** The tooltip of every entry, which tells its text while the sidebar shows icons alone. */
-    readonly tooltip: TooltipControl<JSX.Element>;
+    readonly tooltip: TooltipState<JSX.Element>;
     /** Where it stands: the navigation, or the inspector of what the person is at. */
     readonly placement: "navigation" | "inspector";
     /** The action that shows or hides it, by its placement. */
@@ -435,7 +435,7 @@ export class SidebarControl {
         this.id = createUniqueId();
         this.isInstant = isInstant;
         this.#setInstant = setInstant;
-        this.tooltip = new TooltipControl({ delay: 0 });
+        this.tooltip = new TooltipState({ delay: 0 });
         this.isOpen = isOpen;
         this.isMobile = isMobile;
         this.isMobileOpen = isMobileOpen;
@@ -676,7 +676,7 @@ export type SidebarMenuSubButtonAttributes = SidebarElementProperties<
 };
 
 /** Read the sidebar state of the nearest provider, refusing elements outside one. */
-export function useSidebar(): SidebarControl {
+export function useSidebar(): SidebarState {
     const control = useContext(SidebarContext);
     if (control === null) {
         throw new TypeError("sidebar elements need a sidebar provider around them");
@@ -688,7 +688,7 @@ export function useSidebar(): SidebarControl {
 /** Keep the open state of a page's sidebar. */
 export function SidebarProvider(properties: SidebarProviderProperties): JSX.Element {
     // share one state with the sidebar
-    const control = new SidebarControl(properties);
+    const control = new SidebarState(properties);
     const rest = omit(
         properties,
         "open",

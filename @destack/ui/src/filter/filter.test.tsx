@@ -7,7 +7,7 @@ import { createSignal, flush } from "@destack/view";
 import { render, stubPopovers } from "@destack/view/test";
 import {
     Filter,
-    FilterControl,
+    FilterState,
     type FilterSet,
     matchesFilter,
     FilterGroup,
@@ -45,7 +45,7 @@ const ENGLISH = Localization.of(Locale.parse("en"), [], { timeZone: "UTC" });
 
 /** Read a condition's rules: each field, its operator and its values, sets as lists. */
 function read(where: JsonCondition): unknown {
-    const root = new FilterControl({ filters: FILTERS, value: where }).root();
+    const root = new FilterState({ filters: FILTERS, value: where }).root();
 
     return root.match === "OR" ? { OR: rulesOf(root) } : rulesOf(root);
 }
@@ -92,7 +92,7 @@ test("read written conditions", () => {
 test("write edited conditions", () => {
     const given: JsonCondition[] = [];
     const [where, setWhere] = createSignal<JsonCondition>({ author: { name: "Ada" } });
-    const control = new FilterControl({
+    const control = new FilterState({
         filters: FILTERS,
         get value() {
             return where();
@@ -149,7 +149,7 @@ test("read back every comparison it writes", () => {
         isPinned: [true],
     };
     const lost = FILTERS.map(({ input }) => input.name).flatMap((field) => {
-        const control = new FilterControl({ filters: FILTERS });
+        const control = new FilterState({ filters: FILTERS });
 
         return control.comparisons(field).flatMap((comparison) => {
             const given = field === "due" && comparison.arity === "one" ? [5] : values[field];
@@ -172,7 +172,7 @@ test("read back every comparison it writes", () => {
 
 test("match rows like the engine", () => {
     const moment = { now: Date.UTC(2026, 10, 25, 12), timeZone: "UTC" };
-    const control = new FilterControl({ filters: FILTERS });
+    const control = new FilterState({ filters: FILTERS });
     const within = present(control.comparisons("due")[0], "within");
     const due = (span: string): JsonCondition => ({ due: present(within.write([span]), span) });
     const row = { title: "Book", state: "open", due: Date.UTC(2026, 10, 26, 8) };
@@ -257,7 +257,7 @@ test("pick one value of a field as a facet", () => {
     const [where, setWhere] = createSignal<JsonCondition>({
         AND: [{ estimate: 2 }, { state: { in: ["open", "done"] } }],
     });
-    const control = new FilterControl({
+    const control = new FilterState({
         filters: FILTERS,
         get value() {
             return where();
@@ -295,7 +295,7 @@ test("pick one value of a field as a facet", () => {
 });
 
 test("read only what a pick writes as picked", () => {
-    const control = new FilterControl({
+    const control = new FilterState({
         filters: FILTERS,
         defaultValue: { state: { OR: [{ ne: "done" }, { isNull: true }] } },
     });
@@ -312,7 +312,7 @@ test("read only what a pick writes as picked", () => {
 });
 
 test("pick a value beside conditions of which any holds", () => {
-    const control = new FilterControl({
+    const control = new FilterState({
         filters: FILTERS,
         defaultValue: { OR: [{ state: "open" }, { estimate: 2 }] },
     });
@@ -336,7 +336,7 @@ test("pick a value beside conditions of which any holds", () => {
 });
 
 test("offer spans and choices", () => {
-    const control = new FilterControl({ filters: FILTERS });
+    const control = new FilterState({ filters: FILTERS });
     const id = control.add("state", ["done"]);
     flush();
     const set = control.addSet();
@@ -376,7 +376,7 @@ test("resolve the objects a condition names", async () => {
         within: undefined,
         under: undefined,
     });
-    const control = new FilterControl(
+    const control = new FilterState(
         { filters: [person], defaultValue: { owner: { id: "ada" } } },
         async (value) => {
             searched.push(value.where);

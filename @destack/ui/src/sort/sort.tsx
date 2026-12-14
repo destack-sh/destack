@@ -48,7 +48,7 @@ import {
     SortableItem,
 } from "../sortable/index.ts";
 import { ValueIcon } from "../value-field/index.ts";
-import { SortContext, SortControl, type SortOptions, useSort } from "./control.ts";
+import { SortContext, SortState, type SortOptions, useSort } from "./state.ts";
 import {
     type ComponentProperties,
     defineComponent,
@@ -120,7 +120,7 @@ export type SortProperties = SortOptions & Omit<SortElementProperties, keyof Sor
 /** Render an order a person edits: its parts, or those of a usual sort. */
 export function Sort(properties: SortProperties): JSX.Element {
     // share the keys with the parts
-    const control = new SortControl(properties);
+    const control = new SortState(properties);
     const locale = useLocale();
     const rest = omit(properties, "sorts", "value", "defaultValue", "onValueChange", "children");
 

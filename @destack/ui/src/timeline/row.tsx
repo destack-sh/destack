@@ -14,10 +14,10 @@ import {
     TimelineRowContext,
     useTimeline,
     useTimelineRow,
-    type TimelineControl,
+    type TimelineState,
     type TimelineElementProperties,
     type TimelinePartProperties,
-} from "./control.ts";
+} from "./state.ts";
 import type { TimelineNode } from "./tree.ts";
 import { ROW_TYPE, ROWS } from "./drag.ts";
 import { places } from "./places.ts";
@@ -267,7 +267,7 @@ export function TimelineRowLabel(properties: TimelinePartProperties): JSX.Elemen
 }
 
 /** Read the room before a timeline's labels, which a grip stands in. */
-function gutterOf(control: TimelineControl): string {
+function gutterOf(control: TimelineState): string {
     return control.options.onRowMove === undefined ? space[2] : space[4];
 }
 

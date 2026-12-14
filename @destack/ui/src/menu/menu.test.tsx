@@ -8,7 +8,7 @@ import {
     Menu,
     MenuCheckboxItem,
     MenuContent,
-    MenuControl,
+    MenuState,
     MenuEmpty,
     MenuItem,
     MenuMedia,
@@ -40,13 +40,11 @@ function Items(properties: { readonly onSelect: (name: string) => void }): JSX.E
 }
 
 /** Render a top menu around a trigger and its content, returning the container and the menu. */
-function drawMenu(
-    content: () => JSX.Element,
-): readonly [HTMLElement, () => MenuControl | undefined] {
+function drawMenu(content: () => JSX.Element): readonly [HTMLElement, () => MenuState | undefined] {
     stubPopovers();
-    let menu: MenuControl | undefined;
+    let menu: MenuState | undefined;
     const { container } = render(() => {
-        const control = new MenuControl(null);
+        const control = new MenuState(null);
         menu = control;
 
         return (
@@ -118,7 +116,7 @@ test("navigate items by keys", () => {
 
 /** Render a menu with a search, a separator and a note for no results. */
 function SearchedMenu(properties: { readonly onSelect: (name: string) => void }): JSX.Element {
-    const control = new MenuControl(null, {}, useMenuSearch(null));
+    const control = new MenuState(null, {}, useMenuSearch(null));
 
     return (
         <Menu control={control}>

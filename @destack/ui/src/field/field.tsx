@@ -22,7 +22,7 @@ import { t } from "@destack/locale";
 import { field } from "@destack/object";
 import { Button } from "../button/index.ts";
 import { Label, type LabelProperties } from "../label/index.ts";
-import { FieldContext, FieldControl, useFieldControl } from "./control.ts";
+import { FieldContext, FieldState, useFieldState } from "./state.ts";
 import { Separator } from "../separator/index.ts";
 import { mergeProperties, renderElement, type Render } from "../render/index.ts";
 import {
@@ -328,7 +328,7 @@ export const Field = defineComponent({
         // share one control with the field's elements
         const rest = omit(properties, "orientation", "invalid", "disabled", "field");
         const fieldSize = useFieldSize();
-        const control = new FieldControl(
+        const control = new FieldState(
             () => properties.invalid,
             () => properties.disabled,
             untrack(() => properties.field),
@@ -446,7 +446,7 @@ export type FieldProperties = ComponentProperties<typeof Field>;
 /** Render the label of the nearest field's control. */
 export function FieldLabel(properties: LabelProperties): JSX.Element {
     // read the field, and label it as a legend of the same size reads
-    const control = useFieldControl();
+    const control = useFieldState();
     const fieldSize = useFieldSize();
     const isInHeader = useContext(FieldHeaderContext);
     const rest = omit(properties, "xstyle", "style");
@@ -478,7 +478,7 @@ export function FieldDescription(
 ): JSX.Element {
     // describe the field's control for as long as the description renders
     const id = createUniqueId();
-    useFieldControl()?.describe(id, () => true);
+    useFieldState()?.describe(id, () => true);
 
     return renderElement("p", "field-description", properties, [text.xs, styles.description], {
         id,
@@ -490,7 +490,7 @@ export function FieldError(properties: FieldErrorProperties): JSX.Element {
     // list the children, else each distinct error message
     const rest = omit(properties, "errors", "children");
     const content = children(() => properties.children);
-    const control = useFieldControl();
+    const control = useFieldState();
     const given = (): readonly ({ readonly message?: string | undefined } | undefined)[] =>
         properties.errors ?? [{ message: control?.problem() }];
     const messages = (): string[] => [...new Set(given().flatMap((error) => error?.message ?? []))];
@@ -540,7 +540,7 @@ export type FieldConflictProperties = Omit<FieldElementProperties<HTMLDivElement
 export function FieldConflict(properties: FieldConflictProperties): JSX.Element {
     // write their value
     const locale = useLocale();
-    const control = useFieldControl();
+    const control = useFieldState();
     const value = control?.value;
     const rest = omit(properties, "children");
     const write = (theirs: unknown): JSX.Element =>
@@ -656,7 +656,7 @@ export function FieldAction(properties: FieldElementProperties<HTMLSpanElement>)
 /** Render a field's label line: its label, then its actions at the end. */
 export function FieldHeader(properties: FieldElementProperties<HTMLDivElement>): JSX.Element {
     // size the line as a row's first cell, where a dense field's grid leaves it to its column
-    const control = useFieldControl();
+    const control = useFieldState();
     const fieldSize = useFieldSize();
 
     return (
@@ -697,7 +697,7 @@ export function FieldContent(properties: FieldElementProperties<HTMLDivElement>)
 
 /** Render the title of a field as text instead of a label. */
 export function FieldTitle(properties: FieldElementProperties<HTMLDivElement>): JSX.Element {
-    const control = useFieldControl();
+    const control = useFieldState();
 
     return renderElement("div", "field-label", properties, () => [
         text.sm,

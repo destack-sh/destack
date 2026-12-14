@@ -21,7 +21,7 @@ import { Icon } from "../icon/index.ts";
 import { Toolbar, ToolbarButton } from "../toolbar/index.ts";
 import { acceptSuggestion, rejectSuggestion } from "./actions.ts";
 import type { AnchorBox } from "../position/index.ts";
-import { useTextEditor } from "./control.ts";
+import { useTextEditor } from "./state.ts";
 
 /** The tint of a range, and the stronger tint at the caret. */
 const TINT = { rest: "20%", active: "40%" } as const;

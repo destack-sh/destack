@@ -50,7 +50,7 @@ const DELAY = 200;
 const TIMEOUT = 300;
 
 /** The navigation menu around an element, null outside one. */
-const NavigationMenuContext = createContext<NavigationMenuControl | null>(null);
+const NavigationMenuContext = createContext<NavigationMenuState | null>(null);
 
 /** Whether the elements around render inside a navigation menu's content. */
 const NavigationMenuContentContext = createContext(false);
@@ -158,7 +158,7 @@ const styles = style.create({
 });
 
 /** The open item, hover timing and viewport of a navigation menu. */
-export class NavigationMenuControl {
+export class NavigationMenuState {
     /** The value of the open item, undefined when every item is closed. */
     readonly open: Accessor<string | undefined>;
     /** The element open panels render into, undefined without a viewport. */
@@ -316,7 +316,7 @@ export function navigationMenuTriggerStyle(): style.Styles {
 }
 
 /** Read the navigation menu around an element, refusing elements outside one. */
-export function useNavigationMenu(): NavigationMenuControl {
+export function useNavigationMenu(): NavigationMenuState {
     const control = useContext(NavigationMenuContext);
     if (control === null) {
         throw new TypeError("navigation menu elements need a navigation menu around them");
@@ -338,7 +338,7 @@ export function useNavigationMenuItem(): string {
 /** Render a site's navigation, whose items disclose panels of links. */
 export function NavigationMenu(properties: NavigationMenuProperties): JSX.Element {
     // close the open panel as the pointer leaves the navigation
-    const control = new NavigationMenuControl(properties);
+    const control = new NavigationMenuState(properties);
     const rest = omit(
         properties,
         "value",
@@ -678,7 +678,7 @@ export type NavigationMenuLinkProperties = ComponentProperties<typeof Navigation
 /** Move Tab past a panel's ends to its trigger and to the next top-level entry. */
 function leavePanel(
     event: KeyboardEvent & { readonly currentTarget: HTMLDivElement },
-    control: NavigationMenuControl,
+    control: NavigationMenuState,
     item: string,
 ): void {
     // read the panel's ends and the trigger it belongs to

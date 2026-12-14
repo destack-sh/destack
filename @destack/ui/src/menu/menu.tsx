@@ -59,7 +59,7 @@ import {
 import {
     Autocomplete,
     AutocompleteContext,
-    type AutocompleteControl,
+    type AutocompleteState,
     AutocompleteInput,
     type AutocompleteInputProperties,
 } from "../autocomplete/index.ts";
@@ -142,7 +142,7 @@ const MENU_CHECK_ITEM_PROPERTIES = {
 };
 
 /** The menu of the nearest menu, null outside one. */
-const MenuContext = createContext<MenuControl | null>(null);
+const MenuContext = createContext<MenuState | null>(null);
 
 /** The selected value of the nearest radio group of a menu, null outside one. */
 const MenuRadioContext = createContext<MenuRadioControl | null>(null);
@@ -321,7 +321,7 @@ export type MenuFocus = "first" | "last" | "menu" | "none";
 /** A pointer held down since it opened a menu, which chooses the item it is let go over. */
 export class MenuRelease {
     /** The menu the pointer opened. */
-    readonly #control: MenuControl;
+    readonly #control: MenuState;
     /** Stop waiting for the pointer to be let go. */
     #stop: () => void;
     /** Whether the next click is the one the press that opened the menu leaves behind. */
@@ -332,7 +332,7 @@ export class MenuRelease {
     readonly #timer: Timeout;
 
     /** Create a release of a menu, waiting for no pointer. */
-    constructor(control: MenuControl) {
+    constructor(control: MenuState) {
         // start with the pointer up
         this.#control = control;
         this.#stop = () => undefined;
@@ -426,13 +426,13 @@ export class MenuRelease {
 }
 
 /** The open state, elements and focus of a menu or submenu. */
-export class MenuControl<Payload = unknown> {
+export class MenuState<Payload = unknown> {
     /** The id of the menu element. */
     readonly id: string;
     /** The open state, and the trigger it opened from. */
     readonly state: OpenState<Payload>;
     /** The menu this one is a submenu of, null for a top menu. */
-    readonly parent: MenuControl | null;
+    readonly parent: MenuState | null;
     /** Whether the menu is open. */
     readonly isOpen: Accessor<boolean>;
     /** The point a context menu opens at, undefined for a menu that opens beside its trigger. */
@@ -440,7 +440,7 @@ export class MenuControl<Payload = unknown> {
     /** The menu's own items in document order. */
     readonly list: ListState;
     /** The search that filters the items, undefined for a menu without one. */
-    readonly search: AutocompleteControl | undefined;
+    readonly search: AutocompleteState | undefined;
     /** Choose the item a pointer that opened the menu is let go over, after a drag to it. */
     readonly release: MenuRelease;
     /** Handle a horizontal arrow key a top menu leaves unused. */
@@ -466,7 +466,7 @@ export class MenuControl<Payload = unknown> {
     /** The pending open of a submenu whose trigger is hovered. */
     readonly #timer: Timeout;
     /** The open submenus. */
-    readonly #children: Set<MenuControl>;
+    readonly #children: Set<MenuState>;
     /** Why the platform closes the menu. */
     readonly #dismissal: Dismissal;
     /** Replace the point a context menu opens at. */
@@ -477,11 +477,7 @@ export class MenuControl<Payload = unknown> {
     readonly #setMedia: Setter<number>;
 
     /** Create a closed menu, a submenu under a parent, filtered by a given search. */
-    constructor(
-        parent: MenuControl | null,
-        options: MenuOptions = {},
-        search?: AutocompleteControl,
-    ) {
+    constructor(parent: MenuState | null, options: MenuOptions = {}, search?: AutocompleteState) {
         // follow the controlled state, else the menu's own, without elements yet
         this.id = createUniqueId();
         this.state = new OpenState(options, this.id);
@@ -834,7 +830,7 @@ export class MenuControl<Payload = unknown> {
     }
 
     /** Read the top menu of a chain of submenus. */
-    root(): MenuControl {
+    root(): MenuState {
         return this.parent === null ? this : this.parent.root();
     }
 }
@@ -862,7 +858,7 @@ export interface MenuItemJoin extends Record<"ref", (element: HTMLElement) => vo
 /** The properties of a top menu's root. */
 export interface MenuRootProperties<Payload = unknown> extends MenuOptions {
     /** The menu that triggers elsewhere open, which holds the open state in the root's place. */
-    readonly control?: MenuControl<Payload>;
+    readonly control?: MenuState<Payload>;
     /** The trigger and content, or what it shows for the trigger it opened from. */
     readonly children?: OpenChildren<Payload>;
 }
@@ -936,7 +932,7 @@ export interface MenuRadioItemAttributes extends MenuItemAttributes {
 }
 
 /** Read the menu of the nearest menu, refusing elements outside one. */
-export function useMenu(): MenuControl {
+export function useMenu(): MenuState {
     const control = useContext(MenuContext);
     if (control === null) {
         throw new TypeError("menu elements need a menu around them");
@@ -946,7 +942,7 @@ export function useMenu(): MenuControl {
 }
 
 /** Read the search a new menu follows: the nearest one its parent menu does not follow. */
-export function useMenuSearch(parent: MenuControl | null): AutocompleteControl | undefined {
+export function useMenuSearch(parent: MenuState | null): AutocompleteState | undefined {
     const search = useContext(AutocompleteContext) ?? undefined;
 
     return search === parent?.search ? undefined : search;
@@ -954,14 +950,14 @@ export function useMenuSearch(parent: MenuControl | null): AutocompleteControl |
 
 /** Hold the open state of a top menu, or of a submenu of the nearest menu without one passed. */
 export function Menu<Payload = unknown>(properties: {
-    readonly control?: MenuControl<Payload>;
+    readonly control?: MenuState<Payload>;
     readonly children?: OpenChildren<Payload>;
 }): JSX.Element {
     // take the given menu, else a submenu of the nearest menu under any search of its own
     let control = untrack(() => properties.control);
     if (control === undefined) {
         const parent = useMenu();
-        control = new MenuControl<Payload>(parent, {}, useMenuSearch(parent));
+        control = new MenuState<Payload>(parent, {}, useMenuSearch(parent));
     }
 
     return <MenuContext value={control}>{control.state.render(properties.children)}</MenuContext>;
@@ -1541,7 +1537,7 @@ export function MenuSubTrigger(
 /** Move the focus within a menu, close it, or hand a horizontal arrow key to its menubar. */
 function navigate(
     event: KeyboardEvent & { readonly currentTarget: HTMLDivElement },
-    control: MenuControl,
+    control: MenuState,
     direction: Direction,
 ): void {
     // leave keys from a submenu to the submenu
@@ -1612,7 +1608,7 @@ function focusIn(element: HTMLElement | undefined): void {
 /** Run an item's action and close every menu unless the action prevents it. */
 function choose(
     event: MouseEvent,
-    control: MenuControl,
+    control: MenuState,
     properties: Pick<MenuItemProperties, "onSelect" | "disabled">,
 ): void {
     // ignore a disabled item

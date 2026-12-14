@@ -15,7 +15,7 @@ import {
     TimelineTrack,
     TimelineBody,
     TimelineCell,
-    type TimelineControl,
+    type TimelineState,
     TimelineColumn,
     TimelineGrid,
     TimelineCorner,
@@ -1665,7 +1665,7 @@ test("fold and unfold all", () => {
             color: "green",
         },
     ];
-    let control: TimelineControl | undefined;
+    let control: TimelineState | undefined;
     const { container } = render(() => (
         <Timeline items={items} timeZone="UTC" rowHeight={32}>
             <TimelineBody>
@@ -1697,7 +1697,7 @@ test("fold and unfold all", () => {
 });
 
 /** Hand a test the nearest timeline's control. */
-function Probe(properties: { readonly read: (control: TimelineControl) => void }): JSX.Element {
+function Probe(properties: { readonly read: (control: TimelineState) => void }): JSX.Element {
     properties.read(useTimeline());
 
     return null;
@@ -2037,7 +2037,7 @@ test("shade nothing on offset axes", () => {
     // a trace of a Saturday, an hour long, zoomed in past its shortest window
     measureElements();
     const start = Date.UTC(2026, 10, 21);
-    let control: TimelineControl | undefined;
+    let control: TimelineState | undefined;
     const { container } = render(() => (
         <Timeline
             items={[{ key: "run", label: "Run", start, end: start + 3_600_000 }]}
@@ -2064,7 +2064,7 @@ test("shade nothing on offset axes", () => {
 test("land offsets on marks", () => {
     // a trace that starts 37 milliseconds past a round time
     measureElements();
-    let control: TimelineControl | undefined;
+    let control: TimelineState | undefined;
     render(() => (
         <Timeline items={[{ key: "run", label: "Run", start: 1037, end: 2037 }]} axis="offset">
             <Probe read={(each) => (control = each)} />

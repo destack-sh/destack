@@ -19,7 +19,7 @@ import {
 } from "@destack/view";
 import {
     AutocompleteContext,
-    AutocompleteControl,
+    AutocompleteState,
     AutocompleteInput,
     type AutocompleteInputProperties,
     type AutocompleteValueProperties,
@@ -30,7 +30,7 @@ import {
     GridList,
     GridListCell,
     type GridListCellProperties,
-    GridListControl,
+    GridListState,
     ColumnFit,
     type GridListElementProperties,
     GridListEmpty,
@@ -152,7 +152,7 @@ const styles = style.create({
 /** The grid an icon picker's parts share. */
 export interface IconPickerControl {
     /** The grid of the icons the search finds. */
-    readonly grid: GridListControl<CoreIconName>;
+    readonly grid: GridListState<CoreIconName>;
     /** Render a cell of the grid. */
     readonly cell: (properties: GridListCellProperties<CoreIconName>) => JSX.Element;
 }
@@ -189,10 +189,10 @@ export const IconPicker = defineComponent({
         // load the icons once and lay out the ones the search finds by category
         const locale = useLocale();
         const rest = omit(properties, "onIconSelect", "columns", "cell");
-        const autocomplete = new AutocompleteControl({});
+        const autocomplete = new AutocompleteState({});
         const icons = createMemo(async () => await loadIcons());
         const fit = new ColumnFit(() => properties.columns);
-        const grid = new GridListControl<CoreIconName>({
+        const grid = new GridListState<CoreIconName>({
             sections: () =>
                 layOutIcons(icons(), autocomplete.value().trim().toLowerCase(), locale()),
             key: (icon) => icon,

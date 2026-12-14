@@ -1,11 +1,11 @@
 export {
-    FileItemControl,
+    FileItemState,
     type FileItemLayout,
     type FileItemOptions,
     type FileItemSize,
     type ShownFile,
     useFileItem,
-} from "./control.ts";
+} from "./state.ts";
 export * from "./file-item.tsx";
 export * from "./kind.ts";
 export * from "./limits.ts";

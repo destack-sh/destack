@@ -44,7 +44,7 @@ const WORDS: Readonly<Record<string, DirectionWords>> = {
 const PLAIN: DirectionWords = [t.context("option")`Ascending`, t.context("option")`Descending`];
 
 /** The keys of a sort, which its parts edit. */
-export class SortControl {
+export class SortState {
     /** The fields rows sort by, the first deciding first. */
     readonly keys: Accessor<readonly SortKey[]>;
     /** The options. */
@@ -148,10 +148,10 @@ export class SortControl {
 }
 
 /** The sort of the nearest root, null outside one. */
-export const SortContext = createContext<SortControl | null>(null);
+export const SortContext = createContext<SortState | null>(null);
 
 /** Read the sort of the nearest root, refusing a part outside one. */
-export function useSort(): SortControl {
+export function useSort(): SortState {
     const control = useContext(SortContext);
     if (control === null) {
         throw new TypeError("a part of a sort needs a sort around it");

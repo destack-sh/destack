@@ -24,10 +24,10 @@ import {
 } from "@destack/view";
 import type { TextEditorBlock } from "./block.tsx";
 import type { TextEditorMark } from "./mark.tsx";
-import type { TextEditorBubbleControl } from "./bubble.tsx";
+import type { TextEditorBubbleState } from "./bubble.tsx";
 import type { AnchorBox } from "../position/index.ts";
 import { Html } from "./html.ts";
-import type { TypeaheadControl } from "../list-box/index.ts";
+import type { TypeaheadState } from "../list-box/index.ts";
 
 /** No line keys, for a text selection. */
 const NO_KEYS: ReadonlySet<string> = new Set();
@@ -42,7 +42,7 @@ const Blocks = schema.array(TextBlock);
 const ADDRESS = /^https?:\/\/\S+$/u;
 
 /** A text in an editor: its lines, blocks and selection, and the verbs on them. */
-export class TextEditorControl {
+export class TextEditorState {
     /** The text it edits. */
     readonly text: TextBuffer;
     /** The text, after each change and at once after each local edit. */
@@ -76,10 +76,10 @@ export class TextEditorControl {
     /** The open toggles, updated before the signal. */
     #opened: ReadonlySet<string>;
     /** The bubble, undefined without one. */
-    #bubble: TextEditorBubbleControl | undefined;
+    #bubble: TextEditorBubbleState | undefined;
     /** The menus, such as blocks after a slash and mentions after an at sign. */
     readonly #menus: Set<{
-        readonly control: TypeaheadControl;
+        readonly control: TypeaheadState;
         readonly direction: () => Direction;
     }>;
 
@@ -224,14 +224,14 @@ export class TextEditorControl {
     }
 
     /** Show a menu until it unmounts. */
-    menu(control: TypeaheadControl, direction: () => Direction): void {
+    menu(control: TypeaheadState, direction: () => Direction): void {
         const menu = { control, direction };
         this.#menus.add(menu);
         onCleanup(() => this.#menus.delete(menu));
     }
 
     /** Show a bubble until it unmounts. */
-    bubble(control: TextEditorBubbleControl): void {
+    bubble(control: TextEditorBubbleState): void {
         this.#bubble = control;
         onCleanup(() => {
             if (this.#bubble === control) {
@@ -641,10 +641,10 @@ export class TextEditorControl {
 }
 
 /** The editor's context. */
-export const TextEditorContext = createContext<TextEditorControl | null>(null);
+export const TextEditorContext = createContext<TextEditorState | null>(null);
 
 /** Read the editor's context, or fail outside an editor. */
-export function useTextEditor(): TextEditorControl {
+export function useTextEditor(): TextEditorState {
     const control = useContext(TextEditorContext);
     if (control === null) {
         throw new TypeError("a text editor's parts need a text editor around them");

@@ -33,7 +33,7 @@ import {
     useTimeline,
     useTimelineBar,
     useTimelineRow,
-} from "./control.ts";
+} from "./state.ts";
 import { TimelineBarHandle } from "./handle.tsx";
 import { rowMarker } from "./marker.stylex.ts";
 import { places } from "./places.ts";

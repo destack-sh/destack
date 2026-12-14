@@ -29,11 +29,11 @@ import { Move, Zoom } from "../interaction/index.ts";
 import { contentOr, mergeProperties, renderElement } from "../render/index.ts";
 import {
     type TimelineOptions,
-    TimelineControl,
+    TimelineState,
     TimelineContext,
     useTimeline,
     type TimelinePartProperties,
-} from "./control.ts";
+} from "./state.ts";
 import { linkItem, panLeft, panRight } from "./actions.ts";
 import { TimelineHeader } from "./header.tsx";
 import { TimelineLinkLayer } from "./links.tsx";
@@ -104,7 +104,7 @@ export function Timeline(properties: TimelineProperties): JSX.Element {
     const locale = useLocale();
     const drags = useDragManager();
     const environment = useEnvironment();
-    const control = new TimelineControl(
+    const control = new TimelineState(
         properties,
         drags.manager,
         locale,

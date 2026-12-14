@@ -23,7 +23,7 @@ import {
     Viewer,
     ViewerActions,
     ViewerClose,
-    ViewerControl,
+    ViewerState,
     ViewerDownload,
     ViewerHeader,
     ViewerNext,
@@ -114,7 +114,7 @@ export const fileItemGroupCards = defineScenario({
     layout: "padded",
     render: (properties) => {
         const [photos, setPhotos] = createSignal<readonly (typeof PHOTOS)[number][]>(PHOTOS);
-        const viewer = new ViewerControl({ items: photos, key: (photo) => photo.name });
+        const viewer = new ViewerState({ items: photos, key: (photo) => photo.name });
 
         return (
             <>

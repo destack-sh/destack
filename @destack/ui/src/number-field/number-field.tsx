@@ -13,7 +13,7 @@ import {
     useLocale,
 } from "@destack/view";
 import { type ButtonProperties } from "../button/index.ts";
-import { useFieldControl, useFieldValue } from "../field/control.ts";
+import { useFieldState, useFieldValue } from "../field/state.ts";
 import { FormInput, isFormControl } from "../form-input/index.ts";
 import { Icon } from "../icon/index.ts";
 import {
@@ -33,11 +33,11 @@ import {
 } from "../render/index.ts";
 import {
     NumberFieldContext,
-    NumberFieldControl,
+    NumberFieldState,
     type NumberFieldOptions,
     type NumberFieldStep,
     useNumberField,
-} from "./control.ts";
+} from "./state.ts";
 import { field } from "@destack/object";
 import {
     type ComponentProperties,
@@ -166,7 +166,7 @@ export const NumberField = defineComponent({
         });
 
         // share the number with the parts
-        const control = new NumberFieldControl(properties, useFieldControl(), useLocale());
+        const control = new NumberFieldState(properties, useFieldState(), useLocale());
         let element: HTMLElement | undefined;
         const rest = omit(properties, ...OPTIONS, ...ATTRIBUTES, "children");
 

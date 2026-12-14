@@ -8,7 +8,7 @@ import { FileItem } from "../file-item/index.ts";
 import { Gallery, galleryContentStyle, GalleryItem, GridLayout } from "../gallery/index.ts";
 import { Icon } from "../icon/index.ts";
 import { AudioPlayer, VideoPlayer } from "../player/index.ts";
-import { ViewerControl } from "./control.ts";
+import { ViewerState } from "./state.ts";
 import {
     Viewer,
     ViewerActions,
@@ -74,7 +74,7 @@ export const viewerTrip = defineScenario({
     description: t`A trip's files, opened large over the page.`,
     layout: "padded",
     render: () => {
-        const viewer = new ViewerControl({
+        const viewer = new ViewerState({
             items: () => FILES,
             key: (file) => file.name,
         });

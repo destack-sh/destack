@@ -6,7 +6,7 @@ import { createSignal, For } from "@destack/view";
 import { CAPTIONS, FILM, sound, CAPTIONS_GERMAN } from "../example/media.ts";
 import { landscape } from "../example/picture.ts";
 import { Cluster } from "../cluster/index.ts";
-import { usePlayer } from "./control.ts";
+import { usePlayer } from "./state.ts";
 import {
     AudioPlayer,
     Player,

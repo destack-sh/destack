@@ -4,7 +4,7 @@ import { createSignal, flush } from "@destack/view";
 import { render, stubPopovers } from "@destack/view/test";
 import { type Message, t } from "@destack/locale";
 import { ActionInput, type ActionValue } from "@destack/object";
-import { Sort, SortAdd, SortControl, SortList } from "./index.ts";
+import { Sort, SortAdd, SortState, SortList } from "./index.ts";
 
 /** The fields of a task. */
 const SORTS = [
@@ -16,7 +16,7 @@ const SORTS = [
 test("edit sort fields", () => {
     const given: [string, unknown][][] = [];
     const [order, setOrder] = createSignal<OrderBy>({ title: "asc" });
-    const control = new SortControl({
+    const control = new SortState({
         sorts: SORTS,
         get value() {
             return order();

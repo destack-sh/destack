@@ -14,7 +14,7 @@ import {
     Menu,
     MenuCheckboxItem,
     MenuContent,
-    MenuControl,
+    MenuState,
     MenuGroup,
     MenuItem,
     MenuLabel,
@@ -50,7 +50,7 @@ import {
 const TRIGGER = "[data-slot=menubar-trigger]";
 
 /** The menubar of the nearest menubar, null outside one. */
-const MenubarContext = createContext<MenubarControl | null>(null);
+const MenubarContext = createContext<MenubarState | null>(null);
 
 /** The styles of a menubar and its triggers. */
 const styles = style.create({
@@ -87,11 +87,11 @@ const styles = style.create({
 });
 
 /** The menus of a menubar in order and the one whose trigger has the tab stop. */
-export class MenubarControl {
+export class MenubarState {
     /** The triggers in document order, by their menu's id, which left and right move between. */
     readonly list: ListState;
     /** The menu of each trigger's key. */
-    readonly #menus: Map<string, MenuControl>;
+    readonly #menus: Map<string, MenuState>;
 
     /** Create a menubar without menus. */
     constructor() {
@@ -104,7 +104,7 @@ export class MenubarControl {
     }
 
     /** Add a menu until it unmounts, letting its open menu cross to its neighbours. */
-    register(menu: MenuControl): void {
+    register(menu: MenuState): void {
         this.#menus.set(menu.id, menu);
         menu.onCross = (event, direction) => this.cross(menu, event, direction);
         onCleanup(() => this.#menus.delete(menu.id));
@@ -123,7 +123,7 @@ export class MenubarControl {
     }
 
     /** Close an open menu and open its neighbour in the arrow key's direction, wrapping around. */
-    cross(menu: MenuControl, event: KeyboardEvent, direction: Direction): void {
+    cross(menu: MenuState, event: KeyboardEvent, direction: Direction): void {
         // pick the neighbour, mirrored in right-to-left text
         const isForward = (event.key === "ArrowRight") === (direction === "ltr");
         const key = isForward
@@ -143,7 +143,7 @@ export class MenubarControl {
 }
 
 /** Find the menubar around an element, refusing elements outside one. */
-export function useMenubar(): MenubarControl {
+export function useMenubar(): MenubarState {
     const control = useContext(MenubarContext);
     if (control === null) {
         throw new TypeError("menubar elements need a menubar around them");
@@ -155,7 +155,7 @@ export function useMenubar(): MenubarControl {
 /** Render a bar of menus whose triggers left and right arrow keys move between. */
 export function Menubar(properties: MenuElementProperties<HTMLDivElement>): JSX.Element {
     // share one bar with its menus and read the text direction
-    const control = new MenubarControl();
+    const control = new MenubarState();
     const locale = useLocale();
 
     return (
@@ -178,7 +178,7 @@ export function Menubar(properties: MenuElementProperties<HTMLDivElement>): JSX.
 export function MenubarMenu(properties: Omit<MenuRootProperties, "control">): JSX.Element {
     // join the bar with a top menu of its own
     const bar = useMenubar();
-    const menu = new MenuControl(null, properties);
+    const menu = new MenuState(null, properties);
     bar.register(menu);
 
     return <Menu control={menu}>{properties.children}</Menu>;

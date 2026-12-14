@@ -19,7 +19,7 @@ import {
     CommandList,
     CommandGroupLabel,
 } from "../command/index.ts";
-import { useFieldControl } from "../field/control.ts";
+import { useFieldState } from "../field/state.ts";
 import { Icon } from "../icon/index.ts";
 import { Popover, PopoverContent, PopoverTrigger } from "../popover/index.ts";
 import { valueStyles } from "./group.tsx";
@@ -224,7 +224,7 @@ function TokenMenu(properties: {
 }): JSX.Element {
     // read what the bound token draws, the button labelled by its field
     const locale = useLocale();
-    const field = useFieldControl();
+    const field = useFieldState();
     const [isOpen, setOpen] = createSignal(false);
     const bound = createMemo(() =>
         properties.value === undefined

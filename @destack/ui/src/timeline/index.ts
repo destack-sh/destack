@@ -2,7 +2,7 @@ export * from "./actions.ts";
 export {
     type TimelineColumnHeader,
     TimelineContext,
-    TimelineControl,
+    TimelineState,
     type TimelineOptions,
     type TimelinePartProperties,
     TimelineBarContext,
@@ -14,7 +14,7 @@ export {
     useTimeline,
     useTimelineBar,
     useTimelineRow,
-} from "./control.ts";
+} from "./state.ts";
 export {
     type TimelineBarVariant,
     type TimelineDepths,

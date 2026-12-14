@@ -22,7 +22,7 @@ import {
     MenuField,
     MenuFieldLabel,
     type MenuShortcutProperties,
-    MenuControl,
+    MenuState,
     MenuSubTrigger,
     useMenu,
     useMenuSearch,
@@ -58,14 +58,14 @@ export function ContextMenu<Payload = unknown>(
     properties: MenuRootProperties<Payload>,
 ): JSX.Element {
     const search = useMenuSearch(null);
-    const control = controlOf(properties, () => new MenuControl<Payload>(null, properties, search));
+    const control = controlOf(properties, () => new MenuState<Payload>(null, properties, search));
 
     return <Menu control={control}>{properties.children}</Menu>;
 }
 
 /** Render the area whose context menu event opens the menu at the pointer. */
 export function ContextMenuTrigger<Payload = unknown>(
-    properties: TriggerProperties<Payload, MenuControl<Payload>> &
+    properties: TriggerProperties<Payload, MenuState<Payload>> &
         Omit<
             MenuElementProperties<HTMLDivElement>,
             | "ref"

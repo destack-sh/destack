@@ -27,19 +27,19 @@ import {
 } from "../render/index.ts";
 import { Sortable } from "../sortable/index.ts";
 import { Overflow, OverflowMenu } from "../overflow/index.ts";
-import { Tabs, TabsControl, tabsListVariants } from "../tabs/index.ts";
+import { Tabs, TabsState, tabsListVariants } from "../tabs/index.ts";
 import {
     LEAST,
     PaneContext,
     type PaneControl,
     type PaneEntry,
     PaneGroupContext,
-    PaneGroupControl,
+    PaneGroupState,
     type PaneGroupOptions,
     type PaneInset,
     usePane,
     usePaneGroup,
-} from "./control.ts";
+} from "./state.ts";
 import {
     type PaneBox,
     type PaneEdge,
@@ -200,7 +200,7 @@ export type PaneGroupProperties = PaneGroupOptions &
 export function PaneGroup(properties: PaneGroupProperties): JSX.Element {
     // share one set of drags with its tabs and panes
     const drags = useDragManager();
-    const control = new PaneGroupControl(properties, drags.manager);
+    const control = new PaneGroupState(properties, drags.manager);
     const locale = useLocale();
     const rest = omit(
         properties,
@@ -304,7 +304,7 @@ function PaneProvider(properties: {
     let body: HTMLElement | undefined;
 
     // select, close and move its tabs in the layout
-    const tabs = new TabsControl({
+    const tabs = new TabsState({
         get value() {
             return PaneLayout.selected(pane())?.id ?? "";
         },
@@ -609,7 +609,7 @@ function PaneHost(properties: {
     };
     const isShown = (): boolean =>
         placement() !== undefined && group.insets().has(pane()?.id ?? "");
-    const tabs = (): TabsControl | undefined => group.entry(pane()?.id ?? "")?.tabs;
+    const tabs = (): TabsState | undefined => group.entry(pane()?.id ?? "")?.tabs;
     const hasTabs = (): boolean => (tabs()?.items.items().length ?? 0) > 0;
     let element: HTMLElement | undefined;
     const isEmbedding = (): boolean => element?.querySelector("iframe") != null;
@@ -624,7 +624,7 @@ function PaneHost(properties: {
         id: group.contentId(id),
         ref: [
             (created: HTMLElement) => (element = created),
-            ...TabsControl.handlers(
+            ...TabsState.handlers(
                 tabs,
                 () => locale().direction,
                 (item) => group.options.reference?.(item),
@@ -920,7 +920,7 @@ function partOf(
 
 /** List the lines across a line that meet it at a point. */
 function crossing(
-    group: PaneGroupControl,
+    group: PaneGroupState,
     edge: PaneEdge,
     x: number,
     y: number,
@@ -967,7 +967,7 @@ function isOnControl(target: EventTarget | null): boolean {
 /** Move the focus on Tab in the order the panes are read, each with its contents. */
 function moveFocus(
     event: KeyboardEvent & { readonly currentTarget: HTMLElement },
-    group: PaneGroupControl,
+    group: PaneGroupState,
 ): void {
     // leave other keys, and Tab where something took it
     if (event.key !== "Tab" || event.defaultPrevented) {

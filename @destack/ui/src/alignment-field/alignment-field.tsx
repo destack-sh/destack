@@ -10,7 +10,7 @@ import {
     defineComponent,
     type RenderProperties,
 } from "@destack/view/declare";
-import { useFieldControl } from "../field/control.ts";
+import { useFieldState } from "../field/state.ts";
 import { type ElementProperties, renderElement } from "../render/index.ts";
 
 /** A place along one side of a box: its start, its center or its end. */
@@ -139,7 +139,7 @@ function AlignmentGrid(
 ): JSX.Element {
     // follow the controlled place, else the field's own, the tab stop on it or the center
     const locale = useLocale();
-    const fieldControl = useFieldControl();
+    const fieldControl = useFieldState();
     const [value, setValue] = createControllableSignal<Alignment | undefined>({
         isControlled: () => "value" in properties,
         value: () => properties.value,

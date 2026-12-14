@@ -4,7 +4,7 @@ import { t } from "@destack/locale";
 import * as style from "@destack/style";
 import { color, swatch } from "@destack/theme/tokens.stylex";
 import { createMemo, createUniqueId, For, type JSX, Show, untrack, useLocale } from "@destack/view";
-import { useTimeline } from "./control.ts";
+import { useTimeline } from "./state.ts";
 import { TimelineItem } from "./tree.ts";
 import { places } from "./places.ts";
 import { LINK_BEND, MILESTONE_PIXELS } from "./bar.tsx";

@@ -43,10 +43,10 @@ import { useListBox } from "../list-box/index.ts";
 import {
     type PaletteIcon,
     type PaletteItem,
-    PaletteControl,
+    PaletteState,
     type PalettePage,
     type PaletteResults,
-} from "./control.ts";
+} from "./state.ts";
 
 /** The styles of a palette's actions panel and its entries' marks. */
 const styles = style.create({
@@ -132,7 +132,7 @@ function PaletteContent(properties: {
     const command = useCommand();
     const list = useListBox();
     let search: HTMLInputElement | undefined;
-    const control = new PaletteControl({
+    const control = new PaletteState({
         command,
         root: () => properties.root,
         uses: () => properties.uses,
@@ -281,7 +281,7 @@ function PaletteEntry(properties: {
     /** The entry. */
     readonly item: PaletteItem;
     /** The palette, which runs it. */
-    readonly control: PaletteControl;
+    readonly control: PaletteState;
     /** The text it matches, the typed one when absent. */
     readonly text?: string | undefined;
 }): JSX.Element {
@@ -347,7 +347,7 @@ function ActionsPanel(properties: {
     /** The entry whose actions the panel lists. */
     readonly item: PaletteItem;
     /** The palette, which runs them. */
-    readonly control: PaletteControl;
+    readonly control: PaletteState;
     /** Close the panel and return to the palette's search. */
     readonly onClose: () => void;
 }): JSX.Element {

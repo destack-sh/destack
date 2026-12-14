@@ -10,7 +10,7 @@ import { ChoiceIcon } from "../choice-icon/index.ts";
 import { Item, ItemContent, ItemGroup, ItemMedia, ItemTitle } from "../item/index.ts";
 import { ObjectFieldLabel } from "../object-properties/index.ts";
 import { Section, SectionHeader, SectionTitle } from "../section/index.ts";
-import { useFilter } from "./control.ts";
+import { useFilter } from "./state.ts";
 
 /** The styles of a facet: its rows, icons, counts and the value it picks. */
 const styles = style.create({

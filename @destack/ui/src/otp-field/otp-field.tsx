@@ -18,7 +18,7 @@ import {
     useContext,
     untrack,
 } from "@destack/view";
-import { readText, useFieldControl, useFieldValue } from "../field/control.ts";
+import { readText, useFieldState, useFieldValue } from "../field/state.ts";
 import {
     type ElementProperties,
     renderElement,
@@ -108,10 +108,10 @@ const styles = style.create({
 });
 
 /** The code input of the nearest one-time code root, null outside one. */
-const OtpFieldContext = createContext<OtpFieldControl | null>(null);
+const OtpFieldContext = createContext<OtpFieldState | null>(null);
 
 /** The typed code, focus and selection of a one-time code input, which its slots show. */
-export class OtpFieldControl {
+export class OtpFieldState {
     /** The code as typed so far. */
     readonly value: Accessor<string>;
     /** Whether the input has the focus. */
@@ -247,7 +247,7 @@ export function OtpField(given: OtpFieldProperties): JSX.Element {
     });
 
     // take the id, state and descriptions of the nearest field
-    const field = useFieldControl();
+    const field = useFieldState();
     const code = merge(DEFAULTS, properties);
     const rest = omit(
         code,
@@ -261,7 +261,7 @@ export function OtpField(given: OtpFieldProperties): JSX.Element {
         "xstyle",
         "style",
     );
-    const control = new OtpFieldControl(
+    const control = new OtpFieldState(
         code,
         () => field?.isInvalid() === true || properties["aria-invalid"] === "true",
     );
@@ -359,7 +359,7 @@ export function OtpFieldSeparator(properties: OtpFieldElementProperties): JSX.El
 }
 
 /** Read the control of the nearest one-time code input. */
-export function useOtpField(): OtpFieldControl {
+export function useOtpField(): OtpFieldState {
     const control = useContext(OtpFieldContext);
     if (control === null) {
         throw new TypeError("one-time code slots need a one-time code input around them");

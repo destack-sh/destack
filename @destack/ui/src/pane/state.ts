@@ -18,7 +18,7 @@ import type { DragItem, DragManager } from "../drag/index.ts";
 import type { Axis } from "../position/index.ts";
 import { tabbablesIn } from "../focus/index.ts";
 import type { SortableMove } from "../sortable/index.ts";
-import type { TabsControl } from "../tabs/index.ts";
+import type { TabsState } from "../tabs/index.ts";
 import { PANE_TYPE, PaneDrag } from "./drag.ts";
 import { handlePanes } from "./handle.ts";
 import {
@@ -169,11 +169,11 @@ export interface PaneEntry {
     /** Read the types it takes. */
     readonly accepts: () => readonly string[] | undefined;
     /** Its tabs, which read and change the layout. */
-    readonly tabs: TabsControl;
+    readonly tabs: TabsState;
 }
 
 /** The panes of a group and what a person does with them. */
-export class PaneGroupControl {
+export class PaneGroupState {
     /** What the ids of its tabs and contents start with. */
     readonly prefix: string;
     /** The drags that move its tabs and panes. */
@@ -626,27 +626,27 @@ export class PaneGroupControl {
 }
 
 /** The group of panes around an element, null outside one. */
-export const PaneGroupContext = createContext<PaneGroupControl | null>(null);
+export const PaneGroupContext = createContext<PaneGroupState | null>(null);
 
 /** A pane as its parts read it. */
 export interface PaneControl {
     /** Read the pane. */
     readonly pane: Accessor<PaneLeaf>;
     /** The group. */
-    readonly group: PaneGroupControl;
+    readonly group: PaneGroupState;
     /** Take the element its contents cover. */
     readonly setBody: (element: HTMLElement | undefined) => void;
     /** Read that element. */
     readonly body: () => HTMLElement | undefined;
     /** Its tabs, which read and change the layout. */
-    readonly tabs: TabsControl;
+    readonly tabs: TabsState;
 }
 
 /** The pane around an element, null outside one. */
 export const PaneContext = createContext<PaneControl | null>(null);
 
 /** Read the nearest group of panes, refusing elements outside one. */
-export function usePaneGroup(): PaneGroupControl {
+export function usePaneGroup(): PaneGroupState {
     const control = useContext(PaneGroupContext);
     if (control === null) {
         throw new TypeError("pane elements need a pane group around them");

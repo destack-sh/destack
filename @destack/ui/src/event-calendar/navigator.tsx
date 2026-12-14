@@ -1,7 +1,7 @@
 import { PlainDate } from "@destack/schema";
 import { type JSX, Show } from "@destack/view";
 import { Calendar, type CalendarProperties } from "../calendar/index.ts";
-import { useEventCalendar } from "./control.ts";
+import { useEventCalendar } from "./state.ts";
 
 /** The properties of a calendar's navigator: a month's look, its date the calendar's. */
 export type EventCalendarNavigatorProperties = Omit<

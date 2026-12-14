@@ -26,7 +26,7 @@ import { ActionButton, ActionSelect } from "../action/index.ts";
 import { MenuActionInput, MenuLabel, MenuSeparator } from "../menu/index.ts";
 import { colorBackground, colorText, linkText, turnBlock } from "./actions.ts";
 import { TextEditorSwatch } from "./color.tsx";
-import { type TextEditorControl, useTextEditor } from "./control.ts";
+import { type TextEditorState, useTextEditor } from "./state.ts";
 
 /** The value of a link mark. */
 const Link = schema.looseObject({ href: schema.string() });
@@ -39,9 +39,9 @@ const styles = style.create({
 });
 
 /** The bubble over an editor's selection. */
-export class TextEditorBubbleControl {
+export class TextEditorBubbleState {
     /** The editor. */
-    readonly editor: TextEditorControl;
+    readonly editor: TextEditorState;
     /** The selection's box in the viewport, undefined while hidden. */
     readonly box: Accessor<AnchorBox | undefined>;
     /** Whether it asks for a link address. */
@@ -56,7 +56,7 @@ export class TextEditorBubbleControl {
     #content: HTMLElement | undefined;
 
     /** Place a bubble over an editor's selection. */
-    constructor(editor: TextEditorControl) {
+    constructor(editor: TextEditorState) {
         // track the box and the link request
         const [box, setBox] = createSignal<AnchorBox | undefined>(undefined, { ownedWrite: true });
         const [isLinking, setLinking] = createSignal(false, { ownedWrite: true });
@@ -129,10 +129,10 @@ export class TextEditorBubbleControl {
 }
 
 /** The bubble's context. */
-const TextEditorBubbleContext = createContext<TextEditorBubbleControl | null>(null);
+const TextEditorBubbleContext = createContext<TextEditorBubbleState | null>(null);
 
 /** Read the bubble's context, or fail outside a bubble. */
-function useTextEditorBubble(): TextEditorBubbleControl {
+function useTextEditorBubble(): TextEditorBubbleState {
     const bubble = useContext(TextEditorBubbleContext);
     if (bubble === null) {
         throw new TypeError("a text editor's bubble parts need a bubble around them");
@@ -152,7 +152,7 @@ export function TextEditorBubble(properties: TextEditorBubbleProperties): JSX.El
     // measure again when the text, selection or focus changes
     const editor = useTextEditor();
     const locale = useLocale();
-    const control = new TextEditorBubbleControl(editor);
+    const control = new TextEditorBubbleState(editor);
     editor.bubble(control);
     createEffect(
         () => [editor.content(), editor.lines(), editor.selection()],

@@ -30,7 +30,7 @@ import { Selection, type SingleSelection } from "../selection/index.ts";
 import { rowMarker } from "./marker.stylex.ts";
 
 /** The tree of the nearest tree, null outside one. */
-const TreeContext = createContext<TreeControl | null>(null);
+const TreeContext = createContext<TreeState | null>(null);
 
 /** The nesting depth of the items around, 1 for the top level. */
 const TreeLevelContext = createContext(1);
@@ -124,7 +124,7 @@ const styles = style.create({
 });
 
 /** The items, selection and focused item of a tree, which its items share. */
-export class TreeControl {
+export class TreeState {
     /** The selected value, one at most, controlled or the tree's own. */
     readonly selection: Selection;
     /** The items in the order of their elements. */
@@ -293,7 +293,7 @@ export interface TreeItemProperties extends Omit<
 }
 
 /** Read the tree of the nearest tree, refusing items outside one. */
-export function useTree(): TreeControl {
+export function useTree(): TreeState {
     const control = useContext(TreeContext);
     if (control === null) {
         throw new TypeError("tree items need a tree around them");
@@ -305,7 +305,7 @@ export function useTree(): TreeControl {
 /** Render a tree of items that arrow keys, Home, End and typed letters move through and expand. */
 export function Tree(properties: TreeProperties): JSX.Element {
     // share one tree with its items and read the reading direction
-    const control = new TreeControl(properties);
+    const control = new TreeState(properties);
     const locale = useLocale();
     const actions = useActions();
     const rest = omit(properties, "value", "defaultValue", "onValueChange", "reference");
@@ -633,7 +633,7 @@ export function TreeItemGuide(properties: TreeItemElementProperties): JSX.Elemen
 /** Expand or enter a parent, or collapse an open one. */
 function expandOrCollapse(
     event: KeyboardEvent,
-    control: TreeControl,
+    control: TreeState,
     value: string,
     isExpanded: boolean,
     setExpanded: (isExpanded: boolean) => void,
@@ -663,7 +663,7 @@ function expandOrCollapse(
 /** Move the focus among a tree's visible items, or to a parent. */
 function navigate(
     event: KeyboardEvent,
-    control: TreeControl,
+    control: TreeState,
     direction: Direction,
     actions: ActionRegistry,
 ): void {

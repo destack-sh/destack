@@ -5,7 +5,7 @@ import { ActionRegistry, flush, type JSX } from "@destack/view";
 import { render, stubPopovers } from "@destack/view/test";
 import { FileItem } from "../file-item/index.ts";
 import { Gallery, GalleryItem, GridLayout } from "../gallery/index.ts";
-import { GridList, GridListControl, GridListProvider } from "../grid-list/index.ts";
+import { GridList, GridListState, GridListProvider } from "../grid-list/index.ts";
 import { PaneGroup, PaneLayout } from "../pane/index.ts";
 import { Tabs, TabsList, TabsTrigger } from "../tabs/index.ts";
 import { Tree, TreeItem, TreeItemLabel } from "../tree/index.ts";
@@ -24,7 +24,7 @@ function noteOf(id: string): ObjectReference {
 
 /** Render a grid list of one note. */
 function Notes(): JSX.Element {
-    const list = new GridListControl({
+    const list = new GridListState({
         sections: () => [{ key: "notes", items: ["a"] }],
         key: (note) => note,
         text: (note) => note,

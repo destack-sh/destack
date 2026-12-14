@@ -1,6 +1,6 @@
 import * as style from "@destack/style";
 import { createEffect, type JSX, onSettled, onCleanup } from "@destack/view";
-import { useFieldControl } from "../field/control.ts";
+import { useFieldState } from "../field/state.ts";
 import { visuallyHiddenStyle } from "../visually-hidden/index.ts";
 
 /** The styles of the input of a control's value. */
@@ -62,7 +62,7 @@ export function FormInput(
     },
 ): JSX.Element {
     // reset with the form, and refuse what the control refuses
-    const field = useFieldControl();
+    const field = useFieldState();
     let element: HTMLInputElement | undefined;
     let said = "";
     handleFormReset(

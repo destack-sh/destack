@@ -60,13 +60,13 @@ import { ValueIcon, ValueInput } from "../value-field/index.ts";
 import { addFilter, clearFilter } from "./actions.ts";
 import {
     FilterContext,
-    FilterControl,
+    FilterState,
     type FilterEntry,
     type FilterOptions,
     type FilterRule,
     type FilterSet,
     useFilter,
-} from "./control.ts";
+} from "./state.ts";
 import {
     type ComponentProperties,
     defineComponent,
@@ -208,7 +208,7 @@ export function Filter(properties: FilterProperties): JSX.Element {
     // share the conditions with the parts, finding objects through the page
     const actions = useActions();
     const locale = useLocale();
-    const control = new FilterControl(properties, (value, typed) =>
+    const control = new FilterState(properties, (value, typed) =>
         actions.search(value, typed, undefined, untrack(locale)),
     );
 
@@ -1158,7 +1158,7 @@ function listed(rule: FilterRule, choices: readonly Choice[]): readonly Choice[]
 function wordsOf(
     rule: FilterRule,
     choices: readonly Choice[],
-    control: FilterControl,
+    control: FilterState,
     locale: Localization,
 ): string {
     // write each value as its field's kind is read, and count many

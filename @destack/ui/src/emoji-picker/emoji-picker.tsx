@@ -25,7 +25,7 @@ import {
 import type { Network } from "@destack/environment";
 import {
     AutocompleteContext,
-    AutocompleteControl,
+    AutocompleteState,
     AutocompleteInput,
     type AutocompleteInputProperties,
     type AutocompleteValueProperties,
@@ -36,7 +36,7 @@ import {
     GridList,
     GridListCell,
     type GridListCellProperties,
-    GridListControl,
+    GridListState,
     ColumnFit,
     type GridListElementProperties,
     GridListEmpty,
@@ -175,7 +175,7 @@ export interface EmojiPickerControl {
     /** Choose a skin tone. */
     readonly setSkinTone: (skinTone: SkinTone) => void;
     /** The grid of the emoji the search finds. */
-    readonly grid: GridListControl<EmojiEntry>;
+    readonly grid: GridListState<EmojiEntry>;
     /** Render a cell of the grid. */
     readonly cell: (properties: GridListCellProperties<EmojiEntry>) => JSX.Element;
 }
@@ -301,7 +301,7 @@ export const EmojiPicker = defineComponent({
         });
 
         // load the emoji once and lay out the ones the search finds in the chosen tone
-        const autocomplete = new AutocompleteControl({});
+        const autocomplete = new AutocompleteState({});
         const { network } = useEnvironment();
         const emoji = createMemo(
             async () =>
@@ -311,7 +311,7 @@ export const EmojiPicker = defineComponent({
                 ),
         );
         const fit = new ColumnFit(() => properties.columns);
-        const grid = new GridListControl<EmojiEntry>({
+        const grid = new GridListState<EmojiEntry>({
             sections: () =>
                 layOutEmoji(
                     emoji(),

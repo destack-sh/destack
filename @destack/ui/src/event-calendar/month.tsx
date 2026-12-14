@@ -22,7 +22,7 @@ import { contentOr, mergeProperties, renderElement } from "../render/index.ts";
 import { EventCalendarBackground, EventCalendarEvent, placement } from "./chip.tsx";
 import {
     EVENT_TYPE,
-    type EventCalendarControl,
+    type EventCalendarState,
     EventCalendarDayContext,
     type EventCalendarDaysProperties,
     EventCalendarEventContext,
@@ -30,7 +30,7 @@ import {
     useEventCalendar,
     useEventCalendarDay,
     type EventCalendarView,
-} from "./control.ts";
+} from "./state.ts";
 import { EventCalendarSwipe } from "./swipe.ts";
 import { OfferedView } from "./view.tsx";
 import { CalendarEvent } from "./event.ts";
@@ -156,9 +156,9 @@ const places = style.create({
 });
 
 /** The month a calendar shows: its grid of weeks, its events and the days a drag measures. */
-export class EventCalendarMonthControl {
+export class EventCalendarMonthState {
     /** The calendar. */
-    readonly control: EventCalendarControl;
+    readonly control: EventCalendarState;
     /** The six weeks of the month from the locale's first day. */
     readonly grid: Accessor<MonthGrid>;
     /** The weeks' shown days, the hidden weekdays left out. */
@@ -171,7 +171,7 @@ export class EventCalendarMonthControl {
     readonly cells = new Map<PlainDate, HTMLElement>();
 
     /** Lay out the calendar's month, anew only when the month changes. */
-    constructor(control: EventCalendarControl) {
+    constructor(control: EventCalendarState) {
         // lay the month out in six weeks from the locale's first day
         this.control = control;
         const first = createMemo(() => PlainDate.with(control.date(), { day: 1 }));
@@ -206,10 +206,10 @@ export class EventCalendarMonthControl {
 }
 
 /** The month the month's parts render. */
-const EventCalendarMonthContext = createContext<EventCalendarMonthControl | null>(null);
+const EventCalendarMonthContext = createContext<EventCalendarMonthState | null>(null);
 
 /** Read the month a part of the month view renders. */
-export function useEventCalendarMonth(): EventCalendarMonthControl {
+export function useEventCalendarMonth(): EventCalendarMonthState {
     const month = useContext(EventCalendarMonthContext);
     if (month === null) {
         throw new TypeError("a calendar month part needs a calendar month around it");
@@ -249,7 +249,7 @@ function MonthView(properties: EventCalendarPartProperties): JSX.Element {
     // lay the month out, and move the focused day through it by the keys
     const control = useEventCalendar();
     const locale = useLocale();
-    const month = new EventCalendarMonthControl(control);
+    const month = new EventCalendarMonthState(control);
     const measured = new Map<PlainDate, DOMRect>();
     const rest = omit(properties, "children");
     let element: HTMLElement | undefined;

@@ -107,7 +107,7 @@ Parts take their names from one vocabulary:
 | Suffix  | What it is                                 | Example                           |
 | ------- | ------------------------------------------ | --------------------------------- |
 | Root    | the element a block's parts share          | `ScrollAreaRoot`                  |
-| Control | the headless state the parts share         | `GridListControl`                 |
+| Control | the headless state the parts share         | `GridListState`                   |
 | Header  | the top of a region                        | `DialogHeader`                    |
 | Title   | the name of a region                       | `PopoverTitle`                    |
 | Group   | a subset of items under a label            | `DropdownMenuGroup`               |
@@ -762,7 +762,7 @@ import {
     Player,
     PlayerAudio,
     PlayerBar,
-    PlayerControl,
+    PlayerState,
     PlayerCaptions,
     PlayerPlayButton,
     PlayerSeekBar,
@@ -773,7 +773,7 @@ import {
 
 /** Show a film with fewer parts over it, which a button outside moves. */
 export function Film(properties: { readonly source: string; readonly captions: string }) {
-    const control = new PlayerControl();
+    const control = new PlayerState();
 
     return (
         <>

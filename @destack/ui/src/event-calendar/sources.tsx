@@ -6,7 +6,7 @@ import { text } from "@destack/theme/text";
 import { For, type JSX, omit } from "@destack/view";
 import { Checkbox } from "../checkbox/index.ts";
 import { Label } from "../label/index.ts";
-import { DEFAULT_COLOR, type EventCalendarPartProperties, useEventCalendar } from "./control.ts";
+import { DEFAULT_COLOR, type EventCalendarPartProperties, useEventCalendar } from "./state.ts";
 
 /** The styles of a calendar's list of calendars. */
 const styles = style.create({

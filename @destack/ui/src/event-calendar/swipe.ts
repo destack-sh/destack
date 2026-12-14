@@ -2,7 +2,7 @@ import { media } from "@destack/style/media.stylex";
 import * as style from "@destack/style";
 import { motion } from "@destack/theme/tokens.stylex";
 import { type Accessor, createSignal } from "@destack/view";
-import type { EventCalendarControl } from "./control.ts";
+import type { EventCalendarState } from "./state.ts";
 
 /** The distance a finger travels before a view follows it, past a wavering tap or scroll. */
 const DISTANCE = 12;
@@ -59,7 +59,7 @@ export class EventCalendarSwipe {
     /** Read how far the view is swiped, undefined while it rests. */
     readonly offset: Accessor<number | undefined>;
     /** The calendar. */
-    readonly #control: EventCalendarControl;
+    readonly #control: EventCalendarState;
     /** Read whether the text runs from the right. */
     readonly #isReversed: () => boolean;
     /** Set how far the view is swiped. */
@@ -68,7 +68,7 @@ export class EventCalendarSwipe {
     #finger: Finger | undefined;
 
     /** Turn the pages of a calendar. */
-    constructor(control: EventCalendarControl, isReversed: () => boolean) {
+    constructor(control: EventCalendarState, isReversed: () => boolean) {
         // rest without a finger
         const [offset, setOffset] = createSignal<number | undefined>(undefined, {
             ownedWrite: true,

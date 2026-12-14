@@ -21,7 +21,7 @@ import {
     useLocale,
 } from "@destack/view";
 import { Button, type ButtonProperties } from "../button/index.ts";
-import { type FieldControl, readText, useFieldControl, useFieldValue } from "../field/control.ts";
+import { type FieldState, readText, useFieldState, useFieldValue } from "../field/state.ts";
 import { Icon } from "../icon/index.ts";
 import {
     contentOr,
@@ -162,13 +162,13 @@ interface EditableDraft {
 }
 
 /** A text and whether it is being changed. */
-export class EditableControl {
+export class EditableState {
     /** The text. */
     readonly value: Accessor<string>;
     /** Whether the text is being changed. */
     readonly isEdited: Accessor<boolean>;
     /** The field around it, null outside one. */
-    readonly field: FieldControl | null;
+    readonly field: FieldState | null;
     /** The properties. */
     readonly properties: RenderProperties<EditableAttributes, typeof EDITABLE_PROPERTIES>;
     /** The element around it. */
@@ -189,7 +189,7 @@ export class EditableControl {
     /** Follow a text. */
     constructor(
         properties: RenderProperties<EditableAttributes, typeof EDITABLE_PROPERTIES>,
-        fieldControl: FieldControl | null,
+        fieldControl: FieldState | null,
     ) {
         // follow the controlled or uncontrolled text, and the draft over it
         const [committed, setCommitted] = createControllableSignal<string>({
@@ -320,10 +320,10 @@ export class EditableControl {
 }
 
 /** The nearest text changed in place, null outside one. */
-const EditableContext = createContext<EditableControl | null>(null);
+const EditableContext = createContext<EditableState | null>(null);
 
 /** Read the nearest text changed in place, refusing a part outside one. */
-export function useEditable(): EditableControl {
+export function useEditable(): EditableState {
     const control = useContext(EditableContext);
     if (control === null) {
         throw new TypeError("an editable part needs an editable around it");
@@ -344,7 +344,7 @@ export const Editable = defineComponent({
             read: readText,
         });
         const properties = merge(DEFAULTS, bound);
-        const control = new EditableControl(properties, useFieldControl());
+        const control = new EditableState(properties, useFieldState());
         const rest = omit(
             properties,
             "value",

@@ -67,7 +67,7 @@ export interface DiffOptions {
 }
 
 /** What a diff shows, how far it is revealed, and which lines are selected. */
-export class DiffControl {
+export class DiffState {
     /** The options, read as they change. */
     readonly options: DiffOptions;
     /** The texts and what changed. */

@@ -13,7 +13,7 @@ import {
     useContext,
 } from "@destack/view";
 import { CheckboxGroupContext } from "./group.tsx";
-import { useFieldControl, useFieldValue } from "../field/control.ts";
+import { useFieldState, useFieldValue } from "../field/state.ts";
 import { contentOr, type Render, renderElement } from "../render/index.ts";
 import {
     ToggleInput,
@@ -162,7 +162,7 @@ export const Checkbox = defineComponent({
         const properties = group === null ? useCheckboxField(given) : group.checkbox(given);
 
         // take the id and state of the nearest field
-        const nearest = useFieldControl();
+        const nearest = useFieldState();
         const fieldControl = group === null ? nearest : null;
         const toggle = new ToggleState(properties);
         const rest = omit(

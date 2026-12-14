@@ -25,7 +25,7 @@ import {
     useTimeline,
     type TimelinePartProperties,
     MIN_LABEL_WIDTH,
-} from "./control.ts";
+} from "./state.ts";
 import { TIMELINE_ZOOM_LEVELS, type TimelineZoomLevel } from "./window.ts";
 import { places } from "./places.ts";
 

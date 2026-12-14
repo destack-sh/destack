@@ -4,7 +4,7 @@ import { Duration, nth, type TimeScale } from "@destack/schema";
 import { type Accessor, createMemo, createSignal, untrack } from "@destack/view";
 import { Collection } from "../collection/index.ts";
 import type { KeyboardDelegate } from "../focus/index.ts";
-import type { TimelineOptions } from "./control.ts";
+import type { TimelineOptions } from "./state.ts";
 import { isDated } from "./scale.ts";
 import { DAY } from "./window.ts";
 

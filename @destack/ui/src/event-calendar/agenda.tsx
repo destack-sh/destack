@@ -4,7 +4,7 @@ import * as style from "@destack/style";
 import { color, radius, space, stroke, weight, swatch } from "@destack/theme/tokens.stylex";
 import { text } from "@destack/theme/text";
 import { createMemo, For, type JSX, Show, useContext, useLocale } from "@destack/view";
-import { EventCalendarEventContext, useEventCalendar, type EventCalendarView } from "./control.ts";
+import { EventCalendarEventContext, useEventCalendar, type EventCalendarView } from "./state.ts";
 import { OfferedView } from "./view.tsx";
 import { CalendarEvent } from "./event.ts";
 import { EventCalendarEvent } from "./chip.tsx";

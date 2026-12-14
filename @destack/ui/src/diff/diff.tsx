@@ -46,7 +46,7 @@ import {
     previousChange,
     rejectChange,
 } from "./actions.ts";
-import { DiffControl, type DiffOptions, type DiffPlace, REVEALED_LINES } from "./control.ts";
+import { DiffState, type DiffOptions, type DiffPlace, REVEALED_LINES } from "./state.ts";
 import { DiffCode } from "./lines.tsx";
 import type { DiffFold, DiffLine, DiffPair, DiffRow, DiffSide } from "./model.ts";
 import {
@@ -364,7 +364,7 @@ export interface DiffAttributes
 /** A diff as its parts read it. */
 interface DiffValue {
     /** What it shows. */
-    readonly control: DiffControl;
+    readonly control: DiffState;
     /** Its properties. */
     readonly properties: RenderProperties<DiffAttributes, typeof DIFF_PROPERTIES>;
     /** How its texts are laid out. */
@@ -397,7 +397,7 @@ export const Diff = defineComponent({
     render(properties: RenderProperties<DiffAttributes, typeof DIFF_PROPERTIES>): JSX.Element {
         // follow what it shows, and go between its changes
         const isNarrow = createMediaQuery(NARROW);
-        const control = new DiffControl(properties, isNarrow);
+        const control = new DiffState(properties, isNarrow);
         const locale = useLocale();
         let root: HTMLElement | undefined;
         const rest = omit(

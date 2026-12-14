@@ -24,7 +24,7 @@ import { HoverCardContent, type HoverCardContentProperties } from "../hover-card
 import { OpenChange } from "../layer/index.ts";
 import { Hover, Press } from "../interaction/index.ts";
 import { mergeProperties, renderElement, type Render } from "../render/index.ts";
-import { useEventCalendar } from "./control.ts";
+import { useEventCalendar } from "./state.ts";
 import { CalendarEvent, type TimedCalendarEvent } from "./event.ts";
 
 /** The width of a list row's time, room for a range such as "10:30 – 11:45 AM". */

@@ -1,11 +1,11 @@
 import { expect, test } from "@destack/test";
 import { flush } from "@destack/view";
 import { renderHook } from "@destack/view/test";
-import { type CropArea, CropperControl, type CropperOptions, type CropPosition } from "./index.ts";
+import { type CropArea, CropperState, type CropperOptions, type CropPosition } from "./index.ts";
 
 /** Crop an image of a size in a view of a size. */
-function cropper(options: CropperOptions, width = 800, height = 600): CropperControl {
-    const control = renderHook(() => new CropperControl(options)).result;
+function cropper(options: CropperOptions, width = 800, height = 600): CropperState {
+    const control = renderHook(() => new CropperState(options)).result;
     const image = document.createElement("img");
     Object.defineProperties(image, {
         naturalWidth: { value: width },
@@ -24,7 +24,7 @@ function read({ x, y, width, height }: CropArea): readonly number[] {
 }
 
 /** Read the place of the frame and of the image, and the pixels of the screen one takes. */
-function placed(control: CropperControl): readonly number[] {
+function placed(control: CropperState): readonly number[] {
     const { x, y, width, height } = control.frame();
     const origin = control.origin();
 
@@ -34,7 +34,7 @@ function placed(control: CropperControl): readonly number[] {
 }
 
 /** Do something to a cropper, and read the part it has then. */
-function after(control: CropperControl, change: () => void): readonly number[] {
+function after(control: CropperState, change: () => void): readonly number[] {
     change();
     flush();
 

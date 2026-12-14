@@ -1,10 +1,10 @@
 import { createContext, type JSX, onCleanup, useContext } from "@destack/view";
-import type { TextEditorControl } from "./control.ts";
+import type { TextEditorState } from "./state.ts";
 
 /** Editors in document order, such as a title and a body. */
-export class TextEditorGroupControl {
+export class TextEditorGroupState {
     /** The editors, unordered. */
-    readonly #editors: Set<TextEditorControl>;
+    readonly #editors: Set<TextEditorState>;
 
     /** Start with no editors. */
     constructor() {
@@ -12,13 +12,13 @@ export class TextEditorGroupControl {
     }
 
     /** Add an editor until its owner unmounts. */
-    add(editor: TextEditorControl): void {
+    add(editor: TextEditorState): void {
         this.#editors.add(editor);
         onCleanup(() => this.#editors.delete(editor));
     }
 
     /** Find the editor before or after another, undefined at the ends. */
-    next(editor: TextEditorControl, by: 1 | -1): TextEditorControl | undefined {
+    next(editor: TextEditorState, by: 1 | -1): TextEditorState | undefined {
         // order the editors by document position
         const drawn = [...this.#editors].flatMap((each) => {
             const element = each.content();
@@ -37,10 +37,10 @@ export class TextEditorGroupControl {
 }
 
 /** The surrounding group, null outside one. */
-export const TextEditorGroupContext = createContext<TextEditorGroupControl | null>(null);
+export const TextEditorGroupContext = createContext<TextEditorGroupState | null>(null);
 
 /** Read the surrounding group, null outside one. */
-export function useTextEditorGroup(): TextEditorGroupControl | null {
+export function useTextEditorGroup(): TextEditorGroupState | null {
     return useContext(TextEditorGroupContext);
 }
 
@@ -50,7 +50,7 @@ export function TextEditorGroup(properties: {
     readonly children: JSX.Element;
 }): JSX.Element {
     return (
-        <TextEditorGroupContext value={new TextEditorGroupControl()}>
+        <TextEditorGroupContext value={new TextEditorGroupState()}>
             {properties.children}
         </TextEditorGroupContext>
     );

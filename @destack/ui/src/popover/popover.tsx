@@ -91,7 +91,7 @@ const POPOVER_CONTENT_PROPERTIES = {
 };
 
 /** The popover of the nearest popover root, null outside one. */
-const PopoverContext = createContext<PopoverControl | null>(null);
+const PopoverContext = createContext<PopoverState | null>(null);
 
 /** The styles every popover shares. */
 const styles = style.create({
@@ -154,7 +154,7 @@ const styles = style.create({
 });
 
 /** The open state of a popover, controlled or its own, and the elements that show it. */
-export class PopoverControl<Payload = unknown> {
+export class PopoverState<Payload = unknown> {
     /** The id of the popover element. */
     readonly id: string;
     /** Whether the popover is open. */
@@ -558,7 +558,7 @@ export class PopoverControl<Payload = unknown> {
 }
 
 /** A popover that opens while its trigger is hovered or focused. */
-export class HoverPopover<Payload = unknown> extends PopoverControl<Payload> {
+export class HoverPopover<Payload = unknown> extends PopoverState<Payload> {
     /** The wait before a hovered trigger opens the popover, in milliseconds. */
     readonly delay: Accessor<number>;
     /** The wait before a trigger the pointer left closes the popover, in milliseconds. */
@@ -638,7 +638,7 @@ export interface PopoverOptions extends OpenProperties {
 /** The properties of a popover root. */
 export interface PopoverProperties<Payload = unknown> extends PopoverOptions {
     /** The popover that triggers elsewhere open, which holds the open state in the root's place. */
-    readonly control?: PopoverControl<Payload>;
+    readonly control?: PopoverState<Payload>;
     /** The trigger and content, or what it shows for the trigger it opened from. */
     readonly children?: OpenChildren<Payload>;
 }
@@ -646,7 +646,7 @@ export interface PopoverProperties<Payload = unknown> extends PopoverOptions {
 /** The properties of a popover's trigger, a native button's attributes included. */
 export type PopoverTriggerProperties<Payload = unknown> = ElementProperties &
     Omit<JSX.ButtonHTMLAttributes<HTMLButtonElement>, "class" | "style"> &
-    TriggerProperties<Payload, PopoverControl<Payload>>;
+    TriggerProperties<Payload, PopoverState<Payload>>;
 
 /** The properties of a popover's content besides its declared ones: its anchor and gap. */
 export interface PopoverContentAttributes extends Omit<
@@ -666,7 +666,7 @@ export interface PopoverContentAttributes extends Omit<
 }
 
 /** Read the popover of the nearest popover root, refusing elements outside one. */
-export function usePopover(): PopoverControl {
+export function usePopover(): PopoverState {
     const popover = useContext(PopoverContext);
     if (popover === null) {
         throw new TypeError("popover elements need a popover root around them");
@@ -678,7 +678,7 @@ export function usePopover(): PopoverControl {
 /** Connect a trigger to the popover content it opens. */
 export function Popover<Payload = unknown>(properties: PopoverProperties<Payload>): JSX.Element {
     // take the caller's popover, else one of its own
-    const control = controlOf(properties, () => new PopoverControl<Payload>(properties));
+    const control = controlOf(properties, () => new PopoverState<Payload>(properties));
 
     return (
         <PopoverContext value={control}>

@@ -13,10 +13,10 @@ import {
     useLocale,
 } from "@destack/view";
 import { Glyph } from "../glyph/index.ts";
-import { ListBoxItem, Typeahead, TypeaheadControl } from "../list-box/index.ts";
+import { ListBoxItem, Typeahead, TypeaheadState } from "../list-box/index.ts";
 import type { AnchorBox } from "../position/index.ts";
 import type { TextEditorBlock } from "./block.tsx";
-import { type TextEditorControl, useTextEditor } from "./control.ts";
+import { type TextEditorState, useTextEditor } from "./state.ts";
 
 /** The styles of an editor's menu. */
 const styles = style.create({
@@ -34,25 +34,25 @@ const styles = style.create({
 });
 
 /** A typeahead in an editor's text, such as a slash for blocks, and what its choices do. */
-export class TextEditorMenuControl {
+export class TextEditorMenuState {
     /** The trigger, search and list. */
-    readonly typeahead: TypeaheadControl;
+    readonly typeahead: TypeaheadState;
     /** The trigger's box in the viewport, which places the menu. */
     readonly box: Accessor<AnchorBox | undefined>;
     /** Move the box. */
     readonly #setBox: (box: AnchorBox | undefined) => void;
     /** The editor. */
-    readonly #editor: TextEditorControl;
+    readonly #editor: TextEditorState;
 
     /** Follow the searches after a trigger in an editor's text, which an owner may answer. */
     constructor(
-        editor: TextEditorControl,
+        editor: TextEditorState,
         trigger: string,
         onSearch: ((search: string) => void) | null,
     ) {
         // filter the items by title and keywords unless an owner answers, and place the menu at the trigger
         const [box, setBox] = createSignal<AnchorBox | undefined>(undefined, { ownedWrite: true });
-        this.typeahead = new TypeaheadControl(trigger, onSearch);
+        this.typeahead = new TypeaheadState(trigger, onSearch);
         this.box = box;
         this.#setBox = (next) => void setBox(() => next);
         this.#editor = editor;
@@ -114,10 +114,10 @@ export class TextEditorMenuControl {
 }
 
 /** The menu's context. */
-const TextEditorMenuContext = createContext<TextEditorMenuControl | null>(null);
+const TextEditorMenuContext = createContext<TextEditorMenuState | null>(null);
 
 /** Read the menu's context, or fail outside a menu. */
-function useTextEditorMenu(): TextEditorMenuControl {
+function useTextEditorMenu(): TextEditorMenuState {
     const menu = useContext(TextEditorMenuContext);
     if (menu === null) {
         throw new TypeError("a text editor's menu items need a menu around them");
@@ -143,7 +143,7 @@ export function TextEditorMenu(properties: TextEditorMenuProperties): JSX.Elemen
     // track the text and selection, and show the menu while searching
     const editor = useTextEditor();
     const locale = useLocale();
-    const control = new TextEditorMenuControl(
+    const control = new TextEditorMenuState(
         editor,
         untrack(() => properties.trigger),
         untrack(() => properties.onSearch) ?? null,

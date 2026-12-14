@@ -5,17 +5,17 @@ import { LocalTextBuffer } from "@destack/object";
 import { createRoot } from "@destack/view";
 import { present } from "@destack/schema";
 import { TEXT_EDITOR_BLOCKS, type TextEditorBlock } from "./block.tsx";
-import { TextEditorControl } from "./control.ts";
+import { TextEditorState } from "./state.ts";
 import { TEXT_EDITOR_MARKS } from "./mark.tsx";
 
 /** The kit's block kinds and marks. */
 const KIT = { kinds: TEXT_EDITOR_BLOCKS, marks: TEXT_EDITOR_MARKS };
 
 /** Edit an empty rich text with the kit's blocks and marks, disposed after the test. */
-function edit(): TextEditorControl {
+function edit(): TextEditorState {
     return createRoot((dispose) => {
         onTestFinished(dispose);
-        return new TextEditorControl(new LocalTextBuffer(TextSchema.of(...RICH_TEXT)), KIT);
+        return new TextEditorState(new LocalTextBuffer(TextSchema.of(...RICH_TEXT)), KIT);
     });
 }
 
@@ -31,7 +31,7 @@ function clipboard(formats: Readonly<Record<string, string>> = {}) {
 }
 
 /** Read an editor's lines as types, values and text, then its selection. */
-function read(control: TextEditorControl) {
+function read(control: TextEditorState) {
     const lines = control.state.current().map(({ type, value, depth, spans }) => ({
         type,
         value,
@@ -51,7 +51,7 @@ function kind(id: string): TextEditorBlock {
 }
 
 /** Read an editor's lines as types, depths and text. */
-function outline(control: TextEditorControl): string[] {
+function outline(control: TextEditorState): string[] {
     return read(control).lines.map(
         ({ type, depth, text }) => `${"  ".repeat(depth)}${type}${text === "" ? "" : ` ${text}`}`,
     );
@@ -253,7 +253,7 @@ test("write each verb as one transaction", () => {
     const control = createRoot((dispose) => {
         onTestFinished(dispose);
 
-        return new TextEditorControl(text, KIT);
+        return new TextEditorState(text, KIT);
     });
     control.paste(clipboard({ "text/plain": "# Plan\n- **one**\n- two" }));
     control.state.select(control.state.length());
@@ -271,7 +271,7 @@ test("offer the blocks and marks a schema allows", () => {
     const control = createRoot((dispose) => {
         onTestFinished(dispose);
 
-        return new TextEditorControl(
+        return new TextEditorState(
             new LocalTextBuffer(
                 TextSchema.of(TextType.paragraph, TextType.heading, TextType.list, TextType.bold),
             ),

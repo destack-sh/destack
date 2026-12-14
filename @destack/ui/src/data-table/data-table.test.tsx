@@ -37,7 +37,7 @@ import {
     orderColumn,
     DataTablePagination,
     selectionColumn,
-    useDataTableState,
+    useDataTableSnapshot,
 } from "./index.ts";
 import { dataTableGrouped, dataTableVirtual, dataTableNested } from "./data-table.scenario.tsx";
 
@@ -290,7 +290,7 @@ test("refuse state outside a table", () => {
 
 /** Render the state of the nearest data table as a header or cell template reads it. */
 function StateTemplate(): JSX.Element {
-    return <>{JSON.stringify(useDataTableState()())}</>;
+    return <>{JSON.stringify(useDataTableSnapshot()())}</>;
 }
 
 /** Press a key on the focused element and let a scrolled table render. */

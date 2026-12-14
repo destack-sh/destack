@@ -3,9 +3,9 @@ export {
     type MessageJumpOptions,
     type MessagePosition,
     type MessageScrollable,
-    type MessageScrollerControl,
+    type MessageScrollerState,
     type MessageScrollerOptions,
     type MessageScrollOptions,
     useMessageScroller,
-} from "./control.ts";
+} from "./state.ts";
 export * from "./message-scroller.tsx";

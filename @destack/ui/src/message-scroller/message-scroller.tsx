@@ -12,11 +12,11 @@ import { type ElementProperties, mergeProperties, renderElement } from "../rende
 import {
     MESSAGE_ID,
     MessageScrollerContext,
-    MessageScrollerControl,
+    MessageScrollerState,
     type MessageScrollerOptions,
     SCROLL_ANCHOR,
     useMessageScroller,
-} from "./control.ts";
+} from "./state.ts";
 import {
     type ComponentProperties,
     defineComponent,
@@ -138,7 +138,7 @@ export interface MessageScrollerProviderProperties extends MessageScrollerOption
 export function MessageScrollerProvider(
     properties: MessageScrollerProviderProperties,
 ): JSX.Element {
-    const control = new MessageScrollerControl(properties);
+    const control = new MessageScrollerState(properties);
 
     return <MessageScrollerContext value={control}>{properties.children}</MessageScrollerContext>;
 }
@@ -154,7 +154,7 @@ export type MessageScrollerProperties = MessageScrollerElementProperties & Messa
 export function MessageScroller(properties: MessageScrollerProperties): JSX.Element {
     // share a conversation of its own where no provider does
     const provided = useContext(MessageScrollerContext);
-    const control = provided ?? new MessageScrollerControl(properties);
+    const control = provided ?? new MessageScrollerState(properties);
     const rest = omit(
         properties,
         "autoScroll",
@@ -361,7 +361,7 @@ export const MessageScrollerButton = defineComponent({
 export type MessageScrollerButtonProperties = ComponentProperties<typeof MessageScrollerButton>;
 
 /** Read the state of a conversation its frame and its viewport are styled by. */
-function attributesOf(control: MessageScrollerControl) {
+function attributesOf(control: MessageScrollerState) {
     return {
         get "data-scrollable"() {
             // list the ends it scrolls toward
@@ -382,7 +382,7 @@ function attributesOf(control: MessageScrollerControl) {
 }
 
 /** Move between rows by the arrow keys while a row has the focus. */
-function step(event: KeyboardEvent, control: MessageScrollerControl): void {
+function step(event: KeyboardEvent, control: MessageScrollerState): void {
     // leave keys inside a row to what takes them there
     const { target } = event;
     const row = target instanceof HTMLElement && target.hasAttribute(MESSAGE_ID) ? target : null;

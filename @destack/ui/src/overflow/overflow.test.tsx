@@ -12,7 +12,7 @@ import { Tabs, TabsList, TabsTrigger } from "../tabs/index.ts";
 import { Toolbar, ToolbarButton, ToolbarSeparator } from "../toolbar/index.ts";
 import {
     Overflow,
-    type OverflowControl,
+    type OverflowState,
     OverflowItem,
     OverflowMenu,
     OverflowMenuContent,
@@ -108,7 +108,7 @@ function Letters(properties: {
 }
 
 /** Read the overflow around it. */
-function Probe(properties: { readonly read: (control: OverflowControl) => void }): JSX.Element {
+function Probe(properties: { readonly read: (control: OverflowState) => void }): JSX.Element {
     properties.read(useOverflow());
 
     return null;
@@ -259,7 +259,7 @@ test("show a chosen tab", async () => {
 
 test("report overflow without a menu", () => {
     measureSteps(2);
-    let control: OverflowControl | undefined;
+    let control: OverflowState | undefined;
     const { container } = render(() => (
         <Letters letters={["a", "b", "c"]}>
             <Probe read={(each) => (control = each)} />

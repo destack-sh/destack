@@ -2,7 +2,7 @@ import { t } from "@destack/locale";
 import { Duration, type ScheduleEdge, TimeScale, WorkCalendar, WorkWeek } from "@destack/schema";
 import { type Accessor, createMemo, createSignal, untrack, type useLocale } from "@destack/view";
 import { createElementSize } from "@destack/view/primitives/resize-observer";
-import type { TimelineOptions } from "./control.ts";
+import type { TimelineOptions } from "./state.ts";
 import {
     DateScale,
     DAY_UNITS,

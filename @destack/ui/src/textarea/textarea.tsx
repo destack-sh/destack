@@ -2,7 +2,7 @@ import type { Keyboard } from "@destack/locale";
 import * as style from "@destack/style";
 import { space } from "@destack/theme/tokens.stylex";
 import { type JSX, merge, omit, useActions } from "@destack/view";
-import { readText, takeText, useFieldControl, useFieldValue } from "../field/control.ts";
+import { readText, takeText, useFieldState, useFieldValue } from "../field/state.ts";
 import { Input, inputStyle } from "../input/index.ts";
 import { type ElementProperties, renderElement } from "../render/index.ts";
 import {
@@ -49,7 +49,7 @@ export const Textarea = defineComponent({
         });
 
         // take the id, descriptions and state of the nearest field
-        const fieldControl = useFieldControl();
+        const fieldControl = useFieldState();
         const actions = useActions();
         const isInvalid = (): boolean =>
             fieldControl?.isInvalid() === true || properties["aria-invalid"] === "true";

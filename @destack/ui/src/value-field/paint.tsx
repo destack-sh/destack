@@ -1,4 +1,4 @@
-import { useFieldControl } from "../field/control.ts";
+import { useFieldState } from "../field/state.ts";
 import {
     Popover,
     PopoverContent,
@@ -47,7 +47,7 @@ const styles = style.create({
 /** Render the input of a paint: its swatch and kind, which open a picker. */
 export function PaintInput(properties: InputProperties<Paint>): JSX.Element {
     // read the paint, none while it is not one
-    const field = useFieldControl();
+    const field = useFieldState();
     const locale = useLocale();
 
     return (
@@ -94,7 +94,7 @@ export function GradientInput(
     properties: InputProperties<schema.Infer<typeof Gradient.schema>>,
 ): JSX.Element {
     // read the gradient, none while it is not one, and paint its swatch with it
-    const field = useFieldControl();
+    const field = useFieldState();
     const paint = (): Paint | undefined => {
         const value = properties.value;
 

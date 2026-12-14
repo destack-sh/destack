@@ -34,12 +34,12 @@ import {
     EventCalendarContext,
     type EventCalendarProperties,
     type EventCalendarView,
-    EventCalendarControl,
+    EventCalendarState,
     useEventCalendar,
     EventCalendarEventContext,
     type EventCalendarEventRender,
     type EventCalendarPartProperties,
-} from "./control.ts";
+} from "./state.ts";
 
 /** The height of a calendar that sets none: about ten hours of a day at the default hour height. */
 const DEFAULT_HEIGHT = "40rem";
@@ -100,7 +100,7 @@ const styles = style.create({
 export function EventCalendar(properties: EventCalendarProperties): JSX.Element {
     // share the view, date and drags with the parts
     const drags = useDragManager();
-    const control = new EventCalendarControl(
+    const control = new EventCalendarState(
         properties,
         drags.manager,
         useLocale(),

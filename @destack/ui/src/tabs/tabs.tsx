@@ -41,12 +41,12 @@ import {
 import { Scroll, scrollFade, ORIENTATION } from "../position/index.ts";
 import {
     TabsContext,
-    TabsControl,
+    TabsState,
     TabsItemContext,
     type TabsItemControl,
     type TabsActivationMode,
     useTabs,
-} from "./control.ts";
+} from "./state.ts";
 import { icons } from "../icon/icons.stylex.ts";
 import { itemMarker } from "./tabs.stylex.ts";
 import {
@@ -518,7 +518,7 @@ export interface TabsAttributes extends Omit<
     /** Whether focusing a tab selects it or Enter and Space do, automatic by default. */
     readonly activationMode?: TabsActivationMode;
     /** The state the parts share, one of the root's own from these properties by default. */
-    readonly control?: TabsControl;
+    readonly control?: TabsState;
     /** The StyleX styles applied after the root's styles. */
     readonly xstyle?: style.Styles;
     /** Render another element with its attributes, its own by default. */
@@ -563,7 +563,7 @@ export const Tabs = defineComponent({
             "activationMode",
             "control",
         );
-        const control = untrack(() => properties.control) ?? new TabsControl(tabs);
+        const control = untrack(() => properties.control) ?? new TabsState(tabs);
 
         return (
             <TabsContext value={control}>
@@ -576,7 +576,7 @@ export const Tabs = defineComponent({
                         get "data-orientation"() {
                             return control.properties.orientation;
                         },
-                        ref: TabsControl.handlers(
+                        ref: TabsState.handlers(
                             () => control,
                             () => locale().direction,
                             (value) => control.properties.reference?.(value),

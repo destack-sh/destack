@@ -1,4 +1,4 @@
-export * from "./control.ts";
+export * from "./state.ts";
 export * from "./text-editor.tsx";
 export * from "./menu.tsx";
 export * from "./bubble.tsx";

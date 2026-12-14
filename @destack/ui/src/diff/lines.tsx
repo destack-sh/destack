@@ -6,7 +6,7 @@ import { createMemo, type JSX, Show, useLocale } from "@destack/view";
 import { Icon } from "@destack/ui/icon";
 import { t } from "@destack/locale";
 import { CodeTokens } from "../code/index.ts";
-import type { DiffControl } from "./control.ts";
+import type { DiffState } from "./state.ts";
 import type { DiffLine, DiffSide } from "./model.ts";
 
 /** The styles of changed words: a theme's text on its tint, edged by the mark. */
@@ -41,7 +41,7 @@ interface Run {
 /** Render the code of a line in its colors, its changed words marked. */
 export function DiffCode(properties: {
     /** The diff. */
-    readonly control: DiffControl;
+    readonly control: DiffState;
     /** The line. */
     readonly line: DiffLine;
 }): JSX.Element {
@@ -85,7 +85,7 @@ export function DiffCode(properties: {
 }
 
 /** Read the tokens of a line, cut at the words that changed. */
-function runsOf(control: DiffControl, line: DiffLine): readonly Run[] {
+function runsOf(control: DiffState, line: DiffLine): readonly Run[] {
     // parse as far as the line
     const side: DiffSide = line.after === undefined ? "before" : "after";
     const model = control.model();

@@ -23,7 +23,7 @@ import { objectList } from "./object-list.stylex.ts";
 import {
     ObjectList,
     ObjectListActionBar,
-    ObjectListControl,
+    ObjectListState,
     ObjectListGroupCount,
     ObjectListGroupCreate,
     ObjectListGroupFold,
@@ -198,7 +198,7 @@ function Notes(): JSX.Element {
     };
 
     // list the notes by the view
-    const list = new ObjectListControl({
+    const list = new ObjectListState({
         object: note,
         view,
         groups,

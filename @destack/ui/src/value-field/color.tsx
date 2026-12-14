@@ -13,7 +13,7 @@ import {
     ColorSlider,
     ColorSwatch,
 } from "../color-picker/index.ts";
-import { FieldContext } from "../field/control.ts";
+import { FieldContext } from "../field/state.ts";
 import { Icon } from "../icon/index.ts";
 import { Popover, PopoverContent, PopoverTrigger } from "../popover/index.ts";
 import { Sortable, SortableContainer, SortableItem, type SortableMove } from "../sortable/index.ts";

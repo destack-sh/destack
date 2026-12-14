@@ -9,7 +9,7 @@ import {
     type EventCalendarPartProperties,
     type EventCalendarView,
     useEventCalendar,
-} from "./control.ts";
+} from "./state.ts";
 import { CalendarEvent } from "./event.ts";
 import { OfferedView } from "./view.tsx";
 import { mergeProperties, renderElement } from "../render/index.ts";

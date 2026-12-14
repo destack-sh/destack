@@ -31,11 +31,11 @@ import {
 } from "../render/index.ts";
 import {
     FileItemContext,
-    FileItemControl,
+    FileItemState,
     type FileItemLayout,
     type FileItemOptions,
     useFileItem,
-} from "./control.ts";
+} from "./state.ts";
 import type { FileKind } from "./kind.ts";
 import { describeReason } from "./limits.ts";
 import { FileSize } from "./size.ts";
@@ -292,10 +292,7 @@ export const FileItem = defineComponent({
                 return properties.layout ?? groupLayout();
             },
         });
-        const control = new FileItemControl(
-            item,
-            () => group === null || group.focus.isActive(key),
-        );
+        const control = new FileItemState(item, () => group === null || group.focus.isActive(key));
         const rest = omit(
             properties,
             "file",
@@ -751,7 +748,7 @@ function opens(item: HTMLElement | undefined): HTMLElement | null {
 }
 
 /** Write why a file could not be sent: in the app's words, as a refusal, or as its upload ended. */
-function describeFailure({ error, reason }: FileItemControl, locale: Localization): string {
+function describeFailure({ error, reason }: FileItemState, locale: Localization): string {
     if (typeof error === "string") {
         return error;
     } else if (error !== undefined) {
@@ -766,7 +763,7 @@ function describeFailure({ error, reason }: FileItemControl, locale: Localizatio
 }
 
 /** Write what a file is, how far it is sent, or why it failed. */
-function describe(item: FileItemControl, locale: Localization): string {
+function describe(item: FileItemState, locale: Localization): string {
     // write why it failed, or how far it is
     const { file, status } = item;
     if (item.isFailed) {

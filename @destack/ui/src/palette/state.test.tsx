@@ -1,10 +1,10 @@
 import { expect, test } from "@destack/test";
 import { createMemo, createSignal, flush } from "@destack/view";
 import { renderHook } from "@destack/view/test";
-import { AutocompleteControl } from "../autocomplete/index.ts";
-import { CommandControl } from "../command/index.ts";
+import { AutocompleteState } from "../autocomplete/index.ts";
+import { CommandState } from "../command/index.ts";
 import type { PaletteUse } from "@destack/view/setting";
-import { type PaletteItem, PaletteControl, type PalettePage } from "./control.ts";
+import { type PaletteItem, PaletteState, type PalettePage } from "./state.ts";
 
 /** Make an entry that records its runs. */
 function entryOf(id: string, title: string, ran: string[], keywords?: readonly string[]) {
@@ -48,9 +48,9 @@ function openPalette(uses = createSignal<readonly PaletteUse[]>([])) {
         ],
     };
     const { result } = renderHook(() => {
-        const command = new CommandControl(new AutocompleteControl({}));
+        const command = new CommandState(new AutocompleteState({}));
 
-        return new PaletteControl({
+        return new PaletteState({
             command,
             root: () => root,
             uses: uses[0],
@@ -63,7 +63,7 @@ function openPalette(uses = createSignal<readonly PaletteUse[]>([])) {
 }
 
 /** List the ids the palette shows: recent first, then each group's. */
-function shownIds(palette: PaletteControl): string[][] {
+function shownIds(palette: PaletteState): string[][] {
     const { recent, groups } = palette.results();
 
     return [
@@ -138,9 +138,9 @@ test("limit long groups", () => {
         groups: [{ id: "tasks", title: "Tasks", items: () => tasks }],
     };
     const { result } = renderHook(() => {
-        const command = new CommandControl(new AutocompleteControl({}));
+        const command = new CommandState(new AutocompleteState({}));
 
-        return new PaletteControl({
+        return new PaletteState({
             command,
             root: () => root,
             uses: () => [],
@@ -180,8 +180,8 @@ test("list once per change", () => {
         ],
     };
     const { result } = renderHook(() => {
-        const palette = new PaletteControl({
-            command: new CommandControl(new AutocompleteControl({})),
+        const palette = new PaletteState({
+            command: new CommandState(new AutocompleteState({})),
             root: () => root,
             uses: () => [],
             onUsesChange: () => undefined,

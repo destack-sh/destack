@@ -44,7 +44,7 @@ import {
     selectAll,
     toggleSelection,
 } from "../action/action.ts";
-import type { AutocompleteControl } from "../autocomplete/index.ts";
+import type { AutocompleteState } from "../autocomplete/index.ts";
 import {
     Collection,
     CollectionBuilder,
@@ -79,7 +79,7 @@ const UNMEASURED_ROWS = 24;
 
 /** The grid list of the nearest grid list as its parts read it, null outside one. */
 const GridListContext = createContext<Pick<
-    GridListControl<never>,
+    GridListState<never>,
     "focus" | "observe" | "sections" | "enterSection" | "isEmpty" | "isFitted" | "isFocusedOnHover"
 > | null>(null);
 
@@ -193,7 +193,7 @@ const styles = style.create({
 });
 
 /** The items, layout, focus and window of a grid list. */
-export class GridListControl<Item> {
+export class GridListState<Item> {
     /** The id of the grid element. */
     readonly id: string;
     /** The items by section. */
@@ -938,7 +938,7 @@ export interface GridListOptions<Item> extends CollectionOptions<Item> {
     /** The height a row is estimated at before it is measured, in pixels, 36 by default. */
     readonly rowHeight?: number;
     /** The search field that drives the focus, which the items take themselves without one. */
-    readonly autocomplete?: AutocompleteControl | undefined;
+    readonly autocomplete?: AutocompleteState | undefined;
     /** The selection, absent on a grid list that selects nothing. */
     readonly selection?: SelectionProperties | undefined;
     /** Read the object an item stands for, which actions on its type take, absent for none. */
@@ -996,7 +996,7 @@ export interface GridListProperties<Item> extends GridListElementProperties<
     Omit<JSX.HTMLAttributes<HTMLDivElement>, "children">
 > {
     /** The grid list state its owner created. */
-    readonly control: GridListControl<Item>;
+    readonly control: GridListState<Item>;
     /** Label an item as assistive technology reads it. */
     readonly label: (item: Item) => string;
     /** Render a section's heading, the grid list's default when absent. */
@@ -1027,7 +1027,7 @@ interface GridListHeadingAttributes extends Pick<JSX.HTMLAttributes<HTMLDivEleme
 
 /** Read the grid list of the nearest grid list, refusing parts outside one. */
 export function useGridList(): Pick<
-    GridListControl<never>,
+    GridListState<never>,
     "focus" | "observe" | "sections" | "enterSection" | "isEmpty" | "isFitted" | "isFocusedOnHover"
 > {
     const control = useContext(GridListContext);
@@ -1040,7 +1040,7 @@ export function useGridList(): Pick<
 
 /** Provide a grid list's state to its parts, such as its viewport and notes. */
 export function GridListProvider<Item>(properties: {
-    readonly control: GridListControl<Item>;
+    readonly control: GridListState<Item>;
     readonly children?: JSX.Element;
 }): JSX.Element {
     return <GridListContext value={properties.control}>{properties.children}</GridListContext>;
@@ -1370,14 +1370,14 @@ function GridListRowView<Item>(view: {
 }
 
 /** Leave the room of the rows out of view before the first in view. */
-function roomBefore<Item>(control: GridListControl<Item>, index: number): style.Styles {
+function roomBefore<Item>(control: GridListState<Item>, index: number): style.Styles {
     const { before } = control.spacers();
 
     return index === control.start() && before > 0 && styles.after(`${String(before)}px`);
 }
 
 /** Number a row from 1 for assistive technology and from 0 for its measuring. */
-function rowAttributes<Item>(control: GridListControl<Item>, index: Accessor<number>) {
+function rowAttributes<Item>(control: GridListState<Item>, index: Accessor<number>) {
     // measure the row's element once it is in the document
     let element: Element | undefined;
     control.measure(() => element);

@@ -19,7 +19,7 @@ import {
     MenuField,
     MenuFieldLabel,
     type MenuShortcutProperties,
-    MenuControl,
+    MenuState,
     MenuSubTrigger,
     useMenu,
     useMenuSearch,
@@ -42,7 +42,7 @@ import {
 /** The properties of a dropdown menu's trigger, a native button's attributes included. */
 export type DropdownMenuTriggerProperties<Payload = unknown> = ElementProperties &
     Omit<JSX.ButtonHTMLAttributes<HTMLButtonElement>, "class" | "style" | "ref"> &
-    TriggerProperties<Payload, MenuControl<Payload>> & {
+    TriggerProperties<Payload, MenuState<Payload>> & {
         /** Whether the up and down arrows open the menu, as they do outside a grid's cells. */
         readonly isOpenedByArrows?: boolean;
     };
@@ -52,7 +52,7 @@ export function DropdownMenu<Payload = unknown>(
     properties: MenuRootProperties<Payload>,
 ): JSX.Element {
     const search = useMenuSearch(null);
-    const control = controlOf(properties, () => new MenuControl<Payload>(null, properties, search));
+    const control = controlOf(properties, () => new MenuState<Payload>(null, properties, search));
 
     return <Menu control={control}>{properties.children}</Menu>;
 }

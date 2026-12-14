@@ -16,11 +16,11 @@ import {
 import { Slider, type SliderProperties } from "../slider/index.ts";
 import {
     CropperContext,
-    CropperControl,
+    CropperState,
     type CropperOptions,
     type CropPosition,
     useCropper,
-} from "./control.ts";
+} from "./state.ts";
 import {
     type ComponentProperties,
     defineComponent,
@@ -196,7 +196,7 @@ export type CropperProperties = CropperElementProperties & CropperOptions;
 
 /** Share the part of an image a person crops with its parts. */
 export function Cropper(properties: CropperProperties): JSX.Element {
-    const control = new CropperControl(properties);
+    const control = new CropperState(properties);
     const rest = omit(
         properties,
         "value",
@@ -593,8 +593,8 @@ export function CropperFlip(
 /** Follow a pointer that drags something, in pixels of the image. */
 function drag(
     event: PointerEvent & { readonly currentTarget: HTMLElement },
-    control: CropperControl,
-    follow: (x: number, y: number, from: ReturnType<CropperControl["area"]>) => void,
+    control: CropperState,
+    follow: (x: number, y: number, from: ReturnType<CropperState["area"]>) => void,
 ): void {
     // leave other buttons, and follow until the pointer lets go
     if (event.button !== 0 || control.options.disabled === true) {
@@ -632,7 +632,7 @@ function drag(
 /** Move the image by a finger or a mouse, and zoom it by two fingers. */
 function pan(
     event: PointerEvent & { readonly currentTarget: HTMLElement },
-    control: CropperControl,
+    control: CropperState,
 ): void {
     // leave other buttons, and fingers while some are followed
     const view: HTMLElement = event.currentTarget;
@@ -704,7 +704,7 @@ function pan(
 }
 
 /** Zoom by a wheel about the pointer. */
-function zoomBy(event: WheelEvent, control: CropperControl, view: HTMLElement): void {
+function zoomBy(event: WheelEvent, control: CropperState, view: HTMLElement): void {
     if (control.options.fixedCropArea === true && control.options.disabled !== true) {
         event.preventDefault();
         const point = pointOf({ x: event.clientX, y: event.clientY }, control, view);
@@ -715,7 +715,7 @@ function zoomBy(event: WheelEvent, control: CropperControl, view: HTMLElement): 
 /** Read the point of the image below a point of the screen. */
 function pointOf(
     point: { readonly x: number; readonly y: number },
-    control: CropperControl,
+    control: CropperState,
     view: HTMLElement,
 ) {
     const box = view.getBoundingClientRect();
@@ -728,7 +728,7 @@ function pointOf(
 }
 
 /** Move, resize or zoom the part by a key. */
-function press(event: KeyboardEvent, control: CropperControl): void {
+function press(event: KeyboardEvent, control: CropperState): void {
     // read the way an arrow goes, and how far
     const ways: Readonly<Record<string, readonly [number, number]>> = {
         ArrowLeft: [-1, 0],
