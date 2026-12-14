@@ -95,7 +95,7 @@ test("reference an addressed identifier without reading it", async () => {
         }),
     );
 
-    // take the identifier as the view's space's project, which its screen reads and finds missing itself
+    // reference the project in the view's space
     const id = "project-01996ab0-0000-7000-8000-000000000003";
     expect(await lookup.resolve(project, id, new AbortController().signal)).toEqual(
         project.reference(CONTEXT.space, id),

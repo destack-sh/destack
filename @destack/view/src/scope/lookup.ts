@@ -86,7 +86,7 @@ export class ObjectLookup {
 
     /** Reference the object a path's text addresses: an id as it is, else by its key or number. */
     async resolve(type: ObjectType, text: string, signal: AbortSignal): Promise<ObjectReference> {
-        // take an identifier as it is, which the screen reads and finds missing itself
+        // take an identifier as it is
         const scope = scopeOf(this.mount.context, type, {});
         if (type.identifies(text)) {
             return type.reference(scope, text);
