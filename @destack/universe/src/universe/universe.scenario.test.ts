@@ -187,7 +187,7 @@ test("forward Git requests", async () => {
             [200, "refs", null],
             [
                 401,
-                "the token endpoint refused the request: invalid_token: invalid access token",
+                "the token endpoint refused the request: invalid_request: invalid access token",
                 challenge,
             ],
             [401, "sign in", challenge],
