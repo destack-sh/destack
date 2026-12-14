@@ -39,6 +39,11 @@ console.warn = (...values) => {
     void globalThis.${CAUSES_BINDING}("warned at: " + (new Error().stack ?? ""));
     warn.apply(console, values);
 };
+const error = console.error;
+console.error = (...values) => {
+    void globalThis.${CAUSES_BINDING}("logged at: " + (new Error().stack ?? ""));
+    error.apply(console, values);
+};
 `;
 
 /** The address of the script a hung page's trace runs, which pauses there when the page is idle. */
