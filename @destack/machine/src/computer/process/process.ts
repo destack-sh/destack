@@ -154,10 +154,6 @@ export class MachineProcess {
             else if (running !== undefined) {
                 await this.stop();
             }
-            // wait for a machine that no longer answers to release its lock, as one stopping does
-            else {
-                await this.#awaitStop();
-            }
 
             // let the OS supervisor start a registered machine
             const autostart = await Autostart.of(this.directory, this.environment);
@@ -332,7 +328,7 @@ export class MachineProcess {
     }
 
     /**
-     * Wait at the ready socket while a machine starts, until it exits or the signal aborts.
+     * Start a machine once the last one lets its lock go, and wait until it serves, exits or aborts.
      *
      * The log is the file the machine's output goes to, absent when it goes to the caller's output.
      */
@@ -341,6 +337,9 @@ export class MachineProcess {
         log: string | undefined,
         start: () => Promise<AbortSignal | undefined>,
     ): Promise<void> {
+        // wait for a machine that still stops to let its lock go, which the new one takes
+        await this.#awaitStop();
+
         // listen at the ready socket in the machine's directory
         const { files, server } = this.environment;
         const path = join(this.directory, READY_SOCKET);
