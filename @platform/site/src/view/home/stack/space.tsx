@@ -14,7 +14,8 @@ import {
     PaneTabs,
     PaneTabsList,
 } from "@destack/ui/pane";
-import { Shell, ShellContent, ShellLayout } from "@destack/ui/shell";
+import { Shell, ShellContent } from "@destack/ui/shell";
+import { ShellLayout } from "@destack/view/frame/layout";
 import { StatusBar, StatusBarGroup, StatusBarItem } from "@destack/ui/status-bar";
 import { TabsClose, TabsTitle } from "@destack/ui/tabs";
 import { createEffect, createSignal, type JSX, untrack } from "@destack/view";
