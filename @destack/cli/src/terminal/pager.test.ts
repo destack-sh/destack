@@ -175,19 +175,22 @@ function viewOf(layout: ObjectLayout, groupBy?: string): ObjectView {
 }
 
 test("ask a struct's members and a variant's kind before its members", () => {
-    // place a shape at a point as an ellipse, then as a group without a point
-    const box = ["e", "1", "Enter", "2", "Enter", "b", "o", "x", "Enter"];
-    const ellipse = [...box, "e", "l", "l", "i", "p", "s", "e", "Enter"];
-    const group = ["e", "Enter", "Enter", "g", "r", "o", "u", "p", "Enter"];
+    // set a shape's point, then its form as an ellipse box, then as a group
+    const at = ["e", "Enter", "1", "Enter", "2", "Enter"];
+    const form = ["e", "ArrowDown", "Enter"];
+    const box = [...form, "b", "o", "x", "Enter", "e", "l", "l", "i", "p", "s", "e", "Enter"];
+    const group = [...form, "g", "r", "o", "u", "p", "Enter"];
 
     expect({
-        box: ran(pressed(ellipse, shape).step),
+        at: ran(pressed(at, shape).step),
+        box: ran(pressed(box, shape).step),
         group: ran(pressed(group, shape).step),
     }).toEqual({
+        at: { method: "place", targets: ["ticket-1"], input: { at: { x: 1, y: 2 } } },
         box: {
             method: "place",
             targets: ["ticket-1"],
-            input: { at: { x: 1, y: 2 }, form: { kind: "box", geo: "ellipse" } },
+            input: { form: { kind: "box", geo: "ellipse" } },
         },
         group: { method: "place", targets: ["ticket-1"], input: { form: { kind: "group" } } },
     });
