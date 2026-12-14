@@ -94,9 +94,9 @@ export const objectPropertiesNote = defineScenario({
                     {locale().render(t.context("title")`Properties`)}
                 </ObjectPropertiesTitle>
                 <ObjectPropertiesValues>
-                    <ObjectProperty object={note} row={row} name="stage" />
-                    <ObjectProperty object={note} row={row} name="dueOn" />
-                    <ObjectProperty object={note} row={row} name="author" />
+                    <ObjectProperty object={note} rows={[row]} name="stage" />
+                    <ObjectProperty object={note} rows={[row]} name="dueOn" />
+                    <ObjectProperty object={note} rows={[row]} name="author" />
                 </ObjectPropertiesValues>
             </ObjectProperties>
         );
@@ -124,7 +124,7 @@ export const objectPropertiesLabeled = defineScenario({
                                     <ObjectFieldLabel object={note} name={name} />
                                 </DataListLabel>
                                 <DataListValue>
-                                    <ObjectProperty object={note} row={row} name={name} />
+                                    <ObjectProperty object={note} rows={[row]} name={name} />
                                 </DataListValue>
                             </DataListItem>
                         )}

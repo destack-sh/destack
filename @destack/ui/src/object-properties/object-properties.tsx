@@ -1,3 +1,4 @@
+import { t } from "@destack/locale";
 import { type ActionInput, type ObjectRow, type ObjectType, Property } from "@destack/object";
 import { type JsonValue, present } from "@destack/schema";
 import * as style from "@destack/style";
@@ -20,7 +21,14 @@ import {
 import { ActionButton, ActionSelect } from "../action/index.ts";
 import { addProperty } from "./actions.ts";
 import { type ElementProperties, renderElement } from "../render/index.ts";
-import { ABSENT, ObjectFieldValue, ValueInput } from "../value-field/index.ts";
+import {
+    ABSENT,
+    MIXED,
+    ObjectFieldValue,
+    sharedValue,
+    ValueField,
+    ValueInput,
+} from "../value-field/index.ts";
 
 /** The kinds of values set in place, as a pill does not set them. */
 const INLINE_KINDS: ReadonlySet<string> = new Set([
@@ -142,10 +150,10 @@ export function ObjectPropertiesValues(
 
 /** The properties of an object's property. */
 export interface ObjectPropertyProperties {
-    /** The type whose field it shows, set on the object its place gives. */
+    /** The type whose field it shows, set on the objects its place gives. */
     readonly object: ObjectType;
-    /** The object. */
-    readonly row: ObjectRow;
+    /** The objects, one or several set together. */
+    readonly rows: readonly ObjectRow[];
     /** The field's name. */
     readonly name: string;
 }
@@ -208,32 +216,48 @@ function ObjectPropertyInput(
             [properties.name]: value ?? null,
         });
 
+    // show the value the objects share, else the mark of mixed values
+    const shared = () =>
+        sharedValue(properties.rows.map((row) => row[properties.name] ?? undefined));
+
     return (
         <span ref={setElement} {...style.attrs(styles.input)}>
-            <ValueInput
-                type={properties.input.type}
-                value={properties.row[properties.name] ?? undefined}
+            <ValueField<JsonValue | undefined>
+                value={shared()}
                 onValueChange={set}
                 aria-label={properties.input.title(locale())}
-                disabled={false}
-            />
+            >
+                {(input) => <ValueInput {...input} type={properties.input.type} />}
+            </ValueField>
         </span>
     );
 }
 
-/** Render a field's value: the pill that sets it, or the value as it is. */
+/** Render a field's value: the pill that sets it, or the value the objects share as it is. */
 function ObjectPropertyValue(properties: ObjectPropertyProperties): JSX.Element {
+    // show one object's value where all share it, else that they differ
+    const locale = useLocale();
+    const shown = () => {
+        const shared = sharedValue(properties.rows.map((row) => row[properties.name] ?? undefined));
+
+        return shared === MIXED ? undefined : properties.rows[0];
+    };
+
     return (
         <Show
             when={properties.object.isSettable(properties.name)}
             fallback={
                 <span {...style.attrs(styles.shown)}>
-                    <ObjectFieldValue
-                        object={properties.object}
-                        row={properties.row}
-                        name={properties.name}
-                        properties={{}}
-                    />
+                    <Show when={shown()} fallback={locale().render(t.context("option")`Mixed`)}>
+                        {(row) => (
+                            <ObjectFieldValue
+                                object={properties.object}
+                                row={row()}
+                                name={properties.name}
+                                properties={{}}
+                            />
+                        )}
+                    </Show>
                 </span>
             }
         >

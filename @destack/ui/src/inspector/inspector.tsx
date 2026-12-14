@@ -1,7 +1,8 @@
 import { t } from "@destack/locale";
 import { Place } from "@destack/object";
+import { present } from "@destack/schema";
 import * as style from "@destack/style";
-import type { ObjectReference } from "@destack/sync";
+import { type ObjectReference, ObjectTypeReference } from "@destack/sync";
 import { space } from "@destack/theme/tokens.stylex";
 import type { View } from "@destack/view/declare";
 import {
@@ -15,10 +16,13 @@ import {
     useLocale,
     useLocation,
     useObject,
+    useObjects,
     useSelection,
 } from "@destack/view";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "../empty/index.ts";
+import { ChoiceIcon } from "../choice-icon/index.ts";
 import { FieldSizeContext } from "../field/index.ts";
+import { Header, HeaderIcon, HeaderTitle } from "../header/index.ts";
 import { type ElementProperties, renderElement } from "../render/index.ts";
 import {
     ObjectProperties,
@@ -73,76 +77,161 @@ export function InspectorEmpty(): JSX.Element {
     );
 }
 
-/** Follow the objects a tab inspects: its selection, else the objects its location shows. */
-export function useInspected(view: View): Accessor<readonly ObjectReference[]> {
+/** Follow the objects a tab inspects by type: its selection, else those its location shows. */
+export function useInspected(view: View): Accessor<readonly (readonly ObjectReference[])[]> {
     const selection = useSelection();
     const [location] = useLocation(view);
 
     return () => {
+        // take the selection, else what the location shows
         const selected = selection.items();
+        const inspected = selected.length > 0 ? selected : Object.values(location().objects);
 
-        return selected.length > 0 ? selected : Object.values(location().objects);
+        // group them by type, each type where its first object stands
+        const groups = new Map<string, ObjectReference[]>();
+        for (const reference of inspected) {
+            const key = ObjectTypeReference.key(reference);
+            groups.set(key, [...(groups.get(key) ?? []), reference]);
+        }
+
+        return [...groups.values()];
     };
 }
 
-/** The properties of an inspected object. */
+/** Render an inspector's header: the one object's icon and title, else how many it inspects. */
+export function InspectorHeader(properties: {
+    /** The objects it inspects. */
+    readonly references: readonly ObjectReference[];
+}): JSX.Element {
+    // read the first object, which titles the header alone
+    const locale = useLocale();
+    const found = useObject(() => properties.references[0]);
+
+    return (
+        <Show when={properties.references.length > 0}>
+            <Header>
+                <Show
+                    when={properties.references.length === 1 && found()}
+                    keyed
+                    fallback={
+                        <HeaderTitle>
+                            {locale().render(
+                                t`${locale().number(properties.references.length)} selected`,
+                            )}
+                        </HeaderTitle>
+                    }
+                >
+                    {(object) => <InspectorTitle object={object} />}
+                </Show>
+            </Header>
+        </Show>
+    );
+}
+
+/** Render a found object's icon and title in a header. */
+function InspectorTitle(properties: { readonly object: LookupObject }): JSX.Element {
+    const appearance = useAppearance(properties.object.type);
+    const shown = () => appearance(properties.object.row);
+
+    return (
+        <>
+            {/* Icon, where its type shows one */}
+            <Show when={shown().icon !== undefined && shown()} keyed>
+                {(each) => (
+                    <HeaderIcon>
+                        <ChoiceIcon
+                            choice={{
+                                value: properties.object.row.id,
+                                title: each.title,
+                                icon: each.icon,
+                                color: each.color,
+                            }}
+                        />
+                    </HeaderIcon>
+                )}
+            </Show>
+            <HeaderTitle>{shown().title}</HeaderTitle>
+        </>
+    );
+}
+
+/** The properties of inspected objects of one type. */
 export interface InspectorObjectProperties {
-    /** The object. */
-    readonly reference: ObjectReference;
-    /** What the inspector shows of the object. */
+    /** The objects, one or several set together. */
+    readonly references: readonly ObjectReference[];
+    /** What the inspector shows of the objects. */
     readonly children: JSX.Element;
 }
 
-/** Render an inspected object's groups of properties below each other, set through its place. */
+/** Render inspected objects' groups of properties below each other, set through their place. */
 export function InspectorObject(properties: InspectorObjectProperties): JSX.Element {
+    // set one object as the current one, several as a selection
+    const placed = () => {
+        const [first] = properties.references;
+
+        return properties.references.length === 1 && first !== undefined
+            ? Place.current(first)
+            : Place.selected(properties.references);
+    };
+
     return (
-        <div ref={place(() => Place.current(properties.reference))} {...style.attrs(styles.object)}>
+        <div ref={place(placed)} {...style.attrs(styles.object)}>
             {properties.children}
         </div>
     );
 }
 
-/** Render an object's title and the properties its type declares, the empty state once gone. */
+/** Render the properties objects of one type declare, the empty state once all are gone. */
 export function InspectorProperties(properties: {
-    readonly reference: ObjectReference;
+    /** The objects, one or several set together. */
+    readonly references: readonly ObjectReference[];
 }): JSX.Element {
-    const found = useObject(() => properties.reference);
+    const found = useObjects(() => properties.references);
 
     return (
-        <Show when={found()} keyed fallback={<InspectorEmpty />}>
-            {(object) => <InspectorPropertiesValues object={object} />}
+        <Show when={found().length > 0} fallback={<InspectorEmpty />}>
+            <InspectorPropertiesValues objects={found()} />
         </Show>
     );
 }
 
-/** Render the inspector a frame draws where its view declares none: each object's properties. */
+/** Render the inspector a frame draws where its view declares none: the objects' properties. */
 export function InspectorPanel(properties: { readonly view: View }): JSX.Element {
     const inspected = useInspected(properties.view);
 
     return (
-        <Inspector>
-            <For each={inspected()} fallback={<InspectorEmpty />}>
-                {(reference) => (
-                    <InspectorObject reference={reference}>
-                        <InspectorProperties reference={reference} />
-                    </InspectorObject>
-                )}
-            </For>
-        </Inspector>
+        <>
+            <InspectorHeader references={inspected().flat()} />
+            <Inspector>
+                <For each={inspected()} fallback={<InspectorEmpty />}>
+                    {(references) => (
+                        <InspectorObject references={references}>
+                            <InspectorProperties references={references} />
+                        </InspectorObject>
+                    )}
+                </For>
+            </Inspector>
+        </>
     );
 }
 
-/** Render a found object's title and the properties its type declares. */
-function InspectorPropertiesValues(properties: { readonly object: LookupObject }): JSX.Element {
-    const { type, row } = properties.object;
-    const appearance = useAppearance(type);
+/** Render the properties found objects' type declares. */
+function InspectorPropertiesValues(properties: {
+    readonly objects: readonly LookupObject[];
+}): JSX.Element {
+    // read the objects' one type and their rows
+    const locale = useLocale();
+    const type = () => present(properties.objects[0], "an inspected object").type;
+    const rows = () => properties.objects.map((object) => object.row);
 
     return (
         <ObjectProperties>
-            <ObjectPropertiesTitle>{appearance(row).title}</ObjectPropertiesTitle>
+            <ObjectPropertiesTitle>
+                {locale().render(t.context("title")`Properties`)}
+            </ObjectPropertiesTitle>
             <ObjectPropertiesValues>
-                <For each={type.properties}>
-                    {(name) => <ObjectProperty object={type} row={row} name={name} />}
+                <For each={type().properties}>
+                    {(name) => <ObjectProperty object={type()} rows={rows()} name={name} />}
                 </For>
             </ObjectPropertiesValues>
         </ObjectProperties>

@@ -59,7 +59,9 @@ export function ObjectTermProperties(properties: ObjectTermPropertiesProperties)
             </ObjectPropertiesTitle>
             <ObjectPropertiesValues>
                 <For each={PROPERTIES}>
-                    {(name) => <ObjectProperty object={term} row={properties.term} name={name} />}
+                    {(name) => (
+                        <ObjectProperty object={term} rows={[properties.term]} name={name} />
+                    )}
                 </For>
             </ObjectPropertiesValues>
         </ObjectProperties>

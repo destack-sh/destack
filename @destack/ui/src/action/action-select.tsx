@@ -1,3 +1,4 @@
+import { t } from "@destack/locale";
 import type { Action, ActionInputs, Choice } from "@destack/object";
 import type { IconName } from "@destack/icon";
 import * as style from "@destack/style";
@@ -7,8 +8,10 @@ import {
     For,
     type JSX,
     latest,
+    Match,
     omit,
     Show,
+    Switch,
     useAction,
     useLocale,
     onSettled,
@@ -79,14 +82,17 @@ export function ActionSelect<Inputs extends ActionInputs>(
     // keep the last titles while the next ones load
     const chosen = () => latest(() => own.chosen());
 
-    // show what it is set to, else what stands for nothing
+    // show what it is set to, that its objects differ, else what stands for nothing
+    const isMixed = () => own.values().length > 1;
     const isSet = () => chosen().some((choice) => choice.value !== null);
     const nothing = () =>
         properties.placeholder ?? chosen()[0]?.title ?? locale().render(properties.action.title);
     const label = () =>
         [
             locale().render(properties.action.title),
-            locale().list(chosen().map((choice) => choice.title)),
+            isMixed()
+                ? locale().render(t.context("option")`Mixed`)
+                : locale().list(chosen().map((choice) => choice.title)),
         ]
             .filter((each) => each !== "")
             .join(": ");
@@ -134,8 +140,7 @@ export function ActionSelect<Inputs extends ActionInputs>(
                         />
                     )}
                 >
-                    <Show
-                        when={isSet() || (chosen().length > 0 && properties.children !== undefined)}
+                    <Switch
                         fallback={
                             <>
                                 {mark()}
@@ -143,10 +148,26 @@ export function ActionSelect<Inputs extends ActionInputs>(
                             </>
                         }
                     >
-                        {properties.children === undefined
-                            ? standard()
-                            : properties.children(chosen())}
-                    </Show>
+                        {/* Mixed */}
+                        <Match when={isMixed()}>
+                            {mark()}
+                            <span {...style.attrs(styles.text)}>
+                                {locale().render(t.context("option")`Mixed`)}
+                            </span>
+                        </Match>
+
+                        {/* Set */}
+                        <Match
+                            when={
+                                isSet() ||
+                                (chosen().length > 0 && properties.children !== undefined)
+                            }
+                        >
+                            {properties.children === undefined
+                                ? standard()
+                                : properties.children(chosen())}
+                        </Match>
+                    </Switch>
                 </DropdownMenuTrigger>
 
                 {/* Menu that picks another */}

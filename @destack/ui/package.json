@@ -176,6 +176,7 @@
         "./object-verification": "./src/object-verification/index.ts",
         "./object-view": "./src/object-view/index.ts",
         "./object-properties": "./src/object-properties/index.ts",
+        "./object-properties/actions": "./src/object-properties/actions.ts",
         "./object-table": "./src/object-table/index.ts",
         "./icon": "./src/icon/index.ts",
         "./icon.stylex": "./src/icon/icons.stylex.ts",

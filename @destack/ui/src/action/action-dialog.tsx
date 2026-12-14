@@ -322,15 +322,15 @@ function ActionPick(properties: {
     /** The input to pick. */
     readonly input: ActionInput;
 }): JSX.Element {
-    // title the list by the action, and start on the value it has
+    // title the list by the action, and start on the one value it has
     const locale = useLocale();
     const { question, answer } = properties.asking;
     const { action, element } = question;
     const title = () => locale().render(action.title);
     const own = useAction(() => ({ action, element, given: question.values }));
     const chosen = createMemo(() => own.values().map((value) => JSON.stringify(value)));
-    const [first] = untrack(chosen);
-    const start = first === undefined ? {} : { defaultValue: first };
+    const [first, ...others] = untrack(chosen);
+    const start = first === undefined || others.length > 0 ? {} : { defaultValue: first };
     const close = (isOpen: boolean): void => {
         if (!isOpen) {
             answer(undefined);

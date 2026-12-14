@@ -934,7 +934,7 @@
         },
         "1cw68cev6l51o": {
             "source": "{$p0} selected",
-            "locations": ["src/action/action-bar.tsx"],
+            "locations": ["src/action/action-bar.tsx", "src/inspector/inspector.tsx"],
             "translation": "{$p0} sélectionnés"
         },
         "1cwl31ob4ej4t": {
@@ -2524,6 +2524,11 @@
             "source": "Another kind of file",
             "locations": ["src/file-item/limits.ts"],
             "translation": "Autre type de fichier"
+        },
+        "1vo047cea2oc6": {
+            "source": "A space's frame on a phone, its side panels laid over the shown app.",
+            "locations": ["src/shell/shell.browser.scenario.tsx"],
+            "translation": "Le cadre d’un espace sur un téléphone, ses panneaux latéraux posés sur l’app affichée."
         },
         "1vqjt2w33d0q2": {
             "source": "Clear",
@@ -7409,6 +7414,7 @@
             "source": "Properties",
             "context": "title",
             "locations": [
+                "src/inspector/inspector.tsx",
                 "src/object-properties/actions.ts",
                 "src/object-properties/object-properties.scenario.tsx"
             ],
@@ -8724,7 +8730,11 @@
         "8gqy27j1uqn7": {
             "source": "Mixed",
             "context": "option",
-            "locations": ["src/value-field/state.tsx"],
+            "locations": [
+                "src/action/action-select.tsx",
+                "src/object-properties/object-properties.tsx",
+                "src/value-field/state.tsx"
+            ],
             "translation": "Mixte"
         },
         "8gtadyx7iqaj": {
