@@ -230,8 +230,12 @@ const styles = style.create({
             ":focus": swatch.destructiveTint,
         },
     },
+    // center a check or dot in the column of end buttons
     indicator: {
         display: "inline-flex",
+        justifyContent: "center",
+        flexShrink: 0,
+        width: MEDIA_WIDTH,
         marginInlineStart: "auto",
         color: color.mutedForeground,
     },
