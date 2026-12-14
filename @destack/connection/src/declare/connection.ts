@@ -12,7 +12,7 @@ import { schema } from "@destack/schema";
 export const ConnectionSpec = schema.object({
     /** The protected resource the credential is for, the API's base URL (RFC 8707). */
     resource: schema.url({ protocol: /^https$/u }),
-    /** The scopes the calls need, as the authorization server names them. */
+    /** The scopes the calls need, as the authorization server defines them. */
     scopes: schema.array(schema.string().min(1)).default([]),
 });
 /** What a package needs of a connection. */

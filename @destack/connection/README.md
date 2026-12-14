@@ -4,9 +4,10 @@ Connect external accounts once, and call their APIs with credentials kept in a v
 
 ## Overview
 
-`@destack/connection` is a credential broker after Nango: declared APIs, connected accounts, and an egress that adds the credential to each call.
+`@destack/connection` is a credential broker, like Nango with an egress that adds the credential outside the package.
+You declare the APIs a package calls, connect external accounts once, and call the APIs without the credential.
 
-1. **Declarations**: declare an API and the scopes its calls need with `defineConnection`, and call it through the bound `ExternalClient`.
+1. **Connections**: declare an API and the scopes its calls need with `defineConnection`, and call it through the bound `ExternalClient`.
 2. **Protocols**: set how a `connection` authenticates with a `ConnectionProtocol`, such as an API key or an OAuth grant.
 3. **Credentials**: authorize, complete and rotate a `connection`'s credential.
 4. **Signatures**: sign HTTP messages by RFC 9421 with `MessageSignature`.
@@ -29,7 +30,6 @@ const site = definePackage({
     title: t`Site`,
     description: t`Show a site's pages.`,
     icon: "globe",
-    color: "blue",
     resources: [github],
     mounts: [repositories],
 });
@@ -48,9 +48,9 @@ export default implementPackage(site, (context) => {
 
 ## Reference
 
-### Declarations
+### Connections
 
-`defineConnection({ name, spec })` declares a connection, and a stack or a person binds it at install.
+A package declares each external API it calls with `defineConnection`, and a stack or a person binds a connected account at install.
 
 ```ts
 import { defineConnection } from "@destack/connection/declare";
@@ -62,16 +62,31 @@ export const stripe = defineConnection({
 });
 ```
 
-The bound `ExternalClient` has the API's `url` and `ExternalClient.fetch(path, init)`.
+`resource` must be an HTTPS URL, and the credential is for that API only (RFC 8707).
 
-| Spec field | What it is                                                     |
-| ---------- | -------------------------------------------------------------- |
-| `resource` | the API's HTTPS base URL, the protected resource of RFC 8707   |
-| `scopes`   | the scopes the calls need, in the authorization server's names |
+```ts excerpt src/declare/connection.ts
+export const ConnectionSpec = schema.object({
+    /** The protected resource the credential is for, the API's base URL (RFC 8707). */
+    resource: schema.url({ protocol: /^https$/u }),
+    /** The scopes the calls need, as the authorization server defines them. */
+    scopes: schema.array(schema.string().min(1)).default([]),
+});
+```
+
+Your server calls the API through the bound `ExternalClient`; the egress of the host adds the credential to each call, **outside the package**.
+
+```ts excerpt ../resource/src/declare/external.ts
+export interface ExternalClient {
+    /** The resource's address below the host's egress that calls go to. */
+    readonly url: string;
+    /** Call a path below the resource, the egress applying what the resource needs. */
+    readonly fetch: (path: string, init?: RequestInit) => Promise<Response>;
+}
+```
 
 ### Protocols
 
-A connection's `protocol` sets how its calls authenticate, and an `integration` is an external app's OAuth client.
+The `protocol` of a connection sets how its calls authenticate, and an `integration` is the OAuth client of an external app.
 
 ```ts
 import type { ConnectionProtocol } from "@destack/connection/object";
@@ -101,16 +116,16 @@ A person supplies the material of the first five kinds, and an `issuer` issues t
 
 ### Credentials
 
-#### Authorization
+#### connection.authorize
 
-`connection.authorize` answers the page a person approves on, and `connection.complete` takes the redirect's query.
+An OAuth connection needs a person's approval: `connection.authorize` returns the page the person approves on, and `connection.complete` takes the redirect's query back.
 
 ```ts
 import type connectionPackage from "@destack/connection/client";
 import type { ObjectClient, ObjectsOf } from "@destack/object/client";
 import type { Identifier } from "@destack/schema";
 
-/** Start a connection's authorization, answering the page the person approves it on. */
+/** Start a connection's authorization, and return the page the person approves it on. */
 export async function startConnecting(
     client: ObjectClient<ObjectsOf<typeof connectionPackage>>,
     scope: string,
@@ -133,15 +148,11 @@ export async function finishConnecting(
 }
 ```
 
-#### Rotation
+#### connection.rotate
 
-`connection.rotate` stores new material, such as an API key.
+`connection.rotate` stores new material for a connection, such as a new API key.
 
 ```ts
-import type connectionPackage from "@destack/connection/client";
-import type { ObjectClient, ObjectsOf } from "@destack/object/client";
-import type { Identifier } from "@destack/schema";
-
 /** Rotate a Stripe connection to a new secret key. */
 export async function rotateStripeKey(
     client: ObjectClient<ObjectsOf<typeof connectionPackage>>,
@@ -155,8 +166,7 @@ export async function rotateStripeKey(
 
 ### Signatures
 
-`MessageSignature.sign(request, signer, now, crypto)` answers a copy of a request with its method, target URI and content digest signed (RFC 9421, RFC 9530).
-A signer is `{ algorithm, keyId, key }`: an HMAC secret in base64url, or an Ed25519 private JWK.
+A `"signature"` connection signs each call with `MessageSignature.sign`, over the method, the target URI and the content digest (RFC 9421, RFC 9530).
 
 ```ts
 import { MessageSignature } from "@destack/connection/signature";
@@ -169,17 +179,35 @@ const signer = { algorithm: "hmac-sha256", keyId: "key-1", key: "c2VjcmV0" } as 
 const signed = await MessageSignature.sign(request, signer, Date.now(), crypto);
 ```
 
+A signer is an HMAC secret in base64url, or an Ed25519 private JWK.
+
+```ts excerpt src/signature/signature.ts
+declare const MessageSignature: {
+    /** Sign a request with a base64url HMAC secret or an Ed25519 JWK, returning the signed copy. */
+    async sign(
+        request: Request,
+        signer: {
+            readonly algorithm: "hmac-sha256" | "ed25519";
+            readonly keyId: string;
+            readonly key: string;
+        },
+        now: number,
+        crypto: Crypto,
+    ): Promise<Request>;
+};
+```
+
 ## Comparison
 
 ### Nango
 
 Integrations, connections and the credential proxy follow Nango.
-Packages declare their APIs instead of naming connections, and never read a credential.
+A package declares the API it calls, and the egress adds the credential outside the package.
 
-| Nango                                     | `@destack/connection`   | Difference                                                              |
-| ----------------------------------------- | ----------------------- | ----------------------------------------------------------------------- |
-| an integration                            | `integration`           | The same, or registered dynamically for one connection.                 |
-| a connection                              | `connection`            | Kept in the connections' vault, refreshed by its controller.            |
-| `nango.proxy({ endpoint, connectionId })` | `api.fetch(path)`       | Bound by declaration, without naming the connection.                    |
-| auth modes: OAuth, API key, basic, …      | `ConnectionProtocol`    | Adds AWS Signature Version 4, HTTP signatures, mTLS and token exchange. |
-| the Connect UI                            | `authorize`, `complete` | The calling app shows the page.                                         |
+| Nango                                     | `@destack/connection`                         | Difference                                               |
+| ----------------------------------------- | --------------------------------------------- | -------------------------------------------------------- |
+| integration                               | `integration`                                 | or registered for one connection                         |
+| connection                                | `connection`                                  |                                                          |
+| `nango.proxy({ endpoint, connectionId })` | `api.fetch(path)`                             | without a connection id                                  |
+| auth modes                                | `ConnectionProtocol`                          | adds AWS SigV4, HTTP signatures, mTLS and token exchange |
+| Connect UI                                | `connection.authorize`, `connection.complete` | your app shows the page                                  |
