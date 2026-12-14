@@ -1004,6 +1004,7 @@ test("record abandoned waits", async () => {
                 attributes: {
                     "destack.replica.name": documents,
                     "destack.replica.scope": otherSpaceId,
+                    "destack.replica.log": head.log,
                     "destack.replica.sequence": present(replicated?.home, "the replica's home")
                         .sequence,
                     "destack.watermark.log": head.log,
