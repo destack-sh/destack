@@ -86,17 +86,17 @@ export type Accent = schema.Infer<typeof Accent>;
 
 /** How a person wants pages displayed, each choice read from its setting. */
 export const Display = schema.object({
-    /** The appearance. */
+    /** The appearance: light, dark, or the device's with system. */
     appearance: Appearance,
-    /** The text size. */
+    /** The size of text. */
     textSize: TextSize,
-    /** The density, or null for the theme's. */
+    /** The spacing of controls, or null for the theme's. */
     density: Density.nullable(),
-    /** The contrast. */
+    /** The contrast: standard, more, or the device's with system. */
     contrast: Contrast,
-    /** The motion. */
+    /** The motion: full, reduced, or the device's with system. */
     motion: Motion,
-    /** The accent, or null for the theme's. */
+    /** A hue or a color in place of the theme's accent, or null for the theme's. */
     accent: Accent.nullable(),
     /** The interface face, or null for the theme's. */
     typeface: Typeface.exclude(["systemMono", "fraunces"]).nullable(),

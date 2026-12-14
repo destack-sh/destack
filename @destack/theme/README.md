@@ -4,7 +4,8 @@ Theme views with a page, an accent and ten hues, solved for contrast in light an
 
 ## Overview
 
-`@destack/theme/tokens.stylex` is shadcn/ui's neutral roles and ten hues as StyleX constants, and `defineTheme` fills them in with Radix Themes' radius and scaling.
+`@destack/theme` is a person's theme, like shadcn/ui's roles with Radix Themes' radius and scaling.
+You give `defineTheme` a few seeds, which it solves into colors for contrast in light and dark, and views read them from `tokens.stylex`.
 
 1. **Themes**: declare a theme from a few seeds with `defineTheme`, or take a built-in one such as `destackTheme`.
 2. **Display**: compute a theme's custom properties for a person's `Display` with `Theme.variables`.
@@ -49,19 +50,53 @@ harbour.requireContrast();
 
 `defineTheme` declares a theme from seeds, and every field but `name` is optional.
 
-| Field        | What it sets                                                                           |
-| ------------ | -------------------------------------------------------------------------------------- |
-| `base`       | the seed of surfaces, text and lines, slate by default                                 |
-| `accent`     | the seed of primary actions, checked controls, focus and the first series              |
-| `ground`     | the page, text and quiet fills by day and by night                                     |
-| `hues`       | the seeds of the ten hues, Destack's for each one left out                             |
-| `radius`     | the corner treatment, `medium` by default                                              |
-| `scaling`    | the interface scale, `100%` by default                                                 |
-| `density`    | the density a person's own density setting overrides, `regular` by default             |
-| `fonts`      | the font stacks of interface and code text                                             |
-| `text`       | the text styles the theme changes, such as lighter headings                            |
-| `roles`      | the roles the theme replaces with a palette's tone or explicit colors                  |
-| `components` | the defaults the theme gives components' declared properties, such as an icon's weight |
+```ts excerpt src/theme/theme.ts
+/** A theme as authored, every field beside the name optional. */
+export const ThemeDefinition = schema
+    .object({
+        /** The name, package-local for a declared theme. */
+        name: ThemeName,
+        /** The seed of surfaces, text and lines, slate when absent. */
+        base: HexColor.exactOptional(),
+        /** The seed of primary actions, checked controls, focus and the first chart series. */
+        accent: Accent.exactOptional(),
+        /** The page, text and quiet fills by day and by night, which lines then follow. */
+        ground: schema
+            .object({
+                /** The ground by day. */
+                light: Ground,
+                /** The ground by night. */
+                dark: Ground,
+            })
+            .exactOptional(),
+        /** The seeds of the hues: the base for gray, Destack's own for each one left out. */
+        hues: schema.partialRecord(Hue, HexColor).exactOptional(),
+        /** The corner treatment, medium when absent. */
+        radius: Radius.exactOptional(),
+        /** The interface scale, 100% when absent. */
+        scaling: Scaling.exactOptional(),
+        /** The faces of interface, heading and code text. */
+        fonts: schema
+            .object({
+                /** The interface face, the system's when absent. */
+                text: Display.shape.typeface.unwrap().exactOptional(),
+                /** The heading face, the interface face when absent. */
+                display: Typeface.exactOptional(),
+                /** The code face, the system's when absent. */
+                code: Typeface.exactOptional(),
+            })
+            .exactOptional(),
+        /** The text styles the theme changes, such as lighter headings for its font. */
+        text: schema.partialRecord(TextStyleName, TextOverride).exactOptional(),
+        /** The density a person's density setting overrides, regular when absent. */
+        density: Density.exactOptional(),
+        /** The roles the theme replaces after its ground, with a palette's tone or colors. */
+        roles: schema.partialRecord(RoleName, RoleOverride).exactOptional(),
+        /** The defaults it gives components, such as the weight of every icon. */
+        components: schema.array(ComponentDefaults).exactOptional(),
+    })
+    .meta({ id: "theme.theme", title: "Theme" });
+```
 
 `@destack/theme/declare` exports Destack's own themes.
 
@@ -88,15 +123,25 @@ const variables = destackTheme.variables({
 
 A `null` field takes the theme's value.
 
-| Field        | What it sets                                               |
-| ------------ | ---------------------------------------------------------- |
-| `appearance` | `light`, `dark`, or `system` for the device's              |
-| `textSize`   | the size of text                                           |
-| `density`    | the spacing of controls, or `null`                         |
-| `contrast`   | a level from `0` to `1`, or `system` for the device's      |
-| `motion`     | `full`, `reduced`, or `system` for the device's            |
-| `accent`     | a hue or a color in place of the theme's accent, or `null` |
-| `typeface`   | the interface typeface, or `null`                          |
+```ts excerpt src/theme/display.ts
+/** How a person wants pages displayed, each choice read from its setting. */
+export const Display = schema.object({
+    /** The appearance: light, dark, or the device's with system. */
+    appearance: Appearance,
+    /** The size of text. */
+    textSize: TextSize,
+    /** The spacing of controls, or null for the theme's. */
+    density: Density.nullable(),
+    /** The contrast: standard, more, or the device's with system. */
+    contrast: Contrast,
+    /** The motion: full, reduced, or the device's with system. */
+    motion: Motion,
+    /** A hue or a color in place of the theme's accent, or null for the theme's. */
+    accent: Accent.nullable(),
+    /** The interface face, or null for the theme's. */
+    typeface: Typeface.exclude(["systemMono", "fraunces"]).nullable(),
+});
+```
 
 ### Tokens
 
@@ -211,7 +256,7 @@ const display: Display = {
     density: null, // the theme's
     contrast: "system", // the device's
     motion: "reduced",
-    accent: "blue", // the theme's
+    accent: "blue", // the theme's own blue
     typeface: "inter",
 };
 const variables = titanTheme.variables(display);
@@ -320,9 +365,19 @@ export const theme = defineTheme({
     base: "#8b8d98", // grayColor
     radius: "large",
     scaling: "105%",
-    density: "compact", // Radix Themes has none
+    density: "compact",
 });
 ```
+
+The props of `<Theme>` map to the fields of a theme.
+
+| Radix Themes  | `@destack/theme` | Difference                      |
+| ------------- | ---------------- | ------------------------------- |
+| `accentColor` | `accent`         | a hue or any color              |
+| `grayColor`   | `base`           | any color                       |
+| `radius`      | `radius`         |                                 |
+| `scaling`     | `scaling`        |                                 |
+| none          | `density`        | a person's setting overrides it |
 
 ### shadcn/ui
 
@@ -341,3 +396,13 @@ export const styles = style.create({
     line: { stroke: swatch.series2Mark }, // --chart-2
 });
 ```
+
+The variables of shadcn/ui map to tokens.
+
+| shadcn/ui                  | `@destack/theme`                 | Difference                   |
+| -------------------------- | -------------------------------- | ---------------------------- |
+| `--card`, `--foreground`   | `color.card`, `color.foreground` |                              |
+| `--primary`                | `swatch.accentSolid`             | solved for contrast          |
+| `--destructive`            | `swatch.destructiveSolid`        | also a tint, text and a mark |
+| `--accent` for hover       | `color.hover`                    |                              |
+| `--chart-1` to `--chart-5` | `swatch.series1Mark`, …          |                              |
