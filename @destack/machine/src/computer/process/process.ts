@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Environment } from "@destack/environment";
 import { Release } from "@destack/update/release";
-import { UniverseHome } from "./home.ts";
+import { MachineHome } from "./home.ts";
 import { waitAborted } from "@destack/environment";
 import { type LoopbackEndpoint, ENDPOINT_FILE, LOCK_FILE, Loopback } from "./endpoint.ts";
 import { MachineError } from "../../error/index.ts";
@@ -87,7 +87,7 @@ export class MachineProcess {
 
     /** Address the machine process of the current release home. */
     static current(environment: MachineHost): MachineProcess {
-        return new MachineProcess(UniverseHome.current(environment).directory, environment);
+        return new MachineProcess(MachineHome.current(environment).directory, environment);
     }
 
     /** Recognize connection failures retained by the service client's transport error. */

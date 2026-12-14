@@ -8,7 +8,7 @@ import { Profile } from "@destack/update/release";
 const CHECKOUTS = "Destack";
 
 /** A profile installed at a device directory for one user, signing in at a universe. */
-export class UniverseHome {
+export class MachineHome {
     /** The profile installed here, which names its commands, directory and application. */
     readonly profile: Profile;
     /** The origin of the universe people sign in at. */
@@ -33,11 +33,11 @@ export class UniverseHome {
     }
 
     /** Read the home of the profile the build selected, at its universe and directory when set. */
-    static current(environment: Environment<"process" | "host">): UniverseHome {
+    static current(environment: Environment<"process" | "host">): MachineHome {
         const { variables } = environment.process;
         const profile = Profile.current(environment);
 
-        return new UniverseHome(
+        return new MachineHome(
             profile,
             variables["DESTACK_UNIVERSE_ORIGIN"] ?? profile.universe,
             environment.host.home,

@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { Simulation } from "@destack/environment/simulation";
-import { Autostart, UniverseHome } from "@destack/machine/computer";
+import { Autostart, MachineHome } from "@destack/machine/computer";
 import { Profile } from "@destack/update/release";
 import { expect, test, refusal } from "@destack/test";
 import { type InstalledRelease, Release, type StagedRelease, UpdateError } from "@destack/update";
@@ -112,12 +112,7 @@ class RunningSetup extends Setup {
     constructor(running: string, started: string) {
         const done: string[] = [];
         super({
-            home: new UniverseHome(
-                new Profile("release"),
-                "https://destack.app",
-                "/home/ada",
-                HOME,
-            ),
+            home: new MachineHome(new Profile("release"), "https://destack.app", "/home/ada", HOME),
             autostart: new RunningAutostart(done),
             desktop: new RunningDesktop(done),
             environment,

@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { Application } from "@destack/desktop/workload";
 import { Autostart } from "@destack/machine/computer";
-import { MachineProcess, START_TIMEOUT_MILLISECONDS, UniverseHome } from "@destack/machine/process";
+import { MachineProcess, START_TIMEOUT_MILLISECONDS, MachineHome } from "@destack/machine/process";
 import { Release } from "@destack/update/release";
 import { RequestId } from "@destack/sync";
 import { present } from "@destack/schema";
@@ -30,7 +30,7 @@ const POLL_MILLISECONDS = 250;
 /** This computer's Destack setup in a universe's home: its machine, OS supervision and desktop. */
 export class Setup {
     /** The universe's home the setup installs in, with the machine's state. */
-    readonly home: UniverseHome;
+    readonly home: MachineHome;
     /** The machine process of the home's state directory. */
     readonly machine: MachineProcess;
     /** The machine's supervision by the OS at login. */
@@ -44,7 +44,7 @@ export class Setup {
 
     /** Take the setup of a universe's home in an environment, with its supervision and desktop. */
     constructor(fields: {
-        readonly home: UniverseHome;
+        readonly home: MachineHome;
         readonly autostart: Autostart;
         readonly desktop: Application;
         readonly environment: CommandEnvironment;
@@ -60,7 +60,7 @@ export class Setup {
 
     /** Read the setup of this universe in an environment. */
     static async current(environment: CommandEnvironment): Promise<Setup> {
-        const home = UniverseHome.current(environment);
+        const home = MachineHome.current(environment);
         const autostart = await Autostart.of(home.directory, environment);
 
         return new Setup({

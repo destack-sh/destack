@@ -1,6 +1,6 @@
 import { GitAuthor } from "@destack/git";
 import { resolve } from "node:path";
-import { UniverseHome } from "@destack/machine/process";
+import { MachineHome } from "@destack/machine/process";
 import { PackageName } from "@destack/package";
 import { present } from "@destack/schema";
 import { CommandOption, type CommandBody } from "../command/command.ts";
@@ -57,7 +57,7 @@ export const newCommand: CommandBody = {
         // check the repository out under the checkouts directory, else where asked, with the package committed in it
         const target =
             directory === undefined || directory === ""
-                ? UniverseHome.current(context.environment).checkout(remote)
+                ? MachineHome.current(context.environment).checkout(remote)
                 : resolve(directory);
         const created = await device.machine().checkout.create({
             machineId: (await device.loopback.read()).machine,

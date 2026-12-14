@@ -1,4 +1,4 @@
-import { UniverseHome } from "@destack/machine/process";
+import { MachineHome } from "@destack/machine/process";
 import type { CommandBody } from "../command/command.ts";
 import type { Terminal } from "../terminal/index.ts";
 import { Setup } from "./setup.ts";
@@ -36,7 +36,7 @@ export const statusCommand: CommandBody = {
     async run({ isJson: json }, context) {
         // read the local home and probe the running machine without starting it
         const { environment } = context;
-        const home = UniverseHome.current(environment);
+        const home = MachineHome.current(environment);
         const setup = await Setup.current(environment);
         const deadline = environment.clock.timeout(PROBE_MILLISECONDS);
         const version = await setup.version(deadline);

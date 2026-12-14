@@ -1,9 +1,9 @@
 import { expect, test } from "@destack/test";
 import { Profile } from "@destack/update/release";
-import { UniverseHome } from "./home.ts";
+import { MachineHome } from "./home.ts";
 
 test("place checkouts by remote", () => {
-    const home = new UniverseHome(
+    const home = new MachineHome(
         new Profile("local"),
         "http://destack.localhost:4100",
         "/Users/ada",

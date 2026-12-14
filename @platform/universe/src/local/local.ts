@@ -30,7 +30,7 @@ import {
     type LoopbackCredential,
     type MachineEnrollment,
 } from "@destack/machine/device";
-import { UniverseHome } from "@destack/machine/home";
+import { MachineHome } from "@destack/machine/home";
 import { Command } from "@destack/machine/process";
 import { PrintTransport } from "@destack/mail/print";
 import { Bookmark } from "@destack/object/client";
@@ -242,7 +242,7 @@ export class LocalUniverse {
     /** The loopback port each of the universe's services listens on. */
     readonly ports: LocalPorts;
     /** The device the universe's machine, desktop app and cli share. */
-    readonly home: UniverseHome;
+    readonly home: MachineHome;
     /** The platform deployed at the universe's loopback ports. */
     readonly deployment: Deployment;
     /** The host the universe and the machines run on. */
@@ -270,8 +270,8 @@ export class LocalUniverse {
         this.ports = ports;
         this.home =
             stored === DEFAULT_NAME
-                ? new UniverseHome(profile, origin, user)
-                : new UniverseHome(profile, origin, user, resolve(directory, "device"));
+                ? new MachineHome(profile, origin, user)
+                : new MachineHome(profile, origin, user, resolve(directory, "device"));
 
         // deploy the platform at the universe's ports, one region on Bun and every region on workerd
         const regions = runtime === "bun" ? LOCAL_REGIONS : REGIONS;
@@ -561,7 +561,7 @@ export class LocalUniverse {
         await this.#acceptOwner(device);
         await this.#seed(device, initial);
         const release = new Profile("release");
-        const main = new UniverseHome(release, release.universe, this.environment.host.home);
+        const main = new MachineHome(release, release.universe, this.environment.host.home);
         await Promise.all(
             PACKAGES.map(async (name) => {
                 const head = await this.#clone(main.checkout(`/${name}.git`));
@@ -849,7 +849,7 @@ export class LocalUniverse {
 
         // read each seeded app's HEAD commit
         const release = new Profile("release");
-        const main = new UniverseHome(release, release.universe, environment.host.home);
+        const main = new MachineHome(release, release.universe, environment.host.home);
         const commits = await Promise.all(
             PACKAGES.map(
                 async (name) =>

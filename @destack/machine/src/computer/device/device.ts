@@ -92,7 +92,7 @@ import { MachineError } from "../../error/index.ts";
 import installationPackage from "@destack/installation/package";
 import { LoopbackCredential } from "./credential.ts";
 import { computer, signIn, type SignInMethod, type SignInState } from "./object/index.ts";
-import { Loopback, UniverseHome } from "../process/index.ts";
+import { Loopback, MachineHome } from "../process/index.ts";
 import { type Clock, type Environment, FileSystemError } from "@destack/environment";
 import accountPackage from "@destack/account/package";
 
@@ -199,7 +199,7 @@ export class ComputerDevice<
     static current(
         environment: Environment<"files" | "process" | "host" | "server">,
     ): Promise<ComputerDevice<LoopbackCredential>> {
-        const home = UniverseHome.current(environment);
+        const home = MachineHome.current(environment);
 
         return ComputerDevice.open({ home: home.directory, environment, universe: home.universe });
     }

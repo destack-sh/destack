@@ -73,7 +73,7 @@ import {
 import { ComputerServer } from "./server/index.ts";
 import { BunSpaceStorage } from "../bun/storage.ts";
 import { computer, type MachineEnrollment, signIn } from "./device/object/index.ts";
-import { ENDPOINT_FORMAT, MachineProcess, LOCK_FILE, UniverseHome } from "./process/index.ts";
+import { ENDPOINT_FORMAT, MachineProcess, LOCK_FILE, MachineHome } from "./process/index.ts";
 import { Builder } from "./build.ts";
 import { type JobHandler, MachineRunner, type RunnerFunction } from "../machine/runner.ts";
 import { BUILD_COMPILE } from "../installation/compile.ts";
@@ -1074,7 +1074,7 @@ export class Computer implements AsyncDisposable {
     } {
         // take the universe the environment names, else the universe's
         const environment = host.process.variables;
-        const home = UniverseHome.current(host);
+        const home = MachineHome.current(host);
         const { universe } = home;
         if (!URL.canParse(universe)) {
             throw MachineError.of(
@@ -1237,7 +1237,7 @@ export class Computer implements AsyncDisposable {
 
         // compose the machine with the system's keychains, this channel's distribution and its toolchain
         const stopping = new AbortController();
-        const home = UniverseHome.current(environment);
+        const home = MachineHome.current(environment);
         const installed = home.distribution(environment);
         const { isStandalone } = environment.process.runtime;
         const toolchain = isStandalone
