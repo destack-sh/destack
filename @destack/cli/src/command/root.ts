@@ -4,7 +4,7 @@ import { completionCommand } from "../device/completion.ts";
 
 /** The journeys the root's help lists its commands under, in the order a person meets them. */
 const JOURNEYS = [
-    { title: "you", commands: ["login", "logout", "whoami", "self", "completion"] },
+    { title: "you", commands: ["login", "logout", "whoami", "status", "self", "completion"] },
     { title: "spaces", commands: ["switch"] },
     {
         title: "apps",
@@ -48,6 +48,11 @@ const COMMANDS = {
         description: "Show the person signed in on this machine and the space the terminal acts in",
         load: async (context) =>
             (await context.module(() => import("../device/login.ts"))).whoamiCommand,
+    },
+    status: {
+        description: "Show this computer's machine status, signed-in account, and active space",
+        load: async (context) =>
+            (await context.module(() => import("../device/status.ts"))).statusCommand,
     },
     switch: {
         description:
