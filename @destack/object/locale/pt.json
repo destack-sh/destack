@@ -2,6 +2,12 @@
     "package": "package-01a0d462-1b26-7401-be27-6258e0a32141",
     "locale": "pt",
     "messages": {
+        "10ck15o7oprah": {
+            "source": "Proposed",
+            "context": "title",
+            "locations": ["src/dictionary/term.ts"],
+            "translation": "Propostos"
+        },
         "10micdeon0xuf": {
             "source": "Change {$type}",
             "context": "action",
@@ -481,6 +487,12 @@
             "context": "option",
             "locations": ["src/filter/comparison.ts"],
             "translation": "amanhã"
+        },
+        "2hlzdnnutd3oj": {
+            "source": "Dictionary",
+            "context": "title",
+            "locations": ["src/dictionary/term.ts"],
+            "translation": "Dicionário"
         },
         "2hpte27ahuxhw": {
             "source": "Explain",

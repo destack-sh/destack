@@ -9,6 +9,7 @@ import type { Erasure } from "./trait.ts";
 import { ObjectFileLimits, ObjectFile } from "../file/file.ts";
 import { TextList } from "../field/list.ts";
 import { Condition, type OpenCondition } from "@destack/db";
+import { ObjectView } from "../presentation/view.ts";
 
 /** The options a type's presentation takes. */
 const PRESENTABLE_OPTIONS: ReadonlySet<string> = new Set<keyof PresentableOptions>([
@@ -18,6 +19,7 @@ const PRESENTABLE_OPTIONS: ReadonlySet<string> = new Set<keyof PresentableOption
     "color",
     "cover",
     "card",
+    "views",
 ]);
 
 /** The fields an object is titled by when its type names none, the first one it has. */
@@ -99,6 +101,8 @@ export interface PresentableOptions {
     readonly cover?: ObjectFileLimits;
     /** The fields a card shows beside the chip. */
     readonly card?: readonly string[];
+    /** The views lists show the objects in, the first one by default. */
+    readonly views?: readonly ObjectView[];
 }
 
 /** The enum or state field whose current choice gives each object its icon or color. */
@@ -167,6 +171,8 @@ const PresentationSchema = schema.object({
         .exactOptional(),
     /** The fields a card shows beside the chip. */
     card: schema.array(schema.string().min(1)).exactOptional(),
+    /** The views lists show the objects in, the first one by default. */
+    views: schema.array(ObjectView).min(1).exactOptional(),
 });
 /** The presentation of an object type. */
 export type Presentation = schema.Infer<typeof PresentationSchema>;
@@ -269,6 +275,7 @@ export const Presentable = {
                 ? {}
                 : { cover: { field: PresentableField.cover, limits: options.cover } }),
             ...(options.card === undefined ? {} : { card: options.card }),
+            ...(options.views === undefined ? {} : { views: options.views }),
         });
     },
 
