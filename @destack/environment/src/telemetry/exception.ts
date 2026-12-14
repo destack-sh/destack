@@ -1,12 +1,9 @@
 import type { Attributes, Span } from "@opentelemetry/api";
-import { DomainError, Failure } from "@destack/error";
+import { DomainError, Failure, REASON_ATTRIBUTE } from "@destack/error";
 import { schema } from "@destack/schema";
 
 /** The event name of an exception on a log record or a span, as OpenTelemetry names it. */
 export const EXCEPTION_EVENT = "exception";
-
-/** The attribute with a failure's reason, such as REVISION_STALE, beside its code in error.type. */
-export const REASON_ATTRIBUTE = "destack.error.reason";
 
 /** The attribute with a schema error's issues, each as its path and code. */
 const ISSUES_ATTRIBUTE = "destack.exception.issues";
