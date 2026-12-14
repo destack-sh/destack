@@ -42,11 +42,56 @@ export class Dataflow implements Arrangement {
     readonly nodes: readonly Node[];
     /** What the subscriber has. */
     readonly sink: Sink;
-    /** Describe queries canonically, as a dataflow of them names them. */
+    /** Describe queries canonically without compiling nodes, for cache lookup. */
     static describe(queries: Readonly<Record<string, Query>>): string {
-        return Dataflow.#described(
-            Object.entries(queries).map(([name, query]) => new Node(name, query, query.scopes)),
+        return canonicalize(
+            Object.entries(queries).map(([name, query]) => [name, Dataflow.#describeQuery(query)]),
         );
+    }
+
+    /** Describe one query canonically by its table, scopes, selection and included relations. */
+    static #describeQuery(query: Query): unknown {
+        const children = query.with;
+
+        return {
+            table: query.table[TABLE].sqlName,
+            scopes:
+                query.scopes === "every"
+                    ? "every"
+                    : query.scopes.length <= 1
+                      ? query.scopes
+                      : [...new Set(query.scopes)].toSorted(),
+            where: query.where ?? null,
+            orderBy: query.orderBy ?? null,
+            limit: query.limit ?? null,
+            extras: query.extras ?? null,
+            aggregate: query.aggregate ?? null,
+            permission: query.permission ?? null,
+            with:
+                children === undefined
+                    ? null
+                    : Object.fromEntries(
+                          Object.entries(children).map(([name, selected]) => {
+                              const target = query.relations?.get(query.table, name);
+
+                              return [
+                                  name,
+                                  target === undefined
+                                      ? (selected ?? null)
+                                      : Dataflow.#describeQuery({
+                                            ...(selected === undefined || selected === true
+                                                ? {}
+                                                : selected),
+                                            table: target.table,
+                                            scopes: query.scopes,
+                                            ...(query.relations === undefined
+                                                ? {}
+                                                : { relations: query.relations }),
+                                        }),
+                              ];
+                          }),
+                      ),
+        };
     }
 
     /** Describe query trees canonically. */
