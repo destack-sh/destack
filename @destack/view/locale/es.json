@@ -24,12 +24,6 @@
             "locations": ["src/setting/display.ts"],
             "translation": "Newsreader"
         },
-        "11sl6gwc06v3c": {
-            "source": "Notes",
-            "context": "title",
-            "locations": ["src/location/outlet.fixture.tsx"],
-            "translation": "Notas"
-        },
         "122kwm62zbqsz": {
             "source": "Search",
             "context": "title",
@@ -285,14 +279,7 @@
         "337z6rhyerth3": {
             "source": "Views",
             "context": "title",
-            "locations": [
-                "src/location/redirect.fixture.tsx",
-                "src/scope/description.fixture.tsx",
-                "src/scope/query.fixture.tsx",
-                "src/scope/refused.fixture.tsx",
-                "src/setting/view.ts",
-                "src/static/expired.fixture.tsx"
-            ],
+            "locations": ["src/setting/view.ts"],
             "translation": "Vistas"
         },
         "3ch9gihenslde": {

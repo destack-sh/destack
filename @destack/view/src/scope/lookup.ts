@@ -1,12 +1,12 @@
 import { ObjectFile, type ObjectRow, type ObjectType, ScopePath } from "@destack/object";
 import { type ObjectReplica, Subscription } from "@destack/object/client";
-import { type JsonObject, present, schema } from "@destack/schema";
+import { type JsonObject, schema } from "@destack/schema";
 import { type ObjectReference, ObjectTypeReference } from "@destack/sync";
 import { useContext } from "solid-js";
 import { ViewError } from "../error/error.ts";
 import { ObjectLookupContext, type ViewMount } from "../page/context.ts";
-import { isServer } from "../solid/component.ts";
-import { readOnce, scopeOf, startOnRead } from "./query.ts";
+import { abortable } from "@destack/environment";
+import { scopeOf } from "./query.ts";
 import {
     type Accessor,
     createMemo,
@@ -34,8 +34,6 @@ export class ObjectLookup {
 
     /** The followed objects of each type and scope, by their key. */
     readonly #groups = new Map<string, LookupGroup>();
-    /** The types a server render's reads found, by key, which its rerenders take the rows with. */
-    readonly #types = new Map<string, ObjectType>();
     /** The owner the queries live under, as long as the view. */
     readonly #owner: Owner | null;
 
@@ -54,29 +52,6 @@ export class ObjectLookup {
 
     /** Hold an object by reference until the scope ends: pending, then undefined when missing. */
     hold(reference: ObjectReference): Accessor<LookupObject | undefined> {
-        // read it once on the server, whose render waits for the read and sends the row on
-        if (isServer) {
-            const key = ObjectTypeReference.key(reference);
-            const read = createMemo(async (): Promise<ObjectRow | undefined> => {
-                // send the row alone, keeping its type for the rerender
-                const found = await readObject(this.mount, reference);
-                if (found !== undefined) {
-                    this.#types.set(key, found.type);
-                }
-
-                return found?.row;
-            });
-
-            return () => {
-                // join the sent row with its kept type
-                const row = read();
-
-                return row === undefined
-                    ? undefined
-                    : { type: present(this.#types.get(key), `the read type '${key}'`), row };
-            };
-        }
-
         // follow the object with the others of its type and scope
         const group = this.#group(reference);
         group.hold(reference.id);
@@ -102,11 +77,10 @@ export class ObjectLookup {
         const found =
             replicaType === undefined
                 ? []
-                : await readOnce(
+                : await abortable(
                       replica
                           .$collection(replicaType)
                           .findMany({ where: replicaType.match(scope, text), limit: 1 }),
-                      this.mount.context.view,
                       signal,
                   );
 
@@ -178,7 +152,7 @@ class LookupGroup {
             onCleanup(() => stopping.abort());
             const signal = AbortSignal.any([stopping.signal, mount.signal]);
 
-            return startOnRead(follow(mount, type, held, signal));
+            return follow(mount, type, held, signal);
         });
     }
 
@@ -270,26 +244,6 @@ async function* follow(
             await live.close();
         }
     }
-}
-
-/** Read an object once by its reference, as a server render shows it, undefined when missing. */
-async function readObject(
-    mount: ViewMount,
-    reference: ObjectReference,
-): Promise<LookupObject | undefined> {
-    // take the scope's replica and the type, missing where the replica holds no such type
-    const { replica, type } = await openType(mount, reference, mount.signal);
-    if (type === undefined) {
-        return undefined;
-    }
-
-    // read it once the replica has it
-    const query = replica
-        .$collection(type)
-        .findMany({ where: { id: { in: [reference.id] } }, with: type.extended });
-    const [row] = await readOnce(query, mount.context.view, mount.signal);
-
-    return row === undefined ? undefined : { type, row: objectRow(row) };
 }
 
 /** Read a stored row's id and scope, which every stored object has. */

@@ -78,7 +78,6 @@ const CONTEXT = ViewContext.parse({
     account: "account-01996ab0-0000-7000-8000-000000000002",
     address: "@example",
     view: "cards",
-    objects: {},
     build: Digest.parse("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"),
     base: "",
     universe: "https://destack.app",
@@ -473,7 +472,7 @@ test("stop a follow between values", async () => {
     await client.card.create({ title: "Apples" }).predicted;
     const stopping = new AbortController();
     const live = client.card.findMany({}).subscribe();
-    const state = QueryState.of(live, live.ready, card, stopping.signal, false);
+    const state = QueryState.of(live, live.ready, card, stopping.signal);
     const first = await state.first;
 
     // stop the reader
@@ -503,7 +502,7 @@ test("hold an empty value until the replica has the query whole", async () => {
         },
         close: async () => {},
     };
-    const state = QueryState.of(live, answered, card, new AbortController().signal, false);
+    const state = QueryState.of(live, answered, card, new AbortController().signal);
 
     // read the value before the rows, after them and their removal, then once answered
     await yieldToEventLoop();

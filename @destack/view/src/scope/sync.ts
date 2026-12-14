@@ -22,22 +22,19 @@ export function useSync(): ViewSync {
     const mount = useMount();
     const frames = useFrames();
     const locale = useLocale();
-    const replicas = createMemo<readonly ObjectSync[]>(
-        () => {
-            // follow anew whenever the view opens or closes a replica
-            const stopping = new AbortController();
-            onCleanup(() => stopping.abort());
-            const { signal: ending, clients } = mount();
-            const signal = AbortSignal.any([stopping.signal, ending]);
-            const observed = new Set([...clients().values()].map((replica) => replica.$sync));
+    const replicas = createMemo<readonly ObjectSync[]>(() => {
+        // follow anew whenever the view opens or closes a replica
+        const stopping = new AbortController();
+        onCleanup(() => stopping.abort());
+        const { signal: ending, clients } = mount();
+        const signal = AbortSignal.any([stopping.signal, ending]);
+        const observed = new Set([...clients().values()].map((replica) => replica.$sync));
 
-            return Observable.latest(
-                [...observed].map((each) => each.watch(signal)),
-                (each) => each,
-            );
-        },
-        { ssrSource: "client", loadingValue: [] },
-    );
+        return Observable.latest(
+            [...observed].map((each) => each.watch(signal)),
+            (each) => each,
+        );
+    });
 
     // title the view's own refusals by their method's failure, beside each frame's titled ones
     const title = (refusal: Refusal): FrameRefusal => {
