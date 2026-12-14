@@ -98,7 +98,7 @@ export interface ActionEvent<Inputs extends ActionInputs = ActionInputs> {
     readonly values: ValuesOf<Inputs>;
 }
 
-/** What runs an action, and while when. */
+/** What runs an action, and when it runs. */
 export interface ActionHandler<Inputs extends ActionInputs = ActionInputs> {
     /** Run the action where the person was, with its inputs' values. */
     run(event: ActionEvent<Inputs>): Promise<void> | void;
@@ -444,7 +444,7 @@ export class ActionRegistry {
         return [...ordered.map(({ action }) => action), ...others, ...creations];
     }
 
-    /** List every action at an element, each titled method of the objects around too. */
+    /** List every action at an element, with the titled methods of the objects around it. */
     async at(element: Element | null): Promise<Action[]> {
         return this.#allowed(this.actions(element), this.places(element));
     }
@@ -456,7 +456,7 @@ export class ActionRegistry {
         return this.actions(element).filter(({ target }) => target?.shown(places) !== undefined);
     }
 
-    /** List the actions on what is nearest around an element, as its rows allow. */
+    /** List the actions on the nearest target around an element, as its rows allow. */
     async on(element: Element | null): Promise<Action[]> {
         // list those the rows allow, leaving out those with nothing under the objects to pick
         const listed = await this.#allowed(
@@ -479,7 +479,7 @@ export class ActionRegistry {
         return listed.filter((_action, index) => isOffered[index] === true);
     }
 
-    /** Find what actions act on nearest around an element, undefined for nothing. */
+    /** Find the nearest target of actions around an element, undefined for none. */
     targetAt(element: Element | null): ActionTarget | undefined {
         // look from the innermost element around, the page last
         const running = this.actions(element);
@@ -1644,7 +1644,7 @@ export class ActionRegistry {
         );
     }
 
-    /** Run an action as a person does, telling them where it fails. */
+    /** Run an action as a person does, showing them where it fails. */
     start<Inputs extends ActionInputs>(
         action: Action<Inputs>,
         element: Element | null,
@@ -1656,9 +1656,9 @@ export class ActionRegistry {
     }
 
     /**
-     * Run an action where a person is, asking what neither places nor what is given answer.
+     * Run an action where a person is, asking for what neither places nor the given values supply.
      *
-     * Answer the result of each call, none for a handled action, absent once the person cancels.
+     * Return the result of each call, none for a handled action, absent once the person cancels.
      */
     run<Inputs extends ActionInputs>(
         action: Action<Inputs>,

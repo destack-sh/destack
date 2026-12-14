@@ -4,8 +4,8 @@ Build a package's views with Solid, reading and changing its space's objects liv
 
 ## Overview
 
-`@destack/view` builds views on Solid 2, like Next.js with live objects.
-A view shows objects to people, and changes as the objects change.
+`@destack/view` is Destack's view layer, like Next.js on Solid 2 with live objects.
+You declare a view with its screens and state, and the view changes as its objects change.
 
 1. **Views**: declare a view with `defineView`, and the object types it opens.
 2. **Live data**: read objects with `useQuery`, and see every change at once.
@@ -56,66 +56,66 @@ export const notes = defineView({
 
 ### Views
 
-`defineView(definition)` declares a view of a package.
+`defineView` declares a view of a package: its screens, its state and the component that draws it.
+The state lives in the address's query, so a reload or a shared link opens the same view.
 
-```ts
-import type { Message } from "@destack/locale";
-import type { ActionKeybindingDefinition, ObjectType, Package } from "@destack/object";
-import type { schema } from "@destack/schema";
-import type { ViewAudience, ViewCategory } from "@destack/package";
-import type { Component } from "@destack/view";
-import type { ViewErroredProperties, Screen, ViewRender } from "@destack/view/declare";
-
-interface ViewDefinition<State extends schema.Object> {
-    /** The name, unique among the views of the package. */
-    name: string;
-    /** The title, such as in a window title or a launcher. */
-    title: Message;
-    /** The object types the view reads and changes. */
-    objects?: ObjectType[];
-    /** The screens of the view, the first matching a path showing it. */
-    screens?: Screen[];
-    /** The view's own state, which its address's query keeps. */
-    state?: State;
-    /** The roles of the view, such as `"main"`. */
-    categories?: ViewCategory[];
-    /** The keys the view binds to the actions of its package. */
-    keys?: Record<string, ActionKeybindingDefinition>;
+```ts excerpt src/declare/view.ts
+/** A view as its package defines it, with the schema of its own state. */
+export interface ViewDefinition<State extends schema.Object = schema.Object> {
+    /** The name, unique among the package's views. */
+    readonly name: string;
+    /** The view's name as people read it, such as in a window's title or a launcher. */
+    readonly title: Message;
+    /** The object types the view reads and changes, wherever its context opens them. */
+    readonly objects?: readonly ObjectType[];
+    /** The view's screens, the first matching a path showing it. */
+    readonly screens?: readonly Screen[];
+    /** The view's panels, which a shell draws beside its tabs. */
+    readonly panels?: readonly Panel[];
+    /** The view's own state, which its address's query writes. */
+    readonly state?: State;
+    /** The roles clients open the view in, such as a person's start view. */
+    readonly categories?: readonly ViewCategory[];
+    /** The actions the view offers beside its types' setters and attachers, such as creators. */
+    readonly actions?: readonly Action[];
+    /** The keys that run actions, over each action's own; a key bound twice runs the nearest. */
+    readonly keybindings?: readonly ViewKeybinding[];
     /** Who the view serves: a signed-in person by default, or anyone. */
-    audience?: ViewAudience;
-    /** The packages to call as the user of the view. */
-    packages?: Package[];
-    /** Import the root component. */
-    component: () => Promise<{ default: Component }>;
-    /** Import the component for pending code or data. */
-    loading?: () => Promise<{ default: Component }>;
-    /** Import the component for a failure. */
-    error?: () => Promise<{ default: Component<ViewErroredProperties> }>;
-    /** How the view renders, in the browser by default. */
-    render?: ViewRender;
+    readonly audience?: ViewAudience;
+    /** The packages the view calls as its user, such as observability. */
+    readonly packages?: readonly Package[];
+    /** Load the module whose default export is the root component. */
+    readonly component: () => Promise<{ readonly default: Component }>;
+    /** Load the component drawn while the view's code or data is pending, else the runtime's. */
+    readonly loading?: () => Promise<{ readonly default: Component }>;
+    /** Load the component drawn with the failure when the view fails, else the runtime's. */
+    readonly error?: () => Promise<{ readonly default: Component<ViewErroredProperties> }>;
+    /** How the view renders, in the browser when absent. */
+    readonly render?: ViewRender;
 }
 ```
 
-A view renders in the browser, is prerendered at build, or renders per request on the server.
+A view renders in the browser by default, or is prerendered at build as a static site with `pages`.
 
-```ts
-import type { Component } from "@destack/view";
-import type { StaticSite } from "@destack/view/declare";
-
-type ViewRender =
-    | { mode: "client" }
+```ts excerpt src/declare/view.ts
+/** How a view renders: in the browser after its server render, or prerendered at build. */
+export type ViewRender =
     | {
-          mode: "static";
-          /** The public origin of the site. */
-          origin: string;
-          /** How pages hydrate: whole by default, or only their islands. */
-          hydrate?: "page" | "islands";
-          /** Import the page shell around the component. */
-          document?: () => Promise<{ default: Component }>;
-          /** Import the paths, the not-found path and the endpoints. */
-          pages: () => Promise<StaticSite>;
+          /** Rendered by the browser from the view's mount module. */
+          readonly mode: "client";
       }
-    | { mode: "server" };
+    | {
+          /** Prerendered at build, its pages hydrating in the browser. */
+          readonly mode: "static";
+          /** The site's public origin, for absolute URLs in the sitemap, the feed and links. */
+          readonly origin: string;
+          /** How its pages hydrate: whole by default, or only their `islands/` components. */
+          readonly hydrate?: "page" | "islands";
+          /** Load the page shell wrapping the component, the view runtime's when absent. */
+          readonly document?: () => Promise<{ readonly default: Component }>;
+          /** Load the module of its paths, not-found path and endpoints, on the server. */
+          readonly pages: () => Promise<StaticSite>;
+      };
 ```
 
 ### Live data
@@ -161,7 +161,7 @@ export function Notes() {
 }
 ```
 
-These hooks read the live data of a view.
+A view reads its live data with hooks.
 
 | Hook                        | What it gives                                          |
 | --------------------------- | ------------------------------------------------------ |
@@ -175,7 +175,7 @@ These hooks read the live data of a view.
 
 ### Forms
 
-`useForm` holds the values of a form, checks them with a schema, and submits them.
+`useForm` tracks the values of a form, checks them with a schema, and submits them.
 
 ```tsx
 import { schema } from "@destack/schema";
@@ -194,30 +194,45 @@ const form = useForm({
 const field = form.field("title");
 ```
 
-`form.field(name)` returns a `FormField` for one value.
+`form.field(name)` returns the `FormField` of one value, and its `field` and `item` find the values inside it.
+When someone else changes a value a person edits, `conflict` returns their value until `keep` or `take` resolves it.
 
-```ts
-declare class FormField<Value> {
-    /** Read the value: the edited one, else the starting one. */
+```ts excerpt src/form/form.ts
+export class FormField<Value> {
+    /** Read the value the form has now: the edited one, else the starting one. */
     value(): Value;
     /** Edit the value. */
     set(value: Value): void;
-    /** Finish editing the value, as on blur, and show any problem. */
+    /** Settle the value as the focus leaves it, and show why it is refused. */
     settle(): void;
-    /** Read why the value is refused, in the language of the person. */
+    /** Read why the value or one inside it is refused, in the person's language. */
     problem(): string | undefined;
-    /** Report whether the person edited the value. */
+    /** Report whether a person edited the value. */
     isEdited(): boolean;
-    /** Read the value that someone else set meanwhile. */
-    conflict(): { value: Value } | undefined;
-    /** Keep the edited value over the conflicting one. */
+    /** Read what someone else set the value to as a person edits it, absent for nothing. */
+    conflict(): FormConflict<Value> | undefined;
+    /** Keep the person's value over someone else's. */
     keep(): void;
-    /** Take the conflicting value over the edited one. */
+    /** Take someone else's value over the person's. */
     take(): void;
+    /** Find a value inside an object. */
+    field<Key extends keyof Value & string>(key: Key): FormField<Value[Key]>;
+    /** Find the item of a list at an index, the last item once the list is shorter. */
+    item<Item>(this: FormField<readonly Item[]>, index: number): FormField<Item>;
+    /** Insert an item into a list, at its end by default. */
+    insert<Item>(
+        this: FormField<readonly Item[]>,
+        item: Item,
+        index: number = this.value().length,
+    ): void;
+    /** Remove an item from a list. */
+    remove<Item>(this: FormField<readonly Item[]>, index: number): void;
+    /** Move an item of a list to another index. */
+    move<Item>(this: FormField<readonly Item[]>, from: number, to: number): void;
 }
 ```
 
-Every form keeps its edits in a draft until they are saved.
+Every form stores its edits in a draft until they are saved.
 A person who leaves the page loses nothing.
 
 | Draft                      | Where it keeps the edits                   |
@@ -240,26 +255,25 @@ declare const editor: { bold(): void; hasSelection(): boolean };
 <textarea ref={handle(bold, { run: () => editor.bold(), isEnabled: editor.hasSelection })} />;
 ```
 
-Every member of a handler but `run` is optional.
+A handler needs only `run`; menus read `isEnabled` and `isOn` reactively to draw the action.
 
-```ts
-import type { Choice } from "@destack/object";
-import type { JsonValue } from "@destack/schema";
-import type { ActionEvent } from "@destack/view";
-
-interface ActionHandler {
-    /** Run the action with the values of its inputs. */
-    run(event: ActionEvent): Promise<void> | void;
-    /** List the values to pick an input from, such as the columns of a board. */
-    choices?: (input: string, element: Element | null) => Choice[];
-    /** Read the current values of an input. */
-    chosen?: (input: string, element: Element | null) => JsonValue[];
-    /** Title the target, such as a tab. */
-    target?: (element: Element | null) => string | undefined;
-    /** Report whether the handler runs now. */
-    isEnabled?: (element: Element | null) => boolean;
-    /** Report whether its toggle is on. */
-    isOn?: (element: Element | null) => boolean;
+```ts excerpt src/page/action.ts
+/** What runs an action, and when it runs. */
+export interface ActionHandler<Inputs extends ActionInputs = ActionInputs> {
+    /** Run the action where the person was, with its inputs' values. */
+    run(event: ActionEvent<Inputs>): Promise<void> | void;
+    /** List the values a person picks an input from where they are, such as a board's columns. */
+    readonly choices?: (input: string, element: Element | null) => readonly Choice[];
+    /** Read the values an input has where the person is, which its list marks. */
+    readonly chosen?: (input: string, element: Element | null) => readonly JsonValue[];
+    /** Title what it runs on where the person is, such as a tab, absent for the page's own. */
+    readonly target?: (element: Element | null) => string | undefined;
+    /** Report whether the handler runs where the person is, read reactively, as menus validate. */
+    readonly isEnabled?: (element: Element | null) => boolean;
+    /** Report whether it runs with some input values there, such as a direction a list moves in. */
+    readonly accepts?: (values: Partial<ValuesOf<Inputs>>, element: Element | null) => boolean;
+    /** Report whether what it turns on is on, absent for what turns nothing on. */
+    readonly isOn?: (element: Element | null) => boolean;
 }
 ```
 
@@ -278,64 +292,75 @@ declare const title: string;
 <li ref={place(() => Place.current(task.reference(scope, id)))}>{title}</li>;
 ```
 
-`useAction(() => ({ action, element }))` follows the state of an action at an element, such as whether it is enabled.
+Buttons and menus draw an action with `useAction`, which follows its `ActionState` at an element.
 
-```ts
-import type { ActionInput, Choice } from "@destack/object";
-import type { JsonValue } from "@destack/schema";
-import type { Accessor } from "@destack/view";
-
-interface ActionState {
-    /** Report whether it is enabled. */
-    isEnabled: Accessor<boolean>;
-    /** Report whether its toggle is on, undefined for no toggle. */
-    isOn: Accessor<boolean | undefined>;
-    /** Read the input it still needs, when exactly one is left. */
-    input: Accessor<ActionInput | undefined>;
+```ts excerpt src/page/state.ts
+/** What an action does at its place now, which buttons and menus draw. */
+export interface ActionState {
+    /** Report whether it runs. */
+    readonly isEnabled: Accessor<boolean>;
+    /** Report whether what it turns on is on, undefined for nothing. */
+    readonly isOn: Accessor<boolean | undefined>;
+    /** Read the one input left, undefined for none or several. */
+    readonly input: Accessor<ActionInput | undefined>;
     /** Report whether a person picks the input from a list. */
-    isListed: Accessor<boolean>;
-    /** List the values to pick the input from. */
-    choices: Accessor<Choice[]>;
-    /** List the current values of the input. */
-    chosen: Accessor<JsonValue[]>;
-    /** Report whether a choice is chosen. */
-    isChosen: (choice: Choice) => boolean;
-    /** Run it as a person does, with the picked value. */
-    start: (value?: JsonValue) => void;
+    readonly isListed: Accessor<boolean>;
+    /** List what the place's text finds to pick the input from, none without a text. */
+    readonly choices: Accessor<readonly Choice[]>;
+    /** List the values the input has: its handler's, else those its rows share. */
+    readonly values: Accessor<readonly JsonValue[]>;
+    /** The chosen values as titled choices. */
+    readonly chosen: Accessor<readonly Choice[]>;
+    /** Report whether a choice is one of those values. */
+    readonly isChosen: (choice: Choice) => boolean;
+    /** Run it as a person does, with the input's value where it is given one. */
+    readonly start: (value?: JsonValue) => void;
 }
 ```
 
-`useActions()` returns the `ActionRegistry` of the page.
-Menus, buttons, keys and the palette all run actions through it.
+`useActions()` returns the `ActionRegistry` of the page; menus, buttons, keys and the palette all run actions through it.
+`start` runs an action the way a menu or a key does, and shows failures, and `run` returns the results of its calls.
 
-```ts
-import type { Shortcut } from "@destack/locale";
-import type { Action } from "@destack/object";
-import type { ActionPrompt, ActionReport, ActionTarget } from "@destack/view";
-
-declare class ActionRegistry {
-    /** Run an action as a person does, and tell them where it fails. */
-    start(action: Action, element: Element | null, given?: Record<string, unknown>): void;
-    /** Run an action and answer the results of its calls, absent once the person cancels. */
-    run(
-        action: Action,
+```ts excerpt src/page/action.ts
+export class ActionRegistry {
+    /** Handle an action in an element, else the whole page, and return what stops handling it. */
+    handle<Inputs extends ActionInputs>(
+        action: Action<Inputs>,
+        handler: ActionHandler<Inputs>,
+        element?: Element,
+    ): () => void;
+    /** Give a place to the actions in an element, else the whole page, until it stops. */
+    place(at: PlaceAt, element?: Element): () => void;
+    /** Run an action as a person does, showing them where it fails. */
+    start<Inputs extends ActionInputs>(
+        action: Action<Inputs>,
         element: Element | null,
-        given?: Record<string, unknown>,
-    ): Promise<unknown[] | undefined>;
-    /** Report whether an action runs at a focus. */
+        given: Partial<ValuesOf<Inputs>> = {},
+    ): void;
+    /**
+     * Run an action where a person is, asking for what neither places nor the given values supply.
+     *
+     * Return the result of each call, none for a handled action, absent once the person cancels.
+     */
+    run<Inputs extends ActionInputs>(
+        action: Action<Inputs>,
+        element: Element | null,
+        given: Partial<ValuesOf<Inputs>> = {},
+    ): Promise<readonly unknown[] | undefined>;
+    /** Report whether an action runs: handled at the focus, else calling a type the page opens. */
     has(action: Action, focus: Element | null): boolean;
-    /** List every action at an element, with the methods of the objects around it. */
-    at(element: Element | null): Promise<Action[]>;
-    /** List the actions on the nearest row, card or page. */
-    on(element: Element | null): Promise<Action[]>;
-    /** Find the nearest row, card or page around an element, undefined for none. */
+    /** List every action at an element, with the titled methods of the objects around it. */
+    async at(element: Element | null): Promise<Action[]>;
+    /** List the actions on the nearest target around an element, as its rows allow. */
+    async on(element: Element | null): Promise<Action[]>;
+    /** Find the nearest target of actions around an element, undefined for none. */
     targetAt(element: Element | null): ActionTarget | undefined;
-    /** Let a part of the page ask the person for missing inputs, until the stop function runs. */
+    /** Prompt the person for missing inputs through a part of the page until it stops. */
     prompt(prompt: ActionPrompt): () => void;
-    /** Let a part of the page show failures to the person, until the stop function runs. */
+    /** Report results to the person through a part of the page until it stops. */
     report(report: ActionReport): () => void;
-    /** List the keys for an action: the ones of the person, else its own. */
-    keybindings(action: Action, isCommand: boolean): Shortcut[];
+    /** List the key combinations that run an action: the person's, else the view's or its own. */
+    keybindings(action: Action): Keybinding[];
 }
 ```
 
@@ -350,7 +375,7 @@ The `keybindings` setting rebinds their keys, like `keybindings.json` in VS Code
 
 ### Pages
 
-Each screen has a path pattern below its view, the page shows the first screen that matches its path.
+Each screen has a path pattern below its view, and the page shows the first screen that matches its path.
 
 | Pattern       | Path              | Parameters                                  |
 | ------------- | ----------------- | ------------------------------------------- |
@@ -399,11 +424,8 @@ A link to an object goes to the view's screen for its type, else to Home, which 
 
 ```tsx
 import { Outlet, useLink } from "@destack/view";
-import type { Screen, View } from "@destack/view/declare";
 import type { ObjectReference } from "@destack/sync";
 
-declare const notes: View;
-declare const archive: Screen;
 declare const page: ObjectReference;
 
 function Navigation() {
@@ -457,34 +479,63 @@ export const selection = defineStatus({ name: "selection", title: t`Selection`, 
 </Show>;
 ```
 
-The bar shows the statuses of the highest `priority` that fit, and a right click on it hides or shows each one.
-A status shows these fields.
+The bar shows the statuses of the highest `priority` that fit, and a right click on the bar hides or shows each one.
+A status with `rows` opens a panel on click, such as one row per running workflow.
 
-| Field           | What it is                                                       |
-| --------------- | ---------------------------------------------------------------- |
-| `text`          | the text, which the bar clips to one short phrase                |
-| `icon`          | an icon of the icon set                                          |
-| `tone`          | `default`, `warning` or `danger`                                 |
-| `progress`      | a share from 0 to 1, or `indeterminate`                          |
-| `action`        | the action a click runs, else the arrow at the top of its panel  |
-| `rows`          | the rows a click opens in a panel, such as each running workflow |
-| `rows[].detail` | a row's muted line under its text                                |
-| `rows[].meta`   | a row's short value at its end, such as `1m 12s`, else its share |
+```ts excerpt src/status/status.ts
+/** What a status shows now: its text, icon, tone and progress, and what a click does. */
+export const StatusContent = schema.object({
+    /** What it shows, in the person's language. */
+    text: schema.string().min(1),
+    /** Its icon from the icon set, none without one. */
+    icon: IconName.exactOptional(),
+    /** How it stands in the bar, its icon and text without one. */
+    display: StatusDisplay.exactOptional(),
+    /** How much it asks for attention, the default without one. */
+    tone: StatusTone.exactOptional(),
+    /** How far its work has come, none for a status without work. */
+    progress: StatusProgress.exactOptional(),
+    /** The action a click runs, or the panel's open button where it has rows, none for none. */
+    action: DeclarationReference.exactOptional(),
+    /** The rows a click opens in a panel, none for a status without a panel. */
+    rows: schema.array(StatusRow).min(1).exactOptional(),
+});
+
+/** One row of a status's panel, such as one running workflow. */
+export const StatusRow = schema.object({
+    /** What it shows, in the person's language. */
+    text: schema.string().min(1),
+    /** Its icon from the icon set, none without one. */
+    icon: IconName.exactOptional(),
+    /** One muted line below its text, such as how many items are done, none without one. */
+    detail: schema.string().min(1).exactOptional(),
+    /** A short value at its end, such as the time it ran, else its share where it has one. */
+    meta: schema.string().min(1).exactOptional(),
+    /** How far its work has come, none for work without progress. */
+    progress: StatusProgress.exactOptional(),
+    /** How much it asks for attention, the default without one. */
+    tone: StatusTone.exactOptional(),
+    /** The action a click on it runs, none for a row without one. */
+    action: DeclarationReference.exactOptional(),
+    /** The input values its action runs with, none for an action that asks for none. */
+    input: schema.jsonObject().exactOptional(),
+});
+```
 
 Home and an app talk over a `MessageChannel` of their own.
 The app's `Shell` opens it with `frame.connect` at Home's origin, and Home's `Frame` takes a port only from its frame's window and first origin.
 
 | Noun           | Side | What it is                                                                   |
 | -------------- | ---- | ---------------------------------------------------------------------------- |
-| `Shell`        | app  | Home as the app sees it: what the app tells Home and asks of it              |
+| `Shell`        | app  | Home as the app sees it: what the app sends Home and asks of it              |
 | `ShellRoot`    | app  | the component connecting a page to its `Shell`, which each view's mount adds |
-| `Frame`        | Home | an app as Home sees it: where it is, what it shows, runs and says            |
+| `Frame`        | Home | an app as Home sees it: where it is, and what it shows, runs and reports     |
 | `FrameElement` | Home | the iframe opening an app's view, which its `Frame` attaches to              |
 | `peek`         | app  | the action opening the one object the person is on in Home's peek            |
 
-`FRAME_METHODS` lists each method by noun and verb, with its side, its parameters and its answer.
+`FRAME_METHODS` lists each method by noun and verb, with its side, its parameters and its result.
 
-| Method                | From  | Parameters                | Answer |
+| Method                | From  | Parameters                | Result |
 | --------------------- | ----- | ------------------------- | ------ |
 | `keybindings.forward` | shell | `{ keybindings }`         | none   |
 | `location.navigate`   | shell | `{ object }`              | `null` |
@@ -512,7 +563,7 @@ A host renders a view through the [workload protocol](../object#workload-protoco
 | `destack.view.frame`      | `FRAME_FORMAT`    | the opening message, the messages and every method of the frame | the shell refuses with `frame connect is invalid` |
 | `destack.object.workload` | `WORKLOAD_FORMAT` | `RenderRequest`, with the rest of the workload protocol         | the runner refuses the start                      |
 
-Two cache keys mark what a view derives, so raising one makes that work stale.
+A cache key marks each thing a view derives, and raising it makes that work stale.
 
 | Cache key of            | What a raise does                                                    |
 | ----------------------- | -------------------------------------------------------------------- |
@@ -528,7 +579,7 @@ A scenario plays a component or a view, starting wherever its `set` step puts it
 | component   | the component's properties                   |
 | view        | the path below the view and the view's state |
 
-This scenario clicks a counter's button and checks that it counts one.
+`counterAdd` clicks a counter's button, and checks that it counts one.
 
 ```tsx
 import { t } from "@destack/locale";
@@ -554,13 +605,10 @@ export const counterAdd = defineScenario({
 });
 ```
 
-This scenario opens the groceries note with the draft filter.
+`notesGroceries` opens the groceries note with the draft filter.
 
 ```tsx
-import { t } from "@destack/locale";
-import { defineScenario } from "@destack/scenario";
 import type { View } from "@destack/view/declare";
-import { viewInteraction } from "@destack/view/scenario";
 import { schema } from "@destack/schema";
 
 /** The state of the notes view: a filter in the query. */
@@ -628,7 +676,7 @@ export const site = defineView({
 ### Edit values with a form
 
 `useForm` edits values, checks them with a schema and passes them to `submit`.
-`useDraft` keeps the unsaved edits on all the person's devices.
+`useDraft` stores the unsaved edits on all the person's devices.
 
 ```tsx
 import { schema } from "@destack/schema";
@@ -663,7 +711,7 @@ export function RenameNote(properties: {
             <p>{title.problem()}</p>
             <button>Save</button>
 
-            {/* what someone else named it meanwhile */}
+            {/* the title someone else set meanwhile */}
             <Show when={title.conflict()}>
                 {(theirs) => (
                     <button type="button" onClick={() => title.take()}>
@@ -810,7 +858,7 @@ export const notes = defineView({
 ### Change a person's setting
 
 `useSetting` reads a setting of the person, and sets it where its value applies, or in a place the caller gives.
-Its target moves the value between everywhere and the space, where the setting permits.
+The target of `useSetting` moves the value between everywhere and the space, where the setting permits.
 
 ```tsx
 import { appearance } from "@destack/view/setting";
@@ -840,7 +888,7 @@ Visitors of a public page see the theme of its package instead.
 import { theme } from "@destack/view/setting";
 import { titanTheme } from "@destack/theme/declare";
 
-// change Titan's page
+// change Titan's ground colors
 export const chosen = theme.definition.schema.parse({
     ...titanTheme.definition,
     ground: {
@@ -1057,20 +1105,22 @@ Views follow the copy conventions of [`@destack/locale`](../locale#copy).
 ### Next.js
 
 Views, documents, fonts, images and metadata follow Next.js, on Solid 2.
+Data comes from live queries instead of fetches.
 
-| Next.js                 | `@destack/view`              | Difference                                     |
-| ----------------------- | ---------------------------- | ---------------------------------------------- |
-| pages and layouts       | `defineView`                 | A view declares the object types it opens.     |
-| `fetch` and server data | `useClient`, `useQuery`      | Queries stay current as the objects change.    |
-| server actions          | `client.<type>.<method>`     | Writes show at once, and settle at their home. |
-| static export           | `render: { mode: "static" }` | Hydrates only islands.                         |
+| Next.js              | `@destack/view`              | Difference                         |
+| -------------------- | ---------------------------- | ---------------------------------- |
+| pages and layouts    | `defineView`, `defineScreen` | declares the object types it opens |
+| `fetch`, server data | `useClient`, `useQuery`      | live                               |
+| server actions       | `client.<type>.<method>`     | show at once, settle at their home |
+| static export        | `render: { mode: "static" }` | can hydrate only islands           |
 
 ### View transitions
 
-Motion follows the View Transitions API, sharing elements by key as React's `ViewTransition` and Framer Motion's `layoutId` do.
+Motion follows the View Transitions API, and shares an element between two places by a key, like React's `ViewTransition` and Framer Motion's `layoutId`.
+The last element with a key in document order shows it.
 
-| Prior art                                                 | `@destack/view/motion` | Difference                                                        |
-| --------------------------------------------------------- | ---------------------- | ----------------------------------------------------------------- |
-| `document.startViewTransition`                            | `startViewTransition`  | Runs in one element where the browser can, at the theme's timing. |
-| React's `ViewTransition` name, Framer Motion's `layoutId` | `TransitionKey`        | The last element with a key in document order shows it.           |
-| Framer Motion's `LayoutGroup`                             | `TransitionContext`    | Runs its parts' changes as one transition.                        |
+| Prior art                                             | `@destack/view/motion` | Difference                                                  |
+| ----------------------------------------------------- | ---------------------- | ----------------------------------------------------------- |
+| `document.startViewTransition`                        | `startViewTransition`  | in one element where the browser can, at the theme's timing |
+| React `ViewTransition` name, Framer Motion `layoutId` | `TransitionKey`        |                                                             |
+| Framer Motion `LayoutGroup`                           | `TransitionContext`    |                                                             |

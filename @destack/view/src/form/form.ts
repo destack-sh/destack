@@ -126,7 +126,7 @@ export class FormField<Value> {
         this.#lens.write(value);
     }
 
-    /** Settle on the value, as the focus leaves it, which shows why it is refused. */
+    /** Settle the value as the focus leaves it, and show why it is refused. */
     settle(): void {
         this.#form.settle(this.path);
     }
@@ -179,7 +179,7 @@ export class FormField<Value> {
         });
     }
 
-    /** Find the item of a list at a place it has, the last one there once the list is shorter. */
+    /** Find the item of a list at an index, the last item once the list is shorter. */
     item<Item>(this: FormField<readonly Item[]>, index: number): FormField<Item> {
         // keep the last item of a place the list loses
         const lens = this.#lens;
@@ -219,7 +219,7 @@ export class FormField<Value> {
         this.set(this.value().toSpliced(index, 1));
     }
 
-    /** Move an item of a list to another place. */
+    /** Move an item of a list to another index. */
     move<Item>(this: FormField<readonly Item[]>, from: number, to: number): void {
         const moved = this.value().slice(from, from + 1);
         this.set(
