@@ -1,4 +1,4 @@
 import { defineMarker } from "@destack/style";
 
-/** An item, whose description shows whole while it stands as a card. */
-export const itemMarker = defineMarker();
+/** An item that stands as a card, outlined or on a muted fill, whose description shows whole. */
+export const cardMarker = defineMarker();

@@ -16,7 +16,7 @@ import { t } from "@destack/locale";
 import { Separator, type SeparatorProperties } from "../separator/index.ts";
 import { renderElement, type Render } from "../render/index.ts";
 import { icons } from "../icon/icons.stylex.ts";
-import { itemMarker } from "./marker.stylex.ts";
+import { cardMarker } from "./marker.stylex.ts";
 
 /** The looks of an item. */
 const ITEM_VARIANTS = {
@@ -184,10 +184,7 @@ const styles = style.create({
         WebkitBoxOrient: "vertical",
         WebkitLineClamp: {
             default: 2,
-            [style.when.ancestor(
-                ':is([data-variant="outline"], [data-variant="muted"])',
-                itemMarker,
-            )]: "unset",
+            [style.when.ancestor(":is(*)", cardMarker)]: "unset",
         },
         color: color.mutedForeground,
         textWrap: "balance",
@@ -319,7 +316,7 @@ type ItemLook = DeclaredProperties<typeof ITEM_PROPERTIES>;
 /** Return the StyleX styles of an element that looks like an item, a link's included. */
 function itemVariants(look: ItemLook): style.Styles {
     return [
-        itemMarker,
+        look.variant !== "default" && cardMarker,
         text.sm,
         state.focus,
         styles.item,
@@ -348,7 +345,7 @@ export const Item = Object.assign(
                 "item",
                 rest,
                 () => [
-                    itemMarker,
+                    properties.variant !== "default" && cardMarker,
                     text.sm,
                     state.focus,
                     styles.item,
