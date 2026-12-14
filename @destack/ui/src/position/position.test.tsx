@@ -146,6 +146,6 @@ test("flip at the screen edge", () => {
         // after the point, as right-to-left text leaves no room before it
         ["50px", "40px", ""],
         // away from the screen's corner
-        ["4px", "4px", ""],
+        ["8px", "8px", ""],
     ]);
 });
