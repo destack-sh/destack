@@ -768,6 +768,11 @@
             "locations": ["src/motion-field/animation.tsx"],
             "translation": "Tracce"
         },
+        "1ahd6z3j90p6e": {
+            "source": "Right click a note, then type to search the actions on it.",
+            "locations": ["src/action/action-menu.scenario.tsx"],
+            "translation": "Fai clic destro su una nota, poi digita per cercarne le azioni."
+        },
         "1ahxdec370k2p": {
             "source": "Synced",
             "context": "label",

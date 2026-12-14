@@ -1,6 +1,7 @@
 import { t } from "@destack/locale";
 import { defineAction, field } from "@destack/object";
 import { defineScenario } from "@destack/scenario";
+import { viewInteraction } from "@destack/view/scenario";
 import * as style from "@destack/style";
 import { text } from "@destack/theme/text";
 import { color, space } from "@destack/theme/tokens.stylex";
@@ -190,4 +191,19 @@ export const actionMenuNotes = defineScenario({
     layout: "padded",
     description: t`Notes whose actions show in a menu by right click, a bar, a palette, a list of keys and a hint.`,
     render: () => <Notes />,
+});
+
+/** Search the actions on a note by typing once its menu opens at the pointer. */
+export const actionMenuSearch = defineScenario({
+    of: ActionMenu,
+    interaction: viewInteraction,
+    name: "search",
+    description: t`Right click a note, then type to search the actions on it.`,
+    from: actionMenuNotes,
+    parameters: {},
+    when: [{ click: { text: "Lisbon" }, button: "secondary" }, { press: "a" }],
+    then: [
+        { focused: {}, is: "Search actions" },
+        { value: { role: "combobox", name: "Search actions" }, is: "a" },
+    ],
 });
