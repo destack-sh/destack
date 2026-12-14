@@ -1714,22 +1714,31 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return this.presentation.card ?? this.shown.slice(0, CARD_FIELDS);
     }
 
-    /** The fields the objects show beside their title, besides presentation and unshown types. */
+    /** The fields the objects show beside their title and identifier, besides unshown types. */
     get shown(): readonly string[] {
-        // leave out the presentation's own fields
-        const { presentation } = this;
-        const presented = new Set(
-            [presentation.title, presentation.icon, presentation.color, presentation.cover].flatMap(
-                (piece) =>
-                    piece === undefined
-                        ? []
-                        : typeof piece === "string"
-                          ? [piece]
-                          : "field" in piece
-                            ? [piece.field]
-                            : [],
+        // leave out the presentation's own fields, and the numbering its identifier reads
+        const { presentation, numbering } = this;
+        const numbers =
+            numbering === undefined
+                ? []
+                : ["number", ...(numbering.identifier === undefined ? [] : ["identifier"])];
+        const presented = new Set([
+            ...[
+                presentation.title,
+                presentation.icon,
+                presentation.color,
+                presentation.cover,
+            ].flatMap((piece) =>
+                piece === undefined
+                    ? []
+                    : typeof piece === "string"
+                      ? [piece]
+                      : "field" in piece
+                        ? [piece.field]
+                        : [],
             ),
-        );
+            ...numbers,
+        ]);
 
         return Object.entries(this.fields)
             .filter(([name, field]) => !presented.has(name) && !UNSHOWN_TYPES.has(field.type))

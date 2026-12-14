@@ -243,6 +243,9 @@ test("title every type", () => {
         fields: ["name", "name", undefined],
         decorated: false,
     });
+
+    // show the fields beside a numbered title, as the title reads the number
+    expect([counted.shown, cycled.shown]).toEqual([["at"], ["at"]]);
 });
 
 test("read columns outside fields", () => {
