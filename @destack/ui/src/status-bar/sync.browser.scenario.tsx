@@ -60,7 +60,7 @@ export const syncDismissed = defineScenario({
     description: t`A refused change dismissed from the sync status, leaving the space synced.`,
     from: syncRefused,
     parameters: {},
-    when: [{ click: { text: "1 failed" } }, { click: { text: "Edit" } }],
+    when: [{ click: { text: "1 failed" } }, { click: { text: "Could not edit Note" } }],
     then: [
         { count: { text: "1 failed" }, is: 0 },
         { count: { text: "Synced" }, is: 1 },
