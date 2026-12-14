@@ -297,9 +297,9 @@ test("register and revoke clients", async () => {
         ended: [{ revokedAt: now }],
         afterRevoke: ["PRECONDITION_FAILED", "CREDENTIAL_BLOCKED", "cannot use client: revoked"],
         exchanged: [
-            "BAD_REQUEST",
-            "GRANT_INVALID",
-            "the token endpoint refused the request: invalid_grant: authentication required: the person's session ended",
+            "UNAUTHORIZED",
+            "TOKEN_UNAUTHENTICATED",
+            "the token endpoint refused the request: invalid_token: authentication required: the person's session ended",
         ],
     });
 });

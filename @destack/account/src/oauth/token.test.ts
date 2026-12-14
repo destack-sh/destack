@@ -23,7 +23,7 @@ test("classify grant failures", async () => {
         TokenEndpoint.refusal(pending),
         TokenEndpoint.refusal(outage),
     ]).toEqual([
-        ["BAD_REQUEST", "GRANT_INVALID", "authentication required: assertion expired"],
+        ["UNAUTHORIZED", "TOKEN_UNAUTHENTICATED", "authentication required: assertion expired"],
         pending,
         outage,
     ]);

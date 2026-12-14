@@ -31,8 +31,12 @@ const LOOPBACK = "127.0.0.1";
 /** How much longer each slow down makes a device flow wait: five seconds (RFC 8628 3.5). */
 const SLOW_DOWN_MILLISECONDS = 5000;
 
-/** The issuer's refusals of a refresh that end its login (RFC 6749 5.2). */
-const ENDING_REFUSALS = ["GRANT_INVALID", "CLIENT_UNAUTHENTICATED"] as const;
+/** The issuer's refusals of a refresh that end its login (RFC 6749 5.2, RFC 6750 3.1). */
+const ENDING_REFUSALS = [
+    "GRANT_INVALID",
+    "TOKEN_UNAUTHENTICATED",
+    "CLIENT_UNAUTHENTICATED",
+] as const;
 
 /** The local logins of a native device, which its sign-ins write. */
 export type LoginClient = DeviceClient<{ readonly login: typeof login }>;

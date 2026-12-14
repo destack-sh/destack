@@ -369,13 +369,13 @@ test("spend each assertion once", async () => {
     ]).toEqual([
         "done",
         [
-            400,
+            401,
             {
-                error: "invalid_grant",
+                error: "invalid_token",
                 error_description: "authentication required: assertion was already used",
             },
         ],
-        [400, { error: "invalid_grant", error_description: "invalid assertion" }],
+        [401, { error: "invalid_token", error_description: "invalid assertion" }],
     ]);
 });
 

@@ -126,7 +126,13 @@ test("grant a trusted workflow a token", async () => {
     ]).toEqual([
         [
             "Bearer",
-            refused("authentication required: assertion was already used"),
+            [
+                401,
+                {
+                    error: "invalid_token",
+                    error_description: "authentication required: assertion was already used",
+                },
+            ],
             refused("workflow is invalid: untrusted"),
             refused("federated token is invalid: does not verify"),
             refused("federated token is invalid: does not verify"),

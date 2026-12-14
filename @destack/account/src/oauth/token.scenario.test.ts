@@ -442,9 +442,9 @@ test("issue and revoke a token client", async () => {
         },
         grants: [],
         exchanged: [
-            "BAD_REQUEST",
-            "GRANT_INVALID",
-            "the token endpoint refused the request: invalid_grant: authentication required: the personal access token is invalid",
+            "UNAUTHORIZED",
+            "TOKEN_UNAUTHENTICATED",
+            "the token endpoint refused the request: invalid_token: authentication required: the personal access token is invalid",
         ],
         again: ["PRECONDITION_FAILED", "CREDENTIAL_BLOCKED", "cannot use client: revoked"],
     });
@@ -486,9 +486,9 @@ test("lapse personal access tokens", async () => {
     // refuse it once the grant lapsed
     await fixture.simulation.jump(clock.now() + 60_001);
     expect(await refusal(exchange())).toEqual([
-        "BAD_REQUEST",
-        "GRANT_INVALID",
-        "the token endpoint refused the request: invalid_grant: authentication required: the personal access token is invalid",
+        "UNAUTHORIZED",
+        "TOKEN_UNAUTHENTICATED",
+        "the token endpoint refused the request: invalid_token: authentication required: the personal access token is invalid",
     ]);
 });
 
