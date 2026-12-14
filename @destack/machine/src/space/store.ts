@@ -481,16 +481,31 @@ function spaceShapes(
                 };
             },
         }),
-        // follow the grants people delegate to the space once it is placed here
+        // follow the grants people delegate to the space and its installations once it is placed here
         Shape.per(accountObject.placement, {
             parameters: async () => undefined,
             where: () => ({ space: { id: served }, machine: { id: space.machine.id } }),
             shape: async () => ({
                 scope: Scope.universe.id,
+                queries: [grant.query({ scopes: "every", where: { delegateSpaceId: served } })],
+            }),
+        }),
+        // follow the profile of each person who grants into the space
+        Shape.per(grant, {
+            parameters: async () => undefined,
+            where: () => ({
+                delegateSpaceId: served,
+                delegator: {
+                    packageId: accountObject.user.typeReference.packageId,
+                    type: accountObject.user.name,
+                },
+            }),
+            shape: async (row) => ({
+                scope: Scope.universe.id,
                 queries: [
-                    grant.query({
+                    accountObject.user.query({
                         scopes: "every",
-                        where: { delegate: space.principal },
+                        where: { id: accountObject.user.identifier(row.delegator.id) },
                     }),
                 ],
             }),

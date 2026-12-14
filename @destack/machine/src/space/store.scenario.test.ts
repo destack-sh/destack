@@ -5,6 +5,7 @@ import {
     AccessContext,
     Caller,
     CHAIN_PUBLICATION,
+    accessGrant,
     accessRelationship,
     Role,
 } from "@destack/access";
@@ -545,6 +546,47 @@ test("project mentions across computers", async () => {
             .map((row) => [row.content.body, row.content.title, row.summary]);
     await home.waitUntil(notifications, async () => (await read()).length === 1);
     expect(await read()).toEqual([["⁨a question for you⁩", "Mentioned", "1 mention"]]);
+});
+
+test("follow the profile of each person who grants into a space", async () => {
+    // serve the board's space on a computer
+    const world = await TestWorld.open(scenarios.home);
+    const home = await world.computer(HOME);
+    const served = await openBoard(home, world.publisher);
+    const { database } = await served.computer.machine.space(served.space);
+    const [installed] = await database
+        .select({ id: installation.table.id })
+        .from(installation.table)
+        .where(eq(installation.table.name, "board"));
+
+    // grant the board to open the owner's user
+    const delegate = principal.installation.reference(
+        served.space,
+        present(installed, "the board installation").id,
+    );
+    const granted = await world.owner.client(objectPackage).grant.create({
+        scope: world.owner.id,
+        delegate,
+        permissions: [{ permission: user.permission("open") }],
+    });
+
+    // read the grant and the owner's user on the computer
+    const read = async () => [
+        await database
+            .select({ id: accessGrant.id })
+            .from(accessGrant)
+            .where(eq(accessGrant.id, granted.id)),
+        await database
+            .select({ id: user.table.id })
+            .from(user.table)
+            .where(eq(user.table.id, world.owner.id)),
+    ];
+
+    // expect the computer to follow both
+    await served.computer.waitUntil(database, async () =>
+        (await read()).every((rows) => rows.length === 1),
+    );
+    expect(await read()).toEqual([[{ id: granted.id }], [{ id: world.owner.id }]]);
 });
 
 /** Serve a board's space of a shared account on a computer, with what the board requires. */
