@@ -2118,7 +2118,12 @@ export class Replica {
                     ),
                 );
             for (const row of records) {
-                others.set(row.key, [...(others.get(row.key) ?? []), row.concealed]);
+                let concealed = others.get(row.key);
+                if (concealed === undefined) {
+                    concealed = [];
+                    others.set(row.key, concealed);
+                }
+                concealed.push(row.concealed);
             }
         }
 
