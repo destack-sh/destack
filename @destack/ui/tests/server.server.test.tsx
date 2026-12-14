@@ -19,7 +19,7 @@ import {
     PageRoot,
     renderToString,
 } from "@destack/view";
-import { defineView, type ViewContext } from "@destack/view/declare";
+import { defineView, ViewContext } from "@destack/view/declare";
 import { ViewServer } from "@destack/view/static";
 import { Scenario } from "@destack/scenario";
 import { Scope } from "@destack/sync";
@@ -54,10 +54,10 @@ const ICONS_PACKAGE = PackageVersion.parse({
 });
 
 /** What the host gives the served icons. */
-const ICONS_CONTEXT: ViewContext = {
-    installation: "installation-icons",
-    space: "space-home",
-    account: "account-ada",
+const ICONS_CONTEXT = ViewContext.parse({
+    installation: "installation-01996ab0-0000-7000-8000-00000000f00d",
+    space: "space-01996ab0-0000-7000-8000-00000000f005",
+    account: "account-01996ab0-0000-7000-8000-00000000f006",
     address: "@example",
     view: "icons",
     objects: {},
@@ -66,7 +66,9 @@ const ICONS_CONTEXT: ViewContext = {
     user: { packageId: ICONS_PACKAGE.id, type: "anonymous", scope: "universe", id: "anonymous" },
     universe: "https://destack.example",
     catalogs: [],
-};
+    locale: "en",
+    timeZone: "UTC",
+});
 
 /** The icons of a space's apps. */
 const APP_ICONS = [
@@ -192,7 +194,7 @@ test("render named icons from the page's sprite", async () => {
         },
         { package: ICONS_PACKAGE },
     );
-    const server = await ViewServer.open(view, { actions: [], icons: [] }, testHost());
+    const server = await ViewServer.open(view, { actions: [], icons: [] }, testHost(), []);
     const response = await server.respond(
         new Request("https://icons--home--ada.space.example/icons"),
         { script: "/view.js", stylesheets: [], preloads: [], context: ICONS_CONTEXT },

@@ -106,9 +106,9 @@ export function Frame(properties: FrameProperties): JSX.Element {
                     <SidebarProvider
                         scroll="inset"
                         open={layout().isOpen}
-                        onOpenChange={(isOpen) => void store({ ...layout(), isOpen }, "device")}
+                        onOpenChange={(isOpen) => void store({ ...layout(), isOpen })}
                         width={layout().width ?? undefined}
-                        onWidthCommit={(width) => void store({ ...layout(), width }, "device")}
+                        onWidthCommit={(width) => void store({ ...layout(), width })}
                     >
                         <Switch>
                             {/* The panel the shell opens */}
