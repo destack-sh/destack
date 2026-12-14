@@ -1224,7 +1224,7 @@ export interface TableOptions<
     readonly constraints?: (columns: Columns) => Constraints;
     /** Log committed changes under the scope column, or the database's scope without one. */
     readonly log?: LogOptions;
-    /** The time column past which a row is deleted, as a MongoDB TTL index deletes documents. */
+    /** The time column past which a row is deleted, like a MongoDB TTL index. */
     readonly expiry?: keyof Columns & string;
     /** The properties of a single-parent tree per scope. */
     readonly tree?: TreeColumns<keyof Columns & string>;

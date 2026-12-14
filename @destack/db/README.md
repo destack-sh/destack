@@ -4,12 +4,13 @@ Declare tables, query them on SQLite and PostgreSQL, and log every commit.
 
 ## Overview
 
-`@destack/db` is Destack's database layer: a SQL query builder with Drizzle's API on SQLite and PostgreSQL, plus a commit log, controllers, and migrations planned from your tables.
+`@destack/db` is Destack's database layer, like Drizzle with a commit log, controllers and migrations planned from your tables.
+You declare tables once, and query them the same way on SQLite and PostgreSQL.
 
 1. **Schema**: declare tables with `defineTable` and a package's database with `defineDatabase`, then connect and migrate it.
 2. **Queries**: read and write rows with Drizzle's builders, `Condition`s and `Filter`s, in a `Transaction`.
 3. **Reactions**: react to each commit of a logged table with the `Log`, a `Controller` or a `Projection`, run by a `ControlLoop`.
-4. **Files and limits**: keep files in a `BlobStore`, and limit rates and hold slots with `Bucket` and `Lease`.
+4. **Files and limits**: store files in a `BlobStore`, and limit rates and lease slots with `Bucket` and `Lease`.
 
 For example, this is how you declare a logged table, migrate a SQLite file, write a note, query it by a filter, follow the log, and limit the writes.
 
@@ -71,22 +72,35 @@ export const position = await database.log.position();
 | `blob(name)`, `blobs(name)`, `blobMap(name)`              | a reference to one, many or named content-addressed files |
 
 Each column takes `.primaryKey()`, `.notNull()`, `.default(value)`, `.references(() => column, actions)`, `.sensitive()` and `.validate(schema)`.
+A table with `log` records every commit to it, which the `Log`, controllers and sync read.
 
-| Option             | What it declares                                              |
-| ------------------ | ------------------------------------------------------------- |
-| `constraints`      | `index`, `uniqueIndex`, `unique`, `check` and `foreignKey`    |
-| `log`              | that commits are logged, with their `retention`               |
-| `fullText`         | the text properties a full-text index covers                  |
-| `tree`             | the `id`, `scope` and `parent` properties of a tree per scope |
-| `dependents`       | rows of other tables that cascade or restrict deletion        |
-| `convert`, `moved` | how an edition converts stored rows, and the previous names   |
-| `predefined`       | rows every database has                                       |
-| `composites`       | values stored over several columns, such as a reference       |
+```ts excerpt src/table/table.ts
+export interface TableOptions {
+    /** The constraints and indexes. */
+    readonly constraints?: (columns: Columns) => Constraints;
+    /** Log committed changes under the scope column, or the database's scope without one. */
+    readonly log?: LogOptions;
+    /** The time column past which a row is deleted, like a MongoDB TTL index. */
+    readonly expiry?: keyof Columns & string;
+    /** The properties of a single-parent tree per scope. */
+    readonly tree?: TreeColumns<keyof Columns & string>;
+    /** The row conversions by the edition each leads to, converting rows of earlier editions. */
+    readonly convert?: Readonly<Record<number, RowConversion<Columns>>>;
+    /** The rows of other tables referencing this table's rows. */
+    readonly dependents?: readonly Dependent[];
+    /** The predefined rows every database has, identical everywhere and never written. */
+    readonly predefined?: readonly PredefinedRow<Columns>[];
+    /** The text properties a full-text index covers, in a logged table. */
+    readonly fullText?: readonly (keyof Columns & string)[];
+    /** The values stored over several columns, by the property records read them under. */
+    readonly composites?: Composites;
+}
+```
 
 #### Records and composites
 
 A `Composite` stores one value over several columns, such as a reference over its package, type, scope and identifier.
-A record names each composite by its own name, and `read`, `write`, conditions and `Table.complete` take records.
+A record has each composite under its own name, and `read`, `write`, conditions and `Table.complete` take records.
 
 ```ts
 import { Composite, defineTable, identifier, text } from "@destack/db";
@@ -120,9 +134,8 @@ export const pinsOf = (database: DatabaseConnection, id: string) =>
         .findMany({ where: { target: { type: "task", id } } });
 ```
 
-A composite may store a part in another `Composite`, or in a `Variant` — a tagged union of several kinds.
-
-The queries `select`, `insert` and `update` build take rows, which name columns instead.
+A composite may store a part in another `Composite`, or in a `Variant`: a tagged union of several kinds.
+The `select`, `insert` and `update` queries take rows, keyed by column.
 
 | Verb                                                       | What it does                                                                      |
 | ---------------------------------------------------------- | --------------------------------------------------------------------------------- |
@@ -136,13 +149,12 @@ The queries `select`, `insert` and `update` build take rows, which name columns 
 
 #### Multikey index
 
-An `index` keyed by `column.element(path, kind)` is a MongoDB multikey index, with one entry per element of a JSON array column.
+An `index` keyed by `column.element(path, kind)` has one entry per element of a JSON array column, like a MongoDB multikey index.
 `table[TABLE].entryTable(name)` reads its entries, and `.sparse()` leaves out elements without any keyed value.
 
 ```ts
-import { defineTable, index, json, TABLE, text } from "@destack/db";
-import { type DatabaseConnection, Transaction } from "@destack/db/database";
-import { schema } from "@destack/schema";
+import { index, json, TABLE } from "@destack/db";
+import { Transaction } from "@destack/db/database";
 
 // index each order line by customer and product
 const order = defineTable(
@@ -173,17 +185,55 @@ export const ordered = (database: DatabaseConnection, customer: string, productI
 
 #### Database
 
-`defineDatabase` declares a package's database, and a `DatabaseConnection` runs it.
+A package declares its tables in `defineDatabase`, and a program opens the database with `connectBunSqlite` or `connectPostgres`.
 
-| Verb                                                     | What it does                                |
-| -------------------------------------------------------- | ------------------------------------------- |
-| `connectBunSqlite(path, database, options)`              | connects to a SQLite file in Bun            |
-| `connectPostgres(url, tables, { schema, environment })`  | connects to a schema of PostgreSQL          |
-| `DatabaseConnection.migrate(tables)`                     | updates the database to the declared tables |
-| `select`, `selectDistinct`, `insert`, `update`, `delete` | build queries                               |
-| `query.<table>.findMany`, `findFirst`                    | read rows with their relations              |
-| `DatabaseConnection.transaction(write)`                  | commits writes at once                      |
-| `DatabaseConnection.log`                                 | the database's `Log`                        |
+```ts excerpt src/bun/connection.ts
+/** Open a SQLite database file or `:memory:`, in its span. */
+export function connectBunSqlite<
+    Models extends Readonly<Record<string, Model>> = Readonly<Record<string, Model>>,
+>(
+    connection: string | Database,
+    tables: declaration.DatabaseSchema<Models> | readonly Table[],
+    options: SqliteConnectOptions & SqliteImageOptions<BunClient>,
+): Promise<SqliteDatabase<BunClient, Models>>;
+```
+
+On PostgreSQL, each database lives in a schema of its own.
+
+```ts excerpt src/postgres/connection.ts
+/** Connect to a PostgreSQL URL with a pool of its own, or to a pool its opener closes. */
+export async function connectPostgres<
+    Models extends Readonly<Record<string, Model>> = Readonly<Record<string, Model>>,
+>(
+    connection: string | PostgresPool,
+    tables: declaration.DatabaseSchema<Models> | readonly Table[],
+    options: PostgresConnectOptions,
+): Promise<PostgresDatabase<Models>>;
+```
+
+A `DatabaseConnection` also builds Drizzle queries with `select`, `insert`, `update` and `delete`, and reads rows with their relations through `query.<table>`.
+`migrate` plans the changes from the declared tables.
+
+```ts excerpt src/database/connection.ts
+export class DatabaseConnection {
+    /** The log of the database. */
+    get log(): Log;
+    /** Show the live database with its transaction's writes. */
+    snapshot(): Snapshot;
+    /** Commit an attempt from the latest position, running it again while it loses a race. */
+    commit<Value>(
+        attempt: (transaction: Transaction) => Promise<Value>,
+        signal?: AbortSignal,
+    ): Promise<Value>;
+    /** Commit a callback, or roll back on failure or on its rollback, then resolve undefined. */
+    async transaction<Value>(
+        operation: (transaction: DatabaseConnection<Models>) => Promise<Value>,
+        options: TransactionOptions = {},
+    ): Promise<Value>;
+    /** Plan and apply a manager's tables at once. */
+    async migrate(tables: readonly Table[], options: MigrateOptions): Promise<TablePlan>;
+}
+```
 
 #### Formats
 
@@ -193,7 +243,7 @@ A database states its [format](../schema#format) in its log, and a migration che
 | --------------------- | ----------------- | --------------------- | --------------------------------------------------------------------------------------------- |
 | `destack.db.database` | `DATABASE_FORMAT` | the tables of the log | the migration refuses with `database is not supported`, and asks to create the database again |
 
-Two cache keys mark what a migration derives, so raising one makes the next migration build it again.
+A cache key marks each thing a migration derives, and raising it makes the next migration build it again.
 
 | Cache key of                     | What a raise does                                       |
 | -------------------------------- | ------------------------------------------------------- |
@@ -238,23 +288,32 @@ A `Condition` maps a row's fields to values or comparisons, and its relations to
 | `title = plan*`                         | `{ title: { like: "plan%" } }`, an unquoted `*` matching any run        |
 | `deletedAt = null`, `deletedAt != null` | `{ deletedAt: { isNull: true } }`, `{ deletedAt: { isNotNull: true } }` |
 | `isStarred = true`                      | `{ isStarred: true }`                                                   |
-| `assignee = @me`                        | `{ assignee: "user-1" }`, a value the caller names in `values`          |
+| `assignee = @me`                        | `{ assignee: "user-1" }`, a value the caller sets in `values`           |
 | `project.name = "Launch"`               | `{ project: { name: "Launch" } }`, a relation                           |
 | `a = 1 b = 2`, `a = 1 AND b = 2`        | `{ AND: [{ a: 1 }, { b: 2 }] }`                                         |
 | `a = 1 OR b = 2`                        | `{ OR: [{ a: 1 }, { b: 2 }] }`                                          |
 | `NOT a = 1`, `-a = 1`                   | `{ NOT: { a: 1 } }`                                                     |
 | `(a = 1 OR a = 2) AND b = 3`            | parentheses group restrictions                                          |
 
-`Filter.parse` takes options:
+A filter a person writes should list its `fields`: the columns the view shows.
 
-| Option         | What it does                                                                |
-| -------------- | --------------------------------------------------------------------------- |
-| `fields`       | refuses a field outside the set, for filters a caller writes.               |
-| `values`       | gives the values `@name` stands for.                                        |
-| `convert`      | converts a field's literal, such as a date for a time field.                |
-| `isRelational` | reads a dotted name as one field instead of a relation, for attribute keys. |
+```ts excerpt src/query/filter.ts
+/** How a filter reads its fields and values. */
+export interface FilterOptions {
+    /** The fields a filter may use, any when absent. */
+    readonly fields?: ReadonlySet<string>;
+    /** The values `@name` stands for, such as `@me` for the person. */
+    readonly values?: Readonly<Record<string, Comparable>>;
+    /** Convert a field's literal, such as a date for a time field, leaving it when absent. */
+    readonly convert?: (path: readonly string[], literal: Comparable) => Comparable;
+    /** Whether a dotted name walks relations, by default, or is one field like an attribute. */
+    readonly isRelational?: boolean;
+    /** The fields a dotted name reads one key of, like an AIP-160 map, such as JSON columns. */
+    readonly maps?: ReadonlySet<string>;
+}
+```
 
-`Filter.compile` turns a filter into a function that matches plain rows the way SQL does.
+`Filter.compile` turns a filter into a function that matches plain rows like SQL.
 
 ```ts
 import { Filter } from "@destack/db";
@@ -266,21 +325,32 @@ export const open = [{ status: "open" }, { status: "done" }].filter((row) => isO
 
 #### Transaction
 
-A `Transaction` reads one snapshot and commits its writes at once, again while a row it read changed.
+`DatabaseConnection.commit` runs an attempt in a `Transaction`: it reads one snapshot, and commits its writes at once.
+When another commit changed a row the attempt read, `commit` runs the attempt again.
 
-| Verb                                             | What it does                                                         |
-| ------------------------------------------------ | -------------------------------------------------------------------- |
-| `database.commit(attempt)`                       | commits an attempt, again while another commit changed a row it read |
-| `Transaction.reading(database)`                  | starts a transaction that only reads                                 |
-| `Transaction.read(table).findMany`, `.findFirst` | reads rows with the transaction's writes, recording each read        |
-| `Transaction.count(table, condition)`            | counts rows with the transaction's writes                            |
-| `Transaction.write(...changes)`                  | writes rows, each as `{ table, before, after }`                      |
+```ts excerpt src/log/commit.ts
+export class Transaction {
+    /** Start a transaction that only reads, such as a query's, which never commits. */
+    static reading(database: DatabaseConnection): Transaction;
+    /** Read a table's whole rows with the transaction's writes, recording each read. */
+    read<Definition extends Table>(
+        table: Definition,
+    ): RelationalQueryBuilder<Definition, SelectRecord<Definition>>;
+    /** Count the rows meeting a condition with the transaction's writes. */
+    async count<Definition extends Table>(
+        table: Definition,
+        where?: QueryOptions<NoInfer<RecordImage<Definition>>, CompositeName<Definition>>["where"],
+    ): Promise<number>;
+    /** Write records as their rows, refusing all of them when one duplicates a unique key. */
+    async write(...given: readonly RowChange[]): Promise<void>;
+}
+```
 
 ### Reactions
 
 #### Log
 
-The `Log` has every commit to a logged table in order, so a reader resumes where it stopped.
+The `Log` records every commit to a logged table in order, so a reader resumes where it stopped.
 
 ```ts
 import type { Table } from "@destack/db";
@@ -295,13 +365,25 @@ export async function printChanges(database: DatabaseConnection, note: Table, si
 }
 ```
 
-`Log.follow` waits for new commits after its last page.
+`Log.follow` waits for new commits after its last page, and `Log.at` shows the tables as they were at a position.
 
-| Verb                                    | What it does                                                  |
-| --------------------------------------- | ------------------------------------------------------------- |
-| `Log.position()`                        | reads the latest commit's position                            |
-| `Log.follow({ tables, after }, signal)` | reads pages of changes after a position, waiting for new ones |
-| `Log.at(position)`                      | reads the tables as of a position                             |
+```ts excerpt src/log/log.ts
+export class Log {
+    /** Read the latest commit's position: the watch's while it knows it, else the log's head. */
+    async position(): Promise<LogPosition>;
+    /** Yield each page of changes past a sequence until aborted. */
+    async *follow<Definition extends Table>(
+        selection: ChangeSelection<Definition>,
+        signal: AbortSignal,
+        options: {
+            /** Whether to yield each advance as a page without changes, as a keepalive. */
+            readonly isAdvancing?: boolean;
+        } = {},
+    ): AsyncGenerator<ChangePage<Definition>>;
+    /** Show the database's logged columns as they were at a position. */
+    at(position: LogPosition, images?: Log["images"]): Snapshot;
+}
+```
 
 #### Controller
 
@@ -309,7 +391,7 @@ A `Controller` updates rows until they no longer match, and reconciles again whe
 
 ```ts
 import { defineTable, eq, text } from "@destack/db";
-import { type Controller, type DatabaseConnection } from "@destack/db/database";
+import type { Controller } from "@destack/db/database";
 
 // define orders and their payments
 const order = defineTable(
@@ -339,12 +421,32 @@ export const ship = (database: DatabaseConnection): Controller<typeof order> => 
 });
 ```
 
+A controller works on the rows that match `when`, grouped by `by`, and on each change to the rows in `reads`.
+
+```ts excerpt src/control/control.ts
+/** A table's reactive behavior: the rows with work, and what to do with them. */
+export type Controller<Definition extends Table = Table> = {
+    /** The controller's name in reports and locks. */
+    readonly name: string;
+    /** The rows with the work. */
+    readonly table: Definition;
+    /** The condition of the rows with work now, which may compare time fields to `now`. */
+    readonly when: Condition<RowImage<Definition>>;
+    /** The fields grouping rows worked on together, the primary key's by default. */
+    readonly by?: readonly (keyof RowImage<Definition> & string)[];
+    /** The other rows the work reads, whose changed fields select keys. */
+    readonly reads?: readonly Watch[];
+    /** The most keys it works on at once, one by default. */
+    readonly concurrency?: number;
+};
+```
+
 #### Projection
 
-A `Projection` keeps rows derived from other tables up to date, one key at a time.
+A `Projection` updates rows derived from other tables, one key at a time.
 
 ```ts
-import { defineRelations, defineTable, text } from "@destack/db";
+import { defineRelations } from "@destack/db";
 import { type Projection } from "@destack/db/database";
 
 // define spaces and their notes, and relate a note to its space
@@ -358,8 +460,8 @@ const note = defineTable(
     { id: text("id").primaryKey(), space: text("space").notNull() },
     { log: {} },
 );
-const relations = defineRelations({ space, note }, (r) => ({
-    note: { space: r.one.space({ from: r.note.space, to: r.space.id }) },
+const relations = defineRelations({ space, note }, (relate) => ({
+    note: { space: relate.one.space({ from: relate.note.space, to: relate.space.id }) },
 }));
 
 /** Count each account's notes across its spaces. */
@@ -382,7 +484,7 @@ A `ControlLoop` runs sets of controllers, projections and cursors, and starts a 
 After a restart it continues each set from its `position`.
 
 ```ts
-import { ControlLoop, type DatabaseConnection, type Projection } from "@destack/db/database";
+import { ControlLoop } from "@destack/db/database";
 
 /** Run a projection once the replicas caught up, until stopped. */
 export async function project(
@@ -405,26 +507,59 @@ export async function project(
 
 #### BlobStore
 
-A `BlobStore` keeps content-addressed files, each alive while a `blob` column or a lease references it.
+A `BlobStore` stores content-addressed files; a file stays while a `blob` column or a lease references it.
 
-| Verb                                                                    | What it does                                            |
-| ----------------------------------------------------------------------- | ------------------------------------------------------- |
-| `BlobStore.put(uploads)`                                                | stores the missing files of a write in one pack, leased |
-| `BlobStore.write(body)`, `BlobStore.writeJson(value)`                   | stores one file and answers its digest                  |
-| `BlobStore.read(digest)`, `.bytes(digest)`, `.readJson(digest, schema)` | reads a file                                            |
-| `BlobStore.missing(digests)`                                            | lists the files the store lacks                         |
-| `BlobStore.fetch(digests, source)`                                      | copies the files the store lacks from another store     |
-| `BlobStore.lease(digests, until)`                                       | keeps files until a time, before a row references them  |
+```ts excerpt src/blob/store.ts
+export class BlobStore {
+    /** Lease the stored blobs for a row to reference, and store the missing ones in one pack. */
+    put(
+        uploads: readonly BlobUpload[],
+        lease: BlobLease = { until: this.#leaseEnd(), isLocked: false },
+    ): Promise<void>;
+    /** Stream bytes into a blob before a row refers to it, refusing an unexpected digest. */
+    write(body: AsyncIterable<Uint8Array>, expected?: Digest): Promise<Digest>;
+    /** Put a JSON value's canonical form as a blob before a row refers to it. */
+    async writeJson(value: JsonValue): Promise<Digest>;
+    /** Read a blob's bytes. */
+    read(digest: Digest): AsyncIterable<Uint8Array>;
+    /** Read a blob's whole bytes. */
+    bytes(digest: Digest): Promise<Uint8Array<ArrayBuffer>>;
+    /** Read a JSON blob's value, parsed once by the schema its writer wrote it with. */
+    async readJson<Value>(digest: Digest, written: schema.Schema<Value>): Promise<Value>;
+    /** List the digests the store lacks, in the given order. */
+    async missing(digests: readonly Digest[]): Promise<Digest[]>;
+    /** Store the blobs this store lacks among some digests, read from another store. */
+    fetch(digests: readonly Digest[], source: Pick<ContentStore, "batch">): Promise<void>;
+    /** Lease stored blobs until a moment, rescuing retired ones, and return which are stored. */
+    async lease(digests: readonly Digest[], until: number = this.#leaseEnd()): Promise<Set<Digest>>;
+}
+```
 
 #### Bucket and Lease
 
 `Bucket.take` takes tokens of a rate limit, and `Lease.acquire` takes one of a key's slots for a while.
+Both store their state in the database, so every process that shares it shares the limit.
 
-| Verb                                                            | What it does                                          |
-| --------------------------------------------------------------- | ----------------------------------------------------- |
-| `Bucket.take(database, { name, key, rate, burst, now })`        | takes tokens, or answers how long until it would      |
-| `Lease.acquire(database, { name, key, holder, duration, now })` | takes a slot, or answers when the earliest one lapses |
-| `Lease.release(database, …)`                                    | gives a slot back                                     |
+```ts excerpt src/limit/bucket.ts
+declare const Bucket: {
+    /** Take tokens of a key when its rate and burst allow. */
+    async take(database: DatabaseConnection, request: BucketRequest): Promise<BucketOutcome>;
+};
+```
+
+A lease lapses after its duration, so a crashed holder frees its slot.
+
+```ts excerpt src/limit/lease.ts
+declare const Lease: {
+    /** Take a free or lapsed slot of a key, or reuse the holder's slot with time left. */
+    async acquire(database: DatabaseConnection, request: LeaseRequest): Promise<LeaseOutcome>;
+    /** Release a holder's slots, of one key or of every key it has. */
+    async release(
+        database: DatabaseConnection,
+        release: { readonly holder: string; readonly name?: string; readonly key?: string },
+    ): Promise<void>;
+};
+```
 
 ## Examples
 
@@ -467,9 +602,9 @@ const task = defineTable("task", {
 });
 
 // relate a project to its tasks and a task to its project
-const relations = defineRelations({ project, task }, (r) => ({
-    project: { tasks: r.many.task({ from: r.project.id, to: r.task.projectId }) },
-    task: { project: r.one.project({ from: r.task.projectId, to: r.project.id }) },
+const relations = defineRelations({ project, task }, (relate) => ({
+    project: { tasks: relate.many.task({ from: relate.project.id, to: relate.task.projectId }) },
+    task: { project: relate.one.project({ from: relate.task.projectId, to: relate.project.id }) },
 }));
 
 // define the database with the tables and their relations
@@ -508,8 +643,8 @@ export const task = defineTable(
 
 ### Rename a note in a transaction
 
-`Transaction.run` reads a snapshot and writes each row against the value it read.
-It runs again when another commit changed that row first.
+`DatabaseConnection.commit` reads a snapshot and writes each row against the value it read.
+`commit` runs the attempt again when another commit changed that row first.
 
 ```ts
 import { defineTable, text } from "@destack/db";
@@ -588,7 +723,7 @@ export async function searchNotes(database: DatabaseConnection, query: string) {
 ### Search in memory
 
 `Search` ranks what is in memory, marks where it matches, and cuts an `excerpt` of a long text.
-Case, accents and width never matter, and Chinese, Japanese and Thai match anywhere in a word.
+`Search` ignores case, accents and width, and Chinese, Japanese and Thai match anywhere in a word.
 
 ```ts
 import { Search } from "@destack/db";
@@ -637,8 +772,8 @@ const task = defineTable("task", {
     id: text("id").primaryKey(),
     projectId: text("project_id").notNull(),
 });
-const relations = defineRelations({ project, task }, (r) => ({
-    project: { tasks: r.many.task({ from: r.project.id, to: r.task.projectId }) },
+const relations = defineRelations({ project, task }, (relate) => ({
+    project: { tasks: relate.many.task({ from: relate.project.id, to: relate.task.projectId }) },
 }));
 const work = defineDatabase({ name: "work", tables: [project, task], relations });
 
@@ -703,7 +838,7 @@ export async function printChanges(database: DatabaseConnection, signal: AbortSi
 
 ### Run a controller
 
-The loop runs a controller when a commit makes a row pending, so nothing polls.
+The loop runs a controller when a commit makes a row pending.
 
 ```ts
 import { defineTable, eq, text } from "@destack/db";
@@ -778,7 +913,7 @@ await storage.close();
 
 ### Controller names
 
-A controller's name joins the package's account, the table and the verb, as a signal's name does.
+A controller's name joins the package's account, the table and the verb, like a signal's name.
 `ControlLoop.controllerName` builds it, and locks and reports use it.
 
 ```ts
@@ -801,38 +936,38 @@ A controller of a process or a role takes its scope in place of the account and 
 ### Drizzle
 
 Tables, columns, queries and relations follow Drizzle v2.
-Transactions rerun on conflicts, migrations are planned from your tables instead of generated files, and logged tables keep a commit log.
+A transaction runs again when a row it read changes, and `migrate` plans from the declared tables instead of generated files.
 
-| Drizzle                                   | `@destack/db`                                   | Difference                                                                         |
-| ----------------------------------------- | ----------------------------------------------- | ---------------------------------------------------------------------------------- |
-| `pgTable`, `sqliteTable`                  | `defineTable`                                   | One declaration for SQLite and PostgreSQL.                                         |
-| `text`, `integer`, …                      | `text`, `integer`, …                            | The same, plus `identifier`, `blob` and `.sensitive()`.                            |
-| `defineRelations`, `db.query`             | `defineRelations`, `database.query`             | The same.                                                                          |
-| `db.select`, `insert`, `update`, `delete` | `database.select`, `insert`, `update`, `delete` | The same.                                                                          |
-| `db.transaction(fn)`                      | `database.commit(fn)`                           | Reads one snapshot, and runs again when a row it read changed.                     |
-| `drizzle-kit generate`, `migrate`         | `database.migrate(tables)`                      | Plans the steps from the declared tables alone, with `convert` for column changes. |
-| none                                      | `Log`, `log.follow`                             | Every commit to a logged table, in order.                                          |
+| Drizzle                                   | `@destack/db`                                   | Difference                                   |
+| ----------------------------------------- | ----------------------------------------------- | -------------------------------------------- |
+| `pgTable`, `sqliteTable`                  | `defineTable`                                   | one declaration for SQLite and PostgreSQL    |
+| `text`, `integer`, …                      | `text`, `integer`, …                            | adds `identifier`, `blob` and `.sensitive()` |
+| `defineRelations`, `db.query`             | `defineRelations`, `database.query`             |                                              |
+| `db.select`, `insert`, `update`, `delete` | `database.select`, `insert`, `update`, `delete` |                                              |
+| `db.transaction(fn)`                      | `database.commit(fn)`                           | runs again on a conflict                     |
+| `drizzle-kit generate`, `migrate`         | `database.migrate(tables)`                      | without migration files                      |
+| none                                      | `Log`                                           |                                              |
 
 ### SQLAlchemy
 
-Records and composites follow SQLAlchemy's split of Core and ORM: queries built by `select` work on columns, and records fold a composite into one value.
+Records and composites follow SQLAlchemy's split into Core and ORM: `select` works on columns, and a record reads a composite as one value.
 
-| SQLAlchemy                  | `@destack/db`                      | Difference                                                 |
-| --------------------------- | ---------------------------------- | ---------------------------------------------------------- |
-| Core `Table`, `select`      | `defineTable`, `select`, `insert`  | The same: rows of columns.                                 |
-| ORM `composite()`           | `composites` with `Composite`      | Declared on the table, with constant and shared parts.     |
-| ORM queries over attributes | `read(table)`, `write`, conditions | Records come from the table alone, with no mapped classes. |
+| SQLAlchemy                  | `@destack/db`                      | Difference             |
+| --------------------------- | ---------------------------------- | ---------------------- |
+| Core `Table`, `select`      | `defineTable`, `select`, `insert`  |                        |
+| ORM `composite()`           | `composites` with `Composite`      | declared on the table  |
+| ORM queries over attributes | `read(table)`, `write`, conditions | without mapped classes |
 
 ### Kubernetes controllers
 
-Controllers follow Kubernetes: they're level-triggered and converge rows to a condition.
+A `Controller` is level-triggered like a Kubernetes controller: it works on every row that matches `when`, not on events.
+A controller declares its reads, so after a restart the `ControlLoop` finds the work again from the log.
 
-| Kubernetes                                       | `@destack/db`                      | Difference                                                                      |
-| ------------------------------------------------ | ---------------------------------- | ------------------------------------------------------------------------------- |
-| A watched resource                               | `table` and `pending`              | The rows with work are a query.                                                 |
-| `Watches(...)` with `EnqueueRequestsFromMapFunc` | `watches` with `on` or a `path`    | The mapping is declared as references, so a restart replays it from the log.    |
-| `resourceVersion`                                | a set's `position`                 | One position covers a set's projections whose result is rows.                   |
-| `Reconcile(request)`                             | `reconcile(rows)`                  | Takes the rows of one key.                                                      |
-| `RequeueAfter`                                   | a `pending` time compared to `now` | The loop wakes at the earliest due row.                                         |
-| The work queue                                   | `ControlLoop`                      | Keys are deduplicated, and commits to an unlogged table wake a controller once. |
-| `MaxConcurrentReconciles`                        | `concurrency`                      | The same.                                                                       |
+| Kubernetes                                       | `@destack/db`              | Difference                        |
+| ------------------------------------------------ | -------------------------- | --------------------------------- |
+| watched resource                                 | `table` and `when`         | a condition on rows               |
+| `Watches(...)` with `EnqueueRequestsFromMapFunc` | `reads`                    | declared, so the log replays them |
+| `Reconcile(request)`                             | `reconcile(rows)`          | the rows of one key               |
+| `RequeueAfter`                                   | a `when` compared to `now` |                                   |
+| work queue                                       | `ControlLoop`              |                                   |
+| `MaxConcurrentReconciles`                        | `concurrency`              |                                   |

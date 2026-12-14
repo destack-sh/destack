@@ -33,7 +33,7 @@ export interface FilterOptions {
     readonly convert?: (path: readonly string[], literal: Comparable) => Comparable;
     /** Whether a dotted name walks relations, by default, or is one field like an attribute. */
     readonly isRelational?: boolean;
-    /** The fields a dotted name reads one key of, as AIP-160 reads a map, such as JSON columns. */
+    /** The fields a dotted name reads one key of, like an AIP-160 map, such as JSON columns. */
     readonly maps?: ReadonlySet<string>;
 }
 

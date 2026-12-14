@@ -393,7 +393,7 @@ export class BlobStore<Storage extends BlobStorage = BlobStorage> implements Con
         return written.parse(JSON.parse(decoded));
     }
 
-    /** Lease stored blobs until a moment, rescuing retired ones, and answer which are stored. */
+    /** Lease stored blobs until a moment, rescuing retired ones, and return which are stored. */
     async lease(
         digests: readonly Digest[],
         until: number = this.#leaseEnd(),
