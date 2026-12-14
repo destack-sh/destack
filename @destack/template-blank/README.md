@@ -4,7 +4,8 @@ Show an empty page with Destack's mark.
 
 ## Overview
 
-`@destack/template-blank` is the package `destack new` copies as a new package's start, after `npm init`'s starters.
+`@destack/template-blank` is the start of a new package, like the starters of `npm init`.
+You start a new package with `destack new`, which copies it and gives the copy a fresh identity.
 
 1. **Creation**: start a new package from it with `destack new`.
 2. **View**: show the mark on the brand's orange in its `start` view.
@@ -19,7 +20,7 @@ destack new @example/notes
 
 ### Creation
 
-`destack new` copies it unless `--template` names another, and gives the copy a fresh identity.
+`destack new` copies it unless `--template` gives another, and gives the copy a fresh identity.
 The copy's README starts with its name and description.
 
 ```sh
