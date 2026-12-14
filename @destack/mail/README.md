@@ -4,12 +4,12 @@ Send email over SMTP or Amazon SES, or print it on machines without a provider.
 
 ## Overview
 
-`@destack/mail` is a mail resource with transports after Nodemailer's: declared mail, SMTP, Amazon SES and a printer.
+`@destack/mail` is the email of a package, like Nodemailer with the transport its installation binds.
+You declare mail, and send it through SMTP, Amazon SES or a printer.
 
-1. **Mail**: declare a mail resource with `defineMail`, and send each `Mail` through its `MailTransport`.
-2. **Transports**: send over SMTP with `SmtpTransport`, through Amazon SES with `SesTransport`, or print with `PrintTransport`.
-3. **Senders**: open a deployment's transport from its `MailSender` setting.
-4. **Testing**: keep sent emails, and answer with scripted outcomes, with `TestMailTransport`.
+1. **Mail**: declare mail with `defineMail`, and write each email as a `Mail`.
+2. **Transports**: send a `Mail` with `SmtpTransport`, `SesTransport`, `PrintTransport` or `TestMailTransport`.
+3. **Senders**: open the transport of a deployment's `MailSender` setting.
 
 For example, this is how you declare the mail, then send an email from your package's server.
 
@@ -26,7 +26,6 @@ const site = definePackage({
     title: t`Site`,
     description: t`Show a site's pages.`,
     icon: "globe",
-    color: "blue",
     resources: [outbound],
     mounts: [contact],
 });
@@ -60,12 +59,12 @@ export default implementPackage(site, (context) => {
 
 ### Mail
 
-A `Mail` is one email to one address, and its schema checks each field.
+A `Mail` is one email to one address, which your server sends through the transport of its declared mail.
 
 ```ts
 import type { Mail } from "@destack/mail";
 
-// a welcome email, sent again as the same message
+// a welcome email, the same message when sent again
 export const welcome: Mail = {
     to: "ada@example.com",
     subject: "Welcome",
@@ -75,21 +74,50 @@ export const welcome: Mail = {
 };
 ```
 
-`Mail.compose(mail, from, crypto)` writes it as a `MimeMessage`, with the HTML as an alternative to the text.
+`key` makes the `Message-ID` the same when you send an email again.
 
-| Field     | What it is                                                           |
-| --------- | -------------------------------------------------------------------- |
-| `to`      | the address                                                          |
-| `subject` | the subject, at most 998 characters                                  |
-| `text`    | the plain text body, at most 64 KiB                                  |
-| `html`    | the HTML body, absent for plain text only                            |
-| `key`     | the key the `Message-ID` digests, so an email sent again is the same |
-| `date`    | the time in the `Date` header, in milliseconds since the epoch       |
+```ts excerpt src/transport/mail.ts
+const mail = schema.object({
+    /** The address. */
+    to: schema.email(),
+    /** The subject. */
+    subject: schema.string().min(1).max(SUBJECT_LENGTH),
+    /** The plain text body. */
+    text: schema.string().max(BODY_LENGTH),
+    /** The HTML body, absent for plain text only. */
+    html: schema.string().max(BODY_LENGTH).exactOptional(),
+    /** The key the Message-ID digests, so an email sent again has the same Message-ID. */
+    key: schema.string().min(1).max(KEY_LENGTH),
+    /** The origination time in the Date header, in milliseconds since the epoch. */
+    date: schema.number().int(),
+});
+```
 
 ### Transports
 
-Every transport has `MailTransport.send(mail)`, which rejects with a `MailError`.
-`SmtpTransport` sends through an `SmtpClient`.
+The installation binds a `MailTransport` to declared mail, or you create one yourself.
+`MailTransport.send` rejects with a `MailError` when the provider refuses the email.
+
+```ts excerpt src/transport/mail.ts
+export interface MailTransport {
+    /** Send one email, resolving once sent and rejecting with a `MailError` on a refusal. */
+    readonly send: (mail: Mail) => Promise<void>;
+}
+```
+
+Each transport writes the email as a `MimeMessage` with `Mail.compose`, with the HTML as an alternative to the text.
+
+| Transport                             | Entry                 | What it does                                                         |
+| ------------------------------------- | --------------------- | -------------------------------------------------------------------- |
+| `new SmtpTransport(client, { from })` | `@destack/mail/smtp`  | submits each email through an `SmtpClient`                           |
+| `new SesTransport(client, { from })`  | `@destack/mail/ses`   | sends each email through an `SesClient`                              |
+| `new PrintTransport(print)`           | `@destack/mail/print` | writes the address, subject and text of each email                   |
+| `new TestMailTransport(answers)`      | `@destack/mail/test`  | stores each email in `sent`, and refuses an email with a `MailError` |
+
+#### SmtpClient
+
+`SmtpTransport` submits through an `SmtpClient`, which opens one SMTP session per email.
+`from` is a mailbox, such as `Destack <notices@destack.app>`, and a malformed mailbox throws.
 
 ```ts
 import { BunEnvironment } from "@destack/environment/bun";
@@ -116,68 +144,76 @@ await smtp.send({
 });
 ```
 
-`from` is a mailbox, such as `Destack <notices@destack.app>`, and a malformed one throws.
+`SmtpClient` waits for each step as long as RFC 5321 allows, such as 10 minutes for the reply to the final dot.
 
-| Transport                             | Entry                 | What it does                                                                                     |
-| ------------------------------------- | --------------------- | ------------------------------------------------------------------------------------------------ |
-| `new SmtpTransport(client, { from })` | `@destack/mail/smtp`  | submits each email through an `SmtpClient`                                                       |
-| `new SesTransport(client, { from })`  | `@destack/mail/ses`   | sends each email through an `SesClient`                                                          |
-| `new PrintTransport(print)`           | `@destack/mail/print` | writes each email's address, subject and text                                                    |
-| `new TestMailTransport(answers)`      | `@destack/mail/test`  | keeps each email in `sent`, answering each with the next of `answers`: `"sent"` or a `MailError` |
-
-#### SmtpClient
-
-`new SmtpClient(options)` creates a client with RFC 5321's step timeouts.
-
-```ts
-import { BunEnvironment } from "@destack/environment/bun";
-import { SmtpClient } from "@destack/mail/smtp";
-
-// submit to a local server without authentication
-export const client = new SmtpClient({
-    host: "127.0.0.1",
-    port: 1025,
-    secureTransport: "off",
-    authentication: { kind: "none" },
-    helo: "localhost",
-    environment: BunEnvironment.system,
-});
+```ts excerpt src/smtp/client.ts
+export interface SmtpOptions {
+    /** The server's host name or IP address. */
+    readonly host: string;
+    /** The server's port, such as 465 for implicit TLS or 587 for STARTTLS. */
+    readonly port: number;
+    /** How the session protects its bytes: TLS at once, STARTTLS, or plain text on loopback. */
+    readonly secureTransport: SecureTransport;
+    /** How the session authenticates. */
+    readonly authentication: Authentication;
+    /** The client's host name or address literal, which EHLO sends. */
+    readonly helo: string;
+    /** The network the client dials and the clock its timeouts run on. */
+    readonly environment: Environment;
+}
 ```
 
-`SmtpClient.submit(envelope, message)` sends one message in its own session, and answers the server's replies.
+`authentication` sets how the session signs in, and `secureTransport: "off"` works **only on loopback**.
 
-| Option            | What it is                                                                                                                                             |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `host`, `port`    | the server, such as port 465 for implicit TLS or 587 for STARTTLS                                                                                      |
-| `secureTransport` | `"on"` for TLS at once, `"starttls"`, or `"off"` for plain text on loopback only                                                                       |
-| `authentication`  | `{ kind: "plain", username, password }`, `{ kind: "xoauth2", username, token }` with a `token` function each session calls once, or `{ kind: "none" }` |
-| `helo`            | the client's host name or address literal, which `EHLO` sends                                                                                          |
-| `environment`     | the network the client dials and the clock its timeouts run on                                                                                         |
+| `authentication`                        | What it sends                                                      |
+| --------------------------------------- | ------------------------------------------------------------------ |
+| `{ kind: "plain", username, password }` | RFC 4616 PLAIN                                                     |
+| `{ kind: "xoauth2", username, token }`  | XOAUTH2, with the bearer token of `token`, called once per session |
+| `{ kind: "none" }`                      | nothing                                                            |
 
 #### SesClient
 
-`new SesClient(options)` creates a client that signs with AWS Signature Version 4.
+`SesTransport` sends through an `SesClient`, which signs each request with AWS Signature Version 4.
+A send stops after 15 seconds.
 
 ```ts
-import { SesClient } from "@destack/mail/ses";
+import type { AwsCredentials } from "@destack/identity/aws";
+import { SesClient, SesTransport } from "@destack/mail/ses";
 
-// the SES origin of Frankfurt
-export const endpoint = SesClient.endpoint("eu-central-1");
+declare const credentials: () => Promise<AwsCredentials>;
+
+// send from the notices mailbox through SES in Frankfurt
+export const ses = new SesTransport(
+    new SesClient({
+        region: "eu-central-1",
+        endpoint: SesClient.endpoint("eu-central-1"),
+        credentials,
+        environment: BunEnvironment.system,
+    }),
+    { from: "Destack <notices@destack.app>" },
+);
 ```
 
-`SesClient.send(envelope, message, now)` answers SES's message identifier, and a send times out after fifteen seconds.
+`SesClient` calls `credentials` once per send, so temporary credentials stay current.
 
-| Option             | What it is                                                                   |
-| ------------------ | ---------------------------------------------------------------------------- |
-| `region`           | the AWS region, such as `eu-central-1`                                       |
-| `endpoint`         | the SES origin, `SesClient.endpoint(region)` or a local inbox in development |
-| `credentials`      | a function answering the AWS credentials, called once per send               |
-| `configurationSet` | the configuration set whose event destinations and suppression apply         |
-| `environment`      | the clock, WebCrypto and network it sends with                               |
+```ts excerpt src/ses/client.ts
+export interface SesOptions {
+    /** The AWS region requests are signed for, such as eu-central-1. */
+    readonly region: string;
+    /** The SESv2 origin: the region's (`SesClient.endpoint`), or a local inbox in development. */
+    readonly endpoint: string;
+    /** The signing credentials, asked once per send so temporary ones refresh. */
+    readonly credentials: () => Promise<AwsCredentials>;
+    /** The configuration set whose event destinations and suppression apply. */
+    readonly configurationSet?: string;
+    /** The network sends go through, the clock their timeouts run on, and the signing WebCrypto. */
+    readonly environment: Pick<Environment, "clock" | "crypto" | "network" | "telemetry">;
+}
+```
 
 ### Senders
 
-`MailSender.transport(sender, options)` opens the SES or printing transport a sender names.
+A deployment sets where the mail goes with a `MailSender`, and `MailSender.transport` opens the transport of that sender.
 
 ```ts
 import { BunEnvironment } from "@destack/environment/bun";
@@ -202,23 +238,25 @@ export function openTransport(
 }
 ```
 
-`mailConnector(code, transport)` binds declared mail to a transport.
+`MailSender.transport` opens one transport for each kind, and `mailConnector` binds declared mail to the transport.
 
-| Sender                          | Transport                                               |
+| `MailSender`                    | Transport                                               |
 | ------------------------------- | ------------------------------------------------------- |
 | `{ kind: "ses", region, from }` | an `SesTransport`, signed with the `credentials` option |
 | `{ kind: "print" }`             | a `PrintTransport`, writing to the `print` option       |
 
-### Testing
+## Examples
 
-`TestMailTransport` answers each send with the next scripted outcome.
+### Test a refused email
+
+`TestMailTransport` refuses an email when its scripted answer is a `MailError`, and sends the rest.
 
 ```ts
 import { MailError } from "@destack/mail";
 import { TestMailTransport } from "@destack/mail/test";
 import { expect, test } from "@destack/test";
 
-test("send the welcome email once the provider answers again", async () => {
+test("send the welcome email once the provider accepts it again", async () => {
     // refuse the first email, and send the second
     const unreachable = MailError.of("PROVIDER_UNREACHABLE", "provider is unreachable");
     const transport = new TestMailTransport([unreachable, "sent"]);
@@ -237,14 +275,14 @@ test("send the welcome email once the provider answers again", async () => {
 ### Nodemailer
 
 Transports follow Nodemailer's: one `send` over SMTP, SES or a printer.
-Packages never see credentials, and an email's `key` keeps its `Message-ID` stable.
+A `Mail` goes to one address, and its `key` sets the `Message-ID`, so a retry sends the same `Message-ID`.
 
-| Nodemailer                               | `@destack/mail`                       | Difference                                                   |
-| ---------------------------------------- | ------------------------------------- | ------------------------------------------------------------ |
-| `createTransport(options)`               | `new SmtpTransport(client, { from })` | The sender is fixed per transport.                           |
-| `transporter.sendMail(message)`          | `transport.send(mail)`                | Sends to one address, with a `key` and a `date`.             |
-| `messageId`                              | `key`                                 | The `Message-ID` digests the sender's address and the key.   |
-| `auth: { user, pass }`, `type: "OAuth2"` | `authentication`                      | `plain` or `xoauth2`, with the token asked once per session. |
-| `secure`, `requireTLS`                   | `secureTransport`                     | Plain text only to loopback.                                 |
-| SES transport                            | `SesTransport`                        | Calls SES's v2 HTTP API, without the AWS SDK.                |
-| `jsonTransport`, `streamTransport`       | `PrintTransport`, `TestMailTransport` | Prints the email, or keeps it and answers as scripted.       |
+| Nodemailer                         | `@destack/mail`                       | Difference                  |
+| ---------------------------------- | ------------------------------------- | --------------------------- |
+| `createTransport(options)`         | `new SmtpTransport(client, { from })` | one sender per transport    |
+| `transporter.sendMail(message)`    | `transport.send(mail)`                |                             |
+| `messageId`                        | `key`                                 |                             |
+| `auth`                             | `authentication`                      |                             |
+| `secure`, `requireTLS`             | `secureTransport`                     | plain text only to loopback |
+| SES transport                      | `SesTransport`                        | without the AWS SDK         |
+| `jsonTransport`, `streamTransport` | `PrintTransport`                      |                             |
