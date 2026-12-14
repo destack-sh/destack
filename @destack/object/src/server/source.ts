@@ -244,7 +244,16 @@ export class ObjectSource {
             "destack.replica.subject":
                 request.subject === undefined ? "" : Subject.key(request.subject),
         });
-        const follower = await this.#authorizeFollower(publication, subscription, context);
+
+        // authorize the follower, timing each step
+        const attributes = {
+            "destack.replica.name": request.name,
+            "destack.replica.scope": request.scope,
+        };
+        const follower = await this.#instruments.span("destack.replica.authorize", attributes, () =>
+            this.#authorizeFollower(publication, subscription, context),
+        );
+
         // refuse a session whose credential lapsed already, for the follower to resume with a fresh one
         const credential = context.authentication?.credential;
         if (credential !== undefined && credential.expiresAt <= this.store.clock.now()) {
@@ -259,13 +268,20 @@ export class ObjectSource {
         const requested =
             caller === undefined
                 ? undefined
-                : await this.#record(
-                      subscription,
-                      caller,
-                      this.store.clock.now() + SESSION_MILLISECONDS,
+                : await this.#instruments.span("destack.replica.record", attributes, () =>
+                      this.#record(
+                          subscription,
+                          caller,
+                          this.store.clock.now() + SESSION_MILLISECONDS,
+                      ),
                   );
         const subject = context.authentication?.caller.subject;
-        const leave = subject === undefined ? undefined : await this.store.connect?.(subject);
+        const leave =
+            subject === undefined
+                ? undefined
+                : await this.#instruments.span("destack.replica.connect", attributes, async () =>
+                      this.store.connect?.(subject),
+                  );
         let isPaged = false;
         let snapshot = 0;
         let isLogged = false;
