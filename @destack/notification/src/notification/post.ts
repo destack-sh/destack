@@ -6,7 +6,7 @@ import type { Reason } from "../object/subscription.ts";
 export type Post<Payload> = {
     /** The object it is about. */
     readonly source: ObjectReference;
-    /** The payload. */
+    /** The values the content renders. */
     readonly payload: Payload;
     /** The identity a later post with the same key replaces. */
     readonly key?: string;

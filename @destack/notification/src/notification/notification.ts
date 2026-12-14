@@ -71,11 +71,11 @@ export interface NotificationDefinition<Payload extends schema.Schema = schema.S
     readonly name: string;
     /** The label settings show, such as "Mentions". */
     readonly title: Message;
-    /** What it tells. */
+    /** The description settings show, such as "Someone mentions you". */
     readonly description: Message;
-    /** The payload schema. */
+    /** The schema of the values the content renders, at most 2 KiB as JSON. */
     readonly payload: Payload;
-    /** How strongly it interrupts. */
+    /** How the notification alerts. */
     readonly interruption: InterruptionLevel;
     /** The content every channel shows, its arguments the payload's fields. */
     readonly content: NotificationContentDefinition<PayloadField<Payload>>;
