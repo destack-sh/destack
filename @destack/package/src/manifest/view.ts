@@ -84,31 +84,6 @@ export const ViewScreen = Object.assign(viewScreen, {
         return patterns.length === parts.length ? parameters : null;
     },
 
-    /** Find the objects a path opens on its first screen, null when no screen reads it. */
-    async objects<Found>(
-        screens: readonly Pick<ViewScreen, "path" | "objects">[],
-        path: string,
-        find: (type: ViewScreenObject, text: string) => Promise<Found | undefined>,
-    ): Promise<Record<string, Found> | null> {
-        // open nothing at a path the screens do not show, and nothing without screens
-        if (!ViewDescription.shows({ screens }, path)) {
-            return null;
-        }
-        if (screens.length === 0) {
-            return {};
-        }
-
-        // take the first screen that reads the path, and the objects it finds
-        for (const screen of screens) {
-            const texts = ViewScreen.match(screen, path);
-            if (texts !== null) {
-                return Object.fromEntries(await objectsOf(screen, texts, find));
-            }
-        }
-
-        return null;
-    },
-
     /** List the names of the pattern's parameters. */
     names(screen: { readonly path: string }): string[] {
         return segments(screen.path)
@@ -164,12 +139,12 @@ const viewRender = schema.discriminatedUnion("mode", [
         module: PackagePath,
     }),
     schema.object({
-        /** Prerendered at build into its pages directory, its pages hydrating in the browser. */
+        /** Prerendered at build into its pages directory. */
         mode: schema.literal("static"),
     }),
 ]);
 
-/** How a view renders: in the browser after its server render, or prerendered at build. */
+/** How a view renders: in the browser, or prerendered at build. */
 export const ViewRender = Object.assign(viewRender, {
     /** How a view's declaration says it renders, before its build. */
     declaration: schema.discriminatedUnion("mode", [
@@ -182,8 +157,6 @@ export const ViewRender = Object.assign(viewRender, {
             mode: schema.literal("static"),
             /** The site's public origin. */
             origin: schema.url(),
-            /** How its pages hydrate: whole, or only their islands. */
-            hydrate: schema.enum(["page", "islands"]),
         }),
     ]),
 });
@@ -412,27 +385,6 @@ function strength(view: Pick<ViewDescription, "screens">): number {
     return screens.length === 0
         ? -1
         : Math.min(...screens.map((screen) => SCREEN_PRIORITIES.indexOf(screen.priority)));
-}
-
-/** Find the objects a screen's object parameters name, leaving out those not found. */
-async function objectsOf<Found>(
-    screen: Pick<ViewScreen, "path" | "objects">,
-    texts: Readonly<Record<string, string>>,
-    find: (type: ViewScreenObject, text: string) => Promise<Found | undefined>,
-): Promise<(readonly [string, Found])[]> {
-    const found = await Promise.all(
-        Object.entries(screen.objects).map(async ([parameter, type]) => {
-            const text = present(
-                texts[parameter],
-                `the parameter '${parameter}' of '${screen.path}'`,
-            );
-            const object = await find(type, text);
-
-            return object === undefined ? [] : [[parameter, object] as const];
-        }),
-    );
-
-    return found.flat();
 }
 
 /** Split a path below a view into its segments, the root into none, a trailing slash ignored. */
