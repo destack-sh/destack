@@ -1,7 +1,7 @@
 import type { BrowserEnvironment } from "@destack/environment/browser";
 import type { PackageVersion } from "@destack/package";
 import { TelemetryScope } from "@destack/telemetry";
-import { type Component, createComponent } from "solid-js";
+import { type Component, createComponent, lazy } from "solid-js";
 import { type JSX, render } from "@solidjs/web";
 import { Loading } from "../solid/loading.ts";
 import type { Localization } from "@destack/locale";
@@ -25,6 +25,8 @@ import { principal } from "@destack/access";
 import type { IconSprite } from "@destack/icon";
 import { type ActionRegistry, useActions } from "./action.ts";
 import { LocaleContext } from "./locale.ts";
+import { ViewState } from "../declare/state.ts";
+import { Errored } from "../solid/flow.ts";
 import { PageRoot } from "./root.ts";
 import { FrameContext, FrameRegistry } from "../frame/frame.ts";
 import { ShellRoot } from "../frame/shell.tsx";
@@ -58,6 +60,11 @@ export function ViewRoot(properties: ViewRootProperties): JSX.Element {
     const telemetry = TelemetryScope.of(properties.package, properties.environment.telemetry);
     const { mount } = properties;
 
+    // load the failure part once a part fails, since Bun loads this module without Solid's JSX compile
+    const ViewErrored = lazy(() =>
+        import("./status.tsx").then((status) => ({ default: status.ViewErrored })),
+    );
+
     // show a person their own theme and display, and a visitor the package's theme in the default one
     const isPerson = mount !== undefined && principal.user.is(mount.context.user);
     const style = () => {
@@ -89,7 +96,17 @@ export function ViewRoot(properties: ViewRootProperties): JSX.Element {
         createComponent(LocaleContext, {
             value: properties.localization,
             get children() {
-                return style();
+                // show a failure of the page's parts, such as an ended session
+                return createComponent(Errored, {
+                    fallback: (thrown: () => unknown, reset: () => void) =>
+                        createComponent(ViewErrored, {
+                            failure: ViewState.report(thrown()),
+                            retry: reset,
+                        }),
+                    get children() {
+                        return style();
+                    },
+                });
             },
         });
 

@@ -13,7 +13,7 @@ import { ViewContext } from "../declare/context.ts";
 import { renderView } from "./mount.ts";
 import { useNow } from "./now.ts";
 import { mountPackages, usePackage } from "./view.ts";
-import { definePackage } from "@destack/object";
+import { CallError, definePackage } from "@destack/object";
 import { defineObject, method } from "@destack/object";
 import { none } from "@destack/access";
 import { PackageVersion } from "@destack/package";
@@ -103,6 +103,46 @@ test("localize a mounted view", async () => {
         `en: Saved ${OPEN}3${CLOSE} notes`,
         `de-AT: ${OPEN}3${CLOSE} Notizen gespeichert`,
     ]);
+});
+
+/** Fail as a page part does once the person's session ends. */
+function Ended(): never {
+    throw CallError.http("UNAUTHORIZED", {
+        message: "authentication required: the person's session ended",
+    });
+}
+
+test("show an ended session in place of the page", async () => {
+    await using simulation = testSimulation();
+    const environment = new BrowserSimulation(simulation).environment("view");
+    const element = document.createElement("div");
+    const dispose = renderView(Ended, element, {
+        package: import.meta.destack.package,
+        actions: new ActionRegistry(),
+        theme: destackTheme,
+        sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
+        localization: () => Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" }),
+        environment,
+    });
+    const shown = () => {
+        const alert = element.querySelector("[role=alert]");
+
+        return [
+            alert?.getAttribute("data-state"),
+            alert?.getAttribute("data-reason"),
+            alert?.textContent,
+        ];
+    };
+
+    // expect the sign-in state and its reason instead of an empty page, once its part loads
+    await expect
+        .poll(shown)
+        .toEqual([
+            "unauthorized",
+            "UNAUTHORIZED",
+            "Sign in to continueYour session ended, so sign in again.Sign in",
+        ]);
+    dispose();
 });
 
 /** The package answering how many notes a person keeps, which declares the tallies. */
