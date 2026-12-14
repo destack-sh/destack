@@ -7,6 +7,7 @@ import { TestDatabase } from "@destack/db/test";
 import { argument, Localization, plural, SOURCE_LOCALE, t } from "@destack/locale";
 import {
     customizable,
+    presentable,
     defineObject,
     type Field,
     field,
@@ -40,7 +41,7 @@ const USER = principal.user.reference(
     "user-01996ab0-0000-7000-8000-000000000012",
 );
 
-/** The open cards, as a page declares them. */
+/** The open cards, as their type declares them. */
 const OPEN = ObjectView.of({
     name: "open",
     title: t`Open`,
@@ -56,7 +57,7 @@ const card = defineObject({
     scope: [principal.space],
     fields: { title: field.string(), state: field.enum(["open", "done"]).default("open") },
     access: { permissions: { read: through("scope", "read") } },
-    traits: [customizable()],
+    traits: [customizable(), presentable({ views: [OPEN] })],
 });
 
 /** List fields as name and type. */
@@ -68,7 +69,7 @@ function described(fields: Readonly<Record<string, Field>>): string {
 
 /** List a catalog's views, starred where the person arranged them, and its properties. */
 function Views() {
-    const catalog = new ObjectViewCatalog(card, [OPEN]);
+    const catalog = new ObjectViewCatalog(card);
     const describe = () =>
         catalog
             .views()

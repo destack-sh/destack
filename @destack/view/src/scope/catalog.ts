@@ -54,8 +54,8 @@ export class ObjectViewCatalog {
         readonly property: typeof property;
     }>;
 
-    /** Follow a page's views of a type, the space's saved ones, and the person's arrangements. */
-    constructor(type: ObjectType, declared: readonly ObjectView[]) {
+    /** Follow a type's views, the space's saved ones, and the person's arrangements. */
+    constructor(type: ObjectType) {
         // follow the space's saved views of the type
         this.type = type;
         this.#key = ObjectTypeReference.key(type.typeReference);
@@ -84,7 +84,8 @@ export class ObjectViewCatalog {
 
         // list the views as the person sees them
         this.views = createMemo(() => {
-            // read the saved views over the declared ones, each replacing the one of its name
+            // read the saved views over the type's, each replacing the one of its name
+            const declared = type.views;
             const stored = this.#saved().map((row): ObjectView => ({
                 name: row.name,
                 ...row.view,
