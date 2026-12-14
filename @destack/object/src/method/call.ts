@@ -944,7 +944,7 @@ export class MethodCall<
         // read a plain row without rollups
         const object: ObjectType = this.object;
         if (this.method.kind !== "get" || Object.keys(object.rollups).length === 0) {
-            return reader.read(object.table).findFirst({ where: { id } });
+            return (await reader.row(object.table, { id })) ?? undefined;
         }
 
         // read each rollup table's readable rows
@@ -984,7 +984,7 @@ export class MethodCall<
             namespace,
         });
 
-        return row === undefined ? undefined : Table.record(object.table, row);
+        return row;
     }
 
     /** Reference the object the call acts on, in the call's scope. */

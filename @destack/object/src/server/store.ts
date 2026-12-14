@@ -4916,7 +4916,7 @@ export class ObjectStore {
                 });
             }
 
-            return row;
+            return object.table[TABLE].record(row);
         }
         // read the live permitted target, or the target in the view
         else if (snapshot === undefined) {

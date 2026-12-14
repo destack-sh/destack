@@ -119,9 +119,7 @@ export const EventLog = {
             id,
         });
 
-        return event === undefined
-            ? undefined
-            : context.object.table[TABLE].record(kind.row(event));
+        return event === undefined ? undefined : kind.row(event);
     },
 
     /** List the scopes a read of a scope's events covers: the scope, and the caller's replicas. */

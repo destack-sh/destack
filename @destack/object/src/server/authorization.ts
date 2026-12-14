@@ -397,8 +397,7 @@ export class Authorization extends access.Authorization {
         const row = await context.load(id, snapshot, audience);
         const isVisible =
             row !== undefined &&
-            (await this.filter(object, permission, [object.table[TABLE].row(row)], { scope })).rows
-                .length > 0;
+            (await this.filter(object, permission, [row], { scope })).rows.length > 0;
 
         // decide the permission as of a position too
         const reference = object.reference(scope, id);
@@ -422,7 +421,7 @@ export class Authorization extends access.Authorization {
             });
         }
 
-        return row;
+        return object.table[TABLE].record(row);
     }
 
     /** Read a call's target where the caller has the method's permission. */
@@ -444,7 +443,7 @@ export class Authorization extends access.Authorization {
         });
         const [row] = await select(governing);
         if (row) {
-            return row;
+            return object.table[TABLE].record(row);
         }
 
         // refuse a gate's denial first, then a grant giving too little
@@ -918,13 +917,13 @@ export class Authorization extends access.Authorization {
         const rows: readonly Row[] =
             row === undefined || row["scope"] !== context.scope ? [] : [row];
 
-        // decide the row read by its key in the call's scope, as the authorizer reads its columns
+        // decide the row read by its key in the call's scope
         const reader = this.authorizer.reader(this.snapshot, evaluated.scopes);
         const { permitted } = await this.authorizer.checkRows(
             this.snapshot,
             permission,
             evaluated,
-            rows.map((each) => context.object.table[TABLE].row(each)),
+            rows,
             reader,
         );
 
