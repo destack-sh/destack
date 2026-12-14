@@ -124,17 +124,23 @@ export class FrameNavigation implements Navigation {
 
     /** Read the path below the view of a URL, without the host's parameters. */
     #path(url: string): ViewPath {
-        // resolve it against the current entry, then take it below the root, else below the base
-        const address = new URL(url, this.#entry.url);
-        const { pathname } = address;
-        const root = this.#root.pathname;
-        const isBelowRoot = pathname === root || pathname.startsWith(`${root}/`);
-        const below = pathname.slice(isBelowRoot ? root.length : this.#base.length) || "/";
-        for (const [name] of this.#parameters) {
-            address.searchParams.delete(name);
-        }
-        const query = address.searchParams.toString();
+        return FrameNavigation.path(new URL(url, this.#entry.url), this.#root, this.#base);
+    }
 
-        return query === "" ? below : `${below}?${query}`;
+    /** Read the path below a view of an address: below the view's root, else below its base. */
+    static path(address: URL, root: URL, base: string): ViewPath {
+        // take the path below the root, else below the base
+        const { pathname } = address;
+        const isBelowRoot = pathname === root.pathname || pathname.startsWith(`${root.pathname}/`);
+        const below = pathname.slice(isBelowRoot ? root.pathname.length : base.length) || "/";
+
+        // keep the query without the host's parameters
+        const query = new URLSearchParams(address.search);
+        for (const [name] of ViewHost.parameters(address)) {
+            query.delete(name);
+        }
+        const search = query.toString();
+
+        return search === "" ? below : `${below}?${search}`;
     }
 }

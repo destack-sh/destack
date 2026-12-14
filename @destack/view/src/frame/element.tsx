@@ -41,10 +41,10 @@ const styles = style.create({
     },
 });
 
-/** Frame an installation's view on its own origin, opened through the page's open path. */
+/** Frame an installation's view on its own origin, at its address or its location. */
 export function FrameElement(properties: {
-    /** The address of the view. */
-    readonly address: Address;
+    /** The address of the view to launch, or the location of a view the page already serves. */
+    readonly address: Address | URL;
     /** The category the frame opens the view in. */
     readonly category: ViewCategory;
     /** The panel of the view the frame opens, its screens when absent. */
@@ -78,14 +78,15 @@ export function FrameElement(properties: {
         const signal = AbortSignal.any([closing.signal, launching.signal]);
 
         // keep the launched view's location, else its refusal
-        launch(
-            mount().origin,
-            untrack(() => properties.address),
-            signal,
-        ).then(
-            (launched) => {
+        const address = untrack(() => properties.address);
+        const launched =
+            address instanceof URL
+                ? Promise.resolve(address.href)
+                : launch(mount().origin, address, signal);
+        launched.then(
+            (href) => {
                 // name the category the view opens in, and the panel it opens where given
-                const at = new URL(launched);
+                const at = new URL(href);
                 at.searchParams.set(
                     CATEGORY_PARAMETER,
                     untrack(() => properties.category),
