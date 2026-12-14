@@ -217,12 +217,12 @@ Every other folder is an export of the same name, of one of these kinds.
 
 Name each file after the one thing it holds, in one singular word, and put its tests and scenarios beside it.
 
-| File                   | What it holds              |
-| ---------------------- | -------------------------- |
-| `sidebar.tsx`          | `Sidebar`                  |
-| `sidebar.test.tsx`     | the tests of `Sidebar`     |
-| `sidebar.scenario.tsx` | the scenarios of `Sidebar` |
-| `index.ts`             | re-exports only            |
+| File                 | What it holds            |
+| -------------------- | ------------------------ |
+| `panel.tsx`          | `Panel`                  |
+| `panel.test.tsx`     | the tests of `Panel`     |
+| `panel.scenario.tsx` | the scenarios of `Panel` |
+| `index.ts`           | re-exports only          |
 
 ### README
 
