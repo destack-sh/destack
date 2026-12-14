@@ -1,16 +1,17 @@
 # @destack/identity
 
-Prove who a principal is and keep the keys proving it.
+Prove who a principal is and store the keys that prove it.
 
 ## Overview
 
-`@destack/identity` is a small key management service with jose's tokens: keyrings, labels, identities, proofs, and AWS KMS roots.
+`@destack/identity` is a small key management service, like AWS KMS inside the process, with jose's tokens.
+You derive and seal keys under labels, rotate the keys of identities, and sign and verify tokens.
 
 1. **Keyrings**: encrypt and derive keys under a `Label` with a `Keyring`, kept in a `Keychain`.
 2. **Recipients**: seal bytes to a `Recipient`'s P-256 key.
 3. **Identities**: sign and rotate an `Identity`'s keys with `IdentityOperation`s, and prove key possession with a `Proof`.
 4. **Tokens**: sign, encrypt and verify tokens and key sets with `Jws`, `Jwe`, `Jwt` and `Jwks`.
-5. **AWS**: keep root keys under an AWS KMS key, and sign requests to AWS.
+5. **AWS**: store root keys under an AWS KMS key, and sign requests to AWS.
 
 For example, this is how you generate a keyring, encrypt a secret under a label, and seal it to a recipient.
 
@@ -39,7 +40,7 @@ const sealed = await Recipient.of(recipient.key, environment).seal(plaintext, la
 
 #### Keyring
 
-A `Keyring` encrypts under its active root key, and decrypts under the version a ciphertext names.
+A `Keyring` encrypts under its active root key, and decrypts under the root key version of a ciphertext.
 
 ```ts
 import type { Keyring } from "@destack/identity";
@@ -52,15 +53,33 @@ export async function columnKey(keyring: Keyring, space: string) {
 
 A ciphertext is a compact JWE bound to its `Label`.
 
-| Verb                                 | What it does                                                   |
-| ------------------------------------ | -------------------------------------------------------------- |
-| `Keyring.encrypt(plaintext, label)`  | encrypts bytes under the active root key                       |
-| `Keyring.decrypt(ciphertext, label)` | decrypts bytes under the root key version the ciphertext names |
-| `Keyring.derive(label)`              | derives a 256-bit secret, with HKDF-SHA256                     |
-| `Keyring.derivePrivateKey(label)`    | derives a P-256 private key in JSON Web Key form               |
-| `Keyring.deriveEach(label)`          | derives the secret under each root key version, newest first   |
+```ts excerpt src/keyring/keyring.ts
+/** A process's one root of custody. */
+export interface Keyring extends Deriver {
+    /** Encrypt bytes under the active root key, binding an encryption context. */
+    readonly encrypt: (plaintext: Uint8Array<ArrayBuffer>, context: Label) => Promise<Ciphertext>;
+    /** Decrypt a ciphertext under the root key version it refers to. */
+    readonly decrypt: (ciphertext: Ciphertext, context: Label) => Promise<Uint8Array<ArrayBuffer>>;
+    /** Derive a secret under a label from every root key version, newest first. */
+    readonly deriveEach: (
+        label: Label,
+    ) => Promise<readonly { readonly version: number; readonly secret: Uint8Array<ArrayBuffer> }[]>;
+}
+```
 
-`LocalKeyring` keeps its root keys as text, in a process's secret or a keychain, and `LocalKeyring.open` creates them once.
+A `Keyring` is also a `Deriver`, which derives secrets and private keys under labels.
+
+```ts excerpt src/derivation/derivation.ts
+/** What derives secrets and private keys under labels. */
+export interface Deriver {
+    /** Derive a 256-bit secret under a label. */
+    readonly derive: (label: Label) => Promise<Uint8Array<ArrayBuffer>>;
+    /** Derive a P-256 private key under a label, as a JSON Web Key. */
+    readonly derivePrivateKey: (label: Label) => Promise<PrivateKey>;
+}
+```
+
+`LocalKeyring` stores its root keys as text, in a process's secret or a keychain, and `LocalKeyring.open` creates them once.
 
 ```ts
 import { BunEnvironment } from "@destack/environment/bun";
@@ -78,19 +97,44 @@ const machineKey = await keyring.derivePrivateKey({ label: "@example/machine", c
 
 `LocalKeyring.rotate` adds an active root key beside the others.
 
-| Verb                                                        | What it does                                         |
-| ----------------------------------------------------------- | ---------------------------------------------------- |
-| `LocalKeyring.generate(environment)`                        | writes a new keyset with its first root key          |
-| `LocalKeyring.read(text, environment)`                      | opens a keyset                                       |
-| `LocalKeyring.open(keychain, name, environment)`            | opens the keyset a keychain stores, creating it once |
-| `LocalKeyring.rotate(keychain, name, environment)`          | adds a new active root key beside the others         |
-| `LocalKeyring.retire(keychain, name, version, environment)` | forgets an inactive root key version                 |
-| `LocalKeyring.import(active, values, environment)`          | opens independently generated 256-bit root keys      |
+```ts excerpt src/keyring/keyring.ts
+export class LocalKeyring implements Keyring {
+    /** Write a new keyset in the text of a process's secret, its first root key at version 1. */
+    static generate(environment: KeyringEnvironment): string;
+    /** Open the keyset a process's secret stores. */
+    static read(text: string, environment: KeyringEnvironment): Promise<LocalKeyring>;
+    /** Open the root keys a keychain stores under a name. */
+    static open(
+        keychain: Keychain,
+        name: string,
+        environment: KeyringEnvironment,
+    ): Promise<LocalKeyring>;
+    /** Store a new active root key beside the others. */
+    static rotate(
+        keychain: Keychain,
+        name: string,
+        environment: KeyringEnvironment,
+    ): Promise<LocalKeyring>;
+    /** Forget a root key version, refusing the active one and one the keychain does not store. */
+    static retire(
+        keychain: Keychain,
+        name: string,
+        version: number,
+        environment: KeyringEnvironment,
+    ): Promise<LocalKeyring>;
+    /** Import independently generated 256-bit root keys by version. */
+    static async import(
+        active: number,
+        values: ReadonlyMap<number, Uint8Array<ArrayBuffer>>,
+        environment: KeyringEnvironment,
+    ): Promise<LocalKeyring>;
+}
+```
 
 #### Label
 
 A `Label` is `{ label, context }`: a package-namespaced purpose, and what the key binds to.
-It encodes as MLS labels do: `destack 1.0 ` and the label after a one-byte length, then the context after a two-byte length.
+A label encodes like MLS labels: `destack 1.0 ` and the label after a one-byte length, then the context after a two-byte length.
 
 ```ts
 import type { Label } from "@destack/identity";
@@ -101,7 +145,7 @@ export const label: Label = { label: "@destack/db/column", context: "space-0199â
 
 #### Keychain
 
-A `Keychain` keeps a computer's secrets by name, and `Keychain.update(keychain, name, change)` changes one, retrying a lost race.
+A `Keychain` stores a computer's secrets by name, and `Keychain.update(keychain, name, change)` changes one, retrying a lost race.
 
 ```ts
 import { type Keychain } from "@destack/identity";
@@ -114,14 +158,29 @@ export async function token(keychain: Keychain) {
 
 `Keychain.saveIf` writes only while no one changed the secret.
 
-| Verb                                                                  | What it does                                                 |
-| --------------------------------------------------------------------- | ------------------------------------------------------------ |
-| `Keychain.load(name)`                                                 | reads a secret, or `undefined`                               |
-| `Keychain.save(name, value)`, `.remove(name)`                         | writes or removes a secret                                   |
-| `Keychain.saveIf(name, expected, value)`, `.removeIf(name, expected)` | writes or removes a secret that still has the expected value |
-| `Keychain.lock(name)`                                                 | holds a secret's lock until disposed                         |
+```ts excerpt src/keychain/keychain.ts
+/** Where a host stores its secrets by name, such as its machine key and its root keys. */
+export interface Keychain {
+    /** Read a secret, absent before one was stored. */
+    readonly load: (name: string) => Promise<string | undefined>;
+    /** Store a secret, replacing the one stored before. */
+    readonly save: (name: string, value: string) => Promise<void>;
+    /** Store a secret if the stored one equals the expected one, and report whether it did. */
+    readonly saveIf: (
+        name: string,
+        expected: string | undefined,
+        value: string,
+    ) => Promise<boolean>;
+    /** Forget a secret. */
+    readonly remove: (name: string) => Promise<void>;
+    /** Forget a secret if the stored one equals the expected one, and report whether it did. */
+    readonly removeIf: (name: string, expected: string) => Promise<boolean>;
+    /** Lock a name exclusively until disposed. */
+    readonly lock: (name: string) => Promise<AsyncDisposable>;
+}
+```
 
-A computer without a keychain keeps a file per service.
+A computer without a keychain uses a file per service.
 
 | Keychain                                                       | Where it stores                                             |
 | -------------------------------------------------------------- | ----------------------------------------------------------- |
@@ -149,13 +208,24 @@ export const sealed = await Recipient.of(key, environment).seal(
 
 `Recipient.derive` makes a recipient from a keyring under a label.
 
-| Verb                                            | What it does                                                  |
-| ----------------------------------------------- | ------------------------------------------------------------- |
-| `Recipient.generate(environment)`               | creates a recipient with a fresh key pair                     |
-| `Recipient.derive(deriver, label, environment)` | derives a recipient from a keyring under a label              |
-| `Recipient.of(key, environment)`                | reads a recipient's public key, to seal to it                 |
-| `Recipient.seal(plaintext, label)`              | encrypts bytes to the recipient as a compact JWE with ECDH-ES |
-| `Recipient.open(ciphertext, label)`             | decrypts bytes sealed to the recipient                        |
+```ts excerpt src/recipient/recipient.ts
+export class Recipient {
+    /** Generate a recipient with both halves of a fresh key. */
+    static async generate(environment: Pick<Environment, "crypto" | "random">): Promise<Recipient>;
+    /** Derive the recipient of an identity's root secret under a label. */
+    static async derive(
+        deriver: Pick<Deriver, "derivePrivateKey">,
+        label: Label,
+        environment: Pick<Environment, "crypto" | "random">,
+    ): Promise<Recipient>;
+    /** Read a recipient from its public key, to seal to it. */
+    static of(key: string, environment: Pick<Environment, "crypto" | "random">): Recipient;
+    /** Seal bytes to the recipient, binding a context both sides give. */
+    async seal(plaintext: Uint8Array<ArrayBuffer>, context: Label): Promise<Ciphertext>;
+    /** Open bytes sealed to the recipient. */
+    async open(ciphertext: Ciphertext, context: Label): Promise<Uint8Array<ArrayBuffer>>;
+}
+```
 
 ### Identities
 
@@ -189,23 +259,33 @@ export async function rotateSigningKey(
 }
 ```
 
-The operation names the new signing key first.
+The operation lists the new signing key first.
 
-| Verb                                                     | What it does                                                            |
-| -------------------------------------------------------- | ----------------------------------------------------------------------- |
-| `IdentityOperation.sign(operation, rotationKey, crypto)` | signs an operation with an Ed25519 or P-256 rotation key                |
-| `IdentityOperation.verify(signed, rotationKeys, crypto)` | answers the priority of the rotation key that signed it, or `undefined` |
-| `IdentityOperation.read(signed)`                         | reads an operation without verifying it                                 |
-| `IdentityOperation.digest(signed, crypto)`               | digests an operation for the next one to name                           |
+```ts excerpt src/identity/identity.ts
+export const IdentityOperation = Object.assign(identityOperation, {
+    /** Sign an operation with a rotation key's private half. */
+    sign(operation: IdentityOperation, rotationKey: CryptoKey, crypto: Crypto): Promise<string>;
+    /** Verify a signed operation against rotation keys. */
+    async verify(
+        signed: string,
+        rotationKeys: readonly PublicKey[],
+        crypto: Crypto,
+    ): Promise<number | undefined>;
+    /** Read a signed operation without verifying its signature, refusing a malformed one. */
+    read(signed: string): IdentityOperation;
+    /** Digest a signed operation, as the next operation refers to it. */
+    digest(signed: string, crypto: Crypto): Promise<Digest>;
+}
+```
 
 #### Proof
 
-A `Proof` is an ES256 JWT of type `key-proof+jwt`, keyed by RFC 7638 thumbprint, after DPoP.
+A `Proof` is an ES256 JWT of type `key-proof+jwt`, keyed by RFC 7638 thumbprint, and follows DPoP.
 
 ```ts
 import { Proof } from "@destack/identity";
 
-/** Tell a proof from another token. */
+/** Report whether a token is a proof. */
 export function isProof(token: string) {
     return Proof.is(token);
 }
@@ -213,11 +293,31 @@ export function isProof(token: string) {
 
 `Proof.verify` checks the request too when the proof signs one.
 
-| Verb                                                                    | What it does                                                  |
-| ----------------------------------------------------------------------- | ------------------------------------------------------------- |
-| `Proof.sign(privateKey, publicKey, subject, now, environment, request)` | signs a proof for a subject, and a request if given           |
-| `Proof.read(token)`, `Proof.is(token)`                                  | reads a proof, or reports whether a token is one              |
-| `Proof.verify(key, subject, now, crypto, request)`                      | verifies the signature, the subject, the time and the request |
+```ts excerpt src/proof/proof.ts
+export class Proof {
+    /** Sign a proof for a subject. */
+    static async sign(
+        privateKey: CryptoKey,
+        publicKey: PublicKey,
+        subject: string,
+        now: number,
+        environment: Pick<Environment, "crypto" | "random">,
+        request?: ProofRequest,
+    ): Promise<string>;
+    /** Read a proof's header and claims, refusing any other serialization, type or algorithm. */
+    static read(proof: string): Proof;
+    /** Decide whether a bearer token is a key proof by its declared type. */
+    static is(token: string): boolean;
+    /** Verify the proof with its signing key. */
+    async verify(
+        key: PublicKey,
+        subject: string,
+        now: number,
+        crypto: Crypto,
+        request?: ProofRequest,
+    ): Promise<void>;
+}
+```
 
 ### Tokens
 
@@ -227,7 +327,7 @@ export function isProof(token: string) {
 import { BunEnvironment } from "@destack/environment/bun";
 import { Jwks, Jwt } from "@destack/identity";
 
-/** Verify a machine's token for the relay, answering its subject. */
+/** Verify a machine's token for the relay, returning its subject. */
 export async function verifyMachine(token: string, keysUrl: URL): Promise<string | undefined> {
     // fetch the issuer's key set
     const environment = BunEnvironment.system;
@@ -246,35 +346,72 @@ export async function verifyMachine(token: string, keysUrl: URL): Promise<string
 }
 ```
 
-They take the algorithms `"ES256"`, `"ES384"`, `"EdDSA"`, `"Ed25519"`, `"RS256"` and `"HS256"`.
+Tokens take the algorithms `"ES256"`, `"ES384"`, `"EdDSA"`, `"Ed25519"`, `"RS256"` and `"HS256"`.
+`Jws` signs and reads compact JWS, and `Jwe` encrypts compact JWE with `A256GCMKW` or `ECDH-ES+A256KW`.
 
-| Verb                                                                               | What it does                                                           |
-| ---------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| `Jwt.sign(claims, header, key, crypto)`                                            | signs claims as a compact JWS                                          |
-| `Jwt.verify(token, keys, options, crypto)`                                         | verifies the signature and the claims, answering `{ header, claims }`  |
-| `Jws.sign`, `Jws.verify`, `Jws.header`, `Jws.payload`                              | signs, verifies and reads compact JWS                                  |
-| `Jws.importJwk(jwk, algorithm, crypto)`, `Jws.importPkcs8(pem, algorithm, crypto)` | imports a key to sign or verify with                                   |
-| `Jwe.encrypt`, `Jwe.decrypt`                                                       | encrypts and decrypts compact JWE with `A256GCMKW` or `ECDH-ES+A256KW` |
-| `Jwks.local(set, crypto)`                                                          | finds a token's keys in a key set                                      |
-| `Jwks.remote(url, options, environment)`                                           | finds a token's keys in a fetched key set, cached for `maxAge`         |
+```ts excerpt src/jose/jwt.ts
+export const Jwt = {
+    /** Sign claims under a protected header with a key. */
+    sign(
+        claims: JwtClaims,
+        header: JwsHeader & { readonly alg: JwsAlgorithm },
+        key: JwsKey,
+        crypto: Crypto,
+    ): Promise<string>;
+    /** Verify a JWT's signature and claims at a time. */
+    async verify(
+        token: string,
+        keys: JwsKey | KeyLookup,
+        options: JwtOptions,
+        crypto: Crypto,
+    ): Promise<VerifiedJwt>;
+}
+```
 
-`Jwt.verify` takes these options.
+`Jwks` finds a token's keys in a local or a fetched key set.
 
-| Option           | What it checks                                   |
-| ---------------- | ------------------------------------------------ |
-| `algorithms`     | the algorithms the signature may use             |
-| `now`            | the time of the check, in epoch milliseconds     |
-| `issuer`         | the issuers the token may come from              |
-| `audience`       | the audiences, one of which the token must name  |
-| `subject`        | the subject the token must name                  |
-| `typ`            | the type the header must declare                 |
-| `requiredClaims` | the claims the token must have                   |
-| `maxTokenAge`    | the longest age since its issue time, in seconds |
-| `clockTolerance` | the seconds its times may be off by              |
+```ts excerpt src/jose/jwks.ts
+export const Jwks = {
+    /** Find keys in a set by the header's key identifier and algorithm, importing each key once. */
+    local(set: JwkSet, crypto: Crypto): KeyLookup;
+    /** Find keys in a set fetched from a URL, cached on a clock. */
+    remote(
+        url: URL,
+        options: RemoteJwksOptions,
+        environment: { readonly clock: Clock; readonly crypto: Crypto },
+    ): KeyLookup;
+}
+```
+
+`Jwt.verify` checks the claims against its options.
+
+```ts excerpt src/jose/jwt.ts
+/** How a JWT verifies (RFC 7519 7.2, RFC 8725 3). */
+export interface JwtOptions {
+    /** The algorithms its signature may use. */
+    readonly algorithms: readonly JwsAlgorithm[];
+    /** The time of the check, in Unix milliseconds. */
+    readonly now: number;
+    /** The issuers it may come from. */
+    readonly issuer?: string | readonly string[];
+    /** The audiences, one of which it must name. */
+    readonly audience?: string | readonly string[];
+    /** The subject it must name. */
+    readonly subject?: string;
+    /** The type its header must declare. */
+    readonly typ?: string;
+    /** The claims it must have. */
+    readonly requiredClaims?: readonly string[];
+    /** The longest age since its issue time, in seconds. */
+    readonly maxTokenAge?: number;
+    /** The seconds its times may be off by. */
+    readonly clockTolerance?: number;
+}
+```
 
 ### AWS
 
-`@destack/identity/aws` keeps root keys under an AWS KMS key, and signs AWS requests.
+`@destack/identity/aws` stores root keys under an AWS KMS key, and signs AWS requests.
 
 ```ts
 import { BunEnvironment } from "@destack/environment/bun";
@@ -291,7 +428,7 @@ const envelope = new Envelope(
 export const keyring = await envelope.keyring(await envelope.generate(environment), environment);
 ```
 
-An `"aws-kms"` envelope names the key's `region` and `keyId`.
+An `"aws-kms"` envelope takes the key's `region` and `keyId`.
 
 | Noun        | What it does                                                                                    |
 | ----------- | ----------------------------------------------------------------------------------------------- |
@@ -303,23 +440,23 @@ An `"aws-kms"` envelope names the key's `region` and `keyId`.
 
 ### jose
 
-`Jws`, `Jwe`, `Jwt` and `Jwks` follow jose with functions on WebCrypto keys.
+`Jws`, `Jwe`, `Jwt` and `Jwks` follow jose, with functions on WebCrypto keys.
 
-| jose                                      | `@destack/identity`                        | Difference                                      |
-| ----------------------------------------- | ------------------------------------------ | ----------------------------------------------- |
-| `new SignJWT(claims).sign(key)`           | `Jwt.sign(claims, header, key, crypto)`    | One call, with the WebCrypto passed in.         |
-| `jwtVerify(token, keys, options)`         | `Jwt.verify(token, keys, options, crypto)` | The same options, with `now` required.          |
-| `createLocalJWKSet`, `createRemoteJWKSet` | `Jwks.local`, `Jwks.remote`                | The same, with the fetch and cache times given. |
-| `compactDecrypt`, `CompactEncrypt`        | `Jwe.decrypt`, `Jwe.encrypt`               | Two key management algorithms only.             |
+| jose                                      | `@destack/identity`                        | Difference                    |
+| ----------------------------------------- | ------------------------------------------ | ----------------------------- |
+| `new SignJWT(claims).sign(key)`           | `Jwt.sign(claims, header, key, crypto)`    | one call, WebCrypto passed in |
+| `jwtVerify(token, keys, options)`         | `Jwt.verify(token, keys, options, crypto)` | `now` required                |
+| `createLocalJWKSet`, `createRemoteJWKSet` | `Jwks.local`, `Jwks.remote`                | fetch and cache times given   |
+| `compactDecrypt`, `CompactEncrypt`        | `Jwe.decrypt`, `Jwe.encrypt`               | two key management algorithms |
 
 ### AWS KMS
 
-Root keys, encryption contexts and derived keys follow AWS KMS.
+Root keys, encryption contexts and derived keys follow AWS KMS, in the process itself.
 A keyring derives a process's other secrets by label.
 
-| AWS KMS                         | `@destack/identity`             | Difference                                                            |
-| ------------------------------- | ------------------------------- | --------------------------------------------------------------------- |
-| `Encrypt`, `Decrypt`            | `encrypt`, `decrypt`            | Local, with ciphertexts as compact JWE naming their root key version. |
-| encryption context              | `Label`                         | A purpose and what it binds to, encoded as MLS labels.                |
-| key rotation                    | `LocalKeyring.rotate`, `retire` | Old versions decrypt until retired.                                   |
-| `DeriveSharedSecret`, data keys | `derive`, `derivePrivateKey`    | HKDF under a label, without a call.                                   |
+| AWS KMS                         | `@destack/identity`             | Difference                         |
+| ------------------------------- | ------------------------------- | ---------------------------------- |
+| `Encrypt`, `Decrypt`            | `encrypt`, `decrypt`            | local, as compact JWE              |
+| encryption context              | `Label`                         | encoded like MLS labels            |
+| key rotation                    | `LocalKeyring.rotate`, `retire` | old versions decrypt until retired |
+| `DeriveSharedSecret`, data keys | `derive`, `derivePrivateKey`    | HKDF under a label, without a call |

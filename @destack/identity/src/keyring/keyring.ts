@@ -41,7 +41,7 @@ interface RootKey {
 export interface Keyring extends Deriver {
     /** Encrypt bytes under the active root key, binding an encryption context. */
     readonly encrypt: (plaintext: Uint8Array<ArrayBuffer>, context: Label) => Promise<Ciphertext>;
-    /** Decrypt a ciphertext under the root key version it names. */
+    /** Decrypt a ciphertext under the root key version it refers to. */
     readonly decrypt: (ciphertext: Ciphertext, context: Label) => Promise<Uint8Array<ArrayBuffer>>;
     /** Derive a secret under a label from every root key version, newest first. */
     readonly deriveEach: (
@@ -69,7 +69,7 @@ export class LocalKeyring implements Keyring {
         this.#environment = environment;
     }
 
-    /** Write a new keyset as a process's secret stores it, its first root key at version 1. */
+    /** Write a new keyset in the text of a process's secret, its first root key at version 1. */
     static generate(environment: KeyringEnvironment): string {
         return JSON.stringify(LocalKeyring.#generate(environment));
     }
@@ -182,7 +182,7 @@ export class LocalKeyring implements Keyring {
         );
     }
 
-    /** Decrypt a ciphertext under the root key version it names. */
+    /** Decrypt a ciphertext under the root key version it refers to. */
     async decrypt(ciphertext: Ciphertext, context: Label) {
         return Ciphertext.decrypt(
             ciphertext,

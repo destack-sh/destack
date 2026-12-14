@@ -57,7 +57,7 @@ export class Recipient {
         return new Recipient(key.toBase64(), privateKey, environment);
     }
 
-    /** Read a recipient from its public key, as a source sealing to it does. */
+    /** Read a recipient from its public key, to seal to it. */
     static of(key: string, environment: Pick<Environment, "crypto" | "random">): Recipient {
         return new Recipient(key, undefined, environment);
     }

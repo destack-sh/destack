@@ -3,7 +3,7 @@
     "license": "Apache-2.0",
     "type": "module",
     "sideEffects": false,
-    "description": "Prove who a principal is and keep the keys proving it.",
+    "description": "Prove who a principal is and store the keys that prove it.",
     "exports": {
         ".": "./src/index.ts",
         "./error": "./src/error/index.ts",
