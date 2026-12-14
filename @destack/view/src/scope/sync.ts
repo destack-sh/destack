@@ -39,7 +39,7 @@ export function useSync(): ViewSync {
         { ssrSource: "client", loadingValue: [] },
     );
 
-    // title the view's own refusals by their call's method, beside each frame's titled ones
+    // title the view's own refusals by their method's failure, beside each frame's titled ones
     const title = (refusal: Refusal): FrameRefusal => {
         // read the change's leading call, as a grouped change makes several
         const call = present(refusal.calls[0], `the leading call of refusal '${refusal.id}'`);
@@ -52,7 +52,7 @@ export function useSync(): ViewSync {
             `the type ${key}`,
         );
 
-        return { ...refusal, title: locale().render(type.message(call.method, "title", 1)) };
+        return { ...refusal, title: locale().render(type.message(call.method, "failure", 1)) };
     };
 
     // combine the replicas' syncs with each frame's
