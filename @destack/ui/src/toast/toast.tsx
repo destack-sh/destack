@@ -19,6 +19,7 @@ import { transition } from "@destack/theme/motion";
 import { text } from "@destack/theme/text";
 import {
     type Accessor,
+    type ActionRun,
     createContext,
     createEffect,
     createMemo,
@@ -29,6 +30,7 @@ import {
     onCleanup,
     onSettled,
     Show,
+    undo,
     untrack,
     useContext,
     useEnvironment,
@@ -386,17 +388,49 @@ export const Toaster = defineComponent({
         const locale = useLocale();
         const manager = new ToastManager();
 
-        // report a change that failed to the person, with the reason its error declares
-        const reporting = useActions().report(({ key, title, reason }) => {
-            // replace the toast of its last failure
-            const rendered = locale().render(title);
-            manager.error(locale().render(t`“${rendered}” did not work`), {
-                id: key,
-                ...(reason === undefined
-                    ? {}
-                    : { description: `${reason.charAt(0).toUpperCase()}${reason.slice(1)}` }),
-            });
+        // tell the person how a change ended, replacing the toast of its last result
+        const actions = useActions();
+        const [offered, setOffered] = createSignal<
+            { readonly key: string; readonly run: ActionRun } | undefined
+        >(undefined, { ownedWrite: true });
+        const reporting = actions.report((result) => {
+            // tell a failure with the reason its error declares
+            if (result.kind === "failed") {
+                const { reason } = result;
+                manager.error(locale().render(result.message("failure")), {
+                    id: result.key,
+                    ...(reason === undefined
+                        ? {}
+                        : { description: `${reason.charAt(0).toUpperCase()}${reason.slice(1)}` }),
+                });
+            }
+            // tell a change that took its objects out of view, offering to undo it
+            else if (result.isHidden) {
+                const label = locale().render(undo.title);
+                manager.show(locale().render(result.message("success")), {
+                    id: result.key,
+                    action: { label, onClick: () => actions.start(undo, null) },
+                });
+                setOffered({ key: result.key, run: result.run });
+            }
         });
+
+        // close the offer once another change is the newest, which undo would take back instead
+        createEffect(
+            () => {
+                const shown = offered();
+
+                return shown === undefined || actions.undo().newest() === shown.run
+                    ? undefined
+                    : shown.key;
+            },
+            (stale) => {
+                if (stale !== undefined) {
+                    manager.dismiss(stale);
+                    setOffered(undefined);
+                }
+            },
+        );
         onCleanup(reporting);
         let region: HTMLElement | undefined;
         let stack: HTMLElement | undefined;

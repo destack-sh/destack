@@ -1154,11 +1154,6 @@
             "locations": ["src/data-list/data-list.tsx"],
             "translation": "Cómo se alinea la etiqueta con su valor."
         },
-        "1f1tn6kf52c51": {
-            "source": "“{$p0}” did not work",
-            "locations": ["src/toast/toast.tsx"],
-            "translation": "«{$p0}» no ha funcionado"
-        },
         "1f3itggct5ohv": {
             "source": "Show the highlighted entry's detail beside the search's entries as the highlight moves.",
             "locations": ["src/command/command.scenario.tsx"],

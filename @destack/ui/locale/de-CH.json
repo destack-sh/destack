@@ -54,11 +54,6 @@
             ],
             "translation": "Grösse"
         },
-        "1f1tn6kf52c51": {
-            "source": "“{$p0}” did not work",
-            "locations": ["src/toast/toast.tsx"],
-            "translation": "«{$p0}» hat nicht funktioniert"
-        },
         "1gmmuqukd7lsf": {
             "source": "Can't paste “{$p0}” into {$p1}",
             "locations": ["src/data-table/data-table.tsx"],

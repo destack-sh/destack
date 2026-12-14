@@ -173,7 +173,7 @@ test("render sidebar and toaster", async () => {
             '<div _hk=000050424240 data-slot="sidebar-content">Notebooks</div></div></div>' +
             '<button _hk=0000504c50 data-variant="ghost" data-size="default" type="button" aria-label="Toggle sidebar" aria-controls="00000" aria-expanded="true" data-slot="sidebar-trigger">' +
             '<svg _hk=0000504c570 viewBox="0 0 24 24" fill="none" stroke="currentColor" width="1em" height="1em" aria-hidden="true" data-slot="icon"></svg></button>' +
-            '<section _hk=0000504n1 aria-label="Notifications" aria-live="polite" aria-relevant="additions text" aria-atomic="false" tabindex="-1" data-slot="toaster" data-position="bottom-right">' +
+            '<section _hk=0000504o1 aria-label="Notifications" aria-live="polite" aria-relevant="additions text" aria-atomic="false" tabindex="-1" data-slot="toaster" data-position="bottom-right">' +
             '<ol popover="manual" data-slot="toaster-stack" style="--x-height:0px"></ol></section></div>',
     );
 });
