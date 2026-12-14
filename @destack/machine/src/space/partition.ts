@@ -149,8 +149,6 @@ import type {
 import { InstallationTarget } from "../installation/target.ts";
 import registryPackage from "@destack/registry/package";
 import { S3Credentials, type S3Server } from "@destack/bucket/s3";
-import connectionPackage from "@destack/connection/client";
-import type { ConnectionLease } from "@destack/connection/object";
 import { PartitionRemote } from "./remote.ts";
 import { BuildBundle } from "@destack/build/bundle";
 import { BuildStore } from "@destack/build/store";
@@ -3258,22 +3256,6 @@ export class SpacePartition {
                 );
             }
         }
-    }
-
-    /** Borrow a connection's credential and its resource at its account's home, as the consumer. */
-    async borrow(
-        lent: { readonly scope: string; readonly id: Identifier<"connection"> },
-        consumer: Subject,
-    ): Promise<ConnectionLease> {
-        // call the connections' primary in the home of the scope's account as the consumer
-        const home = await accountObject.Account.homeOf(this.database.snapshot(), lent.scope);
-        const session = this.session(this.identityOf(consumer));
-        const primary = session.client(connectionPackage, {
-            partition: home,
-            url: this.machine.directory,
-        });
-
-        return primary.connection.lease({ scope: lent.scope, id: lent.id });
     }
 
     /** Append an account's uses of a page of readings at its payer's home, as the machine. */

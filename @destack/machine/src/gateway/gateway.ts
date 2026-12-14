@@ -66,6 +66,7 @@ import type { SpacePartition, SpacePartitionStart } from "../space/partition.ts"
 import { BucketKind } from "@destack/bucket";
 import { S3_PACKAGE } from "@destack/bucket/s3";
 import { ConnectionKind, ConnectionSpec } from "@destack/connection/declare";
+import connectionPackage from "@destack/connection/client";
 import type { ConnectionLease } from "@destack/connection/object";
 import { ConnectionRequest } from "@destack/connection/client";
 import installationPackage from "@destack/installation/package";
@@ -122,12 +123,12 @@ export type Destination =
           readonly fetch: (request: Request, voucher: Voucher) => Promise<Response>;
       }
     | {
-          /** An external API a connection lends its credential to. */
+          /** An external API a connection applies its credential to. */
           readonly kind: "external";
           /** The API's base URL. */
           readonly url: string;
           /** Apply the connection's current credential to the call. */
-          readonly lend: (request: Request) => Promise<ConnectionRequest>;
+          readonly apply: (request: Request) => Promise<ConnectionRequest>;
       }
     | {
           /** A package the universe serves, called with a signed token bound to no space. */
@@ -458,21 +459,36 @@ export class Gateway {
             .split("/");
         const id = schema.identifier("connection").parse(named);
 
-        // borrow its credential and resource at its home as the person, applied below the resource
-        const lease = await this.#space.borrow(
+        // lease its credential and resource as the person, and apply them below the resource
+        const lease = await this.#lease(
             { scope: this.#space.id, id },
             authentication.caller.subject,
         );
         const below = new URL(`/${rest.join("/")}${url.search}`, url);
-        const lent = await this.#apply(
+        const connectionRequest = await this.#apply(
             lease,
             copyRequest(request, {}, Gateway.#target(lease.resource, below)),
         );
 
-        return this.#space.machine.send(lent.request, lent);
+        return this.#space.machine.send(connectionRequest.request, connectionRequest);
     }
 
-    /** Apply a borrowed connection's credential to a call, at the machine's time. */
+    /** Lease a connection's credential and resource in its space, as the consumer. */
+    async #lease(
+        connection: { readonly scope: Identifier<"space">; readonly id: Identifier<"connection"> },
+        consumer: Subject,
+    ): Promise<ConnectionLease> {
+        // call the connections' primary in the connection's space as the consumer
+        const session = this.#space.session(this.#space.identityOf(consumer));
+        const primary = session.client(connectionPackage, {
+            partition: connection.scope,
+            url: this.#space.machine.directory,
+        });
+
+        return primary.connection.lease({ scope: connection.scope, id: connection.id });
+    }
+
+    /** Apply a connection lease's credential to a call, at the machine's time. */
     #apply(lease: ConnectionLease, request: Request): Promise<ConnectionRequest> {
         const { clock, environment } = this.#space.machine;
 
@@ -1071,13 +1087,15 @@ export class Gateway {
         const destination = await this.resolve(caller, address, url.pathname);
 
         // call an external API with the connection's credential applied
-        // TODO #Incomplete: lend connections to TCP protocols, such as SQL and SMTP with XOAUTH2, after launch
+        // TODO #Incomplete: apply connections to TCP protocols, such as SQL and SMTP with XOAUTH2, after launch
         if (destination.kind === "external") {
             const target = Gateway.#target(destination.url, url);
             const headers = new Headers(call.headers);
-            const lent = await destination.lend(copyRequest(call, { headers }, target));
+            const connectionRequest = await destination.apply(
+                copyRequest(call, { headers }, target),
+            );
 
-            return this.#space.machine.send(lent.request, lent);
+            return this.#space.machine.send(connectionRequest.request, connectionRequest);
         }
         const target = {
             audience: destination.audience,
@@ -1124,7 +1142,7 @@ export class Gateway {
             );
         }
 
-        // leave a call this machine serves, which it vouches for itself, and an external one, which its connection lends
+        // leave a call this machine serves, which it vouches for itself, and an external one, which its connection authenticates
         const { pathname } = new URL(routed.request.url);
         const destination = await this.resolve(caller, routed.address, pathname);
         if (destination.kind !== "remote") {
@@ -1202,11 +1220,11 @@ export class Gateway {
         }
 
         // apply a bound connection's credential to calls below its resource, bound at its identifier
-        const connected = caller.resources.find(
+        const connection = caller.resources.find(
             (resource) => resource.kind === ConnectionKind.name && resource.reference === address,
         );
-        if (connected !== undefined) {
-            return this.#resolveConnection(caller, connected);
+        if (connection !== undefined) {
+            return this.#resolveConnection(caller, connection);
         }
 
         // serve a bucket the instance binds over S3 as its space
@@ -1261,9 +1279,9 @@ export class Gateway {
         return {
             kind: "external",
             url,
-            // borrow the bound connection's credential as the installation, applied to the call
-            lend: async (request) => {
-                const lease = await this.#space.borrow({ scope: caller.scope, id }, consumer);
+            // lease the bound connection's credential as the installation, and apply it to the call
+            apply: async (request) => {
+                const lease = await this.#lease({ scope: caller.scope, id }, consumer);
 
                 return this.#apply(lease, request);
             },
