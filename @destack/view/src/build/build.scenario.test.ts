@@ -124,8 +124,8 @@ test("split views into chunks", async () => {
     ]).toEqual([["notebooks"], true, true, true, ["worker"]]);
 });
 
-test("derive the view workload", async () => {
-    // build the notes app, whose views render on the client
+test("derive no view workload for an app", async () => {
+    // build the notes app, whose views render in the browser
     await using simulation = testSimulation();
     const version = Version.first(simulation.environment("test").clock.now());
     const resolver = await Toolchain.workspace().engine(store.environment.files);
@@ -139,7 +139,7 @@ test("derive the view workload", async () => {
         Object.keys(root.manifest.outputs).map((name) => root.output(name)),
     );
 
-    // expect a view workload on Bun and workerd, and none in the browser
+    // expect no view workload on any runtime
     const workloads = Object.fromEntries(
         outputs.map((output) => [
             output.runtime,
@@ -151,8 +151,8 @@ test("derive the view workload", async () => {
     );
     expect(workloads).toEqual({
         browser: [[], []],
-        bun: [["view"], ["./workload/view"]],
-        workerd: [["view"], ["./workload/view"]],
+        bun: [[], []],
+        workerd: [[], []],
     });
 });
 

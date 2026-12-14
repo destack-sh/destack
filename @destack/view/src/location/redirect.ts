@@ -14,12 +14,11 @@ export interface RedirectProperties {
 /**
  * Send the page elsewhere, in place of its own entry.
  *
- * A server answers with the redirect before the page streams.
- * Past that, the browser loads it once hydrated.
+ * A server answers with the redirect in place of the page.
+ * A browser loads it once the page settles.
  */
 export function Redirect(properties: RedirectProperties): JSX.Element {
-    // answer the request with the redirect, which a response takes until it streams,
-    //  reading where it goes first so a pending location sets nothing
+    // answer the request with the redirect, reading where it goes first so a pending location sets nothing
     if (isServer) {
         const { href } = properties;
         httpStatus(SEE_OTHER);

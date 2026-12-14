@@ -15,7 +15,6 @@ export const ViewError = defineErrorFamily({
         PAGE_INVALID: {},
         PANEL_INVALID: {},
         PRERENDER_INVALID: {},
-        RENDER_INVALID: {},
         RESPONSE_INVALID: {},
         ROUTE_INVALID: {},
         SCREEN_INVALID: {},

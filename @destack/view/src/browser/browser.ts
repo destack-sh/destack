@@ -1,6 +1,6 @@
 import { IconSprite } from "@destack/icon";
 import { createSignal } from "solid-js";
-import { hydrate, render } from "@solidjs/web";
+import { render } from "@solidjs/web";
 import { TelemetryScope } from "@destack/telemetry";
 import { Failure } from "@destack/error";
 import type { Environment } from "@destack/environment";
@@ -34,7 +34,7 @@ import {
     ViewModule,
     type ViewMount,
 } from "../page/context.ts";
-import { HYDRATED_MARK } from "../static/mark.ts";
+import { INTERACTIVE_MARK } from "../static/mark.ts";
 import { ViewPage } from "../static/page.ts";
 import { appendFaces } from "../document/font.tsx";
 import { destackFonts } from "../document/typeface.ts";
@@ -256,10 +256,11 @@ async function attach(
     const actions = page.actions.adopt(host.element, { keys: view.keys, environment }, signal);
     const attaching = opened.follow(actions, signal);
 
-    // render the view in the context's language, its catalogs fetched beside its page
-    const [loaded, catalogs] = await Promise.all([
-        ViewPage.open(view, declared),
+    // render the view in the context's language, its catalogs fetched beside its code
+    const loaded = new ViewPage(view, declared);
+    const [catalogs] = await Promise.all([
         fetchCatalogs(context, root, view.package.id, environment),
+        view.preload(),
     ]);
     const [localization, setLocalization] = createSignal(
         Localization.of(context.locale, catalogs, { timeZone: context.timeZone }),
@@ -339,11 +340,9 @@ export async function mount(
         "destack.page.mount",
         { "destack.view.name": view.name },
         async () => {
-            // open the view's page beside the tabs, as it needs none of them
+            // create the page in the browser's environment
             const rendered = { ...environment, telemetry };
-            const opening = instruments.span("destack.page.component", {}, () =>
-                ViewPage.open(view, declared),
-            );
+            const page = new ViewPage(view, declared);
 
             // open the view's scopes below the page's base, a person's own scope on this browser's device
             const origin = new URL(navigation.currentEntry.url).origin;
@@ -399,15 +398,15 @@ export async function mount(
                     .catch(reportError);
             }
 
-            // hydrate the server's page in the context's language, its scopes empty until the device's tabs open
-            const [page, catalogs] = await Promise.all([
-                opening,
+            // read the language beside the view's code
+            const [catalogs] = await Promise.all([
                 fetchCatalogs(context, root, view.package.id, environment),
+                view.preload(),
             ]);
             const [localization, setLocalization] = createSignal(
                 Localization.of(context.locale, catalogs, { timeZone: context.timeZone }),
             );
-            const server = page.root(rendered, new IconSpriteDocument(document), localization());
+            const started = page.root(rendered, new IconSpriteDocument(document), localization());
             const actions = new ActionRegistry({ keys: view.keys, environment });
             const attaching = opened.follow(actions, stopping.signal);
 
@@ -421,26 +420,26 @@ export async function mount(
                 stopping.signal,
                 environment,
             ).catch(reportError);
-            // hydrate once the document is complete
+            // render once the body exists
             if (document.readyState === "loading") {
                 await new Promise((resolve) => {
                     document.addEventListener("DOMContentLoaded", resolve, { once: true });
                 });
             }
-            const dispose = await instruments.span("destack.page.hydrate", {}, () =>
-                hydrate(
+            const dispose = await instruments.span("destack.page.render", {}, () =>
+                render(
                     () =>
-                        page.render(opened.mount, {
+                        page.content(opened.mount, {
                             actions,
                             localization,
                             environment: rendered,
                             theme: page.theme,
-                            sprite: server.sprite,
+                            sprite: started.sprite,
                         }),
-                    document,
+                    document.body,
                 ),
             );
-            performance.mark(HYDRATED_MARK);
+            performance.mark(INTERACTIVE_MARK);
 
             // offer the package's actions and those the view offers
             for (const action of module.actions()) {

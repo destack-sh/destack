@@ -1,6 +1,6 @@
 import { BrowserEnvironment } from "@destack/environment/browser";
 import { Screen, TestGlobal } from "../scenario/page/screen.ts";
-import { HYDRATED_MARK } from "../static/mark.ts";
+import { INTERACTIVE_MARK } from "../static/mark.ts";
 
 /** The page's own effects: its frames and its clock. */
 const { display, clock } = BrowserEnvironment.system;
@@ -16,16 +16,16 @@ function expose(): void {
     TestGlobal.expose("screen", new Screen(document.documentElement, idle, clock));
 }
 
-/** Expose the screen once a list of marks holds the page's hydration. */
-function exposeHydrated(
+/** Expose the screen once a list of marks says the page is interactive. */
+function exposeInteractive(
     entries: PerformanceObserverEntryList,
     observer: PerformanceObserver,
 ): void {
-    if (entries.getEntriesByName(HYDRATED_MARK).length > 0) {
+    if (entries.getEntriesByName(INTERACTIVE_MARK).length > 0) {
         observer.disconnect();
         expose();
     }
 }
 
-// expose the screen once the page hydrated, which it marks after the init script runs
-new PerformanceObserver(exposeHydrated).observe({ type: "mark", buffered: true });
+// expose the screen once the page is interactive, which it marks after the init script runs
+new PerformanceObserver(exposeInteractive).observe({ type: "mark", buffered: true });

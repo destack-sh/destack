@@ -1,7 +1,6 @@
 import { join } from "node:path";
 import type { Environment } from "@destack/environment";
 import { BunEnvironment } from "@destack/environment/bun";
-import type { ViewMount } from "../../page/context.ts";
 import type { PageHead } from "../../declare/render.ts";
 import type { RouteTable } from "../../declare/site.ts";
 import { Site } from "../../declare/site.ts";
@@ -11,12 +10,8 @@ import { RENDER_PLAN_FILE, RENDERED_FILE, RenderPlan } from "./prerender.ts";
 interface ServerModule {
     /** List the view's routes. */
     readonly routes: () => Promise<RouteTable>;
-    /** Answer a request, linking a page's head or leaving its placeholder, under a mount. */
-    readonly respond: (
-        request: Request,
-        head: PageHead | null,
-        mount: ViewMount | null,
-    ) => Promise<Response>;
+    /** Answer a request, linking a page's head or leaving its placeholder. */
+    readonly respond: (request: Request, head: PageHead | null) => Promise<Response>;
 }
 
 /** Render the plan in the directory the parent passes, with its server module. */
@@ -44,7 +39,7 @@ async function renderPlan(environment: Environment<"files" | "process">): Promis
 
     // write each body and its response, reporting each completed one on the standard output
     for (const [index, request] of requests.entries()) {
-        const response = await server.respond(new Request(request.url), null, null);
+        const response = await server.respond(new Request(request.url), null);
         const body = new Uint8Array(await response.arrayBuffer());
         await files.writeFile(join(directory, `${index}.body`), body);
         await files.writeTextFile(

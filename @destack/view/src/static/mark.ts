@@ -1,2 +1,2 @@
-/** The User Timing mark a page sets once hydrated. */
-export const HYDRATED_MARK = "destack.page.hydrated";
+/** The User Timing mark a page sets once interactive. */
+export const INTERACTIVE_MARK = "destack.page.interactive";

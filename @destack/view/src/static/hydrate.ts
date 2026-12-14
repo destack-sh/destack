@@ -15,13 +15,12 @@ import { themeOf } from "@destack/theme/declare";
 import { type Component, createComponent } from "solid-js";
 import { hydrate } from "@solidjs/web";
 import type { PackageVersion } from "@destack/package";
-import type { View } from "../declare/view.ts";
 import { recordVisits } from "../browser/visit.ts";
 import { ViewError } from "../error/error.ts";
 import { ActionRegistry } from "../page/action.ts";
 import { ViewRoot, type ViewRootProperties } from "../page/mount.ts";
 import { type IslandProperties, IslandSlot } from "./island.tsx";
-import { HYDRATED_MARK } from "./mark.ts";
+import { INTERACTIVE_MARK } from "./mark.ts";
 import { ViewPage } from "./page.ts";
 import { TELEMETRY_META } from "../declare/render.ts";
 import { IconSpriteDocument } from "../page/sprite.ts";
@@ -31,26 +30,6 @@ type PageTelemetry = Awaited<ReturnType<typeof startTelemetry>>;
 
 /** The island components a page's entry loads, by their package-relative module. */
 export type IslandModules = Readonly<Record<string, () => Promise<Component<JsonObject>>>>;
-
-/** Hydrate a static view's prerendered page whole, exporting its telemetry to its origin. */
-export async function hydrateStatic(
-    view: View,
-    declared: PageDeclarations,
-    environment: Environment<"workers" | BrowserCapability>,
-): Promise<void> {
-    // hydrate the page under the page's telemetry
-    const telemetry = await startPageTelemetry(view, environment);
-    const page = await ViewPage.open(view, declared);
-    const rendered = Environment.instrument(environment, telemetry);
-    const root = page.root(rendered, new IconSpriteDocument(document), SOURCE_LOCALIZATION);
-    const dispose = hydrate(() => page.render(null, root), document);
-    performance.mark(HYDRATED_MARK);
-
-    // run the keys of its actions, and follow the page until it goes
-    const closing = new AbortController();
-    root.actions.listen(closing.signal);
-    followPage(view, telemetry, environment, [dispose, () => closing.abort()]);
-}
 
 /** Hydrate each island of a static view's page from its module, leaving the rest as HTML. */
 export async function hydrateIslands(
@@ -88,7 +67,7 @@ export async function hydrateIslands(
             sprite: new IconSprite(icons, new IconSpriteDocument(document)),
         }),
     );
-    performance.mark(HYDRATED_MARK);
+    performance.mark(INTERACTIVE_MARK);
 
     // follow the page until it goes
     followPage(view, telemetry, environment, [...disposals, () => closing.abort()]);

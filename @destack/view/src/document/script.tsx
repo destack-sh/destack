@@ -23,9 +23,9 @@ export interface ScriptProperties {
     readonly onError?: (event: Event) => void;
 }
 
-/** Load a third-party script once, in the head or after the page hydrates. */
+/** Load a third-party script once, in the head or once the page is interactive. */
 export function Script(properties: ScriptProperties): web.JSX.Element {
-    // write a script that loads before hydration into the head
+    // write a script that loads before the page is interactive into the head
     const strategy = properties.strategy ?? "afterInteractive";
     if (strategy === "beforeInteractive") {
         return <head.Script src={properties.src} />;

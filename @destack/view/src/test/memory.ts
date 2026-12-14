@@ -333,7 +333,6 @@ class ScenarioServer {
                 account: ACCOUNT,
                 address: SCENARIO_ADDRESS,
                 view: SCENARIO_VIEW,
-                objects: {},
                 build: imageDigest,
                 base: "",
                 user: Caller.anonymous().subject,
@@ -453,7 +452,7 @@ class ScenarioServer {
 
         // answer the document
         if (pathname === OriginPath.scenario) {
-            return PageHead.document(build.context, build.head);
+            return PageHead.document(build.context, build.head, null);
         }
         // answer the package module a bundle leaves to its installation, as an origin does
         else if (pathname === `${OriginPath.chunk}/${PackageModule.path}`) {

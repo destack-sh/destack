@@ -28,6 +28,7 @@
         "./build": "./src/build/index.ts",
         "./prerender": "./src/build/prerender/program.ts",
         "./test": "./src/test/index.ts",
+        "./test/config": "./src/test/config.ts",
         "./palette": "./src/palette/index.ts",
         "./frame": "./src/frame/index.ts",
         "./primitives/active-element": "./src/primitives/active-element.ts",

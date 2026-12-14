@@ -71,7 +71,7 @@ export interface ViewDefinition<State extends schema.Object = schema.Object> {
     /** The view's screens, the first matching a path showing it. */
     readonly screens?: readonly Screen[];
     /** The view's panels, which a shell draws beside its tabs. */
-    readonly panels?: readonly Panel[];
+    readonly panels?: readonly PanelDefinition[];
     /** The view's own state, which its address's query writes. */
     readonly state?: State;
     /** The roles clients open the view in, such as a person's start view. */
@@ -86,31 +86,30 @@ export interface ViewDefinition<State extends schema.Object = schema.Object> {
     readonly packages?: readonly Package[];
     /** Load the module whose default export is the root component. */
     readonly component: () => Promise<{ readonly default: Component }>;
-    /** Load the component drawn while the view's code or data is pending, else the runtime's. */
-    readonly loading?: () => Promise<{ readonly default: Component }>;
-    /** Load the component drawn with the failure when the view fails, else the runtime's. */
-    readonly error?: () => Promise<{ readonly default: Component<ViewErroredProperties> }>;
+    /** The component drawn while the view waits, else the runtime's. */
+    readonly loading?: Component;
+    /** The component drawn when the view fails, else the runtime's. */
+    readonly error?: Component<ViewErroredProperties>;
     /** How the view renders, in the browser when absent. */
     readonly render?: ViewRender;
 }
 ```
 
 A view renders in the browser by default, or is prerendered at build as a static site with `pages`.
+A site hydrates only its `islands/` components.
 
 ```ts excerpt src/declare/view.ts
-/** How a view renders: in the browser after its server render, or prerendered at build. */
+/** How a view renders: in the browser, or prerendered at build. */
 export type ViewRender =
     | {
           /** Rendered by the browser from the view's mount module. */
           readonly mode: "client";
       }
     | {
-          /** Prerendered at build, its pages hydrating in the browser. */
+          /** Prerendered at build, only its `islands/` components hydrate. */
           readonly mode: "static";
           /** The site's public origin, for absolute URLs in the sitemap, the feed and links. */
           readonly origin: string;
-          /** How its pages hydrate: whole by default, or only their `islands/` components. */
-          readonly hydrate?: "page" | "islands";
           /** Load the page shell wrapping the component, the view runtime's when absent. */
           readonly document?: () => Promise<{ readonly default: Component }>;
           /** Load the module of its paths, not-found path and endpoints, on the server. */
@@ -666,7 +665,6 @@ export const site = defineView({
     render: {
         mode: "static",
         origin: "https://example.com",
-        hydrate: "islands",
         document: async () => ({ default: () => "<!doctype html>" }),
         pages: async () => ({ paths: ["/", "/about/"] }),
     },
@@ -808,7 +806,7 @@ export function PricingPage() {
 ```tsx
 import { Script } from "@destack/view/document";
 
-/** Load the analytics script after the page hydrates. */
+/** Load the analytics script once the page is interactive. */
 export function Analytics() {
     return <Script src="https://example.com/analytics.js" onReady={() => console.log("ready")} />;
 }

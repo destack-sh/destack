@@ -7,65 +7,39 @@ import type { Theme } from "@destack/theme";
 import { IconLibrary, IconSprite, type IconSpriteTarget } from "@destack/icon";
 import type { PageDeclarations } from "../page/view.ts";
 import { themeOf } from "@destack/theme/declare";
-import { type Component, createComponent, NoHydration } from "solid-js";
+import { createComponent, lazy, NoHydration } from "solid-js";
 import type { JSX } from "@solidjs/web";
-import type { View } from "../declare/view.ts";
+import type { LazyComponent, View } from "../declare/view.ts";
 import type { ViewMount } from "../page/context.ts";
 import { LOG_PARAMETER } from "../declare/context.ts";
 import { ActionRegistry } from "../page/action.ts";
-import { loadView, ViewRoot, type ViewRootProperties } from "../page/mount.ts";
+import { ViewContent, ViewRoot, type ViewRootProperties } from "../page/mount.ts";
 import { ViewDocument } from "./document.tsx";
 import { IslandContext, IslandPage } from "./island.tsx";
 
-/** A view's page: its component inside its page shell, rendered on the server and then hydrated. */
+/** A view's page. */
 export class ViewPage {
     /** The view the page shows. */
     readonly view: View;
-    /** The view's root component. */
-    readonly component: Component;
-    /** The page shell wrapping the component. */
-    readonly document: Component<{ readonly children?: JSX.Element }>;
+    /** The shell around a site's page. */
+    readonly document: LazyComponent<{ readonly children?: JSX.Element }>;
     /** The package's theme, Destack's without one. */
     readonly theme: Theme;
     /** The icons the package and its dependencies declare. */
     readonly icons: IconLibrary;
 
-    /** Create a page of a view's loaded component and shell. */
-    constructor(
-        view: View,
-        component: Component,
-        document: Component<{ readonly children?: JSX.Element }>,
-        declared: PageDeclarations,
-    ) {
-        // keep the view, its loaded modules, its theme and its icons
+    /** Create a view's page. */
+    constructor(view: View, declared: PageDeclarations) {
+        // copy the view, shell, theme and icons
+        const { render } = view;
         this.view = view;
-        this.component = component;
-        this.document = document;
+        this.document = lazy(
+            render.mode === "static" && render.document !== undefined
+                ? render.document
+                : async () => ({ default: ViewDocument }),
+        );
         this.theme = themeOf(declared.theme);
         this.icons = new IconLibrary(declared.icons);
-    }
-
-    /** Open a view's page, in the view's own shell or the runtime's under the package's theme. */
-    static async open(view: View, declared: PageDeclarations): Promise<ViewPage> {
-        // load the view's root and its own shell
-        const component = await loadView(view);
-        const { render } = view;
-        const own =
-            render.mode === "static" && render.document !== undefined
-                ? (await render.document()).default
-                : undefined;
-
-        // fall back to the runtime's shell under the package's theme
-        const document =
-            own ??
-            ((properties: { readonly children?: JSX.Element }) =>
-                createComponent(ViewDocument, {
-                    get children() {
-                        return properties.children;
-                    },
-                }));
-
-        return new ViewPage(view, component, document, declared);
     }
 
     /** Make a development page's console log at its address's level, none for a release. */
@@ -84,68 +58,47 @@ export class ViewPage {
         );
     }
 
-    /** Render the component under its view root. */
-    content(
-        mount: ViewMount | null,
-        root: Pick<
-            ViewRootProperties,
-            "actions" | "localization" | "environment" | "theme" | "sprite"
-        >,
-    ): JSX.Element {
-        return this.#root(mount, root, () => createComponent(this.component, {}));
+    /** Load the view's code and the shell's. */
+    preload(): Promise<unknown> {
+        return Promise.all([this.view.preload(), this.document.preload()]);
     }
 
-    /** Render the component inside the page shell, both under the view root. */
-    render(
-        mount: ViewMount | null,
-        root: Pick<
-            ViewRootProperties,
-            "actions" | "localization" | "environment" | "theme" | "sprite"
-        >,
-    ): JSX.Element {
-        // render the shell under the root, so it shows the person's theme and language
-        const { view, component, document } = this;
-        const page = (): JSX.Element =>
-            this.#root(mount, root, () =>
-                createComponent(document, {
-                    get children() {
-                        return createComponent(component, {});
-                    },
-                }),
-            );
+    /** Render an app. */
+    content(mount: ViewMount, root: ViewPageRoot): JSX.Element {
+        const { view } = this;
 
-        // hydrate the page whole, or render it without hydration but for its islands
-        if (view.render.mode !== "static" || view.render.hydrate !== "islands") {
-            return page();
-        }
+        return createComponent(ViewRoot, {
+            package: view.package,
+            ...root,
+            mount,
+            get children() {
+                return createComponent(ViewContent, { view });
+            },
+        });
+    }
+
+    /** Render a site's page. */
+    render(root: ViewPageRoot): JSX.Element {
+        const { view, document } = this;
 
         return createComponent(NoHydration, {
             get children() {
                 return createComponent(IslandContext, {
                     value: new IslandPage(view.package),
                     get children() {
-                        return page();
+                        return createComponent(ViewRoot, {
+                            package: view.package,
+                            ...root,
+                            get children() {
+                                return createComponent(document, {
+                                    get children() {
+                                        return createComponent(ViewContent, { view });
+                                    },
+                                });
+                            },
+                        });
                     },
                 });
-            },
-        });
-    }
-
-    /** Render children under the view root, with the page's mount where it has one. */
-    #root(
-        mount: ViewMount | null,
-        root: Pick<
-            ViewRootProperties,
-            "actions" | "localization" | "environment" | "theme" | "sprite"
-        >,
-        children: () => JSX.Element,
-    ): JSX.Element {
-        return createComponent(ViewRoot, {
-            package: this.view.package,
-            ...root,
-            ...(mount === null ? {} : { mount }),
-            get children() {
-                return children();
             },
         });
     }
@@ -155,7 +108,7 @@ export class ViewPage {
         environment: BrowserEnvironment,
         target: IconSpriteTarget,
         localization: Localization,
-    ): Pick<ViewRootProperties, "actions" | "localization" | "environment" | "theme" | "sprite"> {
+    ): ViewPageRoot {
         return {
             actions: new ActionRegistry({ keys: this.view.keys }),
             localization: () => localization,
@@ -165,3 +118,9 @@ export class ViewPage {
         };
     }
 }
+
+/** What a page renders with. */
+export type ViewPageRoot = Pick<
+    ViewRootProperties,
+    "actions" | "localization" | "environment" | "theme" | "sprite"
+>;

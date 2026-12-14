@@ -17,7 +17,7 @@ export interface ViewDocumentProperties {
     readonly children?: JSX.Element;
 }
 
-/** Render a view's page shell in the page's theme, display and language, hydrating the page. */
+/** Render a view's page shell in the page's theme, display and language. */
 export function ViewDocument(properties: ViewDocumentProperties): JSX.Element {
     // style the root by the theme in the display, in the page's language
     const theme = useTheme();

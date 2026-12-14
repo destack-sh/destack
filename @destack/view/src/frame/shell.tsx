@@ -10,13 +10,12 @@ import { ViewState } from "../declare/state.ts";
 import { EnvironmentContext, useEnvironment, useMount, type ViewHost } from "../page/context.ts";
 import { useLocale } from "../page/locale.ts";
 import { useSync, type ViewSync } from "../scope/sync.ts";
-import { createComponent, isServer, type JSX } from "../solid/component.ts";
+import { createComponent, type JSX } from "../solid/component.ts";
 import { createContext, useContext } from "../solid/context.ts";
 import {
     type Accessor,
     createEffect,
     createSignal,
-    onBrowser,
     onCleanup,
     onSettled,
     untrack,
@@ -284,23 +283,19 @@ export function ShellRoot(properties: {
     /** The app's components. */
     readonly children: JSX.Element;
 }): JSX.Element {
-    // open the channel in the browser until the app goes, none on the server
+    // open the channel until the app goes
     const closing = new AbortController();
     onCleanup(() => closing.abort());
     const { signal } = closing;
     const { host } = properties;
     const environment = useEnvironment();
     const context = untrack(useMount()).context;
-    const shell = isServer ? null : new Shell(host, context, useActions(), environment, signal);
+    const shell = new Shell(host, context, useActions(), environment, signal);
 
-    // connect the app to its shell in the browser alone, showing it once its first render paints
-    onBrowser(() => {
-        if (shell !== null) {
-            connect(shell, host, signal);
-            onSettled(() => {
-                environment.display.frame().then(() => shell.showContent(), globalThis.reportError);
-            });
-        }
+    // connect the app to its shell, showing it once its first render paints
+    connect(shell, host, signal);
+    onSettled(() => {
+        environment.display.frame().then(() => shell.showContent(), globalThis.reportError);
     });
 
     // give the app the shell's navigation, which keeps its entries
@@ -308,8 +303,7 @@ export function ShellRoot(properties: {
         value: shell,
         get children() {
             return createComponent(EnvironmentContext, {
-                value:
-                    shell === null ? environment : { ...environment, navigation: shell.navigation },
+                value: { ...environment, navigation: shell.navigation },
                 get children() {
                     return properties.children;
                 },

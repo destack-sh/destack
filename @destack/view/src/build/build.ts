@@ -449,7 +449,7 @@ function describedView(
 
     throw ViewError.of(
         "RUNTIME_REQUIRED",
-        `browser runtime is required: static view '${name}' hydrates in the browser, so add browser to the package's runtimes`,
+        `browser runtime is required: static view '${name}' hydrates its islands in the browser, so add browser to the package's runtimes`,
     );
 }
 
@@ -561,12 +561,12 @@ function isServerOutput(compilation: ViewPackage): boolean {
     return compilation.runtime !== "browser";
 }
 
-/** Report whether the view workload serves a view: a client view, or any view in development. */
+/** Report whether the view workload serves a view: a static view in development. */
 function isServed(view: LocatedView, compilation: ViewPackage): boolean {
-    return view.render.mode !== "static" || compilation.mode === "development";
+    return view.render.mode === "static" && compilation.mode === "development";
 }
 
-/** Write the module of a package's view workload, rendering the views it serves. */
+/** Write the module of a package's view workload, serving its static views live. */
 function workloadModule(
     views: readonly LocatedView[],
     compilation: ViewPackage,
@@ -771,14 +771,14 @@ function entryModule(
             `import { Environment, ViewServer } from "${VIEW_PACKAGE}/static";`,
             imported,
             ``,
-            `const page = await ViewServer.open(view, ${declared}, Environment.system, []);`,
+            `const page = new ViewServer(view, ${declared}, Environment.system);`,
             ``,
             `export function routes() {`,
             `    return page.routes();`,
             `}`,
             ``,
-            `export function respond(request, head, mount) {`,
-            `    return page.respond(request, head, mount);`,
+            `export function respond(request, head) {`,
+            `    return page.respond(request, head);`,
             `}`,
             ``,
         ].join("\n");
@@ -794,18 +794,6 @@ function entryModule(
             `import { view } from ${module};`,
             ``,
             `await mount(view, BrowserEnvironment.system);`,
-            ``,
-        ].join("\n");
-    }
-    // hydrate a static view's page whole
-    else if (view.render.hydrate === "page") {
-        return [
-            baseline,
-            ...stylesheets,
-            `import { BrowserEnvironment, hydrateStatic } from "${VIEW_PACKAGE}/static/browser";`,
-            imported,
-            ``,
-            `await hydrateStatic(view, ${declared}, BrowserEnvironment.system);`,
             ``,
         ].join("\n");
     }

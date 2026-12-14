@@ -1,4 +1,3 @@
-import { ExchangeSubject } from "@destack/access/token";
 import { schema } from "@destack/schema";
 import { CONTEXT_ELEMENT, HOST_PARAMETER, ViewContext } from "./context.ts";
 import { ViewError } from "../error/error.ts";
@@ -93,8 +92,18 @@ export const PageHead = Object.assign(pageHead, {
         return html.replace(HEAD_PLACEHOLDER, PageHead.links(head));
     },
 
-    /** Write the document mounting a view. */
-    document(context: ViewContext, head: Omit<PageHead, "context">): Response {
+    /** Write the rule that prerenders a hovered link to another origin below a domain. */
+    speculation(domain: URL): string {
+        // match every origin below the domain except the page's own
+        const site = `${domain.protocol}//*.${domain.host}/*`;
+        const where = { and: [{ href_matches: site }, { not: { href_matches: "/*" } }] };
+        const rules = { prerender: [{ source: "document", where, eagerness: "moderate" }] };
+
+        return `<script type="speculationrules">${JSON.stringify(rules).replaceAll("<", "\\u003c")}</script>`;
+    },
+
+    /** Write an app's document, prerendering links to the origins below a domain, if any. */
+    document(context: ViewContext, head: Omit<PageHead, "context">, domain: URL | null): Response {
         // escape the context for its script element, and link the head
         const json = JSON.stringify(ViewContext.parse(context)).replaceAll("<", "\\u003c");
         const html = `<!doctype html>
@@ -105,6 +114,7 @@ export const PageHead = Object.assign(pageHead, {
 <meta name="color-scheme" content="light dark">
 <link rel="icon" href="data:,">
 <script type="application/json" id="${CONTEXT_ELEMENT}">${json}</script>
+${domain === null ? "" : PageHead.speculation(domain)}
 ${PageHead.links(head)}
 </head>
 <body></body>
@@ -122,33 +132,15 @@ ${PageHead.links(head)}
 /** What a page's head links. */
 export type PageHead = schema.Infer<typeof pageHead>;
 
-/** What a host asks its view workload for: a view's page at its address, as the view renders. */
-export const RenderRequest = schema.discriminatedUnion("mode", [
-    schema.object({
-        /** A client view's page, rendered as its visitor. */
-        mode: schema.literal("client"),
-        /** The view's name in its package. */
-        view: schema.string().min(1),
-        /** The page's address, which the view's router reads. */
-        url: schema.url(),
-        /** What the page's head links beside its context. */
-        head: PageHead.omit({ context: true }),
-        /** What the host gives the view. */
-        context: ViewContext,
-        /** Whom the render reads as: a person under their grant in their session, or anyone. */
-        visitor: ExchangeSubject,
-    }),
-    schema.object({
-        /** A static view's page, rendered as its build prerenders it. */
-        mode: schema.literal("static"),
-        /** The view's name in its package. */
-        view: schema.string().min(1),
-        /** The page's address, whose path the view's site answers. */
-        url: schema.url(),
-        /** What the page's head links. */
-        head: PageHead.omit({ context: true }),
-    }),
-]);
+/** A host's request for a static view's page. */
+export const RenderRequest = schema.object({
+    /** The view's name in its package. */
+    view: schema.string().min(1),
+    /** The page's address. */
+    url: schema.url(),
+    /** What the page's head links. */
+    head: PageHead.omit({ context: true }),
+});
 /** What a host asks its view workload for. */
 export type RenderRequest = schema.Infer<typeof RenderRequest>;
 
