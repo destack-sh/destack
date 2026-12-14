@@ -24,7 +24,7 @@ test("refuse moves during a render", () => {
     // read the entry, and refuse each move with the same blocked capability
     const refused = `cannot navigate from '${url}': server render`;
     expect([rendered.currentEntry, rendered.canGoBack, moved]).toEqual([
-        { url, index: 0, state: undefined },
+        { url, key: "rendered", index: 0, state: undefined },
         false,
         [refused, refused, refused, refused, refused],
     ]);

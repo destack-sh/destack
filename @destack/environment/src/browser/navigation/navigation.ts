@@ -5,6 +5,8 @@ import { BrowserError } from "../error.ts";
 export interface NavigationEntry {
     /** The entry's URL. */
     readonly url: string;
+    /** The entry's key, kept across replaces, as the Navigation API's `key`. */
+    readonly key: string;
     /** The entry's position in the session history, as the Navigation API's `index`. */
     readonly index: number;
     /** The state the navigation to the entry kept, as the Navigation API's `getState()`. */
@@ -52,8 +54,13 @@ export interface Navigation {
     readonly on: (listener: (change: NavigationChange) => void) => Disposable;
 }
 
-/** What the browser's session history keeps in each entry's state: its position and its state. */
+/** The key of a server render's one entry. */
+const RENDERED_KEY = "rendered";
+
+/** What the browser's session history keeps in each entry's state: its key, position and state. */
 interface StampedState {
+    /** The entry's key. */
+    readonly key: string;
     /** The entry's position. */
     readonly index: number;
     /** The state the navigation kept. */
@@ -67,19 +74,22 @@ class BrowserNavigation implements Navigation {
 
     /** The current entry. */
     get currentEntry(): NavigationEntry {
-        const { index, state } = BrowserNavigation.#read();
+        // stamp an entry other code wrote, so its key stays
+        BrowserNavigation.#stamp();
+        const { key, index, state } = BrowserNavigation.#read();
 
-        return { url: location.href, index, state };
+        return { url: location.href, key, index, state };
     }
 
     /** Go to a URL, adding or replacing an entry. */
     navigate(url: string, options: NavigateOptions = {}): void {
         // move through history keeping the entry's position and state, then tell the listeners
-        const { index } = BrowserNavigation.#read();
+        const { key, index } = BrowserNavigation.#read();
         if (options.history === "replace") {
-            history.replaceState({ index, state: options.state }, "", url);
+            history.replaceState({ key, index, state: options.state }, "", url);
         } else {
-            history.pushState({ index: index + 1, state: options.state }, "", url);
+            const pushed = { key: crypto.randomUUID(), index: index + 1, state: options.state };
+            history.pushState(pushed, "", url);
         }
         this.#emit(options.history ?? "push");
     }
@@ -146,7 +156,7 @@ class BrowserNavigation implements Navigation {
 
         return BrowserNavigation.#isStamped(current)
             ? current
-            : { index: history.length - 1, state: current };
+            : { key: crypto.randomUUID(), index: history.length - 1, state: current };
     }
 
     /** Stamp an entry other code wrote with its position, as solid-router stamps its depth. */
@@ -161,6 +171,8 @@ class BrowserNavigation implements Navigation {
         return (
             typeof state === "object" &&
             state !== null &&
+            "key" in state &&
+            typeof state.key === "string" &&
             "index" in state &&
             typeof state.index === "number" &&
             "state" in state
@@ -173,10 +185,12 @@ const systemNavigation: Navigation = new BrowserNavigation();
 
 /** A session history kept in memory from a first URL, such as a node's or a preview's. */
 export class MemoryNavigation implements Navigation {
-    /** The entries' URLs and states, oldest first. */
-    readonly #entries: { readonly url: string; readonly state: unknown }[];
+    /** The entries' URLs, keys and states, oldest first. */
+    readonly #entries: { readonly url: string; readonly key: string; readonly state: unknown }[];
     /** The position of the current entry. */
     #index = 0;
+    /** The keys given so far, each entry's the count at its creation. */
+    #keys = 0;
     /** The changes told so far, which a change told meanwhile overtakes. */
     #changes = 0;
     /** The listeners of entry changes. */
@@ -188,7 +202,7 @@ export class MemoryNavigation implements Navigation {
 
     /** Start a history at a URL. */
     constructor(url: string) {
-        this.#entries = [{ url, state: undefined }];
+        this.#entries = [{ url, key: this.#key(), state: undefined }];
     }
 
     /** The current entry. */
@@ -200,12 +214,14 @@ export class MemoryNavigation implements Navigation {
 
     /** Go to a URL, adding or replacing an entry. */
     navigate(url: string, options: NavigateOptions = {}): void {
-        // resolve the URL against the current entry, then add or replace an entry
-        const entry = { url: new URL(url, this.currentEntry.url).href, state: options.state };
+        // resolve the URL against the current entry, then replace it keeping its key, or add one
+        const resolved = new URL(url, this.currentEntry.url).href;
         if (options.history === "replace") {
-            this.#entries[this.#index] = entry;
+            const { key } = this.currentEntry;
+            this.#entries[this.#index] = { url: resolved, key, state: options.state };
         } else {
             this.#index += 1;
+            const entry = { url: resolved, key: this.#key(), state: options.state };
             this.#entries.splice(this.#index, Infinity, entry);
         }
         this.#emit(options.history ?? "push");
@@ -267,6 +283,13 @@ export class MemoryNavigation implements Navigation {
         return { [Symbol.dispose]: () => this.#loaders.delete(listener) };
     }
 
+    /** Give a new entry its key, counting up so a simulation replays it. */
+    #key(): string {
+        this.#keys += 1;
+
+        return String(this.#keys);
+    }
+
     /** Record a load of the current entry, and tell its listeners. */
     #load(): void {
         const { url } = this.currentEntry;
@@ -306,7 +329,7 @@ export const Navigation = {
         };
 
         return {
-            currentEntry: { url, index: 0, state: undefined },
+            currentEntry: { url, key: RENDERED_KEY, index: 0, state: undefined },
             navigate: refuse,
             assign: refuse,
             replace: refuse,
