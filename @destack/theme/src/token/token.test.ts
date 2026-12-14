@@ -99,6 +99,20 @@ test("refuse mismatched hexes", () => {
     );
 });
 
+test("alias a dimension", () => {
+    // read a row's inset as the spacing it names, and refuse an alias of no token
+    const inset = TOKENS.entry(["space", "row", "inset"]).values(1);
+    const document = {
+        space: {
+            $description: "Spacing.",
+            inset: { $type: "dimension", $value: "{space.3}", $description: "The inset." },
+        },
+    };
+
+    expect(inset).toEqual([["--destack-space-row-inset", "var(--destack-space-3)"]]);
+    expect(() => TokenTree.parse(document)).toThrow(new RangeError("unknown token: 'space.3'"));
+});
+
 test("list tokens by family", () => {
     const families = new Set(TOKENS.filter("dimension").map((family) => family.name));
     const matched = TOKENS.matching("dimension", "16px", spacing).map((entry) =>

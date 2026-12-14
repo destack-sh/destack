@@ -480,6 +480,10 @@ export const space = defineConsts({
     "8": "var(--destack-space-8)",
     /** Spacing step 9. */
     "9": "var(--destack-space-9)",
+    /** The room before the first part of every row, such as a list's, a menu's or a panel's. */
+    rowInset: "var(--destack-space-row-inset)",
+    /** The room between the parts of a row. */
+    rowGap: "var(--destack-space-row-gap)",
 });
 
 /** Control heights, scaled by the scaling and density. */

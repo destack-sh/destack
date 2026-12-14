@@ -97,8 +97,8 @@ export const Token = schema.discriminatedUnion("$type", [
     schema.object({
         /** A length. */
         $type: schema.literal("dimension"),
-        /** The length at a scale of 1. */
-        $value: Pixels,
+        /** The length at a scale of 1, or an alias of another length. */
+        $value: schema.union([Pixels, Reference]),
         ...common,
     }),
     schema.object({
@@ -207,6 +207,8 @@ export class TokenEntry {
         const token = this.token;
         if (token.$type === "typography") {
             return [Reference.path(token.$value.fontFamily)];
+        } else if (token.$type === "dimension" && typeof token.$value === "string") {
+            return [Reference.path(token.$value)];
         } else if (token.$type === "shadow") {
             return token.$value.map((shadow) => Reference.path(shadow.color));
         }
@@ -253,8 +255,19 @@ export class TokenEntry {
 
                 return [[this.variable, `light-dark(${light}, ${dark})`]];
             }
-            case "dimension":
-                return [[this.variable, length(token.$value.value * factor)]];
+            case "dimension": {
+                // take an alias's scaled length, else scale the length
+                const { $value } = token;
+
+                return [
+                    [
+                        this.variable,
+                        typeof $value === "string"
+                            ? Reference.css($value)
+                            : length($value.value * factor),
+                    ],
+                ];
+            }
             case "duration": {
                 const scale = `var(${MOTION_SCALE}, 1)`;
 
