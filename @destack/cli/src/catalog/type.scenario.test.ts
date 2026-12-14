@@ -349,7 +349,7 @@ test("list and filter objects", async () => {
     // expect the matching cards in order, each as stored
     expect([table.output, rows.output, json.output]).toEqual([
         [
-            "  id                                         title",
+            "  ID                                         Title",
             `  ${"─".repeat(41)}  ${"─".repeat(5)}`,
             `  ${plans}  Plans`,
             `  ${ideas}  Ideas`,
