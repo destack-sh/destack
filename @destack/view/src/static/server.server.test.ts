@@ -1,6 +1,7 @@
 import { ViewMount } from "../page/context.ts";
 import { captureLoggedErrors } from "../test/server.ts";
-import { expect, onTestFinished, test, vi } from "@destack/test";
+import { expect, onTestFinished, refusal, test, vi } from "@destack/test";
+import { RENDER_DEADLINE } from "../declare/render.ts";
 import type { JSX } from "@solidjs/web";
 import { abortable, type Environment } from "@destack/environment";
 import { SimulatedClock } from "@destack/environment/simulation";
@@ -297,6 +298,57 @@ test("fail at the render deadline", async () => {
             "FamilyError: render of view 'tasks' is unavailable: its query of 'card' is not ready after 5000 ms",
         ],
         [],
+    ]);
+});
+
+test("fail a render that passes its deadline before its shell", async () => {
+    // render for a person whose settings never open
+    const reports = captureReports();
+    const clock = new SimulatedClock(0);
+    const person = {
+        ...CONTEXT,
+        user: principal.user.reference(
+            Scope.universe.id,
+            "user-01996ab0-0000-7000-8000-00000000ada0",
+        ),
+    };
+    const response = renderTasks(
+        Cards,
+        { ...testHost(), clock },
+        async (_scope, signal) =>
+            await abortable(Promise.withResolvers<never>().promise, signal, () => signal.reason),
+        new Map(),
+        () => {},
+        person,
+    );
+
+    // pass the deadline once the render waits for it
+    await vi.waitFor(() => expect(clock.next).toBe(RENDER_DEADLINE));
+    clock.advance(RENDER_DEADLINE);
+
+    // expect the deadline's failure, and each setting still waiting
+    const message = "render of view 'tasks' is unavailable: has not ended within 5000 ms";
+    const settings = [
+        "theme",
+        "appearance",
+        "accent",
+        "contrast",
+        "density",
+        "motion",
+        "textSize",
+        "typeface",
+        "keybindings",
+        "palette.sources",
+    ];
+    expect([await refusal(response), reports.map(String)]).toEqual([
+        ["SERVICE_UNAVAILABLE", "RENDER_UNAVAILABLE", message],
+        [
+            `FamilyError: ${message}`,
+            ...settings.map(
+                (name) =>
+                    `FamilyError: render of view 'tasks' is unavailable: its setting '${name}' is not ready after 5000 ms`,
+            ),
+        ],
     ]);
 });
 
@@ -764,6 +816,7 @@ async function renderTasks(
     open: (scope: string, signal: AbortSignal) => Promise<ObjectReplica>,
     clients: ReadonlyMap<string, ObjectReplica> = new Map(),
     closed: () => void = () => {},
+    context: ViewContext = CONTEXT,
 ): Promise<Response> {
     // declare a view of the component
     const view = defineView(
@@ -782,7 +835,7 @@ async function renderTasks(
         opened.defer(closed);
 
         return ViewMount.detached({
-            context: CONTEXT,
+            context,
             clients: () => clients,
             signal: lifetime,
             open,
@@ -791,7 +844,7 @@ async function renderTasks(
 
     return await server.respond(
         new Request("https://tasks--home--ada.space.example/tasks"),
-        { script: "/view.js", stylesheets: [], preloads: [], context: CONTEXT },
+        { script: "/view.js", stylesheets: [], preloads: [], context },
         mount,
     );
 }
