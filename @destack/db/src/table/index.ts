@@ -1,5 +1,6 @@
 export * from "./column.ts";
 export * from "./composite.ts";
+export * from "./variant.ts";
 export * from "./constraint.ts";
 export * from "./table.ts";
 export * from "./namespace.ts";

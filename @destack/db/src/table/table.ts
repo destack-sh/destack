@@ -29,7 +29,8 @@ import {
     type OpenCondition,
     type Scalar,
 } from "../query/condition.ts";
-import type { Composite } from "./composite.ts";
+import type { Composite, Stored } from "./composite.ts";
+import type { Variant } from "./variant.ts";
 import { qualify } from "./namespace.ts";
 import type { ChangeRetention } from "../log/description.ts";
 import { MultikeyIndex, type EntryTable, type MultikeyName } from "../multikey/multikey.ts";
@@ -393,7 +394,7 @@ export class TableDefinition<
     /** The table's full-text index, absent for a table nothing searches. */
     readonly fullText: FullTextIndex | undefined;
     /** The values stored over several columns, by the property records read them under. */
-    readonly composites: Readonly<Record<string, Composite>>;
+    readonly composites: Readonly<Record<string, Stored>>;
     /** Evaluate the declared global indexes once every table exists. */
     readonly #globalIndexes: () => readonly GlobalIndex[];
     /** The source table of a query alias. */
@@ -707,6 +708,14 @@ export class TableDefinition<
             return collected;
         }
         const constraints = [...this.#declared()];
+
+        // check each variant's columns against its kind, named by its kind column
+        for (const composite of Object.values(this.composites)) {
+            for (const [column, condition] of Object.entries(composite.checks)) {
+                const kind = this.column(column).definition.name;
+                constraints.push(check(`${this.name}_${kind}_check`, condition));
+            }
+        }
         for (const [property, column] of Object.entries(this.columns)) {
             // retain primary key checks
             const definition = column.definition;
@@ -985,16 +994,16 @@ export class TableDefinition<
     /** Read the column a comparison's field names: a plain column, or a part as `name.part`. */
     #operand(field: string): string {
         // take a plain column, refusing one a composite stores
-        const [name = field, part] = field.split(".");
-        if (part === undefined) {
+        const [name = field, ...path] = field.split(".");
+        const part = path.join(".");
+        if (path.length === 0) {
             this.#requireUnstored(name);
 
             return name;
         }
 
         // take the column a composite stores its part in, or the row's own for a shared part
-        const composite = this.composites[name];
-        const column = composite?.parts[part] ?? composite?.shared[part];
+        const column = this.composites[name]?.column(part);
         if (column === undefined) {
             throw new TypeError(`field '${field}' is invalid: '${name}' has no part '${part}'`);
         }
@@ -1004,19 +1013,22 @@ export class TableDefinition<
 
     /** Write a condition on a column as one on the record, through the composite storing it. */
     compare(column: string, entry: OpenCondition[string]): OpenCondition {
-        const [name, part] = this.#stored(column) ?? [];
+        // compare the column itself, or through the value storing it, as a variant with its kind
+        const [name] = this.#stored(column) ?? [];
+        const compared =
+            name === undefined
+                ? undefined
+                : this.composites[name]?.compare(column, JsonValue.of(entry));
 
-        return name === undefined || part === undefined
+        return name === undefined || compared === undefined
             ? { [column]: entry }
-            : { [name]: { [part]: entry } };
+            : TableDefinition.#nested({ [name]: compared });
     }
 
     /** Find the composite storing a column, and the part it stores there. */
     #stored(column: string): readonly [string, string] | undefined {
         for (const [name, composite] of Object.entries(this.composites)) {
-            const part = Object.keys(composite.parts).find(
-                (each) => composite.parts[each] === column,
-            );
+            const part = composite.locate(column);
             if (part !== undefined) {
                 return [name, part];
             }
@@ -1113,7 +1125,7 @@ interface TableDeclaration {
     /** Evaluate the global indexes over the rows. */
     readonly globalIndexes: () => readonly GlobalIndex[];
     /** The values stored over several columns, by the property records read them under. */
-    readonly composites: Readonly<Record<string, Composite>>;
+    readonly composites: Readonly<Record<string, Stored>>;
 }
 
 /** A unique index over a table's rows whose entries live at another database, its home. */
@@ -1283,7 +1295,7 @@ export type Insert<Definition extends Table> = Pick<
     Partial<Omit<Select<Definition>, RequiredColumns<Definition> | GeneratedColumns<Definition>>>;
 
 /** The values a table stores over several columns, by the property records read them under. */
-export type CompositeMap = Readonly<Record<string, Composite>>;
+export type CompositeMap = Readonly<Record<string, Stored>>;
 
 /** The shapes a table's records take, each composite as one value. */
 export interface RecordShape {
@@ -1348,18 +1360,29 @@ export type CompositeShape<Selected, Inserted, Composites extends CompositeMap> 
 
 /** The columns some composites are stored in. */
 type CompositeColumns<Composites extends CompositeMap> = {
-    [Name in keyof Composites]: Composites[Name] extends Composite<JsonObject, infer Columns>
-        ? Columns
-        : never;
+    [Name in keyof Composites]: StoredColumns<Composites[Name]>;
 }[keyof Composites];
 
+/** The columns a composite or variant is stored in. */
+type StoredColumns<Value> =
+    Value extends Composite<JsonObject, infer Columns>
+        ? Columns
+        : Value extends Variant<JsonObject, infer Columns>
+          ? Columns
+          : never;
+
+/** The value a composite or variant stores. */
+type StoredValue<Value> =
+    Value extends Composite<infer Whole>
+        ? Whole
+        : Value extends Variant<infer Whole>
+          ? Whole
+          : never;
+
 /** A composite's value in a row, null where every one of its columns may be. */
-type CompositeValue<Columns, Stored> =
-    Stored extends Composite<infer Value, infer Parts>
-        ? [Parts] extends [NullableColumn<Columns>]
-            ? Value | null
-            : Value
-        : never;
+type CompositeValue<Columns, Value> = [StoredColumns<Value>] extends [NullableColumn<Columns>]
+    ? StoredValue<Value> | null
+    : StoredValue<Value>;
 
 /** The columns of a row that may be null. */
 type NullableColumn<Columns> = {
@@ -1367,12 +1390,8 @@ type NullableColumn<Columns> = {
 }[keyof Columns];
 
 /** Whether an insert may leave a composite out. */
-type IsOptional<Inserted, Stored> =
-    Stored extends Composite<JsonObject, infer Columns>
-        ? {} extends Pick<Inserted, Columns & keyof Inserted>
-            ? true
-            : false
-        : false;
+type IsOptional<Inserted, Value> =
+    {} extends Pick<Inserted, StoredColumns<Value> & keyof Inserted> ? true : false;
 
 /** Declare a table. */
 export function defineTable<
