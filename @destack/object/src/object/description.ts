@@ -47,6 +47,7 @@ import * as dictionaryExports from "../dictionary/index.ts";
 import * as linkExports from "../link/index.ts";
 import * as draftExports from "../draft/index.ts";
 import * as tagExports from "../tag/index.ts";
+import * as selectionExports from "../selection/index.ts";
 import * as propertyExports from "../property/index.ts";
 import * as stackExports from "../stack/index.ts";
 import * as installationExports from "../installation/index.ts";
@@ -148,6 +149,7 @@ export class ExportIndex {
                 ...linkExports,
                 ...dictionaryExports,
                 ...draftExports,
+                ...selectionExports,
                 ...stackExports,
                 ...branchExports,
                 ...approvalExports,

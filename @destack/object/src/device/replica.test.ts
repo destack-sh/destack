@@ -59,6 +59,7 @@ import { ObjectStore, implementPackage } from "../server/index.ts";
 import { serveNotes, spaceId } from "../../tests/fixture/device.ts";
 import { space, spacePrincipal, openSpace } from "../test/space.ts";
 import { draft, memo, memosPackage, panel, sticky, user } from "../../tests/fixture/local.ts";
+import { selection } from "../selection/index.ts";
 import { note, notebook, notesPackage } from "../test/note.ts";
 import { cycle, issue, milestone, team, trackerPackage } from "../test/tracker.ts";
 import objectPackage from "../package.ts";
@@ -163,6 +164,64 @@ test("read local objects across tabs", async () => {
         mutations: { pending: [], executed: 0, rejected: 0 },
     });
     await drafts.close();
+    await second.$close();
+    await first.$close();
+});
+
+test("replace a local object on conflict, at once across tabs", async () => {
+    // run in a world of its own
+    const simulation = testSimulation();
+    const world = simulation.environment("test");
+
+    const { connection } = await serveNotes({ simulation, node: "browser" });
+    const alice = Identifier.create("user", world);
+
+    // open two tabs of one browser sharing one device worker
+    const environment = new BrowserSimulation(simulation).environment("browser");
+    const objects = { notebook, note, selection };
+    const caller = principal.user.reference("universe", alice);
+    const browser = principal.device.reference("universe", Identifier.create("device", world));
+    const worker = deviceWorker({
+        database: await deviceDatabase(objects, environment),
+        objects,
+        caller,
+        device: browser,
+        remote: (scope: string) => connection(alice).at(scope),
+        served: () => undefined,
+        environment,
+    });
+    const open = () =>
+        ChannelReplica.open({
+            environment,
+            name: "notes",
+            objects,
+            scope: spaceId,
+            caller,
+            election: openElection(worker, environment),
+        });
+    const first = open();
+    await first.$ready;
+    const second = open();
+    await second.$ready;
+
+    // select in a tab twice at once, the later replacing the earlier
+    const reference = (id: string) => ({
+        packageId: Identifier.create("package", world),
+        type: "shape",
+        scope: spaceId,
+        id,
+    });
+    const set = (id: string) =>
+        first.selection.set({ tab: "tab-1", object: reference("plan"), items: [reference(id)] });
+    await Promise.all([set("draft"), set("ship")]);
+    const selections = second.selection.findMany().subscribe();
+    await selections.ready;
+
+    // expect the second tab to read the one selection, replaced
+    expect(
+        (await selections.read()).map((row) => [row.tab, row.items.map((item) => item.id)]),
+    ).toEqual([["tab-1", ["ship"]]]);
+    await selections.close();
     await second.$close();
     await first.$close();
 });
