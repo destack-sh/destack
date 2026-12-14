@@ -375,7 +375,9 @@ export class ChangeSet {
                     await records(transaction);
                 },
                 {
-                    ...(this.changes.length > 1 ? { constraints: "deferred" as const } : {}),
+                    ...(this.#needsDeferred(database.dialect)
+                        ? { constraints: "deferred" as const }
+                        : {}),
                     isolationLevel: "read committed",
                 },
             );
@@ -395,6 +397,36 @@ export class ChangeSet {
                 ChangeSet.#apply(transaction, run),
             ),
         );
+    }
+
+    /** Decide whether this change set needs deferred constraints. */
+    #needsDeferred(dialect: Dialect): boolean {
+        // defer only when constraints can transiently fail between rows of the batch
+        if (this.changes.length <= 1) {
+            return false;
+        }
+
+        // scan changes for deletes, key-moving updates, or multiple inserts
+        let inserts = 0;
+        for (const change of this.changes) {
+            // defer deletes
+            if (change.after === null) {
+                return true;
+            }
+            // defer multiple inserts that may reference each other
+            else if (change.before === null) {
+                inserts += 1;
+                if (inserts > 1) {
+                    return true;
+                }
+            }
+            // defer key-moving updates
+            else if (ChangeSet.#operation(change, dialect) === "single") {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /** Group consecutive inserts, plain updates or deletes of one table, other updates one each. */
