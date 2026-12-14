@@ -23,7 +23,8 @@ import {
     Installation,
     installation,
 } from "@destack/installation/object";
-import type { Gateway, GatewaySpace } from "./gateway.ts";
+import type { Gateway } from "./gateway.ts";
+import type { SpacePartition } from "../space/partition.ts";
 import { OTLP_EXPORT_BYTES, OtlpSignal } from "@destack/telemetry/otlp";
 import {
     ANONYMOUS,
@@ -132,7 +133,7 @@ const DEFAULT_DEVELOPMENT_PATH = "/development";
 /** Serves an installation origin: assets, view rendering, sessions and dev forwarding. */
 export class Origin {
     /** The space whose installations' origins it serves. */
-    readonly #space: GatewaySpace;
+    readonly #space: SpacePartition;
     /** The gateway routing a page's calls into the space, exchanging its person's tokens. */
     readonly #gateway: Pick<
         Gateway,
@@ -159,7 +160,7 @@ export class Origin {
 
     /** Serve the origins of a space's installations through its gateway. */
     constructor(
-        space: GatewaySpace,
+        space: SpacePartition,
         gateway: Pick<
             Gateway,
             "serve" | "record" | "exchange" | "act" | "render" | "refuse" | "primary"

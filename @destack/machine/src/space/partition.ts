@@ -680,9 +680,14 @@ export class SpacePartition {
         return this.volume.measure(this.buckets, from, to, this.machine.traffic);
     }
 
+    /** Take the current start's gateway, once its store serves. */
+    gateway(): Promise<Gateway> {
+        return this.#current().gateway.promise;
+    }
+
     /** Send an installation's call out through the current start's gateway. */
     async #egress(caller: EgressCaller, request: Request): Promise<Response> {
-        return (await this.#current().gateway.promise).send(caller, request);
+        return (await this.gateway()).send(caller, request);
     }
 
     /** Run an installation's hooks in an isolate, their calls sent through the gateway. */

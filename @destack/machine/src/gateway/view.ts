@@ -14,7 +14,7 @@ import {
     ViewState,
 } from "@destack/view/declare";
 import { MachineError } from "../error/index.ts";
-import type { GatewaySpace } from "./gateway.ts";
+import type { SpacePartition } from "../space/partition.ts";
 import { Memo } from "./memo.ts";
 import type { ViewMount } from "./origin.ts";
 
@@ -36,14 +36,14 @@ export interface BundleFile {
 /** Serves view bundle assets, heads, ETag/gzip responses and origin path helpers. */
 export class OriginView {
     /** The space whose machine cache and builds back view assets. */
-    readonly #space: GatewaySpace;
+    readonly #space: SpacePartition;
     /** Memoized described bundle files by image and path. */
     readonly #files = new Memo<BundleFile>();
     /** Memoized page heads by image, base and path. */
     readonly #heads = new Memo<PageHead>();
 
     /** Create an origin view asset server bound to a space. */
-    constructor(space: GatewaySpace) {
+    constructor(space: SpacePartition) {
         this.#space = space;
     }
 

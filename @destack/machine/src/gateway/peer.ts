@@ -5,7 +5,7 @@ import { PackageId } from "@destack/package";
 import { schema } from "@destack/schema";
 import { Installation } from "@destack/installation/object";
 import installationPackage from "@destack/installation/package";
-import type { GatewaySpace } from "./gateway.ts";
+import type { SpacePartition } from "../space/partition.ts";
 
 /** A call another space signed with its key, as its installation calls one served here. */
 export class PeerCall {
@@ -32,7 +32,7 @@ export class PeerCall {
 
     /** Take a call to an installation the host serves, inside its caller's account chain. */
     async receive(
-        receiving: Pick<GatewaySpace, "database" | "contain" | "universe" | "machine">,
+        receiving: SpacePartition,
         installed: { readonly spaceId: string; readonly installation: string },
     ): Promise<{
         readonly installation: Installation;
