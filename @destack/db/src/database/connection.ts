@@ -769,6 +769,7 @@ export class DatabaseConnection<
                     attempt = isNested ? undefined : identity;
                     const isStamped = identity.isStamped;
                     const replay = identity.replay;
+                    const staged = identity.stagedCount;
                     const mark = this.driver.transaction?.replicaMark;
                     const isMarked = mark?.isMarked ?? false;
                     const { logging } = this.state;
@@ -787,7 +788,7 @@ export class DatabaseConnection<
                         await deferring;
                         this.state.logging = logging;
                         if (isNested) {
-                            identity.restore(replay);
+                            identity.restore(replay, staged);
                         }
                         if (isNested && !isStamped) {
                             identity.unstamp();

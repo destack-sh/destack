@@ -4,7 +4,7 @@ import { placed } from "../sql/index.ts";
 import type { Session } from "../database/session.ts";
 import { type JsonObject, type JsonValue, Uuid } from "@destack/schema";
 import type { DatabaseConnectionState } from "../database/connection.ts";
-import { CHANGED_AT_SETTING, COMMIT_TOKEN_SETTING, LOG, LOG_START } from "./schema.ts";
+import { LOG, LOG_START } from "./schema.ts";
 import type { LogReplay, Watermark } from "./position.ts";
 import { relation } from "../table/namespace.ts";
 import { LogColumn } from "./position.ts";
@@ -65,13 +65,13 @@ export class TransactionIdentity {
     /** The id of SQLite's begin entry. */
     #stamped: Promise<string | undefined> | undefined;
     /** The PostgreSQL transaction's stamped time, absent before its first logged write. */
-    #timed: Promise<unknown> | undefined;
+    #changedAt: number | undefined;
     /** The token PostgreSQL's commit notification sends back, while the connection listens. */
     #token: CommitToken | undefined;
     /** The sequences the closed transaction stamped, absent when it logged nothing. */
     #stamp: Promise<LogStamp | undefined> | undefined;
-    /** Pending pipelined PostgreSQL log-only appends, settled at close. */
-    readonly #appends: Promise<unknown>[] = [];
+    /** Buffered change entries of log-only tables, flushed ahead of table writes or at close. */
+    readonly #staged: StagedChange[] = [];
     /** The transaction's writer and watermarks. */
     #attribution: Attribution | undefined;
     /** The results of the request the transaction runs. */
@@ -97,32 +97,33 @@ export class TransactionIdentity {
 
     /** Whether the transaction is stamped: its SQLite marker or its PostgreSQL time. */
     get isStamped(): boolean {
-        return this.#stamped !== undefined || this.#timed !== undefined;
+        return this.#stamped !== undefined || this.#changedAt !== undefined;
+    }
+
+    /** The PostgreSQL transaction's stamped time, absent before its first logged write. */
+    get changedAt(): number | undefined {
+        return this.#changedAt;
+    }
+
+    /** The number of buffered log-only changes, for savepoint rollback. */
+    get stagedCount(): number {
+        return this.#staged.length;
     }
 
     /** Stamp the transaction's time, and a SQLite marker, once ahead of its first logged write. */
     stamp(): Promise<unknown> | undefined {
-        // submit PostgreSQL's transaction-local time once, in statement order
+        // stamp PostgreSQL's time and token in memory, flushing any buffered appends ahead of a table write
         if (this.#session.dialect === "postgresql") {
-            this.#timed ??= this.#time();
+            this.#stampPostgres();
 
-            return undefined;
+            return this.#staged.length > 0 ? this.flush() : undefined;
         }
 
-        // submit the marker in statement order, waiting only while finding the log
+        // submit the marker in statement order, waiting only while finding the log or flushing buffered appends
         const isLogged = this.#connection.logging === "logged";
-        if (this.#stamped === undefined) {
-            // forget a stamp that found no log
-            const marking = this.#mark();
-            this.#stamped = marking;
-            marking.then(
-                (id) => {
-                    if (id === undefined && this.#stamped === marking) {
-                        this.#stamped = undefined;
-                    }
-                },
-                () => undefined,
-            );
+        this.#stampSqlite();
+        if (this.#staged.length > 0) {
+            return this.flush();
         }
 
         return isLogged ? undefined : this.#stamped;
@@ -157,22 +158,55 @@ export class TransactionIdentity {
         return this.#replay;
     }
 
-    /** Restore the results recorded before a rolled back savepoint. */
-    restore(replay: LogReplay | undefined): void {
+    /** Restore the results and buffered changes recorded before a rolled back savepoint. */
+    restore(replay: LogReplay | undefined, staged: number): void {
         this.#replay = replay;
+        if (this.#staged.length > staged) {
+            this.#staged.length = staged;
+        }
     }
 
-    /** Append change entries of log-only tables. */
+    /** Buffer change entries of log-only tables, flushed ahead of table writes or at close. */
     async append(changes: readonly StagedChange[]): Promise<void> {
-        // stage PostgreSQL's entries with the trigger entries, pipelined ahead of the closing stamp
+        if (changes.length === 0) {
+            return;
+        }
+
+        // stamp PostgreSQL in memory and buffer until flush or close
         if (this.#session.dialect === "postgresql") {
-            this.stamp()?.catch(reportError);
-            const appended = this.#session.run(
+            this.#stampPostgres();
+            this.#staged.push(...changes);
+
+            return;
+        }
+
+        // stamp SQLite and refuse an unlogged database before buffering
+        if (this.#connection.logging === "unlogged") {
+            throw new TypeError("cannot append changes to a database without a log");
+        } else if (this.#connection.logging === "unknown") {
+            const transaction = await this.id();
+            if (transaction === undefined) {
+                throw new TypeError("cannot append changes to a database without a log");
+            }
+        } else {
+            this.#stampSqlite();
+        }
+        this.#staged.push(...changes);
+    }
+
+    /** Flush buffered log-only changes into the database stage or log. */
+    async flush(): Promise<void> {
+        if (this.#staged.length === 0) {
+            return;
+        }
+        const changes = this.#staged.splice(0);
+
+        // stage PostgreSQL's entries ahead of subsequent table writes or transaction reads
+        if (this.#session.dialect === "postgresql") {
+            await this.#session.run(
                 `SELECT ${placed(`${LOG}_insert`, this.#connection)}($1::JSONB)`,
                 [JSON.stringify(changes)],
             );
-            appended.catch(() => undefined);
-            this.#appends.push(appended);
 
             return;
         }
@@ -197,11 +231,11 @@ export class TransactionIdentity {
 
     /** Forget a stamp that a rolled back savepoint undid. */
     unstamp(): void {
-        // clear the pending stamp, time and pipelined appends
+        // clear the pending stamp, time and buffered appends
         this.abandon();
         this.#stamped = undefined;
-        this.#timed = undefined;
-        this.#appends.length = 0;
+        this.#changedAt = undefined;
+        this.#staged.length = 0;
     }
 
     /** Count a committed transaction's token in flight on the clock until it is delivered. */
@@ -231,18 +265,26 @@ export class TransactionIdentity {
 
     /** Update written searched tables' full text, then stamp the transaction's log entries. */
     async close(written: ReadonlySet<string>): Promise<void> {
-        // stamp a PostgreSQL commit in statement order
+        // stamp a PostgreSQL commit in statement order, passing time, token and buffered appends directly
         if (this.#session.dialect === "postgresql") {
-            if (this.#timed === undefined) {
+            if (this.#changedAt === undefined) {
                 return;
             }
-            await this.#timed;
             const token = this.#token;
             const attribution = this.#attribution;
+            const appended =
+                this.#staged.length === 0 ? null : JSON.stringify(this.#staged.splice(0));
             const stamp = this.#session
                 .values(
-                    `SELECT first, last FROM ${placed(`${LOG}_stamp`, this.#connection)}($1::JSONB, $2::JSONB, $3, $4, $5::JSONB)`,
-                    [attribution?.actor ?? null, attribution?.after ?? null, ...this.#recorded()],
+                    `SELECT first, last FROM ${placed(`${LOG}_stamp`, this.#connection)}($1::JSONB, $2::JSONB, $3, $4, $5::JSONB, $6::BIGINT, $7, $8::JSONB)`,
+                    [
+                        attribution?.actor ?? null,
+                        attribution?.after ?? null,
+                        ...this.#recorded(),
+                        this.#changedAt,
+                        token?.value ?? null,
+                        appended,
+                    ],
                 )
                 .then(([row]) =>
                     row === undefined
@@ -266,12 +308,7 @@ export class TransactionIdentity {
                 token.isLogged = stamp.then((stamped) => stamped !== undefined);
                 token.isLogged.catch(() => undefined);
             }
-            const combined =
-                this.#appends.length === 0
-                    ? stamp
-                    : Promise.all([...this.#appends, stamp]).then(() => stamp);
-            combined.catch(() => undefined);
-            this.#stamp = combined;
+            this.#stamp = stamp;
 
             return;
         }
@@ -283,6 +320,9 @@ export class TransactionIdentity {
         } else if (transaction === undefined) {
             return;
         }
+
+        // flush any buffered log-only appends before updating full-text indexes and committing
+        await this.flush();
 
         // update the full-text rows of the written tables with a full-text index
         const indexed = new Map(
@@ -354,36 +394,40 @@ export class TransactionIdentity {
             : this.#connection.commits.follow(stamp.first, stamp.last, this.#token?.value);
     }
 
-    /** Set PostgreSQL's transaction-local time, and the token while the connection listens. */
-    #time(): Promise<unknown> {
-        // set the time alone without a listener to receive the token
-        const time = String(this.#connection.clock.now());
-        const { commits } = this.#connection;
-        let timed: Promise<unknown[][]>;
-        if (!commits.isShared) {
-            timed = this.#session.values("SELECT set_config($1, $2, true)", [
-                CHANGED_AT_SETTING,
-                time,
-            ]);
+    /** Stamp PostgreSQL's time and commit notification token in memory once per transaction. */
+    #stampPostgres(): void {
+        if (this.#changedAt !== undefined) {
+            return;
         }
-        // set the token beside the time, for the stamp trigger's commit notification to send
-        else {
+        this.#changedAt = this.#connection.clock.now();
+        const { commits } = this.#connection;
+        if (commits.isShared) {
             const value = Uuid.v4(this.#connection.environment.random);
             this.#token = {
                 value,
                 delivered: commits.expect(value),
                 isLogged: Promise.resolve(false),
             };
-            timed = this.#session.values(
-                "SELECT set_config($1, $2, true), set_config($3, $4, true)",
-                [CHANGED_AT_SETTING, time, COMMIT_TOKEN_SETTING, value],
-            );
+        }
+    }
+
+    /** Submit SQLite's begin marker once per transaction. */
+    #stampSqlite(): void {
+        if (this.#stamped !== undefined) {
+            return;
         }
 
-        // surface a failure at the close
-        timed.catch(() => undefined);
-
-        return timed;
+        // forget a stamp that found no log
+        const marking = this.#mark();
+        this.#stamped = marking;
+        marking.then(
+            (id) => {
+                if (id === undefined && this.#stamped === marking) {
+                    this.#stamped = undefined;
+                }
+            },
+            () => undefined,
+        );
     }
 
     /** Append the SQLite begin entry the change triggers read. */

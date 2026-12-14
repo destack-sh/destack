@@ -8,15 +8,7 @@ import type { Column } from "../table/column.ts";
 import type { Dialect } from "../dialect/dialect.ts";
 import { DatabaseError } from "../error/error.ts";
 import { SpanPath, abortTrace } from "@destack/environment";
-import {
-    CHANGED_AT_SETTING,
-    COMMIT_LOCK,
-    LOG_EPOCH,
-    LOG_CHECKPOINT,
-    LOG_START,
-    LOG_REPLICA,
-    LOG,
-} from "./schema.ts";
+import { COMMIT_LOCK, LOG_EPOCH, LOG_CHECKPOINT, LOG_START, LOG_REPLICA, LOG } from "./schema.ts";
 import { describeLog } from "./schema.ts";
 import type { StagedChange } from "./transaction.ts";
 import { LogEntry, type SequencedEntry } from "./entry.ts";
@@ -722,6 +714,7 @@ export class Log {
         if (active.identity === undefined || (dialect === "sqlite" && transaction === undefined)) {
             return { changes: [], after };
         }
+        await active.identity.flush();
 
         // read the transaction's change entries in write order
         const byName = new Map(selection.tables.map((table) => [table[TABLE].sqlName, table]));
@@ -729,6 +722,7 @@ export class Log {
             [...byName.keys()].map((name) => sql`${name}`),
             sql`, `,
         );
+        const changedAt = active.identity.changedAt ?? this.database.state.clock.now();
         const rows = await this.database.all(
             dialect === "sqlite"
                 ? sql`
@@ -739,7 +733,7 @@ export class Log {
                 `
                 : sql`
                     SELECT ordinal AS log_id, NULL AS sequence, NULL AS "transaction", "table", key, operation, "row", previous, scope,
-                        NULLIF(current_setting(${CHANGED_AT_SETTING}, true), '')::BIGINT AS changed_at
+                        CAST(${changedAt} AS BIGINT) AS changed_at
                     FROM ${sql.relation(`${LOG}_staged`)}(${after}) AS staged
                     WHERE "table" IN (${names})
                 `,

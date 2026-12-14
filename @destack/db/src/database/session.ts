@@ -7,6 +7,7 @@ import { DatabaseError } from "../error/error.ts";
 import type { PostgresPool } from "../postgres/pool.ts";
 import type { DriverValue } from "../table/column.ts";
 import type { SqliteConnectionClient, SqliteQueryClient, SqliteTurn } from "../sqlite/client.ts";
+import { TRANSACTION_SETTING } from "../log/schema.ts";
 
 /** PostgreSQL's limits: 65,535 values its wire protocol counts in 16 bits, 1,664 target columns. */
 const POSTGRES_LIMITS: SqlLimits = { variables: 65_535, columns: 1_664 };
@@ -239,8 +240,9 @@ export class PostgresSession implements Session {
         const { scheduler } = environment;
         if ("pool" in connection) {
             const { pool } = connection;
-            const access = options.isReadOnly ? "READ ONLY" : "READ WRITE";
-            const open = `BEGIN ISOLATION LEVEL ${options.isolationLevel} ${access}`;
+            const open = options.isReadOnly
+                ? `BEGIN ISOLATION LEVEL ${options.isolationLevel} READ ONLY`
+                : `BEGIN ISOLATION LEVEL ${options.isolationLevel} READ WRITE; SET LOCAL ${TRANSACTION_SETTING} = '1'`;
             const transaction = await pool.reserve(environment);
             try {
                 return await transact(scheduler, operation, (body) =>

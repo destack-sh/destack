@@ -1,8 +1,6 @@
 import type { ChangeDescription } from "../log/description.ts";
 import { literal, quote } from "../dialect/quote.ts";
 import {
-    CHANGED_AT_SETTING,
-    COMMIT_TOKEN_SETTING,
     createEpoch,
     LOG,
     LOG_CHANNEL,
@@ -10,6 +8,7 @@ import {
     LOG_START,
     type LogDialect,
     COMMIT_LOCK,
+    TRANSACTION_SETTING,
 } from "../log/schema.ts";
 
 /** The SQL name of a session's staged changes. */
@@ -20,7 +19,7 @@ const NOTIFICATION_BYTES = 7_800;
 
 /** The PostgreSQL log: its tables, functions and triggers. */
 export const postgresLog: LogDialect = {
-    triggerCacheKey: 6,
+    triggerCacheKey: 7,
     create: () => createPostgresLog(),
     install: (table, description) => postgresLogTriggers(table, description),
     remove: (table) => [
@@ -77,35 +76,51 @@ function createLogTables(): string[] {
 
 /** Create the stamp a logging transaction calls last. */
 function createStamp(): string {
-    // quote the log and the stamp
+    // compose the shared log insert fragments
     const log = quote(LOG);
     const stamp = quote(`${LOG}_stamp`);
+    const insert = `INSERT INTO ${log} (sequence, "transaction", kind, "table", key, operation, "row", previous, scope, retention, changed_at, actor, after, caller, request, results)`;
+    const begin = `SELECT first, first::TEXT, 'begin', NULL::TEXT, NULL::JSONB, NULL::TEXT, NULL::JSONB, NULL::JSONB, NULL::TEXT, NULL::TEXT, stamped_at, actor, after, caller, request, results`;
+    const fromStage = `SELECT first + row_number() OVER (ORDER BY ordinal), first::TEXT, 'change', "table", key, operation, "row", previous, scope, retention, stamped_at, NULL, NULL, NULL, NULL, NULL FROM ${STAGE}`;
+    const appendedTail = `first::TEXT, 'change', entry ->> 'table', entry -> 'key', entry ->> 'operation', entry -> 'row', NULLIF(entry -> 'previous', 'null'::JSONB), entry ->> 'scope', entry ->> 'retention', stamped_at, NULL, NULL, NULL, NULL, NULL FROM jsonb_array_elements(appended) WITH ORDINALITY AS item(entry, position)`;
+    const commit = `SELECT last, first::TEXT, 'commit', NULL, NULL, NULL, NULL, NULL, NULL, NULL, stamped_at, NULL, NULL, NULL, NULL, NULL`;
 
-    return `CREATE OR REPLACE FUNCTION ${stamp}(actor JSONB, after JSONB, caller TEXT, request TEXT, results JSONB) RETURNS TABLE (first BIGINT, last BIGINT) LANGUAGE plpgsql SET search_path FROM CURRENT AS $$
+    return `CREATE OR REPLACE FUNCTION ${stamp}(actor JSONB, after JSONB, caller TEXT, request TEXT, results JSONB, stamped_at BIGINT, token TEXT, appended JSONB) RETURNS TABLE (first BIGINT, last BIGINT) LANGUAGE plpgsql SET search_path FROM CURRENT AS $$
         DECLARE
-            xid TEXT := pg_current_xact_id_if_assigned()::TEXT;
-            now_ms BIGINT := NULLIF(current_setting('${CHANGED_AT_SETTING}', true), '')::BIGINT;
-            staged BIGINT;
-            tables TEXT[];
+            has_stage BOOLEAN := pg_current_xact_id_if_assigned() IS NOT NULL AND to_regclass('${STAGE}') IS NOT NULL;
+            staged BIGINT := 0;
+            appended_count BIGINT := COALESCE(jsonb_array_length(appended), 0);
+            tables TEXT[] := '{}';
             batch TEXT[] := '{}';
             bytes INTEGER := 0;
             name TEXT;
         BEGIN
-            IF results IS NULL AND (xid IS NULL OR to_regclass('${STAGE}') IS NULL) THEN RETURN; END IF;
-            ${createStage()}
-            SELECT count(*), COALESCE(array_agg(DISTINCT "table"), '{}') INTO staged, tables FROM ${STAGE};
-            IF results IS NULL AND staged = 0 THEN RETURN; END IF;
+            IF results IS NULL AND NOT has_stage AND appended_count = 0 THEN RETURN; END IF;
+            IF has_stage THEN
+                SELECT count(*), COALESCE(array_agg(DISTINCT "table"), '{}') INTO staged, tables FROM ${STAGE};
+            END IF;
+            IF results IS NULL AND staged + appended_count = 0 THEN RETURN; END IF;
+            IF appended_count > 0 THEN
+                SELECT COALESCE(array_agg(DISTINCT entry_table), '{}') INTO tables
+                FROM (
+                    SELECT unnest(tables) AS entry_table
+                    UNION
+                    SELECT entry ->> 'table' AS entry_table FROM jsonb_array_elements(appended) AS entry
+                ) AS names;
+            END IF;
             PERFORM pg_advisory_xact_lock(${COMMIT_LOCK}, hashtext(current_schema()));
             first := nextval('${LOG}_sequence');
-            last := first + staged + 1;
+            last := first + staged + appended_count + 1;
             PERFORM setval('${LOG}_sequence', last);
-            INSERT INTO ${log} (sequence, "transaction", kind, "table", key, operation, "row", previous, scope, retention, changed_at, actor, after, caller, request, results)
-            SELECT first, first::TEXT, 'begin', NULL::TEXT, NULL::JSONB, NULL::TEXT, NULL::JSONB, NULL::JSONB, NULL::TEXT, NULL::TEXT, now_ms, actor, after, caller, request, results
-            UNION ALL
-            SELECT first + row_number() OVER (ORDER BY ordinal), first::TEXT, 'change', "table", key, operation, "row", previous, scope, retention, now_ms, NULL, NULL, NULL, NULL, NULL
-            FROM ${STAGE}
-            UNION ALL
-            SELECT last, first::TEXT, 'commit', NULL, NULL, NULL, NULL, NULL, NULL, NULL, now_ms, NULL, NULL, NULL, NULL, NULL;
+            IF has_stage AND appended_count > 0 THEN
+                ${insert} ${begin} UNION ALL ${fromStage} UNION ALL SELECT first + staged + position, ${appendedTail} UNION ALL ${commit};
+            ELSIF has_stage THEN
+                ${insert} ${begin} UNION ALL ${fromStage} UNION ALL ${commit};
+            ELSIF appended_count > 0 THEN
+                ${insert} ${begin} UNION ALL SELECT first + position, ${appendedTail} UNION ALL ${commit};
+            ELSE
+                ${insert} ${begin} UNION ALL ${commit};
+            END IF;
             FOREACH name IN ARRAY tables LOOP
                 IF bytes + octet_length(name) + 3 > ${NOTIFICATION_BYTES} THEN
                     PERFORM pg_notify('${LOG_CHANNEL}_' || md5(current_schema()), json_build_object('kind', 'commit', 'tables', batch, 'sequence', last)::TEXT);
@@ -115,7 +130,7 @@ function createStamp(): string {
                 batch := batch || name;
                 bytes := bytes + octet_length(name) + 3;
             END LOOP;
-            PERFORM pg_notify('${LOG_CHANNEL}_' || md5(current_schema()), json_strip_nulls(json_build_object('kind', 'commit', 'tables', batch, 'sequence', last, 'token', NULLIF(current_setting('${COMMIT_TOKEN_SETTING}', true), '')))::TEXT);
+            PERFORM pg_notify('${LOG_CHANNEL}_' || md5(current_schema()), json_strip_nulls(json_build_object('kind', 'commit', 'tables', batch, 'sequence', last, 'token', token))::TEXT);
             RETURN NEXT;
         END $$`;
 }
@@ -176,7 +191,6 @@ function createRecord(): string {
             old_scope TEXT;
             new_scope TEXT;
             previous JSONB;
-            now_ms BIGINT := NULLIF(current_setting('${CHANGED_AT_SETTING}', true), '')::BIGINT;
             old_row JSONB;
             new_row JSONB;
             old_key JSONB;
@@ -188,7 +202,7 @@ function createRecord(): string {
             IF TG_OP <> 'INSERT' THEN old_row := to_jsonb(OLD); END IF;
             IF TG_OP <> 'DELETE' THEN new_row := to_jsonb(NEW); END IF;
             IF TG_OP = 'UPDATE' AND old_row = new_row THEN RETURN NULL; END IF;
-            IF now_ms IS NULL THEN
+            IF current_setting('${TRANSACTION_SETTING}', true) IS DISTINCT FROM '1' THEN
                 RAISE EXCEPTION 'a logged write of % runs outside a transaction: run it in a transaction', TG_TABLE_NAME USING ERRCODE = '25P01';
             END IF;
             ${createStage()}

@@ -31,11 +31,8 @@ export const LOG_REPLICA = "__destack_log_replica";
 /** The SQL name of a replicated table's column marking the rows a replica wrote. */
 export const REPLICA_COLUMN = "is_replica";
 
-/** The transaction-local setting with the time the connection's clock stamped on it. */
-export const CHANGED_AT_SETTING = "destack.changed_at";
-
-/** The transaction-local setting with the token a commit notification sends back to its writer. */
-export const COMMIT_TOKEN_SETTING = "destack.commit_token";
+/** The transaction-local setting marking an open database transaction for change triggers. */
+export const TRANSACTION_SETTING = "destack.transaction";
 
 /** The log's tables, which have no change triggers. */
 export const LOG_TABLES: readonly string[] = [
