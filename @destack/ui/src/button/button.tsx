@@ -43,6 +43,7 @@ import {
 import { Hint } from "../tooltip/index.ts";
 import { useJoin } from "../join/index.ts";
 import { Spinner } from "../spinner/index.ts";
+import { spinner } from "../spinner/spinner.stylex.ts";
 import { icons } from "../icon/icons.stylex.ts";
 import { header } from "../header/container.stylex.ts";
 
@@ -123,9 +124,6 @@ const BUTTON_PROPERTIES = {
         .described(t`Shows only the icon, square, named by its label for assistive technology.`)
         .default(false),
 };
-
-/** How long an action runs before its button shows a spinner, in milliseconds. */
-const WAIT = 150;
 
 /** How long a spinner stays once it shows, in milliseconds, so it never flickers. */
 const STAY = 400;
@@ -407,7 +405,9 @@ export const Button = Object.assign(
                     // wait until it takes a while, and until it stayed a while
                     clock.clearTimeout(timer);
                     const since = shownAt === undefined ? STAY : clock.now() - shownAt;
-                    const wait = isRunning ? WAIT : Math.max(STAY - since, 0);
+                    const wait = isRunning
+                        ? Number.parseFloat(spinner.delay)
+                        : Math.max(STAY - since, 0);
                     if (isRunning !== untrack(isSpinning)) {
                         timer = clock.setTimeout(() => {
                             shownAt = isRunning ? clock.now() : undefined;

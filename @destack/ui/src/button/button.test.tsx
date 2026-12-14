@@ -7,6 +7,7 @@ import { Button } from "./index.ts";
 import { classes, markup, render, stubPopovers } from "@destack/view/test";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../tooltip/index.ts";
 import { renderElement } from "../render/index.ts";
+import { spinner } from "../spinner/spinner.stylex.ts";
 
 /** The styles of a part that draws a button. */
 const outer = style.create({ raised: { opacity: 0.5 } });
@@ -97,7 +98,7 @@ test("mark a loading button busy", async () => {
     };
     button?.click();
     const atOnce = read();
-    const later = await pass(200);
+    const later = await pass(Number.parseFloat(spinner.delay) + 50);
     setLoading(false);
     flush();
     const done = read();

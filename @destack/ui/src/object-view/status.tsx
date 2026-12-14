@@ -28,9 +28,7 @@ import {
 } from "../empty/index.ts";
 import { Icon } from "../icon/index.ts";
 import { Spinner } from "../spinner/index.ts";
-
-/** The wait before a loading indicator shows: a response within 100 ms reads as instant. */
-const LOADING_DELAY = "100ms";
+import { spinner } from "../spinner/spinner.stylex.ts";
 
 /** The loading indicator as it appears, from nothing. */
 const appear = style.keyframes({
@@ -48,7 +46,7 @@ const styles = style.create({
         animationName: appear,
         animationDuration: motion.durationShort,
         animationTimingFunction: motion.easingStandard,
-        animationDelay: LOADING_DELAY,
+        animationDelay: spinner.delay,
         animationFillMode: "forwards",
     },
 });
