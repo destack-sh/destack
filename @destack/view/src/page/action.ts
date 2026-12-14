@@ -11,6 +11,7 @@ import {
     createSignal,
     onCleanup,
     type Setter,
+    untrack,
     useContext,
 } from "solid-js";
 import { ObjectReference, ObjectTypeReference, Scope } from "@destack/sync";
@@ -2021,13 +2022,14 @@ export function isTextField(target: EventTarget | null): boolean {
 /**
  * Give the place of a part to the actions in the element this is the `ref` of.
  *
- * The part reads its place in its own effect, and the actions read the last place it gave.
+ * The part reads its place as it starts and in its own effect.
+ * The actions read the last place it gave.
  * So readers outside the part never read its state, which may fail or end with it.
  */
 export function place(at: () => Place): (element: Element) => void {
-    // read the place in the part, giving the actions each new one,
+    // read the place in the part as it starts, then give the actions each new one,
     //  reporting only an unexpected failure: the part shows the failure of what it reads itself
-    const [given, setGiven] = createSignal(new Place(), { equals: false });
+    const [given, setGiven] = createSignal(untrack(at), { equals: false });
     createEffect(at, {
         effect: (read) => void setGiven(read),
         error: (error) => void ViewState.fail(error),
