@@ -65,8 +65,6 @@ export class Evaluation {
     #position: LogPosition | undefined;
     /** The expiry of the decisions the waiting streams share, absent while none waits. */
     #expiry: Expiry | undefined;
-    /** Cached watches across every dataflow, cleared on reshape. */
-    #watches: Watch[] | undefined;
     /** Cached rowwise check across every dataflow, cleared on reshape. */
     #isRowwise: boolean | undefined;
 
@@ -75,7 +73,6 @@ export class Evaluation {
         // start with empty state
         this.#advances = [];
         this.#idle = undefined;
-        this.#watches = undefined;
         this.#isRowwise = undefined;
         this.#present = new Set<string>();
 
@@ -144,9 +141,7 @@ export class Evaluation {
 
     /** List the tables and scopes the queries and the audience read. */
     watches(): Watch[] {
-        this.#watches ??= [...this.#dataflows.values()].flatMap((dataflow) => dataflow.watches());
-
-        return this.#watches;
+        return [...this.#dataflows.values()].flatMap((dataflow) => dataflow.watches());
     }
 
     /** List the rows the subscriber has, each key with its table. */
@@ -301,7 +296,6 @@ export class Evaluation {
         }
         this.#advances = [];
         this.#idle = undefined;
-        this.#watches = undefined;
         this.#isRowwise = undefined;
 
         // send what entered and left the union at the position
