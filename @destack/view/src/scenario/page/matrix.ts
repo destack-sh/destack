@@ -1,5 +1,6 @@
 import type { BrowserEnvironment } from "@destack/environment/browser";
-import { type JsonObject, schema } from "@destack/schema";
+import type { JsonObject } from "@destack/schema";
+import { type MatrixAxes, ScenarioAddress } from "./address.ts";
 import { type ScenarioFrame, frameStyle, frameTheme, renderScenario } from "./frame.ts";
 import { Reference } from "@destack/style";
 
@@ -14,32 +15,6 @@ const WINDOW = { width: 1024, height: 640 };
 
 /** An open overlay in the top layer, which covers the page instead of its cell. */
 const OVERLAY = ":modal, :popover-open";
-
-/** A value an axis takes, with its title in the person's language. */
-const MatrixValue = schema.object({
-    /** The value. */
-    value: schema.json(),
-    /** The value as people read it. */
-    title: schema.string(),
-});
-
-/** One axis a matrix lays a point out along: a property and the values it takes. */
-const MatrixAxis = schema.object({
-    /** The property. */
-    name: schema.string().min(1),
-    /** Its values, in order. */
-    values: schema.array(MatrixValue).min(1),
-});
-
-/** The axes a matrix lays a point out along: its columns, and its rows where it has them. */
-export const MatrixAxes = schema.object({
-    /** The property the columns vary. */
-    columns: MatrixAxis,
-    /** The property the rows vary, none for one row. */
-    rows: MatrixAxis.exactOptional(),
-});
-/** The axes a matrix lays a point out along. */
-export type MatrixAxes = schema.Infer<typeof MatrixAxes>;
 
 /** How a matrix draws its cells: in its own page, or each in a frame of the point's page. */
 type MatrixLayout =
@@ -241,13 +216,19 @@ export class Matrix<Of = unknown> {
         layout: Extract<MatrixLayout, { readonly kind: "frame" }>,
     ): HTMLIFrameElement {
         // address the point's page alone and look-only, with its globals and the cell's values
-        const url = new URL(this.#environment.navigation.currentEntry.url);
-        url.search = new URLSearchParams({
-            name: this.name,
-            globals: JSON.stringify(this.#frame.globals ?? {}),
-            properties: JSON.stringify(values),
-            inert: "",
-        }).toString();
+        const base = new URL(this.#environment.navigation.currentEntry.url);
+        base.search = "";
+        const url = ScenarioAddress.url(
+            {
+                name: this.name,
+                globals: this.#frame.globals ?? {},
+                properties: values,
+                matrix: null,
+                start: "page",
+            },
+            base,
+        );
+        url.searchParams.set("inert", "");
 
         // fill the cell with it
         const page = this.element.ownerDocument.createElement("iframe");

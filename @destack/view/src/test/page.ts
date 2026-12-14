@@ -16,7 +16,7 @@ import {
     type Response,
 } from "playwright";
 import { TEST_GLOBAL } from "../scenario/page/screen.ts";
-import type { ScenarioAddress } from "../scenario/page/page.ts";
+import { ScenarioAddress } from "../scenario/page/address.ts";
 import { type ActionMode, type ScreenTime, TIME_PARAMETER } from "../scenario/page/page.ts";
 import { LOG_PARAMETER } from "../declare/context.ts";
 import { LOG_LEVEL_VARIABLE } from "@destack/environment/line";
@@ -591,19 +591,18 @@ class ScenarioTab {
         host: Extract<ScenarioHost, { readonly kind: "memory" }>,
         address: ScenarioAddress,
     ): Promise<Response> {
-        // ask for the scenario, the world's log level and how the page's time passes in its address
+        // ask for the scenario and how the page's time passes in its address
+        const url = ScenarioAddress.url(address, new URL(OriginPath.scenario, host.origin));
+        url.searchParams.set(TIME_PARAMETER, this.time);
+
+        // ask for the world's log level where it sets one
         const level = testHost().process.variables[LOG_LEVEL_VARIABLE];
-        const query = new URLSearchParams({
-            name: address.name,
-            start: address.start,
-            globals: JSON.stringify(address.globals),
-            ...(level === undefined ? {} : { [LOG_PARAMETER]: level }),
-            [TIME_PARAMETER]: this.time,
-        });
-        const loaded = await this.page.goto(
-            `${host.origin}${OriginPath.scenario}?${query.toString()}`,
-            { timeout: LOAD_TIME },
-        );
+        if (level !== undefined) {
+            url.searchParams.set(LOG_PARAMETER, level);
+        }
+
+        // load it, once its screen is exposed
+        const loaded = await this.page.goto(url.href, { timeout: LOAD_TIME });
         await BrowserScreen.ready(this.page);
 
         return present(loaded, "the server's answer to the scenario page");

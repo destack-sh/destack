@@ -4,7 +4,8 @@ import { expect, onTestFinished, test } from "@destack/test";
 import type { JSX } from "@solidjs/web";
 import { testBrowser } from "../../test/browser.ts";
 import type { ScenarioFrame } from "./frame.ts";
-import { Matrix, type MatrixAxes } from "./matrix.ts";
+import type { MatrixAxes } from "./address.ts";
+import { Matrix } from "./matrix.ts";
 
 /** The properties of a greeting. */
 interface GreetingProperties {

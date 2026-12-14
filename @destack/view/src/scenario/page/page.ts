@@ -29,7 +29,8 @@ import { Screen, TestGlobal } from "./screen.ts";
 import { PointerDriver } from "./pointer.ts";
 import { type Frame, renderScenario } from "./frame.ts";
 import type { PageDeclarations } from "../../page/view.ts";
-import { Matrix, MatrixAxes } from "./matrix.ts";
+import { ScenarioAddress } from "./address.ts";
+import { Matrix } from "./matrix.ts";
 import { MemoryPort, type MemoryPortHost } from "./port.ts";
 import type { MemorySpace } from "./memory.ts";
 import { ViewHost } from "../../page/context.ts";
@@ -45,22 +46,6 @@ export const VIEW_PARAMETER = "view";
 export const ScreenTime = schema.enum(["paused", "real"]);
 /** How a page's time passes. */
 export type ScreenTime = schema.Infer<typeof ScreenTime>;
-
-/** What a page shows: a scenario by name, its globals, properties, axes and start's player. */
-export const ScenarioAddress = schema.object({
-    /** The scenario's name, as `<shown>.<member>`. */
-    name: schema.string().min(1),
-    /** The globals it renders with, as `Globals` reads them. */
-    globals: schema.json(),
-    /** The properties a point starts from. */
-    properties: schema.jsonObject(),
-    /** The axes a point's matrix lays it out along, null for the point alone. */
-    matrix: MatrixAxes.nullable(),
-    /** Who plays a trajectory's start: the page itself, or its driver with real input. */
-    start: schema.enum(["page", "driver"]),
-});
-/** What a page shows. */
-export type ScenarioAddress = schema.Infer<typeof ScenarioAddress>;
 
 /** How a page runs actions: by key, by control, through the palette, or as a call. */
 export type ActionMode = NonNullable<Globals["action"]>;
@@ -558,31 +543,25 @@ export class ScenarioPage {
             MemoryPort.host(globalThis.window, () => present(page.#hosted, "the current scenario"));
         }
 
-        // expose the page to the driver, then show the scenario of the address,
-        //  else the first scenario of the address's view, else the first scenario
+        // expose the page to the driver
         TestGlobal.expose("page", page);
+
+        // read the address, its scenario else the first of its view, else the first scenario
         const view = url.searchParams.get(VIEW_PARAMETER);
         const names = Object.keys(library);
         const entry = view === null ? names[0] : names.find((name) => name.startsWith(`${view}.`));
-        await page.show({
-            name:
-                url.searchParams.get("name") ??
-                present(
-                    entry,
-                    view === null ? "a scenario of the page" : `a scenario of view '${view}'`,
-                ),
-            globals:
-                space?.globals ??
-                schema.json().parse(JSON.parse(url.searchParams.get("globals") ?? "{}")),
-            properties: schema
-                .jsonObject()
-                .parse(JSON.parse(url.searchParams.get("properties") ?? "{}")),
-            matrix: MatrixAxes.nullable().parse(
-                JSON.parse(url.searchParams.get("matrix") ?? "null"),
-            ),
-            // play the start on the page for a person, unless a test's driver or the framing page plays it
-            start: space === null && url.searchParams.get("start") !== "driver" ? "page" : "driver",
-        });
+        const name =
+            url.searchParams.get("name") ??
+            present(
+                entry,
+                view === null ? "a scenario of the page" : `a scenario of view '${view}'`,
+            );
+        const address = ScenarioAddress.read(url, name);
+
+        // play the start on the page for a person, unless a test's driver or the framing page plays it
+        await page.show(
+            space === null ? address : { ...address, globals: space.globals, start: "driver" },
+        );
     }
 
     /** Show a scenario in place of the last, one at a time, taking the last down once it draws. */
