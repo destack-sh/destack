@@ -210,7 +210,7 @@ export class Desktop implements AsyncDisposable {
         }
     }
 
-    /** Run until the shell closes its pipe: sign in, open a link and answer each event. */
+    /** Run until the shell closes its pipe: sign in, open a link and handle each event. */
     async run(link: string | undefined): Promise<void> {
         // title the shell's built-in menu items in the host's language
         await this.shell.send({
@@ -247,7 +247,7 @@ export class Desktop implements AsyncDisposable {
         }
     }
 
-    /** Start a browser sign-in unless a person is signed in or one runs, which the follow shows. */
+    /** Start a browser sign-in unless a person is signed in or a sign-in runs. */
     async signIn(): Promise<void> {
         // leave a person signed in here or by another program, and a sign-in that runs
         const { device, shell } = this;
@@ -298,7 +298,7 @@ export class Desktop implements AsyncDisposable {
         await this.#signingIn?.done;
     }
 
-    /** Sign the person out on this computer, whom the login follow then clears from the screen. */
+    /** Sign the person out on this computer. */
     async signOut(): Promise<void> {
         // send the person's telemetry while their session stands, then revoke this computer's client
         const workbench = this.#requireWorkbench();
@@ -312,7 +312,7 @@ export class Desktop implements AsyncDisposable {
         await this.signIn();
     }
 
-    /** Answer one event of the shell. */
+    /** Handle one event of the shell. */
     async dispatch(event: Event): Promise<void> {
         // report a failure of the shell
         if (event.action === "shell.failed") {

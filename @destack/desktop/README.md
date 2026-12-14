@@ -4,13 +4,14 @@ Open Destack apps in desktop windows, with banners, a badge, a tray and a comman
 
 ## Overview
 
-`@destack/desktop` is the desktop app beside a computer's machine: native windows, banners, a badge, a tray, menus and a command palette over a Tauri shell.
+`@destack/desktop` is Destack's desktop app, like a Tauri app with the computer's machine beside it.
+You run the machine, and open Destack apps in native windows with banners, a badge, a tray, menus and a command palette.
 
-1. **Desktop**: start this computer's machine, and run the `Desktop` for the `Person` signed in.
+1. **Desktop**: start this computer's machine, and run the `Desktop` for the person signed in.
 2. **Links**: write and read `destack:` deep links to addresses with `Link`.
-3. **Shell**: drive the native `Shell` with commands, and answer its events.
+3. **Shell**: drive the native `Shell` with commands, and handle its events.
 
-For example, this is how you start the machine and run the desktop until its shell closes, opening a link.
+For example, this is how you start the machine and run the desktop on a link until its shell closes.
 
 ```ts
 import { Desktop } from "@destack/desktop";
@@ -24,7 +25,7 @@ await Desktop.start(BunEnvironment.system, "https://destack.app/@example/trips")
 
 ### Desktop
 
-`Desktop.start(environment, link)` starts this computer's machine and runs the desktop until the shell closes its pipe.
+`Desktop.start` starts the machine of this computer, and runs the `Desktop` until the shell closes its pipe.
 
 ```ts
 import { Desktop } from "@destack/desktop";
@@ -36,17 +37,32 @@ await Desktop.start(BunEnvironment.system, undefined);
 
 The desktop shows views in native windows, unread notifications as a `Banner` and a `Badge`, and its status in a `Tray` and a `Menu`.
 
-| Verb                             | What it does                                         |
-| -------------------------------- | ---------------------------------------------------- |
-| `Desktop.run(link)`              | signs in, opens a link, and answers each shell event |
-| `Desktop.signIn()`, `.signOut()` | starts a browser sign-in, or signs the person out    |
-| `Desktop.switch()`               | signs the person out and another in                  |
-| `Desktop.openLink(url)`          | opens a link in a window, or the person's start link |
-| `Desktop.dispatch(event)`        | answers one shell event                              |
+```ts excerpt src/workload/desktop.ts
+export class Desktop {
+    /** Start this computer's machine and run the desktop until the shell closes its pipe. */
+    static async start(
+        environment: DesktopHost,
+        link: string | undefined,
+        shell = Shell.of(environment.process),
+    ): Promise<void>;
+    /** Run until the shell closes its pipe: sign in, open a link and handle each event. */
+    async run(link: string | undefined): Promise<void>;
+    /** Start a browser sign-in unless a person is signed in or a sign-in runs. */
+    async signIn(): Promise<void>;
+    /** Sign the person out on this computer. */
+    async signOut(): Promise<void>;
+    /** Sign the person out and another person in. */
+    async switch(): Promise<void>;
+    /** Open a link in a window of this computer, or the person's start link for null. */
+    async openLink(url: string | null): Promise<void>;
+    /** Handle one event of the shell. */
+    async dispatch(event: Event): Promise<void>;
+}
+```
 
 ### Links
 
-`Link.of(profile)` writes and reads the deep links of a profile's scheme, such as `destack:`, and `Link.format` writes an address's link.
+A `destack:` link opens an address in a desktop window, and `Link.of` writes and reads the links of a profile's scheme.
 
 ```ts
 import { Link } from "@destack/desktop";
@@ -58,12 +74,9 @@ export const href = Link.of(new Profile("release")).format(
 );
 ```
 
-`Link.parse` reads the address a link opens, and nothing for a link of another scheme.
+`Link.parse` returns `undefined` for a link of another scheme, and `Link.title` reads the installation a window shows under.
 
 ```ts
-import { Link } from "@destack/desktop";
-import { Profile } from "@destack/update/release";
-
 /** Read the name a deep link's window shows under, absent for a link of another profile. */
 export function windowTitle(href: string): string | undefined {
     const address = Link.of(new Profile("release")).parse(href);
@@ -72,17 +85,9 @@ export function windowTitle(href: string): string | undefined {
 }
 ```
 
-`Link.title` reads the name a view's window shows under, its installation.
-
-| Verb                   | What it does                      |
-| ---------------------- | --------------------------------- |
-| `Link.parse(href)`     | reads the address of a link       |
-| `Link.format(address)` | writes the link of an address     |
-| `Link.title(address)`  | reads the name a link shows under |
-
 ### Shell
 
-The `Shell` is a Tauri process on the host's private pipes, one JSON line per command or event.
+The `Shell` is a Tauri process on private pipes of the host, with one JSON line per command or event.
 
 ```ts
 import { Shell } from "@destack/desktop";
@@ -95,6 +100,19 @@ export async function showUnread(count: number) {
     for await (const event of shell.events()) {
         console.log(event);
     }
+}
+```
+
+`Shell.events` ends when the shell closes the pipe, and throws on a line that is not an event.
+
+```ts excerpt src/shell/shell.ts
+export class Shell {
+    /** Connect to the shell over the standard output and input of a process, its private pipes. */
+    static of(running: Environment<"process">["process"]): Shell;
+    /** Send one command to the shell. */
+    send(command: Command): Promise<void>;
+    /** Read the shell's events until it closes the pipe, refusing a line that is not an event. */
+    async *events(): AsyncIterable<Event>;
 }
 ```
 
@@ -113,7 +131,7 @@ Each command is one JSON line with its `action`, such as `"badge.set"`.
 | `autostart.set`                               | opens the desktop at login, or stops        |
 | `application.quit`                            | closes every window and exits               |
 
-`Shell.events` reads each event as the shell writes it.
+Each event is one JSON line with its `action` too, such as `"window.closed"`.
 
 | Event                                             | What happened                                 |
 | ------------------------------------------------- | --------------------------------------------- |
@@ -129,10 +147,14 @@ Each command is one JSON line with its `action`, such as `"badge.set"`.
 
 ### Tauri
 
-The native shell is Tauri 2, with its tray, notification, global shortcut and autostart plugins.
+The native shell is Tauri 2, with the tray, notification, global shortcut and autostart plugins.
+The desktop logic runs in Bun instead of Rust, and sends the shell JSON commands over its standard input.
 
-| Tauri                       | `@destack/desktop`    | Difference                                                    |
-| --------------------------- | --------------------- | ------------------------------------------------------------- |
-| commands and events         | `Command` and `Event` | The host logic runs in Bun, and drives the shell over pipes.  |
-| windows                     | `window` objects      | Windows are rows, so their state syncs and survives restarts. |
-| `tauri-plugin-notification` | `Banner`              | Banners follow the person's inbox and withdraw once read.     |
+| Tauri                          | `@destack/desktop`           | Difference                   |
+| ------------------------------ | ---------------------------- | ---------------------------- |
+| commands and events            | `Shell.send`, `Shell.events` |                              |
+| `WebviewWindow`                | `window` object              | syncs, and survives restarts |
+| `tauri-plugin-notification`    | `Banner`                     | withdrawn once read          |
+| tray                           | `Tray`                       |                              |
+| `tauri-plugin-global-shortcut` | `shortcut.register`          |                              |
+| `tauri-plugin-autostart`       | `autostart.set`              |                              |

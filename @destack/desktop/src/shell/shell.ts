@@ -15,7 +15,7 @@ export class Shell {
         this.#input = input;
     }
 
-    /** Talk to the shell over a process's standard output and input, its private pipes. */
+    /** Connect to the shell over the standard output and input of a process, its private pipes. */
     static of(running: Environment<"process">["process"]): Shell {
         // write each command as one line of the pipe the shell reads, which refuses any other line
         return new Shell(
@@ -29,7 +29,7 @@ export class Shell {
         return this.#write(command);
     }
 
-    /** Read the shell's events until it closes the pipe, refusing a line that is no event. */
+    /** Read the shell's events until it closes the pipe, refusing a line that is not an event. */
     async *events(): AsyncIterable<Event> {
         // read each complete line as it arrives, holding back a partial one
         const decoder = new TextDecoder();
@@ -54,7 +54,7 @@ export class Shell {
         }
     }
 
-    /** Read one line as an event, refusing one that is no event. */
+    /** Read one line as an event, refusing one that is not an event. */
     static #event(line: string): Event {
         const parsed = Event.safeParse(Shell.#json(line));
         if (!parsed.success) {
