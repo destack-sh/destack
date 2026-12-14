@@ -503,6 +503,12 @@
             "locations": ["src/method/message.ts"],
             "translation": "{$objects} binden?"
         },
+        "230hkwzazojx0": {
+            "source": "Suspended",
+            "context": "label",
+            "locations": ["src/trait/suspendable.ts"],
+            "translation": "Gesperrt"
+        },
         "23milrlqum0fq": {
             "source": "is after",
             "context": "option",

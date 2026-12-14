@@ -503,6 +503,12 @@
             "locations": ["src/method/message.ts"],
             "translation": "¿Vincular {$objects}?"
         },
+        "230hkwzazojx0": {
+            "source": "Suspended",
+            "context": "label",
+            "locations": ["src/trait/suspendable.ts"],
+            "translation": "Suspendido"
+        },
         "23milrlqum0fq": {
             "source": "is after",
             "context": "option",

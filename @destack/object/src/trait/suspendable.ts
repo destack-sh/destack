@@ -1,8 +1,8 @@
-import { integer } from "@destack/db";
 import { Subject } from "@destack/sync";
 import { type Method, type MethodVisibility } from "../method/method.ts";
 import { method } from "../method/builder.ts";
 import { ObjectError } from "../error/error.ts";
+import { field } from "../field/field.ts";
 import type { TraitPermission, TraitBehavior } from "./trait.ts";
 import { callableTrait } from "./trait.ts";
 import { t } from "@destack/locale";
@@ -13,6 +13,21 @@ export type SuspendableMethodMap<Suspend> = [Suspend] extends [string]
           readonly suspend: Method<{ kind: "custom"; permission: Suspend; mutates: true }>;
           readonly resume: Method<{ kind: "custom"; permission: Suspend; mutates: true }>;
       }
+    : {};
+
+/** The field recording when an object was suspended. */
+const SUSPENSION_FIELDS = {
+    /** The time the object was suspended, absent while it runs. */
+    suspendedAt: field
+        .time()
+        .optional()
+        .readOnly()
+        .labeled(t.context("label")`Suspended`),
+};
+
+/** The fields of a suspendable object, none without the trait. */
+export type SuspensionFieldMap<Definition> = Definition extends SuspendableDefinition
+    ? typeof SUSPENSION_FIELDS
     : {};
 
 /** Who suspends, resumes and reads an object's suspension, and where the methods show. */
@@ -30,7 +45,11 @@ const suspendableTrait: TraitBehavior<SuspendableDefinition> = {
     key: "suspendable",
     storages: ["durable"],
     options: (definition) => definition.suspendable,
-    columns: () => Suspendable.columns(),
+    fields: (options) =>
+        options.read === undefined
+            ? SUSPENSION_FIELDS
+            : { suspendedAt: SUSPENSION_FIELDS.suspendedAt.guard({ read: options.read }) },
+    columns: () => ({}),
     constraints: () => [],
     methods: (options) => ({
         suspend: Suspendable.method("suspend", options),
@@ -43,9 +62,6 @@ export const suspendable = callableTrait("suspendable", suspendableTrait);
 
 /** The column, methods and changes between a running object and a suspended one. */
 export const Suspendable = {
-    /** Build the column recording when an object was suspended. */
-    columns: suspensionColumns,
-
     /** Report whether a suspendable object's row is suspended. */
     isSuspended(row: Readonly<Record<string, unknown>>): boolean {
         return row["suspendedAt"] !== null;
@@ -100,14 +116,3 @@ export const Suspendable = {
             });
     },
 };
-
-/** Build the column recording when an object was suspended. */
-function suspensionColumns() {
-    return {
-        /** The time the object was suspended, null while it runs. */
-        suspendedAt: integer("suspended_at"),
-    };
-}
-
-/** The column of a suspendable object. */
-export type SuspensionColumns = ReturnType<typeof suspensionColumns>;

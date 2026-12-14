@@ -37,7 +37,7 @@ import type { ArchiveBuilderMap, ArchiveColumns } from "../trait/archivable.ts";
 import type { TemplateBuilderMap } from "../trait/templated.ts";
 import type { ParentFieldMap } from "../trait/nested.ts";
 import type { TraitObject } from "../trait/trait.ts";
-import type { SuspensionColumns } from "../trait/suspendable.ts";
+import type { SuspensionFieldMap } from "../trait/suspendable.ts";
 import type { VerificationFieldMap } from "../trait/verifiable.ts";
 import {
     controlled,
@@ -93,9 +93,6 @@ type ControlledBuilderMap<Reconciled> = Reconciled extends { readonly approval: 
       ? ControlledColumns & DeletionColumns
       : {};
 
-/** The column of a suspendable object. */
-type SuspensionBuilderMap<Suspendable> = Suspendable extends undefined ? {} : SuspensionColumns;
-
 /** Every column a trait may add. */
 type TraitBuilderMap = {
     purgedAt: ColumnBuilder<FieldColumn<number, false, false>>;
@@ -103,7 +100,6 @@ type TraitBuilderMap = {
 } & DeletionColumns &
     ArchiveColumns &
     ControlledColumns &
-    SuspensionColumns &
     ManagerColumns;
 
 /** The record fields a definition's constraints list: each column, a reference by its name. */
@@ -145,6 +141,7 @@ export type ObjectFields<
     ParentFieldMap<Identity, TraitOf<Traits, "nested">> &
     DeletionFieldMap<TraitOf<Traits, "trashable">> &
     VerificationFieldMap<TraitOf<Traits, "verifiable">> &
+    SuspensionFieldMap<TraitOf<Traits, "suspendable">> &
     (TraitOf<Traits, "controlled"> extends ControlledDefinition ? DeletionFields : {});
 
 /** Every column of an object's derived table. */
@@ -162,7 +159,6 @@ export type ObjectBuilderMap<
     ArchiveBuilderMap<TraitOf<Traits, "archivable">> &
     TemplateBuilderMap<TraitOf<Traits, "templated">> &
     ControlledBuilderMap<TraitOf<Traits, "controlled">> &
-    SuspensionBuilderMap<TraitOf<Traits, "suspendable">> &
     FieldBuilderMap<FieldsByColumn<ObjectFields<Fields, Traits, Storage, Identity>>>;
 
 /** The table of any object with some traits, for code generic over a trait's columns. */

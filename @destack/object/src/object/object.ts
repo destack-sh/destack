@@ -297,6 +297,8 @@ interface ObjectCache<Self extends ObjectType = ObjectType> {
     traits?: readonly TraitInstance[];
     /** The fields the objects have: their traits', their declaration's, and their states' times. */
     fields?: Readonly<Record<string, Field>>;
+    /** The read permission each guarded column needs, in column order. */
+    guards?: Readonly<Record<string, string>>;
     /** The conditions and finalizers its controlled trait declares. */
     controlled?: { readonly conditions: readonly string[]; readonly finalizers: readonly string[] };
     /** The schema of one stack declaration, derived from the create input. */
@@ -766,7 +768,6 @@ type ObjectTypeDefinition<Configuration extends ObjectConfiguration> = ObjectDef
     readonly plural: Configuration["plural"];
     readonly table: Configuration["table"];
     readonly methods: Configuration["methods"];
-    readonly guards: Readonly<Record<string, string>>;
     readonly created: readonly string[];
     readonly written: readonly string[];
     readonly updated: readonly string[];
@@ -1302,12 +1303,14 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
 
     /** The columns needing a separate read permission. */
     get guarded(): readonly string[] {
-        return Object.keys(this.definition.guards);
+        return Object.keys(this.guards);
     }
 
-    /** The read permission each guarded column needs, by column. */
+    /** The read permission each guarded column needs, in column order. */
     get guards(): Readonly<Record<string, string>> {
-        return this.definition.guards;
+        this.cache.guards ??= ObjectType.#guards(this.definition, Object.entries(this.fields));
+
+        return this.cache.guards;
     }
 
     /** The type's guard over its columns, absent for a type guarding fields alone. */
@@ -1474,8 +1477,8 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             const id = schema.string().parse(target["id"]);
             throw ObjectError.of("OBJECT_NOT_FOUND", `${kind} '${id}' not found`);
         }
-        // refuse a method the phase does not take
-        else if (!isOwn && !this.lifecycle.takes(method, phase)) {
+        // refuse a method the phase does not allow
+        else if (!isOwn && !this.lifecycle.allows(method, phase)) {
             const detail = PHASE_REASONS[phase];
             throw ObjectError.of("OBJECT_BLOCKED", `cannot change ${kind}: ${detail}`);
         }
@@ -3009,10 +3012,10 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
 
     /** Report whether a method runs on an object as it is at a time, by its phase. */
     #runsOn(name: string, row: JsonObject, at: number): boolean {
-        // take the method in the object's phase
+        // allow the method in the object's phase
         const isSet = (column: string) => row[column] !== undefined && row[column] !== null;
         const method = this.method(name);
-        const isFit = this.lifecycle.takes(method, this.lifecycle.phase(row, at));
+        const isFit = this.lifecycle.allows(method, this.lifecycle.phase(row, at));
 
         // run only on objects that meet the method's condition
         const matcher = this.derived.matchers().get(method);
@@ -4367,6 +4370,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
     requireValid(): void {
         if (!this.isValid) {
             ObjectType.#validate(this, this.definition);
+            ObjectType.#guards(this.definition, Object.entries(this.fields));
             this.isValid = true;
         }
     }
@@ -4427,7 +4431,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         });
     }
 
-    /** List a definition's fields by what callers may do with them, its guards and event kind. */
+    /** List a definition's fields by what callers may do with them, and its event kind. */
     static #assembled(
         owner: PackageVersion,
         definition: ObjectDefinition & {
@@ -4464,7 +4468,6 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                 `object '${definition.name}' updates an immutable field in method '${changing[0]}'`,
             );
         }
-        const guards = ObjectType.#guards(definition, fields);
         const texts = fields
             .filter(([, declared]) => declared.type === "text")
             .map(([name]) => name);
@@ -4486,7 +4489,6 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             written,
             updated,
             states,
-            guards,
             sensitive,
             text: texts,
             rollups,
@@ -4611,7 +4613,6 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                     ...type.declared,
                     table: assembled.table,
                     methods: assembled.methods,
-                    guards: assembled.guards,
                     created: assembled.created,
                     written: assembled.written,
                     updated: assembled.updated,
@@ -4915,9 +4916,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
 
     /** Map each guarded column to its read permission: the fields' own, then the type's. */
     static #guards(
-        definition: Pick<ObjectDefinition, "name" | "guard" | "suspendable"> & {
-            readonly table: Table;
-        },
+        definition: Pick<ObjectDefinition, "name" | "guard"> & { readonly table: Table },
         fields: readonly (readonly [string, Field])[],
     ): Readonly<Record<string, string>> {
         // read a field's columns: a reference's, else its own, refusing one the type lacks
@@ -4931,30 +4930,28 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             return composite?.columns ?? [name];
         };
 
-        // take each field's own read guard on its columns, and the suspension's
-        const suspension = definition.suspendable?.read;
-        const guards: Record<string, string> = Object.fromEntries([
-            ...fields.flatMap(([name, declared]): [string, string][] => {
+        // take each field's own read guard on its columns
+        const guards: Readonly<Record<string, string>> = Object.fromEntries(
+            fields.flatMap(([name, declared]) => {
                 const read = declared.access?.read;
 
                 return read === undefined ? [] : stored(name).map((column) => [column, read]);
             }),
-            ...(suspension === undefined ? [] : [["suspendedAt", suspension] as const]),
-        ]);
-        const guard = definition.guard;
-        if (guard === undefined) {
-            return guards;
-        }
+        );
+        // apply the type's guard to the other columns
+        const { guard } = definition;
+        const shown = new Set(["id", "scope", ...(guard?.except.flatMap(stored) ?? [])]);
+        const guarded = (column: string) =>
+            guards[column] ?? (guard === undefined || shown.has(column) ? undefined : guard.read);
 
-        // guard every other column but the identifier, the scope and the shown fields
-        const shown = new Set(["id", "scope", ...guard.except.flatMap((name) => stored(name))]);
-        for (const column of Object.keys(columns)) {
-            if (!shown.has(column) && guards[column] === undefined) {
-                guards[column] = guard.read;
-            }
-        }
+        // list the guards in column order
+        return Object.fromEntries(
+            Object.keys(columns).flatMap((column) => {
+                const read = guarded(column);
 
-        return guards;
+                return read === undefined ? [] : [[column, read]];
+            }),
+        );
     }
 
     /** Build the event log's kind of an events type, none for another storage. */
