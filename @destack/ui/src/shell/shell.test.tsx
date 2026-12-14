@@ -1,6 +1,7 @@
 import { present } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { createSignal, flush } from "@destack/view";
+import { ShellLayout } from "@destack/view/frame/layout";
 import { markup, render } from "@destack/view/test";
 import { StatusBar } from "../status-bar/index.ts";
 import {
@@ -8,7 +9,6 @@ import {
     ShellBottom,
     ShellContent,
     ShellEnd,
-    ShellLayout,
     ShellMap,
     ShellMapRegion,
     ShellStart,

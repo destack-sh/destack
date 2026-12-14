@@ -147,6 +147,12 @@
             "locations": ["src/frame/frame.browser.scenario.tsx"],
             "translation": "Notas"
         },
+        "11znuk1qty2ip": {
+            "source": "Dashed",
+            "context": "option",
+            "locations": ["src/canvas/canvas.tsx"],
+            "translation": "Discontinuo"
+        },
         "123bd55l9v12n": {
             "source": "A message to a team, whose @ finds people and pages to mention.",
             "locations": ["src/composer/composer.scenario.tsx"],
@@ -753,10 +759,21 @@
             "locations": ["src/object-header/object-header.tsx"],
             "translation": "Añadir una descripción…"
         },
+        "1atz3khqvfevk": {
+            "source": "Frame",
+            "context": "title",
+            "locations": ["src/canvas/canvas.tsx"],
+            "translation": "Marco"
+        },
         "1aw48k88061g2": {
             "source": "An error's details beside their labels, to read out to support.",
             "locations": ["src/data-list/data-list.scenario.tsx"],
             "translation": "Los detalles de un error junto a sus etiquetas, para leérselos al soporte."
+        },
+        "1awqx9fg2tq9e": {
+            "source": "A person draws a box, names it, pins a note and joins them with an arrow.",
+            "locations": ["src/canvas/canvas.scenario.tsx"],
+            "translation": "Una persona dibuja un cuadro, le pone un nombre, fija una nota y los une con una flecha."
         },
         "1ax6fyuhg4myy": {
             "source": "Line up the folds and checks of the stages' headings with the checks of their notes.",
@@ -1132,10 +1149,21 @@
             "locations": ["src/command/command.scenario.tsx"],
             "translation": "Mostrar el detalle de la entrada resaltada junto a las entradas de la búsqueda mientras el resaltado se mueve."
         },
+        "1f4lpm25trxpy": {
+            "source": "Text",
+            "context": "action",
+            "locations": ["src/canvas/canvas.tsx"],
+            "translation": "Texto"
+        },
         "1f4rgdx8swjn5": {
             "source": "A trip's photos as cards, which a person opens and removes.",
             "locations": ["src/file-item/file-item.scenario.tsx"],
             "translation": "Las fotos de un viaje como tarjetas que se abren y quitan."
+        },
+        "1f5mzqhjjdz4y": {
+            "source": "A frame outside a shell, its start panel and the default inspector framed beside its screen.",
+            "locations": ["src/frame/frame.browser.scenario.tsx"],
+            "translation": "Un marco fuera de un shell, con su panel inicial y el inspector predeterminado enmarcados junto a su pantalla."
         },
         "1f9479ojgc88g": {
             "source": "Start",
@@ -1156,6 +1184,12 @@
             "source": "Shows a grip on the divider, which a person drags.",
             "locations": ["src/resizable/resizable.tsx"],
             "translation": "Muestra un agarre en el separador, que se arrastra."
+        },
+        "1ffwaxv4jo24m": {
+            "source": "To front",
+            "context": "option",
+            "locations": ["src/canvas/action.ts"],
+            "translation": "Al frente"
         },
         "1fkf4a0q757rg": {
             "source": "At the end",
@@ -1246,6 +1280,12 @@
             "context": "label",
             "locations": ["src/cropper/cropper.tsx"],
             "translation": "Siempre visible"
+        },
+        "1g4tvxgopv7f5": {
+            "source": "Tool",
+            "context": "label",
+            "locations": ["src/canvas/action.ts"],
+            "translation": "Herramienta"
         },
         "1g51n8uwfvxw7": {
             "source": [
@@ -1629,6 +1669,11 @@
             "context": "option",
             "locations": ["src/tabs/tabs.tsx"],
             "translation": "Sutil"
+        },
+        "1l3ae50rj19dm": {
+            "source": "A person copies the decision, brings the copy forward, nudges it and leaves it.",
+            "locations": ["src/canvas/canvas.scenario.tsx"],
+            "translation": "Una persona copia la decisión, trae la copia al frente, la desplaza y la deja."
         },
         "1l4qqhxj64bvc": {
             "source": "Reset",
@@ -2420,6 +2465,12 @@
             "locations": ["src/badge/badge.scenario.tsx"],
             "translation": "Las etiquetas de una tarea, cada una en el matiz de su tono."
         },
+        "1ua302d9g0rds": {
+            "source": "Move {$order}",
+            "context": "action",
+            "locations": ["src/canvas/action.ts"],
+            "translation": "Mover {$order}"
+        },
         "1uhbuooqqtsl8": {
             "source": "Open",
             "context": "option",
@@ -2532,6 +2583,12 @@
             "source": "The editor's File menu open, laid out by its side and alignment.",
             "locations": ["src/menubar/menubar.scenario.tsx"],
             "translation": "El menú Archivo del editor abierto, dispuesto según su lado y alineación."
+        },
+        "1w290cvg9186g": {
+            "source": "Use {$tool}",
+            "context": "action",
+            "locations": ["src/canvas/action.ts"],
+            "translation": "Usar {$tool}"
         },
         "1w2ea2i88vqjq": {
             "source": "A trip's photos in rows that fill the page.",
@@ -2909,6 +2966,12 @@
             "locations": ["src/field/field.scenario.tsx"],
             "translation": "Los ajustes de un evento: cada control con su etiqueta, su ayuda y su error."
         },
+        "20njgzkbhhfby": {
+            "source": "Use tool",
+            "context": "action",
+            "locations": ["src/canvas/action.ts"],
+            "translation": "Usar herramienta"
+        },
         "20pf25ibni325": {
             "source": "Under {$p0}, before {$p1}",
             "locations": ["src/timeline/drag.ts"],
@@ -3152,6 +3215,12 @@
             "locations": ["src/player/actions.ts"],
             "translation": "Pantalla completa"
         },
+        "235rsdzhe4f1r": {
+            "source": "Arrange",
+            "context": "action",
+            "locations": ["src/canvas/action.ts"],
+            "translation": "Organizar"
+        },
         "237sfq18avd9j": {
             "source": "Grip",
             "context": "label",
@@ -3293,6 +3362,12 @@
             "locations": ["src/data-list/data-list.scenario.tsx"],
             "translation": "Las propiedades de una nota, con sus etiquetas alineadas aparte."
         },
+        "25drb5hkgy2q2": {
+            "source": "Box",
+            "context": "action",
+            "locations": ["src/canvas/canvas.tsx"],
+            "translation": "Cuadro"
+        },
         "25fppuedykz5v": {
             "source": "A setup guide rendered from its tree with the elements the tree has.",
             "locations": ["src/content/content.scenario.tsx"],
@@ -3318,6 +3393,12 @@
             "context": "label",
             "locations": ["src/motion-field/motion-field.tsx"],
             "translation": "Transición de vista"
+        },
+        "25xcihfpr5a3z": {
+            "source": "Thickness",
+            "context": "label",
+            "locations": ["src/canvas/canvas.tsx"],
+            "translation": "Grosor"
         },
         "25ye7sue0fs07": {
             "source": "Press a card with a pen, drag it into another column with its copy in sight, and drop it there.",
@@ -3822,6 +3903,11 @@
             "locations": ["src/input/input.tsx"],
             "translation": "La pista que muestra el campo mientras está vacío."
         },
+        "2aorndjd3xy3z": {
+            "source": "A panel of notebooks with counts and nested sections.",
+            "locations": ["src/panel/panel.scenario.tsx"],
+            "translation": "Un panel de cuadernos con recuentos y secciones anidadas."
+        },
         "2arkd89zvacxh": {
             "source": [
                 ".input {$p0 :number}",
@@ -4062,6 +4148,12 @@
             "source": "A project's icon picked from the icon set by category, with a search, a bar of the categories, the active icon's name and a note while nothing matches.",
             "locations": ["src/icon-picker/icon-picker.scenario.tsx"],
             "translation": "El icono de un proyecto elegido del conjunto de iconos por categoría, con una búsqueda, una barra de categorías, el nombre del icono activo y una nota cuando nada coincide."
+        },
+        "2da5h2unlkkcu": {
+            "source": "Arrow",
+            "context": "action",
+            "locations": ["src/canvas/canvas.tsx"],
+            "translation": "Flecha"
         },
         "2dabfj597ztl8": {
             "source": "Captions",
@@ -4818,6 +4910,12 @@
             "locations": ["src/event-calendar/agenda.tsx"],
             "translation": "Sin eventos esta semana"
         },
+        "2mcdunnhkioqm": {
+            "source": "Draw",
+            "context": "option",
+            "locations": ["src/canvas/action.ts"],
+            "translation": "Dibujar"
+        },
         "2meulfnnjtibf": {
             "source": "A page the person may not open, with a way to sign in as someone else.",
             "locations": ["src/cover/cover.scenario.tsx"],
@@ -5003,6 +5101,12 @@
             "source": "Open a context menu at the pointer onto its first item.",
             "locations": ["src/context-menu/context-menu.scenario.tsx"],
             "translation": "Abrir un menú contextual en el puntero sobre su primer elemento."
+        },
+        "2p1tf9m51ah1i": {
+            "source": "Tools",
+            "context": "label",
+            "locations": ["src/canvas/canvas.tsx"],
+            "translation": "Herramientas"
         },
         "2p372g09v8jb6": {
             "source": "Whether they float over the message's corner, or stand in its footer.",
@@ -5421,6 +5525,18 @@
             "locations": ["src/value-field/design.scenario.tsx"],
             "translation": "Fondo"
         },
+        "2ulcas2lrg84o": {
+            "source": "Hand",
+            "context": "action",
+            "locations": ["src/canvas/canvas.tsx"],
+            "translation": "Mano"
+        },
+        "2us8gxnbubhc": {
+            "source": "Nudge",
+            "context": "action",
+            "locations": ["src/canvas/action.ts"],
+            "translation": "Desplazar"
+        },
         "2ut16mj154dy3": {
             "source": "Write a heading and a bold word into an empty text, by its shortcuts.",
             "locations": ["src/text-editor/text-editor.scenario.tsx"],
@@ -5549,6 +5665,12 @@
             "locations": ["src/motion-field/motion-field.tsx"],
             "translation": "Escalonado"
         },
+        "2wfgvfm5xoeah": {
+            "source": "Order",
+            "context": "label",
+            "locations": ["src/canvas/action.ts"],
+            "translation": "Orden"
+        },
         "2wgop54kpshy5": {
             "source": "A number between its buttons, from the parts.",
             "locations": ["src/number-field/number-field.scenario.tsx"],
@@ -5568,6 +5690,12 @@
             "source": "With a line below.",
             "locations": ["src/marker/marker.tsx"],
             "translation": "Con una línea debajo."
+        },
+        "2wm5tebf2u4y0": {
+            "source": "Note",
+            "context": "option",
+            "locations": ["src/canvas/action.ts"],
+            "translation": "Nota"
         },
         "2wnoxz4rderjy": {
             "source": "None",
@@ -5658,6 +5786,11 @@
             "locations": ["src/sortable/sortable.scenario.tsx"],
             "translation": "Mil tareas en una lista virtual cuyas filas solo se montan a la vista, reordenadas arrastrando y con teclas."
         },
+        "2y18ljib6vo43": {
+            "source": "A release plan of steps, a decision and a note, drawn on a canvas.",
+            "locations": ["src/canvas/canvas.scenario.tsx"],
+            "translation": "Un plan de lanzamiento con pasos, una decisión y una nota, dibujado en un lienzo."
+        },
         "2y22nlnbtshm": {
             "source": "Zoom",
             "context": "action",
@@ -5722,6 +5855,12 @@
             "source": "The photos of a note one at a time.",
             "locations": ["src/carousel/carousel.scenario.tsx"],
             "translation": "Las fotos de una nota, de una en una."
+        },
+        "2yk7sb0juhwpu": {
+            "source": "Semi",
+            "context": "option",
+            "locations": ["src/canvas/canvas.tsx"],
+            "translation": "Media"
         },
         "2ync2ws0jy0cj": {
             "source": "Stage",
@@ -5823,6 +5962,12 @@
             "source": "The notebooks a note moves to, the archive set on its own.",
             "locations": ["src/combobox/combobox.scenario.tsx"],
             "translation": "Las libretas a las que se mueve una nota, el archivo ajustado aparte."
+        },
+        "30buphijo6shk": {
+            "source": "Zoom to fit",
+            "context": "action",
+            "locations": ["src/canvas/canvas.tsx"],
+            "translation": "Ajustar a la vista"
         },
         "30cjmcsf7gij5": {
             "source": "Up to {$p0}",
@@ -6622,6 +6767,12 @@
             "locations": ["src/collapsible/collapsible.scenario.tsx"],
             "translation": "Todas las etiquetas de una nota mostradas tras la petición."
         },
+        "3au4w8qdtjz1f": {
+            "source": "Canvas",
+            "context": "label",
+            "locations": ["src/canvas/canvas.tsx"],
+            "translation": "Lienzo"
+        },
         "3aujc81lq237l": {
             "source": "The mention's profile card open below the mention.",
             "locations": ["src/hover-card/hover-card.scenario.tsx"],
@@ -7016,6 +7167,12 @@
             "locations": ["src/constraint-field/constraint-field.scenario.tsx"],
             "translation": "Restricciones que ahora no admiten cambios."
         },
+        "3efeq8upt7sp3": {
+            "source": "Canvas",
+            "context": "title",
+            "locations": ["src/canvas/action.ts"],
+            "translation": "Lienzo"
+        },
         "3egci7mfmsiw": {
             "source": "Down",
             "context": "option",
@@ -7101,6 +7258,12 @@
             "source": "Read a document of every kind of block from top to bottom, then select its table's cells.",
             "locations": ["src/text-editor/text-editor.scenario.tsx"],
             "translation": "Leer un documento con cada tipo de bloque de arriba abajo y luego seleccionar las celdas de su tabla."
+        },
+        "3fkth5i1ffcdx": {
+            "source": "Backward",
+            "context": "option",
+            "locations": ["src/canvas/action.ts"],
+            "translation": "Hacia atrás"
         },
         "3fl2npfabbhuq": {
             "source": "A search for a project, its list empty until projects are found.",
@@ -7200,6 +7363,12 @@
             "context": "label",
             "locations": ["src/action/action-dialog.tsx"],
             "translation": "Crear más"
+        },
+        "3hlpi06sa1dby": {
+            "source": "No selection",
+            "context": "title",
+            "locations": ["src/inspector/inspector.tsx"],
+            "translation": "Sin selección"
         },
         "3hq0quychji8g": {
             "source": "Picture in picture",
@@ -7388,6 +7557,12 @@
             "locations": ["src/filter/state.ts"],
             "translation": "sí"
         },
+        "3jau8jqqwhekb": {
+            "source": "Draw",
+            "context": "action",
+            "locations": ["src/canvas/canvas.tsx"],
+            "translation": "Dibujar"
+        },
         "3jja4pe46yas9": {
             "source": "Tabs narrow to fit their list, their labels cut short.",
             "locations": ["src/tabs/tabs.tsx"],
@@ -7428,6 +7603,11 @@
             "locations": ["src/value-field/size.tsx"],
             "translation": "Alto máximo"
         },
+        "3ki94gb6nm63f": {
+            "source": "An inspector beside a tab that selects nothing and shows no object.",
+            "locations": ["src/inspector/inspector.scenario.tsx"],
+            "translation": "Un inspector junto a una pestaña que no selecciona nada ni muestra ningún objeto."
+        },
         "3kiijedcapitw": {
             "source": "Animations",
             "context": "label",
@@ -7455,6 +7635,12 @@
             "context": "action",
             "locations": ["src/status-bar/entry.tsx"],
             "translation": "Abrir {$status}"
+        },
+        "3kn7j0f6ffcqd": {
+            "source": "Step",
+            "context": "label",
+            "locations": ["src/canvas/action.ts"],
+            "translation": "Paso"
         },
         "3knd4kpq2wdw2": {
             "source": "Start with a letter, then use letters, digits, - and _",
@@ -7822,6 +8008,12 @@
             "context": "label",
             "locations": ["src/value-field/shadow.tsx"],
             "translation": "Extensión"
+        },
+        "3pahpf30r1b0c": {
+            "source": "Edit text",
+            "context": "action",
+            "locations": ["src/canvas/action.ts"],
+            "translation": "Editar texto"
         },
         "3pb7kzly13ceg": {
             "source": "Turn into",
@@ -8252,6 +8444,11 @@
             "locations": ["src/value-field/keybindings.tsx"],
             "translation": "Añadir atajo"
         },
+        "3ujkg61a86wed": {
+            "source": "Select an object to see and change it here.",
+            "locations": ["src/inspector/inspector.tsx"],
+            "translation": "Selecciona un objeto para verlo y cambiarlo aquí."
+        },
         "3ukjgcfcviai7": {
             "source": "A layer pinned to both sides, growing with its container, kept at its middle down.",
             "locations": ["src/constraint-field/constraint-field.scenario.tsx"],
@@ -8455,11 +8652,6 @@
             "context": "option",
             "locations": ["src/motion-field/animation.tsx"],
             "translation": "Más cercano"
-        },
-        "5fvfdmcn3u9h": {
-            "source": "A frame with the view's title atop the sidebar and a screen beside it.",
-            "locations": ["src/frame/frame.browser.scenario.tsx"],
-            "translation": "Un marco con el título de la vista sobre la barra lateral y una pantalla al lado."
         },
         "5k6fpubcu2le": {
             "source": "Shows a dash, as for a group of which some are checked.",
@@ -8921,6 +9113,12 @@
             "locations": ["src/alignment-field/alignment-field.tsx"],
             "translation": "Abajo al final"
         },
+        "cd2sj3l8gggt": {
+            "source": "Hand",
+            "context": "option",
+            "locations": ["src/canvas/action.ts"],
+            "translation": "Mano"
+        },
         "cdh78eondak1": {
             "source": "Zoom in",
             "context": "action",
@@ -9239,6 +9437,12 @@
             "locations": ["src/timeline/actions.ts"],
             "translation": "Desplazar a la izquierda"
         },
+        "fcxrhmo1gsw1": {
+            "source": "Forward",
+            "context": "option",
+            "locations": ["src/canvas/action.ts"],
+            "translation": "Hacia delante"
+        },
         "fi3u4yxkrwwo": {
             "source": "Takes no file now.",
             "locations": ["src/dropzone/dropzone.tsx"],
@@ -9343,6 +9547,12 @@
             "source": "The terms checkbox checked.",
             "locations": ["src/checkbox/checkbox.scenario.tsx"],
             "translation": "La casilla de las condiciones marcada."
+        },
+        "gpyfrher8if8": {
+            "source": "Select",
+            "context": "option",
+            "locations": ["src/canvas/action.ts"],
+            "translation": "Seleccionar"
         },
         "gqzthbm80llv": {
             "source": "Amount",
@@ -9799,6 +10009,12 @@
             ],
             "translation": "Derecha"
         },
+        "na0w4lht1ix4": {
+            "source": "To back",
+            "context": "option",
+            "locations": ["src/canvas/action.ts"],
+            "translation": "Al fondo"
+        },
         "ncrbebhnl1e0": {
             "source": "Top left",
             "context": "option",
@@ -9929,6 +10145,12 @@
             "context": "option",
             "locations": ["src/value-field/duration.tsx"],
             "translation": "Horas"
+        },
+        "ohubqvnsnvq4": {
+            "source": "Dotted",
+            "context": "option",
+            "locations": ["src/canvas/canvas.tsx"],
+            "translation": "Punteado"
         },
         "oik2pf1mpnea": {
             "source": "To",
@@ -10309,6 +10531,12 @@
             "locations": ["src/object-list/object-list.scenario.tsx"],
             "translation": "Abrir la publicación del lanzamiento al pulsarla."
         },
+        "t6fy6gykmbwu": {
+            "source": "Frame",
+            "context": "action",
+            "locations": ["src/canvas/canvas.tsx"],
+            "translation": "Marco"
+        },
         "tadhrvnkmgzk": {
             "source": "Add shadow",
             "context": "action",
@@ -10361,6 +10589,12 @@
             "source": "A note's actions its owner opens and closes, reporting each request to change it.",
             "locations": ["src/dropdown-menu/dropdown-menu.scenario.tsx"],
             "translation": "Las acciones de una nota que su dueño abre y cierra, informando de cada petición de cambio."
+        },
+        "txednkzd5vpe": {
+            "source": "Edge",
+            "context": "label",
+            "locations": ["src/canvas/canvas.tsx"],
+            "translation": "Borde"
         },
         "tzk7i6fjbcp7": {
             "source": "A space's apps as cards in as many columns as fit.",
@@ -10526,6 +10760,12 @@
             "locations": ["src/field/field.tsx"],
             "translation": "Si la etiqueta va encima de su control o a su lado."
         },
+        "vxclk1ywlhj3": {
+            "source": "Nudge {$direction}",
+            "context": "action",
+            "locations": ["src/canvas/action.ts"],
+            "translation": "Desplazar {$direction}"
+        },
         "vzr3xmb3i0s9": {
             "source": "Code",
             "context": "option",
@@ -10685,6 +10925,12 @@
             "locations": ["src/emoji-picker/emoji-picker.tsx"],
             "translation": "Tono de piel claro medio"
         },
+        "y1j0exknuteh": {
+            "source": "Frame",
+            "context": "option",
+            "locations": ["src/canvas/action.ts"],
+            "translation": "Marco"
+        },
         "y3sob19rjvvq": {
             "source": "the list",
             "context": "title",
@@ -10717,6 +10963,12 @@
             "source": "Open a controlled dropdown menu by its open property onto its first item.",
             "locations": ["src/dropdown-menu/dropdown-menu.scenario.tsx"],
             "translation": "Abrir un menú desplegable controlado por su propiedad open sobre su primer elemento."
+        },
+        "ymdbh1sgyj51": {
+            "source": "Note",
+            "context": "action",
+            "locations": ["src/canvas/canvas.tsx"],
+            "translation": "Nota"
         },
         "ynvkx8r4xrx1": {
             "source": "Text color",
@@ -10782,6 +11034,11 @@
             "source": "A label's color in a popover, with its opacity, presets and the screen's colors.",
             "locations": ["src/color-picker/color-picker.scenario.tsx"],
             "translation": "El color de una etiqueta en un popover, con su opacidad, preajustes y los colores de la pantalla."
+        },
+        "zx6nsalqeqpo": {
+            "source": "A sidebar's header with the app's icon lined up with the icons of its rows.",
+            "locations": ["src/header/header.scenario.tsx"],
+            "translation": "La cabecera de una barra lateral con el icono de la app alineado con los iconos de sus filas."
         },
         "zxi8rp24krkj": {
             "source": "Review",

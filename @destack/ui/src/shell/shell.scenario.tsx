@@ -8,7 +8,7 @@ import { Rail, RailContent, RailFooter, RailHeader, RailItem } from "../rail/ind
 import { createSignal } from "@destack/view";
 import { Header, HeaderTitle } from "../header/index.ts";
 import { StatusBar, StatusBarGroup, StatusBarItem } from "../status-bar/index.ts";
-import { ShellLayout } from "./layout.ts";
+import { ShellLayout } from "@destack/view/frame/layout";
 import { ShellMap, ShellMapRegion } from "./map.tsx";
 import { Shell, ShellBottom, ShellContent, ShellEnd, ShellStart, ShellToggle } from "./shell.tsx";
 

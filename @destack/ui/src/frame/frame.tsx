@@ -2,41 +2,66 @@ import * as style from "@destack/style";
 import { text } from "@destack/theme/text";
 import {
     createContext,
+    createSignal,
+    createEffect,
     For,
     type JSX,
     Match,
     omit,
+    onCleanup,
     Outlet,
     PanelOutlet,
+    Show,
+    Switch,
+    untrack,
+    useActions,
     useContext,
+    useEnvironment,
     useLink,
     useLocale,
     useSetting,
-    Show,
-    Switch,
+    useView,
+    LocationState,
 } from "@destack/view";
-import { useHost } from "@destack/view/frame";
+import { HOST_PARAMETER } from "@destack/view/declare";
+import {
+    Frame,
+    FrameElement,
+    FrameNavigation,
+    useHost,
+    type FrameEntry,
+} from "@destack/view/frame";
+import type { NavigationChange } from "@destack/environment/browser";
 import type { ObjectReference } from "@destack/sync";
 import { color } from "@destack/theme/tokens.stylex";
 import type { View } from "@destack/view/declare";
 import type { PanelRegion } from "@destack/package/manifest";
 import { present } from "@destack/schema";
-import { sidebar } from "@destack/view/setting";
+import { shell } from "@destack/view/setting";
 import { ActionDialog, ActionMenu, ShortcutDialog, ShortcutHint } from "../action/index.ts";
-import { Header, type HeaderElementProperties, HeaderTitle } from "../header/index.ts";
-import {
-    Sidebar,
-    SidebarInset,
-    SidebarProvider,
-    SidebarRail,
-    SidebarTrigger,
-} from "../sidebar/index.ts";
+import { Button } from "../button/index.ts";
+import { tabbablesIn } from "../focus/index.ts";
+import { Header, type HeaderElementProperties } from "../header/index.ts";
+import { Icon } from "../icon/index.ts";
+import { InspectorPanel } from "../inspector/index.ts";
 import { ObjectLinkContext } from "../object-chip/index.ts";
+import {
+    Shell,
+    ShellBottom,
+    ShellContent,
+    ShellEnd,
+    ShellStart,
+    toggleStart,
+    useShell,
+} from "../shell/index.ts";
 import { Toaster } from "../toast/index.ts";
+
+/** The regions a page outside a shell frames its panels in, in the order it lays them out. */
+const REGIONS = ["start", "end", "bottom"] as const satisfies readonly PanelRegion[];
 
 /** The styles of a frame's parts. */
 const styles = style.create({
-    // fill a panel's own frame with its content
+    // fill a panel's own frame with its content, on the regions' surface
     panel: {
         display: "flex",
         flexDirection: "column",
@@ -46,33 +71,29 @@ const styles = style.create({
         backgroundColor: color.sidebar,
         color: color.foreground,
     },
-    // stack the screen and its bottom panels in a column
-    column: {
+    // fill the frame or the shell's content with the screen
+    screens: {
         display: "flex",
         flexDirection: "column",
         flexGrow: 1,
-        minHeight: 0,
+        minInlineSize: 0,
+        minBlockSize: 0,
+        overflow: "hidden",
+        backgroundColor: color.background,
     },
-    // set the screen beside its end panels
-    row: {
-        display: "flex",
+    // fill a region with a panel's frame
+    region: {
         flexGrow: 1,
-        minHeight: 0,
-    },
-    // let the screen take the room its panels leave
-    main: {
-        display: "flex",
-        flexDirection: "column",
-        flexGrow: 1,
-        minWidth: 0,
+        inlineSize: "100%",
+        borderStyle: "none",
     },
 });
 
 /** The view a frame shows, absent outside a frame. */
 const FrameContext = createContext<View | undefined>(undefined);
 
-/** The properties of a frame. */
-export interface FrameProperties {
+/** The properties of a frame's root. */
+export interface FrameRootProperties {
     /** The view whose screens and panels the frame shows. */
     readonly view: View;
     /** The app's own dialogs, beside the screens and panels. */
@@ -82,17 +103,17 @@ export interface FrameProperties {
 /**
  * Render an app's frame: the panel its shell opens, else its screens, with the dialogs of actions.
  *
- * Outside a shell, the frame lays out the view's panels around its screens itself.
+ * Outside a shell, the page is the shell of its own tab, and frames its panels around its screens.
  */
-export function Frame(properties: FrameProperties): JSX.Element {
-    // store the sidebar's state as the person leaves it on this device
-    const [layout, store] = useSetting(sidebar);
-
-    // show what the host opens, the same on the server and in the browser
+export function FrameRoot(properties: FrameRootProperties): JSX.Element {
+    // show what the shell opens, the same on the server and in the browser
     const host = useHost();
     const panel = host?.panel ?? null;
 
-    // link objects to their pages: the view's own screen, else Home's at the host, none without either
+    // read whether the view draws a panel itself, else the frame draws its own of the name
+    const isDeclared = (name: string) => properties.view.panels.some((each) => each.name === name);
+
+    // link objects to their pages: the view's own screen, else Home's at the shell, none without either
     const link = useLink(properties.view);
     const linkObject = (reference: ObjectReference) =>
         host === null && properties.view.destination(reference) === undefined
@@ -103,36 +124,37 @@ export function Frame(properties: FrameProperties): JSX.Element {
         <FrameContext value={properties.view}>
             <ObjectLinkContext value={linkObject}>
                 <Toaster>
-                    <SidebarProvider
-                        scroll="inset"
-                        open={layout().isOpen}
-                        onOpenChange={(isOpen) => void store({ ...layout(), isOpen })}
-                        width={layout().width ?? undefined}
-                        onWidthCommit={(width) => void store({ ...layout(), width })}
-                    >
-                        <Switch>
-                            {/* The panel the shell opens */}
-                            <Match when={panel !== null}>
-                                <div {...style.attrs(text.sm, styles.panel)}>
-                                    <PanelOutlet
-                                        view={properties.view}
-                                        name={present(panel, "the host's panel")}
-                                    />
-                                </div>
-                            </Match>
+                    <Switch>
+                        {/* The panel the shell opens: the view's, else the frame's own */}
+                        <Match when={panel !== null}>
+                            <div {...style.attrs(text.sm, styles.panel)}>
+                                <Show
+                                    when={panel === Frame.inspector && !isDeclared(Frame.inspector)}
+                                    fallback={
+                                        <PanelOutlet
+                                            view={properties.view}
+                                            name={present(panel, "the shell's panel")}
+                                        />
+                                    }
+                                >
+                                    <InspectorPanel view={properties.view} />
+                                </Show>
+                            </div>
+                        </Match>
 
-                            {/* The screens of the shell's tab */}
-                            <Match when={host !== null}>
-                                <FrameScreens view={properties.view} />
-                            </Match>
+                        {/* The screens of the shell's tab */}
+                        <Match when={host !== null}>
+                            <div {...style.attrs(text.sm, styles.screens)}>
+                                <Outlet view={properties.view} />
+                            </div>
+                        </Match>
 
-                            {/* The panels around the screens, outside a shell */}
-                            <Match when={host === null}>
-                                <FrameLayout view={properties.view} />
-                            </Match>
-                        </Switch>
-                        {properties.children}
-                    </SidebarProvider>
+                        {/* The page as the shell of its own tab */}
+                        <Match when={host === null}>
+                            <FrameWindow view={properties.view} />
+                        </Match>
+                    </Switch>
+                    {properties.children}
 
                     {/* Dialogs of actions, which a panel leaves to the shell */}
                     <Show when={panel === null}>
@@ -147,73 +169,159 @@ export function Frame(properties: FrameProperties): JSX.Element {
     );
 }
 
-/** Render the view's screen for the address, inset beside the sidebar. */
-function FrameScreens(properties: { readonly view: View }): JSX.Element {
-    return (
-        <SidebarInset>
-            <div {...style.attrs(text.sm, styles.column)}>
-                <Outlet view={properties.view} />
-            </div>
-        </SidebarInset>
-    );
-}
-
-/** Render the view's panels around its screens: start in the sidebar, end beside, bottom below. */
-function FrameLayout(properties: { readonly view: View }): JSX.Element {
-    // group the panels by their region
-    const locale = useLocale();
-    const placed = (region: PanelRegion) =>
-        properties.view.panels.filter((panel) => panel.region === region);
-
-    return (
-        <>
-            {/* Start panels, under the view's title */}
-            <Show when={placed("start").length > 0}>
-                <Sidebar collapsible="offcanvas">
-                    <Header>
-                        <HeaderTitle>{locale().render(properties.view.title)}</HeaderTitle>
-                    </Header>
-                    <For each={placed("start")}>
-                        {(panel) => <PanelOutlet view={properties.view} name={panel.name} />}
-                    </For>
-                    <SidebarRail />
-                </Sidebar>
-            </Show>
-
-            {/* The screen, its end panels beside it and its bottom panels below */}
-            <SidebarInset>
-                <div {...style.attrs(text.sm, styles.column)}>
-                    <div {...style.attrs(styles.row)}>
-                        <div {...style.attrs(styles.main)}>
-                            <Outlet view={properties.view} />
-                        </div>
-                        <For each={placed("end")}>
-                            {(panel) => <PanelOutlet view={properties.view} name={panel.name} />}
-                        </For>
-                    </div>
-                    <For each={placed("bottom")}>
-                        {(panel) => <PanelOutlet view={properties.view} name={panel.name} />}
-                    </For>
-                </div>
-            </SidebarInset>
-        </>
-    );
-}
-
-/** Render the header atop a screen in a frame: the sidebar's toggle, then where the person is. */
+/** Render a screen's header in a frame: the start region's toggle, then where the person is. */
 export function FrameHeader(properties: HeaderElementProperties): JSX.Element {
-    // toggle the sidebar outside a shell, where the frame lays out the start panels itself
+    // toggle the start region outside a shell, where the page frames its panels itself
     const view = useFrame();
-    const isLaidOut = useHost() === null && view.panels.some(({ region }) => region === "start");
+    const isToggled = useHost() === null && view.panels.some(({ region }) => region === "start");
 
     return (
         <Header {...omit(properties, "children")}>
-            <Show when={isLaidOut}>
-                <SidebarTrigger />
+            <Show when={isToggled}>
+                <FrameToggle />
             </Show>
             {properties.children}
         </Header>
     );
+}
+
+/** Render the button folding the start region of the page's own shell. */
+function FrameToggle(): JSX.Element {
+    const shellState = useShell();
+    const locale = useLocale();
+
+    return (
+        <Button
+            isIconOnly
+            variant="ghost"
+            aria-label={locale().render(toggleStart.title)}
+            aria-pressed={shellState.layout().folded.includes("start") ? "false" : "true"}
+            onClick={() => shellState.toggle("start")}
+        >
+            <Icon icon="panel-left" />
+        </Button>
+    );
+}
+
+/**
+ * Render the page as the shell of its own tab, with its panels framed around its screens.
+ *
+ * Each panel loads the page's own address in a frame, and follows the page's entry as a tab's.
+ */
+function FrameWindow(properties: { readonly view: View }): JSX.Element {
+    // store the regions as the person arranges them on this device
+    const [layout, store] = useSetting(shell);
+
+    // follow the page's entry, as a shell sends it to the panels of its tab
+    const { navigation } = useEnvironment();
+    const context = useView();
+    const root = () => `${untrack(context).base}/${untrack(context).view}`;
+    const entryOf = (change: NavigationChange): FrameEntry => {
+        const url = new URL(change.entry.url);
+
+        return {
+            tab: Frame.page,
+            path: FrameNavigation.path(url, new URL(root(), url), untrack(context).base),
+            index: change.entry.index,
+            state: LocationState.nullable().parse(change.entry.state ?? null),
+            type: change.type,
+        };
+    };
+    const [entry, setEntry] = createSignal(
+        entryOf({ entry: navigation.currentEntry, type: "replace" }),
+        { ownedWrite: true },
+    );
+    const listening = navigation.on((change) => setEntry(entryOf(change)));
+    onCleanup(() => listening[Symbol.dispose]());
+
+    // make each panel's frame, the view's and the frame's own, moving and prompting in the page
+    const actions = useActions();
+    const link = useLink(properties.view);
+    const panels = Frame.panels(properties.view.panels);
+    const frames = new Map(
+        panels.map((panel) => [
+            panel.name,
+            new Frame({
+                navigate: (path, history, state) => {
+                    const url = new URL(`${root()}${path}`, navigation.currentEntry.url);
+                    navigation.navigate(url.href, { history, state });
+                },
+                traverse: (delta) => navigation.go(delta),
+                prompt: async (question) => await actions.ask(question),
+                open: (object) => navigation.navigate(link(object).href),
+                run: (keybinding) => {
+                    // run the keybinding's action where the person is
+                    const action = actions.require(keybinding.action);
+                    actions.start(action, document.activeElement, keybinding.input);
+                },
+                blur: (direction) => {
+                    // step the focus from the panel, round the page's ends
+                    const tabbable = tabbablesIn(document.body);
+                    const at = tabbable.findIndex((each) => each === document.activeElement);
+                    const step = direction === "forward" ? 1 : -1;
+                    tabbable.at((at + step) % tabbable.length)?.focus();
+                },
+            }),
+        ]),
+    );
+
+    // show the panels the page's entry
+    createEffect(entry, (shown) => {
+        for (const frame of frames.values()) {
+            frame.show(shown);
+        }
+    });
+
+    // frame the panels at the document's own address, read as each launches
+    const locale = useLocale();
+    const placed = (region: PanelRegion) => panels.filter((panel) => panel.region === region);
+    const framed = (region: PanelRegion) => (
+        <For each={placed(region)}>
+            {(panel) => (
+                <FrameElement
+                    address={framedAddress()}
+                    category="main"
+                    panel={panel.name}
+                    frame={present(frames.get(panel.name), `the frame of panel '${panel.name}'`)}
+                    title={locale().render(panel.title)}
+                    xstyle={styles.region}
+                />
+            )}
+        </For>
+    );
+    const regions = {
+        start: ShellStart,
+        end: ShellEnd,
+        bottom: ShellBottom,
+    } satisfies Record<PanelRegion, typeof ShellStart>;
+
+    return (
+        <Shell layout={layout()} onLayoutChange={(next) => void store(next)}>
+            {/* Screens */}
+            <ShellContent>
+                <div {...style.attrs(text.sm, styles.screens)}>
+                    <Outlet view={properties.view} />
+                </div>
+            </ShellContent>
+
+            {/* Regions with panels */}
+            <For each={REGIONS.filter((region) => placed(region).length > 0)}>
+                {(region) => {
+                    const Region = regions[region];
+
+                    return <Region>{framed(region)}</Region>;
+                }}
+            </For>
+        </Shell>
+    );
+}
+
+/** Read the document's own address, shown by the page as the shell of its frames. */
+function framedAddress(): URL {
+    const url = new URL(document.URL);
+    url.searchParams.set(HOST_PARAMETER, url.origin);
+
+    return url;
 }
 
 /** Read the view of the nearest frame. */

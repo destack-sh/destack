@@ -26,7 +26,9 @@ import { Scope } from "@destack/sync";
 import { CodeBlockContent } from "@destack/ui/code-block";
 import { Diff } from "@destack/ui/diff";
 import { Icon } from "@destack/ui/icon";
-import { Sidebar, SidebarContent, SidebarProvider, SidebarTrigger } from "@destack/ui/sidebar";
+import { PanelContent } from "@destack/ui/panel";
+import { Shell, ShellContent, ShellStart } from "@destack/ui/shell";
+import { ShellLayout } from "@destack/view/frame/layout";
 import { Toaster } from "@destack/ui/toast";
 import { DIRECTORIES } from "./fixture/components.ts";
 import { isRepeat } from "./fixture/scenarios.ts";
@@ -142,7 +144,7 @@ test("render long code to strings", async () => {
     }).toEqual({ lines: 200, rows: 400, marks: 600 });
 });
 
-test("render sidebar and toaster", async () => {
+test("render shell regions and toaster", async () => {
     // render on a server's environment in a world of its own
     await using simulation = testSimulation();
     const server = BrowserEnvironment.server(
@@ -156,24 +158,23 @@ test("render sidebar and toaster", async () => {
             actions={new ActionRegistry()}
             sprite={new IconSprite(new IconLibrary([]), new IconSpriteStream())}
         >
-            <SidebarProvider>
-                <Sidebar>
-                    <SidebarContent>Notebooks</SidebarContent>
-                </Sidebar>
-                <SidebarTrigger />
+            <Shell layout={ShellLayout.of()} onLayoutChange={() => undefined}>
+                <ShellStart>
+                    <PanelContent>Notebooks</PanelContent>
+                </ShellStart>
+                <ShellContent />
                 <Toaster />
-            </SidebarProvider>
+            </Shell>
         </PageRoot>
     ));
 
-    // the server renders the defaults with their hydration keys: an expanded sidebar on a wide screen and an empty stack
+    // the server renders the shown start region with its handle, the content, and an empty stack
     expect(html.replaceAll(CLASS_ATTRIBUTE, "").replaceAll(ICON_BODY, "$1$2")).toBe(
-        '<div _hk=00005040 data-slot="sidebar-wrapper">' +
-            '<div _hk=0000504240 data-slot="sidebar" id="00000" data-open data-variant="sidebar" data-side="left"><div _hk=0000504241>' +
-            '<div _hk=000050424240 data-slot="sidebar-content">Notebooks</div></div></div>' +
-            '<button _hk=0000504c50 data-variant="ghost" data-size="default" type="button" aria-label="Toggle sidebar" aria-controls="00000" aria-expanded="true" data-slot="sidebar-trigger">' +
-            '<svg _hk=0000504c570 viewBox="0 0 24 24" fill="none" stroke="currentColor" width="1em" height="1em" aria-hidden="true" data-slot="icon"></svg></button>' +
-            '<section _hk=0000504o1 aria-label="Notifications" aria-live="polite" aria-relevant="additions text" aria-atomic="false" tabindex="-1" data-slot="toaster" data-position="bottom-right">' +
+        '<div _hk=0000040 data-slot="shell">' +
+            '<aside _hk=00000450 data-slot="shell-start"><div _hk=0000045140 data-slot="panel-content">Notebooks</div>' +
+            '<div _hk=000004560 data-slot="shell-handle" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Resize"></div></aside>' +
+            '<main _hk=000004a0 data-slot="shell-content"></main>' +
+            '<section _hk=000004l1 aria-label="Notifications" aria-live="polite" aria-relevant="additions text" aria-atomic="false" tabindex="-1" data-slot="toaster" data-position="bottom-right">' +
             '<ol popover="manual" data-slot="toaster-stack" style="--x-height:0px"></ol></section></div>',
     );
 });

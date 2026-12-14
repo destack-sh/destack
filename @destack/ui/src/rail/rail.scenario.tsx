@@ -3,16 +3,15 @@ import { defineScenario } from "@destack/scenario";
 import { Avatar, AvatarFallback } from "../avatar/index.ts";
 import { Icon } from "../icon/index.ts";
 import {
-    Sidebar,
-    SidebarContent,
-    SidebarGroup,
-    SidebarGroupLabel,
-    SidebarInset,
-    SidebarMenu,
-    SidebarMenuButton,
-    SidebarMenuItem,
-    SidebarProvider,
-} from "../sidebar/index.ts";
+    PanelContent,
+    PanelGroup,
+    PanelGroupLabel,
+    PanelMenu,
+    PanelMenuButton,
+    PanelMenuItem,
+} from "../panel/index.ts";
+import { Shell, ShellContent, ShellStart } from "../shell/index.ts";
+import { ShellLayout } from "@destack/view/frame/layout";
 import { Rail, RailContent, RailFooter, RailHeader, RailItem } from "./rail.tsx";
 import { viewInteraction } from "@destack/view/scenario";
 
@@ -76,7 +75,7 @@ export const railBesideSidebar = defineScenario({
     description: t`A space's apps down a rail, beside the shown app's places in a sidebar.`,
     layout: "fullscreen",
     render: () => (
-        <SidebarProvider>
+        <Shell layout={ShellLayout.of()} onLayoutChange={() => undefined}>
             {/* Apps */}
             <Rail aria-label="Apps">
                 <RailContent>
@@ -93,26 +92,26 @@ export const railBesideSidebar = defineScenario({
             </Rail>
 
             {/* Places of the shown app */}
-            <Sidebar>
-                <SidebarContent>
-                    <SidebarGroup>
-                        <SidebarGroupLabel>Tasks</SidebarGroupLabel>
-                        <SidebarMenu>
-                            <SidebarMenuItem>
-                                <SidebarMenuButton active>Active</SidebarMenuButton>
-                            </SidebarMenuItem>
-                            <SidebarMenuItem>
-                                <SidebarMenuButton>Backlog</SidebarMenuButton>
-                            </SidebarMenuItem>
-                            <SidebarMenuItem>
-                                <SidebarMenuButton>All tasks</SidebarMenuButton>
-                            </SidebarMenuItem>
-                        </SidebarMenu>
-                    </SidebarGroup>
-                </SidebarContent>
-            </Sidebar>
-            <SidebarInset />
-        </SidebarProvider>
+            <ShellStart>
+                <PanelContent>
+                    <PanelGroup>
+                        <PanelGroupLabel>Tasks</PanelGroupLabel>
+                        <PanelMenu>
+                            <PanelMenuItem>
+                                <PanelMenuButton active>Active</PanelMenuButton>
+                            </PanelMenuItem>
+                            <PanelMenuItem>
+                                <PanelMenuButton>Backlog</PanelMenuButton>
+                            </PanelMenuItem>
+                            <PanelMenuItem>
+                                <PanelMenuButton>All tasks</PanelMenuButton>
+                            </PanelMenuItem>
+                        </PanelMenu>
+                    </PanelGroup>
+                </PanelContent>
+            </ShellStart>
+            <ShellContent />
+        </Shell>
     ),
 });
 

@@ -3,8 +3,8 @@ import { defineScenario } from "@destack/scenario";
 import { loadView } from "@destack/view";
 import { defineScreen, defineView } from "@destack/view/declare";
 import { viewInteraction } from "@destack/view/scenario";
-import { SidebarContent } from "../sidebar/index.ts";
-import { Frame, FrameHeader } from "./frame.tsx";
+import { PanelContent } from "../panel/index.ts";
+import { FrameHeader, FrameRoot } from "./frame.tsx";
 
 /** The groceries list, as the notes' one screen. */
 function Groceries() {
@@ -19,10 +19,10 @@ function Groceries() {
 /** The notes' lists, as their start panel. */
 function Lists() {
     return (
-        <SidebarContent>
+        <PanelContent>
             <p>Groceries</p>
             <p>Reading list</p>
-        </SidebarContent>
+        </PanelContent>
     );
 }
 
@@ -43,22 +43,27 @@ const notes = defineView({
     title: t.context("title")`Notes`,
     screens: [groceries],
     panels: [lists],
-    component: async () => ({ default: () => <Frame view={notes} /> }),
+    component: async () => ({ default: () => <FrameRoot view={notes} /> }),
 });
 
 /** The notes' root, its screen and panel loaded. */
 const Notes = await loadView(notes);
 
-/** An app's frame outside a shell: the view's title atop its start panel, and its screen beside. */
+/** An app's frame outside a shell, its start panel and the default inspector beside its screen. */
 export const frameNotes = defineScenario({
     of: notes,
     interaction: viewInteraction,
     name: "notes",
-    description: t`A frame with the view's title atop the sidebar and a screen beside it.`,
+    description: t`A frame outside a shell, its start panel and the default inspector framed beside its screen.`,
     layout: "fullscreen",
     render: () => <Notes />,
     then: [
         { count: { text: "Milk, bread, apples" }, is: 1 },
-        { count: { text: "Notes" }, is: 1 },
+        { count: { role: "button", name: "Toggle sidebar" }, is: 1 },
+        { count: { text: "Reading list", within: { frame: "Navigation" } }, is: 1 },
+        {
+            count: { text: "No selection", within: { frame: "Inspector" } },
+            is: 1,
+        },
     ],
 });

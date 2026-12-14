@@ -1,17 +1,17 @@
 import { t } from "@destack/locale";
 import { defineAction } from "@destack/object";
 
-/** Show the sidebar, or hide it. */
-export const toggleSidebar = defineAction({
-    name: "sidebar.toggle",
+/** Fold the start region away, or unfold it. */
+export const toggleStart = defineAction({
+    name: "start.toggle",
     title: t.context("action")`Toggle sidebar`,
     category: t.context("title")`View`,
     keybinding: "mod+b",
 });
 
-/** Show the inspector across from the navigation, or hide it. */
-export const toggleInspector = defineAction({
-    name: "inspector.toggle",
+/** Fold the end region away, or unfold it. */
+export const toggleEnd = defineAction({
+    name: "end.toggle",
     title: t.context("action")`Toggle inspector`,
     category: t.context("title")`View`,
     keybinding: "mod+alt+b",

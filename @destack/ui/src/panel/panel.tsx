@@ -1,0 +1,494 @@
+import { type ActionInputs, field } from "@destack/object";
+import { state } from "@destack/theme/state";
+import { t } from "@destack/locale";
+import * as style from "@destack/style";
+import { media } from "@destack/style/media.stylex";
+import { color, icon, radius, size, space, stroke, weight } from "@destack/theme/tokens.stylex";
+import { text } from "@destack/theme/text";
+import {
+    Boundary,
+    createContext,
+    createUniqueId,
+    type JSX,
+    merge,
+    omit,
+    useContext,
+} from "@destack/view";
+import {
+    type ComponentProperties,
+    defineComponent,
+    type RenderProperties,
+} from "@destack/view/declare";
+import { BoundaryFailure } from "../boundary/index.ts";
+import { ActionButton, type ActionButtonProperties } from "../action/index.ts";
+import { CollectionBuilder } from "../collection/index.ts";
+import { icons } from "../icon/icons.stylex.ts";
+import { Input, type InputProperties } from "../input/index.ts";
+import { type ElementProperties, type Render, renderElement } from "../render/index.ts";
+import { Skeleton } from "../skeleton/index.ts";
+import { entryMarker } from "./marker.stylex.ts";
+
+/** The 32-bit FNV-1a offset basis, which starts each skeleton row's hash. */
+const FNV_OFFSET = 2_166_136_261;
+
+/** The 32-bit FNV-1a prime, which mixes each character into the hash. */
+const FNV_PRIME = 16_777_619;
+
+/** The styles of a panel's parts. */
+const styles = style.create({
+    header: { display: "flex", flexDirection: "column", gap: space[2], padding: space[2] },
+    footer: { display: "flex", flexDirection: "column", gap: space[2], padding: space[2] },
+    content: {
+        display: "flex",
+        flex: 1,
+        flexDirection: "column",
+        gap: space[2],
+        minHeight: 0,
+        overflow: "auto",
+    },
+    input: {
+        width: "100%",
+        backgroundColor: color.background,
+        boxShadow: "none",
+    },
+    separator: {
+        height: 0,
+        marginInline: space[2],
+        borderTopStyle: "solid",
+        borderTopWidth: stroke.border,
+        borderTopColor: color.border,
+    },
+    // center a first row in the band under a bar, as a rail's first place
+    group: {
+        position: "relative",
+        display: "flex",
+        flexDirection: "column",
+        padding: space[2],
+        paddingBlockStart: {
+            default: space[2],
+            ":first-child": `calc((${size[3]} - ${size[2]}) / 2)`,
+        },
+    },
+    groupLabel: {
+        display: "flex",
+        alignItems: "center",
+        gap: space.rowGap,
+        height: size[2],
+        paddingInline: space.rowInset,
+        color: color.mutedForeground,
+        fontWeight: weight.medium,
+        whiteSpace: "nowrap",
+    },
+    groupAction: { position: "absolute", top: space[3], right: space[3] },
+    menu: {
+        display: "flex",
+        flexDirection: "column",
+        gap: stroke.border,
+    },
+    menuItem: { position: "relative" },
+    // lay out a row's icon and words, the icon at the theme's size
+    menuButton: {
+        [icons.size]: icon.base,
+        display: "flex",
+        alignItems: "center",
+        gap: space.rowGap,
+        width: "100%",
+        overflow: "hidden",
+        paddingInline: space.rowInset,
+        borderRadius: radius[3],
+        color: {
+            default: color.mutedForeground,
+            ":hover": { default: null, [media.hover]: color.foreground },
+        },
+        textAlign: "start",
+        whiteSpace: "nowrap",
+        cursor: "pointer",
+    },
+    menuAction: { position: "absolute", top: space[1], right: space[1] },
+    menuBadge: {
+        position: "absolute",
+        display: "flex",
+        alignItems: "center",
+        insetBlock: 0,
+        insetInlineEnd: space.rowInset,
+        color: {
+            default: color.mutedForeground,
+            [media.forcedColors]: {
+                default: "CanvasText",
+                [style.when.ancestor(":has([data-active])", entryMarker)]: "HighlightText",
+            },
+        },
+        forcedColorAdjust: { default: null, [media.forcedColors]: "none" },
+        fontVariantNumeric: "tabular-nums",
+        pointerEvents: "none",
+    },
+    skeleton: {
+        display: "flex",
+        alignItems: "center",
+        gap: space.rowGap,
+        height: size[2],
+        paddingInline: space.rowInset,
+    },
+    skeletonIcon: {
+        width: icon.base,
+        height: icon.base,
+        borderRadius: radius[2],
+    },
+    skeletonText: {
+        flex: 1,
+    },
+    skeletonWidth: (textWidth: string) => ({
+        width: textWidth,
+    }),
+    skeletonLine: {
+        width: "100%",
+        height: space[4],
+    },
+    menuSub: {
+        display: "flex",
+        flexDirection: "column",
+        gap: space[1],
+        // draw the line under the middle of the parent row's icon
+        marginInlineStart: `calc(${space.rowInset} + ${icon.base} / 2)`,
+        paddingInlineStart: space[2],
+        borderInlineStartStyle: "solid",
+        borderInlineStartWidth: stroke.border,
+        borderInlineStartColor: color.border,
+    },
+});
+
+/** The height of a menu button in each size. */
+const sizes = style.create({
+    default: { height: size[2] },
+    sm: { height: size[1] },
+    lg: { height: size[4] },
+});
+
+/** The group that a group label labels. */
+interface PanelGroupState {
+    /** The id of its label. */
+    readonly label: string;
+    /** Its rendered labels. */
+    readonly labels: CollectionBuilder<string>;
+}
+
+/** The group around a group label, or null outside a group. */
+const PanelGroupContext = createContext<PanelGroupState | null>(null);
+
+/** The properties people change in a panel entry's controls and inspector. */
+const PANEL_MENU_BUTTON_PROPERTIES = {
+    active: field
+        .boolean()
+        .labeled(t.context("label")`Active`)
+        .described(t`Marks the link to the page a person is on.`)
+        .default(false),
+    size: field
+        .enum({
+            sm: { title: t.context("option")`Small` },
+            default: { title: t.context("option")`Default` },
+            lg: { title: t.context("option")`Large` },
+        })
+        .labeled(t.context("label")`Size`)
+        .described(t`How tall the entry is.`)
+        .default("default"),
+};
+
+/** The properties people change in a nested panel entry's controls and inspector. */
+const PANEL_MENU_SUB_BUTTON_PROPERTIES = {
+    active: field
+        .boolean()
+        .labeled(t.context("label")`Active`)
+        .described(t`Marks the link to the page a person is on.`)
+        .default(false),
+};
+
+/** The properties of an element of a panel, the native element's attributes included. */
+export type PanelElementProperties<Attributes> = Omit<Attributes, "class"> & ElementProperties;
+
+/** The properties of a panel entry besides its declared ones: its link. */
+export type PanelMenuButtonAttributes = PanelElementProperties<
+    JSX.ButtonHTMLAttributes<HTMLButtonElement> & JSX.AnchorHTMLAttributes<HTMLAnchorElement>
+> & {
+    /** The link target, which renders the button as a link. */
+    readonly href?: string | undefined;
+    /** Render another element with the button's attributes, such as a router's link. */
+    readonly render?: Render | undefined;
+};
+
+/** The properties of a nested panel entry besides its declared ones: its link's. */
+export type PanelMenuSubButtonAttributes = PanelElementProperties<
+    JSX.AnchorHTMLAttributes<HTMLAnchorElement>
+> & {
+    /** Render another element with the link's attributes, such as a router's link. */
+    readonly render?: Render;
+};
+
+/** Render the top of a panel. */
+export function PanelHeader(
+    properties: PanelElementProperties<JSX.HTMLAttributes<HTMLDivElement>>,
+): JSX.Element {
+    return renderElement("div", "panel-header", bounded(properties), styles.header);
+}
+
+/** Render the bottom of a panel. */
+export function PanelFooter(
+    properties: PanelElementProperties<JSX.HTMLAttributes<HTMLDivElement>>,
+): JSX.Element {
+    return renderElement("div", "panel-footer", bounded(properties), styles.footer);
+}
+
+/** Render the scrolling middle of a panel with its groups. */
+export function PanelContent(
+    properties: PanelElementProperties<JSX.HTMLAttributes<HTMLDivElement>>,
+): JSX.Element {
+    return renderElement("div", "panel-content", bounded(properties), styles.content);
+}
+
+/** Render a search or filter field of a panel, an input sized to it. */
+export function PanelInput(properties: InputProperties): JSX.Element {
+    return (
+        <Input data-slot="panel-input" {...properties} xstyle={[styles.input, properties.xstyle]} />
+    );
+}
+
+/** Render a line between parts of a panel. */
+export function PanelSeparator(
+    properties: PanelElementProperties<JSX.HTMLAttributes<HTMLDivElement>>,
+): JSX.Element {
+    return renderElement("div", "panel-separator", properties, styles.separator, {
+        role: "separator",
+    });
+}
+
+/** Render a group of a panel's menus. */
+export function PanelGroup(
+    properties: PanelElementProperties<JSX.HTMLAttributes<HTMLDivElement>>,
+): JSX.Element {
+    // label the group by its rendered label
+    const group: PanelGroupState = {
+        label: createUniqueId(),
+        labels: new CollectionBuilder<string>(),
+    };
+
+    return (
+        <PanelGroupContext value={group}>
+            {renderElement("div", "panel-group", properties, styles.group, {
+                role: "group",
+                get "aria-labelledby"() {
+                    return group.labels.size() > 0 ? group.label : undefined;
+                },
+            })}
+        </PanelGroupContext>
+    );
+}
+
+/** Render the label of a group. */
+export function PanelGroupLabel(
+    properties: PanelElementProperties<JSX.HTMLAttributes<HTMLDivElement>>,
+): JSX.Element {
+    // label the group around it while it renders
+    const group = useContext(PanelGroupContext);
+    group?.labels.add(group.label);
+
+    return renderElement("div", "panel-group-label", properties, [text.xs, styles.groupLabel], {
+        id: group?.label,
+    });
+}
+
+/** Render an action's button in the corner of a group, such as one that adds an entry. */
+export function PanelGroupAction<Inputs extends ActionInputs>(
+    properties: ActionButtonProperties<Inputs>,
+): JSX.Element {
+    return (
+        <ActionButton
+            isIconOnly
+            variant="ghost"
+            size="sm"
+            data-slot="panel-group-action"
+            {...properties}
+            xstyle={[styles.groupAction, properties.xstyle]}
+        />
+    );
+}
+
+/** Render the body of a group. */
+export function PanelGroupContent(
+    properties: PanelElementProperties<JSX.HTMLAttributes<HTMLDivElement>>,
+): JSX.Element {
+    return renderElement("div", "panel-group-content", properties, null);
+}
+
+/** Render a list of menu entries. */
+export function PanelMenu(
+    properties: PanelElementProperties<JSX.HTMLAttributes<HTMLUListElement>>,
+): JSX.Element {
+    return renderElement("ul", "panel-menu", properties, styles.menu);
+}
+
+/** Render one entry of a menu. */
+export function PanelMenuItem(
+    properties: PanelElementProperties<JSX.LiHTMLAttributes<HTMLLIElement>>,
+): JSX.Element {
+    return renderElement("li", "panel-menu-item", properties, [entryMarker, styles.menuItem]);
+}
+
+/** Render an entry's button, or its link with `href`. */
+export const PanelMenuButton = defineComponent({
+    name: "panelMenuButton",
+    properties: PANEL_MENU_BUTTON_PROPERTIES,
+    render(
+        properties: RenderProperties<
+            PanelMenuButtonAttributes,
+            typeof PANEL_MENU_BUTTON_PROPERTIES
+        >,
+    ): JSX.Element {
+        // render a link for an address, else a button
+        const rest = omit(properties, "active", "size");
+
+        return renderElement(
+            () => (properties.href === undefined ? "button" : "a"),
+            "panel-menu-button",
+            rest,
+            () => [
+                state.focus,
+                state.hover,
+                styles.menuButton,
+                sizes[properties.size],
+                properties.active && state.current,
+            ],
+            {
+                get type() {
+                    return properties.href === undefined ? "button" : undefined;
+                },
+                get "data-active"() {
+                    return properties.active ? "" : undefined;
+                },
+                get "aria-current"() {
+                    return properties.active ? "page" : undefined;
+                },
+            },
+        );
+    },
+});
+
+/** The properties of a panel entry, its native attributes included. */
+export type PanelMenuButtonProperties = ComponentProperties<typeof PanelMenuButton>;
+
+/** Render a placeholder row of a menu while its entries load: a square for its icon, and a line. */
+export function PanelMenuSkeleton(
+    properties: PanelElementProperties<JSX.HTMLAttributes<HTMLDivElement>>,
+): JSX.Element {
+    // vary the text's width between rows
+    const rest = omit(properties, "children");
+    const textWidth = `${50 + (hashOf(createUniqueId()) % 40)}%`;
+
+    return renderElement("div", "panel-menu-skeleton", rest, styles.skeleton, {
+        get children() {
+            return (
+                <>
+                    <Skeleton xstyle={styles.skeletonIcon} />
+                    <div {...style.attrs(styles.skeletonText, styles.skeletonWidth(textWidth))}>
+                        <Skeleton xstyle={styles.skeletonLine} />
+                    </div>
+                </>
+            );
+        },
+    });
+}
+
+/** Render an action's button at the end of an entry, such as one that adds a sub-entry. */
+export function PanelMenuAction<Inputs extends ActionInputs>(
+    properties: ActionButtonProperties<Inputs>,
+): JSX.Element {
+    return (
+        <ActionButton
+            isIconOnly
+            variant="ghost"
+            size="sm"
+            data-slot="panel-menu-action"
+            {...properties}
+            xstyle={[styles.menuAction, properties.xstyle]}
+        />
+    );
+}
+
+/** Render a count or status at the end of an entry. */
+export function PanelMenuBadge(
+    properties: PanelElementProperties<JSX.HTMLAttributes<HTMLDivElement>>,
+): JSX.Element {
+    return renderElement("div", "panel-menu-badge", properties, [text.xs, styles.menuBadge]);
+}
+
+/** Render a nested list of an entry's sub-entries. */
+export function PanelMenuSub(
+    properties: PanelElementProperties<JSX.HTMLAttributes<HTMLUListElement>>,
+): JSX.Element {
+    return renderElement("ul", "panel-menu-sub", properties, styles.menuSub);
+}
+
+/** Render one sub-entry. */
+export function PanelMenuSubItem(
+    properties: PanelElementProperties<JSX.LiHTMLAttributes<HTMLLIElement>>,
+): JSX.Element {
+    return renderElement("li", "panel-menu-sub-item", properties, styles.menuItem);
+}
+
+/** Render a sub-entry's link, marked as the current page when active. */
+export const PanelMenuSubButton = defineComponent({
+    name: "panelMenuSubButton",
+    properties: PANEL_MENU_SUB_BUTTON_PROPERTIES,
+    render(
+        properties: RenderProperties<
+            PanelMenuSubButtonAttributes,
+            typeof PANEL_MENU_SUB_BUTTON_PROPERTIES
+        >,
+    ): JSX.Element {
+        const rest = omit(properties, "active");
+
+        return renderElement(
+            "a",
+            "panel-menu-sub-button",
+            rest,
+            () => [
+                state.focus,
+                state.hover,
+                styles.menuButton,
+                sizes.sm,
+                properties.active && state.current,
+            ],
+            {
+                get "aria-current"() {
+                    return properties.active ? "page" : undefined;
+                },
+                get "data-active"() {
+                    return properties.active ? "" : undefined;
+                },
+            },
+        );
+    },
+});
+
+/** The properties of a nested panel entry, the native link's attributes included. */
+export type PanelMenuSubButtonProperties = ComponentProperties<typeof PanelMenuSubButton>;
+
+/** Catch a failure of a part's children inside the part. */
+function bounded(
+    properties: PanelElementProperties<JSX.HTMLAttributes<HTMLDivElement>>,
+): PanelElementProperties<JSX.HTMLAttributes<HTMLDivElement>> {
+    return merge(properties, {
+        get children() {
+            return <Boundary fallback={BoundaryFailure}>{properties.children}</Boundary>;
+        },
+    });
+}
+
+/** Hash an identifier to a whole number, alike on the server and in the hydrating page. */
+function hashOf(id: string): number {
+    // mix each character into the hash
+    let hash = FNV_OFFSET;
+    for (const character of id) {
+        hash = Math.imul(hash ^ character.charCodeAt(0), FNV_PRIME) >>> 0;
+    }
+
+    return hash;
+}

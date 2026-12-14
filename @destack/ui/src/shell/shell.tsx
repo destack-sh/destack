@@ -11,6 +11,8 @@ import {
     createSignal,
     type JSX,
     omit,
+    onCleanup,
+    useActions,
     useContext,
     useEnvironment,
     useLocale,
@@ -19,7 +21,8 @@ import { Icon } from "../icon/index.ts";
 import { Move } from "../interaction/index.ts";
 import { type ElementProperties, mergeProperties, renderElement } from "../render/index.ts";
 import { StatusBarButton, type StatusBarButtonProperties } from "../status-bar/index.ts";
-import { ShellLayout } from "./layout.ts";
+import { ShellLayout } from "@destack/view/frame/layout";
+import { toggleEnd, toggleStart } from "./actions.ts";
 
 /** The height of a shell: its host's size container. */
 const VIEWPORT_HEIGHT = "100cqh";
@@ -204,7 +207,11 @@ export function useShell(): ShellState {
 
 /** Render an app's frame: a rail, its regions around its content, and a status bar under them. */
 export function Shell(properties: ShellProperties): JSX.Element {
+    // fold the side regions by their actions
     const shell = new ShellState(properties);
+    const actions = useActions();
+    onCleanup(actions.handle(toggleStart, { run: () => shell.toggle("start") }));
+    onCleanup(actions.handle(toggleEnd, { run: () => shell.toggle("end") }));
 
     return (
         <ShellContext value={shell}>
@@ -218,6 +225,7 @@ export function Shell(properties: ShellProperties): JSX.Element {
 
 /** Render a shell's start region, between its rail and its content. */
 export function ShellStart(properties: ShellElementProperties<HTMLElement>): JSX.Element {
+    // NOTE #Incomplete: show the side regions as sheets over the content on narrow screens
     return <ShellRegion {...properties} region="start" />;
 }
 
