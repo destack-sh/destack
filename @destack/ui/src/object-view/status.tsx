@@ -4,7 +4,7 @@ import { creating, type ObjectRow, Place } from "@destack/object";
 import * as style from "@destack/style";
 import { motion, space } from "@destack/theme/tokens.stylex";
 import {
-    Errored,
+    Boundary,
     type JSX,
     Loading,
     Match,
@@ -15,7 +15,7 @@ import {
     useLocale,
     useActionContext,
 } from "@destack/view";
-import { ViewState } from "@destack/view/declare";
+import { type ErrorFallbackProperties, ViewState } from "@destack/view/declare";
 import { ActionButton } from "../action/index.ts";
 import { Button } from "../button/index.ts";
 import {
@@ -69,11 +69,7 @@ export function ObjectViewStatus<Row extends ObjectRow>(
     const query = () => properties.query;
 
     return (
-        <Errored
-            fallback={(thrown: () => unknown, reset: () => void) => (
-                <ObjectViewError failure={Failure.of(thrown())} onRetry={reset} />
-            )}
-        >
+        <Boundary fallback={ObjectViewError}>
             <Loading fallback={<ObjectViewLoading />}>
                 <Switch>
                     {/* Rows, or the empty groups the view keeps */}
@@ -95,7 +91,7 @@ export function ObjectViewStatus<Row extends ObjectRow>(
                     </Match>
                 </Switch>
             </Loading>
-        </Errored>
+        </Boundary>
     );
 }
 
@@ -109,12 +105,7 @@ export function ObjectViewLoading(): JSX.Element {
 }
 
 /** Render the state a failure left a query in, and a retry where it may pass. */
-export function ObjectViewError(properties: {
-    /** The failure. */
-    readonly failure: Failure;
-    /** Read the query again. */
-    readonly onRetry: () => void;
-}): JSX.Element {
+export function ObjectViewError(properties: ErrorFallbackProperties): JSX.Element {
     // read how the state the failure left reads
     const locale = useLocale();
     const described = () => ViewState.describe(ViewState.of(properties.failure));
@@ -130,7 +121,7 @@ export function ObjectViewError(properties: {
             </EmptyHeader>
             <Show when={Failure.isTransient(properties.failure)}>
                 <EmptyContent>
-                    <Button variant="outline" onClick={() => properties.onRetry()}>
+                    <Button variant="outline" onClick={() => properties.retry()}>
                         {locale().render(t.context("action")`Try again`)}
                     </Button>
                 </EmptyContent>
