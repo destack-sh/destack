@@ -91,8 +91,15 @@ export class SimulatedClock implements Clock {
     timeout(milliseconds: number): AbortSignal {
         // abort as the web's timeout signal does, outside the counted waits
         const controller = new AbortController();
+
+        // record where the signal was created in its reason's stack
+        const site = abortTrace.begin();
         this.#wait(milliseconds, false).then(
-            () => controller.abort(new DOMException("signal timed out", "TimeoutError")),
+            () => {
+                const reason = new DOMException("signal timed out", "TimeoutError");
+                abortTrace.create(reason, site);
+                controller.abort(reason);
+            },
             (error: unknown) => controller.abort(error),
         );
 
