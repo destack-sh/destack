@@ -15,6 +15,9 @@ import {
 import { ObjectReference, ObjectTypeReference } from "@destack/sync";
 import type { ObjectType } from "../object/object.ts";
 import { FieldChoice } from "../field/choice.ts";
+import { TimeUnit } from "../field/unit.ts";
+import { TextSchema } from "../sequence/schema.ts";
+import { ValueType } from "../presentation/value.ts";
 import { Choice } from "../presentation/choice.ts";
 import { Place } from "./place.ts";
 import { OBJECT_SCHEMAS } from "../trait/presentable.ts";
@@ -25,23 +28,38 @@ import {
     ObjectInput,
 } from "./variable.ts";
 
-/** The kinds of value a person gives, objects and choices aside. */
-export const VALUE_KINDS = ["text", "boolean", "time", "date", "person"] as const;
+/** The kinds of value an input takes. */
+const VALUE_KINDS = [
+    "text",
+    "boolean",
+    "time",
+    "duration",
+    "date",
+    "person",
+    "message",
+    "number",
+    "json",
+    "choice",
+    "object",
+] as const satisfies readonly ValueType["kind"][];
 
-/** The type of the JSON value of each kind a person gives. */
+/** The type of the JSON value of each kind its JSON type alone checks. */
 const VALUE_TYPES = {
     text: "string",
     boolean: "boolean",
     time: "number",
+    duration: "number",
 } as const;
 
-/** What an input of each plain kind takes, as a refusal reads. */
+/** What an input of each kind takes, as a refusal reads, objects and choices aside. */
 const EXPECTED = {
     text: "text",
     boolean: "true or false",
     time: "a time in milliseconds",
+    duration: "a duration",
     date: "a date",
     person: "a person",
+    message: "a message",
     number: "a number within its limits",
     json: "a value its schema takes",
 } as const;
@@ -79,29 +97,22 @@ const PROPERTY = schema.looseObject({
 /** Whether a person must give an input, may, or leaves it to its default. */
 export type InputPresence = "required" | "optional" | "default";
 
-/** What an input takes: a value, one of some choices, or objects from a source. */
-export type ActionValue =
-    | { readonly kind: (typeof VALUE_KINDS)[number] }
-    | (NumberInput & { readonly kind: "number" })
-    | {
-          readonly kind: "json";
-          /** The JSON Schema the value meets, whose name, such as a color's, picks its input. */
-          readonly schema: JsonObject;
-      }
-    | { readonly kind: "choice"; readonly choices: readonly FieldChoice[] }
-    | {
-          readonly kind: "object";
-          /** The types the objects are of, any type for a reference that names none. */
-          readonly types: readonly ObjectType[] | "any";
-          /** Where they come from. */
-          readonly source: ActionSource;
-          /** The condition they meet for the action to apply, absent for any. */
-          readonly where: JsonCondition | undefined;
-          /** The field they share with the objects the action is on, absent for none. */
-          readonly within: string | undefined;
-          /** The field referring to the objects the action is on, absent for none. */
-          readonly under: string | undefined;
-      };
+/** What an input takes: a value of a type, or objects with where they come from. */
+export type ActionType =
+    | Exclude<ValueType, { readonly kind: "object" }>
+    | (Extract<ValueType, { readonly kind: "object" }> & ActionObjects);
+
+/** Where an input's objects come from, and which of them it takes. */
+export interface ActionObjects {
+    /** Where they come from. */
+    readonly source: ActionSource;
+    /** The condition they meet for the action to apply, absent for any. */
+    readonly where: JsonCondition | undefined;
+    /** The field they share with the objects the action is on, absent for none. */
+    readonly within: string | undefined;
+    /** The field referring to the objects the action is on, absent for none. */
+    readonly under: string | undefined;
+}
 
 /** One input of an action, as people and programs give it: its name, its label, what it takes. */
 export class ActionInput {
@@ -112,7 +123,7 @@ export class ActionInput {
     /** Whether the person must give it, may, or leaves it to its default. */
     readonly presence: InputPresence;
     /** What it takes. */
-    readonly value: ActionValue;
+    readonly type: ActionType;
     /** The key of the variable places give it by, absent for any other input. */
     readonly variable: string | undefined;
     /** The icon beside its name, absent for none. */
@@ -124,7 +135,7 @@ export class ActionInput {
 
     /** Create an input. */
     constructor(
-        definition: Pick<ActionInput, "name" | "label" | "presence" | "value"> &
+        definition: Pick<ActionInput, "name" | "label" | "presence" | "type"> &
             Partial<Pick<ActionInput, "icon" | "description" | "default">> &
             Partial<Pick<ActionInput, "variable">>,
     ) {
@@ -132,7 +143,7 @@ export class ActionInput {
         this.name = definition.name;
         this.label = definition.label;
         this.presence = definition.presence;
-        this.value = definition.value;
+        this.type = definition.type;
         this.variable = definition.variable;
         this.icon = definition.icon;
         this.description = definition.description;
@@ -141,13 +152,13 @@ export class ActionInput {
 
     /** Narrow an input of objects to some types, unchanged for undefined. */
     narrow(types: readonly ObjectType[] | undefined): ActionInput {
-        return types === undefined || this.value.kind !== "object"
+        return types === undefined || this.type.kind !== "object"
             ? this
             : new ActionInput({
                   name: this.name,
                   label: this.label,
                   presence: this.presence,
-                  value: { ...this.value, types },
+                  type: { ...this.type, types },
                   variable: this.variable,
                   icon: this.icon,
                   description: this.description,
@@ -159,11 +170,11 @@ export class ActionInput {
     title(localization: Localization): string {
         return this.label !== undefined
             ? localization.render(this.label)
-            : this.value.kind === "object" &&
-                this.value.types !== "any" &&
-                this.value.types.length === 1
+            : this.type.kind === "object" &&
+                this.type.types !== "any" &&
+                this.type.types.length === 1
               ? localization.render(
-                    present(this.value.types[0], "the input's type").declared.title,
+                    present(this.type.types[0], "the input's type").declared.title,
                     { count: 1 },
                 )
               : this.name;
@@ -172,14 +183,9 @@ export class ActionInput {
     /** Read a non-object value the input takes as a choice, titled in a locale. */
     choice(value: JsonValue, localization: Localization): Choice {
         // title a listed choice as listed, then a date, a time and a number in the reader's format
-        const { value: taken } = this;
+        const { type: taken } = this;
         if (taken.kind === "choice") {
-            const listed = taken.choices.find((each) => each.value === value);
-
-            return Choice.of(
-                listed ?? { value: schema.union([schema.string(), schema.number()]).parse(value) },
-                localization,
-            );
+            return ValueType.choice(taken, value, localization);
         } else if (taken.kind === "date") {
             const date = PlainDate.parse(value);
 
@@ -188,7 +194,7 @@ export class ActionInput {
                 title: localization.plainDate(date, { month: "short", day: "numeric" }),
             };
         } else if (taken.kind === "time") {
-            const time = schema.number().parse(value);
+            const time = ValueType.milliseconds(taken, value);
 
             return { value, title: localization.date(time, { month: "short", day: "numeric" }) };
         } else if (taken.kind === "number") {
@@ -220,7 +226,7 @@ export class ActionInput {
                 name,
                 label: undefined,
                 presence: isOptional ? "default" : "required",
-                value: {
+                type: {
                     kind: "object",
                     types: [type],
                     source,
@@ -237,7 +243,7 @@ export class ActionInput {
                 name,
                 label,
                 presence: isOptional ? "default" : inner.presence,
-                value: inner.value,
+                type: inner.type,
                 variable,
                 default: inner.default,
             });
@@ -249,7 +255,7 @@ export class ActionInput {
         const outer = SCHEMA.parse(definition);
         const presence = PRESENCES[outer.type] ?? "required";
         const inner = presence === "required" ? outer : SCHEMA.parse(outer.def.innerType);
-        const value: ActionValue =
+        const type: ActionType =
             inner.type === "enum"
                 ? {
                       kind: "choice",
@@ -257,6 +263,7 @@ export class ActionInput {
                           .array(schema.string())
                           .parse(inner.options)
                           .map((each) => ({ value: each })),
+                      machine: undefined,
                   }
                 : inner.type === "number"
                   ? { kind: "number", ...NumberInput.of(definition) }
@@ -272,14 +279,14 @@ export class ActionInput {
             name,
             label: undefined,
             presence,
-            value,
+            type,
             default: defaultValue === undefined ? undefined : JsonValue.of(defaultValue),
         });
     }
 
     /** The objects the input takes, absent for a value or a choice. */
-    get objects(): Extract<ActionValue, { readonly kind: "object" }> | undefined {
-        return this.value.kind === "object" ? this.value : undefined;
+    get objects(): Extract<ActionType, { readonly kind: "object" }> | undefined {
+        return this.type.kind === "object" ? this.type : undefined;
     }
 
     /** Read what places give for the input, the nearest first. */
@@ -320,16 +327,16 @@ export class ActionInput {
     /** List the inputs of some a person still gives: those needed, and those they may give. */
     static asked(inputs: readonly ActionInput[], values: JsonObject): ActionInput[] {
         return inputs.filter(
-            ({ name, presence, value }) =>
+            ({ name, presence, type }) =>
                 values[name] === undefined &&
-                (presence === "required" || (presence === "optional" && value.kind !== "json")),
+                (presence === "required" || (presence === "optional" && type.kind !== "json")),
         );
     }
 
     /** Report whether the input takes a value: objects of its type, a choice, or its kind. */
     takes(value: JsonValue): boolean {
         // take objects of the type, several only where several are selected
-        const taken = this.value;
+        const taken = this.type;
         if (taken.kind === "object") {
             const isSeveral = Array.isArray(value) && taken.source === "selected";
             const references = schema
@@ -354,9 +361,11 @@ export class ActionInput {
         else if (taken.kind === "number") {
             return typeof value === "number" && NumberInput.takes(taken, value);
         }
-        // take JSON its schema takes
+        // take JSON its schema takes, and a message
         else if (taken.kind === "json") {
             return fromJsonSchema(taken.schema, OBJECT_SCHEMAS).safeParse(value).success;
+        } else if (taken.kind === "message") {
+            return Message.safeParse(value).success;
         }
 
         return typeof value === VALUE_TYPES[taken.kind];
@@ -365,7 +374,7 @@ export class ActionInput {
     /** Tell what the input takes, as a refusal of another value reads. */
     expected(): string {
         // list its objects' types or its choices, else the kind of value
-        const taken = this.value;
+        const taken = this.type;
         if (taken.kind === "object") {
             return taken.types === "any"
                 ? "any object"
@@ -379,36 +388,43 @@ export class ActionInput {
 
     /** Describe the input by its name, its label, its presence and what it takes. */
     describe(): ActionInputDescription {
-        // describe its choices, or its objects
-        const { name, label, presence, value, variable, icon, description, default: given } = this;
+        // describe what each kind needs: choices, numbers, a schema, objects, a form or a unit
+        const { name, label, presence, type, variable, icon, description, default: given } = this;
         const shared = {
             name,
             ...(label === undefined ? {} : { label }),
             presence,
-            kind: value.kind,
+            kind: type.kind,
             ...(variable === undefined ? {} : { variable }),
             ...(icon === undefined ? {} : { icon }),
             ...(description === undefined ? {} : { description }),
             ...(given === undefined ? {} : { default: given }),
         };
-        if (value.kind === "choice") {
-            return { ...shared, choices: [...value.choices] };
-        } else if (value.kind === "number") {
-            const { kind: _kind, ...numbers } = value;
+        if (type.kind === "choice") {
+            return { ...shared, choices: [...type.choices] };
+        } else if (type.kind === "number") {
+            const { kind: _kind, ...numbers } = type;
 
             return Object.keys(numbers).length === 0 ? shared : { ...shared, numbers };
-        } else if (value.kind === "json") {
-            return { ...shared, schema: value.schema };
-        } else if (value.kind === "object") {
+        } else if (type.kind === "json") {
+            return { ...shared, schema: type.schema };
+        } else if (type.kind === "object") {
             return {
                 ...shared,
-                types:
-                    value.types === "any" ? "any" : value.types.map((type) => type.typeReference),
-                source: value.source,
-                ...(value.where === undefined ? {} : { where: value.where }),
-                ...(value.within === undefined ? {} : { within: value.within }),
-                ...(value.under === undefined ? {} : { under: value.under }),
+                types: type.types === "any" ? "any" : type.types.map((each) => each.typeReference),
+                source: type.source,
+                ...(type.where === undefined ? {} : { where: type.where }),
+                ...(type.within === undefined ? {} : { within: type.within }),
+                ...(type.under === undefined ? {} : { under: type.under }),
             };
+        }
+        // describe a text's form, and a time's or a duration's unit
+        else if (type.kind === "text") {
+            return { ...shared, form: type.form };
+        } else if (type.kind === "time") {
+            return { ...shared, unit: type.unit, precision: type.precision };
+        } else if (type.kind === "duration") {
+            return { ...shared, unit: type.unit };
         }
 
         return shared;
@@ -419,42 +435,62 @@ export class ActionInput {
         description: ActionInputDescription,
         typeOf: (reference: ObjectTypeReference) => ObjectType,
     ): ActionInput {
-        // read its choices, or its objects
-        const { name, label, presence, kind, icon } = description;
-        const value: ActionValue =
-            kind === "choice"
-                ? { kind, choices: description.choices ?? [] }
-                : kind === "object"
-                  ? {
-                        kind,
-                        types: ActionInput.#typesOf(
-                            present(description.types, `the types of input '${name}'`),
-                            typeOf,
-                        ),
-                        source: present(description.source, `the source of input '${name}'`),
-                        where: description.where,
-                        within: description.within,
-                        under: description.under,
-                    }
-                  : kind === "number"
-                    ? { kind, ...description.numbers }
-                    : kind === "json"
-                      ? {
-                            kind,
-                            schema: present(description.schema, `the schema of input '${name}'`),
-                        }
-                      : { kind };
+        const { name, label, presence, icon } = description;
 
         return new ActionInput({
             name,
             label,
             presence,
-            value,
+            type: ActionInput.#type(description, typeOf),
             variable: description.variable,
             icon,
             description: description.description,
             default: description.default,
         });
+    }
+
+    /** Read what a described input takes, finding the type of its objects. */
+    static #type(
+        description: ActionInputDescription,
+        typeOf: (reference: ObjectTypeReference) => ObjectType,
+    ): ActionType {
+        // read choices, objects, numbers and a schema
+        const { name, kind } = description;
+        if (kind === "choice") {
+            return { kind, choices: description.choices ?? [], machine: undefined };
+        } else if (kind === "object") {
+            return {
+                kind,
+                types: ActionInput.#typesOf(
+                    present(description.types, `the types of input '${name}'`),
+                    typeOf,
+                ),
+                source: present(description.source, `the source of input '${name}'`),
+                where: description.where,
+                within: description.within,
+                under: description.under,
+            };
+        } else if (kind === "number") {
+            return { kind, ...description.numbers };
+        } else if (kind === "json") {
+            return { kind, schema: present(description.schema, `the schema of input '${name}'`) };
+        }
+        // read a text's form, its spans by the core text schema, and a time's or duration's unit
+        else if (kind === "text") {
+            const form = present(description.form, `the form of input '${name}'`);
+
+            return form === "spans" ? { kind, form, schema: TextSchema.of() } : { kind, form };
+        } else if (kind === "time") {
+            return {
+                kind,
+                unit: present(description.unit, `the unit of input '${name}'`),
+                precision: present(description.precision, `the precision of input '${name}'`),
+            };
+        } else if (kind === "duration") {
+            return { kind, unit: present(description.unit, `the unit of input '${name}'`) };
+        }
+
+        return { kind };
     }
 
     /** Find the types a description's objects are of, keeping any type as it is. */
@@ -466,31 +502,35 @@ export class ActionInput {
     }
 
     /** Read the input of each item of a list value. */
-    static item(value: ActionValue): ActionValue | undefined {
+    static item(type: ValueType): ActionType | undefined {
         // read the items of an array schema, named, registered or not
-        if (value.kind !== "json") {
+        if (type.kind !== "json") {
             return undefined;
         }
-        const list = SchemaReference.resolve(value.schema, OBJECT_SCHEMAS);
+        const list = SchemaReference.resolve(type.schema, OBJECT_SCHEMAS);
         const items: JsonValue | undefined = list["items"];
         if (list["type"] !== "array" || items === undefined || !JsonValue.isObject(items)) {
             return undefined;
         }
 
         // copy the document's definitions to the items
-        const definitions = value.schema["$defs"];
+        const definitions = type.schema["$defs"];
         const item = definitions === undefined ? items : { ...items, $defs: definitions };
 
-        return ActionInput.ofSchema("item", item, "required").value;
+        return ActionInput.ofSchema("item", item, "required").type;
     }
 
     /** Read an input a JSON Schema takes. */
     static ofSchema(name: string, value: JsonValue, presence: InputPresence): ActionInput {
         // take one of its choices, or a value of its type
         const { type, enum: choices, default: given } = PROPERTY.parse(value);
-        const taken: ActionValue =
+        const taken: ActionType =
             choices !== undefined
-                ? { kind: "choice", choices: choices.map((each) => ({ value: each })) }
+                ? {
+                      kind: "choice",
+                      choices: choices.map((each) => ({ value: each })),
+                      machine: undefined,
+                  }
                 : type === "number" || type === "integer"
                   ? { kind: "number", ...NumberInput.ofJson(value) }
                   : plainOr(
@@ -498,7 +538,7 @@ export class ActionInput {
                         typeof type === "string" ? SCHEMA_KINDS[type] : undefined,
                     );
 
-        return new ActionInput({ name, label: undefined, presence, value: taken, default: given });
+        return new ActionInput({ name, label: undefined, presence, type: taken, default: given });
     }
 }
 
@@ -511,9 +551,15 @@ export const ActionInputDescription = schema.object({
     /** Whether the person must give it, may, or leaves it to its default. */
     presence: schema.enum(["required", "optional", "default"]),
     /** What it takes. */
-    kind: schema.enum([...VALUE_KINDS, "number", "json", "choice", "object"]),
+    kind: schema.enum(VALUE_KINDS),
     /** The key of the variable places give it by. */
     variable: schema.string().min(1).exactOptional(),
+    /** How a text is stored: plain, or as a text's spans. */
+    form: schema.enum(["plain", "spans"]).exactOptional(),
+    /** The unit a time or a duration counts in. */
+    unit: TimeUnit.exactOptional(),
+    /** How precise a time is. */
+    precision: schema.enum(["minute", "millisecond"]).exactOptional(),
     /** The numbers of a number, any when absent. */
     numbers: NumberInput.exactOptional(),
     /** The JSON Schema of a JSON value. */
@@ -541,9 +587,13 @@ export const ActionInputDescription = schema.object({
 export type ActionInputDescription = schema.Infer<typeof ActionInputDescription>;
 
 /** Read what a schema takes: its plain kind, or JSON of it where it is named or of no kind. */
-function plainOr(description: JsonObject, plain: "text" | "boolean" | undefined): ActionValue {
+function plainOr(description: JsonObject, plain: "text" | "boolean" | undefined): ActionType {
     // keep a named schema, such as a color's, whatever JSON it is, so its own input shows
     const isNamed = typeof description["$ref"] === "string";
 
-    return plain === undefined || isNamed ? { kind: "json", schema: description } : { kind: plain };
+    return plain === undefined || isNamed
+        ? { kind: "json", schema: description }
+        : plain === "text"
+          ? { kind: plain, form: "plain" }
+          : { kind: plain };
 }

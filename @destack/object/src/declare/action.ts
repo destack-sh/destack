@@ -164,9 +164,9 @@ export class Action<Inputs extends ActionInputs = ActionInputs> {
         // take what a call is on, else the first input a place gives
         const { target } = this.call ?? {};
 
-        return this.inputs.find(({ name, value, variable }) =>
+        return this.inputs.find(({ name, type, variable }) =>
             target === undefined
-                ? variable !== undefined || (value.kind === "object" && value.source !== "picked")
+                ? variable !== undefined || (type.kind === "object" && type.source !== "picked")
                 : name === target,
         );
     }

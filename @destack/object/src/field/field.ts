@@ -1,13 +1,10 @@
 import { ObjectReference, ObjectTypeReference, Subject } from "@destack/sync";
 import type { IconName } from "@destack/icon";
 import type { SchemaIssue } from "@orpc/contract";
-import {
-    ActionInput,
-    type InputPresence,
-    type ActionValue,
-    type VALUE_KINDS,
-} from "../declare/input.ts";
+import { ActionInput, type ActionType, type InputPresence } from "../declare/input.ts";
+import { ValueType } from "../presentation/value.ts";
 import { NumberInput } from "../declare/number.ts";
+import { TimeUnit } from "./unit.ts";
 import { PackageId } from "@destack/package";
 import {
     bigint,
@@ -85,19 +82,6 @@ const STRUCTURE = schema.looseObject({});
 /** The path to the digests of a file's parts in it. */
 const PARTS = "parts";
 
-/** The microseconds in a millisecond. */
-const MICROSECONDS_PER_MILLISECOND = 1000;
-
-/** The units durations and times count in. */
-export const TimeUnit = Object.assign(schema.enum(["millisecond", "microsecond"]), {
-    /** Convert a count of a unit to milliseconds. */
-    milliseconds(value: number, unit: TimeUnit): number {
-        return unit === "microsecond" ? value / MICROSECONDS_PER_MILLISECOND : value;
-    },
-});
-/** The unit a duration or time counts in. */
-export type TimeUnit = schema.Infer<typeof TimeUnit>;
-
 /** The meanings of fields beyond their stored values. */
 export const FIELD_TYPES = [
     "string",
@@ -161,21 +145,11 @@ const BUILDER_TYPES: Readonly<Record<FieldSource["builder"], FieldType>> = {
     variant: "variant",
 };
 
-/** The JSON Schema of any JSON value, which a field of no schema of its own takes. */
-const ANY_JSON = JsonValue.object(toJsonSchema(schema.json()));
-
 /** The part a variant stores its kind under, as tagged unions call it. */
 const VARIANT_TAG = "kind";
 
-/** The kinds of value people give for a field, by its meaning. */
-const VALUE_KIND: Readonly<Partial<Record<FieldType, (typeof VALUE_KINDS)[number]>>> = {
-    string: "text",
-    text: "text",
-    boolean: "boolean",
-    time: "time",
-    date: "date",
-    subject: "person",
-};
+/** The field types whose values are plain text. */
+const PLAIN_TEXT: ReadonlySet<FieldType> = new Set(["string", "bigint", "fractionalIndex"]);
 
 /** The extra permissions reading or writing one field requires. */
 export interface FieldAccess {
@@ -1054,51 +1028,75 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
         return this.#reference?.kind === "principal" ? [this.#reference.target] : undefined;
     }
 
-    /** Build the action input the field takes: an object, a choice, or a value of its kind. */
-    actionInput(name: string, presence?: InputPresence): ActionInput {
-        // take an object of a reference's type or types, one of the field's choices, or a value
-        const type = this.type === "reference" ? this.target?.() : undefined;
+    /** Read what the field's values are: their kind, and what reading and taking one need. */
+    get valueType(): ValueType {
+        // take objects of a reference's type or types, one of the field's choices, or a number
         const { source } = this;
-        const value: ActionValue =
-            type !== undefined
-                ? {
-                      kind: "object",
-                      types: [type],
-                      source: "picked",
-                      where: undefined,
-                      within: this.within,
-                      under: undefined,
-                  }
-                : this.types !== undefined
-                  ? {
-                        kind: "object",
-                        types: Field.#objectTypes(this.types),
-                        source: "picked",
-                        where: undefined,
-                        within: undefined,
-                        under: undefined,
-                    }
-                  : this.choices !== undefined
-                    ? { kind: "choice", choices: this.choices }
-                    : source.builder === "integer" || source.builder === "number"
-                      ? { kind: "number", ...Field.numbers(source, this.format) }
-                      : source.builder === "json"
-                        ? {
-                              kind: "json",
-                              schema: JsonValue.object(
-                                  toJsonSchema(source.arguments[0], OBJECT_SCHEMAS),
-                              ),
-                          }
-                        : this.principals !== undefined
-                          ? { kind: "person" }
-                          : Field.plain(VALUE_KIND[this.type]);
+        const target = this.type === "reference" ? this.target?.() : undefined;
+        if (target !== undefined) {
+            return { kind: "object", types: [target] };
+        } else if (this.types !== undefined) {
+            return { kind: "object", types: Field.#objectTypes(this.types) };
+        } else if (this.choices !== undefined) {
+            return { kind: "choice", choices: this.choices, machine: this.machine };
+        } else if (source.builder === "integer" || source.builder === "number") {
+            return { kind: "number", ...Field.numbers(source, this.format) };
+        }
+        // take JSON its schema takes, and a person
+        else if (source.builder === "json") {
+            const described = toJsonSchema(source.arguments[0], OBJECT_SCHEMAS);
+
+            return { kind: "json", schema: JsonValue.object(described) };
+        } else if (source.builder === "subject" || this.principals !== undefined) {
+            return { kind: "person" };
+        }
+        // take a time to the minute, a duration in its unit, a count, a date and a truth
+        else if (source.builder === "time") {
+            return { kind: "time", unit: "millisecond", precision: "minute" };
+        } else if (source.builder === "duration") {
+            return { kind: "duration", unit: source.arguments[0] };
+        } else if (this.type === "rollup") {
+            return {
+                kind: "number",
+                ...(this.format === undefined ? {} : { format: this.format }),
+            };
+        } else if (this.type === "date" || this.type === "boolean") {
+            return { kind: this.type };
+        }
+        // take a message, a text's spans, or plain text
+        else if (this.type === "message") {
+            return { kind: "message" };
+        } else if (this.type === "text") {
+            return {
+                kind: "text",
+                form: "spans",
+                schema: present(this.textSchema, "a text's schema"),
+            };
+        } else if (PLAIN_TEXT.has(this.type)) {
+            return { kind: "text", form: "plain" };
+        }
+
+        // take any JSON
+        return ValueType.any;
+    }
+
+    /** Build the action input the field takes: objects picked, else a value of its type. */
+    actionInput(name: string, presence?: InputPresence): ActionInput {
+        // pick objects of a reference's type within the field's scope, or of its types anywhere
+        const { valueType } = this;
+        const within =
+            this.type === "reference" && this.target !== undefined ? this.within : undefined;
+        const type: ActionType =
+            valueType.kind === "object"
+                ? { ...valueType, source: "picked", where: undefined, within, under: undefined }
+                : valueType;
         const declared = this.isDefault ? "default" : this.required ? "required" : "optional";
 
         return new ActionInput({
             name,
             label: this.label,
             presence: presence ?? declared,
-            value,
+            type,
             icon: this.icon,
             description: this.description,
             default: this.initial === undefined ? undefined : JsonValue.of(this.initial.value),
@@ -2062,11 +2060,6 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
             build: (name) => integer(name).validate(chosen),
             ...WRITTEN,
         });
-    }
-
-    /** Read what a field of a plain kind takes, any JSON for a field of none. */
-    static plain(kind: (typeof VALUE_KINDS)[number] | undefined): ActionValue {
-        return kind === undefined ? { kind: "json", schema: ANY_JSON } : { kind };
     }
 
     /** Read the numbers a number field takes, and how people read them. */

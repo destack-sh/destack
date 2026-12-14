@@ -12,7 +12,7 @@ function read(inputs: Readonly<Record<string, Parameters<typeof ActionInput.of>[
             throw new TypeError("no input takes objects");
         });
 
-        return [name, input.value, back.value];
+        return [name, input.type, back.type];
     });
 }
 

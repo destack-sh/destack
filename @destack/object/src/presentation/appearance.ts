@@ -6,7 +6,7 @@ import type { ObjectType } from "../object/object.ts";
 import { Numbered } from "../trait/numbered.ts";
 import { Icon, Presentation } from "../trait/presentable.ts";
 import type { Choice } from "./choice.ts";
-import { ObjectValue } from "./value.ts";
+import { ValueType } from "./value.ts";
 
 /** How an object looks wherever it shows: its title, icon, color and card. */
 export interface ObjectAppearance {
@@ -18,8 +18,8 @@ export interface ObjectAppearance {
     readonly color: Hue | undefined;
     /** The object's subtitle as plain text, else its first extension's, none without one. */
     readonly description: string | undefined;
-    /** The values of the fields its card shows beside the title, such as a task's status. */
-    readonly card: readonly ObjectValue[];
+    /** The values its card shows beside the title by field name, such as a task's status. */
+    readonly card: JsonObject;
 }
 
 /** How an object looks, read from its row through its type's presentation. */
@@ -36,7 +36,13 @@ export const ObjectAppearance = {
             icon: ObjectAppearance.icon(type, row, localization),
             color: ObjectAppearance.color(type, row, context, localization),
             description: ObjectAppearance.description(type, row, localization),
-            card: type.card.map((name) => ObjectValue.of(type, name, row[name], localization)),
+            card: Object.fromEntries(
+                type.card.flatMap((name) => {
+                    const value = type.value(row, name);
+
+                    return value === undefined ? [] : [[name, value]];
+                }),
+            ),
         };
     },
 
@@ -45,9 +51,17 @@ export const ObjectAppearance = {
         // read the type's own subtitle, none while empty
         const { subtitle } = type.presentation;
         if (subtitle !== undefined) {
-            const value = ObjectValue.of(type, subtitle, row[subtitle], localization);
+            const valueType = type.valueType(subtitle);
+            const value = type.value(row, subtitle);
+            if (
+                (valueType.kind !== "text" && valueType.kind !== "message") ||
+                value === undefined
+            ) {
+                return undefined;
+            }
+            const text = ValueType.text(valueType, value, localization);
 
-            return value.kind === "text" && value.value !== "" ? value.value : undefined;
+            return text === "" ? undefined : text;
         }
 
         // read the subtitles of the extensions the row has, as parts of the object

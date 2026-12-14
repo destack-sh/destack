@@ -8,7 +8,6 @@ import type { ObjectType } from "../object/object.ts";
 import type { FieldChoice } from "../field/choice.ts";
 import type { Field } from "../field/field.ts";
 import type { Icon } from "../trait/presentable.ts";
-import type { ObjectValue } from "./value.ts";
 import type { ObjectGroup, ObjectView } from "./view.ts";
 
 /** One of the values a person picks, groups or filters by, with how it looks. */
@@ -25,8 +24,8 @@ export interface Choice {
     readonly description?: string | undefined;
     /** The passage a search matched, none without one. */
     readonly excerpt?: string | undefined;
-    /** The values an object's card shows beside its title, none for a plain value. */
-    readonly card?: readonly ObjectValue[] | undefined;
+    /** The values an object's card shows by field name, none for a plain value. */
+    readonly card?: JsonObject | undefined;
 }
 
 /** One of the values a person picks, groups or filters by, with how it looks. */

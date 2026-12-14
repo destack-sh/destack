@@ -251,6 +251,7 @@ test("roundtrip action descriptions", () => {
                             label: t`Title`,
                             presence: "required",
                             kind: "text",
+                            form: "plain",
                             icon: "type",
                             description: t`The note's heading.`,
                         },
@@ -896,7 +897,7 @@ function filled(action: Action, places: readonly Place[], given: JsonObject = {}
         given,
     );
 
-    return { values, initial, asked: asked.map((each) => [each.name, each.value.kind]) };
+    return { values, initial, asked: asked.map((each) => [each.name, each.type.kind]) };
 }
 
 test("fill from places", () => {
@@ -1015,7 +1016,7 @@ test("fill from places", () => {
 
 test("label method inputs", () => {
     expect(
-        ActionCall.of(issue, "edit").inputs.map((each) => [each.name, each.label, each.value.kind]),
+        ActionCall.of(issue, "edit").inputs.map((each) => [each.name, each.label, each.type.kind]),
     ).toEqual([
         ["target", undefined, "object"],
         ["title", t`Title`, "text"],
@@ -1103,7 +1104,7 @@ test("offer field setters", () => {
 
     expect({
         title: Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" }).render(action.title),
-        inputs: action.inputs.map(({ name, value }) => [name, value.kind]),
+        inputs: action.inputs.map(({ name, type }) => [name, type.kind]),
         method: action.call?.method,
     }).toEqual({
         // read the label isolated from the title around it, as MessageFormat 2 isolates every value
@@ -1481,14 +1482,18 @@ test("read schema choices", () => {
         { package: notes },
     );
 
-    expect(group.inputs.map(({ name, presence, value }) => [name, presence, value])).toEqual([
+    expect(group.inputs.map(({ name, presence, type }) => [name, presence, type])).toEqual([
         [
             "field",
             "required",
-            { kind: "choice", choices: [{ value: "status" }, { value: "assignee" }] },
+            {
+                kind: "choice",
+                choices: [{ value: "status" }, { value: "assignee" }],
+                machine: undefined,
+            },
         ],
         ["limit", "default", { kind: "number" }],
-        ["title", "optional", { kind: "text" }],
+        ["title", "optional", { kind: "text", form: "plain" }],
         ["isShown", "required", { kind: "boolean" }],
         [
             "range",

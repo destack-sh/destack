@@ -8,9 +8,9 @@ export {
     type FieldType,
     type IdentifierOf,
     StateMachine,
-    TimeUnit,
     type StateStage,
 } from "./field.ts";
+export { TimeUnit } from "./unit.ts";
 export { ChoiceDefinition, FieldChoice, Outcome } from "./choice.ts";
 export { FractionalIndex } from "./fractional-index.ts";
 export {

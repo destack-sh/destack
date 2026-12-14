@@ -58,7 +58,7 @@ test("derive filters from fields", () => {
         .filters()
         .map(({ input, comparisons }) => [
             input.name,
-            input.value.kind,
+            input.type.kind,
             comparisons.map((comparison) => comparison.name),
         ]);
 
@@ -166,7 +166,7 @@ test("write a filter's condition by its default comparison", () => {
 });
 
 test("derive sorts from fields", () => {
-    const sorts = task.sorts().map(({ name, value }) => [name, value.kind]);
+    const sorts = task.sorts().map(({ name, type }) => [name, type.kind]);
 
     expect(sorts).toEqual([
         ["title", "text"],
@@ -179,7 +179,7 @@ test("derive sorts from fields", () => {
 });
 
 test("derive groupings from fields", () => {
-    const groupings = task.groupings().map(({ name, value }) => [name, value.kind]);
+    const groupings = task.groupings().map(({ name, type }) => [name, type.kind]);
 
     expect(groupings).toEqual([["priority", "choice"]]);
 });

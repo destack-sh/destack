@@ -153,10 +153,10 @@ test("refuse links from tasks to notes", async () => {
 test("offer tasks as link targets", () => {
     // read the types of the link inputs on a task
     const inputs = link.action("create", task).call?.inputs ?? [];
-    const types = inputs.flatMap(({ name, value }) =>
-        value.kind === "object" && value.types !== "any"
-            ? [[name, value.types.map((type) => type.name)]]
-            : value.kind === "object"
+    const types = inputs.flatMap(({ name, type }) =>
+        type.kind === "object" && type.types !== "any"
+            ? [[name, type.types.map((each) => each.name)]]
+            : type.kind === "object"
               ? [[name, "any"]]
               : [],
     );

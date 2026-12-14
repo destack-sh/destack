@@ -1,12 +1,12 @@
 import { through } from "@destack/access";
 import { argument, Localization, plural, SOURCE_LOCALE, t } from "@destack/locale";
-import { schema } from "@destack/schema";
+import { type JsonValue, schema } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { defineObject, field } from "../index.ts";
 import { space } from "../test/space.ts";
 import { TextSpan } from "../sequence/mark.ts";
 import { PLAIN_TEXT } from "../sequence/schema.ts";
-import { ObjectValue } from "./value.ts";
+import { ValueType } from "./value.ts";
 
 /** The source locale's rendering. */
 const SOURCE = Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" });
@@ -32,13 +32,13 @@ const request = defineObject({
 });
 
 test("read an event's time to the millisecond", () => {
+    // read the event's own time from microseconds, rounding down
     expect({
-        // read the event's own time from microseconds, rounding down
-        event: ObjectValue.of(request, "time", 1_796_329_408_033_999, SOURCE),
-        field: ObjectValue.of(request, "dueAt", 1_796_329_408_033, SOURCE),
+        event: timed("time", 1_796_329_408_033_999),
+        field: timed("dueAt", 1_796_329_408_033),
     }).toEqual({
-        event: { kind: "time", value: 1_796_329_408_033, precision: "millisecond" },
-        field: { kind: "time", value: 1_796_329_408_033, precision: "minute" },
+        event: [{ kind: "time", unit: "microsecond", precision: "millisecond" }, 1_796_329_408_033],
+        field: [{ kind: "time", unit: "millisecond", precision: "minute" }, 1_796_329_408_033],
     });
 });
 
@@ -53,10 +53,20 @@ test("read a text's blocks as plain text", () => {
     }));
 
     const spans = PLAIN_TEXT.flatten(blocks);
+    const type = request.valueType("note");
+    const read = (value: JsonValue) =>
+        type.kind === "text" ? ValueType.text(type, value, SOURCE) : type;
 
-    expect([
-        ObjectValue.of(request, "note", spans, SOURCE),
-        ObjectValue.of(request, "note", [], SOURCE),
-        schema.array(TextSpan).safeParse("First").success,
-    ]).toEqual([{ kind: "text", value: "First\nSecond" }, { kind: "text", value: "" }, false]);
+    expect([read(spans), read([]), schema.array(TextSpan).safeParse("First").success]).toEqual([
+        "First\nSecond",
+        "",
+        false,
+    ]);
 });
+
+/** Read a request's time with its type, in milliseconds. */
+function timed(name: string, value: number) {
+    const type = request.valueType(name);
+
+    return type.kind === "time" ? [type, ValueType.milliseconds(type, value)] : type;
+}

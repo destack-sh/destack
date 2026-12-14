@@ -6,7 +6,7 @@ import { defineObject, field } from "../index.ts";
 import { space } from "../test/space.ts";
 import { ObjectAppearance } from "./appearance.ts";
 import { ObjectView } from "./view.ts";
-import { ObjectValue } from "./value.ts";
+import { ValueType } from "./value.ts";
 
 /** The source locale, which renders a message title as written. */
 const SOURCE = Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" });
@@ -114,16 +114,13 @@ test("read appearance and card", () => {
             title: "Write docs",
             icon: undefined,
             color: "cyan",
-            card: [
-                { kind: "choice", value: "started", title: "started" },
-                { kind: "time", value: 1000, precision: "minute" },
-            ],
+            card: { state: "started", dueAt: 1000 },
         },
         projectAppearance: {
             title: "Launch",
             icon: { icon: "folder" },
             color: undefined,
-            card: [{ kind: "absent" }],
+            card: {},
         },
         cards: [["state", "dueAt"], ["lead"]],
         shown: [["state", "project", "dueAt"], ["lead"]],
@@ -234,7 +231,7 @@ test("title every type", () => {
         fields: [named, labelled, bare].map((type) => type.presentation.title),
         decorated: Object.hasOwn(named.fields, "icon") || Object.hasOwn(named.fields, "color"),
     }).toEqual({
-        named: { title: "Archive", icon: undefined, color: undefined, card: [] },
+        named: { title: "Archive", icon: undefined, color: undefined, card: {} },
         labelled: "Pro",
         keyed: "tasks",
         bare: "x1",
@@ -249,21 +246,15 @@ test("title every type", () => {
 });
 
 test("read columns outside fields", () => {
-    expect([
-        ObjectValue.of(task, "id", "task-1", SOURCE),
-        ObjectValue.of(task, "revision", 6, SOURCE),
-        ObjectValue.of(task, "tags", { area: "launch" }, SOURCE),
-    ]).toEqual([
-        { kind: "text", value: "task-1" },
-        { kind: "number", value: 6 },
-        { kind: "json", value: { area: "launch" } },
+    expect([task.valueType("id"), task.valueType("revision")]).toEqual([
+        { kind: "text", form: "plain" },
+        { kind: "number" },
     ]);
 });
 
 test("read message fields in the locale", () => {
     // read a stored message as the text the locale renders
-    expect(ObjectValue.of(app, "title", t`Notes`, SOURCE)).toEqual({
-        kind: "text",
-        value: "Notes",
-    });
+    const type = app.valueType("title");
+
+    expect(type.kind === "message" && ValueType.text(type, t`Notes`, SOURCE)).toBe("Notes");
 });

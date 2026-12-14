@@ -1,7 +1,7 @@
 import { Condition, type JsonCondition, Now, type NowScale } from "@destack/db";
 import { type Localization, type Message, t } from "@destack/locale";
 import type { JsonValue } from "@destack/schema";
-import type { ActionValue } from "../declare/index.ts";
+import type { ValueType } from "../presentation/value.ts";
 
 /** The comparisons of one field, as a condition has them. */
 export type FieldComparison = Exclude<JsonCondition[string], readonly JsonCondition[]>;
@@ -299,8 +299,21 @@ function within(scale: NowScale): Comparison {
     };
 }
 
+/** How a number or a duration compares, in the order a menu lists them, the first the default. */
+const NUMBER_COMPARISONS: readonly Comparison[] = [
+    comparing("is", (locale) => locale.render(t.context("option")`is`), "eq"),
+    negating(comparing("is-not", (locale) => locale.render(t.context("option")`is not`), "ne")),
+    comparing("above", (locale) => locale.render(t`is more than`), "gt"),
+    comparing("least", (locale) => locale.render(t`is at least`), "gte"),
+    comparing("below", (locale) => locale.render(t`is less than`), "lt"),
+    comparing("most", (locale) => locale.render(t`is at most`), "lte"),
+    BETWEEN,
+    IS_EMPTY,
+    IS_PRESENT,
+];
+
 /** How a field of each kind compares, in the order a menu lists them, the first the default. */
-const COMPARISONS: Readonly<Record<ActionValue["kind"], readonly Comparison[]>> = {
+const COMPARISONS: Readonly<Record<ValueType["kind"], readonly Comparison[]>> = {
     text: [
         comparing(
             "contains",
@@ -329,17 +342,8 @@ const COMPARISONS: Readonly<Record<ActionValue["kind"], readonly Comparison[]>> 
         IS_EMPTY,
         IS_PRESENT,
     ],
-    number: [
-        comparing("is", (locale) => locale.render(t.context("option")`is`), "eq"),
-        negating(comparing("is-not", (locale) => locale.render(t.context("option")`is not`), "ne")),
-        comparing("above", (locale) => locale.render(t`is more than`), "gt"),
-        comparing("least", (locale) => locale.render(t`is at least`), "gte"),
-        comparing("below", (locale) => locale.render(t`is less than`), "lt"),
-        comparing("most", (locale) => locale.render(t`is at most`), "lte"),
-        BETWEEN,
-        IS_EMPTY,
-        IS_PRESENT,
-    ],
+    number: NUMBER_COMPARISONS,
+    duration: NUMBER_COMPARISONS,
     time: [
         WITHIN,
         comparing("before", (locale) => locale.render(t.context("option")`is before`), "lt"),
@@ -366,13 +370,14 @@ const COMPARISONS: Readonly<Record<ActionValue["kind"], readonly Comparison[]>> 
     person: [IS, IS_NOT, IS_EMPTY, IS_PRESENT],
     object: [nested("id", IS), nested("id", IS_NOT), IS_EMPTY, IS_PRESENT],
     json: [IS_EMPTY, IS_PRESENT],
+    message: [IS_EMPTY, IS_PRESENT],
 };
 
 /** The comparisons fields take, by what they hold. */
 export const Comparison = {
-    /** List how a field holding a value of some kind compares, the first the default. */
-    of(value: ActionValue): readonly Comparison[] {
-        return COMPARISONS[value.kind];
+    /** List how a field of a value type compares, the first the default. */
+    of(type: ValueType): readonly Comparison[] {
+        return COMPARISONS[type.kind];
     },
 
     /** Match the objects whose searched text has every word of some text. */

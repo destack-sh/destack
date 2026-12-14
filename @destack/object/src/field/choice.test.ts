@@ -5,7 +5,7 @@ import { expect, test } from "@destack/test";
 import { defineObject, ObjectDescription, ObjectTypePool } from "../object/index.ts";
 import { Choice } from "../presentation/choice.ts";
 import { ObjectView } from "../presentation/view.ts";
-import { ObjectValue } from "../presentation/value.ts";
+import { ValueType } from "../presentation/value.ts";
 import { orderable } from "../trait/index.ts";
 import { space } from "../test/space.ts";
 import { RICH_TEXT } from "../sequence/rich.ts";
@@ -143,19 +143,18 @@ test("refuse invalid looks", () => {
 
 test("read stale stored values", () => {
     expect([
-        ObjectValue.of(task, "priority", "urgent", SOURCE),
-        ObjectValue.of(task, "priority", "gone", SOURCE),
-        ObjectValue.of(task, "review", "approved", SOURCE),
+        chosen("priority", "urgent"),
+        chosen("priority", "gone"),
+        chosen("review", "approved"),
     ]).toEqual([
         {
-            kind: "choice",
             value: "urgent",
             title: "Urgent",
             icon: { icon: "triangle-alert" },
             color: "red",
         },
-        { kind: "choice", value: "gone", title: "gone" },
-        { kind: "state", value: "approved", title: "Approved", color: "green", stage: "final" },
+        { value: "gone", title: "gone" },
+        { value: "approved", title: "Approved", color: "green", stage: "final" },
     ]);
 });
 
@@ -201,3 +200,12 @@ test("keep text marks", () => {
         field.string().labeled(t`Title`).textSchema,
     ]).toEqual([field.text(RICH_TEXT).textSchema, undefined]);
 });
+
+/** Read a task's value as its choice, with a state's stage. */
+function chosen(name: string, value: string) {
+    const type = task.valueType(name);
+
+    return type.kind === "choice"
+        ? { ...ValueType.choice(type, value, SOURCE), stage: ValueType.stage(type, value) }
+        : type;
+}

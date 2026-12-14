@@ -32,8 +32,8 @@ test("read an enum as choices and a union as JSON", () => {
     const union = schema.union([schema.literal("system"), schema.number()]);
 
     expect([
-        ActionInput.of("size", schema.enum(["small", "large"])).value,
-        ActionInput.of("contrast", union).value,
+        ActionInput.of("size", schema.enum(["small", "large"])).type,
+        ActionInput.of("contrast", union).type,
     ]).toEqual([
         { kind: "choice", choices: [{ value: "small" }, { value: "large" }] },
         { kind: "json", schema: JsonValue.object(toJsonSchema(union)) },
@@ -62,8 +62,8 @@ test("read what a list's items take", () => {
     const ratio = ActionInput.of("ratio", schema.number());
     const inputs = [channels, times, aliases, ratio];
 
-    expect(inputs.map((input) => ActionInput.item(input.value))).toEqual([
-        { kind: "choice", choices: [{ value: "push" }, { value: "email" }] },
+    expect(inputs.map((input) => ActionInput.item(input.type))).toEqual([
+        { kind: "choice", choices: [{ value: "push" }, { value: "email" }], machine: undefined },
         {
             kind: "json",
             schema: {
@@ -71,7 +71,7 @@ test("read what a list's items take", () => {
                 $defs: JsonValue.object(toJsonSchema(schema.array(PlainTime)))["$defs"],
             },
         },
-        { kind: "text" },
+        { kind: "text", form: "plain" },
         undefined,
     ]);
 });
@@ -105,7 +105,7 @@ test("roundtrip JSON fields", () => {
                 throw new TypeError("no input takes objects");
             });
 
-            return [name, input.value, back.value];
+            return [name, input.type, back.type];
         }),
     ).toEqual([
         ["accent", described(Color.schema), described(Color.schema)],

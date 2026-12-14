@@ -209,9 +209,9 @@ test("offer tag actions", async () => {
     // expect the removal to pick a tagging under the tasks
     expect({
         titles: [add.title, remove.title],
-        asked: remove.inputs.map(({ name, value }) => [
+        asked: remove.inputs.map(({ name, type }) => [
             name,
-            value.kind === "object" ? value.under : undefined,
+            type.kind === "object" ? type.under : undefined,
         ]),
         added,
         taggings: taggings.length,

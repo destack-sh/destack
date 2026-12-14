@@ -13,7 +13,7 @@ export class ObjectFilter {
     /** Create a filter, comparing as its kind of value does unless told otherwise. */
     constructor(
         input: ActionInput,
-        comparisons: readonly Comparison[] = Comparison.of(input.value),
+        comparisons: readonly Comparison[] = Comparison.of(input.type),
     ) {
         this.input = input;
         this.comparisons = comparisons;

@@ -4,7 +4,6 @@ import { ObjectReference, type ObjectTypeReference } from "@destack/sync";
 import { ObjectError, refuseInput } from "../error/error.ts";
 import type { Field } from "../field/index.ts";
 import type { ObjectType, PermissionOf } from "../object/object.ts";
-import { ObjectValue } from "../presentation/value.ts";
 import type { ConditionOf } from "../query/index.ts";
 import {
     type ActionInputs,
@@ -161,7 +160,7 @@ export class ActionCall {
             name: TARGET_INPUT,
             label: undefined,
             presence: "required",
-            value: {
+            type: {
                 kind: "object",
                 types: [object],
                 source: "selected",
@@ -190,7 +189,7 @@ export class ActionCall {
             name: TARGET_INPUT,
             label: undefined,
             presence: "required",
-            value: {
+            type: {
                 kind: "object",
                 types: [object],
                 source: "selected",
@@ -221,7 +220,7 @@ export class ActionCall {
             name: TARGET_INPUT,
             label: undefined,
             presence: "required",
-            value: {
+            type: {
                 kind: "object",
                 types: [object],
                 source: "selected",
@@ -276,7 +275,7 @@ export class ActionCall {
         // read the field the input sets by its path, a reference as its record holds it
         const path = this.target === undefined ? undefined : this.template.fieldOf(input.name);
 
-        return path === undefined ? undefined : ObjectValue.at(row, path);
+        return path === undefined ? undefined : this.object.value(row, path);
     }
 
     /** Query the targets the call applies to: every one, or those among some objects. */

@@ -1,9 +1,8 @@
 import type { Scalar } from "@destack/db";
-import type { Localization } from "@destack/locale";
-import { present } from "@destack/schema";
+import { type JsonValue, present } from "@destack/schema";
 import type { ObjectAggregateGroup } from "../client/collection.ts";
 import type { ObjectType } from "../object/object.ts";
-import { ObjectValue } from "./value.ts";
+import type { ValueType } from "./value.ts";
 import type { ObjectGroup, ObjectView } from "./view.ts";
 
 /** The totals of a view's groups and of the whole view, each by its name in the view's totals. */
@@ -48,16 +47,23 @@ export class ObjectTotals {
     }
 
     /** Read a total of a group, or of the whole view without one, as its field's value. */
-    value(name: string, localization: Localization, group?: ObjectGroup): ObjectValue {
-        // read a count or an average as a plain number, else as the measured field's value
+    value(name: string, group?: ObjectGroup): JsonValue | undefined {
+        // read the total of the group by its name
         const measure = present(this.view.totals?.[name], `the total '${name}'`);
-        const value = this.of(group)?.[name];
-        if (value === undefined || value === null) {
-            return { kind: "absent" };
-        } else if (measure.function === "count" || measure.function === "avg") {
-            return { kind: "number", value: Number(value), format: undefined };
-        }
+        const value = this.of(group)?.[name] ?? undefined;
 
-        return ObjectValue.of(this.object, measure.column, value, localization);
+        // read a count or an average as a number
+        const isCounted = measure.function === "count" || measure.function === "avg";
+
+        return isCounted && value !== undefined ? Number(value) : value;
+    }
+
+    /** Read what a total is: a count or an average a number, else the measured field's type. */
+    type(name: string): ValueType {
+        const measure = present(this.view.totals?.[name], `the total '${name}'`);
+
+        return measure.function === "count" || measure.function === "avg"
+            ? { kind: "number" }
+            : this.object.valueType(measure.column);
     }
 }

@@ -1,6 +1,7 @@
 import type { IconName } from "@destack/icon/name";
 import { argument, type Localization, type Message, plural, t } from "@destack/locale";
 import { ObjectAppearance } from "../presentation/appearance.ts";
+import { ValueType } from "../presentation/value.ts";
 import { ObjectLayout } from "../layout/layout.ts";
 import {
     type ObjectCompleted,
@@ -330,7 +331,7 @@ const SEARCH_INPUT = new ActionInput({
     name: "SEARCH",
     label: t.context("label")`Text`,
     presence: "optional",
-    value: { kind: "text" },
+    type: { kind: "text", form: "plain" },
 });
 
 /** The times every record has, as people sort by them. */
@@ -339,13 +340,13 @@ const RECORD_TIMES: readonly ActionInput[] = [
         name: "createdAt",
         label: t.context("label")`Created`,
         presence: "optional",
-        value: { kind: "time" },
+        type: { kind: "time", unit: "millisecond", precision: "minute" },
     }),
     new ActionInput({
         name: "updatedAt",
         label: t.context("label")`Updated`,
         presence: "optional",
-        value: { kind: "time" },
+        type: { kind: "time", unit: "millisecond", precision: "minute" },
     }),
 ];
 
@@ -2190,6 +2191,41 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return this.storage !== "events" && RECORD_TIMES.some((input) => input.name === name);
     }
 
+    /** Read what a field's, a property's or a column's values are, by its name. */
+    valueType(name: string, properties: Readonly<Record<string, Field>> = {}): ValueType {
+        // read a field's own type, an event's time to the millisecond and a record's to the minute
+        const field = this.field(name, properties);
+        if (field !== undefined) {
+            return field.valueType;
+        } else if (this.storage === "events" && name === "time") {
+            return { kind: "time", unit: "microsecond", precision: "millisecond" };
+        } else if (this.isRecordTime(name)) {
+            return { kind: "time", unit: "millisecond", precision: "minute" };
+        }
+
+        // read any other column by its kind: text, a number, else any JSON
+        const kind = this.table[TABLE].column(name).definition.kind;
+
+        return kind === "text"
+            ? { kind: "text", form: "plain" }
+            : kind === "integer" || kind === "real"
+              ? { kind: "number" }
+              : ValueType.any;
+    }
+
+    /** Read a row's value by its field's name or path, as `properties.size`, null as absent. */
+    value(row: JsonObject, name: string): JsonValue | undefined {
+        const value = name
+            .split(".")
+            .reduce<JsonValue | undefined>(
+                (found, key) =>
+                    found !== undefined && JsonValue.isObject(found) ? found[key] : undefined,
+                row,
+            );
+
+        return value ?? undefined;
+    }
+
     /** Find a field by name: a declared one, else a property's, as `properties.priority`. */
     field(name: string, properties: Readonly<Record<string, Field>> = {}): Field | undefined {
         return this.fields[name] ?? properties[name];
@@ -2226,7 +2262,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                 name: object.plural,
                 label,
                 presence: "optional",
-                value: {
+                type: {
                     kind: "object",
                     types: [reference.target],
                     source: "picked",
@@ -2255,17 +2291,17 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                     return [];
                 }
                 const input = field.actionInput(name, "optional");
-                const { value } = input;
+                const { type } = input;
                 const isDeclared =
                     this.table[TABLE].columns[name]?.definition.enumValues !== undefined;
                 const isOrdered =
-                    value.kind === "text" ||
-                    value.kind === "number" ||
-                    value.kind === "time" ||
-                    value.kind === "date" ||
-                    (value.kind === "choice" &&
+                    type.kind === "text" ||
+                    type.kind === "number" ||
+                    type.kind === "time" ||
+                    type.kind === "date" ||
+                    (type.kind === "choice" &&
                         (isDeclared ||
-                            value.choices.every((choice) => typeof choice.value === "number")));
+                            type.choices.every((choice) => typeof choice.value === "number")));
 
                 return isOrdered ? [input] : [];
             },
@@ -2647,7 +2683,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             name: this.plural,
             label: undefined,
             presence: "required",
-            value: {
+            type: {
                 kind: "object",
                 types: [this],
                 source: "selected",
@@ -2705,7 +2741,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             name: attachment.name,
             label: undefined,
             presence: "required",
-            value: {
+            type: {
                 kind: "object",
                 types: [attachment],
                 source: "picked",

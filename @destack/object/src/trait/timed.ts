@@ -1,5 +1,5 @@
 import { type JsonObject, type JsonValue, present, type TimeScale } from "@destack/schema";
-import { TimeUnit } from "../field/field.ts";
+import { TimeUnit } from "../field/unit.ts";
 import { ObjectTreeLayout } from "../layout/tree.ts";
 import type { ObjectType } from "../object/object.ts";
 import { type TraitBehavior, callableTrait } from "./trait.ts";
