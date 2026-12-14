@@ -5,11 +5,11 @@ import { notesExample } from "../test/note.ts";
 import { trackerExample } from "../test/tracker.ts";
 import { ObjectType } from "./object.ts";
 
-/** Run each verb of a type as one person, each within its statements on every database. */
-export const runEachVerb = defineScenario({
+/** Create, read, list, update, nest and delete notebooks as one person. */
+export const manageNotebooks = defineScenario({
     of: ObjectType,
     interaction: objectInteraction,
-    name: "runEachVerb",
+    name: "manageNotebooks",
     description: t`Create, get, list, update, nest and delete notebooks as one person, each verb within its statements.`,
     from: notesExample,
     parameters: { calls: 10, warmup: 10 },
