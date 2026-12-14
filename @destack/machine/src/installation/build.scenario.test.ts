@@ -378,8 +378,8 @@ test("refuse a space without a runner", async () => {
         commit: COMMIT,
         directory: ".",
     });
-    const create = async (isRunner: boolean, commit: Commit) => {
-        await fixture.restart({ isRunner });
+    const create = async (roles: readonly ("host" | "runner")[], commit: Commit) => {
+        await fixture.restart({ roles });
         const owner = fixture.as(fixture.owner.subject).client(installationPackage);
 
         return owner.build.create({
@@ -390,8 +390,8 @@ test("refuse a space without a runner", async () => {
     };
 
     // place the compile on the serving machine, and refuse a commit's build without one
-    const placed = await fixture.compileStep((await create(true, COMMIT)).id);
-    const unplaced = await refusal(create(false, Commit.parse("d".repeat(40))));
+    const placed = await fixture.compileStep((await create(["host", "runner"], COMMIT)).id);
+    const unplaced = await refusal(create(["host"], Commit.parse("d".repeat(40))));
     expect([placed.runner, unplaced]).toEqual([
         principal.machine.reference(Scope.universe.id, fixture.machine.id),
         ["PRECONDITION_FAILED", "RUNNER_BLOCKED", "cannot run the work: missing runner"],

@@ -520,7 +520,7 @@ export class PartitionObject {
             builds: await host.builds(await cloud.releases()),
             types: cloud.types(),
             targets: CLOUD_RUNTIMES,
-            isRunner: false,
+            roles: ["host"],
             isEnforcingEntitlements: true,
             // TODO #Incomplete: serve accounts' own hostnames once Cloudflare for SaaS provisions their certificates, after launch
             isServingHostnames: false,

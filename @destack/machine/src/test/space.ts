@@ -160,7 +160,7 @@ const FIXTURE_DESCRIPTIONS: {
         options: SpaceFixtureOptions,
     ) => JsonValue;
 } = {
-    isRunner: ({ isRunner }) => isRunner ?? null,
+    roles: ({ roles }) => (roles === undefined ? null : [...roles]),
     isEnforcingEntitlements: ({ isEnforcingEntitlements }) => isEnforcingEntitlements ?? null,
     isServingHostnames: ({ isServingHostnames }) => isServingHostnames ?? null,
     isPublishingFixtures: ({ isPublishingFixtures }) => isPublishingFixtures ?? null,
@@ -416,7 +416,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
     readonly starts: Map<
         Identifier<"machine">,
         (
-            changes: Pick<TestSpaceOptions, "isRunner" | "isEnforcingEntitlements" | "runtimes">,
+            changes: Pick<TestSpaceOptions, "roles" | "isEnforcingEntitlements" | "runtimes">,
         ) => Promise<Machine>
     >;
     /** The failures the world captured, which its disposal refuses untaken. */
@@ -454,10 +454,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
         readonly starts: Map<
             Identifier<"machine">,
             (
-                changes: Pick<
-                    TestSpaceOptions,
-                    "isRunner" | "isEnforcingEntitlements" | "runtimes"
-                >,
+                changes: Pick<TestSpaceOptions, "roles" | "isEnforcingEntitlements" | "runtimes">,
             ) => Promise<Machine>
         >;
         readonly telemetry: TestTelemetry;
@@ -1329,7 +1326,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
         const start = async (
             changes: Pick<
                 TestSpaceOptions,
-                "isRunner" | "isEnforcingEntitlements" | "runtimes" | "builtins"
+                "roles" | "isEnforcingEntitlements" | "runtimes" | "builtins"
             >,
         ): Promise<Machine> => {
             // ship the empty Home beside the builtins: the bootstrap packages and the servers' builds as changed
@@ -1389,7 +1386,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
                     ),
                 ),
                 targets: ["bun", "browser"],
-                isRunner: changed.isRunner ?? true,
+                roles: changed.roles ?? ["host", "runner"],
                 isEnforcingEntitlements: changed.isEnforcingEntitlements ?? false,
                 isServingHostnames: options.isServingHostnames ?? true,
                 domain: "localhost",
@@ -2014,7 +2011,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
     async restart(
         changes: Pick<
             TestSpaceOptions,
-            "isRunner" | "isEnforcingEntitlements" | "runtimes" | "builtins"
+            "roles" | "isEnforcingEntitlements" | "runtimes" | "builtins"
         >,
     ): Promise<TestSpace> {
         await this.stop();
@@ -2708,8 +2705,8 @@ export type SpaceFixtureOptions = Omit<TestSpaceOptions, "runtimes">;
 
 /** How a test opens a space and the machine hosting it. */
 export interface TestSpaceOptions {
-    /** Whether the hosting machine runs the space's commit builds, true by default. */
-    readonly isRunner?: boolean;
+    /** The roles the hosting machine serves, `["host", "runner"]` by default. */
+    readonly roles?: readonly Machine["roles"][number][];
     /** Whether the hosting machine checks use against entitlements, false by default. */
     readonly isEnforcingEntitlements?: boolean;
     /** Whether the account's hostname requests reach the hosting machine, true by default. */

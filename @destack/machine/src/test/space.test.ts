@@ -6,7 +6,7 @@ test("name fixture worlds apart by the options shaping them", () => {
     const [plain, again, notRunner, hosting] = [
         {},
         {},
-        { isRunner: false },
+        { roles: ["host"] as const },
         { isServingHostnames: false },
     ].map((options) => TestSpace.fixture(options, BORN_SPACE).name);
 

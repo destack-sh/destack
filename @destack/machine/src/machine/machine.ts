@@ -120,7 +120,7 @@ export type MachineOptions = Pick<
     | "storage"
     | "builds"
     | "targets"
-    | "isRunner"
+    | "roles"
     | "isEnforcingEntitlements"
     | "isServingHostnames"
     | "domain"
@@ -205,8 +205,16 @@ export class Machine {
     readonly partitions: SpacePartitionHost<SpacePartition>;
     /** The runtimes the machine pulls builds' closures for. */
     readonly targets: readonly packageRuntime.Runtime[];
-    /** Whether the machine builds the commits its spaces' installations select. */
-    readonly isRunner: boolean;
+    /** The roles the machine serves: hosting spaces, running placed steps, or both. */
+    readonly roles: readonly accountObject.MachineRole[];
+    /** Whether the machine hosts spaces. */
+    get isHost(): boolean {
+        return this.roles.includes("host");
+    }
+    /** Whether the machine runs placed steps and builds. */
+    get isRunner(): boolean {
+        return this.roles.includes("runner");
+    }
     /** Whether the machine checks its spaces' use against their accounts' entitlements. */
     readonly isEnforcingEntitlements: boolean;
     /** Whether the machine serves requests for its spaces' accounts' own hostnames. */
@@ -298,7 +306,7 @@ export class Machine {
         this.storage = options.storage;
         this.builds = options.builds;
         this.targets = options.targets;
-        this.isRunner = options.isRunner;
+        this.roles = options.roles;
         this.isEnforcingEntitlements = options.isEnforcingEntitlements;
         this.isServingHostnames = options.isServingHostnames;
 
