@@ -12,6 +12,7 @@ import {
 import { Access, type Authorizer } from "@destack/access/authorizer";
 import { and, eq, isNull } from "@destack/db";
 import { type DatabaseConnection, type Snapshot, Transaction } from "@destack/db/database";
+import { CallError } from "@destack/object";
 import { PackageId } from "@destack/package";
 import { type Identifier, nth, schema } from "@destack/schema";
 import { PartitionId, TokenVerifier } from "@destack/access/token";
@@ -129,9 +130,21 @@ export function exchangeGrant(options: ExchangeOptions): GrantType {
             );
         }
 
-        // describe the subject token's caller toward the package, refusing an invalid token
+        // describe the subject token's caller toward the package
         const now = options.environment.clock.now();
-        const { authentication, lapse } = await describe(options, verifier, asked, audience, now);
+        const { authentication, lapse } = await describe(
+            options,
+            verifier,
+            asked,
+            audience,
+            now,
+        ).catch((error: unknown) => {
+            // refuse a subject token that no longer authenticates as an invalid token (RFC 6750 3.1)
+            const refused = CallError.refusal(error);
+            throw refused?.code === "UNAUTHORIZED"
+                ? OAuthError.of("TOKEN_UNAUTHENTICATED", refused.message, { cause: error })
+                : error;
+        });
 
         // end the credential at its session's or grants' lapse, narrowed to reading when asked, never widened
         const access = asked.access ?? authentication.credential.access;
