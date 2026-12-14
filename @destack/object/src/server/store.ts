@@ -4791,19 +4791,31 @@ export class ObjectStore {
             throw refuseInput(input, parsed.error.issues);
         }
 
-        // split off the identifier or the unique key's fields, the revision, the scope and the view of a read
+        // split off the identifier, key fields, revision, scope and view options in one pass
         const field = object.route.field;
         const isViewed = method.kind === "get" || method.kind === "list";
-        const keys = new Set<string>(method.key ?? []);
-        const { id, revision, ...named } = parsed.data;
-        const { at, branch, ...viewed } = named;
-        const entries = Object.entries(isViewed ? viewed : named);
-        const keyed = Object.fromEntries(entries.filter(([property]) => keys.has(property)));
-
-        // keep the remaining fields as the method takes them, each reference as one value
-        const fields = Object.fromEntries(
-            entries.filter(([property]) => property !== field && !keys.has(property)),
-        );
+        const keyFields = method.key ?? [];
+        let id: JsonValue | undefined;
+        let revision: JsonValue | undefined;
+        let at: JsonValue | undefined;
+        let branch: JsonValue | undefined;
+        const keyed: Record<string, JsonValue> = {};
+        const fields: Record<string, JsonValue> = {};
+        for (const [property, value] of Object.entries(parsed.data)) {
+            if (property === "id") {
+                id = value;
+            } else if (property === "revision") {
+                revision = value;
+            } else if (isViewed && property === "at") {
+                at = value;
+            } else if (isViewed && property === "branch") {
+                branch = value;
+            } else if (keyFields.includes(property)) {
+                keyed[property] = value;
+            } else if (property !== field) {
+                fields[property] = value;
+            }
+        }
 
         return isViewed
             ? { fields, id, keyed, revision, at, branch }
@@ -5274,12 +5286,18 @@ export class ObjectStore {
             await authorization.requireSeen(this.objects);
         }
 
-        // run invoked calls in the call's transaction and scope
-        const called = context.with({
-            ...ObjectStore.#preparedFields(prepared),
-            ...(writerId === undefined ? {} : { writerId }),
-            run: this.#invoker(transaction, context, context.execution.callId, options),
-        });
+        // run invoked calls in the call's transaction and scope, skipping the clone for built-in reads
+        const isDirectRead =
+            prepared === undefined &&
+            writerId === undefined &&
+            (method.kind === "get" || method.kind === "list");
+        const called = isDirectRead
+            ? context
+            : context.with({
+                  ...ObjectStore.#preparedFields(prepared),
+                  ...(writerId === undefined ? {} : { writerId }),
+                  run: this.#invoker(transaction, context, context.execution.callId, options),
+              });
 
         // authorize the call here unless prepared, or asked at its rows' home for a caller acting alone, which the home authorizes
         let executed: unknown;
