@@ -4,7 +4,7 @@ Declare scenarios: a declaration in a state, or the steps it takes and the check
 
 ## Overview
 
-`@destack/scenario` declares how a package shows and checks its declarations, like Storybook stories.
+`@destack/scenario` declares how a package shows and checks its declarations, like Storybook stories with Gherkin's steps.
 One scenario is an example in the editor, a page in preview, and a test.
 
 1. **Scenarios**: declare a scenario with `defineScenario`, as a state or as steps with checks.
@@ -70,7 +70,7 @@ interface ScenarioDefinition<Of, Step, Observation, Globals, Instance> {
 ### Steps
 
 A step is an object with one verb, such as `{ set: { count: 120 } }` or `{ erase: {} }`.
-These options change how a step is taken.
+Options on a step repeat it, measure it, or expect a refusal.
 
 ```ts
 import type { Check } from "@destack/scenario";
@@ -196,20 +196,20 @@ Descriptions follow the copy conventions of [`@destack/locale`](../locale#copy).
 
 ### Storybook
 
-A state is a Storybook story, and a run is a story with a play function.
+A state is a Storybook story, and a run is a story with a play function, declared as data.
 
-| Storybook        | `@destack/scenario` | Difference                                   |
-| ---------------- | ------------------- | -------------------------------------------- |
-| a story's `args` | a `set` step        | The same.                                    |
-| `play`           | `when` and `then`   | Declared as data, so any driver can play it. |
-| `parameters`     | `layout`, `globals` | Fixed fields instead of a free bag.          |
+| Storybook        | `@destack/scenario` | Difference                 |
+| ---------------- | ------------------- | -------------------------- |
+| a story's `args` | a `set` step        |                            |
+| `play`           | `when` and `then`   | data that any driver plays |
+| `parameters`     | `layout`, `globals` | fixed fields               |
 
 ### Gherkin
 
-A run reads as a Gherkin scenario.
+A run reads as a Gherkin scenario, with steps and checks as data.
 
-| Gherkin | `@destack/scenario` |
-| ------- | ------------------- |
-| Given   | `from`              |
-| When    | `when`              |
-| Then    | `then`              |
+| Gherkin | `@destack/scenario` | Difference          |
+| ------- | ------------------- | ------------------- |
+| Given   | `from`              | an earlier scenario |
+| When    | `when`              |                     |
+| Then    | `then`              |                     |
