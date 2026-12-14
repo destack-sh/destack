@@ -52,7 +52,7 @@ export function SyncStatus(): JSX.Element {
         // read the changes refused and waiting, the queries pending, and the connection
         const state = viewSync.sync();
         const refused = state.push.refusals;
-        const count = state.push.waiting;
+        const count = state.push.waiting.length;
         const connection = state.connection.status;
 
         // failed, with a row for each refused change to dismiss
