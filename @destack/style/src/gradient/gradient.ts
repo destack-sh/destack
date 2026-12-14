@@ -169,7 +169,7 @@ export class Gradient {
         return new Gradient(gradientJson.parse(value));
     }
 
-    /** Make a gradient from one color to another, to the right in OKLab, as design tools start. */
+    /** Make a gradient from one color to another, to the right in OKLab. */
     static between(from: Bindable<string>, to: Bindable<string>): Gradient {
         return new Gradient({
             shape: GradientShape.rightward,
@@ -187,7 +187,7 @@ export class Gradient {
         return { shape: this.shape, stops: this.stops, space: this.space, hue: this.hue };
     }
 
-    /** Read the color at a place along the gradient, the nearest stop's beyond its ends. */
+    /** Read the color at a position, or the color of the nearest stop beyond the ends. */
     at(position: number, resolve: Resolve): Color {
         // find the stops around the place, in order along the gradient
         const sorted = this.#sorted();
@@ -206,12 +206,12 @@ export class Gradient {
         return this.#mix(from, to, share);
     }
 
-    /** Read the stop at the gradient's start, the first along it. */
+    /** Read the first stop. */
     first(): GradientStop {
         return present(this.#sorted()[0], "a gradient's first stop");
     }
 
-    /** Add a stop at a place, in the color the gradient has there. */
+    /** Add a stop at a position, in the color the gradient has there. */
     add(position: number, resolve: Resolve): Gradient {
         // write it in sRGB only for an sRGB gradient, as hexadecimal would move a vivid color
         const color = this.at(position, resolve).toString(this.space === "srgb" ? "hex" : "oklch");
@@ -219,7 +219,7 @@ export class Gradient {
         return this.#with([...this.stops, { color, position }]);
     }
 
-    /** Move a stop to another place. */
+    /** Move a stop to another position. */
     move(index: number, position: number): Gradient {
         const clamped = Math.min(Math.max(position, 0), 1);
 
@@ -237,7 +237,7 @@ export class Gradient {
         );
     }
 
-    /** Remove a stop, refusing to leave fewer than two. */
+    /** Remove a stop, and refuse to leave fewer than two. */
     remove(index: number): Gradient {
         if (this.stops.length <= 2) {
             throw new TypeError("a gradient keeps at least two stops");
@@ -246,7 +246,7 @@ export class Gradient {
         return this.#with(this.stops.toSpliced(index, 1));
     }
 
-    /** Blend in another space, going round the hue wheel one way. */
+    /** Blend in another space, round the hue wheel in one direction. */
     blend(space: GradientSpace, hue: GradientHue): Gradient {
         return new Gradient({ ...this.toJson(), space, hue });
     }
@@ -256,7 +256,7 @@ export class Gradient {
         return new Gradient({ ...this.toJson(), shape });
     }
 
-    /** Spread the stops in another kind of shape, keeping the angle and center it has. */
+    /** Change the kind of shape, and keep its angle and center. */
     to(kind: GradientShapeKind): Gradient {
         // take the angle and the center over, else start right and at the center
         const { shape } = this;

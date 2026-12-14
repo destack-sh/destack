@@ -392,7 +392,7 @@ export class Color {
     /** A color, or a reference to a color token in its place. */
     static readonly bindable = Reference.or(Color.schema, "color");
 
-    /** Parse a color as CSS writes it, a reference's as its token is drawn. */
+    /** Parse a CSS color, or the color of the token a reference points to. */
     static resolve(color: Bindable<string>, resolve: Resolve): Color {
         return Color.parse(Reference.is(color) ? resolve(color) : color);
     }
@@ -418,7 +418,7 @@ export class Color {
         this.alpha = alpha;
     }
 
-    /** Read a color CSS writes: hexadecimal, rgb(), hsl() or oklch(), refusing any other. */
+    /** Parse a CSS color in hex, rgb(), hsl() or oklch(), and refuse any other text. */
     static parse(text: string): Color {
         const color = Color.read(text);
         if (color === undefined) {
@@ -428,7 +428,7 @@ export class Color {
         return color;
     }
 
-    /** Read a color CSS writes, undefined where it is none. */
+    /** Parse a CSS color, or return undefined for any other text. */
     static read(text: string): Color | undefined {
         // read the hexadecimal digits, each twice in the short form
         const trimmed = text.trim();
@@ -479,12 +479,12 @@ export class Color {
         return new Color(space, values, alpha);
     }
 
-    /** Read the values a channel of the color's space takes, its max also what 100% means. */
+    /** Read the range of a channel of the color's space; its max is also what 100% means. */
     range(channel: ColorChannel): ColorChannelRange {
         return channel === "alpha" ? ALPHA : (RANGES[this.space][this.#place(channel)] ?? ALPHA);
     }
 
-    /** Say the color in another space, mapped into sRGB's gamut for a space of sRGB. */
+    /** Convert the color to another space, mapped into the sRGB gamut for an sRGB space. */
     to(space: ColorSpace): Color {
         // say a space of sRGB from what a screen shows, and any other exactly through XYZ
         if (space === this.space) {
@@ -512,7 +512,7 @@ export class Color {
         return channel === "alpha" ? this.alpha : (this.values[this.#place(channel)] ?? 0);
     }
 
-    /** Change a channel of the color's own space, within its range. */
+    /** Set one channel of the color's own space, clamped to its range. */
     with(channel: ColorChannel, value: number): Color {
         // replace the alpha or one of the numbers
         const { min, max } = this.range(channel);
@@ -530,7 +530,7 @@ export class Color {
         );
     }
 
-    /** Say what people call the color, after React Aria. */
+    /** Describe the color in words, such as a very dark grayish blue. */
     name(): ColorName {
         // say black, white and gray by their lightness alone
         const [percent, chroma, hue] = this.to("oklch").values;
@@ -591,14 +591,14 @@ export class Color {
         };
     }
 
-    /** Measure the color's contrast as text on a background, after Color.js's `contrast`. */
+    /** Measure the contrast of the color as text on a background. */
     contrast(background: Color, measure: ContrastMeasure): number {
         return measure === "apca"
             ? lightnessContrast(this.#luminances().screen, background.#luminances().screen)
             : contrastRatio(this.#luminances().relative, background.#luminances().relative);
     }
 
-    /** Blend the color over an opaque one, as CSS composites in gamma-encoded sRGB. */
+    /** Blend the color over an opaque color in gamma-encoded sRGB, like CSS. */
     composite(under: Color): Color {
         // weigh each channel by the color's alpha
         const over = this.#rgb();
@@ -620,7 +620,7 @@ export class Color {
         return Math.sqrt(((lightness - otherLightness) / 100) ** 2 + Math.max(0, chromas));
     }
 
-    /** Write the color as the design token format does, a color of HSB in sRGB. */
+    /** Write the color as a color of the design token format, in HSB over sRGB. */
     token(): ColorToken {
         // write sRGB and HSB as sRGB shares with the hex they match
         const alpha = this.alpha === 1 ? {} : { alpha: this.alpha };

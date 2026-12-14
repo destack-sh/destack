@@ -1,6 +1,6 @@
 {
     "name": "@destack/style",
-    "description": "Describe colors and styles as the web does, and style components with StyleX.",
+    "description": "Describe colors and styles in the formats of the web, and style components with StyleX.",
     "license": "Apache-2.0",
     "type": "module",
     "sideEffects": [

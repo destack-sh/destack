@@ -1,11 +1,11 @@
 # @destack/style
 
-Describe colors and styles as the web does, and style components with StyleX.
+Describe colors and styles in the formats of the web, and style components with StyleX.
 
 ## Overview
 
-`@destack/style` is design values as schemas, and StyleX with Tailwind's media queries and preflight, all from one module.
-Colors and gradients follow CSS Color 4 and CSS's gradients, and the other values follow the W3C design token format.
+`@destack/style` is Destack's styling layer, like StyleX with Tailwind's media queries and reset, and design values as schemas.
+You describe colors and gradients in CSS Color 4, other values in the W3C design token format, and style components from one module.
 
 1. **Values**: describe colors, gradients, fills, shadows and lengths with `Color`, `Gradient`, `FillStack` and the other value schemas.
 2. **References**: put a theme's token such as `{space.4}` in place of a value with `Reference`.
@@ -60,9 +60,9 @@ export const card = style.attributes(styles.card, {
 
 ### Values
 
-#### Colors
+#### Color
 
-`Color` reads, converts and writes a CSS Color 4 color.
+Styles and themes store a color as CSS text; `Color` parses the text, converts it between spaces and writes it back.
 
 ```ts
 import { Color } from "@destack/style";
@@ -81,23 +81,36 @@ const dark = orange.to("oklch").with("lightness", 40).toString("hex");
 | `display-p3` and the other predefined spaces | `color(display-p3 …)`    |
 | `hsb`                                        | none: pickers show it    |
 
-`Color.schema` checks a CSS color string, with the id `style.color`.
+`Color.schema` checks a CSS color string under the id `style.color`.
 
-| Verb                            | What it does                                                              |
-| ------------------------------- | ------------------------------------------------------------------------- |
-| `Color.parse(text)`             | reads a CSS color, failing on any other text                              |
-| `Color.read(text)`              | reads a CSS color, undefined for any other text                           |
-| `Color.resolve(color, resolve)` | reads a color or the token a reference points to                          |
-| `Color.to(space)`               | converts it to another space                                              |
-| `Color.with(channel, value)`    | changes one channel, such as `lightness` or `alpha`                       |
-| `Color.range(channel)`          | answers the values a channel of its space takes                           |
-| `Color.name()`                  | names its hue and lightness in a person's words                           |
-| `Color.contrast(other, which)`  | measures it as text on another, by `apca` or `wcag`                       |
-| `Color.composite(under)`        | blends it over an opaque color                                            |
-| `Color.toString(format)`        | writes it as `hex` or any space's function, such as `color(display-p3 …)` |
-| `Color.token()`                 | writes it as the design token format's color object                       |
+```ts excerpt src/color/color.ts
+export class Color {
+    /** Parse a CSS color in hex, rgb(), hsl() or oklch(), and refuse any other text. */
+    static parse(text: string): Color;
+    /** Parse a CSS color, or return undefined for any other text. */
+    static read(text: string): Color | undefined;
+    /** Parse a CSS color, or the color of the token a reference points to. */
+    static resolve(color: Bindable<string>, resolve: Resolve): Color;
+    /** Convert the color to another space, mapped into the sRGB gamut for an sRGB space. */
+    to(space: ColorSpace): Color;
+    /** Set one channel of the color's own space, clamped to its range. */
+    with(channel: ColorChannel, value: number): Color;
+    /** Read the range of a channel of the color's space; its max is also what 100% means. */
+    range(channel: ColorChannel): ColorChannelRange;
+    /** Describe the color in words, such as a very dark grayish blue. */
+    name(): ColorName;
+    /** Measure the contrast of the color as text on a background. */
+    contrast(background: Color, measure: ContrastMeasure): number;
+    /** Blend the color over an opaque color in gamma-encoded sRGB, like CSS. */
+    composite(under: Color): Color;
+    /** Write the color as CSS reads it. */
+    toString(format: ColorFormat = "hex"): string;
+    /** Write the color as a color of the design token format, in HSB over sRGB. */
+    token(): ColorToken;
+}
+```
 
-#### Hues
+#### HUES
 
 `HUES` lists ten hues by meaning, such as `red` for danger, and `DEFAULT_HUES` gives each a color.
 
@@ -108,7 +121,7 @@ import { DEFAULT_HUES, HUES } from "@destack/style";
 export const swatches = HUES.map((hue) => [hue, DEFAULT_HUES[hue]] as const);
 ```
 
-#### Gradients
+#### Gradient
 
 `Gradient` mixes color stops in a shape and a color space.
 
@@ -120,21 +133,34 @@ const sky = Gradient.between("#38bdf8", "#1e3a8a").blend("oklch", "shorter");
 const css = sky.css();
 ```
 
-Each change returns a new `Gradient`.
+Each change returns a new `Gradient`, so an editor can return to the previous one.
 
-| Verb                             | What it does                                       |
-| -------------------------------- | -------------------------------------------------- |
-| `Gradient.between(from, to)`     | makes a gradient to the right in OKLab             |
-| `Gradient.at(position, resolve)` | mixes the color at a position                      |
-| `Gradient.first()`               | reads the stop at its start                        |
-| `Gradient.add(position)`         | adds a stop with the color already there           |
-| `Gradient.move(index, position)` | moves a stop to another position                   |
-| `Gradient.recolor(index, color)` | gives a stop another color                         |
-| `Gradient.remove(index)`         | removes a stop, keeping at least two               |
-| `Gradient.blend(space, hue)`     | mixes it in another space and hue direction        |
-| `Gradient.reshape(shape)`        | spreads its stops in another shape                 |
-| `Gradient.to(kind)`              | changes the shape's kind, keeping angle and center |
-| `Gradient.css()`                 | writes it as the CSS function its shape draws      |
+```ts excerpt src/gradient/gradient.ts
+export class Gradient {
+    /** Make a gradient from one color to another, to the right in OKLab. */
+    static between(from: Bindable<string>, to: Bindable<string>): Gradient;
+    /** Read the color at a position, or the color of the nearest stop beyond the ends. */
+    at(position: number, resolve: Resolve): Color;
+    /** Read the first stop. */
+    first(): GradientStop;
+    /** Add a stop at a position, in the color the gradient has there. */
+    add(position: number, resolve: Resolve): Gradient;
+    /** Move a stop to another position. */
+    move(index: number, position: number): Gradient;
+    /** Give a stop another color. */
+    recolor(index: number, color: Bindable<string>): Gradient;
+    /** Remove a stop, and refuse to leave fewer than two. */
+    remove(index: number): Gradient;
+    /** Blend in another space, round the hue wheel in one direction. */
+    blend(space: GradientSpace, hue: GradientHue): Gradient;
+    /** Spread the stops in another shape. */
+    reshape(shape: GradientShape): Gradient;
+    /** Change the kind of shape, and keep its angle and center. */
+    to(kind: GradientShapeKind): Gradient;
+    /** Write the gradient as the CSS gradient function its shape draws. */
+    css(): string;
+}
+```
 
 `GradientShape` sets where the stops spread.
 
@@ -153,9 +179,9 @@ Each change returns a new `Gradient`.
 | `oklch` | `"longer"`  | `linear-gradient(in oklch longer hue, …)` |
 | `srgb`  |             | `linear-gradient(in srgb, …)`             |
 
-#### Paints and fills
+#### FillStack
 
-`Paint` fills one layer of a box, and `FillStack` stacks layers top first.
+A box fills with a `FillStack`: layers top first, each a `Paint` with a blend mode.
 
 ```ts
 import { FillStack } from "@destack/style";
@@ -167,21 +193,35 @@ const fill = FillStack.css([
 ]);
 ```
 
-`FillStack` writes a stack as CSS backgrounds.
+A hidden layer stays in the stack, and `FillStack.css` skips it.
 
-| Verb                       | What it does                                                       |
-| -------------------------- | ------------------------------------------------------------------ |
-| `Paint.black`              | the paint a box and a new layer start at                           |
-| `Paint.layer(paint)`       | draws a paint as one CSS background layer                          |
-| `Paint.color(paint)`       | reads the color a paint turns into                                 |
-| `Paint.gradient(paint)`    | reads the gradient a paint turns into, a color fading out          |
-| `Paint.image(source)`      | makes an image paint covering the box from its center              |
-| `FillStack.css(stack)`     | draws the shown layers as `background-image`, `-size` and the rest |
-| `FillStack.textCss(stack)` | fills text with the layers through CSS's text background clip      |
+```ts excerpt src/paint/paint.ts
+declare const Paint: {
+    /** Read the color a paint turns into: its own, its first stop's, or black for an image. */
+    color(paint: Paint): Bindable<string>;
+    /** Make an image paint of an address, covering the box from its center. */
+    image(source: string): Paint & { readonly kind: "image" };
+    /** Read the gradient a paint turns into: its own, its color fading out, or black to white. */
+    gradient(paint: Paint, resolve: Resolve): GradientJson;
+    /** Draw a paint as one CSS background layer, a color as a one-color gradient so it stacks. */
+    layer(paint: Paint): PaintLayer;
+};
+```
 
-#### Lengths and effects
+`FillStack.css` writes the shown layers as `background-image`, `background-size` and the other background properties.
 
-Each other value is a schema after the W3C design token format, with a `css` writer.
+```ts excerpt src/fill/fill.ts
+declare const FillStack: {
+    /** Draw the shown layers as CSS background properties, none for no layer. */
+    css(stack: readonly Fill[]): FillStyle;
+    /** Draw the shown layers inside the letters of text, as CSS clips a background to text. */
+    textCss(stack: readonly Fill[]): FillStyle & TextFillStyle;
+};
+```
+
+#### Dimension
+
+Each other value is a schema in the W3C design token format, with a `css` writer.
 
 ```ts
 import { ShadowStack, Stroke } from "@destack/style";
@@ -239,9 +279,9 @@ import { Quantity } from "@destack/style";
 const width = Quantity.parse("2 * 1.5rem"); // 3rem
 ```
 
-#### Palettes
+#### Palette
 
-`Palette` is a list of colors.
+`Palette` is a schema of a list of colors, which a caller bounds in length.
 
 ```ts
 import { Palette } from "@destack/style";
@@ -262,18 +302,24 @@ const padding = Dimension.css("{space.4}"); // var(--destack-space-4)
 const path = Reference.path("{space.4}"); // ["space", "4"]
 ```
 
-`Reference` reads and writes token paths.
+A theme sets one custom property per token, so a reference turns into `var(…)` in CSS.
 
-| Verb                        | What it does                                             |
-| --------------------------- | -------------------------------------------------------- |
-| `Reference.of(type)`        | types a reference, so an input offers that type's tokens |
-| `Reference.is(value)`       | tells a reference from a value                           |
-| `Reference.path(reference)` | reads its path                                           |
-| `Reference.css(reference)`  | writes it as its custom property                         |
+```ts excerpt src/reference/reference.ts
+declare const Reference: {
+    /** Type a reference to a token of a type, so an input offers that type's tokens. */
+    of(type: TokenType);
+    /** Report whether a value is a reference to a token. */
+    is(value: unknown): value is Reference;
+    /** Read the path of the token a reference points at, such as `["space", "4"]`. */
+    path(reference: Reference): readonly string[];
+    /** Write a reference as CSS reads it: the custom property the theme sets for its token. */
+    css(reference: Reference): string;
+};
+```
 
 ### Motion
 
-#### Timing
+#### Transition
 
 `Transition` eases a change with a curve, steps or a spring.
 
@@ -281,7 +327,7 @@ const path = Reference.path("{space.4}"); // ["space", "4"]
 import { Transition } from "@destack/style";
 
 // settle with a little bounce in 400ms
-const css = Transition.css(
+const transition = Transition.css(
     {
         duration: { milliseconds: 400 },
         delay: { milliseconds: 0 },
@@ -301,32 +347,47 @@ const css = Transition.css(
 
 #### Motion
 
-`Motion` declares how an element moves, and `Motion.css` writes it as CSS.
+A `Motion` declares how an element moves: between its states, as it enters and exits, and in its animations.
 
 ```ts
 import { Motion } from "@destack/style";
 
 // declare a button that lifts on hover, then write its CSS
 declare const lift: Motion;
-const css = Motion.css(lift, ".save", "save");
+const motion = Motion.css(lift, ".save", "save");
 ```
 
-`Motion.css` writes states as transitions, and animations as keyframes and scroll timelines.
+`Motion.css` writes the states as transitions, and the animations as keyframes and scroll timelines.
 
-| Field            | What it holds                                                    |
-| ---------------- | ---------------------------------------------------------------- |
-| `transition`     | how it moves back to rest from a state                           |
-| `states`         | the frame of `hover`, `press`, `focus` or `open`                 |
-| `enter`, `exit`  | the frames it enters from and exits to                           |
-| `animations`     | tracks of keyframes, over time, a scroller or the element's view |
-| `stagger`        | how it delays each child, one after another                      |
-| `viewTransition` | the name it morphs under between views                           |
+```ts excerpt src/motion/motion.ts
+const motionJson = schema.object({
+    /** How it moves back to rest from a state. */
+    transition: Transition,
+    /** The frame of each state. */
+    states: schema.array(MotionFrame.extend({ state: MotionState })),
+    /** The frame it enters from, no values to appear at once. */
+    enter: MotionFrame,
+    /** The frame it exits to as it hides, no values to vanish at once. */
+    exit: MotionFrame,
+    /** Its animations. */
+    animations: schema.array(MotionAnimation),
+    /** How it delays its children's entries, exits and animations. */
+    stagger: Stagger,
+    /** The name it morphs under between views, none to cross-fade with the page. */
+    viewTransition: schema.union([schema.literal("none"), ViewTransitionName]),
+});
+
+declare const Motion: {
+    /** Write a motion as CSS rules for a selector, its keyframes named after a prefix. */
+    css(motion: Motion, selector: string, name: string): string;
+};
+```
 
 ### Styles
 
-#### StyleX
+#### attrs
 
-`create` and the other style verbs are StyleX's, and `attrs` applies styles as Solid takes them.
+`create` and the other style verbs are StyleX's; `attrs` returns the `class` and `style` attributes Solid takes.
 
 ```ts
 import * as style from "@destack/style";
@@ -336,13 +397,14 @@ const styles = style.create({ row: { padding: 8 }, selected: { fontWeight: 600 }
 export const row = (isSelected: boolean) => style.attrs(styles.row, isSelected && styles.selected);
 ```
 
-`@destack/style` adds three names to StyleX.
+`attributes` adds an inline style after the styles, for a value known only at run time.
 
-| Verb                         | What it does                                                                     |
-| ---------------------------- | -------------------------------------------------------------------------------- |
-| `attrs(...styles)`           | answers `{ class, style }` for styles, later ones winning                        |
-| `attributes(styles, inline)` | answers `{ class, style }` with an inline style after StyleX's                   |
-| `Styles`                     | the type `attrs` takes: compiled styles, falsy values, and nested arrays of both |
+```ts excerpt src/stylex/attributes.ts
+/** Return the class and style attributes of StyleX styles, later styles winning. */
+export function attrs(...styles: Styles[]): StyleAttributes;
+/** Return the class and style attributes of StyleX styles, then an inline style. */
+export function attributes(styles: Styles, inline?: InlineStyle | false | null): StyleAttributes;
+```
 
 #### media
 
@@ -361,7 +423,7 @@ export const row = (isSelected: boolean) => style.attrs(styles.row, isSelected &
 
 #### frame
 
-`frame` from `@destack/style/frame.stylex` is Material's layout grid on Tailwind's breakpoints.
+`frame` from `@destack/style/frame.stylex` sets the columns, margins and gutters of a page grid on the breakpoints of `media`, like Material's layout grid.
 
 | Variable  | Value                                 |
 | --------- | ------------------------------------- |
@@ -373,11 +435,10 @@ export const row = (isSelected: boolean) => style.attrs(styles.row, isSelected &
 A page reads the grid from the variables.
 
 ```ts
-import * as style from "@destack/style";
 import { frame } from "@destack/style/frame.stylex";
 
 // lay a page out on the frame's columns
-export const styles = style.create({
+export const page = style.create({
     page: {
         columnGap: frame.gutter,
         display: "grid",
@@ -393,7 +454,7 @@ export const styles = style.create({
 `styleExtension` compiles the styles of every package that depends on `@destack/style`.
 `virtual:stylex.css` is the one stylesheet of a build and its dependencies.
 
-| Layer               | What it holds                                    |
+| Layer               | What it contains                                 |
 | ------------------- | ------------------------------------------------ |
 | `base`              | `preflight.css` and the theme's element defaults |
 | StyleX's own layers | component styles, which win over `base`          |
@@ -410,7 +471,7 @@ import * as style from "@destack/style";
 // declare the bar's fixed height
 const styles = style.create({ bar: { height: "0.5rem", backgroundColor: "currentColor" } });
 
-/** Answer a progress bar's attributes at a ratio from 0 to 1. */
+/** Return a progress bar's attributes at a ratio from 0 to 1. */
 export function progressBar(ratio: number) {
     return style.attributes(styles.bar, { width: `${ratio * 100}%` });
 }
@@ -430,7 +491,7 @@ const highlighted = style.createTheme(card, { fill: "lightyellow" });
 // style the card with its variables
 const styles = style.create({ card: { backgroundColor: card.fill, color: card.ink } });
 
-/** Answer a card's attributes, highlighted or not. */
+/** Return a card's attributes, highlighted or not. */
 export function cardAttributes(isHighlighted: boolean) {
     return style.attrs(isHighlighted && highlighted, styles.card);
 }
@@ -459,21 +520,21 @@ export const styles = style.create({
 
 ### StyleX
 
-Styles, variables and themes are StyleX's, exported from here.
+Styles, variables and themes are StyleX's, exported from here so a package imports one module.
 
-| StyleX                                    | `@destack/style`           | Difference                                                         |
-| ----------------------------------------- | -------------------------- | ------------------------------------------------------------------ |
-| `stylex.create`, `props`, `defineVars`, … | `style.create`, `props`, … | The same.                                                          |
-| `stylex.attrs`                            | `attrs`, `attributes`      | `attributes` adds an inline style after StyleX's own.              |
-| the bundler plugin's stylesheet           | `virtual:stylex.css`       | Gathers the rules of every dependency's build into one stylesheet. |
+| StyleX                                    | `@destack/style`           | Difference                          |
+| ----------------------------------------- | -------------------------- | ----------------------------------- |
+| `stylex.create`, `props`, `defineVars`, … | `style.create`, `props`, … |                                     |
+| `stylex.attrs`                            | `attrs`, `attributes`      | `attributes` adds an inline style   |
+| the bundler plugin's stylesheet           | `virtual:stylex.css`       | one stylesheet for every dependency |
 
 ### Tailwind
 
-Media constants and the reset follow Tailwind v4.
+Media constants and the reset follow Tailwind v4, written as StyleX conditions instead of class prefixes.
 
-| Tailwind                                | `@destack/style`                              | Difference                                 |
-| --------------------------------------- | --------------------------------------------- | ------------------------------------------ |
-| `sm:`, `max-sm:`, …                     | `media.sm`, `media.maxSm`, …                  | The same breakpoints in StyleX conditions. |
-| `motion-reduce:`, `contrast-more:`, …   | `media.motionReduce`, `media.contrastMore`, … | The same queries.                          |
-| `hover:` inside `@media (hover: hover)` | `media.hover`                                 | Written as a condition around `:hover`.    |
-| `@layer base` preflight                 | `preflight.css`                               | The same reset, in the `base` layer.       |
+| Tailwind                                | `@destack/style`                              | Difference                  |
+| --------------------------------------- | --------------------------------------------- | --------------------------- |
+| `sm:`, `max-sm:`, …                     | `media.sm`, `media.maxSm`, …                  |                             |
+| `motion-reduce:`, `contrast-more:`, …   | `media.motionReduce`, `media.contrastMore`, … |                             |
+| `hover:` inside `@media (hover: hover)` | `media.hover`                                 | a condition around `:hover` |
+| `@layer base` preflight                 | `preflight.css`                               |                             |

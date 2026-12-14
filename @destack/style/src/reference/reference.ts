@@ -68,7 +68,7 @@ export const Reference = Object.assign(referenceJson, {
         return Reference.is(value) ? Reference.css(value) : css(value);
     },
 
-    /** Tell whether a value is a reference, rather than the value itself. */
+    /** Report whether a value is a reference to a token. */
     is(value: unknown): value is Reference {
         return typeof value === "string" && REFERENCE.test(value);
     },

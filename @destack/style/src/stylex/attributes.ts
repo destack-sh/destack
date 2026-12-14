@@ -16,12 +16,12 @@ export interface StyleAttributes {
 /** An inline style as JSX `style` takes it: CSS text, or an object of properties by CSS name. */
 export type InlineStyle = string | object;
 
-/** Read the class names and dynamic values some StyleX styles give an element. */
+/** Return the class and style attributes of StyleX styles, later styles winning. */
 export function attrs(...styles: Styles[]): StyleAttributes {
     return attributes(styles);
 }
 
-/** Read the attributes StyleX styles give an element, then apply a caller's inline style. */
+/** Return the class and style attributes of StyleX styles, then an inline style. */
 export function attributes(styles: Styles, inline?: InlineStyle | false | null): StyleAttributes {
     // read StyleX's class names and the custom properties its dynamic values set
     const compiled = props(styles);
