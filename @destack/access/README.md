@@ -4,7 +4,8 @@ Decide who may do what to each object, and share, delegate and revoke that acces
 
 ## Overview
 
-`@destack/access` is SpiceDB's model in the space's own database: policies, relationships as rows, and authorization in the same transaction.
+`@destack/access` is Destack's permission model, like SpiceDB with relationships as rows in the space's own database.
+You declare a policy for each object type, and each write checks it in its own transaction.
 
 1. **Policies**: declare the relations and permissions of each object type with a `Policy`.
 2. **Decisions**: check, require and explain a caller's permissions with an `Authorizer`.
@@ -15,9 +16,18 @@ Decide who may do what to each object, and share, delegate and revoke that acces
 For example, this is how you declare a policy, share a note with Bob, then require read access.
 
 ```ts
-import { AccessContext, Caller, Policy, principal, relation, union } from "@destack/access";
+import {
+    AccessContext,
+    Authorization,
+    type AuthorizationEnvironment,
+    Caller,
+    Policy,
+    principal,
+    Relationship,
+    relation,
+    union,
+} from "@destack/access";
 import { Authorizer } from "@destack/access/authorizer";
-import { Authorization, type AuthorizationEnvironment, Relationship } from "@destack/access";
 import type { DatabaseConnection } from "@destack/db/database";
 import type { ObjectReference, Subject } from "@destack/sync";
 
@@ -63,7 +73,7 @@ export async function shareNote(
 
 ### Policies
 
-`new Policy(owner, { name, relations, permissions, … })` declares an object type's access.
+Each object type declares its access with a `Policy`: relations to subjects, and permissions as expressions over the relations.
 `through` follows a relation, so a folder's readers can read its pages.
 
 ```ts
@@ -91,18 +101,33 @@ export const page = new Policy(import.meta.destack.package, {
 });
 ```
 
-A policy's fields declare its relations, permissions and states.
+`new Policy` checks the definition into a `PolicyDescription`, which goes into the manifest of the package.
+The excerpt leaves out `relations` and `publishes`.
 
-| Field                   | What it is                                                                 |
-| ----------------------- | -------------------------------------------------------------------------- |
-| `relations`             | relations by name, each `{ subjects, grantedBy, isRequired, onDelete, … }` |
-| `permissions`           | permissions by name, each an expression below                              |
-| `grantedBy`             | the permission that grants relations and binds roles by default            |
-| `attributes`, `context` | the object and request attributes conditions read                          |
-| `elevated`              | permissions that need a recent stronger sign-in, `{ assurance, maxAge }`   |
-| `reserved`              | permissions owner roles leave out                                          |
-| `suspended`, `moving`   | permissions left while the scope is suspended or moving                    |
-| `scope`, `partition`    | whether its objects are scopes, and whether each is a partition            |
+```ts excerpt src/declare/description.ts
+export const PolicyDescription = schema.object({
+    /** The scalar type of each object attribute that permission expressions read. */
+    attributes: schema.record(AccessName, AttributeType),
+    /** The scalar type of each request attribute that permission expressions read. */
+    context: schema.record(AccessName, AttributeType),
+    /** The named permission expressions. */
+    permissions: schema.record(AccessName, AccessExpressionDescription),
+    /** The permission required to bind roles on an object. */
+    grantedBy: AccessName.exactOptional(),
+    /** Permissions owner roles leave out, granted only by expressions and listing roles. */
+    reserved: schema.array(AccessName).exactOptional(),
+    /** The permissions that apply only after the authentication each requires. */
+    elevated: schema.record(AccessName, Elevation.schema).exactOptional(),
+    /** Permissions that stay available while the scope is suspended. */
+    suspended: schema.array(AccessName).exactOptional(),
+    /** Permissions that stay available while the scope moves to another machine. */
+    moving: schema.array(AccessName).exactOptional(),
+    /** Whether the objects are scopes. */
+    scope: schema.literal(true).exactOptional(),
+    /** Whether each object is a partition. */
+    partition: schema.literal(true).exactOptional(),
+});
+```
 
 Permissions are expressions over relations.
 
@@ -111,7 +136,7 @@ Permissions are expressions over relations.
 | `relation(name)`                           | the subjects of a relation                                          |
 | `permission(name)`                         | whoever has another permission on the same object                   |
 | `union(…)`, `intersection(…)`              | whoever any, or every, expression permits                           |
-| `exclusion(include, exclude)`              | whoever one permits and the other doesn't                           |
+| `exclusion(include, exclude)`              | whoever one permits and the other does not                          |
 | `through(relation, permission)`            | whoever has a permission on the related object                      |
 | `contained(…)`                             | the principals inside a scope and its enclosed scopes               |
 | `subjectSet(…)`                            | the members of an object's subject set, such as a group             |
@@ -122,12 +147,12 @@ Permissions are expressions over relations.
 
 ### Decisions
 
-An `Authorizer` decides permissions over a database's policies and relationships.
-`Authorizer.subjects` lists the principals of a type with a permission.
+A server decides permissions with the `Authorizer` of its database, which reads the policies and the relationships.
+`Authorizer.subjects` lists the principals of a type with a permission, such as the readers of a note.
 
 ```ts
 import { type PermissionReference, principal } from "@destack/access";
-import { type Authorizer } from "@destack/access/authorizer";
+import type { Authorizer } from "@destack/access/authorizer";
 import type { Snapshot } from "@destack/db/database";
 import type { ObjectReference } from "@destack/sync";
 
@@ -145,13 +170,10 @@ export async function readers(
 }
 ```
 
-`Authorizer.check` answers a `Decision`, and `Authorizer.explain` lists why each path failed.
+`Authorizer.check` returns a `Decision` with the time it expires, and `Authorizer.explain` lists why each path failed.
 
 ```ts
-import type { PermissionReference } from "@destack/access";
-import type { Access, Authorizer } from "@destack/access/authorizer";
-import type { Snapshot } from "@destack/db/database";
-import type { ObjectReference } from "@destack/sync";
+import type { Access } from "@destack/access/authorizer";
 
 /** Read why a caller may not use a permission on an object, absent when it may. */
 export async function explainDenial(
@@ -171,22 +193,71 @@ export async function explainDenial(
 }
 ```
 
-`Authorizer.require` throws for the first permission the caller lacks.
+List queries filter with `Authorizer.candidates` in SQL, and `Authorizer.require` throws for the first permission the caller lacks.
 
-| Verb                                                        | What it does                                                                 |
-| ----------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| `Authorizer.resolve(snapshot, scope, context)`              | resolves a caller's `Access` in a scope: subject sets, roles and scope chain |
-| `Authorizer.check(snapshot, permission, target, access)`    | decides one permission on one object, and until when                         |
-| `Authorizer.require(snapshot, permissions, target, access)` | throws for the first permission the caller lacks                             |
-| `Authorizer.explain(snapshot, permission, target, access)`  | lists the gate and each grant that decided it                                |
-| `Authorizer.candidates(…)`, `.visibility(…)`                | turns a permission into SQL over a table, for list queries                   |
-| `Authorizer.subjects(…)`                                    | lists the principals with a permission on an object                          |
+```ts excerpt src/authorizer/authorizer.ts
+export class Authorizer {
+    /** Resolve a caller in a scope inside its transaction: subject sets, scope chain and roles. */
+    async resolve(
+        snapshot: Snapshot,
+        scope: string,
+        context: AccessContext,
+        options: ResolveOptions = {},
+    ): Promise<Access>;
+    /** Decide whether a caller has a permission on one object, and until when. */
+    async check(
+        snapshot: Snapshot,
+        permission: PermissionReference,
+        target: ObjectReference,
+        access: Access,
+        reader?: Reader,
+    ): Promise<Decision>;
+    /** Require the caller to have every permission on one object, reporting the first it lacks. */
+    async require(
+        snapshot: Snapshot,
+        permissions: readonly PermissionReference[],
+        target: ObjectReference,
+        access: Access,
+        reader?: Reader,
+    ): Promise<void>;
+    /** Explain a caller's permission on one object: the gate and each tuple's failure. */
+    async explain(
+        snapshot: Snapshot,
+        permission: PermissionReference,
+        target: ObjectReference,
+        access: Access,
+    ): Promise<Explanation>;
+    /** Match a table's rows a caller may have a permission on: a superset `checkRows` decides. */
+    candidates(
+        snapshot: Snapshot,
+        permission: PermissionReference,
+        access: Access,
+        source?: Table,
+    ): Promise<SQL>;
+    /** Show a permission's rows to a caller: candidates in SQL, each decided by its tuple tree. */
+    async visibility(
+        snapshot: Snapshot,
+        permission: PermissionReference,
+        access: Access,
+        source?: Table,
+    ): Promise<Visibility>;
+    /** List a page of a type's principals with a permission on one object now, by subject key. */
+    async subjects(
+        snapshot: Snapshot,
+        permission: PermissionReference,
+        target: ObjectReference,
+        type: ObjectTypeReference,
+        now: number,
+        page: { readonly after?: string; readonly limit: number },
+    ): Promise<Subject[]>;
+}
+```
 
 ### Sharing
 
 #### Authorization
 
-`Authorization.run(authorizer, database, context, environment, call)` runs a call as one caller in a transaction, and each change requires the caller's permission.
+`Authorization.run` runs a call as one caller in a transaction, and each change of access requires the caller's permission.
 
 ```ts
 import { type Authorization, Relationship } from "@destack/access";
@@ -211,18 +282,31 @@ export async function shareUntil(
 A `Relationship` relates a subject to an object, such as `alice` as a note's `editor`.
 A relationship with `expiresAt` stops applying at that time.
 
-| Verb                                                | What it does                                                             |
-| --------------------------------------------------- | ------------------------------------------------------------------------ |
-| `Relationship.grant(request, authorization)`        | relates a subject to an object by a relation or role                     |
-| `Relationship.revoke(…)`, `Relationship.replace(…)` | revokes one relationship, or replaces a set with exactly the wanted ones |
+```ts excerpt src/relationship/relationship.ts
+declare const Relationship: {
+    /** Relate a subject to an object by a relation or bound role, as the caller may grant. */
+    grant(request: RelationshipRequest, authorization: Authorization): Promise<Relationship>;
+    /** Revoke one relationship of an object as the caller may, its history left in the log. */
+    revoke(
+        object: ObjectReference,
+        id: string,
+        authorization: Authorization,
+    ): Promise<Relationship>;
+    /** Replace a selection's relationships with exactly the wanted ones, as the caller may. */
+    replace(
+        selection: RelationshipSelection,
+        wanted: readonly RelationshipRequest[],
+        authorization: Authorization,
+    ): Promise<void>;
+};
+```
 
 #### Invitation
 
 An `Invitation` offers a relationship that applies once its addressee accepts it.
 
 ```ts
-import { type Authorization, Invitation } from "@destack/access";
-import type { ObjectReference, Subject } from "@destack/sync";
+import { Invitation } from "@destack/access";
 
 /** Invite Dana to edit a note, then accept as Dana. */
 export async function inviteDana(
@@ -246,20 +330,35 @@ export async function inviteDana(
 }
 ```
 
-Its addressee accepts it, or its inviter withdraws it.
+The addressee accepts an invitation, or the inviter withdraws it.
 
-| Verb                                                     | What it does                                      |
-| -------------------------------------------------------- | ------------------------------------------------- |
-| `Invitation.create(request, authorization)`              | invites a relationship that applies once accepted |
-| `Invitation.accept(id, …)`, `Invitation.withdraw(id, …)` | accepts or withdraws an invitation                |
+```ts excerpt src/invitation/invitation.ts
+declare const Invitation: {
+    /** Invite a relationship that applies once accepted, asked by its subject or offered. */
+    create(request: InvitationRequest, authorization: Authorization): Promise<Invitation>;
+    /** Accept an invitation so its relationship applies. */
+    accept(id: string, authorization: Authorization): Promise<Relationship>;
+    /** Withdraw an invitation on an object as its inviter, addressee, or a revoking grantor. */
+    withdraw(id: string, authorization: Authorization): Promise<Invitation>;
+    /** List a page of an object's pending invitations by identifier, as its grantors may. */
+    async list(
+        request: {
+            readonly object: ObjectReference;
+            readonly relation?: string;
+            readonly role?: string;
+        },
+        page: InvitationPage,
+        authorization: Authorization,
+    ): Promise<Invitation[]>;
+};
+```
 
 ### Roles
 
-A `Role` is a named set of permissions in a scope, and grants only permissions its creator has.
+A `Role` is a named set of permissions in a scope, and grants **only permissions its creator has**.
 
 ```ts
-import { type PermissionReference } from "@destack/access";
-import { type Authorization, Role } from "@destack/access";
+import { type Authorization, type PermissionReference, Role } from "@destack/access";
 import type { ObjectReference, Subject } from "@destack/sync";
 
 /** Let Carol read every note in a space as its reviewer. */
@@ -276,22 +375,52 @@ export async function addReviewer(
 }
 ```
 
-`Role.declare` keeps a role at exactly its declaration.
+A package declares the roles it needs with `Role.declare`, which sets a role to exactly its declaration.
 
-| Verb                                                | What it does                                                                       |
-| --------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| `Role.create(scope, request, authorization)`        | defines a role with permissions the caller has there                               |
-| `Role.update(…)`, `Role.delete(…)`                  | changes or deletes a role                                                          |
-| `Role.declare(scope, declaration, authorization)`   | declares a role: exactly its permissions and subjects, removed once it grants none |
-| `Role.assign(scope, role, subjects, authorization)` | binds a role to exactly some subjects                                              |
+```ts excerpt src/role/role.ts
+declare const Role: {
+    /** Define a role under a free name, granting only permissions the caller has there. */
+    create(
+        scope: ObjectReference,
+        request: RoleRequest,
+        authorization: Authorization,
+    ): Promise<Role>;
+    /** Change a role's name, purpose or permissions at a revision, within the caller's rights. */
+    update(
+        scope: ObjectReference,
+        id: string,
+        changes: Partial<RoleRequest> & { readonly revision: number },
+        authorization: Authorization,
+    ): Promise<Role>;
+    /** Delete an unbound role at a revision, managed roles only through their declaration. */
+    delete(
+        scope: ObjectReference,
+        id: string,
+        revision: number,
+        authorization: Authorization,
+    ): Promise<Role>;
+    /** Declare a role with exactly its permissions and subjects, removed once it grants none. */
+    declare(
+        scope: ObjectReference,
+        declaration: RoleDeclaration,
+        authorization: Authorization,
+    ): Promise<Role | undefined>;
+    /** Bind a role on an object to exactly some subjects, revoking its other bindings. */
+    assign(
+        object: ObjectReference,
+        role: string,
+        subjects: readonly Subject[],
+        authorization: Authorization,
+    ): Promise<Relationship[]>;
+};
+```
 
 ### Delegation
 
-A `Grant` lets a delegate act with what both it and the delegator may do.
+A `Grant` lets a delegate, such as an agent, act for a delegator with what both may do.
 
 ```ts
-import { Grant, type PermissionReference } from "@destack/access";
-import { type Authorization } from "@destack/access";
+import { type Authorization, Grant, type PermissionReference } from "@destack/access";
 import type { Snapshot } from "@destack/db/database";
 import { Identifier } from "@destack/schema";
 import type { ObjectReference, Subject } from "@destack/sync";
@@ -320,13 +449,44 @@ export async function delegateReading(
 }
 ```
 
-`Grant.act` gives the caller acting for a delegator within its grant.
+`Grant.act` returns the caller that acts for a delegator, and `Grant.chain` follows a chain of delegates.
 
-| Verb                                                  | What it does                                             |
-| ----------------------------------------------------- | -------------------------------------------------------- |
-| `Grant.create(delegator, id, request, authorization)` | lets a delegate use some of the delegator's permissions  |
-| `Grant.act(snapshot, { delegator, delegate }, now)`   | gives the caller acting for a delegator within its grant |
-| `Grant.revoke(delegator, grant, authorization)`       | revokes a grant                                          |
+```ts excerpt src/grant/grant.ts
+declare const Grant: {
+    /** Grant a delegate some of the caller's authority in its scope, replacing an earlier grant. */
+    create(
+        scope: ObjectReference,
+        id: Identifier<"grant">,
+        input: schema.Infer<typeof grantInputSchema>,
+        authorization: Authorization,
+    ): Promise<Grant>;
+    /** Grant a delegate more of the caller's authority in its scope, merged into its live grant. */
+    merge(
+        scope: ObjectReference,
+        id: Identifier<"grant">,
+        input: schema.Infer<typeof grantInputSchema>,
+        authorization: Authorization,
+    ): Promise<Grant>;
+    /** Revoke a grant, as its delegator. */
+    revoke(
+        scope: ObjectReference,
+        id: Identifier<"grant">,
+        authorization: Authorization,
+    ): Promise<Grant>;
+    /** Act for a delegator as its delegate within the delegator's live grant. */
+    act(
+        reader: Pick<Snapshot, "read">,
+        parties: { readonly delegator: Subject; readonly delegate: Subject },
+        now: number,
+    ): Promise<Caller>;
+    /** Act for a subject through a chain of actors, each within the prior one's live grant. */
+    async chain(
+        reader: Pick<Snapshot, "read">,
+        chain: { readonly subject: Subject; readonly actors: readonly Subject[] },
+        now: number,
+    ): Promise<Caller>;
+};
+```
 
 The wildcard `"*"` asks for every permission the delegator has in a space, home or account.
 A package declares it as `space: "*"`, and the grant gives it as `{ permission: "*", scope }`.
@@ -384,7 +544,7 @@ const policy = {
 
 ### Own permissions
 
-Declare an own permission only where no standard one fits, and name it for the act.
+Declare an own permission only where no standard one fits, and call it after the act.
 
 | Reason                                  | Such as                                  |
 | --------------------------------------- | ---------------------------------------- |
@@ -394,7 +554,7 @@ Declare an own permission only where no standard one fits, and name it for the a
 
 The lint `destack/permission-name` refuses these names.
 
-| Refused                        | Instead                     |
+| Refused                        | Use                         |
 | ------------------------------ | --------------------------- |
 | `update`, `edit`, `record`     | `write`                     |
 | `own`, `self`, `recipient`     | a relation, such as `owner` |
@@ -408,7 +568,7 @@ Unite the member roles in a `member` permission, and refer to its members with `
 ```ts
 import { Policy, principal, relation, union } from "@destack/access";
 
-// declare organizations whose members each hold one role
+// declare organizations with one role per member
 const role = { subjects: [principal.user] };
 export const organization = new Policy(import.meta.destack.package, {
     name: "organization",
@@ -445,21 +605,21 @@ Decide `create` on the scope, since the creator's relationship to the new object
 Relations, permissions and their operators follow SpiceDB's schema language.
 Relationships are rows next to the objects, so checks and list filters are SQL in the same transaction.
 
-| SpiceDB              | `@destack/access`                               | Difference                                                      |
-| -------------------- | ----------------------------------------------- | --------------------------------------------------------------- |
-| `definition`         | `Policy`                                        | Declared in TypeScript by the package that owns the type.       |
-| `+`, `&`, `-`, `->`  | `union`, `intersection`, `exclusion`, `through` | The same.                                                       |
-| `CheckPermission`    | `Authorizer.check`                              | Also answers until when the decision holds.                     |
-| `LookupResources`    | `Authorizer.candidates`                         | Gives SQL over the object's table instead of a list of ids.     |
-| `WriteRelationships` | `Relationship.grant`, `revoke`                  | Requires the caller's grant permission in the same transaction. |
-| caveats              | `resource(where)`, `context(where)`             | Conditions on object and request attributes.                    |
+| SpiceDB              | `@destack/access`                               | Difference                                |
+| -------------------- | ----------------------------------------------- | ----------------------------------------- |
+| `definition`         | `Policy`                                        | in TypeScript, by the package of the type |
+| `+`, `&`, `-`, `->`  | `union`, `intersection`, `exclusion`, `through` |                                           |
+| `CheckPermission`    | `Authorizer.check`                              | also until when                           |
+| `LookupResources`    | `Authorizer.candidates`                         | SQL instead of a list of ids              |
+| `WriteRelationships` | `Relationship.grant`, `revoke`                  | checks the caller in the same transaction |
+| caveats              | `resource(where)`, `context(where)`             |                                           |
 
 ### OAuth delegation and step-up
 
-Grants and elevation follow OAuth's delegation and step-up standards.
+Grants follow the actor chains of OAuth token exchange, and elevation follows step-up authentication.
 
-| Standard                        | `@destack/access`          | Difference                                           |
-| ------------------------------- | -------------------------- | ---------------------------------------------------- |
-| RFC 8693 actor chains           | `Grant.act`, `Grant.chain` | A delegate acts with what every link allows.         |
-| RFC 9396 authorization details  | a grant's `permissions`    | Permissions on objects instead of free-form details. |
-| RFC 9470 step-up authentication | `elevated`                 | Declared per permission in the policy.               |
+| Standard                        | `@destack/access`          | Difference                   |
+| ------------------------------- | -------------------------- | ---------------------------- |
+| RFC 8693 actor chains           | `Grant.act`, `Grant.chain` |                              |
+| RFC 9396 authorization details  | a grant's `permissions`    | permissions on objects       |
+| RFC 9470 step-up authentication | `elevated`                 | per permission in the policy |
