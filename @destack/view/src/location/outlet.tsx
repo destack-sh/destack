@@ -100,9 +100,11 @@ function resetFocus(focused: Element | null): void {
         return;
     }
 
-    // focus the first autofocus element, else the page
-    const candidate = document.querySelector("[autofocus]");
-    if (candidate instanceof HTMLElement) {
+    // focus the first shown autofocus element, else the page
+    const candidate = [...document.querySelectorAll<HTMLElement>("[autofocus]")].find((element) =>
+        element.checkVisibility({ visibilityProperty: true }),
+    );
+    if (candidate !== undefined) {
         candidate.focus();
     } else if (focused instanceof HTMLElement) {
         focused.blur();
