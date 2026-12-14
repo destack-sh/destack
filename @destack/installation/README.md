@@ -4,7 +4,8 @@ Install packages in a space with their dependencies, and apply their resources, 
 
 ## Overview
 
-`@destack/installation` runs a space's installations: packages that follow releases, reviewed plans, builds and deployments.
+`@destack/installation` runs a space's installations, like apt for dependencies and Pulumi for plans.
+You install packages with their dependencies, review and apply plans of their resources, and deploy their builds together.
 
 1. **Installations**: install a package in a space as an `installation` row.
 2. **Dependencies**: install what an installation requires as `automatic` installations, and remove what nothing requires.
@@ -18,7 +19,7 @@ Install packages in a space with their dependencies, and apply their resources, 
 ### Installations
 
 An `installation` is a package installed in a space, and a space has one installation per package.
-This installs the distribution's release of a package, and its dependencies with it.
+Creating an installation installs the distribution's release of a package, and its dependencies with it.
 
 ```ts
 import type { ObjectClient, ObjectsOf } from "@destack/object/client";
@@ -43,7 +44,7 @@ export async function install(
 }
 ```
 
-An installation's `source` says where its code comes from.
+An installation's `source` describes where its code comes from.
 
 | `source.kind`  | What the installation runs                                        |
 | -------------- | ----------------------------------------------------------------- |
@@ -66,8 +67,7 @@ The space installs the packages an installation's build requires, starting from 
 ### Plans
 
 An installation applies the resources its package declares as a plan, and a risky plan waits for approval.
-
-`installation.approve` names the plan's digest, and deploys the plan it accepts.
+`installation.approve` takes the plan's digest, and deploys the plan it accepts.
 
 ```ts
 import type { ObjectClient, ObjectsOf } from "@destack/object/client";
@@ -104,7 +104,7 @@ export async function buildCommit(
     commit: Commit,
     account: AccountReference,
 ): Promise<void> {
-    // compile on the space's runner, or answer the live build of the same commit
+    // compile on the space's runner, or return the live build of the same commit
     const build = await client.build.create({
         spaceId,
         source: { kind: "commit", repository, commit, directory: "." },
@@ -179,34 +179,34 @@ export async function deployBuild(
 ### Copy
 
 Journeys follow the copy conventions of [`@destack/locale`](../locale#copy).
-A journey names a goal, and its steps name what the person does.
+A journey's title is a goal, and its step titles are what the person does.
 
-| Text                | Shape                           | Write                                    |
-| ------------------- | ------------------------------- | ---------------------------------------- |
-| journey title       | the goal                        | "Plan your first project"                |
-| journey description | what it gets you                | "Set up a project and add its tasks."    |
-| step title          | a short imperative              | "Create a project"                       |
-| step description    | what it is for and how to do it | "Name it after what you are working on." |
+| Text                | Shape                           | Write                                        |
+| ------------------- | ------------------------------- | -------------------------------------------- |
+| journey title       | the goal                        | "Plan your first project"                    |
+| journey description | what it gets you                | "Make a project and plan its work as tasks." |
+| step title          | a short imperative              | "Make a project"                             |
+| step description    | what it is for and how to do it | "Name it after what you are working on."     |
 
 ## Comparison
 
 ### Pulumi
 
-Resources declared in code and applied as plans follow Pulumi.
+Resources declared in code and applied as plans follow Pulumi, with a plan per installation.
 
-| Pulumi                 | `@destack/installation` | Difference                                                 |
-| ---------------------- | ----------------------- | ---------------------------------------------------------- |
-| a stack                | a space                 | Each installation applies its package's resources.         |
-| `pulumi preview`, `up` | installation plans      | Each step has a risk, and risky plans wait for approval.   |
-| package versions       | releases and tags       | Tags resolve to versions, as npm's dist-tags do.           |
-| none                   | the deployment          | Switches every installation's revision in one transaction. |
+| Pulumi                 | `@destack/installation` | Difference                        |
+| ---------------------- | ----------------------- | --------------------------------- |
+| a stack                | a space                 | a plan per installation           |
+| `pulumi preview`, `up` | installation plans      | risky plans wait for approval     |
+| package versions       | releases and tags       | tags like npm's dist-tags         |
+| none                   | the deployment          | every revision in one transaction |
 
 ### apt
 
-Dependencies follow apt's manual and automatic packages.
+Dependencies follow the manual and automatic packages of apt.
 
-| apt                            | `@destack/installation`     | Difference                          |
-| ------------------------------ | --------------------------- | ----------------------------------- |
-| a manually installed package   | a `manual` installation     | Resolution walks from these.        |
-| an automatically installed one | an `automatic` installation | Removed once nothing requires it.   |
-| `Essential: yes`               | the space's Home            | Only deleting the space removes it. |
+| apt                            | `@destack/installation`     | Difference             |
+| ------------------------------ | --------------------------- | ---------------------- |
+| a manually installed package   | a `manual` installation     |                        |
+| an automatically installed one | an `automatic` installation |                        |
+| `Essential: yes`               | the space's Home            | removed with the space |
