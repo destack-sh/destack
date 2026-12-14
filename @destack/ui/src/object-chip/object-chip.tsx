@@ -9,7 +9,7 @@ import { color, radius, space, weight } from "@destack/theme/tokens.stylex";
 import {
     type Accessor,
     createContext,
-    Errored,
+    Boundary,
     For,
     type JSX,
     type LinkAttributes,
@@ -144,7 +144,7 @@ export function ObjectChip(properties: ObjectChipProperties): JSX.Element {
 
     return (
         <HoverCard>
-            <Errored
+            <Boundary
                 fallback={() => (
                     <ObjectChipContext value={unread("failed")}>
                         {properties.children}
@@ -160,7 +160,7 @@ export function ObjectChip(properties: ObjectChipProperties): JSX.Element {
                 >
                     <Found reference={properties.reference}>{properties.children}</Found>
                 </Loading>
-            </Errored>
+            </Boundary>
         </HoverCard>
     );
 }
