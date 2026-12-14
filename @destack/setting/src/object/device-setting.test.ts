@@ -170,7 +170,7 @@ test("resolve device values", async () => {
         value: true,
         sources: [deviceSource(value)],
         overridden: [{ kind: "default", package: notes }],
-        mutations: { pending: 0, executed: 0, rejected: 0 },
+        mutations: { pending: [], executed: 0, rejected: 0 },
     });
 });
 
