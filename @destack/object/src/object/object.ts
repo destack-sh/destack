@@ -2016,9 +2016,19 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         const values = listings[level];
 
         // bucket the rows by their value in one pass, a reference's by its identifier
-        const { field } = this.grouping(view, by, properties);
-        const valueOf = (row: Item) => this.grouped(view, by, row, properties);
-        const bucketed = Map.groupBy(rows, (row) => valueOf(row));
+        const grouping = this.grouping(view, by, properties);
+        const { field, name, kind } = grouping;
+        const isPlain = !name.includes(".");
+        const bucketed = new Map<unknown, Item[]>();
+        for (const row of rows) {
+            const grouped = ObjectType.#groupedValue(field, name, kind, isPlain, row);
+            const bucket = bucketed.get(grouped);
+            if (bucket === undefined) {
+                bucketed.set(grouped, [row]);
+            } else {
+                bucket.push(row);
+            }
+        }
         const found = [...bucketed.keys()].filter((value) => typeof value === "string");
 
         // order by the listed values, else by the referenced objects, keeping each, else as found
@@ -2035,7 +2045,14 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
 
         // put the rows without a listed value first, then each value in that order
         const ordering = new Set<unknown>(ordered);
-        const rest = rows.filter((row) => !ordering.has(valueOf(row)));
+        const rest: Item[] = [];
+        for (const [key, bucket] of bucketed) {
+            if (!ordering.has(key)) {
+                for (const row of bucket) {
+                    rest.push(row);
+                }
+            }
+        }
         const buckets = [
             ...(rest.length === 0 ? [] : [{ value: null, rows: rest }]),
             ...ordered.map((value) => ({ value, rows: bucketed.get(value) ?? [] })),
@@ -2150,7 +2167,20 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
     ): unknown {
         // read the field the view groups by, and the row's value of it
         const { field, name, kind } = this.grouping(view, by, properties);
-        const value = JsonKey.read(row, name);
+
+        return ObjectType.#groupedValue(field, name, kind, !name.includes("."), row);
+    }
+
+    /** Read one row's group key for an already resolved grouping field. */
+    static #groupedValue(
+        field: Field,
+        name: string,
+        kind: "value" | "initial",
+        isPlain: boolean,
+        row: JsonObject,
+    ): unknown {
+        // read the row's value, avoiding path splitting for top-level fields
+        const value = isPlain ? row[name] : JsonKey.read(row, name);
 
         // read a string's initial
         if (kind === "initial") {

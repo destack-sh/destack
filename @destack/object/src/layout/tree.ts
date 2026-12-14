@@ -21,30 +21,45 @@ const treeLayout = schema.object({
 /** Objects nested under the object their parent field points to. */
 export type ObjectTreeLayout = schema.Infer<typeof treeLayout>;
 
+/** The empty last-sibling path shared by every root row. */
+const EMPTY_LAST: readonly boolean[] = [];
+
 /** Objects nested under the object their parent field points to. */
 export const ObjectTreeLayout = Object.assign(treeLayout, {
     /** Order objects depth first under their parents, one without a parent among them a root. */
     nest<Row extends JsonObject>(layout: ObjectTreeLayout, rows: readonly Row[]): TreeRow<Row>[] {
-        // group the objects under their parents
-        const keys = new Set(rows.map((row) => keyOf(row[layout.id])));
-        const children = new Map<string, Row[]>();
-        const roots: Row[] = [];
+        // index every row's key once
+        const { id, parent: parentField } = layout;
+        const keys = new Set<string>();
+        const entries: { readonly row: Row; readonly key: string }[] = [];
         for (const row of rows) {
-            const parent = row[layout.parent];
-            const isRoot = parent === null || parent === undefined || !keys.has(keyOf(parent));
-            if (isRoot) {
-                roots.push(row);
+            const key = keyOf(row[id]);
+            keys.add(key);
+            entries.push({ row, key });
+        }
+
+        // group the objects under their parents
+        const children = new Map<string, { readonly row: Row; readonly key: string }[]>();
+        const roots: { readonly row: Row; readonly key: string }[] = [];
+        for (const entry of entries) {
+            const parent = entry.row[parentField];
+            const parentKey = parent === null || parent === undefined ? undefined : keyOf(parent);
+            if (parentKey === undefined || !keys.has(parentKey)) {
+                roots.push(entry);
             } else {
-                const siblings = children.get(keyOf(parent)) ?? [];
-                siblings.push(row);
-                children.set(keyOf(parent), siblings);
+                const siblings = children.get(parentKey);
+                if (siblings === undefined) {
+                    children.set(parentKey, [entry]);
+                } else {
+                    siblings.push(entry);
+                }
             }
         }
 
         // place each root's subtree
         const nested: TreeRow<Row>[] = [];
         for (const root of roots) {
-            placeBelow(layout, root, [], children, nested);
+            placeBelow(root.row, root.key, EMPTY_LAST, children, nested);
         }
 
         return nested;
@@ -53,25 +68,42 @@ export const ObjectTreeLayout = Object.assign(treeLayout, {
 
 /** Place an object and its subtree depth first below the levels above it. */
 function placeBelow<Row extends JsonObject>(
-    layout: ObjectTreeLayout,
     row: Row,
+    key: string,
     isLast: readonly boolean[],
-    children: ReadonlyMap<string, readonly Row[]>,
+    children: ReadonlyMap<string, readonly { readonly row: Row; readonly key: string }[]>,
     nested: TreeRow<Row>[],
 ): void {
     // place the object, then each child one level below it
     nested.push({ row, isLast });
-    const below = children.get(keyOf(row[layout.id])) ?? [];
-    for (const [index, child] of below.entries()) {
-        placeBelow(layout, child, [...isLast, index === below.length - 1], children, nested);
+    const below = children.get(key);
+    if (below === undefined) {
+        return;
+    }
+    const last = below.length - 1;
+    let index = 0;
+    for (const child of below) {
+        placeBelow(child.row, child.key, [...isLast, index === last], children, nested);
+        index += 1;
     }
 }
 
 /** Read a key or parent value as the text the tree matches by, a reference by its object's id. */
 function keyOf(value: JsonValue | undefined): string {
-    // match a reference field by the id of the object it refers to
-    const reference = ObjectReference.safeParse(value).data;
-    const key = reference === undefined ? value : reference.id;
+    // return primitive string and number keys directly
+    if (typeof value === "string") {
+        return value;
+    } else if (typeof value === "number") {
+        return String(value);
+    }
 
-    return typeof key === "string" || typeof key === "number" ? String(key) : JSON.stringify(key);
+    // match a reference field by the id of the object it refers to
+    if (typeof value === "object" && value !== null && !Array.isArray(value)) {
+        const reference = ObjectReference.safeParse(value).data;
+        if (reference !== undefined) {
+            return reference.id;
+        }
+    }
+
+    return JSON.stringify(value);
 }
