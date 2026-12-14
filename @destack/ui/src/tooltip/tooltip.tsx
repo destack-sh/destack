@@ -428,7 +428,7 @@ export type TooltipContentProperties = ComponentProperties<typeof TooltipContent
 
 /** Render a control with a hint: a tooltip saying its text, the control its trigger. */
 export function Hint(properties: {
-    /** What the hint says, the control's label, none for a control without one. */
+    /** What the hint says: the control's label, none without one, empty while it says nothing. */
     readonly text: JSX.HTMLAttributes<HTMLElement>["aria-label"];
     /** Render the control with the trigger's attributes, none where it has no hint. */
     readonly children: (attributes: RenderAttributes) => JSX.Element;
@@ -439,8 +439,15 @@ export function Hint(properties: {
         return properties.children({});
     }
 
+    // leave the hint closed while it says nothing
+    const refuse = (isOpen: boolean, change: OpenChange): void => {
+        if (isOpen && properties.text === "") {
+            change.cancel();
+        }
+    };
+
     return (
-        <Tooltip>
+        <Tooltip onOpenChange={refuse}>
             <TooltipTrigger render={(attributes) => properties.children(attributes)} />
             <TooltipContent>{properties.text}</TooltipContent>
         </Tooltip>

@@ -430,6 +430,7 @@ export const Button = Object.assign(
             };
 
             // mark the part and give it its styles with the caller's last, a tooltip's attributes first
+            let element: HTMLElement | undefined;
             const button = (attributes: RenderAttributes): JSX.Element =>
                 renderElement(
                     "button",
@@ -438,7 +439,14 @@ export const Button = Object.assign(
                         untrack(() => properties.render) === undefined
                             ? { type: "button" as const }
                             : {},
-                        mergeProperties(attributes, rest),
+                        mergeProperties(
+                            mergeProperties(attributes, {
+                                ref: (shown: HTMLElement) => {
+                                    element = shown;
+                                },
+                            }),
+                            rest,
+                        ),
                         isWaiting ? { onClick: click } : {},
                     ),
                     () => [
@@ -487,9 +495,23 @@ export const Button = Object.assign(
                     },
                 );
 
-            // name an icon by its label in a hint
+            // read a compact button's words while it clips them to its icon
+            const clipped = (): string =>
+                element !== undefined && element.scrollWidth > element.clientWidth
+                    ? element.textContent.trim()
+                    : "";
+
+            // tell an icon by its label in a hint, and a compact button by its clipped words
             return (
-                <Hint text={properties.isIconOnly ? properties["aria-label"] : undefined}>
+                <Hint
+                    text={
+                        properties.isIconOnly
+                            ? properties["aria-label"]
+                            : isCompact
+                              ? clipped()
+                              : undefined
+                    }
+                >
                     {button}
                 </Hint>
             );

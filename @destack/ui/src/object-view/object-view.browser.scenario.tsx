@@ -30,5 +30,9 @@ export const objectViewTabsFold = defineScenario({
             click: { role: "menuitem", name: "Backlog" },
             then: [{ name: { role: "tab", selected: true }, is: "Backlog" }],
         },
+        {
+            focus: { role: "button", name: "Filter" },
+            then: [{ name: { role: "tooltip" }, is: "Filter" }],
+        },
     ],
 });

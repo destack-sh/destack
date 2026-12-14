@@ -4790,6 +4790,11 @@
             "locations": ["src/object-view/status.tsx"],
             "translation": "Nessun elemento: {$type}"
         },
+        "2kplieij18twc": {
+            "source": "Show an action's words whole in a wide header, without a hint that repeats them.",
+            "locations": ["src/header/header.browser.scenario.tsx"],
+            "translation": "Mostrare per intero le parole di un'azione in un'intestazione larga, senza un suggerimento che le ripeta."
+        },
         "2krbsoptjvtvr": {
             "source": "Notes in a table that sorts, filters, selects, hides columns and pages.",
             "locations": ["src/data-table/data-table.scenario.tsx"],
