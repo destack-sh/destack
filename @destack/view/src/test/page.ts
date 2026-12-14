@@ -229,8 +229,9 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
 
     /** Stop a step past its limit. */
     async halt(): Promise<string> {
-        // sample the page's stacks, and save the halted step's trace when the run profiles
+        // sample the page's stacks and unsettled tasks, and save the halted step's trace when the run profiles
         const stacks = await this.#tab.debugger.stacks();
+        const pending = await this.#screen.call("synthetic", "pending");
         if (this.#profiler !== undefined) {
             await this.#trace();
         }
@@ -238,7 +239,7 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
         // close the browser
         await this.#tab.browser.close();
 
-        return `the page ran:\n${stacks}`;
+        return `the page ran:\n${stacks}\nthe page waited on tasks started at:\n${JSON.stringify(pending, null, 1)}`;
     }
 
     /** Take one step with real input, saving its trace when the run profiles. */

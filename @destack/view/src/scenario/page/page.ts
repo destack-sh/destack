@@ -96,6 +96,8 @@ export class SyntheticScreen {
     readonly #mode: ActionMode;
     /** Sleep on the page's clock, moving a world's time meanwhile. */
     readonly #sleep: (milliseconds: number) => Promise<void>;
+    /** The world's tasks in flight, by the stack where each started. */
+    readonly #tasks: ReadonlyMap<Promise<unknown>, string>;
 
     /** Create a synthetic screen of a rendered declaration. */
     private constructor(
@@ -106,7 +108,7 @@ export class SyntheticScreen {
         frame: Frame,
         mode: ActionMode,
         pointer: PointerDriver,
-        tasks: ReadonlySet<Promise<unknown>>,
+        tasks: ReadonlyMap<Promise<unknown>, string>,
         scheduler: Scheduler,
         clock: Clock,
         wait: Wait,
@@ -126,12 +128,13 @@ export class SyntheticScreen {
             // run the pending reactive work and the tasks it starts, until a turn of the event loop starts none
             do {
                 flush();
-                await wait(Promise.allSettled(tasks));
+                await wait(Promise.allSettled(tasks.keys()));
                 await scheduler.yield();
                 flush();
             } while (tasks.size > 0);
         };
         this.screen = new Screen(container, idle, { sleep: this.#sleep });
+        this.#tasks = tasks;
     }
 
     /** Render a scenario's declaration into a container, translated by the catalogs. */
@@ -172,8 +175,8 @@ export class SyntheticScreen {
             ),
         );
 
-        // count the world's tasks in flight, which a driver waits out before each step
-        const tasks = new Set<Promise<unknown>>();
+        // count the world's tasks in flight, each with the stack that started it, for a driver to wait out
+        const tasks = new Map<Promise<unknown>, string>();
         const counted: BrowserEnvironment = {
             ...environment,
             scheduler: {
@@ -184,7 +187,7 @@ export class SyntheticScreen {
                 block: (settled, describe) => environment.scheduler.block(settled, describe),
                 task: async (start) => {
                     const running = environment.scheduler.task(start);
-                    tasks.add(running);
+                    tasks.set(running, present(new Error("task").stack, "the stack of a task"));
                     try {
                         return await running;
                     } finally {
@@ -235,6 +238,11 @@ export class SyntheticScreen {
             environment.clock,
             wait,
         );
+    }
+
+    /** List where each of the world's unsettled tasks started. */
+    pending(): readonly string[] {
+        return [...this.#tasks.values()];
     }
 
     /** Read the memory space of the view. */
