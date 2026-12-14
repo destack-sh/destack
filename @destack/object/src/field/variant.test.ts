@@ -35,16 +35,30 @@ const shape = defineObject(
         fields: {
             position: point,
             form: field.variant({
-                box: { geo: field.enum(["rectangle", "ellipse"]) },
-                path: {
-                    points: field.json(schema.array(schema.number())),
-                    end: field.variant({
-                        free: { point },
-                        bound: { note: field.reference(() => note), anchor: point },
-                    }),
+                box: {
+                    title: t`Box`,
+                    icon: "square",
+                    members: { geo: field.enum(["rectangle", "ellipse"]) },
                 },
-                embed: { object: field.reference([note]).inverse("placements") },
-                group: {},
+                path: {
+                    title: t`Path`,
+                    icon: "spline",
+                    members: {
+                        points: field.json(schema.array(schema.number())),
+                        end: field.variant({
+                            free: { title: t`Free`, members: { point } },
+                            bound: {
+                                title: t`Bound`,
+                                members: { note: field.reference(() => note), anchor: point },
+                            },
+                        }),
+                    },
+                },
+                embed: {
+                    title: t`Embed`,
+                    members: { object: field.reference([note]).inverse("placements") },
+                },
+                group: { title: t`Group`, icon: "group", members: {} },
             }),
             size: field.struct({ width: field.number(), height: field.number() }).optional(),
         },
@@ -206,6 +220,18 @@ test("refuse a row with another kind's columns", async () => {
     });
 });
 
+test("offer a variant's kinds as choices", () => {
+    // read the kind column's values with each kind's look
+    const choices = shape.leaves["formKind"]?.choices;
+
+    expect(choices).toEqual([
+        { value: "box", title: t`Box`, icon: "square" },
+        { value: "path", title: t`Path`, icon: "spline" },
+        { value: "embed", title: t`Embed` },
+        { value: "group", title: t`Group`, icon: "group" },
+    ]);
+});
+
 test("refer to the types within structs and variants", () => {
     // reach the note through the bound end of a path and through an embed
     expect({
@@ -237,15 +263,17 @@ test("list a variant's columns", () => {
     ]);
 });
 
-test("refuse members without a JSON column", () => {
-    // declare members without a column, or whose column stores bytes or exact integers
+test("refuse members without a JSON column or a camelCase key", () => {
+    // declare members without a column, of bytes or exact integers, or with keys outside camelCase
     const refused = [
         () => field.struct({ body: field.text() }),
-        () => field.variant({ image: { bytes: field.binary() } }),
+        () => field.variant({ image: { title: t`Image`, members: { bytes: field.binary() } } }),
         () => field.struct({ count: field.bigint() }),
         () => field.struct({ note: field.string().optional() }),
         () => field.variant({}),
-        () => field.variant({ box: { kind: field.string() } }),
+        () => field.variant({ box: { title: t`Box`, members: { kind: field.string() } } }),
+        () => field.variant({ "bound-note": { title: t`Bound`, members: {} } }),
+        () => field.struct({ Width: field.number() }),
     ].map((declare) => {
         try {
             declare();
@@ -263,5 +291,8 @@ test("refuse members without a JSON column", () => {
         "a struct needs a required member",
         "a variant needs a kind",
         "member 'kind' is invalid: a variant stores its kind there",
+        "kind 'bound-note' is invalid: must be a camelCase identifier",
+        "member 'Width' is invalid: must be a camelCase identifier",
     ]);
 });
+

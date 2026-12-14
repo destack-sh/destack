@@ -148,6 +148,9 @@ const BUILDER_TYPES: Readonly<Record<FieldSource["builder"], FieldType>> = {
 /** The part a variant stores its kind under, as tagged unions call it. */
 const VARIANT_TAG = "kind";
 
+/** The keys of kinds and members, which their columns' names join as `formBoxGeo`. */
+const IDENTIFIER = /^[a-z][a-zA-Z0-9]*$/u;
+
 /** The field types whose values are plain text. */
 const PLAIN_TEXT: ReadonlySet<FieldType> = new Set(["string", "bigint", "fractionalIndex"]);
 
@@ -303,11 +306,20 @@ export type FieldSource =
     | { readonly builder: "struct"; readonly arguments: readonly [members: FieldMembers] }
     | {
           readonly builder: "variant";
-          readonly arguments: readonly [kinds: Readonly<Record<string, FieldMembers>>];
+          readonly arguments: readonly [kinds: VariantKinds];
       };
 
 /** The fields of a struct, or of one kind of a variant, by name. */
 export type FieldMembers = Readonly<Record<string, Field>>;
+
+/** One kind of a variant: how it looks as a choice, and its members. */
+export type VariantKind = ChoiceDefinition & {
+    /** The fields a value of the kind has, by name. */
+    readonly members: FieldMembers;
+};
+
+/** The kinds of a variant, by the key its kind column stores. */
+export type VariantKinds = Readonly<Record<string, VariantKind>>;
 
 /** The modifiers a field's description records after its builder call, in decoding order. */
 export const FIELD_MODIFIERS = [
@@ -515,18 +527,21 @@ type StructParts<Members> = Joined<
     }[keyof Members & string]
 >;
 
+/** The members of one kind of a variant. */
+type MembersOf<Kind> = Kind extends { readonly members: infer Members } ? Members : never;
+
 /** The columns a variant stores its kind and members in, by suffix after its property. */
 type VariantParts<Kinds> = {
     readonly Kind: { readonly value: keyof Kinds & string; readonly required: true };
 } & Joined<
     {
         [Kind in keyof Kinds & string]: {
-            [Name in keyof Kinds[Kind] & string]: MemberParts<
-                Kinds[Kind][Name],
+            [Name in keyof MembersOf<Kinds[Kind]> & string]: MemberParts<
+                MembersOf<Kinds[Kind]>[Name],
                 `${Capitalize<Kind>}${Capitalize<Name>}`,
                 false
             >;
-        }[keyof Kinds[Kind] & string];
+        }[keyof MembersOf<Kinds[Kind]> & string];
     }[keyof Kinds & string]
 >;
 
@@ -578,7 +593,9 @@ export type StructValue<Members, Mode extends "select" | "insert" = "select"> = 
 
 /** A variant's value as reads give it or writes take it: its kind and its members' values. */
 export type VariantValue<Kinds, Mode extends "select" | "insert" = "select"> = {
-    [Kind in keyof Kinds & string]: Flat<{ readonly kind: Kind } & MemberValues<Kinds[Kind], Mode>>;
+    [Kind in keyof Kinds & string]: Flat<
+        { readonly kind: Kind } & MemberValues<MembersOf<Kinds[Kind]>, Mode>
+    >;
 }[keyof Kinds & string];
 
 /** A struct field's signature: its members' columns, values and fields. */
@@ -596,7 +613,9 @@ type VariantConfiguration<Kinds> = FieldConfigurationOf<{
     parts: VariantParts<Kinds>;
     record: VariantValue<Kinds>;
     input: VariantValue<Kinds, "insert">;
-    leaves: { [Kind in keyof Kinds & string]: LeavesOf<Kinds[Kind]> }[keyof Kinds & string];
+    leaves: {
+        [Kind in keyof Kinds & string]: LeavesOf<MembersOf<Kinds[Kind]>>;
+    }[keyof Kinds & string];
 }>;
 
 /** A field of a declared signature, each absent flag at its default. */
@@ -1600,7 +1619,7 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
                 tag: VARIANT_TAG,
                 column: Field.#member(property, VARIANT_TAG),
                 members: Object.fromEntries(
-                    Object.entries(kinds).map(([kind, members]) => [
+                    Object.entries(kinds).map(([kind, { members }]) => [
                         kind,
                         new Composite({
                             schema: Field.#object(members),
@@ -1753,11 +1772,15 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
 
             return this.required ? members : Field.#loose(members);
         }
-        // take a variant's kind, as optional as the variant, then each kind's members, which only it has
+        // take a variant's kind as a choice, as optional as the variant
         else if (source.builder === "variant") {
             const [kinds] = source.arguments;
-            const [first, ...rest] = Object.keys(kinds);
-            const members = Object.entries(kinds).flatMap(([name, each]) =>
+            const looks = Object.fromEntries(
+                Object.entries(kinds).map(([name, { members: _members, ...look }]) => [name, look]),
+            );
+
+            // take each kind's members, which only it has
+            const members = Object.entries(kinds).flatMap(([name, { members: each }]) =>
                 Object.entries(each).flatMap(([part, member]) =>
                     Object.entries(
                         member.leaves(Field.#member(Field.#member(property, name), part)),
@@ -1765,10 +1788,7 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
                 ),
             );
             const leaves = {
-                [Field.#member(property, VARIANT_TAG)]: field.enum([
-                    present(first, "a kind"),
-                    ...rest,
-                ]),
+                [Field.#member(property, VARIANT_TAG)]: field.enum(looks),
                 ...Field.#loose(Object.fromEntries(members)),
             };
 
@@ -1791,10 +1811,12 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
         return `${property}${name.charAt(0).toUpperCase()}${name.slice(1)}`;
     }
 
-    /** Build the schema of a variant's values: each kind's members, told apart by the kind. */
-    static #union(kinds: Readonly<Record<string, FieldMembers>>): schema.Schema<JsonObject> {
-        const [first, ...rest] = Object.entries(kinds).map(([kind, members]) =>
-            Field.#object(members).extend({ [VARIANT_TAG]: schema.literal(kind) }),
+    /** Build the schema of a variant's values: each kind's tag, then its members. */
+    static #union(kinds: VariantKinds): schema.Schema<JsonObject> {
+        const [first, ...rest] = Object.entries(kinds).map(([kind, { members }]) =>
+            schema
+                .object({ [VARIANT_TAG]: schema.literal(kind) })
+                .extend(Field.#object(members).shape),
         );
 
         return schema.discriminatedUnion(VARIANT_TAG, [present(first, "a kind"), ...rest]);
@@ -2010,10 +2032,11 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
         });
     }
 
-    /** Refuse a member stored in no column of the row, as a text or a rollup is. */
+    /** Refuse a member without a column of its own, as a text or a rollup. */
     static requireStorable(members: FieldMembers): void {
         for (const [name, member] of Object.entries(members)) {
-            // refuse a member without a column
+            // refuse a member outside camelCase, or without a column
+            Field.requireIdentifier("member", name);
             if (member.type === "text" || member.type === "rollup") {
                 throw new TypeError(`member '${name}' is invalid: a ${member.type} has no column`);
             }
@@ -2028,6 +2051,13 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
                     `member '${name}' is invalid: a ${member.type} is stored apart from its JSON form`,
                 );
             }
+        }
+    }
+
+    /** Refuse a kind's or member's key outside camelCase, since its columns' names join it. */
+    static requireIdentifier(noun: "kind" | "member", key: string): void {
+        if (!IDENTIFIER.test(key)) {
+            throw new TypeError(`${noun} '${key}' is invalid: must be a camelCase identifier`);
         }
     }
 
@@ -2663,14 +2693,13 @@ export const field = {
     },
 
     /** A value of one of several kinds, its kind and each kind's members in their own columns. */
-    variant<const Kinds extends Readonly<Record<string, FieldMembers>>>(
-        kinds: Kinds,
-    ): Field<VariantConfiguration<Kinds>> {
-        // refuse a variant of no kinds, and a member in the kind's place
+    variant<const Kinds extends VariantKinds>(kinds: Kinds): Field<VariantConfiguration<Kinds>> {
+        // refuse a variant without kinds, a kind outside camelCase, and a member in the kind's place
         if (Object.keys(kinds).length === 0) {
             throw new TypeError("a variant needs a kind");
         }
-        for (const members of Object.values(kinds)) {
+        for (const [kind, { members }] of Object.entries(kinds)) {
+            Field.requireIdentifier("kind", kind);
             if (Object.hasOwn(members, VARIANT_TAG)) {
                 throw new TypeError(
                     `member '${VARIANT_TAG}' is invalid: a variant stores its kind there`,

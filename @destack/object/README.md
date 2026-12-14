@@ -198,6 +198,8 @@ Each kind is a function on `field`, such as `field.date()`.
 
 A struct stores each member in its own column, and a variant also stores its kind, so `geo` of the box kind of `form` lands in `formBoxGeo`.
 Each member stores its JSON form, so a struct or variant does not take bytes or 64-bit numbers.
+A variant's kind is a choice, with a title and optionally an icon, description and color, like an enum's values.
+Kinds and members take camelCase keys, since their columns' names join them.
 
 ```ts
 import { t } from "@destack/locale";
@@ -212,9 +214,17 @@ export const shape = defineObject({
     fields: {
         position: point,
         form: field.variant({
-            box: { geo: field.enum(["rectangle", "ellipse"]) },
-            arrow: { end: point, target: field.reference().optional() },
-            group: {},
+            box: {
+                title: t`Box`,
+                icon: "square",
+                members: { geo: field.enum(["rectangle", "ellipse"]) },
+            },
+            arrow: {
+                title: t`Arrow`,
+                icon: "move-up-right",
+                members: { end: point, target: field.reference().optional() },
+            },
+            group: { title: t`Group`, icon: "group", members: {} },
         }),
     },
 });
