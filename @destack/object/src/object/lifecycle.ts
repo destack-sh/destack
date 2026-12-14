@@ -43,17 +43,17 @@ export const PHASE_REASONS: Readonly<Record<ObjectPhase, string>> = {
     live: "live",
 };
 
-/** The phases whose objects take new children. */
+/** The phases whose objects allow new children. */
 const PARENT_PHASES: ReadonlySet<ObjectPhase> = new Set(["live", "suspended", "template"]);
 
-/** The method kinds only one phase takes: restoring and purging the trash, unarchiving. */
+/** The method kinds only one phase allows: restoring and purging the trash, unarchiving. */
 const PHASE_KINDS: Readonly<Partial<Record<MethodKind, ObjectPhase>>> = {
     restore: "trashed",
     purge: "trashed",
     unarchive: "archived",
 };
 
-/** The further method kinds each phase takes, all but those of other phases when absent. */
+/** The further method kinds each phase allows, all but those of other phases when absent. */
 const PHASE_METHODS: Readonly<Partial<Record<ObjectPhase, ReadonlySet<MethodKind>>>> = {
     trashed: new Set(["restore", "purge"]),
     expired: new Set(),
@@ -146,17 +146,17 @@ export class ObjectLifecycle<Permissions extends string = string> {
         return Object.fromEntries(left.map((phase) => [MARKS[phase], { isNull: true }]));
     }
 
-    /** Report whether an object in a phase takes new children. */
-    adopts(phase: ObjectPhase): boolean {
+    /** Report whether an object in a phase allows new children. */
+    allowsChild(phase: ObjectPhase): boolean {
         return PARENT_PHASES.has(phase);
     }
 
-    /** Report whether an object in a phase takes a method. */
-    takes(
+    /** Report whether an object in a phase allows a method from outside its package. */
+    allows(
         method: { readonly kind: MethodKind; readonly mutates: boolean },
         phase: ObjectPhase,
     ): boolean {
-        // take nothing once expired, and every read before
+        // allow nothing once expired, and every read before
         const only = PHASE_KINDS[method.kind];
         const further = PHASE_METHODS[phase];
         if (phase === "expired") {
@@ -164,15 +164,15 @@ export class ObjectLifecycle<Permissions extends string = string> {
         } else if (!method.mutates) {
             return true;
         }
-        // take every kind but deleting again while deleting
+        // allow every kind but deleting again while deleting
         else if (phase === "deleting") {
             return method.kind !== "delete" && only === undefined;
         }
-        // take a phase's listed kinds
+        // allow a phase's listed kinds
         else if (further !== undefined) {
             return further.has(method.kind);
         }
-        // take every kind but those of other phases
+        // allow every kind but those of other phases
         else {
             return only === undefined || only === phase;
         }

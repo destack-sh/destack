@@ -110,10 +110,10 @@ const REMOVED = schema.looseObject({ scope: schema.string(), id: schema.string()
 /** The bits a draw drops from a 64-bit word leaving 53. */
 const RANDOM_SHIFT = 11n;
 
-/** The phases of a live object's children a copy takes. */
+/** The phases of a live object's children that a copy includes. */
 const LIVE_PHASES: readonly ObjectPhase[] = ["live", "suspended", "archived"];
 
-/** The phases of a template's children a copy takes. */
+/** The phases of a template's children that a copy includes. */
 const TEMPLATE_PHASES: readonly ObjectPhase[] = ["template"];
 
 /** One object of a copy: its type, its source, and its own and its parent's identifiers. */
@@ -2499,13 +2499,13 @@ export class MethodCall<
             where: { id: parentId },
         });
 
-        // refuse a missing or expired parent, and one whose phase takes no children
+        // refuse a missing or expired parent, and one whose phase allows no children
         const name = declared.object.name;
         const lifecycle = declared.object.lifecycle;
         const phase = parent === undefined ? undefined : lifecycle.phase(parent, this.now);
         if (phase === undefined || phase === "expired") {
             throw CallError.http("NOT_FOUND", { message: `${name} '${parentId}' not found` });
-        } else if (!lifecycle.adopts(phase)) {
+        } else if (!lifecycle.allowsChild(phase)) {
             const detail = PHASE_REASONS[phase];
             throw ObjectError.of(
                 "OBJECT_BLOCKED",

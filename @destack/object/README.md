@@ -390,7 +390,7 @@ export const task = defineObject({
 Each object is in one phase, which its traits give it.
 An object is in the first phase whose mark it has, in this order.
 
-| Phase       | Trait         | Mark          | What it takes                                         |
+| Phase       | Trait         | Mark          | What it allows                                        |
 | ----------- | ------------- | ------------- | ----------------------------------------------------- |
 | `deleting`  | `controlled`  | `deletedAt`   | every method but `delete`, until its finalizers end   |
 | `trashed`   | `trashable`   | `deletedAt`   | `restore` and `purge`                                 |
@@ -400,7 +400,7 @@ An object is in the first phase whose mark it has, in this order.
 | `template`  | `templated`   | `templateId`  | `update`, `move`, `edit`, `delete`, `grant`, `revoke` |
 | `live`      |               |               | every method                                          |
 
-Every phase takes reads.
+Every phase allows reads.
 Lists show live and suspended objects, and the trash, the archive and the templates on request.
 
 ```ts
