@@ -157,7 +157,7 @@ test("plan new permission grants", () => {
     });
 });
 
-test("plan lent permissions", () => {
+test("plan person permissions", () => {
     // act for each person on notes and tasks
     const note = new Policy(MODULE.package, {
         name: "note",

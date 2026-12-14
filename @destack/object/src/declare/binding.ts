@@ -78,7 +78,7 @@ export class InstallationBinding<
                     _declaration: unknown,
                     environment: Environment,
                 ) => {
-                    // require the credential the host lends the binding
+                    // require the credential the host gives the binding
                     const credential = binding.credential;
                     if (credential === undefined) {
                         throw new TypeError(
