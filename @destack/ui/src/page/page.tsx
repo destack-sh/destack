@@ -1,6 +1,6 @@
 import * as style from "@destack/style";
 import { text } from "@destack/theme/text";
-import { color, font, radius, space, stroke, weight, width } from "@destack/theme/tokens.stylex";
+import { color, radius, space, stroke, width } from "@destack/theme/tokens.stylex";
 import { createSignal, type JSX, omit } from "@destack/view";
 import {
     type ComponentProperties,
@@ -114,12 +114,10 @@ const styles = style.create({
         display: "flex",
         justifySelf: "start",
     },
-    // stretch the title and description to the header's width, the title in the display face
+    // stretch the title and description to the header's width
     title: {
         justifySelf: "stretch",
         margin: 0,
-        fontFamily: font.display,
-        fontWeight: weight.semibold,
     },
     description: {
         justifySelf: "stretch",
@@ -230,7 +228,7 @@ export function PageIcon(properties: PageElementProperties<HTMLDivElement>): JSX
 
 /** Render a page's title, its one top heading. */
 export function PageTitle(properties: PageElementProperties<HTMLHeadingElement>): JSX.Element {
-    return renderElement("h1", "page-title", properties, [text["2xl"], styles.title]);
+    return renderElement("h1", "page-title", properties, [text.title, styles.title]);
 }
 
 /** Render what a page is about, under its title. */

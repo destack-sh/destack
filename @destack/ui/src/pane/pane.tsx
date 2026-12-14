@@ -26,8 +26,7 @@ import {
     renderElement,
 } from "../render/index.ts";
 import { Sortable } from "../sortable/index.ts";
-import { Overflow, OverflowMenu } from "../overflow/index.ts";
-import { Tabs, TabsState, tabsListVariants } from "../tabs/index.ts";
+import { Tabs, TabsHeader, TabsState } from "../tabs/index.ts";
 import {
     LEAST,
     PaneContext,
@@ -72,10 +71,6 @@ const styles = style.create({
     tabs: {
         flexShrink: 0,
         gap: 0,
-    },
-    // lay the tabs on the shell's chrome, as the rail and the sidebar beside it
-    strip: {
-        backgroundColor: color.sidebar,
     },
     // stand as high as the rail's header, so its line runs on from it
     header: {
@@ -511,17 +506,7 @@ export function PaneTabs(properties: PaneTabsProperties): JSX.Element {
 
     return (
         <Tabs state={tabs} xstyle={styles.tabs}>
-            <PaneHeader
-                render={(bar) => (
-                    <Overflow
-                        {...bar}
-                        xstyle={[tabsListVariants({ variant: "card" }), styles.strip]}
-                    />
-                )}
-            >
-                {properties.children}
-                <OverflowMenu />
-            </PaneHeader>
+            <PaneHeader render={(bar) => <TabsHeader {...bar} />}>{properties.children}</PaneHeader>
         </Tabs>
     );
 }

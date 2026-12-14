@@ -31,7 +31,14 @@ import {
 } from "@destack/view";
 import { CollectionBuilder } from "../collection/index.ts";
 import { Icon } from "../icon/index.ts";
-import { OverflowContext, OverflowEntryContext, useOverflowEntry } from "../overflow/index.ts";
+import {
+    Overflow,
+    OverflowContext,
+    OverflowEntryContext,
+    OverflowMenu,
+    type OverflowProperties,
+    useOverflowEntry,
+} from "../overflow/index.ts";
 import {
     type ElementProperties,
     type RenderEvent,
@@ -94,6 +101,13 @@ const MOST_WIDTH = `calc(7 * ${size[2]})`;
 
 /** The styles of tabs and their elements. */
 const styles = style.create({
+    // stand as high as the rail's header on the shell's chrome, so its line runs on from it
+    header: {
+        boxSizing: "border-box",
+        flexShrink: 0,
+        blockSize: size[3],
+        backgroundColor: color.sidebar,
+    },
     tabs: {
         display: "flex",
         gap: space[2],
@@ -1063,6 +1077,19 @@ export const TabsTrigger = defineComponent({
         );
     },
 });
+
+/** Render a header of tabs as cards on the shell's chrome, those that do not fit in its menu. */
+export function TabsHeader(properties: OverflowProperties): JSX.Element {
+    return (
+        <Overflow
+            {...omit(properties, "children", "xstyle")}
+            xstyle={[groundOf("card"), styles.header, properties.xstyle]}
+        >
+            {properties.children}
+            <OverflowMenu />
+        </Overflow>
+    );
+}
 
 /** Render the words of a tab, cut in their own direction where the tab narrows. */
 export function TabsTitle(
