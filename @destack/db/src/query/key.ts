@@ -1,13 +1,9 @@
-import { schema } from "@destack/schema";
 import { and, isNull, sql, type SQL, type SQLWrapper } from "../sql/index.ts";
 import { TABLE, Table, type Select } from "../table/table.ts";
 import { Column, type ColumnValue } from "../table/column.ts";
 import type { Row } from "../table/row.ts";
 import { DatabaseError } from "../error/error.ts";
 import { Condition, Scalar } from "./condition.ts";
-
-/** A key's name: the table's SQL name, then each key value in JSON form. */
-const KeyName = schema.tuple([schema.string()], schema.json());
 
 /** The properties of a table's primary key, any property of a table whose columns are unknown. */
 type KeyProperty<Definition extends Table> =
@@ -80,9 +76,16 @@ export const Key = {
     name(table: Table, row: Key): string {
         // write the JSON array of the table name and key values
         const definition = table[TABLE];
+        const properties = definition.key;
         let name = `[${JSON.stringify(definition.sqlName)}`;
-        for (const property of definition.key) {
-            name += `,${JSON.stringify(Key.json(table, property, Key.value(table, row, property)))}`;
+        for (const property of properties) {
+            const value = Key.value(table, row, property);
+            const column = definition.columns[property];
+            const encoded =
+                value === null || column === undefined || Column.isPlain(column)
+                    ? value
+                    : column.definition.toJson(value);
+            name += `,${JSON.stringify(encoded)}`;
         }
 
         return `${name}]`;
@@ -177,31 +180,45 @@ export const Key = {
 
     /** Read a row's key from its name, refusing another table's. */
     parse(table: Table, name: string): Key {
-        // require a name of this table
-        const [owner, ...values] = KeyName.parse(JSON.parse(name));
-        if (owner !== table[TABLE].sqlName) {
+        // require a JSON array starting with this table's SQL name
+        const parsed: unknown = JSON.parse(name);
+        const definition = table[TABLE];
+        if (!Array.isArray(parsed) || typeof parsed[0] !== "string") {
             throw DatabaseError.of(
                 "QUERY_INVALID",
-                `key name '${name}' is invalid: does not belong to '${table[TABLE].name}'`,
+                `key name '${name}' is invalid: expected a table key array`,
+            );
+        }
+        if (parsed[0] !== definition.sqlName) {
+            throw DatabaseError.of(
+                "QUERY_INVALID",
+                `key name '${name}' is invalid: does not belong to '${definition.name}'`,
             );
         }
 
-        // read each key value
+        // read each key value in key order
+        const properties = definition.key;
+        const key: Record<string, ColumnValue> = {};
+        for (const [index, property] of properties.entries()) {
+            const value: unknown = parsed[index + 1];
+            if (value === undefined) {
+                throw DatabaseError.of(
+                    "QUERY_INVALID",
+                    `key name '${name}' is invalid: missing '${property}'`,
+                );
+            }
+            const column = definition.column(property);
+            key[property] =
+                Column.isPlain(column) &&
+                (typeof value === "string" ||
+                    typeof value === "number" ||
+                    typeof value === "boolean" ||
+                    value === null)
+                    ? value
+                    : column.definition.fromJson(value);
+        }
 
-        return Object.fromEntries(
-            table[TABLE].key.map((property, index) => {
-                const value = values[index];
-
-                if (value === undefined) {
-                    throw DatabaseError.of(
-                        "QUERY_INVALID",
-                        `key name '${name}' is invalid: missing '${property}'`,
-                    );
-                }
-
-                return [property, table[TABLE].column(property).definition.fromJson(value)];
-            }),
-        );
+        return key;
     },
 
     /** Read one key value of a row, refusing a row without it. */
