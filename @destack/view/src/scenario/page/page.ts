@@ -568,7 +568,8 @@ export class ScenarioPage {
     async show(address: ScenarioAddress): Promise<void> {
         // draw after the showing in progress, then take the last one down
         const showing = this.#showing.then(async () => {
-            // draw the next, then replace the last
+            // address the page as the next, so its frames load it, then draw it and replace the last
+            this.#address(address);
             const next = await this.#draw(address);
             this.#current?.[Symbol.dispose]();
             this.#current = next;
@@ -578,6 +579,14 @@ export class ScenarioPage {
         this.#showing = showing.catch(() => undefined);
 
         await showing;
+    }
+
+    /** Replace the page's address with a scenario's, keeping its other parameters. */
+    #address(address: ScenarioAddress): void {
+        // write it into the page's URL, replacing the page's entry
+        const { navigation } = this.environment;
+        const url = ScenarioAddress.url(address, new URL(navigation.currentEntry.url));
+        navigation.navigate(url.href, { history: "replace" });
     }
 
     /** Draw a point alone or as a matrix, or a trajectory, in an element of its own. */
