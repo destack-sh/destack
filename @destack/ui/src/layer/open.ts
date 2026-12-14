@@ -1,3 +1,4 @@
+import { present } from "@destack/schema";
 import {
     type Accessor,
     createContext,
@@ -296,8 +297,8 @@ export function controlOf<Control>(
 
 /** The last press or key while an overlay was open, which tells why the platform closes it. */
 export class Dismissal {
-    /** The press or key, undefined until one came. */
-    #last: PointerEvent | KeyboardEvent | undefined;
+    /** The press, key or move of focus, undefined until one came. */
+    #last: PointerEvent | KeyboardEvent | FocusEvent | undefined;
     /** Stop listening. */
     #stop: () => void;
 
@@ -315,9 +316,22 @@ export class Dismissal {
         const listen = (event: PointerEvent | KeyboardEvent) => (this.#last = event);
         ownerDocument.addEventListener("pointerdown", listen, true);
         ownerDocument.addEventListener("keydown", listen, true);
+
+        // close on a press in a frame, which the platform misses
+        const view = present(ownerDocument.defaultView, "the window of an open overlay");
+        const leave = (event: FocusEvent) => {
+            const focused = ownerDocument.activeElement;
+            const isAuto = content instanceof HTMLElement && content.popover === "auto";
+            if (isAuto && focused instanceof HTMLIFrameElement && !content.contains(focused)) {
+                this.#last = event;
+                content.hidePopover();
+            }
+        };
+        view.addEventListener("blur", leave);
         this.#stop = () => {
             ownerDocument.removeEventListener("pointerdown", listen, true);
             ownerDocument.removeEventListener("keydown", listen, true);
+            view.removeEventListener("blur", leave);
         };
     }
 
@@ -354,8 +368,10 @@ export class Dismissal {
 
             return new OpenChange<never>("none", undefined, undefined, isDialog);
         }
-        // follow a key, then a press on the trigger or outside the overlay
-        else if (event instanceof KeyboardEvent) {
+        // follow focus into a frame, a key, then a press
+        else if (event instanceof FocusEvent) {
+            return new OpenChange<never>("focus-out", event);
+        } else if (event instanceof KeyboardEvent) {
             return new OpenChange<never>(event.key === "Escape" ? "escape-key" : "none", event);
         } else if (trigger?.contains(target) === true) {
             return new OpenChange<never>("trigger-press", event);
