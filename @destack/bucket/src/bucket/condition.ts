@@ -2,15 +2,15 @@ import type { BucketFile } from "./file.ts";
 
 /** Preconditions evaluated atomically with a read or write. */
 export interface BucketCondition {
-    /** Match one unquoted entity tag, or any existing file with an asterisk. */
+    /** The entity tag the file must have, unquoted, or `*` for any file. */
     etagMatches?: string;
-    /** Exclude one unquoted entity tag, or require an absent file with an asterisk. */
+    /** The entity tag the file must not have, unquoted, or `*` for no file. */
     etagDoesNotMatch?: string;
-    /** Require an upload earlier than this time. */
+    /** The time the file must be uploaded before. */
     uploadedBefore?: Date;
-    /** Require an upload later than this time. */
+    /** The time the file must be uploaded after. */
     uploadedAfter?: Date;
-    /** Compare upload times at HTTP's whole-second resolution. */
+    /** Whether to compare upload times in whole seconds, as HTTP dates do. */
     secondsGranularity?: boolean;
 }
 

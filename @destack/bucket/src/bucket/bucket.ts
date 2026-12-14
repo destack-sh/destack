@@ -7,26 +7,26 @@ import type { BucketListing } from "./list.ts";
 
 /** File storage supplied by the host. */
 export interface Bucket {
-    /** Read metadata; return null when the key does not exist. */
+    /** Read the metadata of a file, or `null` for a missing key. */
     readonly head: (key: string) => Promise<BucketFile | null>;
-    /** Read a file, null when the key does not exist. */
+    /** Read a file with its body, or `null` for a missing key. */
     readonly get: (key: string, options?: BucketGetOptions) => Promise<BucketFileBody | null>;
-    /** Store a complete file, atomically replacing any previous one. */
+    /** Store a file whole, and replace any earlier file of the key at once. */
     readonly put: (
         key: string,
         body: BucketBody | null,
         options?: BucketPutOptions,
     ) => Promise<BucketFile>;
-    /** Delete up to 1000 files; absent keys remain absent. */
+    /** Delete one file or up to 1000, and pass over missing keys. */
     readonly delete: (key: string | string[]) => Promise<void>;
-    /** List a page of entries. */
+    /** List a page of files in key order. */
     readonly list: (options?: BucketListOptions) => Promise<BucketListing>;
-    /** Create an incomplete file upload. */
+    /** Start a multipart upload to a key. */
     readonly createMultipartUpload: (
         key: string,
         options?: MultipartOptions,
     ) => Promise<MultipartUpload>;
-    /** Reference an existing upload; subsequent operations check its existence. */
+    /** Continue a multipart upload; the next call checks that the upload exists. */
     readonly resumeMultipartUpload: (key: string, uploadId: string) => MultipartUpload;
 }
 
@@ -42,21 +42,21 @@ export interface BucketGetOptions {
 
 /** Write options. */
 export interface BucketPutOptions {
-    /** The time before which the file can be neither replaced nor deleted. */
+    /** The time until which the file is locked against replacement and deletion. */
     retainUntil?: Date;
-    /** The preconditions the current file, or its absence, must meet to be replaced. */
+    /** The condition the stored file, or its absence, must meet for the write. */
     onlyIf?: BucketCondition;
-    /** Stored HTTP headers. */
+    /** The HTTP headers the file is served with, such as `contentType`. */
     httpMetadata?: BucketHttpMetadata;
-    /** Application metadata. */
+    /** The names and values of your own, at most 2 KiB together. */
     customMetadata?: Record<string, string>;
-    /** The expected MD5 digest; hexadecimal text or raw bytes. */
+    /** The MD5 digest the body must match, as hexadecimal text or bytes. */
     md5?: string | ArrayBuffer | ArrayBufferView;
-    /** The expected SHA-1 digest; hexadecimal text or raw bytes. */
+    /** The SHA-1 digest the body must match, as hexadecimal text or bytes. */
     sha1?: string | ArrayBuffer | ArrayBufferView;
-    /** The expected SHA-256 digest; hexadecimal text or raw bytes. */
+    /** The SHA-256 digest the body must match, as hexadecimal text or bytes. */
     sha256?: string | ArrayBuffer | ArrayBufferView;
-    /** The storage class, Standard by default. */
+    /** The storage class: `"Standard"` by default, or `"InfrequentAccess"`. */
     storageClass?: StorageClass;
     /** The customer key encrypting the file, as 32 raw bytes or 64 hexadecimal digits. */
     ssecKey?: ArrayBuffer | string;
@@ -64,15 +64,15 @@ export interface BucketPutOptions {
 
 /** Listing options. */
 export interface BucketListOptions {
-    /** The required key prefix. */
+    /** The prefix of every listed key. */
     prefix?: string;
-    /** The opaque continuation from a previous page with the same prefix. */
+    /** The `cursor` of the page before, with the same prefix. */
     cursor?: string;
-    /** List only keys after this key; a cursor takes precedence. */
+    /** The key to list after, unless a `cursor` is given. */
     startAfter?: string;
-    /** The maximum number of files, from 1 through 1000. */
+    /** The most files on the page, from 1 to 1000. */
     limit?: number;
-    /** Group keys at this delimiter after the prefix. */
+    /** The delimiter that groups the keys after the prefix into `delimitedPrefixes`. */
     delimiter?: string;
 }
 

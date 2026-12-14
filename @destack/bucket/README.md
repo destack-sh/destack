@@ -4,12 +4,13 @@ Store files in buckets on local disk, Cloudflare R2 or any S3 endpoint.
 
 ## Overview
 
-`@destack/bucket` is R2's bucket API on every host: local directories, R2, S3 endpoints and memory, plus an S3 server.
+`@destack/bucket` is file storage, like R2's bucket API on every host, with an S3 server.
+You store files by key in a directory, R2, an S3 endpoint or memory, with the same code.
 
-1. **Files**: declare a bucket with `defineBucket`, then store, read, list and delete files by key through a `Bucket`.
+1. **Files**: store, read, list and delete files by key in the `Bucket` of a `defineBucket` declaration.
 2. **Uploads**: send a large file in parts with a `MultipartUpload`.
-3. **Backends**: keep files in a directory, R2, an S3 endpoint or memory, such as with `LocalBucket`.
-4. **Serving**: serve buckets over the S3 API with `S3Server`.
+3. **Backends**: store files in a directory, R2, an S3 endpoint or memory, such as with `LocalBucket`.
+4. **Servers**: serve buckets over the S3 API with `S3Server`.
 
 For example, this is how you declare a bucket, then store, read, list and delete a file.
 
@@ -42,9 +43,8 @@ export async function storeNote(bucket: Bucket) {
 
 ### Files
 
-#### Bucket
-
-A `Bucket` keeps files by key, and `Bucket.put` replaces a file whole with a string, bytes, a `Blob` or a stream.
+Your server stores files by key in the `Bucket` of a declared bucket.
+A key is 1 to 1024 UTF-8 bytes without NUL.
 
 ```ts
 import type { Bucket } from "@destack/bucket";
@@ -62,47 +62,84 @@ export async function photo(bucket: Bucket, key: string): Promise<Response> {
 }
 ```
 
-A key is 1 to 1024 UTF-8 bytes without NUL.
+#### Bucket
 
-| Verb                                          | What it does                                                                                                  |
-| --------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `Bucket.head(key)`                            | reads a file's metadata, or `null` for a missing key                                                          |
-| `Bucket.get(key, { onlyIf, range, ssecKey })` | reads a file with its body, or `null` for a missing key, a `range` being `{ offset, length }` or `{ suffix }` |
-| `Bucket.put(key, body, options)`              | stores a file, replacing any earlier one                                                                      |
-| `Bucket.delete(key)`, `Bucket.delete(keys)`   | deletes one file or up to 1000, passing missing keys                                                          |
-| `Bucket.list(options)`                        | lists a page of files in key order                                                                            |
-| `Bucket.createMultipartUpload(key, options)`  | starts a multipart upload                                                                                     |
-| `Bucket.resumeMultipartUpload(key, uploadId)` | continues a multipart upload, checking it exists on its next call                                             |
+`Bucket.put` replaces a file **whole**, and `Bucket.head` and `Bucket.get` return `null` for a missing key.
 
-`Bucket.put` takes these options, and `Bucket.createMultipartUpload` the same without `onlyIf` and the digests.
+```ts excerpt src/bucket/bucket.ts
+export interface Bucket {
+    /** Read the metadata of a file, or `null` for a missing key. */
+    readonly head: (key: string) => Promise<BucketFile | null>;
+    /** Read a file with its body, or `null` for a missing key. */
+    readonly get: (key: string, options?: BucketGetOptions) => Promise<BucketFileBody | null>;
+    /** Store a file whole, and replace any earlier file of the key at once. */
+    readonly put: (
+        key: string,
+        body: BucketBody | null,
+        options?: BucketPutOptions,
+    ) => Promise<BucketFile>;
+    /** Delete one file or up to 1000, and pass over missing keys. */
+    readonly delete: (key: string | string[]) => Promise<void>;
+    /** List a page of files in key order. */
+    readonly list: (options?: BucketListOptions) => Promise<BucketListing>;
+    /** Start a multipart upload to a key. */
+    readonly createMultipartUpload: (
+        key: string,
+        options?: MultipartOptions,
+    ) => Promise<MultipartUpload>;
+    /** Continue a multipart upload; the next call checks that the upload exists. */
+    readonly resumeMultipartUpload: (key: string, uploadId: string) => MultipartUpload;
+}
+```
 
-| Option                  | What it does                                                                                                       |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| `onlyIf`                | refuses the write unless the stored file, or its absence, meets a condition                                        |
-| `httpMetadata`          | stores `contentType`, `contentLanguage`, `contentDisposition`, `contentEncoding`, `cacheControl` and `cacheExpiry` |
-| `customMetadata`        | stores names and values of your own, at most 2 KiB together                                                        |
-| `md5`, `sha1`, `sha256` | refuses a body unlike the digest, given as hexadecimal text or bytes                                               |
-| `storageClass`          | `"Standard"`, the default, or `"InfrequentAccess"`                                                                 |
-| `ssecKey`               | encrypts the file with your key, 32 bytes or 64 hexadecimal digits                                                 |
-| `retainUntil`           | locks the file against replacement and deletion until a time                                                       |
+`Bucket.put` takes `BucketPutOptions`, and `Bucket.createMultipartUpload` takes the same options without `onlyIf` and the digests.
 
-`Bucket.list` takes these options, and answers `{ files, delimitedPrefixes, truncated, cursor }`.
+```ts excerpt src/bucket/bucket.ts
+export interface BucketPutOptions {
+    /** The time until which the file is locked against replacement and deletion. */
+    retainUntil?: Date;
+    /** The condition the stored file, or its absence, must meet for the write. */
+    onlyIf?: BucketCondition;
+    /** The HTTP headers the file is served with, such as `contentType`. */
+    httpMetadata?: BucketHttpMetadata;
+    /** The names and values of your own, at most 2 KiB together. */
+    customMetadata?: Record<string, string>;
+    /** The MD5 digest the body must match, as hexadecimal text or bytes. */
+    md5?: string | ArrayBuffer | ArrayBufferView;
+    /** The SHA-1 digest the body must match, as hexadecimal text or bytes. */
+    sha1?: string | ArrayBuffer | ArrayBufferView;
+    /** The SHA-256 digest the body must match, as hexadecimal text or bytes. */
+    sha256?: string | ArrayBuffer | ArrayBufferView;
+    /** The storage class: `"Standard"` by default, or `"InfrequentAccess"`. */
+    storageClass?: StorageClass;
+    /** The customer key encrypting the file, as 32 raw bytes or 64 hexadecimal digits. */
+    ssecKey?: ArrayBuffer | string;
+}
+```
 
-| Option       | What it does                                            |
-| ------------ | ------------------------------------------------------- |
-| `prefix`     | lists only keys with the prefix                         |
-| `delimiter`  | groups the keys after the prefix up to the delimiter    |
-| `cursor`     | continues from the page before, with the same prefix    |
-| `startAfter` | lists only keys after a key, unless a `cursor` is given |
-| `limit`      | lists at most 1 to 1000 files                           |
+`Bucket.list` returns `truncated: true` and a `cursor` while more pages follow.
+
+```ts excerpt src/bucket/bucket.ts
+export interface BucketListOptions {
+    /** The prefix of every listed key. */
+    prefix?: string;
+    /** The `cursor` of the page before, with the same prefix. */
+    cursor?: string;
+    /** The key to list after, unless a `cursor` is given. */
+    startAfter?: string;
+    /** The most files on the page, from 1 to 1000. */
+    limit?: number;
+    /** The delimiter that groups the keys after the prefix into `delimitedPrefixes`. */
+    delimiter?: string;
+}
+```
 
 #### BucketCondition
 
-A `BucketCondition` works as HTTP's conditional requests, and a failed one throws `PRECONDITION_BLOCKED`.
+`onlyIf` on `Bucket.get` and `Bucket.put` takes a `BucketCondition`: the conditions of HTTP's `If-Match` and `If-Unmodified-Since` headers.
+A failed condition throws `PRECONDITION_BLOCKED`.
 
 ```ts
-import type { Bucket } from "@destack/bucket";
-
 /** Store a file only where none exists yet. */
 export async function create(bucket: Bucket, key: string, body: string) {
     return await bucket.put(key, body, { onlyIf: { etagDoesNotMatch: "*" } });
@@ -111,32 +148,68 @@ export async function create(bucket: Bucket, key: string, body: string) {
 
 An entity tag condition overrides a date condition.
 
-| Condition            | Holds when                                                          |
-| -------------------- | ------------------------------------------------------------------- |
-| `etagMatches`        | the file's entity tag is the given one, or any file for `*`         |
-| `etagDoesNotMatch`   | the file's entity tag differs, or no file exists for `*`            |
-| `uploadedBefore`     | the file was uploaded before a time                                 |
-| `uploadedAfter`      | the file was uploaded after a time                                  |
-| `secondsGranularity` | compares upload times in whole seconds, the precision of HTTP dates |
+```ts excerpt src/bucket/condition.ts
+export interface BucketCondition {
+    /** The entity tag the file must have, unquoted, or `*` for any file. */
+    etagMatches?: string;
+    /** The entity tag the file must not have, unquoted, or `*` for no file. */
+    etagDoesNotMatch?: string;
+    /** The time the file must be uploaded before. */
+    uploadedBefore?: Date;
+    /** The time the file must be uploaded after. */
+    uploadedAfter?: Date;
+    /** Whether to compare upload times in whole seconds, as HTTP dates do. */
+    secondsGranularity?: boolean;
+}
+```
 
 #### BucketFile
 
-A `BucketFile` describes one upload of a file, and a `BucketFileBody` adds its body.
+`Bucket.head` returns a `BucketFile`, and `Bucket.get` returns a `BucketFileBody` with the body too.
 
-| Field or verb                                             | What it is                                                  |
-| --------------------------------------------------------- | ----------------------------------------------------------- |
-| `key`, `size`, `uploaded`                                 | the file's key, its length in bytes and its upload time     |
-| `version`                                                 | the upload's identifier                                     |
-| `etag`, `httpEtag`                                        | the entity tag, unquoted and quoted for HTTP                |
-| `httpMetadata`, `customMetadata`                          | the stored HTTP headers and your own metadata               |
-| `digest`, `storageClass`, `retainUntil`                   | the stored digests, the storage class and the lock's end    |
-| `BucketFile.writeHttpMetadata(headers)`                   | writes the stored HTTP headers to a response's headers      |
-| `body`, `range`                                           | the body's stream and the range read, on a `BucketFileBody` |
-| `BucketFileBody.text()`, `.json()`, `.bytes()`, `.blob()` | read the body                                               |
+```ts excerpt src/bucket/file.ts
+export class BucketFile {
+    /** The exact file key. */
+    readonly key: string;
+    /** The identifier of this upload of the file. */
+    readonly version: string;
+    /** The length in bytes. */
+    readonly size: number;
+    /** The unquoted entity tag. */
+    readonly etag: string;
+    /** The stored content digest. */
+    readonly digest: ContentDigest;
+    /** The upload time. */
+    readonly uploaded: Date;
+    /** The HTTP headers the file is served with. */
+    readonly httpMetadata: BucketHttpMetadata;
+    /** The names and values of your own. */
+    readonly customMetadata: Record<string, string>;
+    /** The time until which the file is locked against replacement and deletion. */
+    readonly retainUntil: Date | undefined;
+    /** The entity tag, quoted for HTTP. */
+    get httpEtag(): string;
+    /** Write the stored HTTP headers to the headers of a response. */
+    writeHttpMetadata(headers: Headers): void;
+}
+
+export class BucketFileBody extends BucketFile {
+    /** The bytes read, as a stream to consume or cancel. */
+    readonly body: ReadableStream<Uint8Array>;
+    /** The range read, when requested. */
+    readonly range: { offset: number; length: number } | undefined;
+    /** Read the body as UTF-8 text. */
+    text(): Promise<string>;
+    /** Read the body as a JSON value. */
+    async json(): Promise<JsonValue>;
+    /** Read the body as bytes. */
+    async bytes(): Promise<Uint8Array<ArrayBuffer>>;
+}
+```
 
 ### Uploads
 
-A `MultipartUpload` sends up to 10000 parts, each but the last at least 5 MiB.
+You upload a large file in parts: up to 10000, each but the last at least 5 MiB.
 
 ```ts
 import type { Bucket } from "@destack/bucket";
@@ -152,23 +225,36 @@ export async function storeVideo(bucket: Bucket, parts: readonly Uint8Array<Arra
 }
 ```
 
-`MultipartUpload.complete` assembles the parts in the order given.
+`MultipartUpload.complete` assembles the parts in the order given, and `MultipartUpload.abort` discards them.
 
-| Verb                                           | What it does                                      |
-| ---------------------------------------------- | ------------------------------------------------- |
-| `MultipartUpload.uploadPart(partNumber, body)` | stores one part, answering `{ partNumber, etag }` |
-| `MultipartUpload.complete(parts)`              | assembles the given parts in order into one file  |
-| `MultipartUpload.abort()`                      | discards the upload and its parts                 |
+```ts excerpt src/bucket/multipart.ts
+export interface MultipartUpload {
+    /** The key of the file. */
+    readonly key: string;
+    /** The identifier of the upload. */
+    readonly uploadId: string;
+    /** Store or replace one part, numbered from 1 to 10000. */
+    readonly uploadPart: (
+        partNumber: number,
+        body: BucketBody,
+        options?: UploadPartOptions,
+    ) => Promise<UploadedPart>;
+    /** Assemble the given parts in order into one file. */
+    readonly complete: (uploaded: UploadedPart[]) => Promise<BucketFile>;
+    /** Discard the upload and its parts. */
+    readonly abort: () => Promise<void>;
+}
+```
 
 ### Backends
 
-Every backend is a `Bucket`, and `LocalBucket` also has the S3 verbs `S3Server` serves.
+Every backend is a `Bucket`, so the same code runs on a computer, on Cloudflare and in tests.
 
 ```ts
 import { BunEnvironment } from "@destack/environment/bun";
 import { LocalBucket } from "@destack/bucket/bun";
 
-// keep a space's files in a directory
+// store a space's files in a directory
 export const bucket = await LocalBucket.open(
     "/var/destack/files",
     "space-0199…",
@@ -176,37 +262,44 @@ export const bucket = await LocalBucket.open(
 );
 ```
 
-`LocalBucket.open` creates the bucket on first use.
+`LocalBucket.open` creates the bucket on first use, and `LocalBucket` also takes the S3 verbs of `S3Server`.
 
-| Backend                                               | Entry                        | What it keeps                                     |
-| ----------------------------------------------------- | ---------------------------- | ------------------------------------------------- |
-| `LocalBucket.open(directory, scope, environment)`     | `@destack/bucket/bun`        | a SQLite catalogue and the files in a directory   |
-| `new R2Bucket(binding)`                               | `@destack/bucket/cloudflare` | the files of an R2 binding                        |
-| `S3Client.of({ location, credentials }, environment)` | `@destack/bucket/s3`         | the files of a bucket at an S3 endpoint, signed   |
-| `new S3Client(url, fetch, environment)`               | `@destack/bucket/s3`         | the files at a bucket's URL, sent through a fetch |
-| `new MemoryBucket(environment)`                       | `@destack/bucket`            | the files in memory, without multipart uploads    |
+| Backend                                               | Entry                        | Where the files are                              |
+| ----------------------------------------------------- | ---------------------------- | ------------------------------------------------ |
+| `LocalBucket.open(directory, scope, environment)`     | `@destack/bucket/bun`        | a directory, with a SQLite catalogue             |
+| `new R2Bucket(binding)`                               | `@destack/bucket/cloudflare` | an R2 binding                                    |
+| `S3Client.of({ location, credentials }, environment)` | `@destack/bucket/s3`         | a bucket at an S3 endpoint, with signed requests |
+| `new S3Client(url, fetch, environment)`               | `@destack/bucket/s3`         | a bucket's URL, with requests through a fetch    |
+| `new MemoryBucket(environment)`                       | `@destack/bucket`            | memory, without multipart uploads                |
 
-### Serving
+### Servers
 
-`new S3Server(options)` serves buckets over the path-style S3 API, and `S3Server.fetch` checks Signature Version 4.
+`S3Server` serves buckets over the path-style S3 API, so S3 tools work with a local bucket too.
 
 ```ts
 import type { S3Server } from "@destack/bucket/s3";
 
-// answer S3 requests on port 9000
+// serve S3 requests on port 9000
 declare const server: S3Server;
 Bun.serve({ port: 9000, fetch: (request) => server.fetch(request) });
 ```
 
-`S3Server.serve(request, accessKeyId)` answers an already authorized request.
+`S3Server.fetch` checks Signature Version 4, and `S3Server.serve` serves a request that is already authorized.
 
-| Option        | What it is                                                            |
-| ------------- | --------------------------------------------------------------------- |
-| `region`      | the region clients sign requests for                                  |
-| `credentials` | a function answering an access key's credentials, or `undefined`      |
-| `open`        | a function opening a bucket by name for an access key, or `undefined` |
-| `cors`        | the CORS rules of every bucket                                        |
-| `environment` | the clock, WebCrypto and randomness it checks requests with           |
+```ts excerpt src/s3/server.ts
+export interface S3ServerOptions {
+    /** The region clients sign requests for. */
+    region: string;
+    /** Read the credentials of an access key, or `undefined` for an unknown key. */
+    credentials: (accessKeyId: string) => Promise<S3Credentials | undefined>;
+    /** Open a bucket by name for an access key, or `undefined` without such a bucket. */
+    open: (bucketName: string, accessKeyId: string) => Promise<S3Bucket | undefined>;
+    /** The CORS rules of every bucket. */
+    cors?: CorsRule[];
+    /** The clock and WebCrypto that check signed requests, and the telemetry that traces them. */
+    environment: Pick<Environment, "clock" | "crypto" | "random" | "telemetry">;
+}
+```
 
 ## Examples
 
@@ -266,19 +359,6 @@ export async function uploadVideo(bucket: Bucket, parts: Uint8Array<ArrayBuffer>
 }
 ```
 
-### Keep a bucket in a directory
-
-`LocalBucket.open` creates a bucket in a directory, or opens the one already there.
-
-```ts
-import { LocalBucket } from "@destack/bucket/bun";
-import { BunEnvironment } from "@destack/environment/bun";
-
-// open the space's bucket, and store a file
-await using bucket = await LocalBucket.open("/var/files", "space-1", BunEnvironment.system);
-await bucket.put("hello.txt", "Hello");
-```
-
 ### Call a bucket over S3
 
 `S3Client.of` signs each request for the bucket's region with its credentials.
@@ -300,9 +380,9 @@ const bucket = S3Client.of({ location, credentials }, BunEnvironment.system);
 await bucket.put("notes/first.txt", "Hello");
 ```
 
-### Keep files in memory
+### Test with a bucket in memory
 
-`MemoryBucket` keeps files in memory, on an environment's clock and crypto, for tests and scenario pages.
+`MemoryBucket` stores files in memory, on the clock and crypto of an environment, for tests and scenario pages.
 
 ```ts
 import { MemoryBucket } from "@destack/bucket";
@@ -323,17 +403,12 @@ test("store a note in memory", async () => {
 
 ### Cloudflare R2
 
-The `Bucket` interface follows R2's Workers binding, with the same verbs, options and conditions.
-It adds S3 Object Lock's `retainUntil`.
+`Bucket` is R2's Workers binding on every host, with the same verbs, options and conditions.
+A failed `onlyIf` on `get` throws `PRECONDITION_BLOCKED`, where R2 returns the file without a body.
 
-| R2                                               | `@destack/bucket`              | Difference                                                                       |
-| ------------------------------------------------ | ------------------------------ | -------------------------------------------------------------------------------- |
-| `R2Bucket`                                       | `Bucket`                       | The same, on every host.                                                         |
-| `head`, `get`, `put`, `delete`, `list`           | the same                       | The same.                                                                        |
-| `R2Object`, `R2ObjectBody`                       | `BucketFile`, `BucketFileBody` | The same, plus `digest` and `retainUntil`.                                       |
-| `onlyIf` on `get`                                | `onlyIf` on `get`              | Throws `PRECONDITION_BLOCKED` instead of answering a file without a body.        |
-| `R2Conditional`                                  | `BucketCondition`              | The same, with entity tags unquoted.                                             |
-| `createMultipartUpload`, `resumeMultipartUpload` | the same                       | The same.                                                                        |
-| `ssecKey`, `storageClass`                        | the same                       | The same.                                                                        |
-| none                                             | `retainUntil`                  | S3 Object Lock's compliance mode: locks a file against replacement and deletion. |
-| R2's S3 API                                      | `S3Server`                     | Serves any bucket, so S3 tools reach a local one too.                            |
+| R2                         | `@destack/bucket`              | Difference                      |
+| -------------------------- | ------------------------------ | ------------------------------- |
+| `R2Bucket`                 | `Bucket`                       |                                 |
+| `R2Object`, `R2ObjectBody` | `BucketFile`, `BucketFileBody` | adds `digest` and `retainUntil` |
+| `R2Conditional`            | `BucketCondition`              | entity tags unquoted            |
+| R2's S3 API                | `S3Server`                     |                                 |

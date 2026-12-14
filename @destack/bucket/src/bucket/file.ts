@@ -17,17 +17,17 @@ export const StorageClass = { read };
 export class BucketFile {
     /** The exact file key. */
     readonly key: string;
-    /** The unique upload identifier. */
+    /** The identifier of this upload of the file. */
     readonly version: string;
-    /** The complete file length in bytes. */
+    /** The length in bytes. */
     readonly size: number;
     /** The unquoted entity tag. */
     readonly etag: string;
     /** The upload time. */
     readonly uploaded: Date;
-    /** The stored HTTP headers. */
+    /** The HTTP headers the file is served with. */
     readonly httpMetadata: BucketHttpMetadata;
-    /** Application metadata. */
+    /** The names and values of your own. */
     readonly customMetadata: Record<string, string>;
     /** The stored content digest. */
     readonly digest: ContentDigest;
@@ -35,7 +35,7 @@ export class BucketFile {
     readonly storageClass: StorageClass;
     /** The MD5 digest of the customer key encrypting the file, as base64. */
     readonly ssecKeyMd5: string | undefined;
-    /** The time before which the file can be neither replaced nor deleted. */
+    /** The time until which the file is locked against replacement and deletion. */
     readonly retainUntil: Date | undefined;
 
     /** Retain the uploaded file's metadata. */
@@ -121,12 +121,12 @@ export class BucketFile {
         return this.retainUntil !== undefined && this.retainUntil.getTime() > now;
     }
 
-    /** The quoted entity tag for HTTP responses. */
+    /** The entity tag, quoted for HTTP. */
     get httpEtag(): string {
         return `"${this.etag}"`;
     }
 
-    /** Apply the stored HTTP metadata to response headers. */
+    /** Write the stored HTTP headers to the headers of a response. */
     writeHttpMetadata(headers: Headers): void {
         BucketHttpMetadata.write(this.httpMetadata, headers);
     }
@@ -134,9 +134,9 @@ export class BucketFile {
 
 /** A file and its selected byte stream. */
 export class BucketFileBody extends BucketFile {
-    /** The selected bytes; consume or cancel this stream. */
+    /** The bytes read, as a stream to consume or cancel. */
     readonly body: ReadableStream<Uint8Array>;
-    /** The returned range, when requested. */
+    /** The range read, when requested. */
     readonly range: { offset: number; length: number } | undefined;
 
     /** The response used for Web body consumption. */

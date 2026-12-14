@@ -22,13 +22,13 @@ export const S3_PACKAGE = import.meta.destack.package;
 export interface S3ServerOptions {
     /** The region clients sign requests for. */
     region: string;
-    /** Look up the credentials of an access key, or undefined when none exists. */
+    /** Read the credentials of an access key, or `undefined` for an unknown key. */
     credentials: (accessKeyId: string) => Promise<S3Credentials | undefined>;
-    /** Open a bucket an access key can use, or undefined when it has no bucket of that name. */
+    /** Open a bucket by name for an access key, or `undefined` without such a bucket. */
     open: (bucketName: string, accessKeyId: string) => Promise<S3Bucket | undefined>;
     /** The CORS rules of every bucket. */
     cors?: CorsRule[];
-    /** The clock and WebCrypto checking signed requests, and the telemetry tracing them. */
+    /** The clock and WebCrypto that check signed requests, and the telemetry that traces them. */
     environment: Pick<Environment, "clock" | "crypto" | "random" | "telemetry">;
 }
 

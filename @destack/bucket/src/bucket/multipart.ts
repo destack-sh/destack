@@ -8,15 +8,15 @@ export const MAX_PART_NUMBER = 10000;
 
 /** Metadata applied when a multipart upload completes. */
 export interface MultipartOptions {
-    /** Stored HTTP headers. */
+    /** The HTTP headers the file is served with, such as `contentType`. */
     httpMetadata?: BucketHttpMetadata;
-    /** Application metadata. */
+    /** The names and values of your own, at most 2 KiB together. */
     customMetadata?: Record<string, string>;
     /** The storage class of the completed file, Standard by default. */
     storageClass?: StorageClass;
     /** The customer key encrypting every part, as 32 raw bytes or 64 hexadecimal digits. */
     ssecKey?: ArrayBuffer | string;
-    /** The time before which the completed file can be neither replaced nor deleted. */
+    /** The time until which the file is locked against replacement and deletion. */
     retainUntil?: Date;
 }
 
@@ -39,19 +39,19 @@ export const UploadedPart = { checkNumber };
 
 /** An incomplete file upload retained by its bucket. */
 export interface MultipartUpload {
-    /** The destination key. */
+    /** The key of the file. */
     readonly key: string;
-    /** The upload identifier. */
+    /** The identifier of the upload. */
     readonly uploadId: string;
-    /** Store or replace one numbered part. */
+    /** Store or replace one part, numbered from 1 to 10000. */
     readonly uploadPart: (
         partNumber: number,
         body: BucketBody,
         options?: UploadPartOptions,
     ) => Promise<UploadedPart>;
-    /** Assemble the selected part uploads into one file. */
+    /** Assemble the given parts in order into one file. */
     readonly complete: (uploaded: UploadedPart[]) => Promise<BucketFile>;
-    /** Discard an incomplete upload. */
+    /** Discard the upload and its parts. */
     readonly abort: () => Promise<void>;
 }
 
