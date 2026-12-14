@@ -1475,7 +1475,10 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             throw ObjectError.of("OBJECT_BLOCKED", `cannot change ${kind}: archived`);
         }
         // refuse a target outside the method's condition
-        else if (method.where !== undefined && !this.#meets(method.where, target)) {
+        else if (
+            method.where !== undefined &&
+            !this.#meets(method.where, Table.json(this.table, target))
+        ) {
             throw ObjectError.of(
                 "OBJECT_BLOCKED",
                 `cannot change ${kind}: does not meet the condition of the method`,
@@ -1484,12 +1487,8 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
     }
 
     /** Report whether a method's target meets its condition. */
-    #meets(where: JsonCondition, target: Row): boolean {
-        // decide the condition on the target's columns, as it reads only its target
-        const definition = this.table[TABLE];
-        const columns = definition.encode(definition.row(target));
-
-        return Condition.matches(definition.condition(where), this.table, columns, (variable) => {
+    #meets(where: JsonCondition, target: JsonObject): boolean {
+        return Condition.matches(where, this.table, target, (variable) => {
             throw ObjectError.of(
                 "DECLARATION_INVALID",
                 `variable '${variable}' is invalid: a method's condition reads only its target`,
@@ -2888,8 +2887,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         });
 
         // run only on objects that meet the method's condition
-        const isMet =
-            method.where === undefined || this.#meets(method.where, Table.parse(this.table, row));
+        const isMet = method.where === undefined || this.#meets(method.where, row);
 
         // let go of and take back only what a declaration manages
         const isDetached = MANAGED_METHODS[name];

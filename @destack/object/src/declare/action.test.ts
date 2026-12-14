@@ -851,6 +851,15 @@ test("find one's own", async () => {
     const where: ConditionOf<typeof review, typeof review> = { reviewer: { id: me.id } };
 
     expect(ActionContext.bind(where, PERSON)).toEqual({ reviewer: { id: PERSON.subject.id } });
+
+    // decide it on reviews as clients read them, each reviewer a whole reference
+    const other = { ...PERSON.subject, id: "user-019f7480-0000-7000-8000-000000000003" };
+    const reviews = [PERSON.subject, other, null].map((reviewer) => ({ id: "review-1", reviewer }));
+    expect(reviews.map((row) => ActionContext.matches(where, review.table, row, PERSON))).toEqual([
+        true,
+        false,
+        false,
+    ]);
     expect(
         await refusal(() => ActionContext.bind(where, { ...PERSON, subject: undefined })),
     ).toEqual(UNAUTHENTICATED);
