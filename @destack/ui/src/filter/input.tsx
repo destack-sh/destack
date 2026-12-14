@@ -2,11 +2,31 @@ import { t } from "@destack/locale";
 import * as style from "@destack/style";
 import { text } from "@destack/theme/text";
 import { media } from "@destack/style/media.stylex";
-import { color, motion, radius, size, space, stroke, swatch } from "@destack/theme/tokens.stylex";
-import { createMemo, createSignal, For, type JSX, omit, useLocale } from "@destack/view";
+import {
+    color,
+    icon,
+    motion,
+    radius,
+    size,
+    space,
+    stroke,
+    swatch,
+} from "@destack/theme/tokens.stylex";
+import {
+    createMemo,
+    createSignal,
+    For,
+    type JSX,
+    omit,
+    useContext,
+    useLocale,
+} from "@destack/view";
 import { Autocomplete, AutocompleteInput } from "../autocomplete/index.ts";
+import { CompactContext } from "../button/index.ts";
+import { header } from "../header/container.stylex.ts";
 import { ChoiceIcon } from "../choice-icon/index.ts";
 import { Icon } from "../icon/index.ts";
+import { icons } from "../icon/icons.stylex.ts";
 import type { InputProperties } from "../input/index.ts";
 import { ListBox, ListBoxItem } from "../list-box/index.ts";
 import { Popover, PopoverAnchor, PopoverContent } from "../popover/index.ts";
@@ -37,6 +57,7 @@ const styles = style.create({
         borderColor: { default: "transparent", ":focus-within": color.ring },
         borderRadius: radius[3],
         color: color.mutedForeground,
+        [icons.size]: icon.base,
         backgroundColor: {
             default: "transparent",
             ":hover": { default: null, [media.hover]: color.hover },
@@ -49,6 +70,20 @@ const styles = style.create({
     // widen the field while the person writes in it or it holds a filter
     open: {
         flexBasis: OPEN_WIDTH,
+    },
+    // fold an idle field to the square of its icon where its header is narrow
+    compact: {
+        flexBasis: { default: IDLE_WIDTH, [header.narrow]: size[2] },
+        gap: { default: space[2], [header.narrow]: 0 },
+        paddingInline: {
+            default: space[2],
+            [header.narrow]: `calc((${size[2]} - ${icon.base}) / 2 - ${stroke.border})`,
+        },
+        overflow: { default: null, [header.narrow]: "clip" },
+    },
+    // hide a compact field's words, which stay focusable
+    compactBox: {
+        opacity: { default: null, [header.narrow]: 0 },
     },
     // lay the drawn words over the field
     box: {
@@ -112,6 +147,8 @@ export function FilterInput(properties: FilterInputProperties): JSX.Element {
     const [isFocused, setFocused] = createSignal(false, { ownedWrite: true });
     const completion = createMemo(() => form().complete(written(), caret()));
     const isOpen = () => isFocused() && completion().choices.length > 0;
+    const isUsed = () => isFocused() || written() !== "";
+    const isCompact = useContext(CompactContext);
     let input: HTMLInputElement | undefined;
     let words: HTMLDivElement | undefined;
 
@@ -141,15 +178,17 @@ export function FilterInput(properties: FilterInputProperties): JSX.Element {
         }
     };
 
+    // focus the field on a click anywhere in it, such as on the icon of a compact one
     return (
         <Autocomplete value={written()} onValueChange={type} filter={null}>
             <Popover open={isOpen()} onOpenChange={(next) => void setFocused(next)}>
                 <PopoverAnchor
                     data-slot="filter-input"
+                    onClick={() => input?.focus()}
                     xstyle={[
                         text.sm,
                         styles.field,
-                        (isFocused() || written() !== "") && styles.open,
+                        isUsed() ? styles.open : isCompact && styles.compact,
                         properties.xstyle,
                     ]}
                 >
@@ -157,7 +196,7 @@ export function FilterInput(properties: FilterInputProperties): JSX.Element {
                     <Icon icon="search" />
 
                     {/* Words over the field */}
-                    <div {...style.attrs(styles.box)}>
+                    <div {...style.attrs(styles.box, !isUsed() && isCompact && styles.compactBox)}>
                         {/* Drawn words */}
                         <div
                             aria-hidden="true"

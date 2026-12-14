@@ -6515,6 +6515,11 @@
             "locations": ["src/action/action-menu.tsx"],
             "translation": "Rechercher une action…"
         },
+        "37p39ktzqng9c": {
+            "source": "Fold an idle filter field to its icon in a narrow header, and open it with a click.",
+            "locations": ["src/filter/filter.browser.scenario.tsx"],
+            "translation": "Replier un champ de filtre inactif sur son icône dans un en-tête étroit, et l'ouvrir d'un clic."
+        },
         "37sml3xkxrl86": {
             "source": "Everywhere",
             "context": "option",
@@ -10829,6 +10834,11 @@
             "source": "Shows a handle at its top edge, as a drawer rising from the bottom does when absent.",
             "locations": ["src/drawer/drawer.tsx"],
             "translation": "Affiche une poignée sur son bord supérieur, comme un tiroir montant du bas s'il n'est pas indiqué."
+        },
+        "wryb47gnfs1": {
+            "source": "A narrow list's header, its filter field folded to its icon beside the filter's button.",
+            "locations": ["src/filter/filter.scenario.tsx"],
+            "translation": "L'en-tête étroit d'une liste, son champ de filtre replié sur son icône à côté du bouton du filtre."
         },
         "wtialeczcm74": {
             "source": "A picker whose search finds no emoji, showing its note.",

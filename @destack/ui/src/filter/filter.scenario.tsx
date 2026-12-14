@@ -38,6 +38,9 @@ const styles = style.create({
         gap: space[4],
         width: "100%",
     },
+    narrow: {
+        inlineSize: "24rem",
+    },
 });
 
 /** A day, in milliseconds. */
@@ -237,6 +240,36 @@ export const filterBar = defineScenario({
                     <FilterClear />
                 </FilterBar>
             </Filter>
+        );
+    },
+});
+
+/** A narrow list's header, its filter field folded to its icon beside the filter's button. */
+export const filterNarrow = defineScenario({
+    of: FilterInput,
+    name: "narrow",
+    description: t`A narrow list's header, its filter field folded to its icon beside the filter's button.`,
+    layout: "padded",
+    render: () => {
+        const [where, setWhere] = createSignal<JsonCondition>({});
+
+        return (
+            <div {...style.attrs(styles.narrow)}>
+                <Filter
+                    filters={FILTERS}
+                    choices={CHOICES}
+                    value={where()}
+                    onValueChange={setWhere}
+                >
+                    <Header>
+                        <HeaderTitle>Tasks</HeaderTitle>
+                        <HeaderActions>
+                            <FilterInput />
+                            <FilterAdd />
+                        </HeaderActions>
+                    </Header>
+                </Filter>
+            </div>
         );
     },
 });
