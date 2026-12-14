@@ -30,7 +30,7 @@ import { Procedure, eventIterator } from "../procedure/index.ts";
 import { createClient } from "../client/index.ts";
 import { implement } from "./handler.ts";
 import { Server } from "./http.ts";
-import { RequestContext } from "./context.ts";
+import { ACCESS_HEADER, RequestContext } from "./context.ts";
 import { authenticateUser, fixturePackage, hosting, authenticateByName } from "../test/fixture.ts";
 import { tablesOf } from "../index.ts";
 
@@ -574,4 +574,37 @@ test.each(["direct", "forwarded"])("host personal notes through %s requests", as
         "denied",
         "denied",
     ]);
+});
+
+test("read isReadOnly from ACCESS_HEADER and credential", () => {
+    // build plain, header-confined, and credential-confined contexts
+    const world = testSimulation().environment("test");
+    const base = {
+        audience: fixturePackage.id,
+        resources: new ResourceContext(),
+        environment: world,
+    };
+    const plain = new RequestContext(new Request("https://fixture.test"), base);
+    const byHeader = new RequestContext(
+        new Request("https://fixture.test", { headers: { [ACCESS_HEADER]: "read" } }),
+        base,
+    );
+    const otherHeader = new RequestContext(
+        new Request("https://fixture.test", { headers: { [ACCESS_HEADER]: "write" } }),
+        base,
+    );
+
+    // build a context with a read-only credential
+    const alice = authenticateUser("alice", world.clock.now());
+    const byCredential = new RequestContext(new Request("https://fixture.test"), {
+        ...base,
+        authentication: { ...alice, credential: { ...alice.credential, access: "read" } },
+    });
+
+    expect([
+        plain.isReadOnly,
+        byHeader.isReadOnly,
+        otherHeader.isReadOnly,
+        byCredential.isReadOnly,
+    ]).toEqual([false, true, false, true]);
 });

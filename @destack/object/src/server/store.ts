@@ -4292,9 +4292,9 @@ export class ObjectStore {
         await this.waitWatermarks(known.flat(), context.signal);
     }
 
-    /** Refuse a change to a scope by a caller whose credential lets it read alone. */
+    /** Refuse a change to a scope by a caller whose credential or request lets it read alone. */
     static #requireWrite(context: RequestContext, scope: string): void {
-        if (context.access(scope).credential?.access === "read") {
+        if (context.isReadOnly) {
             throw ObjectError.of(
                 "WRITE_DENIED",
                 `write to scope '${scope}' is forbidden: the caller's credential reads alone`,

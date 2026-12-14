@@ -19,7 +19,7 @@ import {
     type Socket,
 } from "../workload/socket.ts";
 import type { Server } from "./http.ts";
-import { RequestContext, type RequestContextOptions } from "./context.ts";
+import { ACCESS_HEADER, RequestContext, type RequestContextOptions } from "./context.ts";
 import type { StandardRPCHandler } from "@orpc/server/standard";
 
 /** The value a host keeps beside a connection's socket: the package whose server accepted it. */
@@ -136,6 +136,10 @@ export class ObjectConnectionServer {
             } else if (value !== undefined) {
                 headers.set(name, value);
             }
+        }
+        // preserve upgrade-level read confinement across call frames
+        if (this.#baseHeaders.get(ACCESS_HEADER) === "read") {
+            headers.set(ACCESS_HEADER, "read");
         }
         const closed = this.#closed.signal;
         const signal =

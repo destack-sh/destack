@@ -20,6 +20,9 @@ import type { Clock, Deadline, Environment } from "@destack/environment";
 /** The header with the link secrets a request presents. */
 export const LINK_SECRET_HEADER = "Destack-Link-Secret";
 
+/** The header confining a request to reads alone. */
+export const ACCESS_HEADER = "Destack-Access";
+
 /** The verified context of a call. */
 export class RequestContext {
     /** The request. */
@@ -52,6 +55,8 @@ export class RequestContext {
     target?: ObjectReference;
     /** The verified caller with its credential, absent for an anonymous request. */
     readonly authentication: Authentication | undefined;
+    /** Whether the caller's credential or request header confines the call to reads alone. */
+    readonly isReadOnly: boolean;
 
     /** Create the context of a request. */
     constructor(request: Request, options: RequestContextOptions) {
@@ -69,6 +74,9 @@ export class RequestContext {
         this.audience = audience;
         this.scope = scope;
         this.authentication = authentication;
+        this.isReadOnly =
+            authentication?.credential.access === "read" ||
+            request.headers.get(ACCESS_HEADER) === "read";
         this.resources = resources;
         this.authenticationError = authenticationError;
         this.linkSecrets = linkSecrets;
