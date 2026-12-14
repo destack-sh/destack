@@ -137,22 +137,22 @@ export const SpanRunner = {
             const parent = context.active();
             const kind = how.kind === undefined ? SpanKind.INTERNAL : SPAN_KINDS[how.kind];
             const startTime = stamp(clock);
-            const links = [...(how.links ?? [])];
             const leveled =
                 how.level === undefined
                     ? attributes
                     : { ...attributes, [SPAN_LEVEL_ATTRIBUTE]: how.level };
             const span = tracer.startSpan(
                 name,
-                { attributes: leveled, kind, startTime, links },
+                how.links === undefined
+                    ? { attributes: leveled, kind, startTime }
+                    : { attributes: leveled, kind, startTime, links: [...how.links] },
                 parent,
             );
             const entered = SpanPath.enter(
                 trace.setSpan(parent, span),
                 SpanPath.label(name, attributes),
             );
-            const outermost =
-                SpanPath.of(parent) === undefined ? { [SPAN_OUTERMOST_ATTRIBUTE]: true } : {};
+            const isOutermost = SpanPath.of(parent) === undefined;
             const started = monotonic.now();
             let isEnded = false;
 
@@ -162,44 +162,69 @@ export const SpanRunner = {
                     return;
                 }
                 isEnded = true;
-                const failed =
-                    failure === undefined ? {} : { "error.type": Failure.of(failure).code };
+                const isRecording = span.isRecording();
+                let errorCode: string | undefined;
                 if (failure !== undefined) {
                     // fail a span by its own faults: a refusal is its caller's unless a server refused this client,
                     //  a cancellation its owner's, and a failure that states a wait is a retry's
                     const read = Failure.of(failure);
                     const { code, message } = read;
-                    const isCancelled =
-                        Failure.condition(read) === "CANCELLED" || how.signal?.aborted === true;
-                    const isRefused = kind !== SpanKind.CLIENT && !CallErrorCode.isFault(code);
-                    const isWaiting = read.retryAfter !== undefined;
-                    const isFault = !isCancelled && !isRefused && !isWaiting;
-                    recordSpanException(span, failure);
-                    if (isFault) {
-                        span.setStatus({ code: SpanStatusCode.ERROR, message });
-                    }
+                    errorCode = code;
+                    if (isRecording) {
+                        const isCancelled =
+                            Failure.condition(read) === "CANCELLED" || how.signal?.aborted === true;
+                        const isRefused = kind !== SpanKind.CLIENT && !CallErrorCode.isFault(code);
+                        const isWaiting = read.retryAfter !== undefined;
+                        const isFault = !isCancelled && !isRefused && !isWaiting;
+                        recordSpanException(span, failure);
+                        if (isFault) {
+                            span.setStatus({ code: SpanStatusCode.ERROR, message });
+                        }
 
-                    // record the cause a wrapping refusal keeps behind its message, on the span alone
-                    const cause = failure instanceof Error ? failure.cause : undefined;
-                    if (cause !== undefined) {
-                        span.setAttribute(SPAN_CAUSE_ATTRIBUTE, Failure.of(cause).message);
+                        // record the cause a wrapping refusal keeps behind its message, on the span alone
+                        const cause = failure instanceof Error ? failure.cause : undefined;
+                        if (cause !== undefined) {
+                            span.setAttribute(SPAN_CAUSE_ATTRIBUTE, Failure.of(cause).message);
+                        }
                     }
                 }
-                const totals = SpanPath.totals(entered);
-                SpanPath.end(entered);
-                const listed =
-                    how.level === undefined ? {} : { [SPAN_TOTALS_ATTRIBUTE]: Object.keys(totals) };
                 const seconds = (monotonic.now() - started) / MILLISECONDS_PER_SECOND;
-                const elapsed = clock === Clock.system ? {} : { [SPAN_ELAPSED_ATTRIBUTE]: seconds };
-                span.setAttributes({ ...failed, ...totals, ...listed, ...outermost, ...elapsed });
+                if (isRecording) {
+                    const totals = SpanPath.totals(entered);
+                    SpanPath.end(entered);
+                    span.setAttributes(totals);
+                    if (errorCode !== undefined) {
+                        span.setAttribute("error.type", errorCode);
+                    }
+                    if (how.level !== undefined) {
+                        span.setAttribute(SPAN_TOTALS_ATTRIBUTE, Object.keys(totals));
+                    }
+                    if (isOutermost) {
+                        span.setAttribute(SPAN_OUTERMOST_ATTRIBUTE, true);
+                    }
+                    if (clock !== Clock.system) {
+                        span.setAttribute(SPAN_ELAPSED_ATTRIBUTE, seconds);
+                    }
+                } else {
+                    SpanPath.end(entered);
+                }
                 span.end(stamp(clock));
                 if (how.duration !== false) {
-                    const bounded = how.duration?.attributes ?? {};
-                    const recorded = typeof bounded === "function" ? bounded() : bounded;
-                    durations(how.duration?.name ?? `${name}.duration`).record(seconds, {
-                        ...recorded,
-                        ...failed,
-                    });
+                    const bounded = how.duration?.attributes;
+                    const recorded =
+                        bounded === undefined
+                            ? undefined
+                            : typeof bounded === "function"
+                              ? bounded()
+                              : bounded;
+                    const metricAttributes =
+                        errorCode === undefined
+                            ? recorded
+                            : { ...recorded, "error.type": errorCode };
+                    durations(how.duration?.name ?? `${name}.duration`).record(
+                        seconds,
+                        metricAttributes,
+                    );
                 }
             };
 
