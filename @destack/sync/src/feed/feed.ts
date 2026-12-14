@@ -756,6 +756,7 @@ export class Feed implements Cache {
         const current = shared?.position;
         if (shared !== undefined && current !== undefined && LogPosition.same(current, position)) {
             found(this.#shares, shared).streams += 1;
+            evaluation.disarm();
 
             return shared;
         } else if (shared === undefined) {
@@ -774,11 +775,12 @@ export class Feed implements Cache {
             return false;
         }
 
-        // count the stream out, forgetting the share after the last
+        // count the stream out, forgetting and disarming the share after the last
         share.streams -= 1;
         if (share.streams === 0) {
             this.#evaluations.delete(share.key);
             this.#shares.delete(evaluation);
+            evaluation.disarm();
         }
 
         return share.streams > 0;
@@ -1092,6 +1094,9 @@ export class Feed implements Cache {
             this.row.clear();
             this.encodings.clear();
             this.#watermarks.clear();
+            for (const evaluation of this.#evaluations.values()) {
+                evaluation.disarm();
+            }
             this.#evaluations.clear();
         }
     }

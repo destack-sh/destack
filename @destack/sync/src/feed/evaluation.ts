@@ -29,10 +29,10 @@ interface Expiry {
     readonly until: number;
     /** Aborts once the decisions expire, or another deadline replaces this one. */
     readonly expired: AbortController;
-    /** Aborts the timer once no stream waits. */
+    /** Aborts the timer once the evaluation disarms or another deadline replaces this one. */
     readonly disarm: AbortController;
-    /** The streams waiting now. */
-    waiters: number;
+    /** Combined wait signals cached by waiter signal for this deadline. */
+    readonly signals: WeakMap<AbortSignal, AbortSignal>;
 }
 
 /** One set of queries evaluated for one audience over a feed, each its own dataflow. */
@@ -224,25 +224,23 @@ export class Evaluation {
                 () => expired.abort(),
                 () => undefined,
             );
-            this.#expiry = { until, expired, disarm, waiters: 0 };
+            this.#expiry = { until, expired, disarm, signals: new WeakMap() };
         }
 
-        // wait beside the other streams, disarming the timer once the last one stops
+        // wait beside the other streams, reusing the combined signal per waiter
         const expiry = this.#expiry;
-        expiry.waiters += 1;
-        try {
-            await this.#feed.next(
-                sequence,
-                AbortSignal.any([signal, expiry.expired.signal]),
-                watched,
-            );
-        } finally {
-            expiry.waiters -= 1;
-            if (expiry.waiters === 0 && this.#expiry === expiry) {
-                expiry.disarm.abort();
-                this.#expiry = undefined;
-            }
+        let combined = expiry.signals.get(signal);
+        if (combined === undefined) {
+            combined = AbortSignal.any([signal, expiry.expired.signal]);
+            expiry.signals.set(signal, combined);
         }
+        await this.#feed.next(sequence, combined, watched);
+    }
+
+    /** Disarm the expiry timer once no stream uses this evaluation. */
+    disarm(): void {
+        this.#expiry?.disarm.abort();
+        this.#expiry = undefined;
     }
 
     /** Move to other queries at the current position, sending the difference. */
