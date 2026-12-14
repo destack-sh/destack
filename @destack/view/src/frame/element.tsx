@@ -158,8 +158,12 @@ export function FrameElement(properties: {
                 </Show>
             }
         >
-            {/* Fallback, drawn anew for each failure */}
-            {(refused) => <ErrorFallback failure={refused} retry={load} />}
+            {/* Fallback, drawn anew for each failure in the element's styles */}
+            {(refused) => (
+                <div {...style.attrs(properties.xstyle)}>
+                    <ErrorFallback failure={refused} retry={load} />
+                </div>
+            )}
         </Show>
     );
 }
