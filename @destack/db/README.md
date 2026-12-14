@@ -120,21 +120,19 @@ export const pinsOf = (database: DatabaseConnection, id: string) =>
         .findMany({ where: { target: { type: "task", id } } });
 ```
 
-A composite may store a part in another `Composite`, or in a `Variant`, which stores one of several kinds as a tagged union.
-A variant stores its kind in one column and each kind's parts in their own.
-A check refuses a row with another kind's columns.
+A composite may store a part in another `Composite`, or in a `Variant` — a tagged union of several kinds.
 
 The queries `select`, `insert` and `update` build take rows, which name columns instead.
 
-| Verb                                                       | What it does                                                      |
-| ---------------------------------------------------------- | ----------------------------------------------------------------- |
-| `new Composite({ schema, parts, shared, constants, key })` | stores a value's parts in columns, some shared with the row's own |
-| `new Variant({ schema, tag, column, members })`            | stores a value's kind in a column, and its kind's parts in others |
-| `table[TABLE].row(record)`                                 | writes a record as its row, refusing a composite's column         |
-| `table[TABLE].record(row)`                                 | reads a row as its record                                         |
-| `Table.complete(table, record)`                            | completes an inserted record with its defaults                    |
-| `Table.parse(table, json)`, `Table.json(table, record)`    | read and write a record's JSON form                               |
-| `table[TABLE].compare(column, entry)`                      | writes a condition on a column as one on its record               |
+| Verb                                                       | What it does                                                                      |
+| ---------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| `new Composite({ schema, parts, shared, constants, key })` | stores a value's parts in columns, some shared with the row's own                 |
+| `new Variant({ schema, tag, column, members })`            | stores the kind in `column`, and only the parts of that kind in the other columns |
+| `table[TABLE].row(record)`                                 | writes a record as its row, refusing a composite's column                         |
+| `table[TABLE].record(row)`                                 | reads a row as its record                                                         |
+| `Table.complete(table, record)`                            | completes an inserted record with its defaults                                    |
+| `Table.parse(table, json)`, `Table.json(table, record)`    | read and write a record's JSON form                                               |
+| `table[TABLE].compare(column, entry)`                      | writes a condition on a column as one on its record                               |
 
 #### Multikey index
 
