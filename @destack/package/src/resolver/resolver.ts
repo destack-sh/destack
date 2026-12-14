@@ -70,7 +70,11 @@ export class Resolver {
     }
 
     /** Open the engine's resolver: the builtins and libraries this code runs with. */
-    static async host(files: FileSystem, source: Version): Promise<Resolver> {
+    static async host(
+        files: FileSystem,
+        source: Version,
+        versions: Readonly<Record<string, Version>> = {},
+    ): Promise<Resolver> {
         // take the source workspace, else the distribution's node_modules holding this package
         const directory = dirname(fileURLToPath(import.meta.url));
         const marker = `${sep}node_modules${sep}`;
@@ -83,7 +87,12 @@ export class Resolver {
                       files,
                   );
 
-        return await Resolver.engine(present(packages, "the host's workspace"), files, source);
+        return await Resolver.engine(
+            present(packages, "the host's workspace"),
+            files,
+            source,
+            versions,
+        );
     }
 
     /** Open the engine's resolver among packages: the engine account's builtins and libraries. */
@@ -91,6 +100,7 @@ export class Resolver {
         packages: ReadonlyMap<string, string>,
         files: FileSystem,
         source: Version,
+        versions: Readonly<Record<string, Version>> = {},
     ): Promise<Resolver> {
         // keep the engine account's Destack packages, leaving its apps
         const resolver = new Resolver(files, { source });
@@ -106,7 +116,7 @@ export class Resolver {
             }
         }
 
-        return new Resolver(files, { packages: engine, source });
+        return new Resolver(files, { packages: engine, versions, source });
     }
 
     /** List the Destack packages installed in a node_modules directory, by name. */
