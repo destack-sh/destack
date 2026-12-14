@@ -1,10 +1,10 @@
 import { present } from "@destack/schema";
-import { ViewError } from "../error/error.ts";
+import { Failure } from "@destack/error";
+import { FrameFailure } from "../declare/render.ts";
 import {
     FRAME_METHODS,
     FRAME_FORMAT,
     FrameConnect,
-    FrameFailure,
     FrameMessage,
     FrameMethod,
     type FrameMethodFrom,
@@ -89,8 +89,8 @@ export class FrameChannel<Side extends FrameSide> {
         element: HTMLIFrameElement,
         handlers: FrameHandlers<"shell">,
         signal: AbortSignal,
-        opened: (channel: FrameChannel<"shell">) => void,
-        failed: (failure: Error) => void,
+        open: (channel: FrameChannel<"shell">) => void,
+        fail: (failure: Error) => void,
     ): void {
         // close each channel as the next opens, and take connects from the first origin alone
         let closing: AbortController | undefined;
@@ -112,32 +112,27 @@ export class FrameChannel<Side extends FrameSide> {
 
             // refuse a message from another origin
             if (event.origin !== origin) {
-                failed(
+                fail(
                     new TypeError(
                         `frame connect is invalid: '${event.origin}' is not the app's origin`,
                     ),
                 );
             }
-            // fail on a page that could not load its app
+            // take the failure of a page that shows no app
             else if (failure.success) {
-                failed(
-                    ViewError.of(
-                        "VIEW_UNAVAILABLE",
-                        `view '${element.title}' is unavailable: the browser could not fetch its modules`,
-                    ),
-                );
+                fail(Failure.error(failure.data.failure));
             }
             // refuse a connect in another shape or format
             else if (!connect.success) {
                 const detail = connect.error.issues.map((issue) => issue.message).join(", ");
-                failed(new TypeError(`frame connect is invalid: ${detail}`));
+                fail(new TypeError(`frame connect is invalid: ${detail}`));
             }
             // close the app's last channel, as a reloaded app opens a new one
             else {
                 closing?.abort();
                 closing = new AbortController();
                 const stopped = AbortSignal.any([signal, closing.signal]);
-                opened(new FrameChannel(present(port, "a connect's port"), handlers, stopped));
+                open(new FrameChannel(present(port, "a connect's port"), handlers, stopped));
             }
         };
         window.addEventListener("message", listener, { signal });

@@ -306,14 +306,6 @@ export type FrameResult<Name extends FrameMethodName> =
         ? Result
         : never;
 
-/** The message a framed page sends its shell once the browser fails to load its app's modules. */
-export const FrameFailure = schema.object({
-    /** The method that tells of the failure. */
-    destack: schema.literal("frame.fail"),
-});
-/** The message a framed page sends its shell once its app fails to load. */
-export type FrameFailure = schema.Infer<typeof FrameFailure>;
-
 /** The message that opens a frame's channel, which the app sends its shell with its port. */
 export const FrameConnect = schema.object({
     /** The method that opens a channel. */

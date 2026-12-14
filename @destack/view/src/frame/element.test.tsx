@@ -10,6 +10,7 @@ import { ViewContext } from "../declare/context.ts";
 import { ViewMount } from "../page/context.ts";
 import { MountRoot } from "../page/mount.ts";
 import { changed, render } from "../test/dom.ts";
+import * as style from "@destack/style";
 import { FrameElement } from "./element.tsx";
 import { Frame } from "./frame.ts";
 
@@ -44,6 +45,11 @@ const CONTEXT = ViewContext.parse({
     user: principal.user.reference(Scope.universe.id, "user-01996ab0-0000-7000-8000-000000000001"),
 });
 
+/** The styles a host gives the frame. */
+const styles = style.create({
+    hidden: { visibility: "hidden" },
+});
+
 /** Refuse what the frame's page does not reach. */
 function unreached(what: string): never {
     throw new TypeError(`the frame's page reaches no '${what}'`);
@@ -53,6 +59,7 @@ function unreached(what: string): never {
 function frameBoard(
     answers: readonly (Response | Promise<Response>)[],
     consents = new EventTarget(),
+    xstyle?: style.Styles,
 ) {
     // answer each call of the page's origin with the next answer
     const calls: string[] = [];
@@ -88,7 +95,13 @@ function frameBoard(
     });
     const { container } = render(() => (
         <MountRoot mount={mount}>
-            <FrameElement address={BOARD} category="main" title="Tasks" frame={frame} />
+            <FrameElement
+                address={BOARD}
+                category="main"
+                title="Tasks"
+                frame={frame}
+                xstyle={xstyle}
+            />
         </MountRoot>
     ));
 
@@ -121,6 +134,18 @@ test("draw a refused launch", async () => {
         null,
         "You don't have accessAsk whoever runs this space to share it with you.",
     ]);
+});
+
+test("draw a refused launch in the element's styles", async () => {
+    // refuse the launch of a hidden frame
+    const refusal = Failure.http("FORBIDDEN", "view 'board' is forbidden");
+    const answers = [Response.json(refusal, { status: 403 })];
+    const { container } = frameBoard(answers, new EventTarget(), styles.hidden);
+    await changed(container, () => container.textContent !== "", RENDER_MILLISECONDS);
+
+    // expect the state hidden like the frame
+    const state = container.firstElementChild;
+    expect(state?.getAttribute("class")).toBe(style.attrs(styles.hidden).class);
 });
 
 test("ask for a refused launch's grant on continue", async () => {

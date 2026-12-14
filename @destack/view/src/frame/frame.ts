@@ -1,3 +1,4 @@
+import { Failure } from "@destack/error";
 import type { DeclarationReference } from "@destack/package/declare";
 import type { ViewPath } from "@destack/package/manifest";
 import type { ObjectReference } from "@destack/sync";
@@ -10,6 +11,7 @@ import { type Keybinding, ObjectSync } from "@destack/object";
 import type { LocationState } from "../location/location.ts";
 import type { Log } from "@destack/telemetry";
 import { FrameChannel, type FrameHandlers } from "./channel.ts";
+import { ViewState } from "../declare/state.ts";
 import type {
     FrameAction,
     FrameDirection,
@@ -119,7 +121,7 @@ export class Frame {
             this.#handlers(log),
             signal,
             (channel) => this.#open(channel, log),
-            (failure) => this.#fail(failure),
+            (failure) => this.#fail(failure, log),
         );
     }
 
@@ -163,10 +165,11 @@ export class Frame {
         this.#set.failure(null);
     }
 
-    /** Show why the app failed to load or connect, and report it. */
-    #fail(failure: Error): void {
-        this.#set.failure(failure);
-        globalThis.reportError(failure);
+    /** Show and log why the frame shows no app, reporting an unexpected failure. */
+    #fail(error: Error, log: Log): void {
+        const failure = ViewState.report(error);
+        this.#set.failure(error);
+        log.info("destack.frame.failed", { ...this.#attributes(), ...Failure.attributes(failure) });
     }
 
     /** Read the attributes of the frame's records: its element's title, where it has an element. */

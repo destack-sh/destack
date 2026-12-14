@@ -100,15 +100,10 @@ export function FrameElement(properties: {
             (error: unknown) => {
                 // show and log a refused launch
                 if (!signal.aborted) {
-                    const refused = Failure.of(error);
-                    log.info("destack.frame.refused", {
-                        "destack.failure.code": refused.code,
-                        "destack.failure.reason": refused.reason,
-                        "destack.failure.domain": refused.domain,
-                        "destack.failure.message": refused.message,
-                    });
+                    const refusal = Failure.of(error);
+                    log.info("destack.frame.refused", Failure.attributes(refusal));
                     setLocation(undefined);
-                    setFailure(refused);
+                    setFailure(refusal);
                 }
             },
         );
@@ -158,8 +153,12 @@ export function FrameElement(properties: {
                 </Show>
             }
         >
-            {/* Fallback, drawn anew for each failure */}
-            {(refused) => <ErrorFallback failure={refused} retry={load} />}
+            {/* Fallback, in the element's styles */}
+            {(refused) => (
+                <div {...style.attrs(properties.xstyle)}>
+                    <ErrorFallback failure={refused} retry={load} />
+                </div>
+            )}
         </Show>
     );
 }
