@@ -567,10 +567,17 @@ export class BunRuntime implements Runtime {
         };
         runner.signal.addEventListener(
             "abort",
-            () =>
-                void this.#exited(child, { code: 0 }).catch((error: unknown) =>
+            () => {
+                // record a non-abort reason as a workload failure, else a clean exit
+                const reason: unknown = runner.signal.reason;
+                const exit: InstanceExit =
+                    reason !== undefined && !Failure.isAbort(reason)
+                        ? { failure: Failure.of(reason) }
+                        : { code: 0 };
+                void this.#exited(child, exit).catch((error: unknown) =>
                     this.#scope.captureException(error, { isEscaped: true }),
-                ),
+                );
+            },
             { once: true },
         );
 
