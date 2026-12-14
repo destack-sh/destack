@@ -326,7 +326,7 @@ test("fail a render that passes its deadline before its shell", async () => {
     await vi.waitFor(() => expect(clock.next).toBe(RENDER_DEADLINE));
     clock.advance(RENDER_DEADLINE);
 
-    // expect the deadline as the failure, after each setting it waited for
+    // expect the deadline as the failure, and each setting it waited for
     const expired = "render of view 'tasks' is unavailable: has not ended within 5000 ms";
     const settings = [
         "theme",
