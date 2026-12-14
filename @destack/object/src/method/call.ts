@@ -2202,6 +2202,11 @@ export class MethodCall<
         parentId: string,
         verb: "delete" | "restore",
     ): Promise<void> {
+        // leave the children to the home, which acts as the store, as a prediction cannot
+        if (this.isPredicted) {
+            return;
+        }
+
         // find the types moving to the trash with this one
         const types = this.objects.filter(
             (type) =>
