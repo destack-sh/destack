@@ -102,7 +102,7 @@ const BUILD_GRACE_MILLISECONDS = 1_000;
 /** The longest a driver's preparation may take before tests start: 120 s for cold CI builds. */
 const PREPARE_MILLISECONDS = 120_000;
 
-/** A driver taking an interaction's steps and reading its observations, after WebDriver. */
+/** A driver that takes the steps of an interaction and reads its observations. */
 export interface Driver<Step = unknown, Observation = unknown> extends AsyncDisposable {
     /** The simulation the world runs on: its clock, network and telemetry. */
     readonly simulation: Simulation;
@@ -120,7 +120,7 @@ export interface Driver<Step = unknown, Observation = unknown> extends AsyncDisp
 
 /** The drivers of one interaction. */
 export interface DriverType<Step = unknown, Observation = unknown, Instance = unknown> {
-    /** The interaction the drivers speak. */
+    /** The interaction of the drivers. */
     readonly interaction: Interaction<Step, Observation>;
     /** The settings that change the numbers, such as durability. */
     readonly configuration: Configuration;

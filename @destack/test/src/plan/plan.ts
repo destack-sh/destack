@@ -56,7 +56,7 @@ export type TestRuntime = "bun" | "node";
 export interface TestTarget {
     /** The target's name, such as `unit:dom:sqlite`, which reports and filters use. */
     readonly name: string;
-    /** How the tests cost: unit, scenario or bench. */
+    /** The tier: unit, scenario or bench. */
     readonly tier: TestTier;
     /** Where the tests run. */
     readonly kind: TestKind;

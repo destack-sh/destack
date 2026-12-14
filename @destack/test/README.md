@@ -4,7 +4,7 @@ Write and run Destack tests: unit tests on Vitest, simulated worlds, and scenari
 
 ## Overview
 
-`@destack/test` is Vitest with seeded worlds, and plays declared scenarios through drivers.
+`@destack/test` is Destack's test runner, like Vitest with seeded worlds and scenarios played through drivers.
 A test runs the same way on every run, because its world takes its time and randomness from one seed.
 
 1. **Tests**: write tests with Vitest's `test` and `expect`, and check refusals with `refusal`.
@@ -35,89 +35,117 @@ test("sleep a minute of simulated time at once", async () => {
 
 ### Tests
 
-`@destack/test` exports Vitest's `test`, `expect`, `describe` and `vi`, and two functions that read outcomes.
+`@destack/test` exports Vitest's `test`, `expect`, `describe` and `vi`, so a test imports everything from one package.
+`refusal` turns a refused call into one value, which one assertion checks.
 
-```ts
-import type { Refusal } from "@destack/test";
+```ts excerpt src/refusal/refusal.ts
+/** Read the code, reason and message a call or a function refuses with, or "done". */
+export function refusal(pending: PromiseLike<unknown> | (() => unknown)): Promise<Refusal>;
+```
 
-/** Read the code, reason and message of a refused call, or "done". */
-declare function refusal(pending: PromiseLike<unknown> | (() => unknown)): Promise<Refusal>;
-/** Read the only item of a list, and refuse none or several. */
-declare function single<Item>(items: readonly Item[]): Item;
+`single` reads the one item a query should find.
+
+```ts excerpt src/single/single.ts
+/** Read the only item of a list, refusing none or several. */
+export function single<Item>(items: readonly Item[]): Item;
 ```
 
 ### Worlds
 
-A test opens a simulation for its effects, or reads the real host or target.
+Most tests run in a seeded simulation, which `testSimulation` opens and stops when the test ends.
 
-```ts
-import type { Environment, HostCapability } from "@destack/environment";
-import type { Simulation } from "@destack/environment/simulation";
-import type { TestSimulationOptions } from "@destack/test/world";
-import type { test } from "@destack/test";
+```ts excerpt src/world/world.ts
+/** Open a test's own running world, fresh or restored from an image, until its test ends. */
+export function testSimulation(options: TestSimulationOptions = {}): Simulation;
+```
 
-/** Open a seeded simulation, fresh or restored from an image, stopped when its test ends. */
-declare function testSimulation(options?: TestSimulationOptions): Simulation;
-/** Read the real host, for tests that need the operating system. */
-declare function testHost(): Environment<HostCapability>;
-/** Read the target of a kind, such as the database of the test project. */
-declare function testTarget(kind: string): string;
-/** Run tests against one database only, and skip them for the others. */
-declare function testOn(database: string): typeof test;
+A test that needs the operating system reads the real host instead.
+
+```ts excerpt src/host/host.ts
+/** Read the real host, for the integration tests that need the operating system itself. */
+export function testHost(): Environment<HostCapability>;
+```
+
+A test run targets one database at a time; `testOn` skips tests written for another.
+
+```ts excerpt src/project/target.ts
+/** Read the target of a kind a test or a setup's project runs against, such as its database. */
+export function testTarget(kind: string, project?: Pick<TestProject, "getProvidedContext">): string;
+
+/** Run tests against one database alone, and skip them while the project targets another. */
+export function testOn(database: string): ReturnType<typeof test.skipIf>;
 ```
 
 ### Drivers
 
 A `DriverType` starts drivers for one interaction, and a `Driver` takes its steps and reads its observations.
 
-```ts
-import type { Clock } from "@destack/environment";
-import type { SimulatedTelemetry, Simulation } from "@destack/environment/simulation";
-import type { Interaction, Scenario } from "@destack/scenario";
-import type { JsonValue } from "@destack/schema";
-
-interface DriverType<Step, Observation> {
+```ts excerpt src/scenario/scenario.ts
+/** The drivers of one interaction. */
+export interface DriverType<Step = unknown, Observation = unknown, Instance = unknown> {
     /** The interaction of the drivers. */
-    interaction: Interaction<Step, Observation>;
-    /** How a driver reaches the start of a scenario: restore an image, or replay the steps. */
-    from: "image" | "replay";
-    /** Start a driver on a scenario in a world. */
+    readonly interaction: Interaction<Step, Observation>;
+    /** The settings that change the numbers, such as durability. */
+    readonly configuration: Configuration;
+    /** How a driver reaches a scenario's start: restore its `from`'s image, or replay its steps. */
+    readonly from: "image" | "replay";
+    /** Whether the drivers render a scenario's `render`, such as one without an interaction. */
+    readonly isRendering: boolean;
+    /** Whether drivers play side by side in one process, each in a world and a page of its own. */
+    readonly isConcurrent: boolean;
+    /** Whether host processes reach its worlds' network, as sandboxed runners do. */
+    readonly isBridged: boolean;
+    /** The observations it saves to files, by file name such as `markup.html`. */
+    readonly files: Readonly<Record<string, Observation>>;
+    /** Prepare driver resources once before checked scenarios run, outside test timeouts. */
+    readonly prepare?: () => Promise<void>;
+    /** Start a driver on a scenario in a world at its start, within its test, none for a build. */
     start(
-        scenario: Scenario,
+        scenario: Scenario<unknown, Step, Observation, unknown, Instance>,
         simulation: Simulation,
+        testContext: TestContext | undefined,
     ): Driver<Step, Observation> | Promise<Driver<Step, Observation>>;
 }
 
-interface Driver<Step, Observation> extends AsyncDisposable {
+/** A driver that takes the steps of an interaction and reads its observations. */
+export interface Driver<Step = unknown, Observation = unknown> extends AsyncDisposable {
+    /** The simulation the world runs on: its clock, network and telemetry. */
+    readonly simulation: Simulation;
     /** Take one step until its work settles. */
-    act(step: Step): void | Promise<void>;
+    act(step: SetStep | Step): void | Promise<void>;
     /** Read one observation. */
     observe(observation: Observation): JsonValue | Promise<JsonValue>;
-    /** The clock of the world. */
-    clock: Clock;
-    /** The telemetry of the world. */
-    telemetry: SimulatedTelemetry;
-    /** Read a fingerprint of what the world did, equal across plays of one seed. */
-    fingerprint(): number;
+    /** Read the fingerprint of what the world did, equal across plays of one seed. */
+    readonly fingerprint: () => number;
+    /** Stop a step past its limit, and write where it ran. */
+    readonly halt?: () => Promise<string>;
+    /** Flush the telemetry of processes outside the world into it, such as a browser page's. */
+    readonly flush?: () => Promise<void>;
 }
 ```
 
-A scenario module plays its scenarios as tests through the drivers of the package, imported from `@destack/test/scenario`.
-A scenario that checks nothing, with no `then` and no own step's `then` or `refuses`, is an example: it shows in the catalog and plays in benches, and a test run lists it as skipped.
+A scenario module plays its scenarios as tests through the drivers of the package, with `testModule` from `@destack/test/scenario`.
+A scenario that checks nothing is an example: it shows in the catalog and plays in benches, and a test run lists it as skipped.
 
-```ts
-import type { Scenario } from "@destack/scenario";
-import type { DriverType } from "@destack/test/scenario";
-import type { TestProject } from "vitest/node";
+```ts excerpt src/scenario/scenario.ts
+/** Play the scenarios a test file exports as tests. */
+export function testModule(
+    exports: Readonly<Record<string, unknown>>,
+    types: readonly DriverType[],
+    module: string,
+): void;
 
-/** Play each exported scenario of a module as a test. */
-declare function testModule(exports: Record<string, unknown>, types: DriverType[]): void;
-/** Play one scenario as a test, in a world at its start. */
-declare function testScenario(scenario: Scenario, types: DriverType[]): void;
-/** Cache the worlds that scenarios start from, by the sources of the package. */
-declare function testImages(
+/** Play a scenario as a test in a world restored at its start, in each cell of the run's matrix. */
+export function testScenario(scenario: Scenario, types: readonly DriverType[]): void;
+```
+
+`testImages` caches the worlds scenarios start from, by the sources of the package, and a scenario restores its start from the cache.
+
+```ts excerpt src/scenario/image.ts
+/** Set up a run's scenario images, keyed by a package's sources, targets and some variables. */
+export function testImages(
     module: URL,
-    variables?: Record<string, string>,
+    variables: Readonly<Record<string, string>> = {},
 ): (project: TestProject) => Promise<() => Promise<void>>;
 ```
 
@@ -141,26 +169,23 @@ Each combination is a cell, and every cell must pass.
 
 ### Plans
 
-`TestPlan.of(directory, files)` reads the targets of a package, and `destack test` runs them without a configuration file.
+`destack test` reads the targets of a package with `TestPlan.of`, and runs them without a configuration file.
 
-```ts
-import type { TestDatabase } from "@destack/package";
-import type { TestTier } from "@destack/test/config";
-import type { TestKind } from "@destack/test/plan";
-
-interface TestTarget {
-    /** The name, such as `unit:dom:sqlite`. */
-    name: string;
-    /** The tier: `unit`, `scenario` or `bench`. */
-    tier: TestTier;
-    /** Where the tests run, such as Bun, a DOM or a browser. */
-    kind: TestKind;
+```ts excerpt src/plan/plan.ts
+/** One runnable set of a package's test files, in one tier, kind and database. */
+export interface TestTarget {
+    /** The target's name, such as `unit:dom:sqlite`, which reports and filters use. */
+    readonly name: string;
+    /** The tier: unit, scenario or bench. */
+    readonly tier: TestTier;
+    /** Where the tests run. */
+    readonly kind: TestKind;
     /** The database the tests run against. */
-    database: TestDatabase;
-    /** The test files. */
-    files: string[];
-    /** The global setups, such as `src/test/setup.ts` and `src/test/scenario.setup.ts`. */
-    setups: string[];
+    readonly database: TestDatabase;
+    /** The test files, relative to the package. */
+    readonly files: readonly string[];
+    /** The global setups, relative to the package. */
+    readonly setups: readonly string[];
 }
 ```
 
@@ -243,7 +268,7 @@ export const tallyMark = defineScenario({
 
 A `*.scenario.ts` module plays its exported scenarios through the drivers that `src/test/index.ts` exports.
 
-| File                        | What it holds                                         |
+| File                        | What it contains                                      |
 | --------------------------- | ----------------------------------------------------- |
 | `src/note/note.scenario.ts` | the scenarios, each a `defineScenario` export         |
 | `src/test/index.ts`         | the drivers, such as `ObjectDriver`, and the test kit |
@@ -266,7 +291,7 @@ bun --bun --conditions=development <vitest>/vitest.mjs run \
 
 ### Titles
 
-A title says what happens, _plainly_, verb first, in eight words or less.
+A title describes what happens, _plainly_, verb first, in eight words or less.
 
 - `rotate an endpoint secret`
 - `conceal missing versions`
@@ -303,8 +328,8 @@ A test file runs in the tier of what it starts, like the test sizes of Google.
 
 ### Files
 
-Tests live next to the code they test, as in Go, with the suffixes from [Plans](#plans).
-A file of tests is named after the module, never after a concept.
+Tests live next to the code they test, like in Go, with the suffixes from [Plans](#plans).
+A file of tests takes the name of its module.
 
 | File               | What it tests              |
 | ------------------ | -------------------------- |
@@ -316,7 +341,7 @@ A file of tests is named after the module, never after a concept.
 Tests that reach into a package's code sit beside it in `src/`.
 Tests that use only its exports sit in `tests/`, like the integration tests of Rust.
 
-| Path                   | What it holds                                                   |
+| Path                   | What it contains                                                |
 | ---------------------- | --------------------------------------------------------------- |
 | `src/<path>.test.ts`   | the tests of `src/<path>.ts`                                    |
 | `src/test/`            | the package's test kit, exported as `./test` for other packages |
@@ -336,7 +361,7 @@ A test opens its world with the `open` of a fixture, and acts through its method
 
 ### Identifiers
 
-Take identifiers from the world, never from the output of a run.
+Take identifiers from the world, such as the `scope` and `id` of a fixture's objects.
 
 ```ts
 /** Write the refusal of a stranger who updates a space. */
@@ -350,22 +375,24 @@ export function refused(stranger: { readonly scope: string; readonly id: string 
 
 ### Vitest
 
-Tests, assertions and configuration are Vitest's, imported from here.
+Tests, assertions and mocks are Vitest's, imported from here.
+`destack test` derives the Vitest projects from file names, and a simulation replaces fake timers.
 
-| Vitest                    | `@destack/test`   | Difference                                                        |
-| ------------------------- | ----------------- | ----------------------------------------------------------------- |
-| `test`, `expect`, `vi`, … | the same          | The same.                                                         |
-| `defineConfig`            | `TestPlan`        | Derives the projects from file names, with no configuration file. |
-| `vi.useFakeTimers`        | `testSimulation`  | Simulates every effect of every node, from one seed.              |
-| `bench`                   | an operation step | Checks its telemetry, and the bench tier reports time beside it.  |
+| Vitest                    | `@destack/test`           | Difference                                    |
+| ------------------------- | ------------------------- | --------------------------------------------- |
+| `test`, `expect`, `vi`, … | `test`, `expect`, `vi`, … |                                               |
+| `defineConfig`            | `TestPlan`                | from file names, without a configuration file |
+| `vi.useFakeTimers`        | `testSimulation`          | simulates every effect, from one seed         |
+| `bench`                   | an operation step         | checks its telemetry too                      |
 
 ### Go benchmarks
 
-Benchmark results follow Go's format, so benchstat compares two runs.
+Bench results use Go's benchmark format, so benchstat compares two runs.
+The steps a bench repeats are data in the scenario instead of a loop.
 
-| Go               | `@destack/test`   | Difference                                    |
-| ---------------- | ----------------- | --------------------------------------------- |
-| `BenchmarkX(b)`  | an operation step | Declares the steps it repeats as data.        |
-| `-benchtime=1x`  | the scenario tier | Repeats once and skips the metric checks.     |
-| `b.ReportMetric` | its `then` checks | Counts come from the world's telemetry.       |
-| benchstat        | `testScenario`    | Saves results under a baseline for benchstat. |
+| Go               | `@destack/test`   | Difference                        |
+| ---------------- | ----------------- | --------------------------------- |
+| `BenchmarkX(b)`  | an operation step | declared as data                  |
+| `-benchtime=1x`  | the scenario tier | also skips the metric checks      |
+| `b.ReportMetric` | its `then` checks | counts from the world's telemetry |
+| benchstat        | benchstat         |                                   |

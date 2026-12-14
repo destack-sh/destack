@@ -16,7 +16,7 @@ const ReceivedFailure = schema.looseObject({
 /** A call's settlement: done, or refused with its code, reason and message. */
 export type Refusal = "done" | readonly [code: string, reason: string, message: string];
 
-/** Answer a pending call's or a function's refusal as its code, reason and message, or "done". */
+/** Read the code, reason and message a call or a function refuses with, or "done". */
 export function refusal(pending: PromiseLike<unknown> | (() => unknown)): Promise<Refusal> {
     // run a function, refusing its throw like a rejection
     const settled = typeof pending === "function" ? Promise.try(pending) : Promise.resolve(pending);
