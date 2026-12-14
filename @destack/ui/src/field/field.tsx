@@ -31,6 +31,9 @@ import {
     type RenderProperties,
 } from "@destack/view/declare";
 
+/** The least width of a column of fields, 128 pixels: a select with a two-word value. */
+const COLUMN_WIDTH = "8rem";
+
 /** The width of a field group above which responsive fields lay out in a row. */
 const RESPONSIVE_QUERY = "@container field-group (min-width: 28rem)";
 
@@ -261,11 +264,15 @@ const sizes = {
 /** The text style of a label at each size, the label's own where none is given. */
 const labels = { default: null, sm: text.xs } as const;
 
-/** The grid of a group of fields by its count of equal columns. */
+/** The grid of a group of fields by its most equal columns, fewer where a column is too narrow. */
 const grids = style.create({
     one: { gridTemplateColumns: "minmax(0, 1fr)" },
-    two: { gridTemplateColumns: "repeat(2, minmax(0, 1fr))" },
-    three: { gridTemplateColumns: "repeat(3, minmax(0, 1fr))" },
+    two: {
+        gridTemplateColumns: `repeat(auto-fill, minmax(max(${COLUMN_WIDTH}, calc(50% - ${space[3]})), 1fr))`,
+    },
+    three: {
+        gridTemplateColumns: `repeat(auto-fill, minmax(max(${COLUMN_WIDTH}, calc(100% / 3 - ${space[3]})), 1fr))`,
+    },
 });
 
 /** The grid of a group of fields by its count of columns. */

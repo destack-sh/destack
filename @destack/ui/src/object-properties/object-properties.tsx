@@ -22,6 +22,18 @@ import { addProperty } from "./actions.ts";
 import { type ElementProperties, renderElement } from "../render/index.ts";
 import { ABSENT, ObjectFieldValue, ValueInput } from "../value-field/index.ts";
 
+/** The kinds of values set in place, as a pill does not set them. */
+const INLINE_KINDS: ReadonlySet<string> = new Set([
+    "number",
+    "boolean",
+    "json",
+    "struct",
+    "variant",
+]);
+
+/** The kinds of values that take a row of their own under their label, as their members need it. */
+const BLOCK_KINDS: ReadonlySet<string> = new Set(["json", "struct", "variant"]);
+
 /** The styles of an object's properties. */
 const styles = style.create({
     group: {
@@ -52,6 +64,14 @@ const styles = style.create({
     },
     label: {
         color: color.mutedForeground,
+    },
+    // set a structure's members across the whole row, under its label
+    block: {
+        display: "flex",
+        flexDirection: "column",
+        gridColumn: "1 / -1",
+        gap: space[2],
+        paddingBlock: space[2],
     },
     // a small control drawn as a pill across the value column, as dense property lists draw a value
     value: {
@@ -132,25 +152,42 @@ export interface ObjectPropertyProperties {
 
 /** Render a field's label and value: its input, its pill, or the plain value. */
 export function ObjectProperty(properties: ObjectPropertyProperties): JSX.Element {
+    // set a structure under its label across the row, anything else beside its label
+    const label = () => <ObjectFieldLabel object={properties.object} name={properties.name} />;
+    const input = () => ObjectProperty.input(properties.object, properties.name);
+    const isBlock = () => BLOCK_KINDS.has(input()?.type.kind ?? "");
+
     return (
-        <PropertyRow label={<ObjectFieldLabel object={properties.object} name={properties.name} />}>
-            <Show
-                when={ObjectProperty.input(properties.object, properties.name)}
-                fallback={<ObjectPropertyValue {...properties} />}
-            >
-                {(input) => <ObjectPropertyInput {...properties} input={input()} />}
-            </Show>
-        </PropertyRow>
+        <Show
+            when={isBlock() && input()}
+            fallback={
+                <PropertyRow label={label()}>
+                    <Show when={input()} fallback={<ObjectPropertyValue {...properties} />}>
+                        {(inline) => <ObjectPropertyInput {...properties} input={inline()} />}
+                    </Show>
+                </PropertyRow>
+            }
+        >
+            {(block) => (
+                <div data-slot="object-property" {...style.attrs(styles.block)}>
+                    {/* Label */}
+                    <span {...style.attrs(styles.label)}>{label()}</span>
+
+                    {/* Members */}
+                    <ObjectPropertyInput {...properties} input={block()} />
+                </div>
+            )}
+        </Show>
     );
 }
 
-/** Read a field's inline input, for values that a pill does not set. */
+/** Read a field's inline input, for values a pill does not set, such as numbers and structures. */
 ObjectProperty.input = (object: ObjectType, name: string): ActionInput | undefined => {
     const input = object.isSettable(name)
         ? object.setter(name).inputs.find((each) => each.name === name)
         : undefined;
 
-    return input?.type.kind === "json" ? input : undefined;
+    return input !== undefined && INLINE_KINDS.has(input.type.kind) ? input : undefined;
 };
 
 /** Render a field's inline input, and set the field through its action on change. */
