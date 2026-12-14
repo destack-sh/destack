@@ -2,7 +2,7 @@ import { principal } from "@destack/access";
 import { TaskGroup } from "@destack/environment";
 import type { BrowserEnvironment } from "@destack/environment/browser";
 import { TelemetryScope } from "@destack/telemetry";
-import { PageUndo } from "./undo.ts";
+import { type ActionRun, PageUndo } from "./undo.ts";
 import { isServer } from "@solidjs/web";
 import { type DeclarationKey, DeclarationReference } from "@destack/package/declare";
 import { type Accessor, createSignal, onCleanup, type Setter, useContext } from "solid-js";
@@ -28,6 +28,7 @@ import {
     Choice,
     creating,
     defineAction,
+    type MethodMessage,
     ObjectConnectionState,
     type ObjectType,
     Place,
@@ -217,18 +218,29 @@ export const ActionAnswer = schema.object({
 /** What a person answers a question with. */
 export type ActionAnswer = schema.Infer<typeof ActionAnswer>;
 
-/** A change that did not work, as the person who made it reads it. */
-export interface ActionFailure {
-    /** The key a later failure of the same change replaces this one by. */
+/** A change a person made, as they read it. */
+export interface ActionChange {
+    /** The key a later result of the same change replaces this one's by. */
     readonly key: string;
-    /** What the person did, such as an action's title. */
-    readonly title: Message;
-    /** The reason the change's error declares, absent for none. */
-    readonly reason: string | undefined;
+    /** Read a message of the change, such as its failure. */
+    readonly message: (which: MethodMessage) => Message;
 }
 
-/** Tell a person a change they made did not work. */
-export type ActionReport = (failure: ActionFailure) => void;
+/** How a change a person made ended: failed for a declared reason, or succeeded. */
+export type ActionResult = ActionChange &
+    (
+        | { readonly kind: "failed"; readonly reason: string | undefined }
+        | {
+              readonly kind: "succeeded";
+              /** The run that made it, which undo takes back while it is the newest. */
+              readonly run: ActionRun;
+              /** Whether the place it ran at left the page, so the person no longer sees it. */
+              readonly isHidden: boolean;
+          }
+    );
+
+/** Tell a person how a change they made ended. */
+export type ActionReport = (result: ActionResult) => void;
 
 /** The keys a page's registry binds, beside the actions' own. */
 export interface ActionRegistryOptions {
@@ -1300,7 +1312,7 @@ export class ActionRegistry {
         return prompt(question);
     }
 
-    /** Report failures to the person through a part of the page until it stops. */
+    /** Report results to the person through a part of the page until it stops. */
     report(report: ActionReport): () => void {
         this.#reports = [...this.#reports, report];
 
@@ -1613,7 +1625,7 @@ export class ActionRegistry {
         given: Partial<ValuesOf<Inputs>> = {},
     ): void {
         void this.run(action, element, given).catch((error: unknown) =>
-            this.fail(ActionRegistry.change(action), error),
+            this.fail(ActionRegistry.change(action, JsonValue.object(given)), error),
         );
     }
 
@@ -1665,7 +1677,8 @@ export class ActionRegistry {
         const ran = this.#span(key);
         try {
             // mark the run, so undo assigns its changes and focuses where it ran
-            this.#undo?.act({ action, place: element });
+            const run: ActionRun = { action, place: element };
+            this.#undo?.act(run);
 
             // call its method in the space of each target, or hand the handler what its inputs take
             const results =
@@ -1678,11 +1691,18 @@ export class ActionRegistry {
                       )
                     : await this.#hand(action, handler, element, resolved);
 
+            // tell the person what a call did, once predicted
+            if (handler === undefined) {
+                void this.#succeed(action, resolved.values, run).catch((error: unknown) =>
+                    globalThis.reportError(error),
+                );
+            }
+
             // ask again at the same place from the values the person goes on with, as when creating more
             const { again } = answer;
             if (again !== null) {
                 void this.#run(action, element, { ...given, ...again }, true).catch(
-                    (error: unknown) => this.fail(ActionRegistry.change(action), error),
+                    (error: unknown) => this.fail(ActionRegistry.change(action, again), error),
                 );
             }
 
@@ -1836,7 +1856,8 @@ export class ActionRegistry {
         // tell of a refusal after the prediction, whose own failure the caller takes
         const submission = client.$perform(action, resolved);
         const { predicted } = submission;
-        const refuse = (error: unknown): void => this.refuse(ActionRegistry.change(action), error);
+        const change = ActionRegistry.change(action, resolved.values);
+        const refuse = (error: unknown): void => this.refuse(change, error);
         void predicted.then(
             () => Promise.resolve(submission).catch(refuse),
             () => undefined,
@@ -1845,8 +1866,19 @@ export class ActionRegistry {
         return predicted;
     }
 
+    /** Tell the person a call succeeded, once the frame after it shows whether its place left. */
+    async #succeed(action: Action, values: JsonObject, run: ActionRun): Promise<void> {
+        // wait for the frame showing the change
+        await this.#environment?.display.frame();
+
+        // report it as hidden once the place it ran at left the page
+        const isHidden = run.place !== null && !run.place.isConnected;
+        const change = ActionRegistry.change(action, values);
+        this.#reports.at(-1)?.({ ...change, kind: "succeeded", run, isHidden });
+    }
+
     /** Tell the person a change failed, and report a failure nothing declares. */
-    fail(change: Omit<ActionFailure, "reason">, error: unknown): void {
+    fail(change: ActionChange, error: unknown): void {
         // leave a change a closing client still queues
         if (error instanceof DOMException && error.name === "AbortError") {
             return;
@@ -1855,7 +1887,7 @@ export class ActionRegistry {
         // report it through the latest part
         const report = this.#reports.at(-1);
         const reason = error instanceof FamilyError ? error.message : undefined;
-        report?.({ ...change, reason });
+        report?.({ ...change, kind: "failed", reason });
 
         // report what no declared error explains, or nobody was told
         if (report === undefined || reason === undefined) {
@@ -1864,11 +1896,11 @@ export class ActionRegistry {
     }
 
     /** Tell the person of a predicted change its home refused, listed by its replica. */
-    refuse(change: Omit<ActionFailure, "reason">, error: unknown): void {
+    refuse(change: ActionChange, error: unknown): void {
         // tell a refusal through the latest part
         if (Failure.isRefusal(error)) {
             const reason = error instanceof FamilyError ? error.message : undefined;
-            this.#reports.at(-1)?.({ ...change, reason });
+            this.#reports.at(-1)?.({ ...change, kind: "failed", reason });
         }
         // fail anything else
         else {
@@ -1876,9 +1908,12 @@ export class ActionRegistry {
         }
     }
 
-    /** Read an action as the change it makes. */
-    static change(action: Action): Omit<ActionFailure, "reason"> {
-        return { key: `action-${action.package.id}/${action.name}`, title: action.title };
+    /** Read an action as the change it makes over some values. */
+    static change(action: Action, values: JsonObject): ActionChange {
+        return {
+            key: `action-${action.package.id}/${action.name}`,
+            message: (which) => action.message(which, values),
+        };
     }
 
     /** Find the client with the type an action calls: the page's space's, else another's. */

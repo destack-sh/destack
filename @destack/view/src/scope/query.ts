@@ -2,6 +2,7 @@ import { account, space, user } from "@destack/account/object";
 import { Moment } from "@destack/db";
 import {
     type ActionContext,
+    type MethodMessage,
     ObjectAppearance,
     type ObjectRow,
     ObjectConnectionSet,
@@ -277,9 +278,9 @@ export function useClient<const Objects extends Readonly<Record<string, ObjectTy
             const answered = called.then(async ({ submission }) => await submission);
 
             // tell the person of a change its home refused
-            const title = object.methodTitle(name);
             const key = `call-${object.package.id}/${object.name}.${name}`;
-            answered.catch((error: unknown) => actions.refuse({ key, title }, error));
+            const message = (which: MethodMessage) => object.message(name, which, 1);
+            answered.catch((error: unknown) => actions.refuse({ key, message }, error));
 
             return new Submission(
                 called.then(({ submission }) => submission.predicted),

@@ -37,6 +37,10 @@ export class PageUndo {
     readonly canUndo: Accessor<boolean>;
     /** Whether any stack has a group to redo. */
     readonly canRedo: Accessor<boolean>;
+    /** The run of the newest change, which undo takes back next, null for a change no run made. */
+    readonly newest: Accessor<ActionRun | null>;
+    /** Set the run of the newest change. */
+    readonly #setNewest: Setter<ActionRun | null>;
     /** Each stack's origins by mutation in queue order, a group named after its first. */
     readonly #origins = new Map<UndoStack, Map<string, UndoOrigin>>();
     /** The selection of the edit running now, none outside an edit. */
@@ -61,6 +65,11 @@ export class PageUndo {
         this.canUndo = () => states().some((state) => state.canUndo);
         this.canRedo = () => states().some((state) => state.canRedo);
         this.#setStates = setStates;
+
+        // start without a newest change
+        const [newest, setNewest] = createSignal<ActionRun | null>(null);
+        this.newest = newest;
+        this.#setNewest = setNewest;
     }
 
     /** Start an action run, whose changes until the next intent go to groups assigned to it. */
@@ -109,6 +118,11 @@ export class PageUndo {
         const isToggled = await (state === "done" ? latest.stack.undo() : latest.stack.redo())
             .predicted;
 
+        // make a redone run the newest change, and an undone one no longer
+        if (isToggled) {
+            this.#setNewest(state === "undone" ? run : null);
+        }
+
         // swap in the current selection and restore the group's, as ProseMirror's history does
         if (isToggled && selection !== null) {
             origins.set(latest.group, { run, selection: current });
@@ -136,11 +150,10 @@ export class PageUndo {
                 }
             });
             const stop = stack.listen((mutation) => {
-                // note the acting run and the edit's selection
-                origins.set(mutation, {
-                    run: this.#acting ?? null,
-                    selection: this.#selecting ?? null,
-                });
+                // note the acting run and the edit's selection, the run's change now the newest
+                const run = this.#acting ?? null;
+                origins.set(mutation, { run, selection: this.#selecting ?? null });
+                this.#setNewest(run);
             });
             signal.addEventListener("abort", stop, { once: true });
         }

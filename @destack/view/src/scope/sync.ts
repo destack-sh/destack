@@ -52,7 +52,7 @@ export function useSync(): ViewSync {
             `the type ${key}`,
         );
 
-        return { ...refusal, title: locale().render(type.methodTitle(call.method)) };
+        return { ...refusal, title: locale().render(type.message(call.method, "title", 1)) };
     };
 
     // combine the replicas' syncs with each frame's

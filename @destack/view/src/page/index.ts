@@ -17,8 +17,9 @@ export { LocaleContext, useLocale } from "./locale.ts";
 export {
     type ActionPrompt,
     type ActionEvent,
-    type ActionFailure,
+    type ActionChange,
     type ActionReport,
+    type ActionResult,
     type ActionHandler,
     ActionHost,
     ActionAnswer,
@@ -33,5 +34,6 @@ export {
     undo,
     useActions,
 } from "./action.ts";
+export { type ActionRun, PageUndo } from "./undo.ts";
 export { ShortcutSequence, STROKE_TIME } from "./sequence.ts";
 export * from "./sprite.ts";
