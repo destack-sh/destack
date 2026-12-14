@@ -442,23 +442,25 @@ export class Snapshot {
             : undefined;
     }
 
-    /** Read one row by its key, null when it did not exist at the position. */
+    /** Read one row by its key, with optional computed fields, null when absent at the position. */
     async row<Definition extends Table>(
         table: Definition,
         key: Key,
+        namespace?: Namespace,
     ): Promise<RowImage<Definition> | null> {
-        // record the read, and answer a row the overlay wrote from the overlay alone
+        // record the read, and answer a plain row the overlay wrote from the overlay alone
         this.#reads?.image(table, key);
+        const hasExtras = namespace !== undefined && Object.keys(namespace.extras).length > 0;
         const overlaid =
-            this.position === undefined && this.#overlay !== undefined
+            !hasExtras && this.position === undefined && this.#overlay !== undefined
                 ? (await this.#overlay.rows(table)).get(Key.name(table, key))
                 : undefined;
         if (overlaid !== undefined) {
             return overlaid === null ? null : Table.image(table, overlaid);
         }
 
-        // answer a transaction's view from the committed rows it read
-        if (this.#committed !== undefined) {
+        // answer a plain read of a transaction's view from the committed rows it read
+        if (!hasExtras && this.#committed !== undefined) {
             const [remembered] = await this.#remembered(table, [key], this.#committed);
 
             return remembered === undefined || remembered === null
@@ -467,7 +469,9 @@ export class Snapshot {
         }
 
         // read the row and its earlier image
-        const { rows, sequence } = await this.#readKey(table, key);
+        const { rows, sequence } = hasExtras
+            ? await this.#read(table, Key.match(table, key), undefined, undefined, namespace)
+            : await this.#readKey(table, key);
         const images = await this.#since(table, sequence);
         const name = Key.name(table, key);
         const row = images.has(name) ? images.get(name) : rows[0];
