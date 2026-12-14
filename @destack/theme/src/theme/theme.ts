@@ -109,8 +109,9 @@ export const Scaling = schema.enum(["90%", "95%", "100%", "105%", "110%"]);
 /** A proportional interface scale. */
 export type Scaling = schema.Infer<typeof Scaling>;
 
-/** A text style of the type scale. */
+/** A text style: a size of the type scale, or a role such as a title or a heading. */
 export const TextStyleName = schema.enum([
+    // sizes
     "xs",
     "sm",
     "base",
@@ -124,8 +125,14 @@ export const TextStyleName = schema.enum([
     "7xl",
     "8xl",
     "9xl",
+
+    // roles
+    "title",
+    "heading1",
+    "heading2",
+    "heading3",
 ]);
-/** A text style of the type scale. */
+/** A text style: a size of the type scale, or a role such as a title or a heading. */
 export type TextStyleName = schema.Infer<typeof TextStyleName>;
 
 /** A font weight by its token name. */

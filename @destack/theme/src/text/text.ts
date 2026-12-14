@@ -49,7 +49,7 @@ export const text = style.create({
         letterSpacing: "var(--destack-text-xl-letter-spacing)",
         fontSizeAdjust: "var(--destack-text-xl-font-size-adjust)",
     },
-    /** Headings. */
+    /** Doubly extra large text. */
     "2xl": {
         fontFamily: "var(--destack-text-2xl-font-family)",
         fontSize: "var(--destack-text-2xl-font-size)",
@@ -120,5 +120,41 @@ export const text = style.create({
         lineHeight: "var(--destack-text-9xl-line-height)",
         letterSpacing: "var(--destack-text-9xl-letter-spacing)",
         fontSizeAdjust: "var(--destack-text-9xl-font-size-adjust)",
+    },
+    /** An object's own name, once per screen, in the display face. */
+    title: {
+        fontFamily: "var(--destack-text-title-font-family)",
+        fontSize: "var(--destack-text-title-font-size)",
+        fontWeight: "var(--destack-text-title-font-weight)",
+        lineHeight: "var(--destack-text-title-line-height)",
+        letterSpacing: "var(--destack-text-title-letter-spacing)",
+        fontSizeAdjust: "var(--destack-text-title-font-size-adjust)",
+    },
+    /** A document's first heading level. */
+    heading1: {
+        fontFamily: "var(--destack-text-heading1-font-family)",
+        fontSize: "var(--destack-text-heading1-font-size)",
+        fontWeight: "var(--destack-text-heading1-font-weight)",
+        lineHeight: "var(--destack-text-heading1-line-height)",
+        letterSpacing: "var(--destack-text-heading1-letter-spacing)",
+        fontSizeAdjust: "var(--destack-text-heading1-font-size-adjust)",
+    },
+    /** A document's second heading level. */
+    heading2: {
+        fontFamily: "var(--destack-text-heading2-font-family)",
+        fontSize: "var(--destack-text-heading2-font-size)",
+        fontWeight: "var(--destack-text-heading2-font-weight)",
+        lineHeight: "var(--destack-text-heading2-line-height)",
+        letterSpacing: "var(--destack-text-heading2-letter-spacing)",
+        fontSizeAdjust: "var(--destack-text-heading2-font-size-adjust)",
+    },
+    /** A document's third heading level. */
+    heading3: {
+        fontFamily: "var(--destack-text-heading3-font-family)",
+        fontSize: "var(--destack-text-heading3-font-size)",
+        fontWeight: "var(--destack-text-heading3-font-weight)",
+        lineHeight: "var(--destack-text-heading3-line-height)",
+        letterSpacing: "var(--destack-text-heading3-letter-spacing)",
+        fontSizeAdjust: "var(--destack-text-heading3-font-size-adjust)",
     },
 });

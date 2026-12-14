@@ -350,17 +350,17 @@ export const text = defineConsts({
     xlLetterSpacing: "var(--destack-text-xl-letter-spacing)",
     /** Extra large text. */
     xlFontSizeAdjust: "var(--destack-text-xl-font-size-adjust)",
-    /** Headings. */
+    /** Doubly extra large text. */
     "2xlFontFamily": "var(--destack-text-2xl-font-family)",
-    /** Headings. */
+    /** Doubly extra large text. */
     "2xlFontSize": "var(--destack-text-2xl-font-size)",
-    /** Headings. */
+    /** Doubly extra large text. */
     "2xlFontWeight": "var(--destack-text-2xl-font-weight)",
-    /** Headings. */
+    /** Doubly extra large text. */
     "2xlLineHeight": "var(--destack-text-2xl-line-height)",
-    /** Headings. */
+    /** Doubly extra large text. */
     "2xlLetterSpacing": "var(--destack-text-2xl-letter-spacing)",
-    /** Headings. */
+    /** Doubly extra large text. */
     "2xlFontSizeAdjust": "var(--destack-text-2xl-font-size-adjust)",
     /** Headings, such as a view's title. */
     "3xlFontFamily": "var(--destack-text-3xl-font-family)",
@@ -446,6 +446,54 @@ export const text = defineConsts({
     "9xlLetterSpacing": "var(--destack-text-9xl-letter-spacing)",
     /** Display text, the largest. */
     "9xlFontSizeAdjust": "var(--destack-text-9xl-font-size-adjust)",
+    /** An object's own name, once per screen, in the display face. */
+    titleFontFamily: "var(--destack-text-title-font-family)",
+    /** An object's own name, once per screen, in the display face. */
+    titleFontSize: "var(--destack-text-title-font-size)",
+    /** An object's own name, once per screen, in the display face. */
+    titleFontWeight: "var(--destack-text-title-font-weight)",
+    /** An object's own name, once per screen, in the display face. */
+    titleLineHeight: "var(--destack-text-title-line-height)",
+    /** An object's own name, once per screen, in the display face. */
+    titleLetterSpacing: "var(--destack-text-title-letter-spacing)",
+    /** An object's own name, once per screen, in the display face. */
+    titleFontSizeAdjust: "var(--destack-text-title-font-size-adjust)",
+    /** A document's first heading level. */
+    heading1FontFamily: "var(--destack-text-heading1-font-family)",
+    /** A document's first heading level. */
+    heading1FontSize: "var(--destack-text-heading1-font-size)",
+    /** A document's first heading level. */
+    heading1FontWeight: "var(--destack-text-heading1-font-weight)",
+    /** A document's first heading level. */
+    heading1LineHeight: "var(--destack-text-heading1-line-height)",
+    /** A document's first heading level. */
+    heading1LetterSpacing: "var(--destack-text-heading1-letter-spacing)",
+    /** A document's first heading level. */
+    heading1FontSizeAdjust: "var(--destack-text-heading1-font-size-adjust)",
+    /** A document's second heading level. */
+    heading2FontFamily: "var(--destack-text-heading2-font-family)",
+    /** A document's second heading level. */
+    heading2FontSize: "var(--destack-text-heading2-font-size)",
+    /** A document's second heading level. */
+    heading2FontWeight: "var(--destack-text-heading2-font-weight)",
+    /** A document's second heading level. */
+    heading2LineHeight: "var(--destack-text-heading2-line-height)",
+    /** A document's second heading level. */
+    heading2LetterSpacing: "var(--destack-text-heading2-letter-spacing)",
+    /** A document's second heading level. */
+    heading2FontSizeAdjust: "var(--destack-text-heading2-font-size-adjust)",
+    /** A document's third heading level. */
+    heading3FontFamily: "var(--destack-text-heading3-font-family)",
+    /** A document's third heading level. */
+    heading3FontSize: "var(--destack-text-heading3-font-size)",
+    /** A document's third heading level. */
+    heading3FontWeight: "var(--destack-text-heading3-font-weight)",
+    /** A document's third heading level. */
+    heading3LineHeight: "var(--destack-text-heading3-line-height)",
+    /** A document's third heading level. */
+    heading3LetterSpacing: "var(--destack-text-heading3-letter-spacing)",
+    /** A document's third heading level. */
+    heading3FontSizeAdjust: "var(--destack-text-heading3-font-size-adjust)",
 });
 
 /** Font weights after the CSS font-weight keywords and their common names. */
