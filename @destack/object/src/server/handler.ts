@@ -116,6 +116,8 @@ export class RequestHandler<State extends RequestState> extends OpenAPIHandler<S
 
     /** Convert a procedure's payload schema for HTTP decoding once a request needs it. */
     static #converter(payloads: ReadonlySet<schema.Schema>): ConditionalSchemaConverter {
+        const converted = new WeakMap<schema.Schema, [boolean, Exclude<JSONSchema, boolean>]>();
+
         return {
             condition: (validator) => validator instanceof schema.Schema,
             convert: (validator) => {
@@ -123,8 +125,17 @@ export class RequestHandler<State extends RequestState> extends OpenAPIHandler<S
                 if (!(validator instanceof schema.Schema) || !payloads.has(validator)) {
                     throw new TypeError("the handler only converts its procedures' payloads");
                 }
+                const cached = converted.get(validator);
+                if (cached !== undefined) {
+                    return cached;
+                }
+                const entry: [boolean, Exclude<JSONSchema, boolean>] = [
+                    true,
+                    toOpenApiSchema(toJsonSchema(validator)),
+                ];
+                converted.set(validator, entry);
 
-                return [true, toOpenApiSchema(toJsonSchema(validator))];
+                return entry;
             },
         };
     }
