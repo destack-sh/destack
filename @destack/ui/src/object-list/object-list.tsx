@@ -426,8 +426,14 @@ export function ObjectList<Row extends ObjectRow>(
         },
     );
 
-    // create the list's objects from it, and from the page where no part nearer starts any
-    const starting = () => new Place().with(creating(properties.control.object), {});
+    // create the list's objects with the values its view shows, from the list,
+    //  and from the page where no part nearer starts any
+    const context = useActionContext();
+    const starting = () => {
+        const { object, view } = properties.control;
+
+        return new Place().with(creating(object), object.defaults(view, context()));
+    };
     onCleanup(actions.place(starting));
 
     return (
@@ -770,7 +776,7 @@ export function ObjectListGroupCreate(properties: {
     const context = useActionContext();
     const heading = useHeading();
     const defaults = () =>
-        heading.control.object.defaults(heading.control.view, heading.group, context());
+        heading.control.object.defaults(heading.control.view, context(), heading.group);
 
     return (
         <span
