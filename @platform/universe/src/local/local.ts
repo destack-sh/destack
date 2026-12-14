@@ -773,15 +773,16 @@ export class LocalUniverse {
         }
         // find the next version and already-released packages, then build the checkout
         else {
-            const names = await PlatformBuild.releases(CHECKOUT, environment);
-            const [version, released] = await Promise.all([
+            const packages = await PlatformBuild.releases(CHECKOUT, environment);
+            const names = packages.map((each) => each.name);
+            const [version, latest] = await Promise.all([
                 PlatformBuild.next(session, environment, names),
-                PlatformBuild.released(session, environment, names),
+                PlatformBuild.latest(session, environment, packages),
             ]);
             build = owned.use(
                 await PlatformBuild.build(CHECKOUT, environment, {
                     ...this.#buildOptions(version),
-                    released,
+                    latest,
                 }),
             );
         }
