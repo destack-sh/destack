@@ -20,7 +20,11 @@ export interface Clock {
 export const LONGEST_DELAY = 2 ** 31 - 1;
 
 /** Clocks. */
-export const Clock: { readonly system: Clock; readonly monotonic: Pick<Clock, "now"> } = {
+export const Clock: {
+    readonly system: Clock;
+    readonly monotonic: Pick<Clock, "now">;
+    readonly at: (clock: Clock, start: number) => Clock;
+} = {
     /** The host's monotonic clock in fractional milliseconds, which durations are measured on. */
     monotonic: { now: () => performance.now() },
 
@@ -63,5 +67,21 @@ export const Clock: { readonly system: Clock; readonly monotonic: Pick<Clock, "n
         setInterval: (handler, delay) => Number(setInterval(handler, delay)),
         clearTimeout: (handle) => clearTimeout(handle),
         clearInterval: (handle) => clearInterval(handle),
+    },
+
+    /** Read a clock that reads a moment now and runs on from it as another does. */
+    at: (clock, start) => {
+        // shift its readings by the distance from now to the moment, its timers unchanged
+        const offset = start - clock.now();
+
+        return {
+            now: () => clock.now() + offset,
+            sleep: (milliseconds, signal) => clock.sleep(milliseconds, signal),
+            timeout: (milliseconds) => clock.timeout(milliseconds),
+            setTimeout: (handler, delay) => clock.setTimeout(handler, delay),
+            setInterval: (handler, delay) => clock.setInterval(handler, delay),
+            clearTimeout: (handle) => clock.clearTimeout(handle),
+            clearInterval: (handle) => clock.clearInterval(handle),
+        };
     },
 };
