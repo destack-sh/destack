@@ -86,14 +86,19 @@ export type Predicted<Result> = {
     readonly calls: readonly Call[];
     /** The prediction's result. */
     readonly result: Result;
+    /** The row changes written by the prediction, skipping a log reread when provided. */
+    readonly changes?: readonly RowChange[];
 };
 
 /** What a client's replica shows over the server's rows: queued mutations and the branch. */
 export class Prediction {
     /** The tables predictions change. */
     readonly tables: ReadonlyMap<string, Table>;
-    /** Predict a mutation inside a transaction. */
-    readonly #predict: (transaction: DatabaseConnection, mutation: Mutation) => Promise<unknown>;
+    /** Predict a mutation inside a transaction, optionally returning written row changes. */
+    readonly #predict: (
+        transaction: DatabaseConnection,
+        mutation: Mutation,
+    ) => Promise<readonly RowChange[] | void>;
     /** Read the tables a call's prediction may read. */
     readonly #reads: (call: Call) => readonly string[];
     /** The rows branches change, absent for a client without branches. */
@@ -103,8 +108,11 @@ export class Prediction {
     constructor(definition: {
         /** The tables predictions change. */
         readonly tables: readonly Table[];
-        /** Predict a mutation inside a transaction. */
-        readonly predict: (transaction: DatabaseConnection, mutation: Mutation) => Promise<unknown>;
+        /** Predict a mutation inside a transaction, optionally returning written row changes. */
+        readonly predict: (
+            transaction: DatabaseConnection,
+            mutation: Mutation,
+        ) => Promise<readonly RowChange[] | void>;
         /** Read the tables a call's prediction may read. */
         readonly reads: (call: Call) => readonly string[];
         /** The rows branches change, absent for a client without branches. */
@@ -158,7 +166,11 @@ export class Prediction {
                 const recorded = await this.#record(transaction, async (nested) => {
                     const predicted = await predict(nested, latest);
 
-                    return { calls: predicted.calls, result: predicted };
+                    return {
+                        calls: predicted.calls,
+                        result: predicted,
+                        ...(predicted.changes === undefined ? {} : { changes: predicted.changes }),
+                    };
                 });
                 const { kind, result } = recorded.value;
 
@@ -230,7 +242,11 @@ export class Prediction {
         const recorded = await this.#record(transaction, async (nested) => {
             const predicted = await predict(nested, latest);
 
-            return { calls: predicted.calls, result: predicted };
+            return {
+                calls: predicted.calls,
+                result: predicted,
+                ...(predicted.changes === undefined ? {} : { changes: predicted.changes }),
+            };
         });
         const { kind, result } = recorded.value;
 
@@ -352,15 +368,23 @@ export class Prediction {
             const recorded = await this.#record(
                 transaction,
                 async (nested) => {
+                    // predict a mutation with its tracked changes, or apply a branch
+                    let changes: readonly RowChange[] | undefined;
                     if (entry.kind === "mutation") {
-                        await this.#predict(nested, entry.mutation);
-                    } else {
+                        const predicted = await this.#predict(nested, entry.mutation);
+                        if (predicted !== undefined) {
+                            changes = predicted;
+                        }
+                    }
+                    // apply a checked-out branch's rows
+                    else {
                         await this.#branches?.apply(nested, entry.branch);
                     }
 
                     return {
                         calls: entry.kind === "mutation" ? entry.mutation.calls : [],
                         result: undefined,
+                        ...(changes === undefined ? {} : { changes }),
                     };
                 },
                 cursor,
@@ -502,32 +526,46 @@ export class Prediction {
     /** Run a prediction and read the changes it wrote, with the log id they end at. */
     async #record<Value>(
         transaction: DatabaseConnection,
-        predict: (
-            transaction: DatabaseConnection,
-        ) => Promise<{ readonly calls: readonly Call[]; readonly result: Value }>,
+        predict: (transaction: DatabaseConnection) => Promise<{
+            readonly calls: readonly Call[];
+            readonly result: Value;
+            readonly changes?: readonly RowChange[];
+        }>,
         after?: LogId,
     ): Promise<{
         readonly calls: readonly Call[];
         readonly value: Value;
         readonly changes: RowChange[];
-        readonly after: LogId;
+        readonly after: LogId | undefined;
     }> {
         // run the prediction after the transaction's earlier writes
         const tables = [...this.tables.values()];
         const before = after ?? (await transaction.log.readTransaction({ tables })).after;
-        const { calls, result } = await predict(transaction);
+        const { calls, result, changes } = await predict(transaction);
+
+        // reuse supplied changes without advancing the log cursor, so later untracked layers reread it
+        if (changes !== undefined) {
+            return {
+                calls,
+                value: result,
+                changes: Prediction.#composed(
+                    changes.filter((change) => this.tables.has(change.table[TABLE].sqlName)),
+                ),
+                after: undefined,
+            };
+        }
 
         // read every change it wrote, in write order
-        const written = await transaction.log.readTransaction({ tables, after: before });
-        const changes = Prediction.#composed(
-            written.changes.map((change) => ({
+        const logged = await transaction.log.readTransaction({ tables, after: before });
+        const composed = Prediction.#composed(
+            logged.changes.map((change) => ({
                 table: change.table,
                 before: Change.before(change),
                 after: Change.after(change),
             })),
         );
 
-        return { calls, value: result, changes, after: written.after };
+        return { calls, value: result, changes: composed, after: logged.after };
     }
 
     /** Append a mutation after every other. */
