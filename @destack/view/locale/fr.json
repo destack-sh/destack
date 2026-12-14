@@ -198,7 +198,7 @@
         "2auvtmva36nvo": {
             "source": "Inspector",
             "context": "title",
-            "locations": ["src/setting/layout.ts"],
+            "locations": ["src/frame/frame.ts"],
             "translation": "Inspecteur"
         },
         "2e17gyscd5xnl": {
@@ -362,11 +362,6 @@
             "locations": ["src/setting/display.ts"],
             "translation": "Aéré"
         },
-        "3rf70byh6eadw": {
-            "source": "Whether the sidebar stays open, and its width.",
-            "locations": ["src/setting/layout.ts"],
-            "translation": "Si la barre latérale reste ouverte, et sa largeur."
-        },
         "3t3cw7iypayf7": {
             "source": "Small",
             "context": "option",
@@ -514,11 +509,6 @@
             "locations": ["src/palette/overlay.ts"],
             "translation": "Palette de commandes"
         },
-        "qn2emgtvt0wn": {
-            "source": "Whether the inspector stays open, and its width.",
-            "locations": ["src/setting/layout.ts"],
-            "translation": "Si l’inspecteur reste ouvert, et sa largeur."
-        },
         "rweb7q2g1y90": {
             "source": "Enter a date",
             "locations": ["src/form/form.ts"],
@@ -553,12 +543,6 @@
             "context": "title",
             "locations": ["src/declare/state.ts"],
             "translation": "Connectez-vous pour continuer"
-        },
-        "vf0tiakxy9qd": {
-            "source": "Sidebar",
-            "context": "title",
-            "locations": ["src/setting/layout.ts"],
-            "translation": "Barre latérale"
         },
         "vpsw1v5yol8r": {
             "source": "Large",
