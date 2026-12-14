@@ -13,6 +13,11 @@
             "locations": ["src/form/form.ts"],
             "translation": "Gib {$p0} oder mehr ein"
         },
+        "10zg66twwvlv5": {
+            "source": "The sizes and folds of the regions around a page.",
+            "locations": ["src/setting/layout.ts"],
+            "translation": "Die Größen und das Ein- und Ausklappen der Bereiche um eine Seite."
+        },
         "11s28eql38ehg": {
             "source": "Newsreader",
             "context": "option",
@@ -439,6 +444,12 @@
             "context": "option",
             "locations": ["src/setting/display.ts"],
             "translation": "Dunkel"
+        },
+        "etmm2ciamcnk": {
+            "source": "Regions",
+            "context": "title",
+            "locations": ["src/setting/layout.ts"],
+            "translation": "Bereiche"
         },
         "f9lcl5shfom8": {
             "source": "Start page",

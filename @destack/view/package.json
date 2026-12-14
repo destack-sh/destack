@@ -70,6 +70,7 @@
         "./primitives/vibrate": "./src/primitives/vibrate.ts",
         "./primitives/video": "./src/primitives/video.ts",
         "./motion": "./src/motion/index.ts",
+        "./frame/layout": "./src/frame/layout.ts",
         "./setting": "./src/setting/index.ts",
         "./document": "./src/document/index.ts",
         "./styles": "./src/styles/styles.ts",
