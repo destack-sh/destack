@@ -31,6 +31,19 @@ const RUN_KINDS = ["hydrate", "step"] as const;
 
 /** The stages a run's rows pass: taken in as changes, decided, and sent. */
 const ROW_STAGES = ["changed", "decided", "sent"] as const;
+/** Prebuilt counter attribute records for every run kind and stage. */
+const ROW_ATTRIBUTES = {
+    hydrate: {
+        changed: { "destack.dataflow.kind": "hydrate", "destack.dataflow.stage": "changed" },
+        decided: { "destack.dataflow.kind": "hydrate", "destack.dataflow.stage": "decided" },
+        sent: { "destack.dataflow.kind": "hydrate", "destack.dataflow.stage": "sent" },
+    },
+    step: {
+        changed: { "destack.dataflow.kind": "step", "destack.dataflow.stage": "changed" },
+        decided: { "destack.dataflow.kind": "step", "destack.dataflow.stage": "decided" },
+        sent: { "destack.dataflow.kind": "step", "destack.dataflow.stage": "sent" },
+    },
+} as const;
 /** The rows of an include without a partition, one shared list so equal reads share identity. */
 const NO_ROWS: readonly Item[] = Object.freeze([]);
 
@@ -420,18 +433,20 @@ export class Dataflow implements Arrangement {
 
     /** Count the rows a run took in, decided and sent on its span and the counter. */
     #count(span: Span | undefined, kind: (typeof RUN_KINDS)[number], run: Run): void {
-        // count the rows on the span and the counter
-        const rows = [
-            ["changed", run.changes.length],
-            ["decided", run.decided],
-            ["sent", run.patch.size],
-        ] as const;
-        for (const [stage, count] of rows) {
-            span?.setAttribute(`destack.dataflow.${stage}`, count);
-            this.#rows.add(count, {
-                "destack.dataflow.kind": kind,
-                "destack.dataflow.stage": stage,
-            });
+        // count the rows on the counter with prebuilt attributes
+        const attributes = ROW_ATTRIBUTES[kind];
+        const changed = run.changes.length;
+        const decided = run.decided;
+        const sent = run.patch.size;
+        this.#rows.add(changed, attributes.changed);
+        this.#rows.add(decided, attributes.decided);
+        this.#rows.add(sent, attributes.sent);
+
+        // attach the counts only when the span is recording
+        if (span?.isRecording() === true) {
+            span.setAttribute("destack.dataflow.changed", changed);
+            span.setAttribute("destack.dataflow.decided", decided);
+            span.setAttribute("destack.dataflow.sent", sent);
         }
     }
 

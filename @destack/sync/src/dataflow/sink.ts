@@ -376,7 +376,7 @@ export class Patch {
                     ...(concealed.length === 0 ? {} : { concealed: [...concealed] }),
                 };
 
-                return { change, image: ViewRecord.digest(JSON.stringify([row, concealed])) };
+                return { change, image: ViewRecord.digest(row, concealed) };
             },
         );
     }
@@ -441,17 +441,75 @@ export class ViewRecord {
         this.#images.clear();
     }
 
-    /** Digest a text in 53 bits: two 32-bit FNV-1a passes, the second below the first. */
-    static digest(text: string): number {
-        // fold each code unit into both passes with exact 32-bit products
+    /** Digest a row image and its concealed columns in 53 bits via two 32-bit FNV-1a passes. */
+    static digest(row: Record<string, JsonValue>, concealed: readonly string[]): number {
+        // fold each structural tag, key and value into both passes without serialising JSON
         let high: number = FNV_OFFSETS[0];
         let low: number = FNV_OFFSETS[1];
-        for (let index = 0; index < text.length; index += 1) {
-            const unit = text.charCodeAt(index);
+        const feed = (unit: number): void => {
             high = Math.imul(high ^ unit, FNV_PRIME);
             low = Math.imul(low ^ unit, FNV_PRIME);
+        };
+        const feedString = (text: string): void => {
+            feed(text.length);
+            for (let index = 0; index < text.length; index += 1) {
+                feed(text.charCodeAt(index));
+            }
+        };
+        const feedValue = (value: JsonValue): void => {
+            // null
+            if (value === null) {
+                feed(0);
+            }
+            // boolean
+            else if (typeof value === "boolean") {
+                feed(1);
+                feed(value ? 1 : 0);
+            }
+            // number
+            else if (typeof value === "number") {
+                feed(2);
+                feedString(String(value));
+            }
+            // string
+            else if (typeof value === "string") {
+                feed(3);
+                feedString(value);
+            }
+            // array
+            else if (isJsonArray(value)) {
+                feed(4);
+                feed(value.length);
+                for (const element of value) {
+                    feedValue(element);
+                }
+            }
+            // object
+            else {
+                feed(5);
+                for (const [key, member] of Object.entries(value)) {
+                    if (member !== undefined) {
+                        feedString(key);
+                        feedValue(member);
+                    }
+                }
+                feed(6);
+            }
+        };
+
+        // digest the row and its concealed column names
+        feedValue(row);
+        feed(7);
+        feed(concealed.length);
+        for (const column of concealed) {
+            feedString(column);
         }
 
         return (high >>> 0) * 2 ** LOW_BITS + ((low >>> 0) >>> (32 - LOW_BITS));
     }
+}
+
+/** Narrow a JSON value to a readonly JSON array. */
+function isJsonArray(value: JsonValue): value is readonly JsonValue[] {
+    return Array.isArray(value);
 }
