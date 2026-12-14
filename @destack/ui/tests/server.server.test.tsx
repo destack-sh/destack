@@ -171,9 +171,9 @@ test("render sidebar and toaster", async () => {
         '<div _hk=00005040 data-slot="sidebar-wrapper">' +
             '<div _hk=0000504240 data-slot="sidebar" id="00000" data-open data-variant="sidebar" data-side="left"><div _hk=0000504241>' +
             '<div _hk=000050424240 data-slot="sidebar-content">Notebooks</div></div></div>' +
-            '<button _hk=0000504c50 data-variant="ghost" data-size="default" type="button" aria-label="Toggle sidebar" aria-controls="00000" aria-expanded="true" data-slot="sidebar-trigger">' +
-            '<svg _hk=0000504c570 viewBox="0 0 24 24" fill="none" stroke="currentColor" width="1em" height="1em" aria-hidden="true" data-slot="icon"></svg></button>' +
-            '<section _hk=0000504n1 aria-label="Notifications" aria-live="polite" aria-relevant="additions text" aria-atomic="false" tabindex="-1" data-slot="toaster" data-position="bottom-right">' +
+            '<button _hk=0000504b50 data-variant="ghost" data-size="default" type="button" aria-label="Toggle sidebar" aria-controls="00000" aria-expanded="true" data-slot="sidebar-trigger">' +
+            '<svg _hk=0000504b570 viewBox="0 0 24 24" fill="none" stroke="currentColor" width="1em" height="1em" aria-hidden="true" data-slot="icon"></svg></button>' +
+            '<section _hk=0000504m1 aria-label="Notifications" aria-live="polite" aria-relevant="additions text" aria-atomic="false" tabindex="-1" data-slot="toaster" data-position="bottom-right">' +
             '<ol popover="manual" data-slot="toaster-stack" style="--x-height:0px"></ol></section></div>',
     );
 });
