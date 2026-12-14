@@ -4,7 +4,8 @@ Draw fragment shader effects in views, colored by the theme.
 
 ## Overview
 
-`@destack/shader` is Paper Shaders for Solid: ready-made effects, custom fragment shaders, and theme colors that follow the person's theme.
+`@destack/shader` is shader effects for Solid, like Paper Shaders in the colors of the person's theme.
+You draw ready-made effects, or fragment shaders of your own.
 
 1. **Effects**: draw a ready-made effect, such as `MeshGradient`, `Metaballs` or `Waves`, one per entry.
 2. **Shaders**: draw a custom GLSL ES 3.0 fragment shader with its uniforms in a `Shader`.
@@ -42,7 +43,7 @@ export const Still = () => <Waves colorFront={swatch.accentSolid} speed={0} />;
 
 ### Shaders
 
-`Shader` draws a fragment shader in WebGL2, held still where the person reduces motion, and a theme token can color a uniform.
+`Shader` draws a fragment shader in WebGL2, and pauses it where the person reduces motion; a theme token can color a uniform.
 A shader reads its time as `u_time`, and its coordinates as `v_objectUV`, `v_responsiveUV`, `v_patternUV` and `v_imageUV`, with their box sizes.
 
 ```tsx
@@ -67,27 +68,50 @@ export const Halo = () => (
 );
 ```
 
-Its properties set the source, the uniforms, time and resolution.
+`speed` and `frame` set the time, where a `speed` of 0 freezes a frame, and the other properties set the source, the uniforms and the resolution.
 
-| Property                         | What it is                                                     |
-| -------------------------------- | -------------------------------------------------------------- |
-| `fragmentShader`                 | the GLSL ES 3.0 source                                         |
-| `uniforms`                       | numbers, vectors, CSS colors, theme tokens or images, by name  |
-| `speed`, `frame`                 | the speed of time, 0 to hold a frame, and the time drawn in ms |
-| `minPixelRatio`, `maxPixelCount` | the render resolution's bounds                                 |
-| `resolution`                     | whether slow frames lower the resolution                       |
-| `mipmaps`                        | the image uniforms that get mipmaps                            |
-| `fallback`, `onFailure`          | what shows, and who hears, where the shader can't draw         |
+```tsx excerpt src/shader/shader.tsx
+/** The properties of a shader besides its declared ones: its code, uniforms and element. */
+export interface ShaderAttributes extends Omit<
+    JSX.HTMLAttributes<HTMLDivElement>,
+    "class" | "style"
+> {
+    /** The GLSL ES 3.0 fragment shader. */
+    readonly fragmentShader: string;
+    /** The uniforms by GLSL name: numbers, vectors, CSS colors and theme tokens, or images. */
+    readonly uniforms: ShaderValues;
+    /** The least pixel ratio to render at, 2 by default. */
+    readonly minPixelRatio?: number;
+    /** The most device pixels to render. */
+    readonly maxPixelCount?: number;
+    /** Whether slow frames lower the resolution, adaptive by default. */
+    readonly resolution?: ShaderResolution;
+    /** The image uniforms that get mipmaps. */
+    readonly mipmaps?: readonly string[];
+    /** The content drawn over the shader. */
+    readonly children?: JSX.Element;
+    /** What shows where the shader cannot draw, such as a still image. */
+    readonly fallback?: JSX.Element;
+    /** Handle the shader failing to draw. */
+    readonly onFailure?: (failure: ShaderFailure) => void;
+    /** Receive each mount the shader builds, to read its animation time. */
+    readonly onMount?: (mount: ShaderMount) => void;
+    /** The StyleX styles applied after the shader's styles. */
+    readonly xstyle?: style.Styles;
+    /** The inline style applied last. */
+    readonly style?: JSX.CSSProperties | string;
+}
+```
 
 ## Comparison
 
 ### Paper Shaders
 
-Effects, their options and the shader mount follow Paper Shaders.
+Effects, their options and the shader mount follow Paper Shaders, as Solid components in theme colors.
 
-| Paper Shaders    | `@destack/shader` | Difference                                     |
-| ---------------- | ----------------- | ---------------------------------------------- |
-| React components | Solid components  | The same effects and options.                  |
-| CSS colors       | theme tokens      | Colors follow the person's theme.              |
-| `speed`          | `speed`           | Every effect holds still under reduced motion. |
-| none             | `fallback`        | Shows where WebGL2 can't draw.                 |
+| Paper Shaders    | `@destack/shader` | Difference                     |
+| ---------------- | ----------------- | ------------------------------ |
+| React components | Solid components  |                                |
+| CSS colors       | theme tokens      | colors follow the theme        |
+| `speed`          | `speed`           | still under reduced motion     |
+| none             | `fallback`        | shows where WebGL2 cannot draw |
