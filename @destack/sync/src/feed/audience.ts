@@ -63,7 +63,7 @@ export interface Audience {
     /** Report whether `candidates` matches exactly the rows `visible` keeps. */
     readonly isExact: (table: Table, permission?: string) => boolean;
     /** Match exactly the related rows the subscriber may have, where SQL reads them whole. */
-    readonly readable: (table: Table) => Promise<SQL>;
+    readonly readable: (table: Table, where?: Condition) => Promise<SQL>;
     /** The name of what the audience decides by, alike for audiences deciding alike. */
     readonly key: string;
     /** Decide which rows the subscriber may have by index, under a query's permission too. */
