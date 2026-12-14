@@ -827,6 +827,16 @@ export class Transaction {
             .layer(this.changes.overlay(), committed);
     }
 
+    /** Read one whole row by its key with the transaction's writes, recording the read. */
+    async row<Definition extends Table>(
+        table: Definition,
+        key: Key,
+    ): Promise<Select<Definition> | null> {
+        this.reads.row(table, key);
+
+        return this.#row(table, key);
+    }
+
     /** Read a table's whole rows with the transaction's writes, recording each read. */
     read<Definition extends Table>(
         table: Definition,

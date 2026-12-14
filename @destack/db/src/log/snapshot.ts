@@ -206,7 +206,7 @@ export class Snapshot {
         return new RelationalQueryBuilder(
             table,
             (query) => this.rows(table, query),
-            (key) => this.#row(table, key),
+            (key) => this.row(table, key),
             (where) => this.exists(table, where),
         );
     }
@@ -228,7 +228,7 @@ export class Snapshot {
                   );
         const split = Key.split(table, where);
         if (split !== undefined) {
-            const row = await unrecorded.#row(table, split.key);
+            const row = await unrecorded.row(table, split.key);
 
             return (
                 row !== null &&
@@ -443,7 +443,7 @@ export class Snapshot {
     }
 
     /** Read one row by its key, null when it did not exist at the position. */
-    async #row<Definition extends Table>(
+    async row<Definition extends Table>(
         table: Definition,
         key: Key,
     ): Promise<RowImage<Definition> | null> {
