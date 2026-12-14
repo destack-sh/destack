@@ -160,12 +160,14 @@ test("ask the shell for each move, and show each entry it sends", async () => {
     navigation.navigate("/task-2", { history: "replace", state: { objects: { task: TASK } } });
     navigation.back();
     channel.notify("navigation.entry", {
+        tab: "tab-1",
         path: "/task-1",
         index: 1,
         state: null,
         type: "traverse",
     });
     channel.notify("navigation.entry", {
+        tab: "tab-1",
         path: "/task-1",
         index: 1,
         state: null,
@@ -178,7 +180,11 @@ test("ask the shell for each move, and show each entry it sends", async () => {
     expect({ navigated, traversed, shown, canGoBack: navigation.canGoBack }).toEqual({
         navigated: [
             { path: "/task-1?tab=activity", history: "push", state: null },
-            { path: "/task-2", history: "replace", state: { objects: { task: TASK } } },
+            {
+                path: "/task-2",
+                history: "replace",
+                state: { objects: { task: TASK } },
+            },
         ],
         traversed: [-1],
         shown: ["https://tasks.example.test/main/task-1"],

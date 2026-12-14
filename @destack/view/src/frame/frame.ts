@@ -1,6 +1,7 @@
 import { Failure } from "@destack/error";
 import type { DeclarationReference } from "@destack/package/declare";
-import type { ViewPath } from "@destack/package/manifest";
+import { t } from "@destack/locale";
+import type { ViewPanel, ViewPath } from "@destack/package/manifest";
 import type { ObjectReference } from "@destack/sync";
 import { type JsonObject, present } from "@destack/schema";
 import { createContext, useContext } from "../solid/context.ts";
@@ -24,6 +25,14 @@ import type {
     FrameQuestion,
 } from "./method.ts";
 
+/** The name of the inspector each frame draws where its view declares no end panel. */
+const INSPECTOR = "inspector";
+
+/** The panels each frame draws in a region its view leaves empty. */
+const FRAME_PANELS: readonly ViewPanel[] = [
+    { name: INSPECTOR, title: t.context("title")`Inspector`, region: "end" },
+];
+
 /** What a shell does for a framed app: move its entries, open objects, handle keys and focus. */
 export interface FrameShell {
     /** Move the app's entries to a path below its view, adding or replacing an entry. */
@@ -46,6 +55,21 @@ export interface FrameShell {
 
 /** A framed app as its shell sees it: what it shows and runs, and its status. */
 export class Frame {
+    /** The key of the one tab a page outside a shell shows, which its panels follow. */
+    static readonly page = "page";
+    /** The name of the frame's own inspector. */
+    static readonly inspector = INSPECTOR;
+
+    /** List a view's panels, with each frame's own in the regions the view leaves empty. */
+    static panels(declared: readonly ViewPanel[]): readonly ViewPanel[] {
+        // add each frame panel whose region the view declares none in
+        const own = FRAME_PANELS.filter((panel) =>
+            declared.every(({ region }) => region !== panel.region),
+        );
+
+        return [...declared, ...own];
+    }
+
     /** What the app shows, null until it says. */
     readonly document: Accessor<FrameDocument | null>;
     /** The actions the app runs where the person is. */

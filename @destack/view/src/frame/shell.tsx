@@ -62,6 +62,8 @@ export class Shell {
     readonly keybindings: Accessor<readonly Keybinding[]>;
     /** How present the shell shows the app. */
     readonly lifecycle: Accessor<FrameLifecycle>;
+    /** The key of the tab the app shows, none before the first entry. */
+    readonly tab: Accessor<string | undefined>;
     /** The app's session history, whose entries the shell keeps. */
     readonly navigation: FrameNavigation;
     /** The channel to the shell. */
@@ -79,7 +81,7 @@ export class Shell {
         environment: Pick<BrowserEnvironment, "navigation">,
         signal: AbortSignal,
     ) {
-        // follow the shell's keybindings and lifecycle
+        // follow the shell's keybindings, lifecycle and tab
         this.origin = host.origin;
         this.root = host.kind === "frame" ? document.body : host.element;
         const [keybindings, setKeybindings] = createSignal<readonly Keybinding[]>([], {
@@ -88,13 +90,19 @@ export class Shell {
         const [lifecycle, setLifecycle] = createSignal<FrameLifecycle>("active", {
             ownedWrite: true,
         });
+        const [tab, setTab] = createSignal<string | undefined>(undefined, { ownedWrite: true });
         this.keybindings = keybindings;
         this.lifecycle = lifecycle;
+        this.tab = tab;
 
         // answer the shell's calls: move, run actions, take focus, and follow its keybindings and lifecycle
         const handlers: FrameHandlers<"frame"> = {
             "keybindings.forward": ({ keybindings: forwarded }) => void setKeybindings(forwarded),
-            "navigation.entry": (entry) => this.navigation.show(entry),
+            "navigation.entry": (entry) => {
+                // follow the tab, then show its entry
+                setTab(entry.tab);
+                this.navigation.show(entry);
+            },
             "object.show": async ({ object }) => {
                 // move through the outlet showing the app's screens, once it shows
                 const navigate = await this.#navigate.promise;
@@ -102,25 +110,7 @@ export class Shell {
 
                 return null;
             },
-            "action.prompt": async ({ action, values, asked, isAgain }) => {
-                // prompt where the person last was, for the inputs the question names
-                const found = actions.require(action);
-                const inputs = asked.map((name) =>
-                    present(
-                        found.inputs.find((input) => input.name === name),
-                        `the input '${name}' of the action '${found.name}'`,
-                    ),
-                );
-                const answer = await actions.answer({
-                    action: found,
-                    values,
-                    asked: inputs,
-                    element: actions.last(),
-                    isAgain,
-                });
-
-                return answer ?? null;
-            },
+            "action.prompt": async (question) => await actions.ask(question),
             "action.run": ({ action, input }) => {
                 // start it with its input where the person last was, the app telling them where it fails
                 actions.start(actions.require(action), actions.last(), input);

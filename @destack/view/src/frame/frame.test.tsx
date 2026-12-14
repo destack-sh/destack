@@ -246,7 +246,11 @@ test("follow what a frame's own app says, and do what it asks of the shell", asy
             size: 480,
             shell: {
                 navigated: [
-                    { path: "/task-1", history: "push", state: { objects: { task: TASK } } },
+                    {
+                        path: "/task-1",
+                        history: "push",
+                        state: { objects: { task: TASK } },
+                    },
                 ],
                 traversed: [-1],
                 opened: [{ object: TASK, placement: BESIDE }],
@@ -283,12 +287,30 @@ test("prompt across the frame both ways", async () => {
 test("show an app each entry once, and the last one again to its next document", async () => {
     // show an entry before the app connects, then two more, the last one twice
     const { element, frame, closing } = frameApp();
-    frame.show({ path: "/", index: 0, state: null, type: "replace" });
+    frame.show({ tab: "tab-1", path: "/", index: 0, state: null, type: "replace" });
     const first = connect(element.contentWindow, APP_ORIGIN, closing.signal);
     await expect.poll(() => first.called.entries.length).toBe(1);
-    frame.show({ path: "/task-1", index: 1, state: { objects: { task: TASK } }, type: "push" });
-    frame.show({ path: "/task-1?tab=activity", index: 1, state: null, type: "replace" });
-    frame.show({ path: "/task-1?tab=activity", index: 1, state: null, type: "replace" });
+    frame.show({
+        tab: "tab-1",
+        path: "/task-1",
+        index: 1,
+        state: { objects: { task: TASK } },
+        type: "push",
+    });
+    frame.show({
+        tab: "tab-1",
+        path: "/task-1?tab=activity",
+        index: 1,
+        state: null,
+        type: "replace",
+    });
+    frame.show({
+        tab: "tab-1",
+        path: "/task-1?tab=activity",
+        index: 1,
+        state: null,
+        type: "replace",
+    });
     await expect.poll(() => first.called.entries.length).toBe(3);
 
     // open the channel of the app's next document
@@ -297,11 +319,19 @@ test("show an app each entry once, and the last one again to its next document",
 
     expect({ first: first.called.entries, next: next.called.entries }).toEqual({
         first: [
-            { path: "/", index: 0, state: null, type: "replace" },
-            { path: "/task-1", index: 1, state: { objects: { task: TASK } }, type: "push" },
-            { path: "/task-1?tab=activity", index: 1, state: null, type: "replace" },
+            { tab: "tab-1", path: "/", index: 0, state: null, type: "replace" },
+            {
+                tab: "tab-1",
+                path: "/task-1",
+                index: 1,
+                state: { objects: { task: TASK } },
+                type: "push",
+            },
+            { tab: "tab-1", path: "/task-1?tab=activity", index: 1, state: null, type: "replace" },
         ],
-        next: [{ path: "/task-1?tab=activity", index: 1, state: null, type: "replace" }],
+        next: [
+            { tab: "tab-1", path: "/task-1?tab=activity", index: 1, state: null, type: "replace" },
+        ],
     });
 });
 
@@ -513,4 +543,29 @@ test("join a framed app's sync with its view's once, and dismiss its refusal in 
     // dismiss the refusal in each frame listing it
     await joined.dismiss(REFUSED);
     expect([app.called.dismissed, panelApp.called.dismissed]).toEqual([[REFUSED], [REFUSED]]);
+});
+
+test("fill each region a view leaves empty with the frame's own panel", () => {
+    // declare a start panel, then an end one too
+    const navigation = { name: "navigation", title: t`Navigation`, region: "start" as const };
+    const details = { name: "details", title: t`Details`, region: "end" as const };
+    const placed = (declared: readonly (typeof navigation | typeof details)[]) =>
+        Frame.panels(declared).map(({ name, region }) => [name, region]);
+
+    // add the inspector at the end only while the view declares no end panel
+    expect({
+        none: placed([]),
+        start: placed([navigation]),
+        both: placed([navigation, details]),
+    }).toEqual({
+        none: [["inspector", "end"]],
+        start: [
+            ["navigation", "start"],
+            ["inspector", "end"],
+        ],
+        both: [
+            ["navigation", "start"],
+            ["details", "end"],
+        ],
+    });
 });

@@ -10,7 +10,7 @@ import { ActionAnswer } from "../page/action.ts";
 import { StatusEntry } from "../status/status.ts";
 
 /** The format of the protocol both sides of a frame speak. */
-export const FRAME_FORMAT = new Format("@destack/view", "frame", { current: 20, oldest: 20 });
+export const FRAME_FORMAT = new Format("@destack/view", "frame", { current: 21, oldest: 21 });
 
 /** A side of a frame: the framed app, or the shell around it. */
 export type FrameSide = "frame" | "shell";
@@ -47,6 +47,8 @@ export const FrameMethod = {
 
 /** An entry of a framed app's history, as its shell keeps it. */
 export const FrameEntry = schema.object({
+    /** The key of the tab whose history it is. */
+    tab: schema.string().min(1),
     /** The path below the app's view. */
     path: ViewPath,
     /** The position in the entries. */

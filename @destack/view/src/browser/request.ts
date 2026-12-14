@@ -1,4 +1,4 @@
-import { ObjectType, relationship } from "@destack/object";
+import { ObjectType, relationship, selection } from "@destack/object";
 import { Digest, schema } from "@destack/schema";
 import { Subject } from "@destack/sync";
 import { account, space, user } from "@destack/account/object";
@@ -23,7 +23,7 @@ export const DeviceRole = Object.assign(schema.enum(DEVICE_ROLES), {
             roles.flatMap((role) =>
                 Object.entries(
                     role === "user"
-                        ? ObjectType.keyed([setting, deviceSetting, user])
+                        ? ObjectType.keyed([setting, deviceSetting, selection, user])
                         : role === "account"
                           ? ObjectType.keyed(
                                 objects.filter((object) => object.livesInType(account)),
@@ -33,6 +33,7 @@ export const DeviceRole = Object.assign(schema.enum(DEVICE_ROLES), {
                                 relationship,
                                 setting,
                                 deviceSetting,
+                                selection,
                             ]),
                 ),
             ),
