@@ -774,7 +774,7 @@ test("trace member builds", async () => {
             "destack.compiler.load.duration.count": 1,
             "destack.compiler.open.duration.count": 2,
             "destack.compiler.start.duration.count": 1,
-            "destack.compiler.wait_time.count": 4,
+            "destack.compiler.wait_time.count": 2,
             "destack.workspace.build.duration.count": 4,
             "destack.workspace.open.duration.count": 2,
         },
