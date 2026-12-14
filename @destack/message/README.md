@@ -4,12 +4,12 @@ Send messages on a channel, email, push, webhook or a desktop.
 
 ## Overview
 
-`@destack/message` is outbound messaging: email, Web Push, Standard Webhooks and desktop messages, with encrypted content and retries.
+`@destack/message` is outbound messaging, like Standard Webhooks and Web Push with content encrypted to the scope.
+You send messages by email, push, webhook and to desktops, and each retries until it is sent or fails.
 
 1. **Channels**: address a `message` to a `Destination`, with its `Content` encrypted to the scope's `MessageKey`.
 2. **Webhooks**: subscribe an `endpoint` to a scope's events, signed as Standard Webhooks.
 3. **Sending**: send each message with a `MessageProvider`, recording each `attempt` and its `Outcome`.
-4. **Testing**: serve a space with scripted mail, webhooks and push with `TestMessage`.
 
 For example, this is how you encrypt an email's content, then send it.
 
@@ -93,8 +93,8 @@ A push's `urgency` is `"very-low"`, `"low"`, `"normal"` or `"high"`, and its `to
 | ----------- | --------------------------------------- | ---------------------------------------------------------------------------------- |
 | `"email"`   | `{ address }`                           | `{ subject, text, html }`                                                          |
 | `"push"`    | `{ client, user }`, a browser           | `{ data, urgency, ttl, topic }`, `data` at most 3993 bytes of JSON                 |
-| `"webhook"` | `{}`, the endpoint the source names     | `{ type, format: "event", data }`, or `{ type, format: "json" \| "ndjson", data }` |
-| `"desktop"` | `{ client }`, a signed-in native client | none                                                                               |
+| `"webhook"` | `{}`, the endpoint of the source        | `{ type, format: "event", data }`, or `{ type, format: "json" \| "ndjson", data }` |
+| `"desktop"` | `{ client }`, a signed-in native client |                                                                                    |
 
 ### Webhooks
 
@@ -125,27 +125,29 @@ export async function subscribeMembers(
 ### Sending
 
 The installation sends email through its bound mail, push with VAPID, and webhooks signed as Standard Webhooks.
-`Outcome.read` reads each HTTP answer, honoring `Retry-After`.
+`Outcome.read` reads each HTTP response, honoring `Retry-After`.
 
 ```ts
 import { Outcome } from "@destack/message/provider";
 
-/** Read a webhook endpoint's answer, honoring its Retry-After header. */
+/** Read a webhook endpoint's response, honoring its Retry-After header. */
 export function outcomeOf(response: Response) {
     return Outcome.read(response, Date.now());
 }
 ```
 
-A deferred try retries from 5 seconds, doubling to 15 minutes, eight times.
+A deferred message retries eight times, from 5 seconds, doubling up to 15 minutes.
 
-| Answer                        | Outcome                                                                                      |
+| Response                      | Outcome                                                                                      |
 | ----------------------------- | -------------------------------------------------------------------------------------------- |
 | a 2xx status                  | `sent`                                                                                       |
 | 404 or 410                    | `failed` with `"RECIPIENT_GONE_NOT_FOUND"`                                                   |
 | 408, 425, 429 or a 5xx status | `deferred` with `"PROVIDER_UNREACHABLE"`, `"PROVIDER_UNAVAILABLE"` or `"PROVIDER_EXHAUSTED"` |
 | any other status              | `failed` with `"MESSAGE_INVALID"`                                                            |
 
-### Testing
+## Examples
+
+### Test an email
 
 `TestMessage` serves a space with scripted mail, webhooks and push.
 
@@ -172,22 +174,22 @@ test("send an email on the first try", async () => {
 
 ### Standard Webhooks
 
-Endpoints sign each message as Standard Webhooks does.
+Endpoints sign each message like Standard Webhooks, and also send pages as JSON or NDJSON.
 
-| Standard Webhooks                                      | `@destack/message`         | Difference                                                 |
-| ------------------------------------------------------ | -------------------------- | ---------------------------------------------------------- |
-| `webhook-id`, `webhook-timestamp`, `webhook-signature` | the same                   | The same.                                                  |
-| `{ type, timestamp, data }`                            | `format: "event"`          | The same, or pages as JSON or NDJSON.                      |
-| a 15 second timeout                                    | the same                   | The same.                                                  |
-| none                                                   | `{ kind: "header", name }` | Sends the secret in a header for hooks without signatures. |
+| Standard Webhooks                                      | `@destack/message`                                     | Difference                   |
+| ------------------------------------------------------ | ------------------------------------------------------ | ---------------------------- |
+| `webhook-id`, `webhook-timestamp`, `webhook-signature` | `webhook-id`, `webhook-timestamp`, `webhook-signature` |                              |
+| `{ type, timestamp, data }`                            | `format: "event"`                                      | also pages as JSON or NDJSON |
+| a 15 second timeout                                    | a 15 second timeout                                    |                              |
+| none                                                   | `{ kind: "header", name }`                             | the secret in a header       |
 
 ### Web Push
 
 Pushes follow Web Push: RFC 8291 encryption, VAPID, and RFC 8030's headers.
 
-| Web Push                            | `@destack/message`           | Difference                            |
-| ----------------------------------- | ---------------------------- | ------------------------------------- |
-| `aes128gcm` encryption (RFC 8291)   | the same                     | The same.                             |
-| VAPID (RFC 8292)                    | `serverKey`                  | Derived from the installation's keys. |
-| `TTL`, `Urgency`, `Topic`           | `ttl`, `urgency`, `topic`    | The same, set per message's content.  |
-| 404 and 410 for a gone subscription | `"RECIPIENT_GONE_NOT_FOUND"` | Fails the message for good.           |
+| Web Push                            | `@destack/message`           | Difference                    |
+| ----------------------------------- | ---------------------------- | ----------------------------- |
+| `aes128gcm` encryption (RFC 8291)   | `aes128gcm` encryption       |                               |
+| VAPID (RFC 8292)                    | `serverKey`                  | derived from the installation |
+| `TTL`, `Urgency`, `Topic`           | `ttl`, `urgency`, `topic`    | set in the content            |
+| 404 and 410 for a gone subscription | `"RECIPIENT_GONE_NOT_FOUND"` | fails the message             |
