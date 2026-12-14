@@ -143,6 +143,49 @@ export const Order = {
         return compareAcross(order, table, left, table, right);
     },
 
+    /** Build a reusable row comparator for an order and table, resolving keys and enums once. */
+    comparator(order: Order, table: Table): (left: Row, right: Row) => number {
+        // resolve each sort key once
+        const keys = order.map((key) => {
+            // read the key's JSON split, enum ranks and direction sign
+            const split = JsonKey.split(key.column);
+            const values = enumValues(table, key.column);
+            const ranks =
+                values === undefined
+                    ? undefined
+                    : new Map(values.map((value, index) => [value, index]));
+            const sign = key.direction === "asc" ? 1 : -1;
+
+            return { column: key.column, split, ranks, sign };
+        });
+
+        return (left, right) => {
+            for (const key of keys) {
+                // read each value directly when plain, else through its JSON key
+                const leftRaw =
+                    key.split === undefined ? left[key.column] : JsonKey.read(left, key.column);
+                const rightRaw =
+                    key.split === undefined ? right[key.column] : JsonKey.read(right, key.column);
+
+                // map enum strings to declared ranks when the column is an enum
+                const leftValue =
+                    key.ranks !== undefined && typeof leftRaw === "string"
+                        ? (key.ranks.get(leftRaw) ?? leftRaw)
+                        : leftRaw;
+                const rightValue =
+                    key.ranks !== undefined && typeof rightRaw === "string"
+                        ? (key.ranks.get(rightRaw) ?? rightRaw)
+                        : rightRaw;
+                const compared = Order.missingFirst(leftValue, rightValue);
+                if (compared !== 0) {
+                    return key.sign * compared;
+                }
+            }
+
+            return 0;
+        };
+    },
+
     /** Merge ordered rows of several tables with their list names. */
     merge<Listed extends Row>(
         order: Order,
