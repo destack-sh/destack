@@ -157,73 +157,26 @@ export function ObjectViewOffline(): JSX.Element {
     );
 }
 
-/** Render why a query shows no objects: the filter, the view's condition, or none at all. */
+/** Render why a query shows nothing: no objects, none matching the filter, or a narrow view. */
 export function ObjectViewEmpty<Row extends ObjectRow>(properties: {
     /** The query. */
     readonly query: ObjectViewQuery<Row>;
 }): JSX.Element {
-    // read the person's filter, the view's condition, a view without one, and the type
+    // read the type, the person's filter, and another view that hides less
     const locale = useLocale();
     const query = () => properties.query;
     const type = () => query().catalog.type;
     const isFiltered = () => Object.keys(query().filter()).length > 0;
-    const isNarrowed = () => query().view().where !== undefined;
     const all = () =>
         query()
             .catalog.views()
-            .find((view) => view.where === undefined);
+            .find((view) => view.where === undefined && view.name !== query().name());
 
     return (
         <Empty role="status">
             <Switch>
-                {/* None the person's filter matches */}
-                <Match when={isFiltered()}>
-                    <EmptyHeader>
-                        <EmptyMedia variant="icon">
-                            <Icon icon="search-x" />
-                        </EmptyMedia>
-                        <EmptyTitle>{locale().render(t.context("title")`No matches`)}</EmptyTitle>
-                        <EmptyDescription>
-                            {locale().render(t`Nothing matches the filter.`)}
-                        </EmptyDescription>
-                    </EmptyHeader>
-                    <EmptyContent>
-                        <Button variant="outline" onClick={() => query().setFilter({})}>
-                            {locale().render(t.context("action")`Clear filter`)}
-                        </Button>
-                    </EmptyContent>
-                </Match>
-
-                {/* None the view's condition takes */}
-                <Match when={isNarrowed()}>
-                    <EmptyHeader>
-                        <EmptyMedia variant="icon">
-                            <Icon icon="list-filter" />
-                        </EmptyMedia>
-                        <EmptyTitle>
-                            {locale().render(t.context("title")`Nothing in ${argument("view")}`, {
-                                view: locale().render(query().view().title),
-                            })}
-                        </EmptyTitle>
-                    </EmptyHeader>
-                    <Show when={all()}>
-                        {(view) => (
-                            <EmptyContent>
-                                <Button variant="outline" onClick={() => query().pick(view().name)}>
-                                    {locale().render(
-                                        t.context("action")`Show ${argument("view")}`,
-                                        {
-                                            view: locale().render(view().title),
-                                        },
-                                    )}
-                                </Button>
-                            </EmptyContent>
-                        )}
-                    </Show>
-                </Match>
-
                 {/* None at all: the type, what it is, and its creation where it has one */}
-                <Match when={true}>
+                <Match when={query().isNone()}>
                     <EmptyHeader>
                         <EmptyMedia variant="icon">
                             <Icon icon="inbox" />
@@ -245,6 +198,47 @@ export function ObjectViewEmpty<Row extends ObjectRow>(properties: {
                         {(action) => (
                             <EmptyContent ref={place(() => new Place().with(creating(type()), {}))}>
                                 <ActionButton action={action()} variant="outline" />
+                            </EmptyContent>
+                        )}
+                    </Show>
+                </Match>
+
+                {/* None the person's filter matches */}
+                <Match when={isFiltered()}>
+                    <EmptyHeader>
+                        <EmptyMedia variant="icon">
+                            <Icon icon="search-x" />
+                        </EmptyMedia>
+                        <EmptyTitle>{locale().render(t.context("title")`No matches`)}</EmptyTitle>
+                        <EmptyDescription>
+                            {locale().render(t`Nothing matches the filter.`)}
+                        </EmptyDescription>
+                    </EmptyHeader>
+                    <EmptyContent>
+                        <Button variant="outline" onClick={() => query().setFilter({})}>
+                            {locale().render(t.context("action")`Clear filter`)}
+                        </Button>
+                    </EmptyContent>
+                </Match>
+
+                {/* None the view shows, and a view that hides less */}
+                <Match when={true}>
+                    <EmptyHeader>
+                        <EmptyMedia variant="icon">
+                            <Icon icon="list-filter" />
+                        </EmptyMedia>
+                        <EmptyTitle>
+                            {locale().render(t.context("title")`Nothing in ${argument("view")}`, {
+                                view: locale().render(query().view().title),
+                            })}
+                        </EmptyTitle>
+                    </EmptyHeader>
+                    <Show when={all()}>
+                        {(view) => (
+                            <EmptyContent>
+                                <Button variant="outline" onClick={() => query().pick(view().name)}>
+                                    {locale().render(view().title)}
+                                </Button>
                             </EmptyContent>
                         )}
                     </Show>

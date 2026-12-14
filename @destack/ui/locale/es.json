@@ -1572,12 +1572,6 @@
             "locations": ["src/action/action-menu.tsx", "src/palette/palette.tsx"],
             "translation": "Buscar acciones"
         },
-        "1jtjxowjrd7k1": {
-            "source": "Show {$view}",
-            "context": "action",
-            "locations": ["src/object-view/status.tsx"],
-            "translation": "Mostrar {$view}"
-        },
         "1jtw678yk5tda": {
             "source": "The most elements in one row, above which they always stack.",
             "locations": ["src/switcher/switcher.tsx"],
@@ -6202,6 +6196,11 @@
             "source": "Match all filters",
             "locations": ["src/filter/filter.tsx"],
             "translation": "Cumplir todos los filtros"
+        },
+        "34qhotrmw4u2e": {
+            "source": "A view of deprecated terms in a space without terms, offering to make one.",
+            "locations": ["src/object-view/status.browser.scenario.tsx"],
+            "translation": "Una vista de términos obsoletos en un espacio sin términos, que ofrece crear uno."
         },
         "34s3gkvx1g2yy": {
             "source": "Letter spacing",

@@ -39,6 +39,21 @@ export const objectViewStatusNone = defineScenario({
     ],
 });
 
+/** A view with a condition in a space without terms, offering to make one, not another view. */
+export const objectViewStatusNoneNarrowed = defineScenario({
+    of: wiki,
+    interaction: viewInteraction,
+    name: "noneNarrowed",
+    description: t`A view of deprecated terms in a space without terms, offering to make one.`,
+    parameters: {},
+    render: () => <Terms view="deprecated" />,
+    then: [
+        { count: { text: "No Terms" }, is: 1 },
+        { count: { role: "button", name: "Make a term" }, is: 1 },
+        { count: { role: "button", name: "All" }, is: 0 },
+    ],
+});
+
 /** A view whose condition takes none of the terms, offering all of them. */
 export const objectViewStatusNarrowed = defineScenario({
     of: wiki,
@@ -50,7 +65,7 @@ export const objectViewStatusNarrowed = defineScenario({
     when: WIKI_CALLS,
     then: [
         { count: { text: "Nothing in Deprecated" }, is: 1 },
-        { count: { role: "button", name: "Show All" }, is: 1 },
+        { count: { role: "button", name: "All" }, is: 1 },
     ],
 });
 
@@ -62,7 +77,7 @@ export const objectViewStatusShowAll = defineScenario({
     description: t`Show every term from a view that takes none.`,
     from: objectViewStatusNarrowed,
     parameters: {},
-    when: [{ click: { role: "button", name: "Show All" } }],
+    when: [{ click: { role: "button", name: "All" } }],
     then: [
         { count: { text: "Incident · accepted" }, is: 1 },
         { count: { text: "Nothing in Deprecated" }, is: 0 },
