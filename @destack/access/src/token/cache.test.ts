@@ -1,11 +1,17 @@
 import { Base64Url, Jwt } from "@destack/identity";
 import { present } from "@destack/schema";
 import { expect, test } from "@destack/test";
+import type { AuthenticationAssurance } from "../context/index.ts";
 import { TokenCache } from "./cache.ts";
 
-/** Build an unsigned access token with an identifier and an expiry in epoch seconds. */
-function accessToken(jti: string, exp: number): string {
-    return `${Base64Url.encode('{"alg":"none"}')}.${Base64Url.encode(JSON.stringify({ jti, exp }))}.`;
+/** Build an unsigned access token with an identifier, expiry in seconds, and optional assurance. */
+function accessToken(jti: string, exp: number, assurance?: AuthenticationAssurance): string {
+    const claims =
+        assurance === undefined
+            ? { jti, exp }
+            : { jti, exp, caller: { credential: { assurance } } };
+
+    return `${Base64Url.encode('{"alg":"none"}')}.${Base64Url.encode(JSON.stringify(claims))}.`;
 }
 
 /** Read the identifier of an access token. */
@@ -50,27 +56,34 @@ test("reuse tokens until 80%", async () => {
 });
 
 test("exchange after step-up", async () => {
-    // exchange a token living for hours for a plain call, counting the exchanges
+    // exchange a level-1 token for a plain call, counting the exchanges
     const cache = new TokenCache();
     let issued = 0;
-    const exchange = async () => accessToken(`token-${++issued}`, 10_000);
-    const plain = identifier(await cache.token("space", 0, exchange));
+    const plainExchange = async () =>
+        accessToken(`token-${++issued}`, 10_000, { level: 1, authenticatedAt: 0 });
+    const plain = identifier(await cache.token("space", 0, plainExchange));
 
-    // exchange again for a call asking a second factor, then reuse that token for it and for a plain call
+    // do not poison the cache when an exchange answers with lower assurance than asked
     const stepUp = { assurance: 2, maxAge: 900_000 };
-    const elevated = identifier(await cache.token("space", 1000, exchange, stepUp));
+    const unraised = identifier(await cache.token("space", 500, plainExchange, stepUp));
+
+    // exchange again once the caller actually stepped up, then reuse until authenticatedAt + maxAge
+    const elevatedExchange = async () =>
+        accessToken(`token-${++issued}`, 10_000, { level: 2, authenticatedAt: 800 });
+    const elevated = identifier(await cache.token("space", 1000, elevatedExchange, stepUp));
     const reused = [
-        identifier(await cache.token("space", 2000, exchange, stepUp)),
-        identifier(await cache.token("space", 3000, exchange)),
+        identifier(await cache.token("space", 2000, elevatedExchange, stepUp)),
+        identifier(await cache.token("space", 3000, elevatedExchange)),
     ];
 
-    // exchange anew once the elevation is older than the step-up allows
-    const aged = identifier(await cache.token("space", 1000 + 900_001, exchange, stepUp));
-    expect([plain, elevated, ...reused, aged]).toEqual([
+    // exchange anew once authenticatedAt is older than maxAge allows
+    const aged = identifier(await cache.token("space", 800 + 900_001, elevatedExchange, stepUp));
+    expect([plain, unraised, elevated, ...reused, aged]).toEqual([
         "token-1",
         "token-2",
-        "token-2",
-        "token-2",
         "token-3",
+        "token-3",
+        "token-3",
+        "token-4",
     ]);
 });

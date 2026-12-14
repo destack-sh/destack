@@ -1,6 +1,6 @@
-import { Jwt } from "@destack/identity";
+import { Jwt, type JwtClaims } from "@destack/identity";
 import { present } from "@destack/schema";
-import type { StepUp } from "../context/index.ts";
+import { AuthenticationAssurance, type StepUp } from "../context/index.ts";
 
 /** The milliseconds of a second, the unit of a JWT's times (RFC 7519 2). */
 const SECOND_MILLISECONDS = 1000;
@@ -20,13 +20,14 @@ export class TokenCache {
         exchange: () => Promise<string>,
         stepUp?: StepUp,
     ): Promise<string> {
-        // reuse a token within its window, exchanged at the assurance a step-up asks for and recently enough
+        // reuse a token within its window, whose actual assurance answers the step-up
         const cached = this.#tokens.get(key);
         const isAnswering =
             stepUp === undefined ||
-            (cached !== undefined &&
-                cached.assurance >= stepUp.assurance &&
-                (stepUp.maxAge === undefined || now - cached.exchangedAt <= stepUp.maxAge));
+            (cached?.assurance !== undefined &&
+                cached.assurance.level >= stepUp.assurance &&
+                (stepUp.maxAge === undefined ||
+                    now - cached.assurance.authenticatedAt <= stepUp.maxAge));
         if (cached !== undefined && now < cached.until && isAnswering) {
             return cached.exchanged;
         }
@@ -38,21 +39,17 @@ export class TokenCache {
             }
         }
 
-        // exchange a new one, reused until 80% of its life passed, forgetting it once the exchange fails
-        //  NOTE #Suspicious: a step-up labels it with the asked assurance, which a refresh never raises
+        // exchange a new one, reading its expiry and actual assurance from the signed claims
         const exchanged = exchange();
-        const entry: CachedToken = {
-            exchanged,
-            until: Infinity,
-            assurance: stepUp?.assurance ?? 0,
-            exchangedAt: now,
-        };
+        const entry: CachedToken = { exchanged, until: Infinity, assurance: undefined };
         this.#tokens.set(key, entry);
         exchanged.then(
             (token) => {
-                const expiresAt =
-                    present(Jwt.claims(token).exp, "the token's expiry") * SECOND_MILLISECONDS;
+                // record the token's reuse window and actual assurance from its claims
+                const claims = Jwt.claims(token);
+                const expiresAt = present(claims.exp, "the token's expiry") * SECOND_MILLISECONDS;
                 entry.until = now + (expiresAt - now) * REUSE_SHARE;
+                entry.assurance = readAssurance(claims);
             },
             () => {
                 if (this.#tokens.get(key) === entry) {
@@ -70,14 +67,30 @@ export class TokenCache {
     }
 }
 
-/** A token the cache stores, with when it stops being reused and the step-up it answers. */
+/** Read the assurance an access token's caller credential carries, absent if none. */
+function readAssurance(claims: JwtClaims): AuthenticationAssurance | undefined {
+    // read the caller claim
+    const caller = claims["caller"];
+    if (typeof caller !== "object" || caller === null || !("credential" in caller)) {
+        return undefined;
+    }
+
+    // read and parse the credential's assurance
+    const credential = caller.credential;
+    if (typeof credential !== "object" || credential === null || !("assurance" in credential)) {
+        return undefined;
+    }
+    const parsed = AuthenticationAssurance.safeParse(credential.assurance);
+
+    return parsed.success ? parsed.data : undefined;
+}
+
+/** A token the cache stores, with when it stops being reused and the assurance it carries. */
 interface CachedToken {
     /** The exchanged access token. */
     readonly exchanged: Promise<string>;
     /** When the token stops being reused, in UTC epoch milliseconds, never while it exchanges. */
     until: number;
-    /** The assurance level the token was exchanged at. */
-    readonly assurance: number;
-    /** When the token was exchanged, in UTC epoch milliseconds. */
-    readonly exchangedAt: number;
+    /** The actual assurance carried by the issued token, absent until settled or unassured. */
+    assurance: AuthenticationAssurance | undefined;
 }
