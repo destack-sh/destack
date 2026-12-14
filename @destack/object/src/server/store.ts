@@ -3197,11 +3197,23 @@ export class ObjectStore {
             // roll back prepared work
             await this.#settle(ObjectStore.#settlementsOf(planned.prepared));
 
-            // record the failed call for audit and retries
-            if (progress.running !== undefined) {
-                await this.#recordFailure(planned, progress.running, error);
+            // map a commit conflict to the object's conflict error
+            let failure: unknown = error;
+            let failedIndex = progress.running;
+            for (const [index, call] of planned.calls.entries()) {
+                const mapped = call.object.conflict(error);
+                if (mapped !== error) {
+                    failure = mapped;
+                    failedIndex ??= index;
+                    break;
+                }
             }
-            throw error;
+
+            // record the failed call for audit and retries
+            if (failedIndex !== undefined) {
+                await this.#recordFailure(planned, failedIndex, failure);
+            }
+            throw failure;
         }
     }
 
