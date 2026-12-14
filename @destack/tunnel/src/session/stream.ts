@@ -102,7 +102,10 @@ export class Stream {
     receive(frame: Frame): void {
         // abort on the peer's reset, keeping an answer the peer already finished, as RFC 9113 8.1 does
         if (frame.has(FrameFlag.rst)) {
-            const error = new Error(`stream '${this.id}' was reset by the peer`);
+            const error = TunnelError.of(
+                "STREAM_UNAVAILABLE",
+                `stream '${this.id}' is unavailable: reset by the peer`,
+            );
             if (this.#isFinishReceived) {
                 this.#stopSending(error);
             } else {

@@ -13,6 +13,7 @@ export const TunnelError = defineErrorFamily({
         CLIENT_UNAVAILABLE: {},
         SERVER_UNAVAILABLE: {},
         SESSION_UNAVAILABLE: {},
+        STREAM_UNAVAILABLE: {},
 
         // unreachable
         SERVER_UNREACHABLE: {},

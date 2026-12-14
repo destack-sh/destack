@@ -12,6 +12,7 @@ import {
     PING_MESSAGE,
     SESSION_FORMAT,
 } from "../session/index.ts";
+import { TunnelError } from "../error/index.ts";
 import { PackageId } from "@destack/package";
 import { TUNNEL_METADATA_PATH, TunnelClient, type TunnelStatus } from "./client.ts";
 
@@ -475,7 +476,7 @@ test.for([
     // answer nothing, capturing only the handler's own error
     const exceptions = telemetry.take().map((exception) => exception.message);
     expect([reason, relay.answers, exceptions]).toEqual([
-        new Error("stream '2' was reset by the peer"),
+        TunnelError.of("STREAM_UNAVAILABLE", "stream '2' is unavailable: reset by the peer"),
         [],
         captured,
     ]);

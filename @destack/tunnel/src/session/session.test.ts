@@ -1,6 +1,7 @@
 import { expect, refusal, test } from "@destack/test";
 import { nth } from "@destack/schema";
 import { testSimulation } from "@destack/test/world";
+import { TunnelError } from "../error/index.ts";
 import { Frame, FrameFlag, FrameType } from "./frame.ts";
 import { Head, type RequestHead } from "./head.ts";
 import { MAX_STREAMS, Session, SESSION_WINDOW_BYTES } from "./session.ts";
@@ -129,7 +130,7 @@ test("abort on caller cancel", async () => {
     const reason = await aborted.promise;
     expect([response.status, reason, machine.size]).toEqual([
         200,
-        new Error("stream '2' was reset by the peer"),
+        TunnelError.of("STREAM_UNAVAILABLE", "stream '2' is unavailable: reset by the peer"),
         0,
     ]);
 });
@@ -210,10 +211,13 @@ test("reset early cancels", async () => {
     await nth(accepted, 0).readable.cancel();
 
     const failed = await Promise.allSettled([opened.answer, drain(opened.readable)]);
-    expect(failed.map((result) => result.status === "rejected" && String(result.reason))).toEqual([
-        "Error: stream '2' was reset by the peer",
-        "Error: stream '2' was reset by the peer",
-    ]);
+    const reset = TunnelError.of(
+        "STREAM_UNAVAILABLE",
+        "stream '2' is unavailable: reset by the peer",
+    );
+    expect(
+        failed.map((result): unknown => (result.status === "rejected" ? result.reason : null)),
+    ).toEqual([reset, reset]);
 });
 
 test("end unread streams", async () => {
