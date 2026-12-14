@@ -198,6 +198,12 @@ export class MachineProcess {
         }
 
         // observe completion without forcing a process to exit
+        await this.#awaitStop();
+    }
+
+    /** Wait until no machine holds the directory's process lock, failing after the stop timeout. */
+    async #awaitStop(): Promise<void> {
+        // take the lock once its holder lets it go, and give it back
         try {
             const lock = await this.environment.files.lock(
                 join(this.directory, LOCK_FILE),
@@ -322,7 +328,7 @@ export class MachineProcess {
     }
 
     /**
-     * Wait at the ready socket while a machine starts, until it exits or the signal aborts.
+     * Start a machine once the last one lets its lock go, and wait until it serves or exits.
      *
      * The log is the file the machine's output goes to, absent when it goes to the caller's output.
      */
@@ -331,10 +337,13 @@ export class MachineProcess {
         log: string | undefined,
         start: () => Promise<AbortSignal | undefined>,
     ): Promise<void> {
+        // make the machine's directory, then wait for the last machine to stop
+        await this.createDirectory();
+        await this.#awaitStop();
+
         // listen at the ready socket in the machine's directory
         const { files, server } = this.environment;
         const path = join(this.directory, READY_SOCKET);
-        await this.createDirectory();
         await files.remove(path, { force: true });
         const ready = Promise.withResolvers<void>();
         const listener = await server.socket({

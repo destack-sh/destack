@@ -1,6 +1,7 @@
 import { join } from "node:path";
 import { expect, refusal, test } from "@destack/test";
 import { testHost } from "@destack/test/host";
+import { LOCK_FILE } from "./endpoint.ts";
 import { MachineProcess } from "./process.ts";
 
 /** A machine program that publishes its endpoint and stays up. */
@@ -11,6 +12,9 @@ const EXIT = join(import.meta.dirname, "test/exit.ts");
 
 /** How long a test machine may take to start, in milliseconds. */
 const START_MILLISECONDS = 5000;
+
+/** How long the stopping machine holds its lock, in milliseconds. */
+const STOPPING_MILLISECONDS = 1000;
 
 test("start on the ready socket", async () => {
     // start a machine that publishes its endpoint, and one that exits at once
@@ -55,4 +59,57 @@ test("start on the ready socket", async () => {
 
     await files.remove(started, { recursive: true });
     await files.remove(exited, { recursive: true });
+});
+
+test("listen in a home made at start", async () => {
+    // listen for a machine in a home that does not exist yet
+    const environment = testHost();
+    const { clock, files, process } = environment;
+    const temporary = await files.makeTemporaryDirectory("process-");
+    const directory = join(temporary, "home");
+    const machine = new MachineProcess(directory, environment);
+    let child: ReturnType<typeof process.spawn> | undefined;
+    await machine.listen(clock.timeout(START_MILLISECONDS), undefined, async () => {
+        child = process.spawn([process.executable, "run", READY], {
+            isDetached: true,
+            stdin: "ignore",
+            variables: { DESTACK_DIRECTORY: directory },
+        });
+
+        return undefined;
+    });
+
+    // expect the machine to serve from the made home
+    expect(await machine.loopback.probe(clock.now())).toEqual({
+        status: "down",
+        reason: "space space-1 failed",
+    });
+
+    child?.kill();
+    await files.remove(temporary, { recursive: true });
+});
+
+test("start once a stopping machine lets its lock go", async () => {
+    // hold the lock as a machine that left its endpoint and still stops
+    const environment = testHost();
+    const { clock, files, process } = environment;
+    const directory = await files.makeTemporaryDirectory("process-");
+    const stopping = await files.lock(join(directory, LOCK_FILE), "exclusive");
+
+    // start a machine, then let the stopping one go
+    const starting = refusal(
+        new MachineProcess(directory, environment).start(
+            clock.timeout(START_MILLISECONDS),
+            READY,
+            process.executable,
+            false,
+        ),
+    );
+    await clock.sleep(STOPPING_MILLISECONDS);
+    await stopping.close();
+
+    // expect the start to wait for the lock, so the machine takes it
+    expect(await starting).toEqual("done");
+
+    await files.remove(directory, { recursive: true });
 });
