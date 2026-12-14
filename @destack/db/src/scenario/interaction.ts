@@ -8,8 +8,11 @@ export const DatabaseStep = schema.union([
         insert: schema.object({ rows: schema.number().int().positive() }),
     }),
     schema.object({
-        /** Read the next note in turn by its key. */
-        read: schema.object({}),
+        /** Read the next note in turn, a page of notes, a point-in-time snapshot, or the log. */
+        read: schema.object({
+            limit: schema.number().int().positive().exactOptional(),
+            source: schema.enum(["table", "snapshot", "log"]).exactOptional(),
+        }),
     }),
     schema.object({
         /** Update the note inserted last by its key. */
@@ -20,8 +23,11 @@ export const DatabaseStep = schema.union([
         transact: schema.object({}),
     }),
     schema.object({
-        /** Store a blob of some bytes. */
-        store: schema.object({ bytes: schema.number().int().positive() }),
+        /** Store one blob or a batch of blobs of some bytes. */
+        store: schema.object({
+            bytes: schema.number().int().positive(),
+            count: schema.number().int().positive().exactOptional(),
+        }),
     }),
     schema.object({
         /** Fetch the next stored blob in turn. */

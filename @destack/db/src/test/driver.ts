@@ -2,14 +2,14 @@ import { blobTable, BLOB_TABLES } from "../blob/table.ts";
 import type { Simulation } from "@destack/environment/simulation";
 import type { Scenario, SetStep } from "@destack/scenario";
 import { MemoryBlobStorage } from "@destack/resource";
-import { type Digest, type JsonValue, present } from "@destack/schema";
+import { type Digest, type DigestCrypto, type JsonValue, present } from "@destack/schema";
 import type { Driver } from "@destack/test/scenario";
 import {
     type DatabaseObservation,
     type DatabaseStep,
     databaseInteraction,
 } from "../scenario/interaction.ts";
-import { BlobStore } from "../blob/store.ts";
+import { BlobStore, BlobUpload } from "../blob/store.ts";
 import { eq } from "../sql/operator.ts";
 import { text } from "../table/column.ts";
 import { defineTable } from "../table/table.ts";
@@ -58,6 +58,8 @@ export class DatabaseDriver implements Driver<DatabaseStep, DatabaseObservation>
     readonly #database: TestDatabase;
     /** The database's blobs, over memory storage. */
     readonly #blobs: BlobStore;
+    /** The crypto digesting batched blobs. */
+    readonly #crypto: DigestCrypto;
     /** The notes inserted so far, numbering each one's key. */
     #notes = 0;
     /** The blobs stored so far, in order. */
@@ -67,11 +69,18 @@ export class DatabaseDriver implements Driver<DatabaseStep, DatabaseObservation>
     /** The reads of blobs so far, each reading the next one, past the read cache. */
     #blobReads = 0;
 
-    /** Take a started world, its database and its blobs. */
-    constructor(simulation: Simulation, database: TestDatabase, blobs: BlobStore) {
+    /** Take a started world, its database, its blobs and its crypto. */
+    constructor(
+        simulation: Simulation,
+        database: TestDatabase,
+        blobs: BlobStore,
+        crypto: DigestCrypto,
+    ) {
+        // keep the world, database, blob store and digest crypto
         this.simulation = simulation;
         this.#database = database;
         this.#blobs = blobs;
+        this.#crypto = crypto;
     }
 
     /** Start a database of notes and blobs in a world, its blobs in memory. */
@@ -90,7 +99,7 @@ export class DatabaseDriver implements Driver<DatabaseStep, DatabaseObservation>
             environment,
         });
 
-        return new DatabaseDriver(simulation, database, blobs);
+        return new DatabaseDriver(simulation, database, blobs, environment.crypto);
     }
 
     /** Close the database. */
@@ -108,12 +117,28 @@ export class DatabaseDriver implements Driver<DatabaseStep, DatabaseObservation>
                 transaction.insert(note).values(rows).execute(),
             );
         }
-        // read the next note in turn, which no earlier read cached
+        // read the next note, a page of notes, a point-in-time snapshot, or the log
         else if ("read" in step) {
             this.#requireNotes("read");
-            this.#noteReads += 1;
-            const key = `note-${(this.#noteReads % this.#notes) + 1}`;
-            await database.select().from(note).where(eq(note.id, key));
+            const { limit, source = "table" } = step.read;
+            if (source === "log") {
+                if (limit === undefined) {
+                    await database.log.position();
+                } else {
+                    await database.log.read({ tables: [note], after: 0, limit });
+                }
+            } else if (source === "snapshot") {
+                const position = await database.log.position();
+                await database.log.at(position).rows(note, { limit: limit ?? 50 });
+            } else if (limit === undefined) {
+                this.#noteReads += 1;
+                const key = `note-${(this.#noteReads % this.#notes) + 1}`;
+                await database.select().from(note).where(eq(note.id, key));
+            }
+            // read a page of notes in scope
+            else {
+                await database.select().from(note).where(eq(note.scope, SCOPE)).limit(limit);
+            }
         }
         // update the note inserted last
         else if ("update" in step) {
@@ -131,10 +156,24 @@ export class DatabaseDriver implements Driver<DatabaseStep, DatabaseObservation>
                 transaction.write({ table: note, before: null, after: row }),
             );
         }
-        // store a blob of the given bytes, filled by its number
+        // store one blob or a batch of distinct blobs of the given bytes
         else if ("store" in step) {
-            const bytes = new Uint8Array(step.store.bytes).fill(this.#stored.length % BYTE_VALUES);
-            this.#stored.push(await this.#blobs.write(chunked(bytes)));
+            const count = step.store.count;
+            if (count === undefined) {
+                const bytes = blobBytes(step.store.bytes, this.#stored.length);
+                this.#stored.push(await this.#blobs.write(chunked(bytes)));
+            }
+            // write a batch of blobs in one put call, as a build store writes a package's files
+            else {
+                const base = this.#stored.length;
+                const uploads = await Promise.all(
+                    Array.from({ length: count }, (_, index) =>
+                        BlobUpload.bytes(blobBytes(step.store.bytes, base + index), this.#crypto),
+                    ),
+                );
+                await this.#blobs.put(uploads);
+                this.#stored.push(...uploads.map((upload) => upload.digest));
+            }
         }
         // read the next stored blob in turn, which no earlier read cached
         else if ("fetch" in step) {
@@ -183,6 +222,18 @@ export class DatabaseDriver implements Driver<DatabaseStep, DatabaseObservation>
     #latest(): string {
         return `note-${this.#notes}`;
     }
+}
+
+/** Build distinct deterministic bytes for a numbered blob. */
+function blobBytes(length: number, number: number): Uint8Array<ArrayBuffer> {
+    // fill the payload and stamp its index so batches past 256 blobs remain distinct
+    const bytes = new Uint8Array(length).fill(number % BYTE_VALUES);
+    const view = new DataView(bytes.buffer);
+    if (length >= 4) {
+        view.setUint32(0, number);
+    }
+
+    return bytes;
 }
 
 /** Stream bytes as one chunk. */
