@@ -308,6 +308,8 @@ export interface CustomDefinition<
     readonly target?: Target;
     /** The condition every object a scoped method acts on meets, else the input's fields. */
     readonly selected?: (input: JsonObject) => JsonCondition;
+    /** The condition its target meets, offered and run only on objects that meet it. */
+    readonly where?: JsonCondition;
     /** The inverse method name, or a function deriving inverse calls. */
     readonly inverse?: string | ((step: Step) => readonly sync.Call[] | undefined);
     /** Compose a step into the previous one as one call doing both, absent when apart. */

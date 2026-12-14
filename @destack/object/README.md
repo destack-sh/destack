@@ -1505,6 +1505,7 @@ export async function block(
 ### Add a method
 
 A type declares its own method for changes beyond `update`.
+Its `where` condition limits it to the objects that meet it: people see it offered only there, and a call on another object fails.
 
 ```ts
 import { argument, plural, t } from "@destack/locale";
@@ -1521,7 +1522,11 @@ export const list = defineObject(
         traits: [shareable({})],
     },
     (method) => ({
-        archive: method.mutation({ title: t`Archive`, permission: "write" }),
+        archive: method.mutation({
+            title: t`Archive`,
+            permission: "write",
+            where: { archivedAt: { isNull: true } },
+        }),
     }),
 ).implement({
     methods: {

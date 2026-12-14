@@ -1474,6 +1474,27 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         else if (isArchived && !isOwn && method.mutates && !ARCHIVE_METHODS.has(method.kind)) {
             throw ObjectError.of("OBJECT_BLOCKED", `cannot change ${kind}: archived`);
         }
+        // refuse a target outside the method's condition
+        else if (method.where !== undefined && !this.#meets(method.where, target)) {
+            throw ObjectError.of(
+                "OBJECT_BLOCKED",
+                `cannot change ${kind}: does not meet the condition of the method`,
+            );
+        }
+    }
+
+    /** Report whether a method's target meets its condition. */
+    #meets(where: JsonCondition, target: Row): boolean {
+        // decide the condition on the target's columns, as it reads only its target
+        const definition = this.table[TABLE];
+        const columns = definition.encode(definition.row(target));
+
+        return Condition.matches(definition.condition(where), this.table, columns, (variable) => {
+            throw ObjectError.of(
+                "DECLARATION_INVALID",
+                `variable '${variable}' is invalid: a method's condition reads only its target`,
+            );
+        });
     }
 
     /** Refuse writing one of the type's predefined rows. */
@@ -2858,18 +2879,24 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
     #runsOn(name: string, row: JsonObject): boolean {
         // compare each column the state needs with the row's, an object without it never in it
         const isSet = (column: string) => row[column] !== undefined && row[column] !== null;
-        const states = METHOD_STATES[this.method(name).kind] ?? {};
+        const method = this.method(name);
+        const states = METHOD_STATES[method.kind] ?? {};
         const isFit = (["deleted", "archived"] as const).every((state) => {
             const needed = states[state];
 
             return needed === undefined || needed === isSet(STATE_COLUMNS[state]);
         });
 
+        // run only on objects that meet the method's condition
+        const isMet =
+            method.where === undefined || this.#meets(method.where, Table.parse(this.table, row));
+
         // let go of and take back only what a declaration manages
         const isDetached = MANAGED_METHODS[name];
 
         return (
             isFit &&
+            isMet &&
             (isDetached === undefined ||
                 (isSet("managerInstallationId") && isDetached === isSet("detachedAt")))
         );
@@ -4608,6 +4635,11 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                 );
             }
             declared.validate?.(type);
+
+            // require the columns a method's condition reads
+            if (declared.where !== undefined) {
+                Condition.render(type.table[TABLE].condition(declared.where), type.table);
+            }
 
             // require the unique key a method finds its object by
             if (declared.key !== undefined) {

@@ -1,7 +1,7 @@
 import { Caller, type Creation } from "@destack/access";
 import type { InputObject, InputSchema } from "./input.ts";
 import { schema } from "@destack/schema";
-import { type Expression, Row, type Table } from "@destack/db";
+import { type Expression, type JsonCondition, Row, type Table } from "@destack/db";
 import type * as sync from "@destack/sync";
 import type {
     HandleFunction,
@@ -254,6 +254,8 @@ export interface Method<Configuration extends MethodConfiguration = MethodConfig
     };
     /** What the method acts on, its loaded target when absent. */
     readonly target?: OptionOf<Configuration, "target", "object">;
+    /** The condition its target meets, offered and run only on objects that meet it. */
+    readonly where?: JsonCondition;
     /** What the method returns. */
     readonly result: "object" | "page" | "value";
     /** Whether clients predict the method. */
