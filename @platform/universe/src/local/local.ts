@@ -577,7 +577,7 @@ export class LocalUniverse {
         return true;
     }
 
-    /** Clone a checkout's committed HEAD into the universe's releases, answering the clone's path. */
+    /** Clone a checkout's committed HEAD into the universe's releases, answering its path. */
     async #clone(checkout: string): Promise<string> {
         // replace the clone of a setup that stopped early
         const { files } = this.environment;
