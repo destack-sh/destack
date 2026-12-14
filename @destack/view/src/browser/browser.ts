@@ -300,6 +300,7 @@ export async function mount(
     environment: Environment<"workers" | BrowserCapability>,
 ): Promise<() => Promise<void>> {
     // read the view's context from the page, and the release its package's build serves
+    const loaded = environment.clock.now();
     const { view, declared } = module;
     const element = document.getElementById(CONTEXT_ELEMENT);
     if (element === null) {
@@ -328,9 +329,16 @@ export async function mount(
         window,
     );
 
-    // mount the page in a span, each of its phases in its own
+    // record the page loading its modules, timed before its telemetry started
     const instruments = TelemetryScope.of(import.meta.destack.package, telemetry);
+    const start = performance.timeOrigin;
+    instruments.span.record(
+        "destack.page.load",
+        {},
+        { start, end: loaded, elapsed: loaded - start },
+    );
 
+    // mount the page in a span, each of its phases in its own
     return await instruments.span(
         "destack.page.mount",
         { "destack.view.name": view.name },
