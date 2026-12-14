@@ -166,7 +166,7 @@ export class BunWorkload {
             // end the workload on following refused for good, unless it stopped
             if (!stopped.signal.aborted) {
                 report(error);
-                stopped.abort();
+                stopped.abort(error);
             }
         });
         const running = () => present(current, "the workload's first copy");

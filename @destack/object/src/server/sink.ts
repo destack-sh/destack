@@ -106,23 +106,44 @@ export class ObjectSink {
         const started = this.store.clock.now();
         const waiting = new sync.ReplicaSet(database).waitAt(replicas, watermark, signal);
         await waiting.catch(async (error: unknown) => {
-            // record the late replicas
+            // read the replica positions at the failure
             const waited = this.store.clock.now() - started;
             const { log: telemetry } = TelemetryScope.of(
                 import.meta.destack.package,
                 this.store.environment.telemetry,
             );
             const positions = await new sync.ReplicaSet(database).homes(replicas);
-            for (const { name, scope, home } of sync.ReplicaSet.late(positions, watermark)) {
+            const lateReplicas = sync.ReplicaSet.late(positions, watermark);
+            const reported = lateReplicas.length > 0 ? lateReplicas : positions;
+
+            // log when no replicas were checked
+            if (reported.length === 0) {
                 telemetry.warn("destack.replica.waited", {
-                    "destack.replica.name": name,
-                    "destack.replica.scope": scope,
-                    ...(home === undefined ? {} : { "destack.replica.sequence": home.sequence }),
+                    "destack.replica.count": 0,
                     "destack.watermark.log": log,
                     "destack.watermark.epoch": epoch,
                     "destack.watermark.sequence": sequence,
                     "destack.wait.duration": waited,
                 });
+            }
+            // log each late or mismatched replica with its actual log and sequence
+            else {
+                for (const { name, scope, home } of reported) {
+                    telemetry.warn("destack.replica.waited", {
+                        "destack.replica.name": name,
+                        "destack.replica.scope": scope,
+                        ...(home === undefined
+                            ? {}
+                            : {
+                                  "destack.replica.log": home.log,
+                                  "destack.replica.sequence": home.sequence,
+                              }),
+                        "destack.watermark.log": log,
+                        "destack.watermark.epoch": epoch,
+                        "destack.watermark.sequence": sequence,
+                        "destack.wait.duration": waited,
+                    });
+                }
             }
             throw error;
         });

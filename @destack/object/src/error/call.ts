@@ -36,6 +36,7 @@ export const DECLARED_ERRORS = {
     UNPROCESSABLE_CONTENT: { status: CALL_ERROR_STATUSES.UNPROCESSABLE_CONTENT },
     TOO_MANY_REQUESTS: { status: CALL_ERROR_STATUSES.TOO_MANY_REQUESTS },
     SERVICE_UNAVAILABLE: { status: CALL_ERROR_STATUSES.SERVICE_UNAVAILABLE },
+    GATEWAY_TIMEOUT: { status: CALL_ERROR_STATUSES.GATEWAY_TIMEOUT },
 } as const satisfies Partial<Record<CallErrorCode, { readonly status: number }>>;
 
 /** The data the failures of some declared codes carry, which their errors validate when made. */
