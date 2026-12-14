@@ -144,6 +144,8 @@ export function FrameElement(properties: {
                             src={at()}
                             title={properties.title}
                             allow="clipboard-read; clipboard-write; fullscreen"
+                            data-slot={properties.frame.isShown() ? undefined : "loading"}
+                            aria-busy={properties.frame.isShown() ? undefined : "true"}
                             {...style.attrs([
                                 styles.frame,
                                 !properties.frame.isShown() && styles.hidden,
