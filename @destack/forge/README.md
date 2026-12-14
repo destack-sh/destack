@@ -4,13 +4,13 @@ Host the Git repositories of accounts and publish, resolve and distribute their 
 
 ## Overview
 
-`@destack/forge` is GitHub-style hosting that implements `@destack/registry`: Git repositories, packages, releases by image, and tags, in every account's home.
+`@destack/forge` is code hosting in every account's home, like GitHub with packages released as images.
+You host Git repositories, and publish packages as releases under tags through `@destack/registry`.
 
 1. **Installation**: install the forge in an account's home.
 2. **Repositories**: host, mirror and push Git repositories as `repository` objects.
 3. **Releases**: publish a package's image as a `release`, tag it, and deprecate it.
 4. **npm clients**: install releases with npm's clients.
-5. **Testing**: test against a forge with `TestForge`.
 
 For example, this is how you create a hosted repository, and lease write access to push to it.
 
@@ -61,7 +61,7 @@ git clone https://destack.app/@ada/site.git
 
 #### Mirrors
 
-A mirror reads its references with the credential the forge keeps in its vault.
+A mirror reads its references with the credential in the vault of the forge.
 
 ```ts
 import type registryPackage from "@destack/registry/package";
@@ -101,8 +101,8 @@ export async function mirrorSite(
 destack publish ./@example/site --tag latest
 ```
 
-A release is created from a pushed image, at the version its root build has, and refused while a required package has no release in range.
-Prereleases are dev versions, and the forge keeps each package's newest ones and the tagged ones, deleting the rest.
+`release.create` takes a pushed image, at the version of its root build, and refuses while a required package has no release in range.
+Prereleases are dev versions, and the forge retains the newest and the tagged prereleases of each package, and deletes the rest.
 
 ```sh
 destack releases --where 'package.name = "@example/site"'
@@ -110,7 +110,7 @@ destack releases --where 'package.name = "@example/site"'
 
 #### Deprecation
 
-A deprecated release still resolves, with a message saying what to use.
+A deprecated release still resolves, with a message that points to the release to use.
 
 ```ts
 import type registryPackage from "@destack/registry/package";
@@ -130,14 +130,16 @@ export async function deprecate(
 
 ### npm clients
 
-The forge answers npm clients below its `/.npm` mount and a universe's identifier, read-only: a package's listing, and each release's sources as a tarball.
-A release keeps its tarball and its listing entry from its publish, so neither request packs anything.
+The forge serves npm clients below its `/.npm` mount and a universe's identifier, read-only: a package's listing, and each release's sources as a tarball.
+A release stores its tarball and its listing entry at publish, and both requests serve them as stored.
 
 ```sh
 npm install @example/site --registry "https://destack.app/.npm/$UNIVERSE"
 ```
 
-### Testing
+## Examples
+
+### Test with a forge
 
 `TestForge` serves an account's home with the forge installed.
 
@@ -154,10 +156,10 @@ const packages = await forge.client(owner).package.findMany({ scope: forge.home.
 
 ### GitHub
 
-Repositories, releases and tags follow GitHub's.
+Repositories, releases and tags follow GitHub, with each account's repositories in its home.
 
-| GitHub          | `@destack/forge`    | Difference                                                           |
-| --------------- | ------------------- | -------------------------------------------------------------------- |
-| repositories    | `repository`        | Also mirrors any Git remote, with its credential in a vault.         |
-| releases        | `release`           | A release is an image of builds, checked by content.                 |
-| one global host | each account's home | Repositories and releases stay in the account's home, in its region. |
+| GitHub          | `@destack/forge`    | Difference                     |
+| --------------- | ------------------- | ------------------------------ |
+| repositories    | `repository`        | mirrors any Git remote         |
+| releases        | `release`           | an image of builds, by content |
+| one global host | each account's home | in the region of the account   |
