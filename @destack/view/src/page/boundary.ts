@@ -36,10 +36,7 @@ export function Boundary(properties: BoundaryProperties): JSX.Element {
             } else {
                 telemetry.log.info("destack.view.failed", {
                     "destack.view.state": state,
-                    "destack.failure.code": failure.code,
-                    "destack.failure.reason": failure.reason,
-                    "destack.failure.domain": failure.domain,
-                    "destack.failure.message": failure.message,
+                    ...Failure.attributes(failure),
                 });
             }
 
