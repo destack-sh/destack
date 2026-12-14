@@ -134,7 +134,9 @@ export const Placement = Object.assign(PlacementSchema, {
             orderBy: { id: "asc" },
         });
 
-        return candidates.map((candidate) => candidate.id);
+        return candidates
+            .filter((candidate) => candidate.roles.includes("host"))
+            .map((candidate) => candidate.id);
     },
 
     /** Require a standing machine of the space's account, or one of its candidates. */
@@ -143,10 +145,13 @@ export const Placement = Object.assign(PlacementSchema, {
         row: Pick<Placement, "scope">,
         target: Identifier<"machine">,
     ): Promise<Identifier<"machine">> {
-        // read the target, allowing only an enabled or draining live machine
+        // read the target, allowing only an enabled or draining live host machine
         const found = await reader.read(machine.table).findFirst({ where: { id: target } });
         const isStanding =
-            found !== undefined && found.deletedAt === null && found.status !== "disabled";
+            found !== undefined &&
+            found.deletedAt === null &&
+            found.status !== "disabled" &&
+            found.roles.includes("host");
 
         // allow a machine of the account, one in its region hosting it, or a self-hosted one hosting it
         const isAccountMachine = isStanding && found.scope === row.scope;

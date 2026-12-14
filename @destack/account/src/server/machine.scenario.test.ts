@@ -7,7 +7,7 @@ import { Subject } from "@destack/sync";
 import { MemoryKeychain } from "@destack/identity";
 import { expect, test, refusal } from "@destack/test";
 import { MachineKey } from "../client/index.ts";
-import { account, key, Key, Machine, machine } from "../object/index.ts";
+import { account, key, Key, Machine, machine, Placement } from "../object/index.ts";
 import { TestAccount, type TestPerson, OWNER_EMAIL, STRANGER_EMAIL } from "../test/index.ts";
 
 /** A year and a day, past every key's lifetime, in milliseconds. */
@@ -303,11 +303,52 @@ test("refuse a managed machine's tunnel", async () => {
     );
 
     expect([reported, relayed]).toEqual([
-        ["BAD_REQUEST", "HOST_REPORT_INVALID", "host report is invalid: missing host"],
+        [
+            "BAD_REQUEST",
+            "HOST_REPORT_INVALID",
+            "host report is invalid: a managed machine reports no host",
+        ],
         [
             "FORBIDDEN",
             "MACHINE_MANAGED_DENIED",
             `machine '${cloud.machineId}' is forbidden: a managed machine, so it answers at its URL`,
+        ],
+    ]);
+});
+
+test("update roles and labels, refusing placement on a runner", async () => {
+    // enroll a machine with default roles and labels
+    await using fixture = await TestAccount.open();
+    const owner = await fixture.signIn(OWNER_EMAIL);
+    const { id: accountId } = await fixture.createAccount(owner);
+    const enrolled = await fixture.enroll(accountId, owner);
+    const machines = owner.client(accountPackage).machine;
+    const initial = await machines.get({ scope: accountId, id: enrolled.machineId });
+
+    // restrict the machine to runner-only with labels
+    const updated = await machines.update({
+        accountId,
+        id: enrolled.machineId,
+        roles: ["runner"],
+        labels: { gpu: "true", host: "mac-mini" },
+    });
+    const refused = await refusal(
+        Placement.requireMachine(
+            fixture.storage.database.snapshot(),
+            { scope: accountId },
+            enrolled.machineId,
+        ),
+    );
+
+    expect([initial.roles, initial.labels, updated.roles, updated.labels, refused]).toEqual([
+        ["host", "runner"],
+        {},
+        ["runner"],
+        { gpu: "true", host: "mac-mini" },
+        [
+            "BAD_REQUEST",
+            "MACHINE_INVALID",
+            `machine '${enrolled.machineId}' is invalid: not a standing machine of the space's account or one hosting it`,
         ],
     ]);
 });

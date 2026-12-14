@@ -19,6 +19,14 @@ import { argument, plural, t } from "@destack/locale";
 /** The longest machine name, so `<machine>--<handle>` fits one DNS label: see `HANDLE_LENGTH`. */
 const MACHINE_NAME_LENGTH = 37;
 
+/** The roles a machine serves: hosting spaces, running placed steps, or both. */
+export const MACHINE_ROLES = ["host", "runner"] as const;
+
+/** A role a machine serves. */
+export const MachineRole = schema.enum(MACHINE_ROLES);
+/** A role a machine serves. */
+export type MachineRole = schema.Infer<typeof MachineRole>;
+
 /** Whether a machine hosts new work, drains its existing work, or refuses work. */
 const MACHINE_STATUSES = ["enabled", "draining", "disabled"] as const;
 /** Whether a machine hosts new work, drains its existing work, or refuses work. */
@@ -147,6 +155,8 @@ export const machine = defineObject(
 
             /** Whether the machine hosts new work, drains existing work, or neither. */
             status: field.enum(MACHINE_STATUSES).default("enabled"),
+            /** The roles the machine serves: hosting spaces, running placed steps, or both. */
+            roles: field.json(schema.array(MachineRole).min(1)).default(["host", "runner"]),
             /** The Destack version the machine last reported. */
             version: field.string().optional(),
             /** The runtimes the machine can execute. */
@@ -240,14 +250,14 @@ export const machine = defineObject(
     (method) => ({
         list: method.list(),
         enroll: method.create({
-            fields: ["name", "version", "runtimes"],
+            fields: ["name", "version", "runtimes", "roles"],
             variants: { kind: { self: SELF_COLUMNS, managed: MANAGED_COLUMNS } },
             input: KeyProof,
         }),
         declare: method.create({
             permission: "declare",
             visibility: "package",
-            fields: ["name", "size", "rates"],
+            fields: ["name", "size", "rates", "roles"],
             variants: { kind: { managed: MANAGED_COLUMNS } },
             input: KeyProof.pick({ publicKey: true }).extend({
                 /** The URL the managed machine answers at, its endpoint. */
@@ -310,6 +320,10 @@ export const machine = defineObject(
                 account: schema.identifier("account"),
             }),
         }),
+        update: method.update({
+            permission: "operate",
+            fields: ["roles"],
+        }),
         rename: method.mutation({
             title: t.context("action")`Rename`,
             permission: "write",
@@ -329,7 +343,7 @@ export const machine = defineObject(
             if (input.host !== null && !isSelf) {
                 throw AccountError.of(
                     "HOST_REPORT_INVALID",
-                    "host report is invalid: missing host",
+                    "host report is invalid: a managed machine reports no host",
                 );
             } else if (input.host === null && isSelf) {
                 throw AccountError.of(
