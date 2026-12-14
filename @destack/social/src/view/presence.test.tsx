@@ -1,3 +1,4 @@
+import { FALLBACKS } from "@destack/view";
 import { destackTheme } from "@destack/theme/declare";
 import { principal } from "@destack/access";
 import { IconLibrary, IconSprite } from "@destack/icon";
@@ -129,6 +130,7 @@ test("show and leave a presence", async () => {
         element,
         {
             package: import.meta.destack.package,
+            fallbacks: FALLBACKS,
             actions: new ActionRegistry(),
             theme: destackTheme,
             sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
