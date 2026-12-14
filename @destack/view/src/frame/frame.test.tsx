@@ -287,25 +287,25 @@ test("prompt across the frame both ways", async () => {
 test("show an app each entry once, and the last one again to its next document", async () => {
     // show an entry before the app connects, then two more, the last one twice
     const { element, frame, closing } = frameApp();
-    frame.show({ tab: "tab-1", path: "/", index: 0, state: null, type: "replace" });
+    frame.show({ key: "entry-1", path: "/", index: 0, state: null, type: "replace" });
     const first = connect(element.contentWindow, APP_ORIGIN, closing.signal);
     await expect.poll(() => first.called.entries.length).toBe(1);
     frame.show({
-        tab: "tab-1",
+        key: "entry-2",
         path: "/task-1",
         index: 1,
         state: { objects: { task: TASK } },
         type: "push",
     });
     frame.show({
-        tab: "tab-1",
+        key: "entry-2",
         path: "/task-1?tab=activity",
         index: 1,
         state: null,
         type: "replace",
     });
     frame.show({
-        tab: "tab-1",
+        key: "entry-2",
         path: "/task-1?tab=activity",
         index: 1,
         state: null,
@@ -319,18 +319,30 @@ test("show an app each entry once, and the last one again to its next document",
 
     expect({ first: first.called.entries, next: next.called.entries }).toEqual({
         first: [
-            { tab: "tab-1", path: "/", index: 0, state: null, type: "replace" },
+            { key: "entry-1", path: "/", index: 0, state: null, type: "replace" },
             {
-                tab: "tab-1",
+                key: "entry-2",
                 path: "/task-1",
                 index: 1,
                 state: { objects: { task: TASK } },
                 type: "push",
             },
-            { tab: "tab-1", path: "/task-1?tab=activity", index: 1, state: null, type: "replace" },
+            {
+                key: "entry-2",
+                path: "/task-1?tab=activity",
+                index: 1,
+                state: null,
+                type: "replace",
+            },
         ],
         next: [
-            { tab: "tab-1", path: "/task-1?tab=activity", index: 1, state: null, type: "replace" },
+            {
+                key: "entry-2",
+                path: "/task-1?tab=activity",
+                index: 1,
+                state: null,
+                type: "replace",
+            },
         ],
     });
 });

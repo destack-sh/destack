@@ -55,8 +55,6 @@ export interface FrameShell {
 
 /** A framed app as its shell sees it: what it shows and runs, and its status. */
 export class Frame {
-    /** The key of the one tab a page outside a shell shows, which its panels follow. */
-    static readonly page = "page";
     /** The name of the frame's own inspector. */
     static readonly inspector = INSPECTOR;
 

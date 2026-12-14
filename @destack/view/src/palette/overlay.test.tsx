@@ -66,6 +66,7 @@ function palette(overrides: Readonly<Record<string, string | null>> = {}) {
         navigation: {
             currentEntry: {
                 url: "http://notes--personal--florian.localhost:7470/home",
+                key: "entry-1",
                 index: 0,
                 state: null,
             },
@@ -257,7 +258,12 @@ test("route Edit menu undo", () => {
         actions,
         declared: [],
         navigation: {
-            currentEntry: { url: "http://notes.localhost:7470/home", index: 0, state: null },
+            currentEntry: {
+                url: "http://notes.localhost:7470/home",
+                key: "entry-1",
+                index: 0,
+                state: null,
+            },
         },
         localization: () => Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" }),
     });

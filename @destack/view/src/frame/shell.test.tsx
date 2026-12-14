@@ -160,14 +160,14 @@ test("ask the shell for each move, and show each entry it sends", async () => {
     navigation.navigate("/task-2", { history: "replace", state: { objects: { task: TASK } } });
     navigation.back();
     channel.notify("navigation.entry", {
-        tab: "tab-1",
+        key: "entry-2",
         path: "/task-1",
         index: 1,
         state: null,
         type: "traverse",
     });
     channel.notify("navigation.entry", {
-        tab: "tab-1",
+        key: "entry-2",
         path: "/task-1",
         index: 1,
         state: null,

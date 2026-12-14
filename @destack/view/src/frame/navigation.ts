@@ -52,7 +52,9 @@ export class FrameNavigation implements Navigation {
         this.#parameters = ViewHost.parameters(first);
         this.#shell = shell;
         this.#page = page;
-        this.#entry = { url: first.href, index: 0, state: undefined };
+
+        // start at the page's own entry until the shell sends the tab's
+        this.#entry = { url: first.href, key: page.currentEntry.key, index: 0, state: undefined };
     }
 
     /** The current entry. */
@@ -106,15 +108,16 @@ export class FrameNavigation implements Navigation {
     /** Show the entry the shell sent. */
     show(entry: FrameEntry): void {
         // write the entry's address below the root, keeping the host's parameters
-        const { path, index, state, type } = entry;
+        const { path, key, index, state, type } = entry;
         const url = new URL(`${this.#root.pathname}${path}`, this.#root);
         for (const [name, value] of this.#parameters) {
             url.searchParams.set(name, value);
         }
 
         // tell each listener, unless it is the entry shown
-        const isSame = url.href === this.#entry.url && index === this.#entry.index;
-        this.#entry = { url: url.href, index, state };
+        const isSame =
+            url.href === this.#entry.url && key === this.#entry.key && index === this.#entry.index;
+        this.#entry = { url: url.href, key, index, state };
         if (!isSame) {
             for (const listener of this.#listeners) {
                 listener({ entry: this.#entry, type });
