@@ -1,3 +1,4 @@
+import { destackTheme } from "@destack/theme/declare";
 import { principal } from "@destack/access";
 import { IconLibrary, IconSprite } from "@destack/icon";
 import { IconSpriteDocument } from "@destack/view";
@@ -11,7 +12,11 @@ import { waitAborted } from "@destack/environment";
 import { Scope } from "@destack/sync";
 import { expect, onTestFinished, test } from "@destack/test";
 import { ActionRegistry, createSignal, ViewMount } from "@destack/view";
+import { ViewContext } from "@destack/view/declare";
 import { renderView, testWorld } from "@destack/view/test";
+import { openOfflineReplica } from "@destack/object/test";
+import { settingReplica } from "@destack/setting/test";
+import type { ObjectReplica } from "@destack/object/client";
 import { presence } from "../object/index.ts";
 import { type Presence, usePresence } from "./presence.ts";
 
@@ -110,6 +115,9 @@ test("show and leave a presence", async () => {
         await storage.close();
     });
 
+    // open the person's settings, which their page reads its style from
+    const settings = await openOfflineReplica(USER, { ...settingReplica, objects: {} }, tab);
+
     // be on the article while viewing it
     const [state, setState] = createSignal<Presence>({ status: "viewing" });
     const element = document.createElement("main");
@@ -123,10 +131,10 @@ test("show and leave a presence", async () => {
         {
             package: import.meta.destack.package,
             actions: new ActionRegistry(),
-            components: () => [],
+            theme: destackTheme,
             sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
             mount: ViewMount.detached({
-                context: {
+                context: ViewContext.parse({
                     installation: "installation-01996ab0-0000-7000-8000-000000000006",
                     space: SPACE,
                     account: "account-01996ab0-0000-7000-8000-000000000002",
@@ -139,9 +147,15 @@ test("show and leave a presence", async () => {
                     base: "",
                     universe: "https://destack.app",
                     catalogs: [],
+                    locale: "en",
+                    timeZone: "UTC",
                     user: USER,
-                },
-                clients: () => new Map([[SPACE, client]]),
+                }),
+                clients: () =>
+                    new Map<string, ObjectReplica>([
+                        [SPACE, client],
+                        [USER.id, settings],
+                    ]),
                 signal: new AbortController().signal,
                 open: refuse,
             }),

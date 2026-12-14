@@ -1174,6 +1174,7 @@
         "@destack/resource": "workspace:*",
         "@destack/setting": "workspace:*",
         "@destack/test": "workspace:*",
+        "@destack/theme": "workspace:*",
         "@types/bun": "1.4.4",
       },
     },
