@@ -417,6 +417,12 @@ export async function mount(
                 stopping.signal,
                 environment,
             ).catch(reportError);
+            // hydrate once the document is complete
+            if (document.readyState === "loading") {
+                await new Promise((resolve) => {
+                    document.addEventListener("DOMContentLoaded", resolve, { once: true });
+                });
+            }
             const dispose = await instruments.span("destack.page.hydrate", {}, () =>
                 hydrate(
                     () =>
