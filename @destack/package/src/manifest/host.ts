@@ -3,14 +3,14 @@ import { PackageError } from "../error/error.ts";
 import { BuildImage } from "./image.ts";
 import { BuildManifest } from "./manifest.ts";
 
-/** The builds a host links an app's images to: its builtins and the packages they reach. */
+/** The builds a host links an app's images to: its builtins, its libraries and what they reach. */
 export class BuildHost {
-    /** The build of each Destack package the builtins reach, the builtins among them, by name. */
+    /** The build of each Destack package the host's builtins and libraries reach, by name. */
     readonly builds: ReadonlyMap<string, Digest>;
     /** The links of each shipped build, from the image that ships it. */
     readonly links: ReadonlyMap<Digest, Readonly<Record<string, Digest>>>;
 
-    /** Keep the builds the builtins reach and the links of every shipped build. */
+    /** Keep the builds the host reaches and the links of every shipped build. */
     constructor(
         builds: ReadonlyMap<string, Digest>,
         links: ReadonlyMap<Digest, Readonly<Record<string, Digest>>>,
@@ -19,26 +19,27 @@ export class BuildHost {
         this.links = links;
     }
 
-    /** Index the builds of some shipped images, the builtins among them by package name. */
+    /** Index each package some shipped images' builtins and libraries reach, by name. */
     static async of(
         images: readonly BuildImage[],
         manifest: (digest: Digest) => Promise<BuildManifest>,
     ): Promise<BuildHost> {
-        // read each shipped build's links, and each builtin build
-        const builtins: Digest[] = [];
+        // read each shipped build's links, each builtin build, and each shipped library
+        const shipped: Digest[] = [];
         const links = new Map<Digest, Readonly<Record<string, Digest>>>();
         for (const image of images) {
             for (const build of BuildImage.builds(image)) {
                 links.set(build, BuildImage.links(image, build));
-                if ((await manifest(build)).role === "builtin") {
-                    builtins.push(build);
+                const { role } = await manifest(build);
+                if (role === "builtin" || (role === "library" && build === image.root)) {
+                    shipped.push(build);
                 }
             }
         }
 
-        // index each Destack package the builtins reach by name, as a page loads one build of each
+        // index each Destack package they reach by name, as a page loads one build of each
         const builds = new Map<string, Digest>();
-        const reached = new Set(builtins);
+        const reached = new Set(shipped);
         for (const build of reached) {
             const read = await manifest(build);
             if (BuildManifest.isPackage(read)) {
@@ -46,7 +47,7 @@ export class BuildHost {
                 if ((builds.get(name) ?? build) !== build) {
                     throw PackageError.of(
                         "BUILD_INVALID",
-                        `host is invalid: its builtins reach two builds of package '${name}'`,
+                        `host is invalid: it reaches two builds of package '${name}'`,
                     );
                 }
                 builds.set(name, build);
@@ -61,7 +62,7 @@ export class BuildHost {
         return new BuildHost(builds, links);
     }
 
-    /** Link an image to its host's builtins and to the host's build of each package they reach. */
+    /** Link an image to its host's builtins and to the host's build of each package it reaches. */
     async link(
         image: BuildImage,
         manifest: (digest: Digest) => Promise<BuildManifest>,
