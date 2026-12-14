@@ -2,6 +2,28 @@ import { ExchangeSubject } from "@destack/access/token";
 import { schema } from "@destack/schema";
 import { CONTEXT_ELEMENT, HOST_PARAMETER, ViewContext } from "./context.ts";
 import { ViewError } from "../error/error.ts";
+import { Failure } from "@destack/error";
+
+/** The message a framed page sends its shell once its app fails to load or its origin refuses. */
+export const FrameFailure = schema.object({
+    /** The method that tells of the failure. */
+    destack: schema.literal("frame.fail"),
+    /** Why the page shows no app. */
+    failure: Failure,
+});
+/** The message a framed page sends its shell once it shows no app. */
+export type FrameFailure = schema.Infer<typeof FrameFailure>;
+
+/** The message a framed page sends its shell once the browser fails to fetch its modules. */
+const MODULE_FAILURE: FrameFailure = {
+    destack: "frame.fail",
+    failure: Failure.of(
+        ViewError.of(
+            "VIEW_UNAVAILABLE",
+            "view is unavailable: the browser could not fetch its modules",
+        ),
+    ),
+};
 
 /**
  * The classic script that tells a framing shell once the browser fails to fetch a module.
@@ -14,7 +36,7 @@ const host = new URL(location.href).searchParams.get(${JSON.stringify(HOST_PARAM
 if (host !== null) {
     addEventListener("error", (event) => {
         if (event.target instanceof HTMLScriptElement && event.target.type === "module") {
-            parent.postMessage({ destack: "frame.fail" }, new URL(host).origin);
+            parent.postMessage(${JSON.stringify(MODULE_FAILURE)}, new URL(host).origin);
         }
     }, { capture: true });
 }

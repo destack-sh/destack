@@ -1,10 +1,10 @@
 import { present } from "@destack/schema";
-import { ViewError } from "../error/error.ts";
+import type { Failure } from "@destack/error";
+import { FrameFailure } from "../declare/render.ts";
 import {
     FRAME_METHODS,
     FRAME_FORMAT,
     FrameConnect,
-    FrameFailure,
     FrameMessage,
     FrameMethod,
     type FrameMethodFrom,
@@ -91,6 +91,7 @@ export class FrameChannel<Side extends FrameSide> {
         signal: AbortSignal,
         opened: (channel: FrameChannel<"shell">) => void,
         failed: (failure: Error) => void,
+        refused: (failure: Failure) => void,
     ): void {
         // close each channel as the next opens, and take connects from the first origin alone
         let closing: AbortController | undefined;
@@ -118,14 +119,9 @@ export class FrameChannel<Side extends FrameSide> {
                     ),
                 );
             }
-            // fail on a page that could not load its app
+            // take the failure of a page that shows no app
             else if (failure.success) {
-                failed(
-                    ViewError.of(
-                        "VIEW_UNAVAILABLE",
-                        `view '${element.title}' is unavailable: the browser could not fetch its modules`,
-                    ),
-                );
+                refused(failure.data.failure);
             }
             // refuse a connect in another shape or format
             else if (!connect.success) {

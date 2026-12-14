@@ -1,6 +1,7 @@
 import type { DeclarationReference } from "@destack/package/declare";
 import type { ViewPath } from "@destack/package/manifest";
 import type { ObjectReference } from "@destack/sync";
+import { Failure } from "@destack/error";
 import { type JsonObject, present } from "@destack/schema";
 import { createContext, useContext } from "../solid/context.ts";
 import { type Accessor, createEffect, createSignal } from "../solid/reactive.ts";
@@ -120,6 +121,17 @@ export class Frame {
             signal,
             (channel) => this.#open(channel, log),
             (failure) => this.#fail(failure),
+            (failure) => {
+                // show why the page shows no app, and log it
+                this.#set.failure(Failure.error(failure));
+                log.info("destack.frame.refused", {
+                    ...this.#attributes(),
+                    "destack.failure.code": failure.code,
+                    "destack.failure.reason": failure.reason,
+                    "destack.failure.domain": failure.domain,
+                    "destack.failure.message": failure.message,
+                });
+            },
         );
     }
 

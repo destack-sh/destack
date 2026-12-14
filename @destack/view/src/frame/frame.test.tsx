@@ -356,24 +356,23 @@ test("refuse a connect in a format the shell does not speak", async () => {
     });
 });
 
-test("fail a view whose page cannot load its app, until the app connects", async () => {
-    // tell of a failed load from the app's window, then connect the reloaded app
+test("fail a view whose page shows no app, until the app connects", async () => {
+    // tell of a refused page from the app's window, then connect the reloaded app
     const { element, frame, closing } = frameApp();
-    element.title = "Tasks";
     const errors = reported();
-    const data = { destack: "frame.fail" };
+    const failure = Failure.http("NOT_FOUND", "screen of '/page-gone' not found");
+    const data = { destack: "frame.fail", failure };
     const source = element.contentWindow;
     window.dispatchEvent(new MessageEvent("message", { data, source, origin: APP_ORIGIN }));
     flush();
-    const shown = frame.failure()?.message;
+    const shown = Failure.of(frame.failure());
     connect(element.contentWindow, APP_ORIGIN, closing.signal);
     flush();
 
-    // expect the failure reported and shown on the frame, until the app connects
-    const failed = "view 'Tasks' is unavailable: the browser could not fetch its modules";
+    // expect the page's failure on the frame, which its origin reported, until the app connects
     expect({ errors, shown, cleared: frame.failure() }).toEqual({
-        errors: [failed],
-        shown: failed,
+        errors: [],
+        shown: failure,
         cleared: null,
     });
 });
