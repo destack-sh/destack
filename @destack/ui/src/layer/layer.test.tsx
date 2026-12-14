@@ -1,7 +1,8 @@
 import type { Scheduler } from "@destack/environment";
 import { present } from "@destack/schema";
-import { expect, test } from "@destack/test";
-import { TopLayer } from "./index.ts";
+import { expect, onTestFinished, test } from "@destack/test";
+import { stubPopovers } from "@destack/view/test";
+import { Dismissal, TopLayer } from "./index.ts";
 
 test("follow the topmost modal", () => {
     // open two modals, close the lower one first, then the top one
@@ -104,4 +105,30 @@ test("end the wait on refusal", async () => {
     await Promise.resolve();
 
     expect(ran).toEqual(["shown"]);
+});
+
+test("dismiss a popover as focus moves into a frame outside it", () => {
+    // open a popover beside a frame
+    stubPopovers();
+    const popover = document.createElement("div");
+    popover.popover = "auto";
+    const frame = document.createElement("iframe");
+    document.body.append(popover, frame);
+    onTestFinished(() => {
+        popover.remove();
+        frame.remove();
+    });
+    popover.showPopover();
+    const dismissal = new Dismissal();
+    dismissal.start(popover);
+    onTestFinished(() => dismissal.stop());
+
+    // move focus into the frame
+    frame.focus();
+    window.dispatchEvent(new FocusEvent("blur"));
+
+    // expect the popover hidden
+    expect([popover.matches(":popover-open"), dismissal.change(popover, undefined).reason]).toEqual(
+        [false, "focus-out"],
+    );
 });
