@@ -81,7 +81,7 @@ import {
 } from "./set.ts";
 
 /** The staged pages a run's completion reads at once. */
-const STAGED_BATCH = 16;
+const STAGED_BATCH = 8;
 
 /** The retained keys a snapshot's completion reads at once. */
 const PRUNE_BATCH = 1000;
@@ -1436,7 +1436,7 @@ export class Replica {
         // write the staged and completing pages, past the changes of retired tables, and prune what a snapshot left out
         const delivered = run.isSnapshot ? this.#deliveries() : undefined;
         const left = new Set(retired.map((table) => table[TABLE].sqlName));
-        const staging = await this.#writeStaged(transaction, run.staged, delivered, left, options);
+        const staging = await this.#writeStage(transaction, run.staged, delivered, left, options);
         const written = (await this.#write(transaction, page, delivered, left, options)) ?? staging;
         const relayed = page.origin ?? written;
         if (delivered !== undefined) {
@@ -1661,8 +1661,8 @@ export class Replica {
         return new Map(this.tables.map((table) => [table[TABLE].sqlName, new Set<string>()]));
     }
 
-    /** Write the staged pages in batches, returning a relaying source's last home position. */
-    async #writeStaged(
+    /** Write the stage's pages in batches, returning a relaying source's last home position. */
+    async #writeStage(
         transaction: DatabaseConnection,
         staged: number,
         delivered: ReadonlyMap<string, Set<string>> | undefined,
@@ -1684,10 +1684,22 @@ export class Replica {
                 )
                 .orderBy(asc(replicaPage.index));
 
-            // write each page
-            for (const row of batch) {
+            // merge snapshot pages per table to cut upsert round trips, else write each page in order
+            if (delivered !== undefined) {
                 relayed =
-                    (await this.#write(transaction, row.page, delivered, left, options)) ?? relayed;
+                    (await this.#writeBatch(
+                        transaction,
+                        batch.map((row) => row.page),
+                        delivered,
+                        left,
+                        options,
+                    )) ?? relayed;
+            } else {
+                for (const row of batch) {
+                    relayed =
+                        (await this.#write(transaction, row.page, delivered, left, options)) ??
+                        relayed;
+                }
             }
         }
 
@@ -1717,10 +1729,30 @@ export class Replica {
         page: Page,
         delivered: ReadonlyMap<string, Set<string>> | undefined,
         left: ReadonlySet<string>,
+        options: ApplyOptions,
+    ): Promise<LogPosition | undefined> {
+        return this.#writeBatch(transaction, [page], delivered, left, options);
+    }
+
+    /** Write pages merged per table, returning a relaying source's last home position. */
+    async #writeBatch(
+        transaction: DatabaseConnection,
+        pages: readonly Page[],
+        delivered: ReadonlyMap<string, Set<string>> | undefined,
+        left: ReadonlySet<string>,
         { open }: ApplyOptions,
     ): Promise<LogPosition | undefined> {
-        // batch each table's writes
-        const { batches, origin } = await this.#collect(page, delivered, left, open);
+        // batch each table's writes across the pages
+        const batches = new Map<Table, Batch>();
+        let origin: LogPosition | undefined;
+        const results: NonNullable<Page["results"]>[number][] = [];
+        for (const page of pages) {
+            const collected = await this.#collect(page, delivered, left, open, batches);
+            origin = collected.origin ?? origin;
+            if (page.results !== undefined) {
+                results.push(...page.results);
+            }
+        }
 
         // delete the removed rows children first and write the retained rows parents first
         const ordered = this.tables.flatMap((table): [Table, Batch][] => {
@@ -1733,11 +1765,11 @@ export class Replica {
             await this.#exclude(transaction, table, keys);
         }
         for (const [table, batch] of ordered) {
-            await this.#writeShown(transaction, table, batch);
+            await this.#writeRows(transaction, table, batch);
         }
 
         // retain the groups
-        await this.#storeResults(transaction, page.results ?? []);
+        await this.#storeResults(transaction, results);
 
         return origin;
     }
@@ -1748,12 +1780,12 @@ export class Replica {
         delivered: ReadonlyMap<string, Set<string>> | undefined,
         left: ReadonlySet<string>,
         open: ApplyOptions["open"],
+        batches: Map<Table, Batch> = new Map<Table, Batch>(),
     ): Promise<{
         readonly batches: Map<Table, Batch>;
         readonly origin: LogPosition | undefined;
     }> {
         // collect each change in commit order
-        const batches = new Map<Table, Batch>();
         let origin: LogPosition | undefined;
         for (const change of page.changes) {
             const table = this.#replicated.get(change.table);
@@ -1803,10 +1835,12 @@ export class Replica {
     }
 
     /** Write a table's retained rows of one page and record them as included. */
-    async #writeShown(transaction: DatabaseConnection, table: Table, batch: Batch): Promise<void> {
+    async #writeRows(transaction: DatabaseConnection, table: Table, batch: Batch): Promise<void> {
         // write the retained rows with hidden columns cleared and record them as included
         const rows = await this.#conceal(transaction, table, batch.shown, batch.hidden);
-        const isKeyed = table[TABLE].uniqueKeys.some((unique) => unique.where === undefined);
+        const isKeyed = table[TABLE].uniqueKeys
+            .slice(1)
+            .some((unique) => unique.where === undefined);
         // write a table of no further unique key directly, as its rows conflict only by their own key
         if (!isKeyed) {
             await transaction.upsert(table, rows);
