@@ -19,9 +19,9 @@ import type { TraitBehavior } from "./trait.ts";
 /** Who created a record and who last changed it, absent for the platform's writes. */
 const RECORD_FIELDS = {
     /** The subject whose call created the record. */
-    createdBy: field.subject().optional().stamped(),
+    createdBy: field.subject().optional().readOnly(),
     /** The subject whose call last changed the record. */
-    updatedBy: field.subject().optional().stamped(),
+    updatedBy: field.subject().optional().readOnly(),
 };
 
 /** Declare the columns every record has. */

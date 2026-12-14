@@ -335,7 +335,7 @@ export const FIELD_MODIFIERS = [
     "open",
     "local",
     "immutable",
-    "stamped",
+    "readOnly",
     "caller",
     "now",
     "guard",
@@ -1023,9 +1023,9 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
         return targets === undefined ? [] : ReferenceTargets.isList(targets) ? targets : undefined;
     }
 
-    /** Whether the store stamps the value on writes, which callers never write or fill. */
-    get isStamped(): boolean {
-        return this.written === false && this.fill === undefined;
+    /** Whether the store sets the value, callers never writing it. */
+    get isReadOnly(): boolean {
+        return this.written === false;
     }
 
     /** Whether a foreign key checks the reference: one type, unless deleting it keeps the row. */
@@ -1422,15 +1422,17 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
 
     /** Declare the field holding the time this state field last changed, read as the field is. */
     changeTime(): Field {
-        // stamp the time, guarding its reads by this field's own read permission
-        const time = field.time().optional().stamped();
+        // leave the time to the store, guarding its reads by this field's own read permission
+        const time = field.time().optional().readOnly();
         const read = this.access?.read;
 
         return read === undefined ? time : time.guard({ read });
     }
 
-    /** Leave the value to the store, which stamps it, callers never writing it. */
-    stamped(): Field<Override<Configuration, { readonly default: true; readonly written: false }>> {
+    /** Leave the value to the store, which sets it, callers never writing it. */
+    readOnly(): Field<
+        Override<Configuration, { readonly default: true; readonly written: false }>
+    > {
         return this.#with({ ...this.#flags, isDefault: true, written: false });
     }
 
@@ -1520,7 +1522,7 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
                 ? [{ builder: "immutable", arguments: [] }]
                 : []),
             ...(this.written === false && this.fill === undefined && plain.written !== false
-                ? [{ builder: "stamped", arguments: [] }]
+                ? [{ builder: "readOnly", arguments: [] }]
                 : []),
             ...(this.fill !== undefined && plain.fill === undefined
                 ? [{ builder: this.fill, arguments: [] }]

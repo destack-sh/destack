@@ -338,7 +338,7 @@ test("roundtrip write modes", () => {
             fields: {
                 code: field.reference(note).immutable(),
                 title: field.string(),
-                seen: field.time().optional().stamped(),
+                seen: field.time().optional().readOnly(),
             },
             access: { permissions: ["read", "create", "write"] },
         },

@@ -27,7 +27,7 @@ const VERIFICATION_FIELDS = {
     verifiedBy: field
         .subject()
         .optional()
-        .stamped()
+        .readOnly()
         .labeled(t.context("label")`Verified by`),
     /** The time the verification runs out, absent while unverified or verified for good. */
     verifiedUntil: field
@@ -38,7 +38,7 @@ const VERIFICATION_FIELDS = {
     flaggedBy: field
         .subject()
         .optional()
-        .stamped()
+        .readOnly()
         .labeled(t.context("label")`Flagged by`),
 };
 

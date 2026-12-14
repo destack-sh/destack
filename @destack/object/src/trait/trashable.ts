@@ -92,7 +92,7 @@ const PURGE_ROWS = 100;
 /** The subject that deleted a record, absent until then. */
 const DELETION_FIELDS = {
     /** The subject whose call deleted the record. */
-    deletedBy: field.subject().optional().stamped(),
+    deletedBy: field.subject().optional().readOnly(),
 };
 
 /** Objects deleted to a trash, restorable within a window and purged after it. */

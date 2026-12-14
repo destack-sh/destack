@@ -1366,7 +1366,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return this.definition.created;
     }
 
-    /** List the fields a write changed, besides stamps, between a row before and after. */
+    /** List the fields a write changed, besides unfilled read-only ones. */
     changed(before: Row | undefined, after: Row): string[] {
         const encoded = Table.json(this.table, after);
         const prior = before === undefined ? {} : Table.json(this.table, before);
@@ -1374,7 +1374,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return Object.entries(this.fields)
             .filter(
                 ([name, field]) =>
-                    !field.isStamped &&
+                    !(field.isReadOnly && field.fill === undefined) &&
                     canonicalize(prior[name] ?? null) !== canonicalize(encoded[name] ?? null),
             )
             .map(([name]) => name);
@@ -1752,7 +1752,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return this.presentation.card ?? this.shown.slice(0, CARD_FIELDS);
     }
 
-    /** The fields the objects show beside their title and identifier, besides stamps. */
+    /** The fields shown beside the title and identifier, besides unfilled read-only ones. */
     get shown(): readonly string[] {
         // leave out the presentation's own fields, and the numbering its identifier reads
         const { presentation, numbering } = this;
@@ -1781,7 +1781,9 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return Object.entries(this.fields)
             .filter(
                 ([name, field]) =>
-                    !presented.has(name) && !field.isStamped && !UNSHOWN_TYPES.has(field.type),
+                    !presented.has(name) &&
+                    !(field.isReadOnly && field.fill === undefined) &&
+                    !UNSHOWN_TYPES.has(field.type),
             )
             .map(([name]) => name);
     }
