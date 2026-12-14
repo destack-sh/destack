@@ -12,6 +12,7 @@ import {
 } from "@destack/access/authorizer";
 import {
     and,
+    type Condition,
     type JsonCondition,
     Key,
     listed,
@@ -130,6 +131,7 @@ export class Authorization extends access.Authorization {
         object: ObjectType,
         permission: Permission,
         required?: Permission,
+        where: Condition = {},
     ): Promise<SQL> {
         // match exactly where SQL decides
         const table = object.table;
@@ -151,7 +153,7 @@ export class Authorization extends access.Authorization {
         // decide the candidates as a list does, one past the bound
         const candidates = await this.candidates(object, permission, required);
         const rows = await this.snapshot.ordered(table, {
-            where: {},
+            where,
             orderBy: { id: "asc" },
             limit: MAX_READABLE_ROWS + 1,
             visible: {
@@ -178,6 +180,9 @@ export class Authorization extends access.Authorization {
                 "READABLE_INVALID",
                 `relation read of ${object.name} is invalid: reads more than ${MAX_READABLE_ROWS} rows`,
             );
+        }
+        if (rows.length === 0) {
+            return sql`false`;
         }
         const ids = JSON.stringify(rows.map((row) => row["id"]));
 

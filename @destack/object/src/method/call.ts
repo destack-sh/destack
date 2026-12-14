@@ -947,19 +947,44 @@ export class MethodCall<
             return (await reader.row(object.table, { id })) ?? undefined;
         }
 
-        // read each rollup table's readable rows
+        // narrow each rollup table to this object when every rollup reaches it by one foreign key
         const { relations } = this.relations;
-        const tables = Object.values(object.rollups)
-            .flatMap((expression) => Expression.rollups(expression))
-            .flatMap(({ via }) => {
+        const filters = new Map<Table, Condition | undefined>();
+        const record = (table: Table, filter: Condition | undefined) => {
+            if (!filters.has(table)) {
+                filters.set(table, filter);
+            } else if (
+                filter === undefined ||
+                JSON.stringify(filters.get(table)) !== JSON.stringify(filter)
+            ) {
+                filters.set(table, undefined);
+            }
+        };
+        for (const expression of Object.values(object.rollups)) {
+            for (const { via } of Expression.rollups(expression)) {
                 const { table, on } = relations.get(object.table, via);
-
-                return on.kind === "junction" ? [table, on.table] : [table];
-            });
+                // narrow a direct foreign key rollup to this object and its scope
+                if (on.kind === "key") {
+                    const filter: Condition =
+                        on.column === "scope"
+                            ? { [on.column]: id }
+                            : { scope: this.scope, [on.column]: id };
+                    record(table, filter);
+                }
+                // read a junction or tree rollup table without narrowing
+                else if (on.kind === "junction") {
+                    record(table, undefined);
+                    record(on.table, undefined);
+                } else {
+                    record(table, undefined);
+                }
+            }
+        }
         const readable = new Map(
             await Promise.all(
-                [...new Set(tables)].map(
-                    async (table) => [table, await audience.readable(table)] as const,
+                [...filters].map(
+                    async ([table, filter]) =>
+                        [table, await audience.readable(table, filter)] as const,
                 ),
             ),
         );

@@ -283,7 +283,7 @@ export class Follower implements Audience {
     }
 
     /** Match exactly the rows of a table the caller may list, for reads of related rows. */
-    async readable(table: Table): Promise<SQL> {
+    async readable(table: Table, where?: Condition): Promise<SQL> {
         // leave replica records to their queries and unlisted tables empty
         const listed = this.#listed(table);
         if (listed === "query") {
@@ -300,7 +300,7 @@ export class Follower implements Audience {
         }
 
         // match the rows the caller holds the query's permission on
-        return this.#authorization.readable(listed.object, listed.listing, listed.required);
+        return this.#authorization.readable(listed.object, listed.listing, listed.required, where);
     }
 
     /** Report whether a type's rows live at their home in other scopes than the followed one. */
