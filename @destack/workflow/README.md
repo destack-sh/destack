@@ -4,7 +4,8 @@ Run durable functions step by step as objects of the space they run in.
 
 ## Overview
 
-`@destack/workflow` is DBOS: `defineWorkflow` is `@DBOS.workflow()`, each `Step` verb is a `@DBOS.step()`, and a run is a `<workflow>-run` object of its space.
+`@destack/workflow` is Destack's workflow engine, like DBOS with each run an object of its space.
+You write a workflow as steps, and a run resumes where it stopped after a crash or a deploy.
 
 1. **Workflows**: declare a workflow with `defineWorkflow`, and implement it with `implementWorkflow`.
 2. **Steps**: call objects, place work on runners, start child runs and ask for approval, each step recorded once.
@@ -20,7 +21,7 @@ import type { Subject } from "@destack/sync";
 import { defineWorkflow, NO_OUTPUT } from "@destack/workflow";
 import { implementWorkflow } from "@destack/workflow/server";
 
-// declared apart from its implementation, unlike @DBOS.workflow()
+// declare the workflow
 export const summarize = defineWorkflow({
     name: "summarize",
     title: t`Summarize`,
@@ -30,13 +31,13 @@ export const summarize = defineWorkflow({
 
 export const served = implementWorkflow(summarize, {
     run: async (step, input) => {
-        // recorded once across replays, as @DBOS.step()
+        // count once, then pause for five minutes
         await step.run("count", schema.number(), async () => input.text.length);
         await step.sleep("pause", { minutes: 5 });
     },
 });
 
-// a key in place of DBOS's workflow ID: one live run per key
+// start a run, one live run per key
 export function startSummary(actor: Subject) {
     return summarize.start({ text: "Hello" }, { key: "note-1", actor });
 }
@@ -46,15 +47,14 @@ export function startSummary(actor: Subject) {
 
 ### Workflows
 
-`defineWorkflow` declares a workflow apart from its implementation, and a run is an object of its space.
-A run's `key` replaces DBOS's workflow ID, so one run lives per key.
+A package declares a workflow with `defineWorkflow`, and its server implements the workflow with `implementWorkflow`, so clients start runs without the code.
 
 ```ts
 import { t } from "@destack/locale";
 import { schema } from "@destack/schema";
 import { defineWorkflow } from "@destack/workflow";
 
-// declare a workflow that answers a word count
+// declare a workflow that returns a word count
 export const count = defineWorkflow({
     name: "count",
     title: t`Count`,
@@ -63,11 +63,111 @@ export const count = defineWorkflow({
 });
 ```
 
+A run waits only for the object types in `waits`, and a write to one of them wakes it.
+
+```ts excerpt src/workflow/workflow.ts
+/** What a workflow declares. */
+export interface WorkflowDefinition<
+    Input,
+    Output,
+    Waits extends ObjectType = ObjectType,
+    Name extends string = string,
+> {
+    /** The workflow's name, unique among the package's declarations. */
+    readonly name: Name;
+    /** The workflow's name as people read it, such as in a run's history. */
+    readonly title: Message;
+    /** The schema of a run's input. */
+    readonly input: schema.Schema<Input>;
+    /** The schema of a run's output, `NO_OUTPUT` for a workflow returning nothing. */
+    readonly output: schema.Schema<Output>;
+    /** The object types a run waits for, whose writes wake it. */
+    readonly waits?: readonly Waits[];
+    /** How a run retries a failed advance, Temporal's default policy filling what is left out. */
+    readonly retries?: Partial<RetryPolicy>;
+    /** How long a run lasts at most from its creation. */
+    readonly timeout?: Duration;
+    /** How long an ended run stays before it is removed. */
+    readonly expiring?: { readonly after: Duration };
+    /** How often runs start and how many advance at once. */
+    readonly limits?: Limits;
+    /** The declared triggers starting runs, each with its name. */
+    readonly triggers?: readonly TriggerDefinition<Input>[];
+}
+```
+
+`Workflow.start` builds the call that starts a run; a second start with the same `key` returns the live run, or replaces its input with `mode: "replace"`.
+
+```ts excerpt src/workflow/workflow.ts
+/** How a run starts: its actor, the key one live run takes, a repeated start's effect, and when. */
+export interface RunStart {
+    /** The key one live run takes at a time, absent for none. */
+    readonly key?: string;
+    /** What a start of a live run's key does: return it, or replace its input before it begins. */
+    readonly mode?: "dedupe" | "replace";
+    /** When the run starts, at once by default, in UTC epoch milliseconds. */
+    readonly at?: number;
+    /** The principal the run acts as, which its creation records. */
+    readonly actor: Subject;
+    /** The logged transaction whose change started the run for its actor, absent for none. */
+    readonly cause?: string;
+}
+```
+
 ### Steps
 
-#### Objects
+Each verb of `Step` records its result under the name of the step, and a replay returns the recorded result.
+Each step of a run takes a name of its own.
 
-`step.call`, `step.query` and `step.waitFor` call object methods as the run's actor, recording each answer.
+```ts excerpt src/server/step.ts
+export class Step<Waits extends ObjectType = ObjectType> {
+    /** Make an object method call once as the run's actor, waiting for any approval it needs. */
+    call<Result>(name: string, call: sync.Call<Result>): Promise<Result>;
+    /** Read an object query method once as the run's actor. */
+    query<Result>(name: string, call: sync.Call<Result>): Promise<Result>;
+    /** Run local code once, recording its output. */
+    run<Output>(
+        name: string,
+        output: schema.Schema<Output>,
+        work: () => Promise<Output>,
+    ): Promise<Output>;
+    /** Run a registered function once on a runner machine, waiting for its output. */
+    place<Output>(
+        name: string,
+        output: schema.Schema<Output>,
+        work: { readonly function: string; readonly input: JsonValue },
+        runner: ObjectReference,
+    ): Promise<Output>;
+    /** Wait for a duration from the step's first advance. */
+    async sleep(name: string, duration: Duration): Promise<void>;
+    /** Wait until a time. */
+    async sleepUntil(name: string, at: number): Promise<void>;
+    /** Wait for a listing's first object as the run's actor lists it. */
+    async waitFor<Item>(
+        name: string,
+        listing: ObjectCall<Waits, { readonly items: readonly Item[] }>,
+        options: { readonly timeout?: Duration } = {},
+    ): Promise<Item | undefined>;
+    /** Ask approvers to decide on an object, and return the decision, requested past a timeout. */
+    async approve(
+        name: string,
+        subject: ObjectReference,
+        request: ApprovalRequest,
+        ..._undeclared: typeof approval extends Waits ? [] : [never]
+    ): Promise<ApprovalState>;
+    /** Start a run of a workflow the store serves once, and return its output once it ends. */
+    invoke<Input, Output>(
+        name: string,
+        workflow: Workflow<Input, Output> & { readonly run: Waits },
+        input: Input,
+        options: InvokeOptions = {},
+    ): Promise<Output>;
+}
+```
+
+#### Step.call
+
+`step.call`, `step.query` and `step.waitFor` call object methods as the run's actor.
 
 ```ts
 import { argument, plural, t } from "@destack/locale";
@@ -117,17 +217,14 @@ export const drafting = implementWorkflow(draft, {
 });
 ```
 
-#### Runners
+#### Step.place
 
-`step.place` runs a function a runner machine registers by name, once, and answers its output when the runner ends the step.
+`step.place` runs a function that a runner machine registers by name, such as a render that needs a browser, and waits for its output.
 
 ```ts
 import { principal } from "@destack/access";
-import { t } from "@destack/locale";
-import { schema } from "@destack/schema";
 import { Scope } from "@destack/sync";
-import { defineWorkflow, recorded } from "@destack/workflow";
-import { implementWorkflow } from "@destack/workflow/server";
+import { recorded } from "@destack/workflow";
 
 const render = defineWorkflow({
     name: "render",
@@ -146,16 +243,11 @@ export const rendering = implementWorkflow(render, {
 });
 ```
 
-#### Child runs
+#### Step.invoke
 
-`step.invoke` starts another workflow's run once and answers its output.
+`step.invoke` starts a run of another workflow once, and waits for its output.
 
 ```ts
-import { t } from "@destack/locale";
-import { schema } from "@destack/schema";
-import { defineWorkflow } from "@destack/workflow";
-import { implementWorkflow } from "@destack/workflow/server";
-
 const Value = schema.object({ value: schema.number().int() });
 const double = defineWorkflow({ name: "double", title: t`Double`, input: Value, output: Value });
 const sum = defineWorkflow({
@@ -176,18 +268,14 @@ export const summing = implementWorkflow(sum, {
 });
 ```
 
-#### Approvals
+#### Step.approve
 
-`step.approve` asks approvers to decide on an object and answers once enough approve, one rejects, or time runs out.
+`step.approve` asks approvers to decide on an object, and returns once enough approve, one rejects, or the timeout ends.
 
 ```ts
-import { t } from "@destack/locale";
 import { approval } from "@destack/object";
 import type { PackageId } from "@destack/package";
-import { schema } from "@destack/schema";
 import type { Subject } from "@destack/sync";
-import { defineWorkflow } from "@destack/workflow";
-import { implementWorkflow } from "@destack/workflow/server";
 
 export function reviewWorkflow(notes: PackageId, approvers: readonly Subject[]) {
     const review = defineWorkflow({
@@ -250,10 +338,6 @@ export const triage = defineWorkflow({
 A `schedule` trigger starts one run per occurrence.
 
 ```ts
-import { t } from "@destack/locale";
-import { schema } from "@destack/schema";
-import { defineWorkflow, NO_OUTPUT } from "@destack/workflow";
-
 export const remind = defineWorkflow({
     name: "remind",
     title: t`Remind`,
@@ -276,12 +360,10 @@ export const remind = defineWorkflow({
 
 #### Webhooks
 
-A `webhook` trigger starts one run per delivery a `defineWebhook` mount verifies, such as with `StandardSignature`.
+A `webhook` trigger starts one run per delivery that a `defineWebhook` mount verifies, such as with `StandardSignature`.
 
 ```ts
-import { t } from "@destack/locale";
-import { schema } from "@destack/schema";
-import { defineWorkflow, NO_OUTPUT, type Webhook } from "@destack/workflow";
+import type { Webhook } from "@destack/workflow";
 
 export function deliveries(webhook: Webhook) {
     return defineWorkflow({
@@ -303,7 +385,7 @@ export function deliveries(webhook: Webhook) {
 
 ### Limits
 
-`limits` count runs per key, and `retries`, `timeout` and `expiring` bound each run.
+`retries`, `timeout` and `expiring` bound each run, and `limits` bound how many runs start and advance per key.
 
 ```ts
 import { t } from "@destack/locale";
@@ -315,7 +397,7 @@ export const digest = defineWorkflow({
     title: t`Digest`,
     input: schema.object({ person: schema.string() }),
     output: schema.object({ sent: schema.number() }),
-    retries: { maximumAttempts: 3 }, // Temporal's RetryPolicy
+    retries: { maximumAttempts: 3 },
     timeout: { hours: 1 },
     expiring: { after: { days: 7 } },
     limits: {
@@ -325,3 +407,49 @@ export const digest = defineWorkflow({
     },
 });
 ```
+
+`Limits` from `@destack/object` also limit method calls; for a workflow, `concurrency` limits the runs that advance at once.
+
+```ts excerpt ../object/src/method/limits.ts
+/** How often calls or runs start per key, and how many runs advance at once. */
+export interface Limits {
+    /** How many start per period, and at most at once after idling. */
+    readonly rate?: { readonly count: number; readonly every: Duration; readonly burst?: number };
+    /** How many advance at once, for workflows' runs, and how long a run keeps its slot. */
+    readonly concurrency?: {
+        /** The runs advancing at once. */
+        readonly slots: number;
+        /** How long a run keeps its slot: until each advance ends, or until the run ends. */
+        readonly until?: "advance" | "end";
+    };
+    /** Whose limit each counts against, its scope's by default. */
+    readonly key?: LimitKey;
+}
+```
+
+## Comparison
+
+### DBOS
+
+Workflows and steps follow DBOS: steps record their results in the database, and a replay skips them.
+A workflow is declared apart from its implementation, and a run is an object of the space.
+
+| DBOS               | `@destack/workflow`                   | Difference                   |
+| ------------------ | ------------------------------------- | ---------------------------- |
+| `@DBOS.workflow()` | `defineWorkflow`, `implementWorkflow` | declared apart from the code |
+| `@DBOS.step()`     | `step.run`                            | named                        |
+| workflow ID        | `key`                                 | one live run per key         |
+| `DBOS.sleep`       | `step.sleep`                          |                              |
+| `DBOS.recv`        | `step.waitFor`                        | waits for objects            |
+| workflow status    | `<workflow>-run`                      | an object of the space       |
+
+### Temporal
+
+Retry policies follow Temporal, and its defaults fill what `retries` leaves out.
+
+| Temporal             | `@destack/workflow`  | Difference |
+| -------------------- | -------------------- | ---------- |
+| `RetryPolicy`        | `retries`            |            |
+| child workflow       | `step.invoke`        |            |
+| workflow run timeout | `timeout`            |            |
+| schedule             | a `schedule` trigger |            |

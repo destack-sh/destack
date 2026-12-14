@@ -499,7 +499,7 @@ export class Step<Waits extends ObjectType = ObjectType> {
         throw new Suspension(at, wait);
     }
 
-    /** Ask approvers to decide on an object, answering the decision, requested past a timeout. */
+    /** Ask approvers to decide on an object, and return the decision, requested past a timeout. */
     async approve(
         name: string,
         subject: ObjectReference,
@@ -556,7 +556,7 @@ export class Step<Waits extends ObjectType = ObjectType> {
         throw new Suspension(at, wait);
     }
 
-    /** Start a run of a workflow the store serves once, answering its output once it ends. */
+    /** Start a run of a workflow the store serves once, and return its output once it ends. */
     invoke<Input, Output>(
         name: string,
         workflow: Workflow<Input, Output> & { readonly run: Waits },

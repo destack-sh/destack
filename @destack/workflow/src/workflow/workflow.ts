@@ -103,7 +103,7 @@ export interface WorkflowImplementation {
 export interface RunStart {
     /** The key one live run takes at a time, absent for none. */
     readonly key?: string;
-    /** What a start of a live run's key does: answer it, or replace its input before it begins. */
+    /** What a start of a live run's key does: return it, or replace its input before it begins. */
     readonly mode?: "dedupe" | "replace";
     /** When the run starts, at once by default, in UTC epoch milliseconds. */
     readonly at?: number;
