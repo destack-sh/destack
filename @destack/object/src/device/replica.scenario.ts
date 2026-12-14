@@ -22,6 +22,7 @@ export const predictAndConfirm = defineScenario({
             operation: "notebook.predict",
             times: "{calls}",
             warmup: "{warmup}",
+            then: [{ metric: { name: "db.client.operation.duration" }, atMost: 16 }],
         },
         {
             call: "notebook.create",
@@ -32,6 +33,7 @@ export const predictAndConfirm = defineScenario({
             operation: "notebook.confirm",
             times: "{calls}",
             warmup: "{warmup}",
+            then: [{ metric: { name: "db.client.operation.duration" }, atMost: 45 }],
         },
         {
             query: "notebook",
@@ -39,6 +41,7 @@ export const predictAndConfirm = defineScenario({
             operation: "notebook.read",
             times: "{calls}",
             warmup: "{warmup}",
+            then: [{ metric: { name: "db.client.operation.duration" }, count: 0 }],
         },
     ],
 });

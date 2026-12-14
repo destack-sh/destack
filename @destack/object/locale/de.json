@@ -252,6 +252,11 @@
             "locations": ["src/access/grant.ts"],
             "translation": ".input {$count :number} .match $count one {{Freigabe}} * {{Freigaben}}"
         },
+        "1s0dyozi6une1": {
+            "source": "Create issues as one person, then list, update and read them across two people.",
+            "locations": ["src/object/object.scenario.ts"],
+            "translation": "Erstelle Aufgaben als eine Person, liste, aktualisiere und lese sie dann zu zweit."
+        },
         "1s56a5qaj35z": {
             "source": "Confirm",
             "context": "action",
@@ -431,6 +436,11 @@
             "source": [".input {$count :number}", ".match $count", "one {{Tag}}", "* {{Tags}}"],
             "locations": ["src/tag/tag.ts"],
             "translation": ".input {$count :number} .match $count one {{Tag}} * {{Tags}}"
+        },
+        "2ccihfkneeicx": {
+            "source": "Create a hundred notebooks and list a page of them repeatedly.",
+            "locations": ["src/object/object.scenario.ts"],
+            "translation": "Erstelle hundert Notizbücher und liste wiederholt eine Seite davon auf."
         },
         "2cwwbli43w6jl": {
             "source": "Build a text of about fifty thousand characters with marks and paragraphs, then type, delete, mark, unmark, insert and change nodes, and read spans in it.",
