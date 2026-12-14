@@ -159,6 +159,41 @@ test("watch a list page on each commit", async () => {
     expect([names(empty), names(created)]).toEqual([[], ["Journal"]]);
 });
 
+test("watch a list across a lapsed credential", async () => {
+    // watch the space's notebooks, then let the credential the watch started with lapse
+    const { connection, served } = await connect();
+    const watching = new AbortController();
+    const pages = connection.watch(notebook, LIST_METHOD, {}, watching.signal);
+    const empty = await pages.next();
+    await served.simulation.sleep(TOKEN_LIFETIME_MILLISECONDS + 1);
+
+    // create a notebook, then read the next page
+    await connection.store.push({
+        scope: spaceId,
+        mutations: [
+            {
+                id: RequestId.create(served.environment),
+                calls: [
+                    {
+                        type: notebook.typeReference,
+                        method: "create",
+                        release: notebook.package.version,
+                        edition: 1,
+                        input: { name: "Journal" },
+                    },
+                ],
+            },
+        ],
+    });
+    const created = await pages.next();
+    watching.abort();
+
+    // expect the empty page, then the notebook's, without the empty page again in between
+    const names = (page: typeof empty) =>
+        page.done === true ? undefined : PAGE.parse(page.value).items.map((item) => item["name"]);
+    expect([names(empty), names(created)]).toEqual([[], ["Journal"]]);
+});
+
 test("stop one follow", async () => {
     const { connection, opened } = await connect();
     const stopped = new AbortController();
