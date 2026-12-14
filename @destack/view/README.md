@@ -359,7 +359,7 @@ Each screen has a path pattern below its view, the page shows the first screen t
 | `/docs/*path` | `/docs/sync/push` | `path` is `"sync/push"`                     |
 | `/:note`      | `/groceries`      | `note` is the note with the key `groceries` |
 
-`useLocation` gives the current screen, its parameters and the view's state.
+`useLocation` gives the page's address and state.
 `navigate` moves the page.
 
 ```tsx
@@ -384,6 +384,15 @@ Each move adds a history entry _or_ replaces the current one.
 | ----------------------------- | -------------------------- |
 | to a screen or new parameters | adds an entry              |
 | to new state alone            | replaces the current entry |
+
+The address reads at once, and `Outlet` alone looks up and waits for the screen's objects.
+A missing object fails only the screen, and panels still read the address.
+
+| Read                 | At `/groceries` on `/:note`              |
+| -------------------- | ---------------------------------------- |
+| `location().screen`  | the screen of `/:note`                   |
+| `location().texts`   | `{ note: "groceries" }`                  |
+| `location().objects` | `{ note }` when the navigation passed it |
 
 `Outlet` shows the current screen, and `useLink` gives an anchor a real address that moves the page.
 A link to an object goes to the view's screen for its type, else to Home, which opens the object in its own app.

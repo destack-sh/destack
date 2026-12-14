@@ -1,3 +1,4 @@
+import { FALLBACKS } from "../page/fallback.tsx";
 import { destackTheme } from "@destack/theme/declare";
 import { IconLibrary, IconSprite } from "@destack/icon";
 import { Localization, SOURCE_LOCALE, t } from "@destack/locale";
@@ -12,6 +13,11 @@ import { ViewContext } from "../declare/context.ts";
 import { renderView } from "../page/mount.ts";
 import { testBrowser } from "../test/browser.ts";
 import { useLocation } from "./location.ts";
+import { Outlet } from "./outlet.tsx";
+import type { JSX } from "@solidjs/web";
+import { defineObject, field } from "@destack/object";
+import { space } from "@destack/account/object";
+import { none } from "@destack/access";
 import { IconSpriteDocument } from "../page/sprite.ts";
 
 /** The visitor the pages render for. */
@@ -24,12 +30,7 @@ function refuse(): never {
 
 /** Read the path a view's page shows at an address of its origin, and the address of its board. */
 function shown(view: View, board: ReturnType<typeof defineScreen>, path: string): string {
-    // move the tab to the address
-    const tab = testBrowser();
-    tab.navigation.assign(new URL(path, tab.navigation.currentEntry.url).href);
-
-    // render the view's location in its installation's mount
-    const element = document.createElement("main");
+    // render the view's location and the board's address
     const Location = () => {
         const [location, navigate] = useLocation(view);
 
@@ -39,8 +40,25 @@ function shown(view: View, board: ReturnType<typeof defineScreen>, path: string)
             </p>
         );
     };
+
+    return show(view, path, Location).textContent;
+}
+
+/** Render a part at a path of a view. */
+function show(
+    view: View,
+    path: string,
+    Part: () => JSX.Element,
+    open: () => Promise<never> = refuse,
+): HTMLElement {
+    // move the tab to the address
+    const tab = testBrowser();
+    tab.navigation.assign(new URL(path, tab.navigation.currentEntry.url).href);
+
+    // render the part
+    const element = document.createElement("main");
     onTestFinished(
-        renderView(() => <Location />, element, {
+        renderView(() => <Part />, element, {
             package: import.meta.destack.package,
             actions: new ActionRegistry(),
             theme: destackTheme,
@@ -65,14 +83,14 @@ function shown(view: View, board: ReturnType<typeof defineScreen>, path: string)
                 }),
                 clients: () => new Map(),
                 signal: new AbortController().signal,
-                open: refuse,
+                open,
             }),
             localization: () => Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" }),
             environment: tab,
         }),
     );
 
-    return element.textContent;
+    return element;
 }
 
 /** Declare a board and a screen for every other path, as one view's own. */
@@ -128,4 +146,59 @@ test("keep the host's parameters in the addresses a page moves to", () => {
     expect(shown(main, first.board, `/main/tasks?${host}&token=launch`)).toEqual(
         `/tasks /board?${host}`,
     );
+});
+
+test("read the address while its screen's object loads", async () => {
+    // declare notes by slug
+    const note = defineObject({
+        name: "note",
+        plural: "notes",
+        title: t`Notes`,
+        scope: space,
+        key: "slug",
+        fields: { slug: field.string() },
+        access: { permissions: { read: none() } },
+    });
+
+    // open a note on its own screen
+    const opened = defineScreen("/:note", {
+        parameters: { note },
+        component: async () => ({ default: () => <p>Note</p> }),
+    });
+
+    // show the address beside the outlet
+    const Address = () => {
+        const [location] = useLocation(main);
+
+        return (
+            <p>
+                {location().screen.path} {location().texts["note"]}
+            </p>
+        );
+    };
+    const main = defineView({
+        name: "main",
+        title: t`Main`,
+        categories: ["main"],
+        objects: [note],
+        screens: [opened],
+        component: async () => ({
+            default: () => (
+                <>
+                    <Address />
+                    <Outlet view={main} />
+                </>
+            ),
+        }),
+    });
+    const Root = await main.load(FALLBACKS);
+
+    // show the address while the note never loads
+    const element = show(
+        main,
+        "/groceries",
+        () => <Root />,
+        () => new Promise<never>(() => {}),
+    );
+    expect(element.textContent).toEqual("/:note groceries");
 });

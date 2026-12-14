@@ -1,5 +1,5 @@
 import type { JSX } from "@solidjs/web";
-import { creating, ObjectInput, Place } from "@destack/object";
+import { creating, ObjectInput, ObjectType, Place } from "@destack/object";
 import { canonicalize, present, type schema } from "@destack/schema";
 import { ObjectReference } from "@destack/sync";
 import {
@@ -15,6 +15,8 @@ import { ScreensContext, type View } from "../declare/view.ts";
 import { onBrowser } from "../solid/browser.ts";
 import { useActions } from "../page/action.ts";
 import { ViewError } from "../error/error.ts";
+import { ObjectLookupContext } from "../page/context.ts";
+import type { ObjectLookup } from "../scope/lookup.ts";
 import { type Shell, useShell } from "../frame/shell.tsx";
 import { useLocale } from "../page/locale.ts";
 import { useObject } from "../scope/lookup.ts";
@@ -31,17 +33,14 @@ export interface OutletProperties<State extends schema.Object> {
 export function Outlet<State extends schema.Object>(
     properties: OutletProperties<State>,
 ): JSX.Element {
-    // act on each object the screen opens as the current one of its type
+    // place each object the screen opens as current
     const [location, navigate] = useLocation(properties.view);
+    const parameters = useParameters(location);
+    const objects = () => Object.values(location().screen.objects(parameters()));
     const actions = useActions();
     onCleanup(
         actions.place(() => {
-            const opened = Object.values(location().parameters).flatMap((value) => {
-                const parsed = ObjectReference.safeParse(value);
-
-                return parsed.success ? [parsed.data] : [];
-            });
-            const values = opened.map(
+            const values = objects().map(
                 (object) => [ObjectInput.keyOf("current", object), object] as const,
             );
 
@@ -61,13 +60,14 @@ export function Outlet<State extends schema.Object>(
     // show the screen's component with the parameters of its own location
     const screens = present(useContext(ScreensContext), "the screens of a mounted view");
     const shown = createMemo(() => {
-        const { screen, parameters } = location();
+        // take the screen's component
+        const { screen } = location();
         const component = present(
             screens.components.get(screen),
             `the component of screen '${screen.path}'`,
         );
 
-        return createComponent(screenComponent(component), { parameters });
+        return createComponent(screenComponent(component), { parameters: parameters() });
     });
 
     // reset focus once each move to another path settles, as the Navigation API's focusReset does
@@ -85,12 +85,18 @@ export function Outlet<State extends schema.Object>(
     const shell = useShell();
     onBrowser(() => {
         if (shell !== null) {
-            followShell(properties.view, location, navigate, shell);
+            followShell(properties.view, objects, navigate, shell);
         }
     });
 
     // show a screen's failure and wait inside the outlet, so the frame around it stays
     return screens.guard(() => shown());
+}
+
+/** Fail the screen as missing its object. */
+export function NotFound(properties: { readonly object: ObjectReference }): JSX.Element {
+    const { type, id } = properties.object;
+    throw ViewError.of("OBJECT_NOT_FOUND", `${type} '${id}' not found`);
 }
 
 /** Focus the first autofocus element, else the page, unless focus moved since the move began. */
@@ -109,6 +115,54 @@ function resetFocus(focused: Element | null): void {
     }
 }
 
+/** Read the screen's parameters, looking up the objects the entry lacks. */
+function useParameters<State extends schema.Object>(
+    location: Accessor<ViewLocation<State>>,
+): Accessor<Readonly<Record<string, unknown>>> {
+    const lookup = useContext(ObjectLookupContext);
+
+    return createMemo(() => {
+        // read the parameters once every object is known
+        const { path, screen, texts, objects } = location();
+        const read = (found: Readonly<Record<string, ObjectReference>>) =>
+            present(screen.read(path, found), `the parameters of '${path}'`);
+        const missing = Object.entries(screen.parameters).flatMap(([name, parameter]) =>
+            parameter instanceof ObjectType && objects[name] === undefined
+                ? [[name, parameter] as const]
+                : [],
+        );
+        if (missing.length === 0) {
+            return read(objects);
+        }
+
+        // look up the rest
+        const controller = new AbortController();
+        onCleanup(() => controller.abort());
+        const lookups = missing.map(async ([name, type]) => {
+            const text = present(texts[name], `the text of '${name}'`);
+            const found = await requireLookup(lookup, path).resolve(type, text, controller.signal);
+
+            return [name, found] as const;
+        });
+
+        return Promise.all(lookups).then((found) =>
+            read({ ...objects, ...Object.fromEntries(found) }),
+        );
+    });
+}
+
+/** Take the object lookup, failing outside a mounted view. */
+function requireLookup(lookup: ObjectLookup | null, path: string): ObjectLookup {
+    if (lookup === null) {
+        throw ViewError.of(
+            "LOCATION_BROKEN",
+            `path '${path}' addresses objects, which only a mounted view looks up`,
+        );
+    }
+
+    return lookup;
+}
+
 /** Take a screen's component as one of the values it reads from paths by its own parameters. */
 function screenComponent(
     component: Component<never>,
@@ -120,19 +174,15 @@ function screenComponent(
 /** Tell the shell what the app shows, and move the app to the objects it asks for. */
 function followShell<State extends schema.Object>(
     view: View<State>,
-    location: Accessor<ViewLocation<State>>,
+    objects: Accessor<readonly ObjectReference[]>,
     navigate: Navigate<State>,
     shell: Shell,
 ): void {
     // read the innermost object the screen shows
-    const shown = createMemo(() => {
-        const { screen, parameters } = location();
+    const current = createMemo(() => objects().at(-1));
 
-        return Object.values(screen.objects(parameters)).at(-1);
-    });
-
-    // tell the shown object's title and icon, else the view's title, once each changes
-    const object = useObject(shown);
+    // tell the current object's title and icon, else the view's title, once each changes
+    const object = useObject(current);
     const context = useActionContext();
     const localization = useLocale();
     const document = createMemo(
@@ -149,7 +199,7 @@ function followShell<State extends schema.Object>(
             return {
                 title: appearance.title,
                 icon: appearance.icon ?? null,
-                object: present(shown(), "the shown object"),
+                object: present(current(), "the current object"),
             };
         },
         { equals: (before, after) => canonicalize(before) === canonicalize(after) },

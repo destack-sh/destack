@@ -1,13 +1,14 @@
 import { t } from "@destack/locale";
 import { present, schema } from "@destack/schema";
+import { ObjectReference } from "@destack/sync";
 import { expect, test } from "@destack/test";
 import { createMemo, createSignal } from "../solid/reactive.ts";
-import { For } from "../solid/flow.ts";
+import { For, Show } from "../solid/flow.ts";
 import { defineScreen, defineView } from "../declare/view.ts";
 import { FALLBACKS } from "../page/fallback.tsx";
 import { render } from "../test/dom.ts";
 import { testBrowser } from "../test/browser.ts";
-import { Outlet } from "./outlet.tsx";
+import { NotFound, Outlet } from "./outlet.tsx";
 import { useLink } from "./link.tsx";
 
 test("hold the shown screen while the next one loads", async () => {
@@ -64,6 +65,57 @@ test("hold the shown screen while the next one loads", async () => {
 
     // keep the start screen while the archive waits, never the loading fallback
     expect(waiting).toBe("Start");
+});
+
+test("say an object is gone inside the outlet, keeping the frame around it", async () => {
+    // show a note until it is gone, beside the frame's own part
+    const note = ObjectReference.parse({
+        packageId: "package-01996ab0-0000-7000-8000-000000000009",
+        type: "note",
+        scope: "space-01996ab0-0000-7000-8000-000000000001",
+        id: "note-01996ab0-0000-7000-8000-000000000002",
+    });
+    const [isFound, setFound] = createSignal(true);
+    const notes = defineView({
+        name: "notes",
+        title: t`Notes`,
+        screens: [
+            defineScreen("/", {
+                component: async () => ({
+                    default: () => (
+                        <Show when={isFound()} fallback={<NotFound object={note} />}>
+                            <p>Groceries</p>
+                        </Show>
+                    ),
+                }),
+            }),
+        ],
+        component: async () => ({
+            default: () => (
+                <>
+                    <Outlet view={notes} />
+                    <p>Frame</p>
+                </>
+            ),
+        }),
+        render: {
+            mode: "static",
+            origin: "https://example.test",
+            pages: async () => ({ paths: ["/"] }),
+        },
+    });
+    const Root = await notes.load(FALLBACKS);
+    const { container } = render(() => <Root />, { environment: testBrowser() });
+    const shown = () => [...container.querySelectorAll("p, h1")].map((each) => each.textContent);
+    await expect.poll(shown).toEqual(["Groceries", "Frame"]);
+
+    // lose the note
+    setFound(false);
+
+    // expect the outlet to say so, the frame staying
+    await expect
+        .poll(shown)
+        .toEqual(["Nothing here", "There is no page at this address, or it moved.", "Frame"]);
 });
 
 test("keep the shown screen's parameters while the next one loads", async () => {

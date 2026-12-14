@@ -3,12 +3,11 @@ import { ObjectType } from "@destack/object";
 import type { NavigationEntry } from "@destack/environment/browser";
 import { present, schema } from "@destack/schema";
 import { ObjectReference } from "@destack/sync";
-import { type Accessor, createMemo, createSignal, onCleanup, untrack, useContext } from "solid-js";
+import { type Accessor, createMemo, createSignal, onCleanup, untrack } from "solid-js";
 import { ViewScreen } from "@destack/package/manifest";
 import type { Screen, ScreenArguments, ScreenParameters, View } from "../declare/view.ts";
 import { ViewError } from "../error/error.ts";
-import { ObjectLookupContext, useEnvironment, useMount, ViewHost } from "../page/context.ts";
-import type { ObjectLookup } from "../scope/lookup.ts";
+import { useEnvironment, useMount, ViewHost } from "../page/context.ts";
 
 /** The state a history entry of a view keeps: the objects its path addresses, by parameter. */
 export const LocationState = schema.object({
@@ -18,14 +17,16 @@ export const LocationState = schema.object({
 /** The state a history entry of a view keeps: the objects its path addresses, by parameter. */
 export type LocationState = schema.Infer<typeof LocationState>;
 
-/** What a view's page shows: its path, the screen reading it, its values, and the view's state. */
+/** The address of a view's page: its path, screen, texts, objects and state. */
 export interface ViewLocation<State extends schema.Object> {
     /** The path below the view, such as `/blog/hello`. */
     readonly path: string;
     /** The screen. */
     readonly screen: Screen;
-    /** The values of the screen's parameters. */
-    readonly parameters: Readonly<Record<string, unknown>>;
+    /** The texts of the screen's parameters in the path. */
+    readonly texts: Readonly<Record<string, string>>;
+    /** The objects from the history entry or the host, by parameter. */
+    readonly objects: Readonly<Record<string, ObjectReference>>;
     /** The view's own state. */
     readonly state: schema.Output<State>;
 }
@@ -99,7 +100,7 @@ export function useLocation<State extends schema.Object>(
             throw ViewError.of("LOCATION_BROKEN", `path '${pathname}' is not below '${prefix}'`);
         }
     };
-    const read = (entry: NavigationEntry): ViewLocation<State> | Promise<ViewLocation<State>> => {
+    const read = (entry: NavigationEntry): ViewLocation<State> => {
         // show the first screen whose pattern reads the path
         const address = new URL(entry.url);
         const path = below(address.pathname);
@@ -112,36 +113,13 @@ export function useLocation<State extends schema.Object>(
             );
         }
 
-        // take the objects its texts address from the entry, else from the host's first address
+        // take the texts and the entry's objects
         const texts = present(ViewScreen.match(screen, path), `the texts of '${path}'`);
-        const located = (objects: Readonly<Record<string, ObjectReference>>) => ({
-            path,
-            screen,
-            parameters: present(screen.read(path, objects), `the parameters of '${path}'`),
-            state,
-        });
-        const references = entryObjects(entry, first);
-        const addressed = objectTexts(screen, texts);
-        if (addressed.every(({ name }) => references[name] !== undefined)) {
-            return located(references);
-        }
 
-        // resolve the rest through the replica, until the next read
-        const stopping = new AbortController();
-        onCleanup(() => stopping.abort());
-        const resolving = addressed.map(async ({ name, type, text }) => {
-            const found =
-                references[name] ??
-                (await requireLookup(lookup, path).resolve(type, text, stopping.signal));
-
-            return [name, found] as const;
-        });
-
-        return Promise.all(resolving).then((objects) => located(Object.fromEntries(objects)));
+        return { path, screen, texts, objects: entryObjects(entry, first), state };
     };
 
     // take the objects the host resolved for the page's first address
-    const lookup = useContext(ObjectLookupContext);
     const first = { url: navigation.currentEntry.url, objects: context()?.objects ?? {} };
 
     // follow each history entry in the browser, and the requested one on the server
@@ -174,10 +152,7 @@ export function useLocation<State extends schema.Object>(
             ? present(ViewScreen.match(screen, current.path), "the path")
             : {};
         const texts = { ...kept, ...screen.texts(given) };
-        const objects = {
-            ...(isSameScreen ? screen.objects(current.parameters) : {}),
-            ...screen.objects(given),
-        };
+        const objects = { ...(isSameScreen ? current.objects : {}), ...screen.objects(given) };
 
         // take its state over the current state on the same screen, else over the defaults
         const base = isSameScreen ? current.state : view.state.parse({});
@@ -186,10 +161,11 @@ export function useLocation<State extends schema.Object>(
         return {
             href: write(ViewScreen.write(screen, texts), Object.entries(state)),
             objects: Object.fromEntries(
-                objectTexts(screen, texts).map(({ name }) => [
-                    name,
-                    present(objects[name], `the object of parameter '${name}'`),
-                ]),
+                objectTexts(screen, texts).flatMap(({ name }) => {
+                    const object = objects[name];
+
+                    return object === undefined ? [] : [[name, object] as const];
+                }),
             ),
             isSameParameters: isSameScreen && JSON.stringify(texts) === JSON.stringify(kept),
         };
@@ -248,16 +224,4 @@ function entryObjects(
     else {
         return {};
     }
-}
-
-/** Take the object lookup a path's objects resolve through, failing outside a mounted view. */
-function requireLookup(lookup: ObjectLookup | null, path: string): ObjectLookup {
-    if (lookup === null) {
-        throw ViewError.of(
-            "LOCATION_BROKEN",
-            `path '${path}' addresses objects, which only a mounted view looks up`,
-        );
-    }
-
-    return lookup;
 }
