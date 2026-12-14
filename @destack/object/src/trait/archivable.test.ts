@@ -105,7 +105,7 @@ test("archive and unarchive a project", async () => {
                 "OBJECT_BLOCKED",
                 `cannot add to project '${launch.id}': archived`,
             ],
-            ["PRECONDITION_FAILED", "ARCHIVE_BLOCKED", "cannot archive project: already archived"],
+            ["PRECONDITION_FAILED", "OBJECT_BLOCKED", "cannot change project: archived"],
             ["BAD_REQUEST", "ARCHIVE_REQUIRED", "archive of object task is required"],
         ],
         stages: [

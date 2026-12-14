@@ -20,23 +20,28 @@ import { CHUNKS } from "../text/table.ts";
 import { RelationName } from "./name.ts";
 import { Searchable } from "../trait/searchable.ts";
 
-/** The lifecycle states a root query selects: the trash and the archive. */
+/** The lifecycle phases a root query selects: the trash, the archive and the templates. */
 const SELECTIONS = [
     {
         option: "deleted",
-        trait: "trashable",
-        column: "deletedAt",
+        phase: "trashed",
         noun: "trash",
         required: "TRASH_REQUIRED",
         invalid: "TRASH_INVALID",
     },
     {
         option: "archived",
-        trait: "archivable",
-        column: "archivedAt",
+        phase: "archived",
         noun: "archive",
         required: "ARCHIVE_REQUIRED",
         invalid: "ARCHIVE_INVALID",
+    },
+    {
+        option: "templates",
+        phase: "template",
+        noun: "templates",
+        required: "TEMPLATES_REQUIRED",
+        invalid: "TEMPLATES_INVALID",
     },
 ] as const;
 
@@ -471,8 +476,8 @@ const QueryDerivation = {
                     object: object.name,
                     package: object.package.id,
                     ...Object.fromEntries(
-                        SELECTIONS.filter(
-                            (selection) => object.lifecycle[selection.trait] !== undefined,
+                        SELECTIONS.filter((selection) =>
+                            object.lifecycle.phases.includes(selection.phase),
                         ).map((selection) => [selection.option, "include"]),
                     ),
                 },
@@ -555,9 +560,9 @@ const QueryDerivation = {
         options: Omit<ObjectQueryInput, "object" | "package">,
         isRoot: boolean,
     ): void {
-        for (const { option, trait, noun, required, invalid } of SELECTIONS) {
-            // require the lifecycle trait, and a root query
-            if (options[option] !== undefined && object.lifecycle[trait] === undefined) {
+        for (const { option, phase, noun, required, invalid } of SELECTIONS) {
+            // require the lifecycle phase, and a root query
+            if (options[option] !== undefined && !object.lifecycle.phases.includes(phase)) {
                 throw ObjectError.of(required, `${noun} of object ${object.name} is required`);
             } else if (options[option] !== undefined && !isRoot) {
                 throw ObjectError.of(
@@ -568,28 +573,24 @@ const QueryDerivation = {
         }
     },
 
-    /** Select a root query's trashed and archived rows, every row of a state it includes. */
+    /** Select a root query's rows by phase: the asked ones, else all but the selectable ones. */
     selected(
         object: ObjectType,
         options: Omit<ObjectQueryInput, "object" | "package">,
     ): Condition[] {
-        return SELECTIONS.flatMap(({ option, trait, column }): Condition[] => {
-            const unmarked = { [column]: { isNull: true } };
-            const selection = options[option] ?? "exclude";
+        // take the phases asked for alone, else leave out the excluded ones
+        const only = SELECTIONS.filter(({ option }) => options[option] === "only");
+        const left = object.lifecycle.phases.filter((phase) =>
+            SELECTIONS.every(
+                (selection) => selection.phase !== phase || options[selection.option] === "include",
+            ),
+        );
+        const phases = only.length > 0 ? only.map(({ phase }) => phase) : left;
 
-            // take every row of a type without the state, or when asked to
-            if (object.lifecycle[trait] === undefined || selection === "include") {
-                return [];
-            }
-            // take only the rows in the state
-            else if (selection === "only") {
-                return [{ NOT: unmarked }];
-            }
-            // leave the rows in the state out
-            else {
-                return [unmarked];
-            }
-        });
+        // select by the phases' condition, none when it takes every row
+        const where = object.lifecycle.where(phases);
+
+        return Object.keys(where).length === 0 ? [] : [where];
     },
 
     /** Relate through a junction's to-many relation to each type it references. */

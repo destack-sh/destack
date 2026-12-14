@@ -11,7 +11,7 @@ import type { ServerContext } from "../workload/workload.ts";
 import { type ObjectReference, Subject } from "@destack/sync";
 import type { graph } from "@destack/package";
 import type { MethodCall, MethodHooks } from "../method/call.ts";
-import { PHASES, type Phase } from "../method/method.ts";
+import { METHOD_PHASES, type MethodPhase } from "../method/method.ts";
 import type { ObjectType } from "../object/object.ts";
 import type { EventView } from "../query/event.ts";
 import {
@@ -35,7 +35,7 @@ interface Session {
 }
 
 /** The phases an isolate runs: all but confirm and cancel, which run where the settlement is. */
-const ISOLATED_PHASES: readonly Phase[] = PHASES.filter(
+const ISOLATED_PHASES: readonly MethodPhase[] = METHOD_PHASES.filter(
     (phase) => phase !== "confirm" && phase !== "cancel",
 );
 

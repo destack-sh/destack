@@ -1,0 +1,207 @@
+import type { OpenCondition } from "@destack/db";
+import { Duration, present, schema } from "@destack/schema";
+import type { MethodKind } from "../method/kind.ts";
+import type { ObjectTraits } from "./object.ts";
+import type { ExpiryRule } from "../trait/expiring.ts";
+import type { TrashableDefinition } from "../trait/trashable.ts";
+import type { TraitPermission } from "../trait/trait.ts";
+import type { SuspendableDefinition } from "../trait/suspendable.ts";
+
+/** Where an object is in its lifecycle, the phases in order of precedence. */
+export const ObjectPhase = schema.enum([
+    "deleting",
+    "trashed",
+    "expired",
+    "suspended",
+    "archived",
+    "template",
+    "live",
+]);
+/** Where an object is in its lifecycle. */
+export type ObjectPhase = schema.Infer<typeof ObjectPhase>;
+
+/** The column marking each phase but expired and live, set while an object is in it. */
+const MARKS = {
+    deleting: "deletedAt",
+    trashed: "deletedAt",
+    suspended: "suspendedAt",
+    archived: "archivedAt",
+    template: "templateId",
+} as const;
+
+/** The phases whose objects free their unique keys and numbers. */
+const KEYLESS_PHASES = ["deleting", "trashed", "template"] as const;
+
+/** Why an object in a phase refuses a method or a child. */
+export const PHASE_REASONS: Readonly<Record<ObjectPhase, string>> = {
+    deleting: "being deleted",
+    trashed: "in the trash",
+    expired: "expired",
+    suspended: "suspended",
+    archived: "archived",
+    template: "a template",
+    live: "live",
+};
+
+/** The phases whose objects take new children. */
+const PARENT_PHASES: ReadonlySet<ObjectPhase> = new Set(["live", "suspended", "template"]);
+
+/** The method kinds only one phase takes: restoring and purging the trash, unarchiving. */
+const PHASE_KINDS: Readonly<Partial<Record<MethodKind, ObjectPhase>>> = {
+    restore: "trashed",
+    purge: "trashed",
+    unarchive: "archived",
+};
+
+/** The further method kinds each phase takes, all but those of other phases when absent. */
+const PHASE_METHODS: Readonly<Partial<Record<ObjectPhase, ReadonlySet<MethodKind>>>> = {
+    trashed: new Set(["restore", "purge"]),
+    expired: new Set(),
+    archived: new Set(["unarchive", "delete", "grant", "revoke"]),
+    template: new Set(["update", "move", "delete", "grant", "revoke", "edit"]),
+};
+
+/** The traits that put objects in phases beyond live. */
+export type PhaseTraits<Permissions extends string = string> = Pick<
+    ObjectTraits<Permissions>,
+    "trashable" | "archivable" | "expiring" | "suspendable" | "templated"
+>;
+
+/** How a type's objects are deleted, archived, expired, suspended and templated. */
+export class ObjectLifecycle<Permissions extends string = string> {
+    /** How deleted objects stay restorable, for trashable objects. */
+    readonly trashable: TrashableDefinition<Permissions> | undefined;
+    /** Who archives the objects, for archivable objects. */
+    readonly archivable: TraitPermission<Permissions> | undefined;
+    /** When their store removes the objects, for expiring objects. */
+    readonly expiring: readonly ExpiryRule[] | undefined;
+    /** The conditions that release deleted controlled objects before they go. */
+    readonly finalizers: readonly string[];
+    /** Who suspends the objects, for suspendable objects. */
+    readonly suspendable: SuspendableDefinition<Permissions> | undefined;
+    /** Who saves the objects as templates, for templated objects. */
+    readonly templated: TraitPermission<Permissions> | undefined;
+
+    /** Read a type's lifecycle from its declared traits and its controller's finalizers. */
+    constructor(traits: PhaseTraits<Permissions>, finalizers: readonly string[]) {
+        // read the phase traits and the finalizers
+        this.trashable = traits.trashable;
+        this.archivable = traits.archivable;
+        this.expiring = traits.expiring;
+        this.finalizers = finalizers;
+        this.suspendable = traits.suspendable;
+        this.templated = traits.templated;
+    }
+
+    /** The phases the type's traits allow, in order of precedence. */
+    get phases(): readonly ObjectPhase[] {
+        const allows: Readonly<Record<ObjectPhase, boolean>> = {
+            deleting: this.trashable === undefined && this.finalizers.length > 0,
+            trashed: this.trashable !== undefined,
+            expired: this.expiring !== undefined,
+            suspended: this.suspendable !== undefined,
+            archived: this.archivable !== undefined,
+            template: this.templated !== undefined,
+            live: true,
+        };
+
+        return ObjectPhase.options.filter((phase) => allows[phase]);
+    }
+
+    /** Report whether deleting an object waits for its trash or its finalizers. */
+    get defers(): boolean {
+        return this.phases.includes("deleting") || this.phases.includes("trashed");
+    }
+
+    /** The condition of the rows that unique keys and numbers cover. */
+    get unique(): OpenCondition {
+        const keyless = KEYLESS_PHASES.filter((phase) => this.phases.includes(phase));
+
+        return Object.fromEntries(keyless.map((phase) => [MARKS[phase], { isNull: true }]));
+    }
+
+    /** Read the phase of a row at a time: the first one the row is in. */
+    phase(row: Readonly<Record<string, unknown>>, now: number): ObjectPhase {
+        const found = this.phases.find((phase) => this.#is(phase, row, now));
+
+        return present(found, "the live phase");
+    }
+
+    /** Build the condition of the rows in the phases, by the marks of those asked or left out. */
+    where(phases: readonly ObjectPhase[]): OpenCondition {
+        // take the rows of the asked phases alone when live is left out
+        const own = this.phases.filter(hasMark);
+        if (!phases.includes("live")) {
+            const conditions = own
+                .filter((phase) => phases.includes(phase))
+                .map((phase) => ({ [MARKS[phase]]: { isNotNull: true } }));
+            const [only] = conditions;
+
+            return conditions.length === 1 && only !== undefined ? only : { OR: conditions };
+        }
+
+        // leave out the rows of each phase left out
+        const left = own.filter((phase) => !phases.includes(phase));
+
+        return Object.fromEntries(left.map((phase) => [MARKS[phase], { isNull: true }]));
+    }
+
+    /** Report whether an object in a phase takes new children. */
+    adopts(phase: ObjectPhase): boolean {
+        return PARENT_PHASES.has(phase);
+    }
+
+    /** Report whether an object in a phase takes a method. */
+    takes(
+        method: { readonly kind: MethodKind; readonly mutates: boolean },
+        phase: ObjectPhase,
+    ): boolean {
+        // take nothing once expired, and every read before
+        const only = PHASE_KINDS[method.kind];
+        const further = PHASE_METHODS[phase];
+        if (phase === "expired") {
+            return false;
+        } else if (!method.mutates) {
+            return true;
+        }
+        // take every kind but deleting again while deleting
+        else if (phase === "deleting") {
+            return method.kind !== "delete" && only === undefined;
+        }
+        // take a phase's listed kinds
+        else if (further !== undefined) {
+            return further.has(method.kind);
+        }
+        // take every kind but those of other phases
+        else {
+            return only === undefined || only === phase;
+        }
+    }
+
+    /** Report whether a row is in a phase at a time. */
+    #is(phase: ObjectPhase, row: Readonly<Record<string, unknown>>, now: number): boolean {
+        // expire by any rule whose window passed
+        if (phase === "expired") {
+            return (this.expiring ?? []).some((rule) => {
+                const from = row[rule.from];
+
+                return typeof from === "number" && from <= now - Duration.milliseconds(rule.after);
+            });
+        }
+        // take live always, as the last phase
+        else if (phase === "live") {
+            return true;
+        }
+        // mark every other phase by its column
+        else {
+            const mark = row[MARKS[phase]];
+
+            return mark !== undefined && mark !== null;
+        }
+    }
+}
+
+/** Report whether a column marks a phase. */
+function hasMark(phase: ObjectPhase): phase is keyof typeof MARKS {
+    return Object.hasOwn(MARKS, phase);
+}

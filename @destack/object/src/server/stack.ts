@@ -30,7 +30,7 @@ import { InputSchema } from "../method/input.ts";
 import type { UniverseDirectory } from "./directory.ts";
 import type { ObjectStore } from "./store.ts";
 import type { Authorization } from "./authorization.ts";
-import { RecordedRow, type ResultsOf } from "../method/call.ts";
+import { RowRevision, type ResultsOf } from "../method/call.ts";
 import type { MethodName, OmitEach, ParsedInput } from "../method/procedure.ts";
 
 import { CallSite } from "../method/site.ts";
@@ -1005,7 +1005,7 @@ export class StackPlan {
         const columns = object.table[TABLE].columns;
         const stamped = {
             ...management,
-            revision: RecordedRow.parse(row).revision + 1,
+            revision: RowRevision.parse(row).revision + 1,
             ...(Object.hasOwn(columns, "updatedAt") ? { updatedAt: this.now } : {}),
             ...(Object.hasOwn(columns, "updatedById")
                 ? { updatedBy: Subject.object(this.stack.as) }
@@ -1324,7 +1324,7 @@ export class StackPlan {
     ): Readonly<Record<string, unknown>> {
         // parse each entry of the type's collection with its declaration schema
         const { object } = declaration;
-        const declarationSchema = object.lifecycle.declarationSchema;
+        const declarationSchema = object.declarationSchema();
         const entries = Object.entries(DECLARED.parse(document[object.collection] ?? {}));
 
         return Object.fromEntries(

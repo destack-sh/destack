@@ -23,6 +23,7 @@ export const METHOD_KINDS = [
     "revert",
     "edit",
     "contains",
+    "copy",
 ] as const;
 /** The kind of a method. */
 export type MethodKind = (typeof METHOD_KINDS)[number];
@@ -41,4 +42,5 @@ export type TargetKind =
     | "transition"
     | "edit"
     | "contains"
+    | "copy"
     | "revert";

@@ -1,6 +1,5 @@
 import type { schema } from "@destack/schema";
 import { integer } from "@destack/db";
-import { ObjectError } from "../error/error.ts";
 import type { MethodCall } from "../method/call.ts";
 import { defineMethod, type Method } from "../method/method.ts";
 import type {
@@ -104,26 +103,11 @@ export const Archivable = {
         });
     },
 
-    /** Archive or unarchive a call's target, refusing one already in that state. */
+    /** Archive or unarchive a call's target, which its phase lets through. */
     async change(
         context: MethodCall<{ readonly table: ArchivableTable }, unknown>,
         kind: "archive" | "unarchive",
     ) {
-        // refuse archiving an archived object, and unarchiving one in use
-        const { object } = context;
-        const isArchived = context.target.archivedAt !== null;
-        if (kind === "archive" && isArchived) {
-            throw ObjectError.of(
-                "ARCHIVE_BLOCKED",
-                `cannot archive ${object.name}: already archived`,
-            );
-        } else if (kind === "unarchive" && !isArchived) {
-            throw ObjectError.of(
-                "ARCHIVE_BLOCKED",
-                `cannot unarchive ${object.name}: not archived`,
-            );
-        }
-
         // record the time it was archived, or clear it
         return context.update({ archivedAt: kind === "archive" ? context.now : null });
     },

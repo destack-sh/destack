@@ -1,4 +1,5 @@
 import type { Environment } from "@destack/environment";
+import { type ObjectPhase, PHASE_REASONS } from "../object/lifecycle.ts";
 import { ObjectReference, type ObjectTypeReference, Subject } from "@destack/sync";
 import { ObjectError } from "../error/error.ts";
 import {
@@ -88,6 +89,7 @@ import { TextSpan } from "../sequence/index.ts";
 import type { Access, Reader } from "@destack/access/authorizer";
 import { CallError } from "../error/index.ts";
 import { Chunk } from "../text/chunk.ts";
+import { textChunkTable } from "../text/table.ts";
 import { Method, type MethodConflict } from "./method.ts";
 import { Step } from "./step.ts";
 import { EventLog } from "../query/event.ts";
@@ -108,8 +110,28 @@ const REMOVED = schema.looseObject({ scope: schema.string(), id: schema.string()
 /** The bits a draw drops from a 64-bit word leaving 53. */
 const RANDOM_SHIFT = 11n;
 
-/** The identifier and revision of a row the record writes change at its revision. */
-export const RecordedRow = Object.assign(
+/** The phases of a live object's children a copy takes. */
+const LIVE_PHASES: readonly ObjectPhase[] = ["live", "suspended", "archived"];
+
+/** The phases of a template's children a copy takes. */
+const TEMPLATE_PHASES: readonly ObjectPhase[] = ["template"];
+
+/** One object of a copy: its type, its source, and its own and its parent's identifiers. */
+interface Copy {
+    /** The object's type. */
+    readonly type: ObjectType;
+    /** The object it copies. */
+    readonly source: Row;
+    /** The identifier of the object it copies. */
+    readonly sourceId: string;
+    /** The copy's identifier, chosen before any copy is created. */
+    readonly id: string;
+    /** The type and source identifier of its parent in the copy, null for the root. */
+    readonly parent: { readonly type: ObjectType; readonly sourceId: string } | null;
+}
+
+/** A row's identifier and revision, which a write matches. */
+export const RowRevision = Object.assign(
     schema.looseObject({
         id: schema.string().min(1),
         revision: schema.number().int().positive(),
@@ -179,6 +201,8 @@ export class MethodCall<
     readonly run?: Run;
     /** The calls the method's expansion ran before it in its mutation. */
     readonly expansion?: readonly BranchEntry[];
+    /** Whether the call checks its references per write or once its caller wrote them all. */
+    readonly constraints?: "immediate" | "deferred";
     /** The fields the call was made of, which replicates change. */
     readonly #fields: MethodCallOptions<Configuration, Prepared, Id, Target>;
 
@@ -227,6 +251,14 @@ export class MethodCall<
         if (fields.expansion !== undefined) {
             this.expansion = fields.expansion;
         }
+        if (fields.constraints !== undefined) {
+            this.constraints = fields.constraints;
+        }
+    }
+
+    /** Read what an action reads where the call runs: for its caller, at its time. */
+    get action(): ActionContext {
+        return this.#context();
     }
 
     /** Read where actions and views run as a caller: in the scope, at the caller's time. */
@@ -485,7 +517,7 @@ export class MethodCall<
     at(
         target: SelectRecord<TableOf<Configuration>>,
     ): MethodCall<Configuration, Prepared, string, SelectRecord<TableOf<Configuration>>> {
-        return new MethodCall({ ...this.#fields, id: RecordedRow.parse(target).id, target });
+        return new MethodCall({ ...this.#fields, id: RowRevision.parse(target).id, target });
     }
 
     /** The store executing the call at its home or predicting it, refusing a sandbox's call. */
@@ -564,17 +596,10 @@ export class MethodCall<
             return;
         }
 
-        // require the objects the changes refer to anew in the store's space to exist
-        const targets = constrained.flatMap(
-            (change) =>
-                this.objects.find((object) => object.table === change.table)?.targets(change) ?? [],
-        );
-        await MethodCall.#requireTargets(
-            targets,
-            this.objects,
-            location.store.space,
-            transaction.view(),
-        );
+        // require the objects the changes refer to, unless the caller checks them later
+        if (this.constraints !== "deferred") {
+            await this.requireTargets(constrained);
+        }
         await transaction.write(...constrained);
 
         // clear the access of removed scopes and principals
@@ -594,6 +619,22 @@ export class MethodCall<
                 }
             }
         }
+    }
+
+    /** Require the objects the changes refer to anew in the store's space to exist. */
+    async requireTargets(changes: readonly RowChange[]): Promise<void> {
+        const location = this.execution;
+        const targets = changes.flatMap(
+            (change) =>
+                this.objects.find((object) => object.table === change.table)?.targets(change) ?? [],
+        );
+
+        await MethodCall.#requireTargets(
+            targets,
+            this.objects,
+            location.store.space,
+            location.transaction.view(),
+        );
     }
 
     /** Require the objects references point at in a space to exist, as a foreign key does. */
@@ -1073,21 +1114,27 @@ export class MethodCall<
             throw new TypeError(`'${this.object.name}.${this.name}' can only insert at its home`);
         }
 
-        // create as the type's create method, from the record given
+        // create as the type's create method, from the record and its identifier
         const input = JsonValue.object(values);
-        const creating = new MethodCall<MethodConfiguration, unknown, undefined, undefined>({
+        const id = input["id"];
+        const creation = new MethodCall<
+            MethodConfiguration,
+            unknown,
+            string | undefined,
+            undefined
+        >({
             ...this.#fields,
             object: type,
             name: "create",
             method: type.method("create"),
             input: { ...input, ...texts },
-            id: undefined,
+            id: typeof id === "string" ? id : undefined,
             target: undefined,
         });
 
         // require the receiving parent and the creation, then write the row and record its access
-        await creating.authorizeCreate();
-        const { row } = await creating.insertAuthorized((created) => created.createObject());
+        await creation.authorizeCreate();
+        const { row } = await creation.insertAuthorized((call) => call.createObject());
 
         return Table.complete(type.table, Row.parse(row));
     }
@@ -1157,7 +1204,7 @@ export class MethodCall<
         changes: Readonly<Record<string, unknown>>,
     ): Row {
         // stamp the next revision, and the time and author where the table records them
-        const target = RecordedRow.parse(this.target);
+        const target = RowRevision.parse(this.target);
         const columns = this.object.table[TABLE].columns;
 
         // stamp the time of each state the changes move
@@ -1205,7 +1252,7 @@ export class MethodCall<
     /** Read the target's row after the call's writes, refusing a target removed since. */
     async #current(this: MethodCall<{ readonly table: Table }, unknown>): Promise<Row> {
         // refuse a target the transaction removed
-        const { id } = RecordedRow.parse(this.target);
+        const { id } = RowRevision.parse(this.target);
         const table: Table = this.object.table;
         const row = await this.transaction.read(table).findFirst({ where: { id } });
         if (row === undefined) {
@@ -1222,7 +1269,7 @@ export class MethodCall<
     async #patch(this: MethodCall<{ readonly table: Table }, unknown>, stamped: Row): Promise<Row> {
         // write the changes over the target as the transaction has it, whose commit refuses a target changed since
         const table: Table = this.object.table;
-        const target = RecordedRow.parse(this.target);
+        const target = RowRevision.parse(this.target);
         const { transaction } = this;
         const current = await this.#current();
         await this.write({
@@ -1652,7 +1699,7 @@ export class MethodCall<
         const rows = await this.#permitted(
             await this.transaction.read(table).findMany({ where: listed }),
         );
-        const targets = new Map(rows.map((row) => [RecordedRow.parse(row).id, row]));
+        const targets = new Map(rows.map((row) => [RowRevision.parse(row).id, row]));
 
         // stamp each item's written fields at its revision, as an update of one object does
         const changes = zip(items, named).map(([item, { id, revision }]) => {
@@ -1664,7 +1711,7 @@ export class MethodCall<
                 });
             }
             // refuse a stale revision
-            else if (RecordedRow.parse(target).revision !== revision) {
+            else if (RowRevision.parse(target).revision !== revision) {
                 throw ObjectError.of(
                     "REVISION_CONFLICT",
                     `cannot update ${this.object.name}: its revision changed`,
@@ -1735,23 +1782,17 @@ export class MethodCall<
 
     /** Read the listed objects a bulk call matches, the permitted ones on a server. */
     async #matchingRows(this: MethodCall) {
-        // match the values in the call's scope, leaving out objects deleting or archived, as lists do
+        // match the values of live objects in the call's scope
         const table = this.object.table;
         const matched = MATCH.parse(this.input["where"]);
-        const isDeleting = Object.hasOwn(table[TABLE].columns, "deletedAt");
-        const isArchivable = this.object.lifecycle.archivable !== undefined;
-        const where = Condition.equal({
-            ...matched,
-            ...(isDeleting ? { deletedAt: null } : {}),
-            ...(isArchivable ? { archivedAt: null } : {}),
-            scope: this.scope,
-        });
+        const live = this.object.lifecycle.where(["live", "suspended"]);
+        const where = { AND: [Condition.equal({ ...matched, scope: this.scope }), live] };
 
         // read the matches, filtering the permitted ones at the home
         const rows = await this.#permitted(await this.transaction.read(table).findMany({ where }));
 
         // refuse matching a predefined row
-        rows.forEach((row) => this.object.refusePredefined(RecordedRow.parse(row).id));
+        rows.forEach((row) => this.object.refusePredefined(RowRevision.parse(row).id));
 
         return rows;
     }
@@ -1790,6 +1831,177 @@ export class MethodCall<
         await this.#startTexts(this.id);
 
         return row;
+    }
+
+    /** Copy the target with its children, the given fields over its own. */
+    async copyObject(this: MethodCall<{ readonly table: Table }, unknown>): Promise<Select<Table>> {
+        // take the given fields over the target's, the routing and replay fields left out
+        const fields = Object.fromEntries(
+            this.object.created.flatMap((name) =>
+                Object.hasOwn(this.input, name) ? [[name, this.input[name]]] : [],
+            ),
+        );
+
+        return await this.copy(this.object, this.target, fields);
+    }
+
+    /** Copy an object with its children, pointing the references inside the tree at the copies. */
+    async copy(
+        this: MethodCall,
+        type: ObjectType,
+        source: Row,
+        overrides: JsonObject,
+    ): Promise<Select<Table>> {
+        // plan the tree under fresh identifiers
+        const plan = await this.#plan(type, source, null);
+        const ids = new Map(
+            plan.map((copy) => [
+                ObjectReference.key(copy.type.reference(this.scope, copy.sourceId)),
+                copy.id,
+            ]),
+        );
+        const mark = Object.hasOwn(overrides, "templateId")
+            ? { templateId: overrides["templateId"] ?? null }
+            : {};
+
+        // create each copy after its parent, then check every reference the transaction wrote
+        const rows = [];
+        for (const [index, copy] of plan.entries()) {
+            const values = index === 0 ? overrides : mark;
+            rows.push(await this.#create(copy, values, ids));
+        }
+        if (!this.isPredicted) {
+            await this.requireTargets(this.execution.transaction.changes.changes);
+        }
+
+        return present(rows[0], "the copy of the root");
+    }
+
+    /** Plan the copies of an object and of the children whose types copy, parents first. */
+    async #plan(
+        this: MethodCall,
+        type: ObjectType,
+        source: Row,
+        parent: Copy["parent"],
+    ): Promise<Copy[]> {
+        // plan the object under a fresh identifier
+        const sourceId = RowRevision.parse(source).id;
+        const id = await this.generateId(type);
+        const plan: Copy[] = [{ type, source, sourceId, id, parent }];
+
+        // plan the children whose types copy, from the source's own phases
+        const isTemplate = type.lifecycle.phase(source, this.now) === "template";
+        const phases = isTemplate ? TEMPLATE_PHASES : LIVE_PHASES;
+        for (const child of this.objects.filter((each) => each.nestsIn(type) && each.isCopyable)) {
+            const where = {
+                AND: [{ parent: child.parentOf(type, sourceId) }, child.lifecycle.where(phases)],
+            };
+            const children = await this.read<Table>(child.table).findMany({ where });
+            for (const each of children) {
+                plan.push(...(await this.#plan(child, Row.parse(each), { type, sourceId })));
+            }
+        }
+
+        return plan;
+    }
+
+    /** Create one copy of a plan, its references pointing into the tree. */
+    async #create(
+        this: MethodCall,
+        copy: Copy,
+        overrides: JsonObject,
+        ids: ReadonlyMap<string, string>,
+    ): Promise<Select<Table>> {
+        // read the source's declared fields without state fields, and its texts
+        const { type, source, sourceId, id, parent } = copy;
+        const json = Table.json(type.table, source);
+        const names = Object.keys(type.definition.source.fields ?? {}).filter((name) =>
+            type.created.includes(name),
+        );
+        const fields = names.flatMap((name): [string, JsonValue][] => {
+            const kind = type.fields[name]?.type;
+            const value = json[name];
+
+            return value === undefined || kind === "text" || kind === "state"
+                ? []
+                : [[name, value]];
+        });
+        const texts = await this.#texts(type, sourceId);
+
+        // point references, embeds and the parent into the tree, the overrides over them
+        const content = { ...Object.fromEntries(fields), ...texts };
+        const values = JsonValue.object(MethodCall.#remap(JsonValue.object(content), ids));
+        const nesting =
+            parent === null
+                ? {}
+                : { parent: type.parentOf(parent.type, this.#copyOf(parent, ids)) };
+        const input = JsonValue.object({ id, ...values, ...nesting, ...overrides });
+
+        // create it as the type's create method under the type's own refusals
+        const creation = new MethodCall<MethodConfiguration, unknown, string, undefined>({
+            ...this.#fields,
+            object: type,
+            name: "create",
+            method: type.method("create"),
+            input,
+            id,
+            target: undefined,
+            constraints: "deferred",
+        });
+        await creation.authorizeCreate();
+        const { row } = await creation.insertAuthorized((call) => call.createObject());
+
+        return Row.parse(row);
+    }
+
+    /** Read the identifier of an object's copy. */
+    #copyOf(
+        copy: { readonly type: ObjectType; readonly sourceId: string },
+        ids: ReadonlyMap<string, string>,
+    ): string {
+        const key = ObjectReference.key(copy.type.reference(this.scope, copy.sourceId));
+
+        return present(ids.get(key), "the copy");
+    }
+
+    /** Point each reference in a value at the object's copy, by reference key. */
+    static #remap(value: JsonValue, ids: ReadonlyMap<string, string>): JsonValue {
+        // remap each entry of a list, and pass a scalar
+        if (Array.isArray(value)) {
+            return value.map((each: JsonValue) => MethodCall.#remap(each, ids));
+        } else if (typeof value !== "object" || value === null) {
+            return value;
+        }
+
+        // point a reference at the object's copy
+        const reference = ObjectReference.safeParse(value);
+        const target = reference.success ? ids.get(ObjectReference.key(reference.data)) : undefined;
+        if (target !== undefined) {
+            return { ...JsonValue.object(value), id: target };
+        }
+
+        // remap each field of any other object
+        const entries = Object.entries(value).flatMap(([name, each]): [string, JsonValue][] =>
+            each === undefined ? [] : [[name, MethodCall.#remap(each, ids)]],
+        );
+
+        return Object.fromEntries(entries);
+    }
+
+    /** Read an object's texts by field, as its chunks give them. */
+    async #texts(this: MethodCall, type: ObjectType, id: string) {
+        // read nothing of a type without texts
+        if (type.text.length === 0) {
+            return {};
+        }
+
+        // assemble the chunks of the object's text fields
+        const parent = { packageId: type.policy.definition.packageId, type: type.name, id };
+        const chunks = await this.read(textChunkTable).findMany({
+            where: { scope: this.scope, parent },
+        });
+
+        return Chunk.text(type, chunks);
     }
 
     /** Write the first text a creation's input gives each of its object's text fields. */
@@ -2201,7 +2413,8 @@ export class MethodCall<
         // refuse deleting an object twice
         const { object } = this;
         const target: Row = this.target;
-        if (target["deletedAt"] !== undefined && target["deletedAt"] !== null) {
+        const phase = object.lifecycle.phase(target, this.now);
+        if (phase === "deleting" || phase === "trashed") {
             throw ObjectError.of("OBJECT_BLOCKED", `cannot delete ${object.name}: already deleted`);
         }
 
@@ -2253,14 +2466,14 @@ export class MethodCall<
             const calls = children.map((child) =>
                 type.call(
                     verb,
-                    type.target({ scope: this.scope, id: RecordedRow.parse(child).id }),
+                    type.target({ scope: this.scope, id: RowRevision.parse(child).id }),
                 ),
             );
             await this.mutate(this.self, calls);
 
             // mark them trashed with the parent, or no longer
             const written = await this.read<Table>(type.table).findMany({
-                where: { id: { in: children.map((child) => RecordedRow.parse(child).id) } },
+                where: { id: { in: children.map((child) => RowRevision.parse(child).id) } },
             });
             for (const child of written) {
                 await this.with({ object: type })
@@ -2272,13 +2485,12 @@ export class MethodCall<
 
     /** Refuse a child under a missing parent, or one in the trash or archive. */
     async requireParentReady(this: MethodCall, parentId: string | null): Promise<void> {
-        // check a child of a parent type with a trash or archive
+        // check a child of a parent type with phases beyond live
         const declared = this.object.parent;
         if (
             declared === undefined ||
             declared.object === "any" ||
-            (!declared.object.defersDeletion() &&
-                declared.object.lifecycle.archivable === undefined) ||
+            declared.object.lifecycle.phases.length === 1 ||
             parentId === null
         ) {
             return;
@@ -2287,29 +2499,17 @@ export class MethodCall<
             where: { id: parentId },
         });
 
-        // refuse a missing parent, one in the trash or being deleted, and one archived
-        const isDeleted = declared.object.defersDeletion() && parent?.["deletedAt"] !== null;
-        if (parent === undefined) {
-            throw CallError.http("NOT_FOUND", {
-                message: `${declared.object.name} '${parentId}' not found`,
-            });
-        } else if (isDeleted && declared.object.lifecycle.trashable !== undefined) {
+        // refuse a missing or expired parent, and one whose phase takes no children
+        const name = declared.object.name;
+        const lifecycle = declared.object.lifecycle;
+        const phase = parent === undefined ? undefined : lifecycle.phase(parent, this.now);
+        if (phase === undefined || phase === "expired") {
+            throw CallError.http("NOT_FOUND", { message: `${name} '${parentId}' not found` });
+        } else if (!lifecycle.adopts(phase)) {
+            const detail = PHASE_REASONS[phase];
             throw ObjectError.of(
                 "OBJECT_BLOCKED",
-                `cannot add to ${declared.object.name} '${parentId}': in the trash`,
-            );
-        } else if (isDeleted) {
-            throw ObjectError.of(
-                "OBJECT_BLOCKED",
-                `cannot add to ${declared.object.name} '${parentId}': being deleted`,
-            );
-        } else if (
-            declared.object.lifecycle.archivable !== undefined &&
-            parent["archivedAt"] !== null
-        ) {
-            throw ObjectError.of(
-                "OBJECT_BLOCKED",
-                `cannot add to ${declared.object.name} '${parentId}': archived`,
+                `cannot add to ${name} '${parentId}': ${detail}`,
             );
         }
     }
@@ -2383,6 +2583,7 @@ export type MethodCallOptions<
     | "requestId"
     | "run"
     | "expansion"
+    | "constraints"
 > & {
     /** The input, which a creation's or update's hook may extend by any field it writes. */
     readonly input: InputValueOf<Configuration> &

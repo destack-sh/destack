@@ -56,6 +56,8 @@ export const QueryFields = {
     deleted: schema.enum(["exclude", "include", "only"]).exactOptional(),
     /** Which archived rows of an archivable type to select, none by default. */
     archived: schema.enum(["exclude", "include", "only"]).exactOptional(),
+    /** Which template rows of a templated type to select, none by default. */
+    templates: schema.enum(["exclude", "include", "only"]).exactOptional(),
     /** Aggregates of the rows, replicated instead of the rows. */
     aggregate: Aggregate.exactOptional(),
     /** The permission the caller also has on each row, by its name on the type. */
@@ -186,6 +188,8 @@ export interface ObjectQueryInput extends FindOptions {
     readonly deleted?: "exclude" | "include" | "only";
     /** Which archived rows of an archivable type to select, none by default. */
     readonly archived?: "exclude" | "include" | "only";
+    /** Which template rows of a templated type to select, none by default. */
+    readonly templates?: "exclude" | "include" | "only";
     /** Aggregates of the rows, replicated instead of the rows. */
     readonly aggregate?: Aggregate;
     /** The permission the caller also has on each row, by its name on the type. */

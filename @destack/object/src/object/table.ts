@@ -1,3 +1,4 @@
+import { ObjectLifecycle } from "./lifecycle.ts";
 import { canonicalize, Duration, present, type Identifier } from "@destack/schema";
 import { Policy } from "@destack/access";
 import { Scope } from "@destack/sync";
@@ -13,6 +14,7 @@ import {
     type Table,
     type TableColumnMap,
     Expression,
+    type OpenCondition,
 } from "@destack/db";
 import type { ModuleMetadata, PackageId } from "@destack/package";
 import type {
@@ -32,6 +34,7 @@ import type {
     DeletionFields,
 } from "../trait/trashable.ts";
 import type { ArchiveBuilderMap, ArchiveColumns } from "../trait/archivable.ts";
+import type { TemplateBuilderMap } from "../trait/templated.ts";
 import type { ParentFieldMap } from "../trait/nested.ts";
 import type { TraitObject } from "../trait/trait.ts";
 import type { SuspensionColumns } from "../trait/suspendable.ts";
@@ -157,6 +160,7 @@ export type ObjectBuilderMap<
     ScopeBuilderMap<Scope> &
     DeletionBuilderMap<TraitOf<Traits, "trashable">> &
     ArchiveBuilderMap<TraitOf<Traits, "archivable">> &
+    TemplateBuilderMap<TraitOf<Traits, "templated">> &
     ControlledBuilderMap<TraitOf<Traits, "controlled">> &
     SuspensionBuilderMap<TraitOf<Traits, "suspendable">> &
     FieldBuilderMap<FieldsByColumn<ObjectFields<Fields, Traits, Storage, Identity>>>;
@@ -220,19 +224,22 @@ export const ObjectTable = {
         return typeof key === "object" ? key.on : key;
     },
 
-    /** Decide whether deleting a type's objects first records it, for a trash or finalizers. */
-    defersDeletion(
-        definition: { readonly trashable?: unknown },
-        traits: readonly TraitInstance[],
-    ): boolean {
-        // defer to a trash, or to the finalizers of a controlled type, which release it first
-        const isFinalized = traits.some(
-            (applied) =>
-                applied.trait === controlled &&
-                Controlled.declared(applied.options).finalizers.length > 0,
-        );
+    /** Read the lifecycle of a definition's objects from its traits, before its type exists. */
+    lifecycle(definition: ObjectDefinition, traits: readonly TraitInstance[]): ObjectLifecycle {
+        const options = traits.find((applied) => applied.trait === controlled)?.options;
+        const finalizers = options === undefined ? [] : Controlled.declared(options).finalizers;
 
-        return definition.trashable !== undefined || isFinalized;
+        return new ObjectLifecycle(definition, finalizers);
+    },
+
+    /** Read the partial condition of a unique key: the rows it covers, none when it covers all. */
+    unique(
+        definition: ObjectDefinition,
+        traits: readonly TraitInstance[],
+    ): { where?: OpenCondition } {
+        const unique = ObjectTable.lifecycle(definition, traits).unique;
+
+        return Object.keys(unique).length === 0 ? {} : { where: unique };
     },
 
     /** Describe an object to its traits: its table once derived, and its type once assembled. */
@@ -348,9 +355,7 @@ export const ObjectTable = {
                                       kind: "index",
                                       on: ["scope", keyColumn],
                                       unique: true,
-                                      ...(ObjectTable.defersDeletion(definition, applied)
-                                          ? { where: { deletedAt: { isNull: true } } }
-                                          : {}),
+                                      ...ObjectTable.unique(definition, applied),
                                   },
                                   table(),
                               ),

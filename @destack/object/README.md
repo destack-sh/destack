@@ -376,7 +376,8 @@ export const task = defineObject({
 | `tracked`      | records the history of objects as activities                | `tracked({ activity, by: "update" })`                          |
 | `controlled`   | reconciles records, one condition per controller            | `controlled({ conditions: ["place"], finalizers: ["place"] })` |
 | `bindable`     | lets installations and machines bind to objects             | `bindable({ by: "manage" })`                                   |
-| `suspendable`  | lets people suspend scope objects                           | `suspendable({ by: "update" })`                                |
+| `suspendable`  | lets people suspend objects                                 | `suspendable({ by: "manage", read: "act" })`                   |
+| `templated`    | lets people save objects as templates                       | `templated({ by: "write" })`                                   |
 | `fencing`      | fences a scope while it moves between machines              | `fencing({ by: "cancel" })`                                    |
 | `provisioned`  | provisions objects as resources of a kind                   | `provisioned({ kind: ConnectionKind })`                        |
 | `propagated`   | copies objects into the scopes inside their own             | `propagated({})`                                               |
@@ -385,6 +386,28 @@ export const task = defineObject({
 | `declarable`   | lets stacks declare objects                                 | `declarable(["release"])`                                      |
 | `customizable` | lets people add their own fields to the type                | `customizable()`                                               |
 | `verifiable`   | marks objects verified until a time, or flagged as outdated | `verifiable({ by: "manage", flag: "read" })`                   |
+
+Each object is in one phase, which its traits give it.
+An object is in the first phase whose mark it has, in this order.
+
+| Phase       | Trait         | Mark          | What it takes                                         |
+| ----------- | ------------- | ------------- | ----------------------------------------------------- |
+| `deleting`  | `controlled`  | `deletedAt`   | every method but `delete`, until its finalizers end   |
+| `trashed`   | `trashable`   | `deletedAt`   | `restore` and `purge`                                 |
+| `expired`   | `expiring`    | its window    | nothing; the store removes it at once                 |
+| `suspended` | `suspendable` | `suspendedAt` | every method                                          |
+| `archived`  | `archivable`  | `archivedAt`  | `unarchive`, `delete`, `grant` and `revoke`           |
+| `template`  | `templated`   | `templateId`  | `update`, `move`, `edit`, `delete`, `grant`, `revoke` |
+| `live`      |               |               | every method                                          |
+
+Every phase takes reads.
+Lists show live and suspended objects, and the trash, the archive and the templates on request.
+
+```ts
+// list a space's tasks, then its archived tasks alone
+await client.task.findMany({ scope });
+await client.task.findMany({ scope, archived: "only" });
+```
 
 `customizable()` lets people add their own fields to a type in their space, and queries read them like any other field.
 
@@ -632,6 +655,7 @@ Each standard method requires its standard verb, unless its options give another
 | `updateItems` | changes the listed objects at their revisions, all or none | `write`    |
 | `delete`      | deletes one object                                         | `delete`   |
 | `deleteMany`  | deletes every matching object                              | `delete`   |
+| `copy`        | copies one object with its children                        | `read`     |
 
 Declare permissions as a list to give each one these holders.
 The enclosing object is the parent of a nested type, else the scope.
@@ -757,6 +781,27 @@ A method implementation gives one handler, or these phases in order.
 | `handle`    | the server, a sandbox, or a client as a prediction | writes the rows, with `next()` for the standard behaviour           |
 | `confirm`   | the server                                         | finishes the outside work after the transaction, at least once      |
 | `cancel`    | the server                                         | undoes the outside work after the transaction, at least once        |
+
+`method.copy()` copies an object with its declared fields, texts and fresh numbers, the given fields over them.
+Children come along when their type declares `copy`, and references inside the copied tree point at the copies.
+
+```ts
+// duplicate a task with its sub-tasks and tags, under a new title
+const copy = await client.task.copy({ scope, id: task.id, title: "Launch v2" });
+```
+
+`template.save` copies an object of a `templated` type and its children into a template, out of lists and numbers.
+`template.use` copies them back as live objects, over the template's `values` with each `{ variable }` bound.
+
+```ts
+// save a task as a template, then make a task from it
+const plan = await client.template.save({
+    scope,
+    object: task.reference(scope, id),
+    title: "Launch",
+});
+const task = await client.template.use({ scope, id: plan.id, values: { project: "Atlas" } });
+```
 
 ### Controllers
 

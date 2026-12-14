@@ -341,6 +341,15 @@ export type RecordProcedures<Object extends ObjectType, Declaration extends Meth
             : schema.Object<CreateFields<Object, Declaration>>,
         RowSchema<Object>
     >;
+    copy: Procedure<
+        schema.Object<
+            TargetFields<Object> &
+                ReplayFields<Object> &
+                CreationFields<Object> &
+                WriteFields<Object, Declaration, true>
+        >,
+        RowSchema<Object>
+    >;
     createMany: Procedure<
         schema.Object<
             ScopeFields<Object> & ReplayFields<Object> & { items: ItemsSchema<Object, Declaration> }
@@ -530,6 +539,46 @@ export class MethodBuilder<
                 output: schemas.read,
             }),
             handler: (context) => Promise.resolve(get(context)),
+        });
+    }
+
+    /** Copy an object with its children, the given fields over its own. */
+    copy<const Permission extends Granted = "read" & Granted>(
+        options: PermissionOption<Permission> = {},
+    ) {
+        // require reading the source by default, and creating the copy
+        const permission = permissionOf(options, "read");
+
+        return defineMethod<{
+            kind: "copy";
+            target: "object";
+            permission: Permission;
+            mutates: true;
+            table: Definition;
+        }>({
+            kind: "copy",
+            source: { builder: "copy", arguments: [options] },
+            permission,
+            mutates: true,
+            target: "object",
+            result: "object",
+            procedure: (_name, schemas) => ({
+                route: { method: "POST", path: "/{id}/copy" },
+                input: schemas.target.extend({
+                    ...schemas.replay,
+                    ...schemas.created,
+                    ...schemas.written(undefined, true),
+                }),
+                output: schemas.row,
+            }),
+            handler: (context) => context.copyObject(),
+            inverse: (step) => {
+                // delete the copy, its children with it
+                const copy = schema.looseObject({ id: schema.string().min(1) }).parse(step.result);
+                const call = Step.call(step, "delete", Step.reference(step, copy.id));
+
+                return call === undefined ? undefined : [call];
+            },
         });
     }
 

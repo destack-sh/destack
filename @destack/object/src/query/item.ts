@@ -18,6 +18,8 @@ export type FindOptions<
     readonly deleted?: "exclude" | "include" | "only";
     /** Which archived rows of an archivable type to select, none by default. */
     readonly archived?: "exclude" | "include" | "only";
+    /** Which template rows of a templated type to select, none by default. */
+    readonly templates?: "exclude" | "include" | "only";
     /** The permission the caller also has on each row, beside reading it. */
     readonly permission?: PermissionOf<Object>;
 };

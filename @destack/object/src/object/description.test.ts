@@ -22,6 +22,7 @@ import * as accessRoot from "@destack/access";
 import { TABLE, declareState } from "@destack/db";
 import { textChunk } from "../text/index.ts";
 import { space } from "../test/space.ts";
+import objectPackage from "../package.ts";
 import {
     comment,
     folder,
@@ -538,6 +539,19 @@ test("roundtrip test types", () => {
             "postgresql",
         ),
     ]);
+});
+
+test("describe the package's own types", () => {
+    // describe each type the package ships, and store it as a build does
+    const descriptions = Object.values(objectPackage.objects).map((type) =>
+        ObjectDescription.of(type),
+    );
+    const roundtrips = descriptions.map((description) =>
+        ObjectDescription.parse(JSON.parse(canonicalize(description))),
+    );
+
+    // read each description back alike
+    expect(roundtrips).toEqual(descriptions);
 });
 
 test("declare against each other", () => {

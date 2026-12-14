@@ -30,6 +30,7 @@ export const tagging = defineObject(
             onConflict: { key: "once" },
             title: t.context("action")`Add tag`,
         }),
+        copy: method.copy(),
         untag: method.delete({
             key: ["parent", "tag"],
             title: t.context("action")`Remove tag`,

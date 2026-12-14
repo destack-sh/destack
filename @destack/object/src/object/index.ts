@@ -33,6 +33,7 @@ export {
     type ObjectAccess,
 } from "./object.ts";
 export { ObjectConstraint } from "./constraint.ts";
+export { ObjectLifecycle, ObjectPhase } from "./lifecycle.ts";
 export {
     OBJECT_KIND,
     ObjectTypePool,

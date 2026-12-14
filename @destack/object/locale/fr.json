@@ -239,6 +239,12 @@
             "locations": ["src/object/object.ts", "src/trait/archivable.ts"],
             "translation": "Désarchiver"
         },
+        "1lrjzcbp0prpr": {
+            "source": "Title",
+            "context": "label",
+            "locations": ["src/template/template.ts"],
+            "translation": "Titre"
+        },
         "1mb3v1cg9ut5o": {
             "source": "has",
             "context": "option",
@@ -334,6 +340,12 @@
             "context": "option",
             "locations": ["src/link/link.ts"],
             "translation": "Lié à"
+        },
+        "1taaztfxvw9q2": {
+            "source": "Save as template",
+            "context": "action",
+            "locations": ["src/template/template.ts"],
+            "translation": "Enregistrer comme modèle"
         },
         "1tfylemza9420": {
             "source": "Could not bind {$objects}",
@@ -1213,10 +1225,22 @@
             "locations": ["src/filter/comparison.ts"],
             "translation": "est le"
         },
+        "dhzl9qitfjfy": {
+            "source": "Use template",
+            "context": "action",
+            "locations": ["src/template/template.ts"],
+            "translation": "Utiliser le modèle"
+        },
         "dwxbqdnf87v8": {
             "source": "Could not delete {$objects} for good",
             "locations": ["src/method/message.ts"],
             "translation": "Impossible de supprimer {$objects} définitivement"
+        },
+        "f1738p57zylq": {
+            "source": "Duplicate",
+            "context": "action",
+            "locations": ["src/object/object.ts"],
+            "translation": "Dupliquer"
         },
         "f8ftqvffd6nv": {
             "source": "{$action}: done",
@@ -1399,6 +1423,16 @@
             "context": "action",
             "locations": ["src/dictionary/term.ts"],
             "translation": "Faire un terme"
+        },
+        "xkxc1p6l7kxe": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{Template}}",
+                "* {{Templates}}"
+            ],
+            "locations": ["src/template/template.ts"],
+            "translation": ".input {$count :number} .match $count one {{Modèle}} * {{Modèles}}"
         },
         "yfjeoa6ohn6y": {
             "source": [

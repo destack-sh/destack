@@ -1,11 +1,13 @@
 import { integer } from "@destack/db";
-import { type Method } from "../method/method.ts";
+import { Subject } from "@destack/sync";
+import { type Method, type MethodVisibility } from "../method/method.ts";
 import { method } from "../method/builder.ts";
+import { ObjectError } from "../error/error.ts";
 import type { TraitPermission, TraitBehavior } from "./trait.ts";
 import { callableTrait } from "./trait.ts";
 import { t } from "@destack/locale";
 
-/** The methods suspendable scope objects take. */
+/** The methods suspendable objects take. */
 export type SuspendableMethodMap<Suspend> = [Suspend] extends [string]
     ? {
           readonly suspend: Method<{ kind: "custom"; permission: Suspend; mutates: true }>;
@@ -13,42 +15,46 @@ export type SuspendableMethodMap<Suspend> = [Suspend] extends [string]
       }
     : {};
 
-/** Scope objects that can be suspended. */
-const suspendableTrait: TraitBehavior<TraitPermission> = {
+/** Who suspends, resumes and reads an object's suspension, and where the methods show. */
+export interface SuspendableDefinition<
+    Permission extends string = string,
+> extends TraitPermission<Permission> {
+    /** The permission reading when the object was suspended, anyone reading it by default. */
+    readonly read?: Permission;
+    /** Where the methods show, everywhere by default. */
+    readonly visibility?: MethodVisibility;
+}
+
+/** Objects that can be suspended. */
+const suspendableTrait: TraitBehavior<SuspendableDefinition> = {
     key: "suspendable",
     storages: ["durable"],
     options: (definition) => definition.suspendable,
     columns: () => Suspendable.columns(),
     constraints: () => [],
     methods: (options) => ({
-        suspend: Suspendable.method("suspend", options.by),
-        resume: Suspendable.method("resume", options.by),
+        suspend: Suspendable.method("suspend", options),
+        resume: Suspendable.method("resume", options),
     }),
-    validate: (_options, object, definition) => {
-        // require a scope type
-        if (definition.isScope !== true) {
-            throw new TypeError(`object ${object.name} is suspendable but not a scope`);
-        }
-    },
 };
 
-/** Let scope objects be suspended. */
+/** Let objects be suspended. */
 export const suspendable = callableTrait("suspendable", suspendableTrait);
 
-/** The column, methods and changes between a running scope object and a suspended one. */
+/** The column, methods and changes between a running object and a suspended one. */
 export const Suspendable = {
-    /** Build the column recording when a scope object was suspended. */
+    /** Build the column recording when an object was suspended. */
     columns: suspensionColumns,
 
-    /** Report whether a suspendable scope object's row is suspended. */
+    /** Report whether a suspendable object's row is suspended. */
     isSuspended(row: Readonly<Record<string, unknown>>): boolean {
         return row["suspendedAt"] !== null;
     },
 
-    /** Declare the method suspending or resuming a scope object, undone by the other. */
+    /** Declare the method suspending or resuming an object, undone by the other. */
     method<const Permission extends string>(
         kind: "suspend" | "resume",
-        permission: Permission,
+        options: SuspendableDefinition<Permission>,
     ): Method<{ kind: "custom"; permission: Permission; mutates: true }> {
         // title it by its kind, and undo it by the other kind
         const inverse = kind === "suspend" ? "resume" : "suspend";
@@ -58,23 +64,35 @@ export const Suspendable = {
         return method
             .mutation({
                 title,
-                permission,
+                permission: options.by,
                 inverse,
                 isPredicted: false,
+                ...(options.visibility === undefined ? {} : { visibility: options.visibility }),
             })
             .replace(async (call) => {
-                // record it on the row, which the scope's home follows, and on the scope where it is home here
-                const store = call.execution;
+                // refuse a caller suspending itself, which could leave none to resume it
+                const reference = call.reference();
+                if (kind === "suspend" && Subject.same(call.caller.subject, reference)) {
+                    throw ObjectError.of(
+                        "SUSPENSION_INVALID",
+                        `suspension of ${call.object.name} '${reference.id}' is invalid: a caller cannot suspend itself`,
+                    );
+                }
+
+                // record it on the row
                 const target = await call.update({
                     suspendedAt: kind === "suspend" ? call.now : null,
                 });
-                const reference = call.reference();
-                if (
-                    await store.store.authorizer.chain.isHome(
+
+                // record it on a scope whose home is here
+                const store = call.execution;
+                const isHome =
+                    call.object.definition.isScope === true &&
+                    (await store.store.authorizer.chain.isHome(
                         store.transaction.view(),
                         reference.id,
-                    )
-                ) {
+                    ));
+                if (isHome) {
                     await call.authorization[kind](reference);
                 }
 
@@ -83,13 +101,13 @@ export const Suspendable = {
     },
 };
 
-/** Build the column recording when a scope object was suspended. */
+/** Build the column recording when an object was suspended. */
 function suspensionColumns() {
     return {
-        /** The time the scope was suspended, null while it runs. */
+        /** The time the object was suspended, null while it runs. */
         suspendedAt: integer("suspended_at"),
     };
 }
 
-/** The column of a suspendable scope object. */
+/** The column of a suspendable object. */
 export type SuspensionColumns = ReturnType<typeof suspensionColumns>;

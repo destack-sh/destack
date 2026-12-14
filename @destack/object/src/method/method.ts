@@ -44,7 +44,7 @@ const LISTED = schema.looseObject({
 });
 
 /** The phases a method's handler may name, in the order a call runs them. */
-export const PHASES = [
+export const METHOD_PHASES = [
     "authorize",
     "relate",
     "expand",
@@ -73,7 +73,7 @@ export const COLLECTION_READS = [...COLLECTION_ONLY_READS, "get", "list"] as con
 export type CollectionRead = (typeof COLLECTION_READS)[number];
 
 /** A phase of a method's handler. */
-export type Phase = (typeof PHASES)[number];
+export type MethodPhase = (typeof METHOD_PHASES)[number];
 
 /** A method result identifying an object by its identifier. */
 const IDENTIFIED = schema.looseObject({ id: schema.string() });
@@ -147,6 +147,10 @@ export type MethodSource =
               options: CreateOptions<string, InputObject, schema.Schema, MethodVisibility> &
                   PermissionOption<string>,
           ];
+      }
+    | {
+          readonly builder: "copy";
+          readonly arguments: readonly [options: PermissionOption<string>];
       }
     | {
           readonly builder: "createMany";
@@ -393,10 +397,12 @@ export const Method = {
     },
 
     /** List the phases an implementation attaches to a method, in the order a call runs them. */
-    phases(declared: Method): Phase[] {
+    phases(declared: Method): MethodPhase[] {
         const { hooks } = declared;
 
-        return hooks === undefined ? [] : PHASES.filter((phase) => hooks[phase] !== undefined);
+        return hooks === undefined
+            ? []
+            : METHOD_PHASES.filter((phase) => hooks[phase] !== undefined);
     },
 
     /** Mark a trait's method code as declared behaviour, which every store runs itself. */
@@ -611,7 +617,9 @@ export const Method = {
         // normalize the handler, refusing other keys than phases
         const typed: MethodHooks<Configuration> =
             typeof handler === "function" ? { handle: handler } : handler;
-        const unknown = Object.keys(typed).find((key) => !PHASES.some((phase) => phase === key));
+        const unknown = Object.keys(typed).find(
+            (key) => !METHOD_PHASES.some((phase) => phase === key),
+        );
         if (unknown !== undefined) {
             throw new TypeError(`a method's handler has no phase '${unknown}'`);
         }

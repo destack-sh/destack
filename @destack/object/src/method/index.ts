@@ -7,8 +7,8 @@ export {
     type MethodKind,
     type MethodSource,
     type MethodVisibility,
-    type Phase,
-    PHASES,
+    type MethodPhase,
+    METHOD_PHASES,
 } from "./method.ts";
 export {
     MethodCall,

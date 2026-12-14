@@ -91,7 +91,10 @@ export const ObjectError = defineErrorFamily({
         SCOPE_OUTSIDE_CHAIN_INVALID: {},
         SELF_APPROVAL_INVALID: {},
         STORAGE_INVALID: {},
+        SUSPENSION_INVALID: {},
         TEXT_EDIT_INVALID: {},
+        TEMPLATE_INVALID: {},
+        TEMPLATES_INVALID: {},
         TRASH_INVALID: {},
         VERIFICATION_INVALID: {},
         VERSION_INVALID: {},
@@ -113,6 +116,7 @@ export const ObjectError = defineErrorFamily({
         REPLICA_RECEIVER_REQUIRED: {},
         START_REQUIRED: {},
         STATE_REQUIRED: {},
+        TEMPLATES_REQUIRED: {},
         TEXT_REQUIRED: {},
         TRASH_REQUIRED: {},
         VERSION_REQUIRED: {},
@@ -153,7 +157,6 @@ export const ObjectError = defineErrorFamily({
         TABLE_DENIED: {},
 
         // blocked
-        ARCHIVE_BLOCKED: {},
         BRANCH_BLOCKED: {},
         CALL_BLOCKED: {},
         DELETION_BLOCKED: {},

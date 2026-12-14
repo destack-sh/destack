@@ -15,6 +15,7 @@ import { link } from "./link/link.ts";
 import { term } from "./dictionary/term.ts";
 import { tag } from "./tag/tag.ts";
 import { tagging } from "./tag/tagging.ts";
+import { template } from "./template/template.ts";
 import { property } from "./property/property.ts";
 import { draft } from "./draft/draft.ts";
 
@@ -39,6 +40,7 @@ export default definePackage({
         objectView,
         tag,
         tagging,
+        template,
         property,
         draft,
         link,

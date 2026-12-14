@@ -153,7 +153,7 @@ export const ObjectRecord = {
 
     /** Refuse tracked objects, whose change records bulk calls skip. */
     requireUnrecorded(object: ObjectType): void {
-        if (object.lifecycle.tracked !== undefined) {
+        if (object.definition.tracked !== undefined) {
             throw new TypeError(
                 `object ${object.name} records each change, so it cannot apply many changes at once`,
             );

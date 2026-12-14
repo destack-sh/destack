@@ -1609,8 +1609,8 @@ test("predict custom methods carefully", () => {
     expect([
         unhandled.isPredicted,
         handled.isPredicted,
-        Suspendable.method("suspend", "update").isPredicted,
-        Suspendable.method("resume", "update").isPredicted,
+        Suspendable.method("suspend", { by: "update" }).isPredicted,
+        Suspendable.method("resume", { by: "update" }).isPredicted,
     ]).toEqual([false, true, false, false]);
 });
 

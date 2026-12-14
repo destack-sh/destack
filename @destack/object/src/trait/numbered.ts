@@ -235,7 +235,7 @@ export const Numbered = {
         values: Readonly<Record<string, unknown>>,
         context: MethodCall,
     ): Promise<Readonly<Record<string, unknown>>> {
-        // keep an assigned number with its live identifier, and leave one a later method issues unset
+        // take an assigned number with its live identifier
         const numbering = Numbered.numbering(object);
         const assigned = values["number"];
         if (assigned !== undefined && assigned !== null && numbering.identifier === "live") {
@@ -244,7 +244,12 @@ export const Numbered = {
             return { identifier: Numbered.format(numbering, key, schema.number().parse(assigned)) };
         } else if (assigned !== undefined && assigned !== null) {
             return {};
-        } else if (numbering.at !== undefined) {
+        }
+        // leave the number unset for a later method to issue, or for a template
+        else if (
+            numbering.at !== undefined ||
+            object.lifecycle.phase(values, context.now) === "template"
+        ) {
             return { number: null };
         }
 

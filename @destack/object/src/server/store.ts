@@ -137,7 +137,7 @@ import {
     ObjectQueryInput,
 } from "../replica/replica.ts";
 import { Branch, type BranchEntry, type BranchType } from "../branch/index.ts";
-import { MethodCall, RecordedRow, type ResultsOf, type Run } from "../method/call.ts";
+import { MethodCall, RowRevision, type ResultsOf, type Run } from "../method/call.ts";
 import { CallSite } from "../method/site.ts";
 import { Limits } from "../method/limits.ts";
 import { Method } from "../method/method.ts";
@@ -3284,7 +3284,7 @@ export class ObjectStore {
         progress: MutationProgress,
     ): Promise<unknown[]> {
         // execute the calls in order, tracked objects from the mutation's base
-        const from = run.calls.some((call) => call.object.lifecycle.tracked !== undefined)
+        const from = run.calls.some((call) => call.object.definition.tracked !== undefined)
             ? transaction.base
             : undefined;
         const executed: unknown[] = [];
@@ -4880,8 +4880,7 @@ export class ObjectStore {
         );
 
         // find the live holder, refusing a key nobody holds
-        const isLive = object.defersDeletion();
-        const equal = { scope, ...values, ...(isLive ? { deletedAt: { isNull: true } } : {}) };
+        const equal = { scope, ...values, ...object.lifecycle.unique };
         const where = covered === undefined ? equal : { AND: [equal, covered] };
         const row = await view.read(object.table).findFirst({ where });
         if (row === undefined) {
@@ -4968,7 +4967,7 @@ export class ObjectStore {
             );
         }
         if (target !== undefined) {
-            object.refuseBlocked(method, target);
+            object.refuseBlocked(method, target, context.now);
         }
 
         return target;
@@ -5601,7 +5600,7 @@ export class ObjectStore {
         changes: readonly RowChange[],
     ): Promise<void> {
         // skip objects without history or texts
-        const history = object.lifecycle.tracked;
+        const history = object.definition.tracked;
         if (history === undefined && object.text.length === 0) {
             return;
         }
@@ -5633,7 +5632,7 @@ export class ObjectStore {
         // advance the object's revision when the call wrote its texts alone
         const isRowWritten =
             before === undefined ||
-            RecordedRow.parse(before).revision !== RecordedRow.parse(after).revision;
+            RowRevision.parse(before).revision !== RowRevision.parse(after).revision;
         if (!isRowWritten && fields.length > 0) {
             const revised = Row.parse({ ...after, ...context.at(after).revised({}) });
             await context.write({

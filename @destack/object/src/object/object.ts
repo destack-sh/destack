@@ -3,6 +3,7 @@ import { argument, type Localization, type Message, plural, t } from "@destack/l
 import { ObjectAppearance } from "../presentation/appearance.ts";
 import { ValueType } from "../presentation/value.ts";
 import { ObjectLayout } from "../layout/layout.ts";
+import { ObjectLifecycle, PHASE_REASONS } from "./lifecycle.ts";
 import {
     type ObjectCompleted,
     Initial,
@@ -93,7 +94,7 @@ import {
     Variable,
     type VariableInput,
 } from "../declare/variable.ts";
-import { ModuleMetadata, type PackageVersion } from "@destack/package";
+import { ModuleMetadata, type PackageId, type PackageVersion } from "@destack/package";
 import { type Delivery, EventKind, type EventRetention, EventTable } from "@destack/event";
 import {
     Field,
@@ -112,7 +113,7 @@ import {
     Method,
     METHOD_KINDS,
     type MethodKind,
-    type Phase,
+    type MethodPhase,
 } from "../method/method.ts";
 import { MethodBuilder } from "../method/builder.ts";
 import {
@@ -184,13 +185,18 @@ import {
     type ShareableMethodMap,
     type SharingGateOf,
 } from "../trait/shareable.ts";
-import { suspendable, type SuspendableMethodMap } from "../trait/suspendable.ts";
+import {
+    suspendable,
+    type SuspendableDefinition,
+    type SuspendableMethodMap,
+} from "../trait/suspendable.ts";
 import {
     verifiable,
     type VerifiableDefinition,
     type VerifiableMethodMap,
 } from "../trait/verifiable.ts";
 import { archivable, type ArchivableMethodMap } from "../trait/archivable.ts";
+import { templated } from "../trait/templated.ts";
 import {
     numbered,
     Numbered,
@@ -372,27 +378,12 @@ const REQUEST_FIELD = "requestId";
 /** The titles of the built-in methods people run on objects from a list. */
 const METHOD_TITLES: Readonly<Partial<Record<MethodKind, Message>>> = {
     update: t.context("action")`Edit`,
+    copy: t.context("action")`Duplicate`,
     delete: t.context("action")`Delete`,
     archive: t.context("action")`Archive`,
     unarchive: t.context("action")`Unarchive`,
     restore: t.context("action")`Restore`,
     purge: t`Delete for good`,
-};
-
-/** The columns telling what state an object is in, each set while it is. */
-const STATE_COLUMNS = { deleted: "deletedAt", archived: "archivedAt" } as const;
-
-/** The state objects are in for a method kind to run on them, any where left out. */
-const METHOD_STATES: Readonly<
-    Partial<Record<MethodKind, Partial<Record<keyof typeof STATE_COLUMNS, boolean>>>>
-> = {
-    custom: { deleted: false },
-    update: { deleted: false, archived: false },
-    delete: { deleted: false },
-    archive: { deleted: false, archived: false },
-    unarchive: { deleted: false, archived: true },
-    restore: { deleted: true },
-    purge: { deleted: true },
 };
 
 /** The methods of objects a declaration manages, and whether it lets go of them first. */
@@ -441,30 +432,12 @@ const PREPARE = "prepare";
 /** The method kinds that remove their target, for good unless its type has a trash. */
 const DELETING_KINDS: ReadonlySet<string> = new Set(["delete", "deleteMany"]);
 
-/** The methods an object in the trash still takes. */
-const TRASH_METHODS: ReadonlySet<MethodKind> = new Set([
-    "get",
-    "restore",
-    "purge",
-    "relationships",
-]);
-
-/** The mutating methods an archived object still takes: archiving, deleting and sharing it. */
-const ARCHIVE_METHODS: ReadonlySet<MethodKind> = new Set([
-    "archive",
-    "unarchive",
-    "delete",
-    "restore",
-    "purge",
-    "grant",
-    "revoke",
-]);
-
 /** The options an object type over another package's table takes none of. */
 const FOREIGN_REFUSED = [
     "identity",
     "trashable",
     "archivable",
+    "templated",
     "numbered",
     "controlled",
     "shareable",
@@ -626,6 +599,8 @@ export interface ObjectTraits<Permissions extends string = string> {
     readonly trashable?: TrashableDefinition<Permissions>;
     /** Holders of the permission archive the objects, read-only until unarchived. */
     readonly archivable?: TraitPermission<Permissions>;
+    /** Holders of the permission save the objects as templates, out of everyday lists. */
+    readonly templated?: TraitPermission<Permissions>;
     /** The rules after which their store removes the objects. */
     readonly expiring?: readonly ExpiryRule[];
     /** Where their home publishes the objects up their chain, and the fields the target reads. */
@@ -644,8 +619,8 @@ export interface ObjectTraits<Permissions extends string = string> {
     readonly declarable?: readonly string[];
     /** Holders of the permission share the objects. */
     readonly shareable?: ShareableDefinition<Permissions>;
-    /** Holders of the permission suspend and resume a scope object. */
-    readonly suspendable?: TraitPermission<Permissions>;
+    /** Holders of the permission suspend and resume an object. */
+    readonly suspendable?: SuspendableDefinition<Permissions>;
     /** Holders of the permissions verify the objects until a time, and flag them as outdated. */
     readonly verifiable?: VerifiableDefinition<Permissions>;
     /** Holders of the permission fence the objects' scope while it moves, and lift the fence. */
@@ -780,22 +755,6 @@ export interface EventStorage {
 
 /** The storage kind of a written storage: its name, or the kind of the settings it gives. */
 export type StorageKind<Written> = Written extends { readonly kind: infer Kind } ? Kind : Written;
-
-/** How a type's objects are declared, deleted, archived, expired, tracked and converted. */
-export interface ObjectLifecycle<Permissions extends string = string> {
-    /** The schema of one declaration in a stack, when stacks may declare the objects. */
-    readonly declarationSchema: schema.Schema | undefined;
-    /** How deleted objects stay restorable, for trashable objects. */
-    readonly trashable: TrashableDefinition<Permissions> | undefined;
-    /** Who archives the objects, for archivable objects. */
-    readonly archivable: TraitPermission<Permissions> | undefined;
-    /** When their store removes the objects, for expiring objects. */
-    readonly expiring: readonly ExpiryRule[] | undefined;
-    /** How tracked objects record their history. */
-    readonly tracked: TrackedDefinition<Permissions> | undefined;
-    /** The fields each release computes from stored rows and earlier callers' inputs. */
-    readonly convert: Readonly<Record<number, Readonly<Record<string, Expression>>>>;
-}
 
 /** A definition as an object type retains it, with identity, storage and field lists resolved. */
 type ObjectTypeDefinition<Configuration extends ObjectConfiguration> = ObjectDefinition<
@@ -1073,6 +1032,8 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
     private readonly derived: ObjectDerived<Configuration>;
     /** The fields by column path, struct and variant members among them, built on first use. */
     #leaves: Readonly<Record<string, Field>> | undefined;
+    /** How the objects are deleted, archived, expired and templated, built on first use. */
+    #lifecycle: ObjectLifecycle<Configuration["permissions"]> | undefined;
     /** The values built once from the declaration, which implementations share. */
     private cache: ObjectCache<ObjectType<Configuration>> = ObjectCache.empty();
     /** Whether the authored members and traits were validated, which copies inherit. */
@@ -1501,21 +1462,22 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return this.table[TABLE].predefined;
     }
 
-    /** Refuse a method a trashed or archived object no longer takes, but the package's own. */
-    refuseBlocked(method: Method, target: Row): void {
-        // read the target's state, and whether the package's own method calls
+    /** Refuse a method an object's phase does not take, but the package's own. */
+    refuseBlocked(method: Method, target: Row, at: number): void {
+        // read the target's phase, and whether the package's own method calls
         const kind = this.name;
         const isOwn = method.visibility === "package";
-        const isTrashed = this.lifecycle.trashable !== undefined && target["deletedAt"] !== null;
-        const isArchived = this.lifecycle.archivable !== undefined && target["archivedAt"] !== null;
+        const phase = this.lifecycle.phase(target, at);
 
-        // refuse other methods on a trashed object
-        if (isTrashed && !isOwn && !TRASH_METHODS.has(method.kind)) {
-            throw ObjectError.of("OBJECT_BLOCKED", `cannot change ${kind}: in the trash`);
+        // refuse an expired object as gone
+        if (phase === "expired" && !isOwn) {
+            const id = schema.string().parse(target["id"]);
+            throw ObjectError.of("OBJECT_NOT_FOUND", `${kind} '${id}' not found`);
         }
-        // refuse changing an archived object, but by archiving, deleting or sharing it
-        else if (isArchived && !isOwn && method.mutates && !ARCHIVE_METHODS.has(method.kind)) {
-            throw ObjectError.of("OBJECT_BLOCKED", `cannot change ${kind}: archived`);
+        // refuse a method the phase does not take
+        else if (!isOwn && !this.lifecycle.takes(method, phase)) {
+            const detail = PHASE_REASONS[phase];
+            throw ObjectError.of("OBJECT_BLOCKED", `cannot change ${kind}: ${detail}`);
         }
         // refuse a target outside the method's condition
         else if (this.derived.matchers().get(method)?.(Table.json(this.table, target)) === false) {
@@ -1677,7 +1639,6 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         // match the identifier, a live identifier's number, a text key, or a reference key's identifier
         const field = this.identify(value);
         const isKey = field === this.keyed;
-        const isLive = isKey && this.defersDeletion();
         const isReference = isKey && (this.fields[field]?.reference ?? "none") !== "none";
         const matched =
             field === "number" ? Numbered.parse(this, value) : isReference ? { id: value } : value;
@@ -1685,7 +1646,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return {
             ...(scope === undefined ? {} : { scope }),
             [field]: matched,
-            ...(isLive ? { deletedAt: { isNull: true } } : {}),
+            ...(isKey ? this.lifecycle.unique : {}),
         };
     }
 
@@ -1735,18 +1696,12 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         );
     }
 
-    /** How the objects are declared, deleted, archived, expired, tracked and converted. */
+    /** How the objects are deleted, archived, expired, suspended and templated. */
     get lifecycle(): ObjectLifecycle<Configuration["permissions"]> {
         const { definition } = this;
+        this.#lifecycle ??= new ObjectLifecycle(definition, this.finalizers);
 
-        return {
-            declarationSchema: this.declarationSchema(),
-            trashable: definition.trashable,
-            archivable: definition.archivable,
-            expiring: definition.expiring,
-            tracked: definition.tracked,
-            convert: definition.convert ?? {},
-        };
+        return this.#lifecycle;
     }
 
     /** The fields a card shows beside the title: those declared, else the first shown ones. */
@@ -2390,6 +2345,26 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         });
     }
 
+    /** Report whether the objects nest in a type: under it, or under any type. */
+    nestsIn(this: ObjectType, parent: ObjectType): boolean {
+        const nesting = this.parent;
+
+        return nesting !== undefined && (nesting.object === "any" || nesting.object.same(parent));
+    }
+
+    /** Whether the objects take a copy method, which also copies them with their parent. */
+    get isCopyable(): boolean {
+        return Object.values(this.methods).some((method) => method.kind === "copy");
+    }
+
+    /** Build the reference to a parent of a type, as the objects' parent field takes it. */
+    parentOf(
+        parent: ObjectType,
+        id: string,
+    ): { readonly packageId: PackageId; readonly type: string; readonly id: string } {
+        return { packageId: parent.policy.definition.packageId, type: parent.name, id };
+    }
+
     /** Read a field a view groups by, refusing one that groups nothing. */
     grouping(
         view: ObjectView,
@@ -2512,7 +2487,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         // merge the object's and the method's assignments by edition
         const editions: Record<number, Record<string, Expression>> = {};
         const declared = ObjectType.#methodsOf(this)[name];
-        for (const conversions of [this.lifecycle.convert, declared?.convert ?? {}]) {
+        for (const conversions of [this.definition.convert ?? {}, declared?.convert ?? {}]) {
             for (const [edition, assignments] of Object.entries(conversions)) {
                 editions[Number(edition)] = { ...editions[Number(edition)], ...assignments };
             }
@@ -2675,7 +2650,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                 this.#isSetterCovered(name, settable) ||
                 !this.#isClientMethod(name) ||
                 title === undefined ||
-                !rows.every((row) => this.#runsOn(name, row))
+                !rows.every((row) => this.#runsOn(name, row, context.moment.now))
                 ? []
                 : [this.#action(name, title)];
         });
@@ -2686,7 +2661,8 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             // take a setter no declared action replaces, running on every selected object
             const action = this.#setter(input, method);
             const isOffered =
-                !named.has(action.name) && rows.every((row) => this.#runsOn(method, row));
+                !named.has(action.name) &&
+                rows.every((row) => this.#runsOn(method, row, context.moment.now));
 
             return isOffered ? [action] : [];
         });
@@ -3031,17 +3007,12 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return kind === "purge" || (DELETING_KINDS.has(kind) && !isTrashable);
     }
 
-    /** Report whether a method runs on an object as it is: in use, archived or in the trash. */
-    #runsOn(name: string, row: JsonObject): boolean {
-        // compare each column the state needs with the row's, an object without it never in it
+    /** Report whether a method runs on an object as it is at a time, by its phase. */
+    #runsOn(name: string, row: JsonObject, at: number): boolean {
+        // take the method in the object's phase
         const isSet = (column: string) => row[column] !== undefined && row[column] !== null;
         const method = this.method(name);
-        const states = METHOD_STATES[method.kind] ?? {};
-        const isFit = (["deleted", "archived"] as const).every((state) => {
-            const needed = states[state];
-
-            return needed === undefined || needed === isSet(STATE_COLUMNS[state]);
-        });
+        const isFit = this.lifecycle.takes(method, this.lifecycle.phase(row, at));
 
         // run only on objects that meet the method's condition
         const matcher = this.derived.matchers().get(method);
@@ -4069,7 +4040,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
     }
 
     /** Read the schema of one declaration: the create input with its references by name. */
-    private declarationSchema(): schema.Schema | undefined {
+    declarationSchema(): schema.Schema | undefined {
         // declare nothing of a type without a declaration
         if (this.declaration === undefined) {
             return undefined;
@@ -4274,7 +4245,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return this.traits.some((applied) => applied.trait === customizable);
     }
 
-    /** Whether the scope objects can be suspended. */
+    /** Whether the objects can be suspended. */
     get isSuspendable(): boolean {
         return this.traits.some((applied) => applied.trait === suspendable);
     }
@@ -4288,7 +4259,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
     defersDeletion(): this is ObjectOf<{
         table: TraitTable<{ readonly trashable: TrashableDefinition }>;
     }> {
-        return ObjectTable.defersDeletion(this.declared, this.traits);
+        return this.lifecycle.defers;
     }
 
     /** Decide whether the type retains purged records, as its trashable trait declares. */
@@ -4382,7 +4353,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
     }
 
     /** The phases implementations attach to the type's methods, by method name. */
-    get hooks(): Readonly<Record<string, readonly Phase[]>> {
+    get hooks(): Readonly<Record<string, readonly MethodPhase[]>> {
         return Object.fromEntries(
             Object.entries(this.methods).flatMap(([name, declared]) => {
                 const phases = Method.phases(declared);
@@ -4944,7 +4915,9 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
 
     /** Map each guarded column to its read permission: the fields' own, then the type's. */
     static #guards(
-        definition: Pick<ObjectDefinition, "name" | "guard"> & { readonly table: Table },
+        definition: Pick<ObjectDefinition, "name" | "guard" | "suspendable"> & {
+            readonly table: Table;
+        },
         fields: readonly (readonly [string, Field])[],
     ): Readonly<Record<string, string>> {
         // read a field's columns: a reference's, else its own, refusing one the type lacks
@@ -4958,14 +4931,16 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             return composite?.columns ?? [name];
         };
 
-        // take each field's own read guard on its columns
-        const guards: Record<string, string> = Object.fromEntries(
-            fields.flatMap(([name, declared]) => {
+        // take each field's own read guard on its columns, and the suspension's
+        const suspension = definition.suspendable?.read;
+        const guards: Record<string, string> = Object.fromEntries([
+            ...fields.flatMap(([name, declared]): [string, string][] => {
                 const read = declared.access?.read;
 
                 return read === undefined ? [] : stored(name).map((column) => [column, read]);
             }),
-        );
+            ...(suspension === undefined ? [] : [["suspendedAt", suspension] as const]),
+        ]);
         const guard = definition.guard;
         if (guard === undefined) {
             return guards;
@@ -5334,6 +5309,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             transitions,
             trashable,
             archivable,
+            templated,
             expiring,
             published,
             controlled,
@@ -5591,6 +5567,7 @@ type DefinitionTraits<Definition> = TraitOptions<{
     readonly orderable: Option<Definition, "orderable">;
     readonly trashable: Option<Definition, "trashable">;
     readonly archivable: Option<Definition, "archivable">;
+    readonly templated: Option<Definition, "templated">;
     readonly numbered: Option<Definition, "numbered">;
     readonly controlled: Option<Definition, "controlled">;
     readonly suspendable: Option<Definition, "suspendable">;

@@ -1,8 +1,9 @@
 export { archivable, Archivable } from "./archivable.ts";
+export { templated, Templated } from "./templated.ts";
 export { trashable, Trashable } from "./trashable.ts";
 export type { ManagedTable } from "./record.ts";
 export { controlled, Controlled, type ControlledDefinition } from "./controlled.ts";
-export { suspendable, Suspendable } from "./suspendable.ts";
+export { suspendable, Suspendable, type SuspendableDefinition } from "./suspendable.ts";
 export {
     verifiable,
     Verifiable,

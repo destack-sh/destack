@@ -1,0 +1,86 @@
+import { principal } from "@destack/access";
+import { TaskGroup } from "@destack/environment";
+import { argument, plural, t } from "@destack/locale";
+import { Scope } from "@destack/sync";
+import { expect, onTestFinished, refusal, test } from "@destack/test";
+import { TestDatabase } from "@destack/db/test";
+import { defineObject, definePackage, expiring, field, shareable } from "../index.ts";
+import objectPackage from "../package.ts";
+import { DeviceReplica } from "../device/index.ts";
+import { TestObjectStore, testIdentity } from "../test/index.ts";
+import { users } from "../../tests/fixture/user.ts";
+
+/** A day in milliseconds. */
+const DAY = 24 * 60 * 60 * 1000;
+
+/** Vouchers that expire a week after they are made. */
+const voucher = defineObject(
+    {
+        name: "voucher",
+        plural: "vouchers",
+        title: t`${plural(argument("count"), { one: "Voucher", other: "Vouchers" })}`,
+        scope: [principal.space],
+        fields: { code: field.string() },
+        traits: [expiring([{ after: { days: 7 }, from: "createdAt" }]), shareable({})],
+    },
+    (method) => ({ create: method.create(), get: method.get() }),
+);
+
+/** Vouchers, beside this package's own objects. */
+const vouchersPackage = definePackage({
+    ...testIdentity,
+    objects: [...Object.values(objectPackage.objects), voucher],
+});
+
+test("remove an expired object from reads and live queries", async () => {
+    // serve alice's space with one voucher, followed live by her device
+    await using objects = await TestObjectStore.open({
+        packages: [vouchersPackage],
+        owners: [principal.user.reference(Scope.universe.id, users.alice)],
+    });
+    const scope = objects.scope;
+    const client = objects.as(users.alice).client(vouchersPackage);
+    const sent = await client.voucher.create({ scope, code: "WELCOME" });
+    const local = await TestDatabase.create(DeviceReplica.tables({ voucher }), {
+        environment: objects.store.environment,
+        dialect: "sqlite",
+    });
+    onTestFinished(() => local.close());
+    await DeviceReplica.migrate(local.database, scope, { voucher });
+    const device = await DeviceReplica.open({
+        environment: objects.store.environment,
+        database: local.database,
+        objects: { voucher },
+        scope,
+        caller: principal.user.reference(Scope.universe.id, users.alice),
+        remote: objects.as(users.alice).connect(vouchersPackage, { scope }),
+    });
+    const tasks = new TaskGroup();
+    tasks.run((signal) => device.$run(signal));
+    onTestFinished(async () => {
+        await tasks.close();
+        await device.$close();
+    });
+    const query = device.voucher.findMany().subscribe();
+    onTestFinished(() => query.close());
+    const codes = async () => (await query.read()).map((row) => row.code);
+    await query.ready;
+    await expect.poll(codes).toEqual(["WELCOME"]);
+
+    // read it within its week, then pass the week
+    const before = (await client.voucher.findMany({ scope })).map((row) => row.code);
+    const { simulation } = objects;
+    await simulation.jump(simulation.clock.now() + 8 * DAY);
+
+    // find it removed at its expiry from a list, a get and the live query
+    expect({
+        before,
+        after: (await client.voucher.findMany({ scope })).map((row) => row.code),
+        get: await refusal(client.voucher.get({ scope, id: sent.id })),
+    }).toEqual({
+        before: ["WELCOME"],
+        after: [],
+        get: ["NOT_FOUND", "NOT_FOUND", `voucher '${sent.id}' not found`],
+    });
+    await expect.poll(codes).toEqual([]);
+});
