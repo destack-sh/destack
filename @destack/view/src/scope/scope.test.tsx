@@ -1,3 +1,4 @@
+import { FALLBACKS } from "../page/fallback.tsx";
 import { destackTheme } from "@destack/theme/declare";
 import { ViewMount } from "../page/context.ts";
 import { ViewContext } from "../declare/context.ts";
@@ -173,6 +174,7 @@ test("show and rerender rows", async () => {
             element,
             {
                 package: import.meta.destack.package,
+                fallbacks: FALLBACKS,
                 actions: new ActionRegistry(),
                 theme: destackTheme,
                 sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
@@ -245,6 +247,7 @@ test("wait for a query whole from an effect", async () => {
             element,
             {
                 package: import.meta.destack.package,
+                fallbacks: FALLBACKS,
                 actions: new ActionRegistry(),
                 theme: destackTheme,
                 sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
@@ -297,6 +300,7 @@ test("tell of a refused change", async () => {
     onTestFinished(
         renderView(() => <Rename />, element, {
             package: import.meta.destack.package,
+            fallbacks: FALLBACKS,
             actions,
             theme: destackTheme,
             sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
@@ -349,6 +353,7 @@ test("show the connection and waiting changes", async () => {
             element,
             {
                 package: import.meta.destack.package,
+                fallbacks: FALLBACKS,
                 actions: new ActionRegistry(),
                 theme: destackTheme,
                 sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
@@ -405,6 +410,7 @@ test("follow a changing filter", async () => {
             element,
             {
                 package: import.meta.destack.package,
+                fallbacks: FALLBACKS,
                 actions: new ActionRegistry(),
                 theme: destackTheme,
                 sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
@@ -522,6 +528,7 @@ test("end a query quietly once its scope stops opening", async () => {
         element,
         {
             package: import.meta.destack.package,
+            fallbacks: FALLBACKS,
             actions: new ActionRegistry(),
             theme: destackTheme,
             sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
@@ -566,6 +573,7 @@ test("follow objects by reference", async () => {
             element,
             {
                 package: import.meta.destack.package,
+                fallbacks: FALLBACKS,
                 actions: new ActionRegistry(),
                 theme: destackTheme,
                 sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
@@ -645,6 +653,7 @@ test("open and close a space", async () => {
         element,
         {
             package: import.meta.destack.package,
+            fallbacks: FALLBACKS,
             actions: new ActionRegistry(),
             theme: destackTheme,
             sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
@@ -701,6 +710,7 @@ test("keep an opened space as the page's tabs arrive", async () => {
             element,
             {
                 package: import.meta.destack.package,
+                fallbacks: FALLBACKS,
                 actions: new ActionRegistry(),
                 theme: destackTheme,
                 sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
@@ -758,6 +768,7 @@ test("fail types the home does not describe", async () => {
             element,
             {
                 package: import.meta.destack.package,
+                fallbacks: FALLBACKS,
                 actions: new ActionRegistry(),
                 theme: destackTheme,
                 sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
@@ -803,6 +814,7 @@ test("fail a query its home refuses for good", async () => {
             element,
             {
                 package: import.meta.destack.package,
+                fallbacks: FALLBACKS,
                 actions: new ActionRegistry(),
                 theme: destackTheme,
                 sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
@@ -879,6 +891,7 @@ test("show a setting's value and move it", async () => {
     onTestFinished(
         renderView(() => <EditorState onState={(each) => (state = each)} />, element, {
             package: import.meta.destack.package,
+            fallbacks: FALLBACKS,
             actions: new ActionRegistry(),
             theme: destackTheme,
             sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
@@ -942,6 +955,7 @@ test("refuse a device setting on a page without a device", async () => {
             element,
             {
                 package: import.meta.destack.package,
+                fallbacks: FALLBACKS,
                 actions: new ActionRegistry(),
                 theme: destackTheme,
                 sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
@@ -996,6 +1010,7 @@ test("show and set a device's own setting", async () => {
     onTestFinished(
         renderView(() => <Zoom />, element, {
             package: import.meta.destack.package,
+            fallbacks: FALLBACKS,
             actions: new ActionRegistry(),
             theme: destackTheme,
             sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),

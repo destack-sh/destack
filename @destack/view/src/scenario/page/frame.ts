@@ -6,14 +6,14 @@ import type { ObjectType } from "@destack/object";
 import type { BrowserEnvironment } from "@destack/environment/browser";
 import type { JSX } from "@solidjs/web";
 import { render } from "@solidjs/web";
-import { type Accessor, createComponent } from "solid-js";
+import { type Accessor, createComponent, lazy } from "solid-js";
 import { type Catalog, Localization, LocaleTag, SOURCE_LOCALE } from "@destack/locale";
 import { ActionHost, ActionRegistry } from "../../page/action.ts";
 import { ViewRoot } from "../../page/mount.ts";
 import { type PropertiesOf, Scenario } from "@destack/scenario";
 import { CallStep } from "@destack/object";
 import type { Globals } from "../interaction.ts";
-import { View } from "../../declare/view.ts";
+import { View, type ViewFallbacks } from "../../declare/view.ts";
 import { MemorySpace, MemoryView, type MemoryViewProperties } from "./memory.ts";
 import type { MemoryPort } from "./port.ts";
 import { type JsonObject, present, schema } from "@destack/schema";
@@ -38,6 +38,14 @@ import type { PageDeclarations } from "../../page/view.ts";
 import { IconSpriteDocument } from "../../page/sprite.ts";
 import { IconLibrary, IconSprite } from "@destack/icon";
 import { Reference } from "@destack/style";
+
+/** The fallbacks of a scenario's frame, loaded once one shows, as their module renders JSX. */
+const SCENARIO_FALLBACKS: ViewFallbacks = {
+    loading: lazy(async () => ({
+        default: (await import("../../page/fallback.tsx")).LoadingFallback,
+    })),
+    error: lazy(async () => ({ default: (await import("../../page/fallback.tsx")).ErrorFallback })),
+};
 
 /** The paint of a point's frame, the theme's paint of a page's root in `theme.css`. */
 const FRAME_PAINT: Readonly<Record<string, string>> = {
@@ -282,6 +290,7 @@ export function renderScenario<Of, Step, Observation, Scope, Instance>(
         () =>
             createComponent(ViewRoot, {
                 package: frame.scenario.package,
+                fallbacks: SCENARIO_FALLBACKS,
                 environment,
                 actions,
                 localization,

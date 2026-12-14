@@ -1,3 +1,4 @@
+import { FALLBACKS } from "../page/fallback.tsx";
 import { destackTheme } from "@destack/theme/declare";
 import { ViewMount } from "../page/context.ts";
 import { ViewContext } from "../declare/context.ts";
@@ -149,6 +150,7 @@ test("edit a text field through the page's undo, a buffer per opening", async ()
     onTestFinished(
         renderView(() => <Body />, element, {
             package: import.meta.destack.package,
+            fallbacks: FALLBACKS,
             actions,
             theme: destackTheme,
             sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),

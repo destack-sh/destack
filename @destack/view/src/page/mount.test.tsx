@@ -1,3 +1,4 @@
+import { FALLBACKS } from "./fallback.tsx";
 import { destackTheme } from "@destack/theme/declare";
 import { ViewMount } from "./context.ts";
 import { testIdentity } from "@destack/object/test";
@@ -13,7 +14,7 @@ import { ViewContext } from "../declare/context.ts";
 import { renderView } from "./mount.ts";
 import { useNow } from "./now.ts";
 import { mountPackages, usePackage } from "./view.ts";
-import { definePackage } from "@destack/object";
+import { CallError, definePackage } from "@destack/object";
 import { defineObject, method } from "@destack/object";
 import { none } from "@destack/access";
 import { PackageVersion } from "@destack/package";
@@ -77,6 +78,7 @@ function readText(locale: LocaleTag, environment: BrowserEnvironment): string {
     const element = document.createElement("div");
     const dispose = renderView(Status, element, {
         package: import.meta.destack.package,
+        fallbacks: FALLBACKS,
         actions: new ActionRegistry(),
         theme: destackTheme,
         sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
@@ -102,6 +104,37 @@ test("localize a mounted view", async () => {
     expect([readText(SOURCE_LOCALE, environment), readText("de-AT", environment)]).toEqual([
         `en: Saved ${OPEN}3${CLOSE} notes`,
         `de-AT: ${OPEN}3${CLOSE} Notizen gespeichert`,
+    ]);
+});
+
+/** Fail as a page part does once the person's session ends. */
+function Ended(): never {
+    throw CallError.http("UNAUTHORIZED", {
+        message: "authentication required: the person's session ended",
+    });
+}
+
+test("show an ended session in place of the page", async () => {
+    await using simulation = testSimulation();
+    const environment = new BrowserSimulation(simulation).environment("view");
+    const element = document.createElement("div");
+    const dispose = renderView(Ended, element, {
+        package: import.meta.destack.package,
+        fallbacks: FALLBACKS,
+        actions: new ActionRegistry(),
+        theme: destackTheme,
+        sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
+        localization: () => Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" }),
+        environment,
+    });
+    const alert = element.querySelector("[role=alert]");
+    const shown = [alert?.getAttribute("data-state"), alert?.textContent];
+    dispose();
+
+    // expect the sign-in state instead of an empty page
+    expect(shown).toEqual([
+        "unauthorized",
+        "Sign in to continueYour session ended, so sign in again.Sign in",
     ]);
 });
 
@@ -182,6 +215,7 @@ test("call declared packages only", async () => {
     const element = document.createElement("div");
     const dispose = renderView(Count, element, {
         package: import.meta.destack.package,
+        fallbacks: FALLBACKS,
         actions: new ActionRegistry(),
         theme: destackTheme,
         sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
@@ -216,6 +250,7 @@ test("call declared packages only", async () => {
         refused,
         {
             package: import.meta.destack.package,
+            fallbacks: FALLBACKS,
             actions: new ActionRegistry(),
             theme: destackTheme,
             sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
@@ -250,6 +285,7 @@ test("tick the view's clock", async () => {
     const element = document.createElement("div");
     const dispose = renderView(Now, element, {
         package: import.meta.destack.package,
+        fallbacks: FALLBACKS,
         actions: new ActionRegistry(),
         theme: destackTheme,
         sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),

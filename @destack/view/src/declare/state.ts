@@ -3,6 +3,7 @@ import { Failure } from "@destack/error";
 import { type Message, t } from "@destack/locale";
 import { GrantDenial, InstallationName } from "@destack/object";
 import { schema } from "@destack/schema";
+import { isServer } from "../solid/component.ts";
 
 /** The states a page shows when its view cannot draw. */
 export type ViewState =
@@ -51,6 +52,17 @@ const STATES: Readonly<
 
 /** The states a failure leaves a page in. */
 export const ViewState = {
+    /** Read a view's failure, reporting an unexpected one in a browser. */
+    fail(error: unknown): Failure {
+        // report an unexpected failure in a browser, as a server's stream reports its own
+        const failure = Failure.of(error);
+        if (!isServer && ViewState.of(failure) === "failed") {
+            globalThis.reportError(error);
+        }
+
+        return failure;
+    },
+
     /** Read a request's navigation from Fetch Metadata, absent for a fetch. */
     navigation(request: Request): "document" | "frame" | undefined {
         // read the navigation

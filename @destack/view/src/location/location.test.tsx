@@ -1,3 +1,4 @@
+import { FALLBACKS } from "../page/fallback.tsx";
 import { destackTheme } from "@destack/theme/declare";
 import { IconLibrary, IconSprite } from "@destack/icon";
 import { Localization, SOURCE_LOCALE, t } from "@destack/locale";
@@ -42,6 +43,7 @@ function shown(view: View, board: ReturnType<typeof defineScreen>, path: string)
     onTestFinished(
         renderView(() => <Location />, element, {
             package: import.meta.destack.package,
+            fallbacks: FALLBACKS,
             actions: new ActionRegistry(),
             theme: destackTheme,
             sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),

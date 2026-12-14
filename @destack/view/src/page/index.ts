@@ -12,6 +12,7 @@ export { PageRoot, type PageRootProperties } from "./root.ts";
 export { type ActionPlace, type ActionState, useAction } from "./state.ts";
 export { useNow } from "./now.ts";
 export { Boundary, type BoundaryProperties } from "./boundary.ts";
+export { ErrorFallback, FALLBACKS, LoadingFallback } from "./fallback.tsx";
 export { useConnect, useOrigin, usePackage } from "./view.ts";
 export { LocaleContext, useLocale } from "./locale.ts";
 export {

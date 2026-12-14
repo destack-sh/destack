@@ -46,7 +46,7 @@ import {
 } from "@destack/sync";
 import { DeviceRole } from "../../browser/request.ts";
 import { CONTEXT_SCOPES, SCENARIO_ADDRESS, ViewContext } from "../../declare/context.ts";
-import type { View, ViewProperties } from "../../declare/view.ts";
+import type { View, ViewFallbacks, ViewProperties } from "../../declare/view.ts";
 import { ViewError } from "../../error/error.ts";
 import { type Component, type JSX, createComponent } from "../../solid/component.ts";
 import { Loading } from "../../solid/loading.ts";
@@ -152,10 +152,11 @@ export function MemoryView(properties: MemoryViewProperties): JSX.Element {
     return createComponent(Loading, {
         get children() {
             // mount the view as a page does, under its package's telemetry and the person's language
-            const { component, mount, localization } = opened();
+            const { component, fallbacks, mount, localization } = opened();
 
             return createComponent(ViewRoot, {
                 package: properties.view.package,
+                fallbacks,
                 environment,
                 actions,
                 localization,
@@ -423,6 +424,7 @@ export class MemorySpace {
         signal: AbortSignal,
     ): Promise<{
         readonly component: Component;
+        readonly fallbacks: ViewFallbacks;
         readonly mount: ViewMount;
         readonly localization: Accessor<Localization>;
     }> {
@@ -507,6 +509,7 @@ export class MemorySpace {
 
         return {
             component,
+            fallbacks: FALLBACKS,
             localization,
             mount: {
                 describe: async () => await this.describe(context.space),

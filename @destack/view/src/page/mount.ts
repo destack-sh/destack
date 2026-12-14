@@ -25,6 +25,9 @@ import { principal } from "@destack/access";
 import type { IconSprite } from "@destack/icon";
 import { type ActionRegistry, useActions } from "./action.ts";
 import { LocaleContext } from "./locale.ts";
+import { ViewState } from "../declare/state.ts";
+import type { ViewFallbacks } from "../declare/view.ts";
+import { Errored } from "../solid/flow.ts";
 import { PageRoot } from "./root.ts";
 import { FrameContext, FrameRegistry } from "../frame/frame.ts";
 import { ShellRoot } from "../frame/shell.tsx";
@@ -46,6 +49,8 @@ export interface ViewRootProperties {
     readonly theme: Theme;
     /** The page's icons: the package's and its dependencies' declared ones, and the named ones. */
     readonly sprite: IconSprite;
+    /** The parts drawn while the page waits or once it fails. */
+    readonly fallbacks: ViewFallbacks;
     /** The mounted view, absent on a static page. */
     readonly mount?: ViewMount;
     /** The view's components. */
@@ -89,7 +94,17 @@ export function ViewRoot(properties: ViewRootProperties): JSX.Element {
         createComponent(LocaleContext, {
             value: properties.localization,
             get children() {
-                return styled();
+                // show a failure the page's parts pass on, such as an ended session, as the page
+                return createComponent(Errored, {
+                    fallback: (thrown: () => unknown, reset: () => void) =>
+                        createComponent(properties.fallbacks.error, {
+                            failure: ViewState.fail(thrown()),
+                            retry: reset,
+                        }),
+                    get children() {
+                        return styled();
+                    },
+                });
             },
         });
 

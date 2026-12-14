@@ -9,6 +9,7 @@ import { ViewRoot } from "../page/mount.ts";
 import { IconSpriteContext } from "../declare/icon.ts";
 import { useEnvironment } from "../page/context.ts";
 import { useTheme } from "../page/theme.ts";
+import { FALLBACKS } from "../page/fallback.tsx";
 
 /** A page whose islands alone hydrate: its package and the ids it gave its islands so far. */
 export class IslandPage {
@@ -78,6 +79,7 @@ export function island<Properties extends IslandProperties<Properties>>(
                 <Hydration id={id}>
                     <ViewRoot
                         package={page.package}
+                        fallbacks={FALLBACKS}
                         environment={useEnvironment()}
                         actions={useActions()}
                         localization={useLocale()}

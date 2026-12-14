@@ -1,3 +1,4 @@
+import { FALLBACKS } from "../page/fallback.tsx";
 import { destackTheme } from "@destack/theme/declare";
 import { ActionRegistry } from "../page/action.ts";
 import { IconLibrary, IconSprite } from "@destack/icon";
@@ -44,6 +45,7 @@ test("hydrate an island alone", async () => {
         { start: 3 },
         {
             package: PAGE_PACKAGE,
+            fallbacks: FALLBACKS,
             environment: testBrowser(),
             actions: new ActionRegistry(),
             theme: destackTheme,
@@ -69,10 +71,10 @@ test("hydrate an island alone", async () => {
         html: [
             "<main><h1>Static</h1><!--$-->",
             '<div data-island="/src/islands/counter.tsx" data-island-id="/src/islands/counter.tsx#0" data-island-properties="{&quot;start&quot;:3}" style="display:contents">',
-            "<button _hk=/src/islands/counter.tsx#000000100>Count: <!--$-->3<!--/--></button>",
+            "<button _hk=/src/islands/counter.tsx#00000000100>Count: <!--$-->3<!--/--></button>",
             "</div><!--/-->",
             '<!--$--><div data-island="/src/islands/disclosure.tsx" data-island-id="/src/islands/disclosure.tsx#1" data-island-properties="{&quot;label&quot;:&quot;More&quot;}" data-island-children="" style="display:contents">',
-            "<section _hk=/src/islands/disclosure.tsx#100000100><button><!--$-->More<!--/-->: <!--$-->closed<!--/--></button>",
+            "<section _hk=/src/islands/disclosure.tsx#10000000100><button><!--$-->More<!--/-->: <!--$-->closed<!--/--></button>",
             '<!--$--><div data-island-slot style="display:contents"><p>Static <b>text</b></p></div><!--/--></section>',
             "</div><!--/--></main>",
         ].join(""),
@@ -98,6 +100,7 @@ test("hydrate around server children", async () => {
         { label: "More", children: createComponent(IslandSlot, {}) },
         {
             package: PAGE_PACKAGE,
+            fallbacks: FALLBACKS,
             environment: testBrowser(),
             actions: new ActionRegistry(),
             theme: destackTheme,
@@ -119,7 +122,7 @@ test("hydrate around server children", async () => {
     // open the disclosure, its static children kept
     expect({ section, warnings }).toEqual({
         section:
-            '<section _hk="/src/islands/disclosure.tsx#100000100"><button><!--$-->More<!--/-->: <!--$-->open<!--/--></button><!--$--><div data-island-slot="" style="display:contents"><p>Static <b>text</b></p></div><!--/--></section>',
+            '<section _hk="/src/islands/disclosure.tsx#10000000100"><button><!--$-->More<!--/-->: <!--$-->open<!--/--></button><!--$--><div data-island-slot="" style="display:contents"><p>Static <b>text</b></p></div><!--/--></section>',
         warnings: [],
     });
 });

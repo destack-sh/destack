@@ -71,6 +71,7 @@ export async function hydrateIslands(
     const icons = new IconLibrary(declared.icons);
     const roots = [...document.querySelectorAll<HTMLElement>("[data-island]")];
     const loaded = await Promise.all(roots.map((root) => loadIsland(root, islands)));
+    const { FALLBACKS } = await import("../page/fallback.tsx");
 
     // run the keys of the actions its islands share, the view's over each action's own
     const closing = new AbortController();
@@ -81,6 +82,7 @@ export async function hydrateIslands(
     const disposals = loaded.map(({ root, Island, properties }) =>
         hydrateIsland(root, Island, properties, {
             package: view.package,
+            fallbacks: FALLBACKS,
             environment: rendered,
             actions,
             localization: () => localization,

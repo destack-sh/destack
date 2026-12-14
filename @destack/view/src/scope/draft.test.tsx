@@ -1,3 +1,4 @@
+import { FALLBACKS } from "../page/fallback.tsx";
 import { destackTheme } from "@destack/theme/declare";
 import { ViewMount } from "../page/context.ts";
 import { ViewContext } from "../declare/context.ts";
@@ -54,6 +55,7 @@ test("keep a draft after a pause", async () => {
     onTestFinished(
         renderView(() => <Title />, element, {
             package: import.meta.destack.package,
+            fallbacks: FALLBACKS,
             actions: new ActionRegistry(),
             theme: destackTheme,
             sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),

@@ -9,7 +9,7 @@ import type { PageDeclarations } from "../page/view.ts";
 import { themeOf } from "@destack/theme/declare";
 import { type Component, createComponent, NoHydration } from "solid-js";
 import type { JSX } from "@solidjs/web";
-import type { View } from "../declare/view.ts";
+import type { View, ViewFallbacks } from "../declare/view.ts";
 import type { ViewMount } from "../page/context.ts";
 import { LOG_PARAMETER } from "../declare/context.ts";
 import { ActionRegistry } from "../page/action.ts";
@@ -29,20 +29,24 @@ export class ViewPage {
     readonly theme: Theme;
     /** The icons the package and its dependencies declare. */
     readonly icons: IconLibrary;
+    /** The parts drawn while the page waits or once it fails. */
+    readonly fallbacks: ViewFallbacks;
 
     /** Create a page of a view's loaded component and shell. */
     constructor(
         view: View,
         component: Component,
+        fallbacks: ViewFallbacks,
         document: Component<{ readonly children?: JSX.Element }>,
         declared: PageDeclarations,
     ) {
-        // keep the view, its loaded modules, its theme and its icons
+        // keep the view, its loaded modules and fallbacks, its theme and its icons
         this.view = view;
         this.component = component;
         this.document = document;
         this.theme = themeOf(declared.theme);
         this.icons = new IconLibrary(declared.icons);
+        this.fallbacks = fallbacks;
     }
 
     /** Open a view's page, in the view's own shell or the runtime's under the package's theme. */
@@ -66,7 +70,7 @@ export class ViewPage {
                     },
                 }));
 
-        return new ViewPage(view, component, document, declared);
+        return new ViewPage(view, component, FALLBACKS, document, declared);
     }
 
     /** Make a development page's console log at its address's level, none for a release. */
@@ -143,6 +147,7 @@ export class ViewPage {
     ): JSX.Element {
         return createComponent(ViewRoot, {
             package: this.view.package,
+            fallbacks: this.fallbacks,
             ...root,
             ...(mount === null ? {} : { mount }),
             get children() {
