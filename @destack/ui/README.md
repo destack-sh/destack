@@ -4,15 +4,14 @@ Build views from accessible Solid components styled with StyleX and themed by th
 
 ## Overview
 
-`@destack/ui` is shadcn/ui for Solid: accessible components, layouts after Every Layout, and the collections and positioning they are built from.
+`@destack/ui` is Destack's component library, like shadcn/ui for Solid with layouts after Every Layout.
+You build views from accessible parts that read the theme of the person, so an app looks right without styling.
 
 1. **Entries**: import each component from its entry, such as `@destack/ui/dialog`.
 2. **Parts**: build a component from parts, each one element with `data-slot`, `xstyle` and `render`.
 3. **Actions**: show the page's actions with `ActionButton`, `ActionMenu`, `ActionBar` and `ActionPalette`.
-4. **Conventions**: write parts, state and delays as Base UI does, and verbs as React Aria does.
-5. **State attributes**: style a part by its state through `data-*` attributes.
 
-Style a button and show a toast:
+For example, this is how you style a button and show a toast.
 
 ```tsx
 import * as style from "@destack/style";
@@ -54,17 +53,16 @@ Each entry is `@destack/ui/<entry>`.
 
 ### Parts
 
-A part renders one element.
-Its properties follow Base UI.
+A part renders one element, and every part takes the same four properties.
 
-| Property    | What it does                             |
-| ----------- | ---------------------------------------- |
-| `data-slot` | names the part, such as `dialog-trigger` |
-| `data-*`    | marks its state, such as `data-open`     |
-| `xstyle`    | adds styles after the part's own         |
-| `render`    | swaps the element for another            |
+| Property    | What it does                                  |
+| ----------- | --------------------------------------------- |
+| `data-slot` | identifies the part, such as `dialog-trigger` |
+| `data-*`    | marks its state, such as `data-open`          |
+| `xstyle`    | adds styles after the part's own              |
+| `render`    | swaps the element for another                 |
 
-Three components style their descendants through a stylesheet.
+`Prose`, `Stack` and `Switcher` style their descendants through a stylesheet.
 
 | Component  | Stylesheet                 |
 | ---------- | -------------------------- |
@@ -74,7 +72,7 @@ Three components style their descendants through a stylesheet.
 
 ### Actions
 
-A page renders these instead of listing its actions by hand.
+The action parts read the actions of the page, and menus, keys and the palette show the same ones.
 Collections give their rows to actions by `reference(key)`.
 
 | Part                             | What it shows                                                    |
@@ -85,96 +83,6 @@ Collections give their rows to actions by `reference(key)`.
 | `ActionPalette`                  | the actions where the person is, and the objects they search     |
 | `ActionDialog`                   | what an action asks for                                          |
 | `ShortcutDialog`, `ShortcutHint` | the keys there, and what can follow a typed one                  |
-
-### Conventions
-
-Parts, triggers, controlled state and delays follow Base UI, verbs follow React Aria, and layouts follow Every Layout.
-
-Components draw one line between properties and children:
-
-- Properties carry values, state, variants and callbacks, such as `value`, `open`, `size` and `onValueChange`.
-- Children carry content, as parts, such as `<PopoverTitle>`, and never a property such as `title={…}`.
-- A part with standard children, such as `PopoverClose`'s icon, draws them where its caller gives none.
-- A component that draws its items itself takes a render function for each, such as `GridList` rows and `Board` cards.
-- Such a component takes a `fallback` for no items, as Solid's `For` does, and a component of parts takes an `*Empty` part.
-- `render` swaps a part's element, and never adds content.
-- A block, such as `ScrollArea`, composes exported parts, and takes no property its parts lack.
-
-`destack/no-content-properties` refuses a component's property typed `JSX.Element`.
-
-Parts take their names from one vocabulary:
-
-| Suffix  | What it is                                 | Example                           |
-| ------- | ------------------------------------------ | --------------------------------- |
-| Root    | the element a block's parts share          | `ScrollAreaRoot`                  |
-| State   | the headless state the parts share         | `GridListState`                   |
-| Header  | the top of a region                        | `DialogHeader`                    |
-| Title   | the name of a region                       | `PopoverTitle`                    |
-| Group   | a subset of items under a label            | `DropdownMenuGroup`               |
-| Label   | the name of a group or a field             | `DropdownMenuLabel`, `FieldLabel` |
-| Item    | one of the items                           | `MenuItem`                        |
-| Trigger | what opens a popup                         | `PopoverTrigger`                  |
-| Content | what a trigger opens, or a region's middle | `PopoverContent`, `CardContent`   |
-| Input   | the element a person types into            | `NumberFieldInput`                |
-| Bar     | a strip of controls                        | `ActionBar`, `FilterBar`          |
-| Empty   | what shows without items                   | `GridListEmpty`                   |
-| Loading | what shows while items load                | `ListBoxLoading`                  |
-
-The example uses Base UI's delays, controlled state and render.
-
-```tsx
-import { Button } from "@destack/ui/button";
-import { Dialog, DialogTrigger } from "@destack/ui/dialog";
-import { Tabs } from "@destack/ui/tabs";
-import { TooltipProvider } from "@destack/ui/tooltip";
-import { createSignal } from "@destack/view";
-
-/** Show a dialog's trigger in tabs under a tooltip group. */
-export const Note = () => {
-    const [tab, setTab] = createSignal("preview");
-
-    return (
-        // Base UI's delays
-        <TooltipProvider delay={500} closeDelay={100} timeout={300}>
-            {/* Base UI's controlled state */}
-            <Tabs value={tab()} onValueChange={setTab}>
-                <Dialog>
-                    {/* Base UI's render, as a function */}
-                    <DialogTrigger
-                        render={(attributes) => <Button {...attributes} variant="outline" />}
-                    >
-                        Rename
-                    </DialogTrigger>
-                </Dialog>
-            </Tabs>
-        </TooltipProvider>
-    );
-};
-```
-
-### State attributes
-
-Parts mark their state with Base UI's flags, and with the same shape where Base UI has none.
-
-```css
-[data-slot="popover-content"][data-open] {
-}
-[data-slot="popover-trigger"][data-popup-open] {
-}
-[data-slot="checkbox"][data-indeterminate] {
-}
-/* dnd-kit has none */
-[data-slot="sortable-container"][data-over] {
-}
-[data-slot="sortable-container"][data-refused] {
-}
-/* shadcn/ui's resizable has data-state */
-[data-slot="resizable-panel"][data-collapsed] {
-}
-/* Base UI has no carousel */
-[data-slot="carousel-play"][data-playing] {
-}
-```
 
 ## Examples
 
@@ -526,7 +434,7 @@ export function Views() {
 
 ### Arrange panes
 
-A `PaneGroup` draws a `PaneLayout`, which the person splits, merges and resizes, and keeps contents alive as they move.
+A `PaneGroup` draws a `PaneLayout`, which the person splits, merges and resizes, and its contents stay alive as they move.
 Panes also float, open in windows of their own by `href`, and take files from the desktop by `accepts`.
 
 ```tsx
@@ -633,7 +541,7 @@ export function Trace(properties: {
 
 ### Count an axis in frames
 
-An `axis` takes a scale of one's own, which says where its marks stand, what they say and where things land.
+An `axis` takes its own `TimelineScale`: `ticks` places the marks, `label` writes them, and `snap` moves a drag to the nearest place.
 
 ```tsx
 import type { TimelineScale } from "@destack/ui/timeline";
@@ -698,18 +606,14 @@ Arrange a view from its parts to replace any day, column or date yourself.
 
 ```tsx
 import {
-    type CalendarEvent,
-    EventCalendar,
     EventCalendarColumn,
     EventCalendarColumnContent,
     EventCalendarDayColumnList,
     EventCalendarDayHeader,
-    EventCalendarHeader,
     EventCalendarTimeAxis,
     EventCalendarHourGrid,
     EventCalendarTimeGrid,
     EventCalendarLanding,
-    EventCalendarTime,
     useEventCalendarDay,
 } from "@destack/ui/event-calendar";
 
@@ -796,7 +700,7 @@ export function Film(properties: { readonly source: string; readonly captions: s
     );
 }
 
-/** Tell how much of a sound is left, as a part of its own. */
+/** Show how much of a sound is left, as a part of its own. */
 function Left() {
     const player = usePlayer();
     const left = () => Math.ceil((player.length() ?? 0) - player.time());
@@ -993,7 +897,7 @@ Each field takes one kind of value.
 | `ValueField`  | any input, with its state, a reset and a mark for mixed values          |
 | `ValueInput`  | any kind an action asks for, such as `PaintInput` or `ShadowStackInput` |
 
-These fields set a zoom and take a rating by its stars.
+A `NumberField` sets a zoom with its buttons, and a `ValueField` takes a rating by its stars.
 
 ```tsx
 import { InputGroup, InputGroupAddon } from "@destack/ui/input-group";
@@ -1126,6 +1030,88 @@ A page imports each descendant stylesheet once.
 
 ## Conventions
 
+### Properties and children
+
+Every component splits properties and children by the same rules.
+
+- Properties pass values, state, variants and callbacks, such as `value`, `open`, `size` and `onValueChange`.
+- Children pass content in parts, such as `<PopoverTitle>`, and never a property such as `title={…}`.
+- A part with standard children, such as `PopoverClose`'s icon, draws them unless its caller gives children.
+- A component that draws its items itself takes a render function for each, such as `GridList` rows and `Board` cards.
+- Such a component takes a `fallback` for an empty list, like Solid's `For`, and a component of parts takes an `*Empty` part.
+- `render` swaps a part's element, and never adds content.
+- A block, such as `ScrollArea`, composes exported parts, and takes only the properties of its parts.
+
+`destack/no-content-properties` refuses a component's property typed `JSX.Element`.
+
+Parts take their names from one vocabulary.
+
+| Suffix  | What it is                                 | Example                           |
+| ------- | ------------------------------------------ | --------------------------------- |
+| Root    | the element a block's parts share          | `ScrollAreaRoot`                  |
+| State   | the headless state the parts share         | `GridListState`                   |
+| Header  | the top of a region                        | `DialogHeader`                    |
+| Title   | the name of a region                       | `PopoverTitle`                    |
+| Group   | a subset of items under a label            | `DropdownMenuGroup`               |
+| Label   | the name of a group or a field             | `DropdownMenuLabel`, `FieldLabel` |
+| Item    | one of the items                           | `MenuItem`                        |
+| Trigger | what opens a popup                         | `PopoverTrigger`                  |
+| Content | what a trigger opens, or a region's middle | `PopoverContent`, `CardContent`   |
+| Input   | the element a person types into            | `NumberFieldInput`                |
+| Bar     | a strip of controls                        | `ActionBar`, `FilterBar`          |
+| Empty   | what shows without items                   | `GridListEmpty`                   |
+| Loading | what shows while items load                | `ListBoxLoading`                  |
+
+A part takes controlled state as `value` and `onValueChange`, and `render` as a function of the attributes.
+
+```tsx
+import { Button } from "@destack/ui/button";
+import { Dialog, DialogTrigger } from "@destack/ui/dialog";
+import { Tabs } from "@destack/ui/tabs";
+import { TooltipProvider } from "@destack/ui/tooltip";
+import { createSignal } from "@destack/view";
+
+/** Show a dialog's trigger in tabs under a tooltip group. */
+export const Note = () => {
+    const [tab, setTab] = createSignal("preview");
+
+    return (
+        <TooltipProvider delay={500} closeDelay={100} timeout={300}>
+            <Tabs value={tab()} onValueChange={setTab}>
+                <Dialog>
+                    <DialogTrigger
+                        render={(attributes) => <Button {...attributes} variant="outline" />}
+                    >
+                        Rename
+                    </DialogTrigger>
+                </Dialog>
+            </Tabs>
+        </TooltipProvider>
+    );
+};
+```
+
+### State attributes
+
+A part marks its state with `data-*` flags, so a stylesheet styles a part by its state.
+
+```css
+[data-slot="popover-content"][data-open] {
+}
+[data-slot="popover-trigger"][data-popup-open] {
+}
+[data-slot="checkbox"][data-indeterminate] {
+}
+[data-slot="sortable-container"][data-over] {
+}
+[data-slot="sortable-container"][data-refused] {
+}
+[data-slot="resizable-panel"][data-collapsed] {
+}
+[data-slot="carousel-play"][data-playing] {
+}
+```
+
 ### Copy
 
 The kit's texts follow the copy conventions of [`@destack/locale`](../locale#copy), and stay general so that apps rarely replace them.
@@ -1138,42 +1124,45 @@ The kit's texts follow the copy conventions of [`@destack/locale`](../locale#cop
 
 ## Comparison
 
-### shadcn/ui
+### shadcn/ui and Base UI
 
-Components, parts and props follow shadcn/ui and Radix, and some follow their own prior art, such as cmdk's `Command` and Sonner's `Toaster`.
+Components and parts follow shadcn/ui; parts, triggers, controlled state, delays and `data-*` flags follow Base UI.
+Some components follow their own prior art, such as cmdk for `Command` and Sonner for `Toaster`.
 
-| shadcn/ui               | `@destack/ui`                 | Difference                                         |
-| ----------------------- | ----------------------------- | -------------------------------------------------- |
-| copied React components | Solid components in a package | Styled with StyleX instead of Tailwind.            |
-| Radix's Popper          | CSS anchor positioning        | Dialogs, popovers and drawers are native elements. |
-| English strings         | the reader's locale           | Component text is translated.                      |
+| Prior art               | `@destack/ui`                 | Difference                        |
+| ----------------------- | ----------------------------- | --------------------------------- |
+| copied React components | Solid components in a package | styled with StyleX                |
+| Radix Popper            | CSS anchor positioning        | native dialogs, popovers, drawers |
+| English strings         | the reader's locale           | translated                        |
+| Base UI `render`        | `render`                      | a function of the attributes      |
+| Base UI `data-*` flags  | `data-*` flags                | also where Base UI has none       |
 
 ### Conversations
 
 Chats follow shadcn/ui, and a list of changes follows Primer.
 
-| Prior art                     | `@destack/ui`     | Difference                                                           |
-| ----------------------------- | ----------------- | -------------------------------------------------------------------- |
-| shadcn/ui's `MessageScroller` | `MessageScroller` | Works without a provider. Counts messages unseen and steps by keys.  |
-| shadcn/ui's `Message`         | `Message`         | Adds actions by hover, focus and long press, and a swipe.            |
-| shadcn/ui's `Bubble`          | `Bubble`          | The same.                                                            |
-| shadcn/ui's `Marker`          | `Marker`          | Adds `status` and `MarkerDescription`, and so serves as `Trace` too. |
-| shadcn/ui's `Attachment`      | `FileItem`        | Shows uploads and opens files.                                       |
-| Primer's `Timeline`           | `Activity`        | Condenses an item's badge and body with it.                          |
+| Prior art                   | `@destack/ui`     | Difference                             |
+| --------------------------- | ----------------- | -------------------------------------- |
+| shadcn/ui `MessageScroller` | `MessageScroller` | without a provider, counts unseen      |
+| shadcn/ui `Message`         | `Message`         | actions on hover, focus and long press |
+| shadcn/ui `Bubble`          | `Bubble`          |                                        |
+| shadcn/ui `Marker`          | `Marker`          | adds `status` and `MarkerDescription`  |
+| shadcn/ui `Attachment`      | `FileItem`        | shows uploads                          |
+| Primer `Timeline`           | `Activity`        |                                        |
 
 ### React Aria and dnd-kit
 
-Gestures follow React Aria and drags follow dnd-kit.
+Gestures and verbs follow React Aria, and drags follow dnd-kit.
 
-| Prior art                          | `@destack/ui`            | Difference                                                                                   |
-| ---------------------------------- | ------------------------ | -------------------------------------------------------------------------------------------- |
-| React Aria's `usePress`            | `Press`                  | Adds `keys`. Positions are in the viewport.                                                  |
-| React Aria's `useLongPress`        | `LongPress`              | A pen long-presses too.                                                                      |
-| React Aria's `useHover`            | `Hover`                  | The same.                                                                                    |
-| React Aria's `useMove`             | `Move`                   | Starts after a distance, or after a finger's hold.                                           |
-| use-gesture's pinch                | `Zoom`                   | Reports the factor of each step.                                                             |
-| dnd-kit's `DndContext` and sensors | `DragManager`            | A drag targets a place in a list, a cell or a time.                                          |
-| dnd-kit's `DragOverlay`            | `DragPreview`            | Shows a copy of the lifted item.                                                             |
-| dnd-kit's drop animation           | `Droppable` `transition` | Runs the drop and the drag's end as one view transition, the preview morphing into its item. |
-| TanStack Virtual's `Virtualizer`   | `Virtualizer`            | The same engine, with `items()` and `totalSize()`.                                           |
-| React Aria's load-more item        | `LoadMore`               | The same.                                                                                    |
+| Prior art                        | `@destack/ui`            | Difference                              |
+| -------------------------------- | ------------------------ | --------------------------------------- |
+| React Aria `usePress`            | `Press`                  | adds `keys`                             |
+| React Aria `useLongPress`        | `LongPress`              | also a pen                              |
+| React Aria `useHover`            | `Hover`                  |                                         |
+| React Aria `useMove`             | `Move`                   | starts after a distance or a hold       |
+| use-gesture pinch                | `Zoom`                   |                                         |
+| dnd-kit `DndContext` and sensors | `DragManager`            | targets a place in a list, cell or time |
+| dnd-kit `DragOverlay`            | `DragPreview`            |                                         |
+| dnd-kit drop animation           | `Droppable` `transition` | one view transition                     |
+| TanStack Virtual `Virtualizer`   | `Virtualizer`            |                                         |
+| React Aria load-more item        | `LoadMore`               |                                         |
