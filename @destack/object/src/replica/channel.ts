@@ -287,8 +287,8 @@ interface OpenSend {
     readonly advance: (advance: Advance) => void;
     /** Take the answer, a stream's end. */
     readonly answer: (value: JsonValue) => void;
-    /** Take the failure. */
-    readonly fail: (error: Error) => void;
+    /** Take the failure, or the reason its signal aborted. */
+    readonly fail: (reason: unknown) => void;
 }
 
 /** The RPC system of a channel's calls, as OpenTelemetry's `rpc.system.name` reports it. */
@@ -1066,32 +1066,38 @@ export class ObjectChannel implements ObjectRemote {
 
     /** Leave the channel, abandoning the open sends at the node and failing them here. */
     async close(): Promise<void> {
-        // abandon the party's sends, leaving a shared channel to the party that joined it
-        this.#abandon();
+        // cancel the party's sends, as their owner leaving
+        const left = new DOMException("the party left the channel", "AbortError");
+        const parties = this.#base === undefined ? [this, ...this.#parties.values()] : [this];
+        for (const party of parties) {
+            for (const id of party.#open.keys()) {
+                party.#abandon(id, left);
+            }
+        }
+
+        // leave a shared channel to the party that joined it
         if (this.#base !== undefined) {
             this.#base.#parties.delete(this.#party);
         }
-        // else leave it with every party sharing it
+        // else close it with every party sharing it
         else {
-            for (const party of this.#parties.values()) {
-                party.#abandon();
-            }
             this.#parties.clear();
             await this.#channel.close();
         }
     }
 
-    /** Abandon the party's open sends at the node, failing them here. */
-    #abandon(): void {
-        for (const [id, open] of this.#open) {
-            this.#channel.notify({ kind: "abort", from: this.#party, id });
-            open.fail(
-                ObjectChannel.#unavailable(
-                    "the channel's replica is unavailable: the party left the channel",
-                ),
-            );
+    /** Abandon an open send at the node and fail it here, once. */
+    #abandon(id: number, reason: unknown): void {
+        // take the send, which is gone once abandoned
+        const open = this.#open.get(id);
+        if (open === undefined) {
+            return;
         }
-        this.#open.clear();
+        this.#open.delete(id);
+
+        // tell the node, then fail it
+        this.#channel.notify({ kind: "abort", from: this.#party, id });
+        open.fail(reason);
     }
 
     /** Send a verb once the node serves, answering its answer until a signal aborts. */
@@ -1126,11 +1132,7 @@ export class ObjectChannel implements ObjectRemote {
         });
 
         // abandon it once its signal aborts
-        const abandon = () => {
-            this.#open.delete(id);
-            this.#channel.notify({ kind: "abort", from: this.#party, id });
-            answered.reject(signal?.reason);
-        };
+        const abandon = () => this.#abandon(id, signal?.reason);
         signal?.addEventListener("abort", abandon, { once: true });
 
         // send it and wait for its answer, in the call's span, which its abandon cancels

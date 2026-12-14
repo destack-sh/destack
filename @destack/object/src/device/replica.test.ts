@@ -436,6 +436,25 @@ test("cancel a closed follow's call", async () => {
     ]);
 });
 
+test("close a party before its follow", async () => {
+    // follow the space's notebooks through a party, then close the party before the follow
+    const { simulation, party, query } = await openParty();
+    const notebooks = query.notebook.findMany().subscribe();
+    await notebooks.ready;
+    await party.close();
+    await notebooks.close();
+
+    // read the party's rows call, ended by the party leaving
+    const calls = simulation.telemetry.spans.filter(
+        (span) => span.name === "rows" && span.attributes["rpc.system.name"] === "destack.channel",
+    );
+
+    // expect the leave to cancel the call, which is not a fault of it, and the follow's close to add nothing
+    expect(calls.map((span) => [span.status.code, span.attributes["error.type"]])).toEqual([
+        [UNSET_STATUS, "CLIENT_CLOSED_REQUEST"],
+    ]);
+});
+
 test("open another scope over a party", async () => {
     // open the space's tab, and a second tab of it over the first one's party
     const simulation = testSimulation();
