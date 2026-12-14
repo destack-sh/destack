@@ -237,6 +237,7 @@ export const Condition = {
     bind,
     json,
     matches,
+    matcher,
     union,
 };
 
@@ -247,29 +248,44 @@ function matches(
     record: Readonly<Record<string, JsonValue | undefined>>,
     read: (name: string) => Comparable,
 ): boolean {
+    return matcher(condition, table, read)(record);
+}
+
+/** Compile a condition once to decide many table records in memory, absence as null. */
+function matcher(
+    condition: OpenCondition,
+    table: Table,
+    read: (name: string) => Comparable,
+): (record: Readonly<Record<string, JsonValue | undefined>>) => boolean {
     // resolve the condition on the table's columns, each composite's on its own
     const definition = table[TABLE];
     const columnar = definition.condition(bind(condition, read));
     const predicate = resolve(columnar, Namespace.fields(table));
+    const match = Predicate.compile(predicate, table);
 
-    // read each compared column of a composite from the composite's one value
-    const spread = [...Predicate.fields(predicate)].flatMap((column): [string, ColumnValue][] => {
-        // write the composite a column belongs to, skipping a plain column
+    // find the composite of each compared column that belongs to one
+    const composed = [...Predicate.fields(predicate)].flatMap((column) => {
         const [name = column] = definition.names([column]);
         const composite = definition.composites[name];
-        const value = composite?.write(name, JsonValue.of(record[name] ?? null))[column];
 
-        return composite === undefined ? [] : [[column, value ?? null]];
+        return composite === undefined ? [] : [{ column, name, composite }];
     });
 
-    // take every other column as the record has it
-    const plain = Object.entries(record).map(([name, value]): [string, ColumnValue] => [
-        name,
-        value ?? null,
-    ]);
-    const columns = Object.fromEntries([...plain, ...spread]);
+    return (record) => {
+        // read each compared column of a composite from the composite's one value
+        const spread = composed.map(({ column, name, composite }): [string, ColumnValue] => [
+            column,
+            composite.write(name, JsonValue.of(record[name] ?? null))[column] ?? null,
+        ]);
 
-    return Predicate.matches(Predicate.compile(predicate, table), columns);
+        // take every other column as the record has it
+        const plain = Object.entries(record).map(([name, value]): [string, ColumnValue] => [
+            name,
+            value ?? null,
+        ]);
+
+        return Predicate.matches(match, Object.fromEntries([...plain, ...spread]));
+    };
 }
 
 /** Write a condition in JSON form, each placeholder as `{ placeholder }`. */
