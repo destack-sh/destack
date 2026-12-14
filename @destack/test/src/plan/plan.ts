@@ -329,7 +329,7 @@ export class TestPlan {
         }
 
         // render through @destack/view, in its DOM, as a server, or hydrating
-        const view = await this.#kit("@destack/view/test", isViewTestKit, resolver);
+        const view = await this.#kit("@destack/view/test/config", isViewTestKit, resolver);
         const rendered = view.defineConfiguration(
             {
                 tier,
