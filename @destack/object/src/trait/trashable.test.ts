@@ -12,7 +12,7 @@ import { RequestId, Scope } from "@destack/sync";
 import { testCallKey } from "@destack/object/test";
 import { TestDatabase } from "@destack/db/test";
 import { expect, refusal, onTestFinished, test } from "@destack/test";
-import { principal, relation, through } from "@destack/access";
+import { Caller, principal, relation, through } from "@destack/access";
 import { schema } from "@destack/schema";
 import {
     defineObject,
@@ -34,6 +34,9 @@ import { request, type RequestInput } from "../../tests/fixture/request.ts";
 import objectPackage from "../package.ts";
 import { argument, plural, t } from "@destack/locale";
 import { ObjectStore } from "../server/store.ts";
+import { DeviceReplica } from "../device/index.ts";
+import { worldTelemetry } from "../test/world.ts";
+import { TaskGroup } from "@destack/environment";
 
 /** The space containing the credentials. */
 const spaceId = schema.identifier("space").parse("space-01996ab0-0000-7000-8000-000000000001");
@@ -434,6 +437,54 @@ test("trash and restore with children", async () => {
             ["Second", secondDeleted],
         ],
         purged: [],
+    });
+});
+
+test("trash a folder from a device, its pages trashed with it", async () => {
+    // serve alice's folder with a page, and follow her space on a device through the store
+    await using objects = await TestObjectStore.open({
+        packages: [pagesPackage],
+        scope: space.reference(Scope.universe.id, "space-01996ab0-0000-7000-8000-000000000301"),
+        owners: [principal.user.reference(Scope.universe.id, users.alice)],
+    });
+    const { environment, scope } = objects;
+    const alice = objects.as(users.alice).client(pagesPackage);
+    const kept = await alice.folder.create({ spaceId: scope, name: "Plans" });
+    await alice.page.create({ spaceId: scope, parent: { id: kept.id }, title: "First" });
+    const caller = principal.user.reference(Scope.universe.id, users.alice);
+    const storage = await TestDatabase.create([], { environment, dialect: "sqlite" });
+    onTestFinished(() => storage.close());
+    await DeviceReplica.migrate(storage.database, scope, { folder, page });
+    const device = await DeviceReplica.open({
+        environment,
+        database: storage.database,
+        objects: { folder, page },
+        scope,
+        caller,
+        remote: objects.store.asRemote(Caller.of(caller)),
+    });
+    const tasks = new TaskGroup();
+    tasks.run((signal) => device.$run(signal));
+    onTestFinished(async () => {
+        await tasks.close();
+        await device.$close();
+    });
+    for (const object of [folder, page]) {
+        await device.$collection(object).findMany().subscribe().ready;
+    }
+
+    // trash the folder on the device, predicting only the folder's own trash
+    await device.folder.delete({ id: kept.id });
+    const pages = await objects.database.select().from(page.table);
+    const [folderRow] = await objects.database.select().from(folder.table);
+
+    // expect the home to trash the page with the folder, and nothing to fail on the device
+    expect({
+        pages: deletedAt(pages),
+        exceptions: worldTelemetry(environment).exceptions(),
+    }).toEqual({
+        pages: [["First", folderRow?.deletedAt]],
+        exceptions: [],
     });
 });
 

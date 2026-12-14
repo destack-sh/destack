@@ -316,7 +316,7 @@ export const Trashable = {
             deletedAt: null,
             deletedBy: null,
         });
-        await context.trashChildren(schema.string().parse(row["id"]), "restore");
+        await context.cascade(schema.string().parse(row["id"]), "restore");
 
         return restored;
     },

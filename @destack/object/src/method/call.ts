@@ -2190,7 +2190,7 @@ export class MethodCall<
         if (object.defersDeletion()) {
             const trashed = this.#trashed();
             await this.update(trashed);
-            await this.trashChildren(schema.string().parse(target["id"]), "delete");
+            await this.cascade(schema.string().parse(target["id"]), "delete");
 
             return {};
         }
@@ -2202,11 +2202,16 @@ export class MethodCall<
     }
 
     /** Trash a deleted object's live children with it, or restore the ones it trashed. */
-    async trashChildren(
+    async cascade(
         this: MethodCall<{ readonly table: Table }, unknown>,
         parentId: string,
         verb: "delete" | "restore",
     ): Promise<void> {
+        // leave the cascade to the home in a prediction
+        if (this.isPredicted) {
+            return;
+        }
+
         // find the types moving to the trash with this one
         const types = this.objects.filter(
             (type) =>
