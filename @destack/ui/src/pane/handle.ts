@@ -1,6 +1,6 @@
 import { type Direction, type Localization, t } from "@destack/locale";
 import type { Action } from "@destack/object";
-import { handle, place, untrack } from "@destack/view";
+import { handle, placeAt, untrack } from "@destack/view";
 import { Place } from "@destack/object";
 import {
     closePane,
@@ -139,7 +139,7 @@ export function handlePanes(
 
     return [
         // give the pane whose bar a person is on to the actions on it
-        place((element) => {
+        placeAt((element) => {
             const isOnBar = element?.closest("[data-slot=pane-header]") != null;
             const pane = isOnBar ? group.paneAt(element) : undefined;
 
