@@ -12,7 +12,7 @@ import {
     useContext,
 } from "solid-js";
 import type { View } from "../declare/view.ts";
-import { useModule, ViewBoundary } from "../page/mount.ts";
+import { ViewBoundary } from "../page/mount.ts";
 import { onBrowser } from "../solid/browser.ts";
 import { useActions } from "../page/action.ts";
 import { ViewError } from "../error/error.ts";
@@ -59,13 +59,11 @@ export function Outlet<State extends schema.Object>(
     );
 
     // show the screen's component with the parameters of its own location
-    const shown = createMemo(() => {
-        // take the screen's component
-        const { screen } = location();
-        const component = useModule(screen.component);
-
-        return createComponent(screenComponent(component), { parameters: parameters() });
-    });
+    const shown = createMemo(() =>
+        createComponent(screenComponent(location().screen.component), {
+            parameters: parameters(),
+        }),
+    );
 
     // reset focus once each move to another path settles, as the Navigation API's focusReset does
     onBrowser(() => {

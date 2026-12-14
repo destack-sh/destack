@@ -9,7 +9,7 @@ import { render } from "../test/dom.ts";
 import { testBrowser } from "../test/browser.ts";
 import { NotFound, Outlet } from "./outlet.tsx";
 import { useLink } from "./link.tsx";
-import { loadView } from "../page/mount.ts";
+import { ViewContent } from "../page/mount.ts";
 
 test("hold the shown screen while the next one loads", async () => {
     // show a start screen, and an archive whose rows arrive once released
@@ -50,8 +50,10 @@ test("hold the shown screen while the next one loads", async () => {
             pages: async () => ({ paths: ["/", "/archive"] }),
         },
     });
-    const Root = await loadView(notes);
-    const { container } = render(() => <Root />, { environment: testBrowser() });
+    await notes.preload();
+    const { container } = render(() => <ViewContent view={notes} />, {
+        environment: testBrowser(),
+    });
     const shown = () => container.querySelector("p")?.textContent;
     await expect.poll(shown).toBe("Start");
 
@@ -104,8 +106,10 @@ test("say an object is gone inside the outlet, keeping the frame around it", asy
             pages: async () => ({ paths: ["/"] }),
         },
     });
-    const Root = await loadView(notes);
-    const { container } = render(() => <Root />, { environment: testBrowser() });
+    await notes.preload();
+    const { container } = render(() => <ViewContent view={notes} />, {
+        environment: testBrowser(),
+    });
     const shown = () => [...container.querySelectorAll("p, h1")].map((each) => each.textContent);
     await expect.poll(shown).toEqual(["Groceries", "Frame"]);
 
@@ -172,10 +176,10 @@ test("keep the shown screen's parameters while the next one loads", async () => 
             pages: async () => ({ paths: ["/folders/drafts", "/archive"] }),
         },
     });
-    const Root = await loadView(notes);
+    await notes.preload();
     const environment = testBrowser();
     environment.navigation.navigate("https://example.test/folders/drafts");
-    const { container } = render(() => <Root />, { environment });
+    const { container } = render(() => <ViewContent view={notes} />, { environment });
     const shown = () => container.querySelector("p")?.textContent;
     await expect.poll(shown).toBe("drafts");
 
@@ -232,8 +236,10 @@ test("reset focus once the next screen settles", async () => {
             pages: async () => ({ paths: ["/", "/archive"] }),
         },
     });
-    const Root = await loadView(notes);
-    const { container } = render(() => <Root />, { environment: testBrowser() });
+    await notes.preload();
+    const { container } = render(() => <ViewContent view={notes} />, {
+        environment: testBrowser(),
+    });
     const shown = () => container.querySelector("p")?.textContent;
     await expect.poll(shown).toBe("Start");
 

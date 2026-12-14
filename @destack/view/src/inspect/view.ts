@@ -19,7 +19,7 @@ export function describeView(view: View): ViewDeclaration {
     };
 }
 
-/** Describe how a view renders, with a static view's origin and hydration. */
+/** Describe how a view renders, with a static view's origin. */
 function renderedOf(view: View): schema.Infer<typeof ViewRender.declaration> {
     // describe a client or server view by its mode
     const { render } = view;
@@ -27,8 +27,8 @@ function renderedOf(view: View): schema.Infer<typeof ViewRender.declaration> {
         return { mode: render.mode };
     }
 
-    // describe a static view by its origin and hydration
-    return { mode: "static", origin: render.origin, hydrate: render.hydrate ?? "page" };
+    // describe a static view by its origin
+    return { mode: "static", origin: render.origin };
 }
 
 /** Relate a view to each object type its screens show. */

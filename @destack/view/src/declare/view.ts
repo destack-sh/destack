@@ -17,7 +17,7 @@ import { Action, Keybinding, ObjectType } from "@destack/object";
 import { draft, type Package, RelationGraph } from "@destack/object";
 import { ObjectReference, type ObjectTypeReference } from "@destack/sync";
 import type { ActionDeclaration } from "../palette/declaration.ts";
-import type { Component } from "solid-js";
+import { type Component, lazy } from "solid-js";
 import { Failure } from "@destack/error";
 import type { Environment } from "@destack/environment";
 import { ViewError } from "../error/error.ts";
@@ -64,19 +64,17 @@ export type ViewDeclaration = schema.Infer<typeof ViewDeclaration>;
 /** The view declaration kind, described as builds index a view's declaration. */
 export const VIEW_KIND = defineKind({ name: "view", description: ViewDeclaration });
 
-/** How a view renders: in the browser after its server render, or prerendered at build. */
+/** How a view renders: in the browser, or prerendered at build. */
 export type ViewRender =
     | {
           /** Rendered by the browser from the view's mount module. */
           readonly mode: "client";
       }
     | {
-          /** Prerendered at build, its pages hydrating in the browser. */
+          /** Prerendered at build, only its `islands/` components hydrate. */
           readonly mode: "static";
           /** The site's public origin, for absolute URLs in the sitemap, the feed and links. */
           readonly origin: string;
-          /** How its pages hydrate: whole by default, or only their `islands/` components. */
-          readonly hydrate?: "page" | "islands";
           /** Load the page shell wrapping the component, the view runtime's when absent. */
           readonly document?: () => Promise<{ readonly default: Component }>;
           /** Load the module of its paths, not-found path and endpoints, on the server. */
@@ -127,7 +125,7 @@ export interface ViewDefinition<State extends schema.Object = schema.Object> {
     /** The view's screens, the first matching a path showing it. */
     readonly screens?: readonly Screen[];
     /** The view's panels, which a shell draws beside its tabs. */
-    readonly panels?: readonly Panel[];
+    readonly panels?: readonly PanelDefinition[];
     /** The view's own state, which its address's query writes. */
     readonly state?: State;
     /** The roles clients open the view in, such as a person's start view. */
@@ -142,16 +140,16 @@ export interface ViewDefinition<State extends schema.Object = schema.Object> {
     readonly packages?: readonly Package[];
     /** Load the module whose default export is the root component. */
     readonly component: () => Promise<{ readonly default: Component }>;
-    /** Load the component drawn while the view's code or data is pending, else the runtime's. */
-    readonly loading?: () => Promise<{ readonly default: Component }>;
-    /** Load the component drawn with the failure when the view fails, else the runtime's. */
-    readonly error?: () => Promise<{ readonly default: Component<ViewErroredProperties> }>;
+    /** The component drawn while the view waits, else the runtime's. */
+    readonly loading?: Component;
+    /** The component drawn when the view fails, else the runtime's. */
+    readonly error?: Component<ViewErroredProperties>;
     /** How the view renders, in the browser when absent. */
     readonly render?: ViewRender;
 }
 
-/** A panel of a view: a part a shell draws on its own frame, in a region beside the view's tabs. */
-export interface Panel {
+/** How a view declares a panel. */
+export interface PanelDefinition {
     /** The name, unique among the view's panels. */
     readonly name: string;
     /** The title, as people and screen readers read it on the panel's frame. */
@@ -160,6 +158,34 @@ export interface Panel {
     readonly region: PanelRegion;
     /** Load the module whose default export draws the panel. */
     readonly component: () => Promise<{ readonly default: Component }>;
+}
+
+/** A component whose module loads as it first draws. */
+export type LazyComponent<Properties extends Record<string, unknown> = Record<string, never>> =
+    Component<Properties> & {
+        /** Load the module ahead of the first draw. */
+        readonly preload: () => Promise<unknown>;
+    };
+
+/** A panel a shell draws beside the view's tabs. */
+export class Panel {
+    /** The name, unique among the view's panels. */
+    readonly name: string;
+    /** The title, as people and screen readers read it on the panel's frame. */
+    readonly title: Message;
+    /** The region the panel sits in. */
+    readonly region: PanelRegion;
+    /** The component, loaded as it first draws. */
+    readonly component: LazyComponent;
+
+    /** Create a panel from its definition. */
+    constructor(definition: PanelDefinition) {
+        // copy the definition
+        this.name = definition.name;
+        this.title = definition.title;
+        this.region = definition.region;
+        this.component = lazy(definition.component);
+    }
 }
 
 /** What a view's error part draws with: how the view failed, and a way to try again. */
@@ -241,8 +267,8 @@ export class Screen<Declared extends ScreenParameters = ScreenParameters> {
     readonly priority: ViewScreenPriority;
     /** The object type the screen lists, null for a screen listing none. */
     readonly collection: ObjectType | null;
-    /** Load the module whose default export shows the parameters, as `defineScreen` typed it. */
-    readonly component: () => Promise<{ readonly default: Component<never> }>;
+    /** The component, loaded as it first draws. */
+    readonly component: LazyComponent<never>;
 
     /** Create a screen from its path, parameters, priority, collection and component. */
     constructor(
@@ -250,14 +276,14 @@ export class Screen<Declared extends ScreenParameters = ScreenParameters> {
         parameters: Declared,
         priority: ViewScreenPriority,
         collection: ObjectType | null,
-        component: Screen<Declared>["component"],
+        component: () => Promise<{ readonly default: Component<ScreenProperties<Declared>> }>,
     ) {
         // copy the definition
         this.path = path;
         this.parameters = parameters;
         this.priority = priority;
         this.collection = collection;
-        this.component = component;
+        this.component = lazy(component);
     }
 
     /** Find the type the screen creates: the one it lists, else a listed one it opens. */
@@ -433,12 +459,12 @@ export class View<State extends schema.Object = schema.Object> {
     readonly audience: ViewAudience;
     /** The packages the view calls as its user. */
     readonly packages: readonly Package[];
-    /** Load the module whose default export is the root component. */
-    readonly component: ViewDefinition["component"];
-    /** Load the component drawn while the view's code or data is pending, else the runtime's. */
-    readonly loading: ViewDefinition["loading"];
-    /** Load the component drawn when the view fails, else the runtime's. */
-    readonly error: ViewDefinition["error"];
+    /** The root component, loaded as it first draws. */
+    readonly component: LazyComponent;
+    /** The component drawn while the view waits. */
+    readonly loading: Component | undefined;
+    /** The component drawn when the view fails. */
+    readonly error: Component<ViewErroredProperties> | undefined;
     /** How the view renders. */
     readonly render: ViewRender;
     /** Where a host puts the view: across the whole page, as a page is. */
@@ -459,7 +485,7 @@ export class View<State extends schema.Object = schema.Object> {
         this.title = definition.title;
         this.objects = definition.objects ?? [];
         this.screens = definition.screens ?? [];
-        this.panels = definition.panels ?? [];
+        this.panels = (definition.panels ?? []).map((panel) => new Panel(panel));
         this.state = state;
         this.categories = definition.categories ?? [];
         this.actions = definition.actions ?? [];
@@ -467,7 +493,7 @@ export class View<State extends schema.Object = schema.Object> {
         this.#keyed = (definition.keybindings ?? []).map(({ action }) => action);
         this.audience = definition.audience ?? "person";
         this.packages = definition.packages ?? [];
-        this.component = definition.component;
+        this.component = lazy(definition.component);
         this.loading = definition.loading;
         this.error = definition.error;
         this.render = definition.render ?? { mode: "client" };
@@ -489,6 +515,15 @@ export class View<State extends schema.Object = schema.Object> {
         });
         // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- the partial of a generic State is that State's own partial
         this.properties = properties as unknown as View<State>["properties"];
+    }
+
+    /** Load the code of the view's root, screens and panels. */
+    preload(): Promise<unknown[]> {
+        // load the root's, the screens' and the panels' modules together
+        const screens = this.screens.map(({ component }) => component.preload());
+        const panels = this.panels.map(({ component }) => component.preload());
+
+        return Promise.all([this.component.preload(), ...screens, ...panels]);
     }
 
     /** Find the first screen showing objects of the reference's type, set to show it. */

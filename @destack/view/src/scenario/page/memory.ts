@@ -2,7 +2,7 @@ import { type Environment, TaskGroup } from "@destack/environment";
 import { MemoryMachine } from "./machine.ts";
 import { MemoryPort } from "./port.ts";
 import { type BrowserEnvironment, MemoryNavigation } from "@destack/environment/browser";
-import { BuildReader, ViewScreen } from "@destack/package/manifest";
+import { BuildReader } from "@destack/package/manifest";
 import { AccessContext, Authorization, Caller, type Creation, principal } from "@destack/access";
 import {
     Account,
@@ -55,7 +55,6 @@ import {
 import { DeviceRole } from "../../browser/request.ts";
 import { CONTEXT_SCOPES, SCENARIO_ADDRESS, ViewContext } from "../../declare/context.ts";
 import type { View, ViewProperties } from "../../declare/view.ts";
-import { ViewError } from "../../error/error.ts";
 import { type Component, type JSX, createComponent } from "../../solid/component.ts";
 import { Loading } from "../../solid/loading.ts";
 import { createEffect, createMemo, createSignal, onCleanup } from "../../solid/reactive.ts";
@@ -71,7 +70,7 @@ import { IconSpriteContext } from "../../declare/icon.ts";
 import { type ActionRegistry, useActions } from "../../page/action.ts";
 import type { ActionDeclaration } from "../../palette/declaration.ts";
 import { PackageId } from "@destack/package";
-import { loadView } from "../../page/mount.ts";
+import { ViewContent } from "../../page/mount.ts";
 
 /** The call that installs an app in the space, after which a machine serves the app's package. */
 const INSTALL_CALL = "installation.create";
@@ -539,7 +538,6 @@ export class MemorySpace {
             address: SCENARIO_ADDRESS,
             home: MemorySpace.#userHome,
             view: view.name,
-            objects: {},
             build: MemorySpace.#build,
             base: "",
             universe: MemorySpace.#universe,
@@ -549,20 +547,6 @@ export class MemorySpace {
             user: this.person,
             device: MemorySpace.#device,
         };
-
-        // find the objects the location's path opens, in the space's home
-        const below = view.properties.parse({ path: "/", state: {}, ...properties.location }).path;
-        const objects = await ViewScreen.objects(
-            view.screens.map((screen) => screen.describe()),
-            below,
-            async (type, text) => await this.find(type, text),
-        );
-        if (objects === null) {
-            throw ViewError.of(
-                "SCREEN_NOT_FOUND",
-                `screen of '${below}' in view '${view.name}' not found`,
-            );
-        }
 
         // offer the package's actions and those the view offers until it closes
         for (const declaration of properties.actions) {
@@ -591,7 +575,10 @@ export class MemorySpace {
             url: `${root}${path}`,
             fetch: async (request) => await environment.network.fetch(request),
         });
-        const component = await loadView(view);
+
+        // load the view's code, as a browser does before it renders
+        await view.preload();
+        const component = () => createComponent(ViewContent, { view });
 
         return {
             component,
@@ -599,7 +586,7 @@ export class MemorySpace {
             mount: {
                 describe: async () => await this.describe(context.space),
                 consents: new EventTarget(),
-                context: { ...context, objects },
+                context,
                 clients: () => this.clients,
                 signal,
                 open: async (scope) => await this.reach(scope),

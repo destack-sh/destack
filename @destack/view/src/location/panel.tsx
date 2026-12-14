@@ -2,7 +2,7 @@ import type { JSX } from "@solidjs/web";
 import { present } from "@destack/schema";
 import { createComponent } from "solid-js";
 import type { View } from "../declare/view.ts";
-import { useModule, ViewBoundary } from "../page/mount.ts";
+import { ViewBoundary } from "../page/mount.ts";
 
 /** The properties of a panel outlet. */
 export interface PanelOutletProperties {
@@ -19,12 +19,11 @@ export function PanelOutlet(properties: PanelOutletProperties): JSX.Element {
         properties.view.panels.find(({ name }) => name === properties.name),
         `the panel '${properties.name}' of view '${properties.view.name}'`,
     );
-    const component = useModule(panel.component);
 
     return createComponent(ViewBoundary, {
         view: properties.view,
         get children() {
-            return createComponent(component, {});
+            return createComponent(panel.component, {});
         },
     });
 }

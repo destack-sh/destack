@@ -1,13 +1,13 @@
 import type { BrowserEnvironment } from "@destack/environment/browser";
 import type { PackageVersion } from "@destack/package";
 import { TelemetryScope } from "@destack/telemetry";
-import { type Component, createComponent, lazy } from "solid-js";
+import { type Component, createComponent } from "solid-js";
 import { type JSX, render } from "@solidjs/web";
 import { Loading } from "../solid/loading.ts";
 import type { Localization } from "@destack/locale";
 import { DEFAULT_DISPLAY, type Display, Theme } from "@destack/theme";
 import { destackTheme } from "@destack/theme/declare";
-import { type Accessor, createContext, createMemo, useContext } from "solid-js";
+import { type Accessor, createMemo } from "solid-js";
 import { keybindings, sources } from "../palette/setting.ts";
 import { useSetting } from "../scope/scope.ts";
 import {
@@ -25,9 +25,8 @@ import { principal } from "@destack/access";
 import type { IconSprite } from "@destack/icon";
 import { type ActionRegistry, useActions } from "./action.ts";
 import { LocaleContext } from "./locale.ts";
-import { present } from "@destack/schema";
 import { ViewState } from "../declare/state.ts";
-import type { View, ViewErroredProperties } from "../declare/view.ts";
+import type { View } from "../declare/view.ts";
 import { Errored } from "../solid/flow.ts";
 import { PageRoot } from "./root.ts";
 import { FrameContext, FrameRegistry } from "../frame/frame.ts";
@@ -35,6 +34,7 @@ import { ShellRoot } from "../frame/shell.tsx";
 import { ObjectLookup } from "../scope/lookup.ts";
 import { StatusContext, StatusRegistry } from "../status/status.ts";
 import { ObjectLookupContext, type ViewMount, ViewMountContext } from "./context.ts";
+import { ViewErrored, ViewLoading } from "./status.tsx";
 
 /** What a view's components render under, mounted in a page or prerendered as a static page. */
 export interface ViewRootProperties {
@@ -61,11 +61,6 @@ export function ViewRoot(properties: ViewRootProperties): JSX.Element {
     // provide the environment and the package's telemetry
     const telemetry = TelemetryScope.of(properties.package, properties.environment.telemetry);
     const { mount } = properties;
-
-    // load the failure part once a part fails, since Bun loads this module without Solid's JSX compile
-    const ViewErrored = lazy(() =>
-        import("./status.tsx").then((status) => ({ default: status.ViewErrored })),
-    );
 
     // show a person their own theme and display, and a visitor the package's theme in the default one
     const isPerson = mount !== undefined && principal.user.is(mount.context.user);
@@ -170,64 +165,28 @@ function usePersonStyle(version: PackageVersion): readonly [Accessor<Theme>, Acc
     return [current, display];
 }
 
-/** A loader of a module whose default export is a component, such as a screen's. */
-type ModuleLoader = () => Promise<{ readonly default: Component<never> }>;
-
-/** Load the page's wait part, imported since Bun loads this module without Solid's JSX compile. */
-const PAGE_LOADING = (): Promise<{ readonly default: Component }> =>
-    import("./status.tsx").then((status) => ({ default: status.ViewLoading }));
-
-/** Load the page's failure part. */
-const PAGE_ERRORED = (): Promise<{ readonly default: Component<ViewErroredProperties> }> =>
-    import("./status.tsx").then((status) => ({ default: status.ViewErrored }));
-
-// TODO #Architecture: pass the build's asset manifest to server renders, then let Screen,
-//  Panel and View hold lazy components and drop ModuleContext and loadView
-/** The mounted view's components by their module's loader, loaded before it renders. */
-const ModuleContext = createContext<ReadonlyMap<ModuleLoader, Component<never>> | undefined>(
-    undefined,
-);
-
-/** Load a view's modules with the page's wait and failure parts, then draw its root among them. */
-export async function loadView(view: View): Promise<Component> {
-    // load the root, the wait and failure parts, the screens and the panels together
-    const loaders: ModuleLoader[] = [
-        view.component,
-        view.loading ?? PAGE_LOADING,
-        view.error ?? PAGE_ERRORED,
-        ...view.screens.map((screen) => screen.component),
-        ...view.panels.map((panel) => panel.component),
-    ];
-    const loaded = await Promise.all(
-        loaders.map(async (loader) => [loader, (await loader()).default] as const),
-    );
-    const modules = new Map(loaded);
-    const root = readModule(modules, view.component);
-
-    return () =>
-        createComponent(ModuleContext, {
-            value: modules,
-            get children() {
-                return createComponent(ViewBoundary, {
-                    view,
-                    get children() {
-                        return createComponent(root, {});
-                    },
-                });
-            },
-        });
+/** Draw a view's root inside its boundary. */
+export function ViewContent(properties: {
+    /** The view. */
+    readonly view: View;
+}): JSX.Element {
+    return createComponent(ViewBoundary, {
+        view: properties.view,
+        get children() {
+            return createComponent(properties.view.component, {});
+        },
+    });
 }
 
-/** Draw a part of a view inside its failure and wait parts, which then stay inside it. */
+/** Draw children, or the view's wait or failure component while they wait or fail. */
 export function ViewBoundary(properties: {
-    /** The view whose wait and failure parts draw, the page's where it declares none. */
+    /** The view. */
     readonly view: View;
-    /** The part. */
+    /** The children. */
     readonly children: JSX.Element;
 }): JSX.Element {
-    // find the view's loaded wait and failure parts
-    const loading = useModule(properties.view.loading ?? PAGE_LOADING);
-    const failed = useModule(properties.view.error ?? PAGE_ERRORED);
+    const loading = properties.view.loading ?? ViewLoading;
+    const failed = properties.view.error ?? ViewErrored;
 
     return createComponent(Errored, {
         fallback: (thrown: () => unknown, reset: () => void) =>
@@ -243,24 +202,6 @@ export function ViewBoundary(properties: {
             });
         },
     });
-}
-
-/** Read the mounted view's loaded component of a module, as its loader types it. */
-export function useModule<Properties extends object>(
-    loader: () => Promise<{ readonly default: Component<Properties> }>,
-): Component<Properties> {
-    return readModule(present(useContext(ModuleContext), "the modules of a mounted view"), loader);
-}
-
-/** Read the loaded component of a module, as its loader types it. */
-function readModule<Properties extends object>(
-    modules: ReadonlyMap<ModuleLoader, Component<never>>,
-    loader: () => Promise<{ readonly default: Component<Properties> }>,
-): Component<Properties> {
-    const component = present(modules.get(loader), "the module's loaded component");
-
-    // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- loadView stored the default export of this loader
-    return component as Component<Properties>;
 }
 
 /** Render a mounted view's components under its mount, its object lookup and its status items. */

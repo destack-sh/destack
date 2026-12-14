@@ -8,7 +8,7 @@ import { createMemo } from "../solid/reactive.ts";
 import { changed, render } from "../test/dom.ts";
 import { testWorld } from "../test/browser.ts";
 import type { ViewErroredProperties } from "../declare/view.ts";
-import { loadView } from "./mount.ts";
+import { ViewContent } from "./mount.ts";
 
 /** The longest a test waits for a render, far above the few microtasks a local resource takes. */
 const RENDER_MILLISECONDS = 2000;
@@ -34,7 +34,7 @@ test("draw failed views", async () => {
         name: "own",
         title: t`Own`,
         component: async () => ({ default: Missing }),
-        error: async () => ({ default: Code }),
+        error: Code,
     });
     const plain = defineView({
         name: "plain",
@@ -48,10 +48,14 @@ test("draw failed views", async () => {
     });
 
     // draw all three
-    const Own = await loadView(own);
-    const Plain = await loadView(plain);
-    const Ended = await loadView(ended);
-    const drawn = [render(() => <Own />), render(() => <Plain />), render(() => <Ended />)];
+    await own.preload();
+    await plain.preload();
+    await ended.preload();
+    const drawn = [
+        render(() => <ViewContent view={own} />),
+        render(() => <ViewContent view={plain} />),
+        render(() => <ViewContent view={ended} />),
+    ];
 
     // show the own part, the default without a way out, and the default offering to sign in
     expect(drawn.map(({ container }) => container.textContent)).toEqual([
@@ -75,15 +79,15 @@ test("keep a failed screen inside its outlet", async () => {
                 </>
             ),
         }),
-        error: async () => ({ default: Code }),
+        error: Code,
         render: {
             mode: "static",
             origin: "https://example.test",
             pages: async () => ({ paths: ["/"] }),
         },
     });
-    const Root = await loadView(framed);
-    const { container } = render(() => <Root />);
+    await framed.preload();
+    const { container } = render(() => <ViewContent view={framed} />);
 
     // show the frame, the failure drawn where the screen was
     expect(container.innerHTML).toBe("<nav>Frame</nav><p>NOT_FOUND</p>");
@@ -107,8 +111,8 @@ test("retry transient failures", async () => {
     });
 
     // try again from the runtime's error part
-    const Root = await loadView(flaky);
-    const { container } = render(() => <Root />);
+    await flaky.preload();
+    const { container } = render(() => <ViewContent view={flaky} />);
     const failed = container.textContent;
     container.querySelector("button")?.click();
     await changed(container, () => container.textContent === "Ready", RENDER_MILLISECONDS);
@@ -145,8 +149,8 @@ test("ask again for what the person lifts", async () => {
     });
 
     // continue from the runtime's error part
-    const Root = await loadView(asking);
-    const { container } = render(() => <Root />);
+    await asking.preload();
+    const { container } = render(() => <ViewContent view={asking} />);
     const refused = container.textContent;
     container.querySelector("button")?.click();
     await changed(container, () => container.textContent === "Ready", RENDER_MILLISECONDS);
@@ -172,8 +176,8 @@ test("hold the place while pending", async () => {
     });
 
     // draw it before and after the value arrives
-    const Root = await loadView(pending);
-    const { container } = render(() => <Root />);
+    await pending.preload();
+    const { container } = render(() => <ViewContent view={pending} />);
     const busy = container.querySelector("[aria-busy]")?.getAttribute("aria-busy");
     release("Ready");
     await changed(container, () => container.textContent === "Ready", RENDER_MILLISECONDS);
@@ -200,8 +204,8 @@ test("retry a view once its failure asks", async () => {
         title: t`Offline`,
         component: async () => ({ default: Offline }),
     });
-    const Root = await loadView(offline);
-    const { container } = render(() => <Root />);
+    await offline.preload();
+    const { container } = render(() => <ViewContent view={offline} />);
     await changed(
         container,
         () => container.querySelector("[role=alert]") !== null,

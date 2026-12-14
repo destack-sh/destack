@@ -18,7 +18,7 @@ import { defineObject, field } from "@destack/object";
 import { space } from "@destack/account/object";
 import { none } from "@destack/access";
 import { IconSpriteDocument } from "../page/sprite.ts";
-import { loadView } from "../page/mount.ts";
+import { ViewContent } from "../page/mount.ts";
 
 /** The visitor the pages render for. */
 const VISITOR = principal.anonymous.reference(Scope.universe.id, "anonymous");
@@ -70,7 +70,6 @@ function show(
                     account: "account-01996ab0-0000-7000-8000-000000000002",
                     address: "@example",
                     view: view.name,
-                    objects: {},
                     build: Digest.parse(
                         "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
                     ),
@@ -191,13 +190,13 @@ test("read the address while its screen's object loads", async () => {
             ),
         }),
     });
-    const Root = await loadView(main);
+    await main.preload();
 
     // show the address while the note never loads
     const element = show(
         main,
         "/groceries",
-        () => <Root />,
+        () => <ViewContent view={main} />,
         () => new Promise<never>(() => {}),
     );
     expect(element.textContent).toEqual("/:note groceries");
