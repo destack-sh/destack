@@ -20,6 +20,11 @@ function emptyStore(): TestStore {
     return new TestStore(new MemoryBucket({ ...testHost(), clock }), { ...testHost(), clock });
 }
 
+/** Report whether a test file is a browser scenario. */
+function isBrowserScenario(file: string): boolean {
+    return file.includes(".browser.scenario.");
+}
+
 test("schedule a package by its recorded durations", async () => {
     // record every file of this package and its check in the bucket
     const store = emptyStore();
@@ -118,18 +123,21 @@ test("separate browser scenarios from non-browser scenarios", async () => {
     // schedule a package that has both unit tests and browser scenarios
     const schedule = await Schedule.of(ROOT, ["@destack/ui"], emptyStore(), testHost());
 
-    // expect browser scenarios scheduled on a browser runner and unit tests on a unit runner
+    // expect browser scenarios on browser runners alone, in any number of shards
+    const browserFiles = schedule.browser.flatMap((runner) =>
+        runner.work.flatMap((work) => work.files),
+    );
+    const unitFiles = schedule.unit.flatMap((runner) => runner.work.flatMap((work) => work.files));
     expect({
-        hasUnit: schedule.unit.length === 1,
-        hasBrowser:
-            schedule.browser.length === 1 &&
-            (schedule.browser[0]?.work[0]?.files.every((file) =>
-                file.includes(".browser.scenario."),
-            ) ??
-                false),
+        unitRunners: schedule.unit.length,
+        isBrowserScheduled: browserFiles.length > 0,
+        isBrowserAlone: browserFiles.every(isBrowserScenario),
+        isUnitWithoutBrowser: !unitFiles.some(isBrowserScenario),
     }).toEqual({
-        hasUnit: true,
-        hasBrowser: true,
+        unitRunners: 1,
+        isBrowserScheduled: true,
+        isBrowserAlone: true,
+        isUnitWithoutBrowser: true,
     });
 });
 
