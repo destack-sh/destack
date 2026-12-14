@@ -19,14 +19,14 @@ const LOW_BITS = 21;
 /** What the subscriber has: each row with its table and count, and each shown group. */
 export class Sink {
     /** Each row's table and how many members and chains retain it, by key. */
-    readonly #rows: Map<string, { readonly table: Table; readonly count: number }>;
+    readonly #rows: Map<string, { readonly table: Table; count: number }>;
     /** The aggregate groups the subscriber has, by query and group, with the nodes showing each. */
     readonly #groups: Map<string, ShownGroup>;
 
     /** Start empty. */
     constructor() {
         // start with empty state
-        this.#rows = new Map<string, { readonly table: Table; readonly count: number }>();
+        this.#rows = new Map<string, { readonly table: Table; count: number }>();
         this.#groups = new Map<string, ShownGroup>();
     }
 
@@ -58,11 +58,14 @@ export class Sink {
     /** Count up or down how many members and chains retain a row. */
     retain(run: Run, table: Table, key: string, row: Row | null, step: 1 | -1): void {
         this.touch(run, table, key, row);
-        const count = (this.#rows.get(key)?.count ?? 0) + step;
-        if (count === 0) {
-            this.#rows.delete(key);
+        const existing = this.#rows.get(key);
+        if (existing === undefined) {
+            this.#rows.set(key, { table, count: step });
         } else {
-            this.#rows.set(key, { table, count });
+            existing.count += step;
+            if (existing.count === 0) {
+                this.#rows.delete(key);
+            }
         }
     }
 
@@ -104,7 +107,12 @@ export class Sink {
         for (const entry of run.presences) {
             const [key, presence] = entry;
             if (presence.row === null && this.#rows.has(key)) {
-                unread.set(presence.table, [...(unread.get(presence.table) ?? []), entry]);
+                let list = unread.get(presence.table);
+                if (list === undefined) {
+                    list = [];
+                    unread.set(presence.table, list);
+                }
+                list.push(entry);
             }
         }
         for (const [table, entries] of unread) {
