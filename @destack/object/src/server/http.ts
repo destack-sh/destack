@@ -548,10 +548,18 @@ export class Server implements AsyncDisposable {
 
     /** Digest the link secrets a request presents, refusing an invalid one. */
     static async #linkSecrets(request: Request, crypto: DigestCrypto) {
-        const presented = (request.headers.get(LINK_SECRET_HEADER) ?? "")
+        // skip parsing when the request carries no link secret header
+        const header = request.headers.get(LINK_SECRET_HEADER);
+        if (header === null || header.length === 0) {
+            return [];
+        }
+        const presented = header
             .split(",")
             .map((secret) => secret.trim())
             .filter((secret) => secret.length > 0);
+        if (presented.length === 0) {
+            return [];
+        }
 
         return Promise.all(presented.map((secret) => LinkSecret.digest(secret, crypto))).catch(
             (error: unknown) => {
