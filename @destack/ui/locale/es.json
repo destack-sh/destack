@@ -2410,6 +2410,11 @@
             "locations": ["src/color-picker/state.ts"],
             "translation": "Brillo"
         },
+        "1tbmr8avrpw1w": {
+            "source": "An app's card in a narrow column, its whole description shown.",
+            "locations": ["src/item/item.scenario.tsx"],
+            "translation": "La tarjeta de una app en una columna estrecha, con su descripción completa."
+        },
         "1td5h7vfek577": {
             "source": "This month's invoices with amounts in the reader's locale.",
             "locations": ["src/table/table.scenario.tsx"],

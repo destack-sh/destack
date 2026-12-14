@@ -16,6 +16,7 @@ import { t } from "@destack/locale";
 import { Separator, type SeparatorProperties } from "../separator/index.ts";
 import { renderElement, type Render } from "../render/index.ts";
 import { icons } from "../icon/icons.stylex.ts";
+import { itemMarker } from "./marker.stylex.ts";
 
 /** The looks of an item. */
 const ITEM_VARIANTS = {
@@ -176,11 +177,18 @@ const styles = style.create({
         width: "fit-content",
         fontWeight: weight.medium,
     },
+    // clamp a row's description to two lines, and show a card's whole, as people read it to choose
     description: {
         display: "-webkit-box",
         overflow: "hidden",
         WebkitBoxOrient: "vertical",
-        WebkitLineClamp: 2,
+        WebkitLineClamp: {
+            default: 2,
+            [style.when.ancestor(
+                ':is([data-variant="outline"], [data-variant="muted"])',
+                itemMarker,
+            )]: "unset",
+        },
         color: color.mutedForeground,
         textWrap: "balance",
     },
@@ -311,6 +319,7 @@ type ItemLook = DeclaredProperties<typeof ITEM_PROPERTIES>;
 /** Return the StyleX styles of an element that looks like an item, a link's included. */
 function itemVariants(look: ItemLook): style.Styles {
     return [
+        itemMarker,
         text.sm,
         state.focus,
         styles.item,
@@ -339,6 +348,7 @@ export const Item = Object.assign(
                 "item",
                 rest,
                 () => [
+                    itemMarker,
                     text.sm,
                     state.focus,
                     styles.item,

@@ -19,6 +19,7 @@ import {
 /** The styles of a group of outlined items, set apart. */
 const styles = style.create({
     apart: { gap: space[2] },
+    narrow: { width: "18rem" },
 });
 
 /** A notebook's recent notes, one archivable and one opened by a link. */
@@ -90,6 +91,33 @@ export const itemRecentNotesOutlined = defineScenario({
             },
         },
     ],
+});
+
+/** An app's card in a narrow column, its whole description shown. */
+export const itemAppCard = defineScenario({
+    of: Item,
+    name: "appCard",
+    description: t`An app's card in a narrow column, its whole description shown.`,
+    render: (properties) => (
+        <div {...style.attrs(styles.narrow)}>
+            <Item {...properties}>
+                <ItemMedia variant="icon">
+                    <Icon icon="notebook" />
+                </ItemMedia>
+                <ItemContent>
+                    <ItemTitle>Pages</ItemTitle>
+                    <ItemDescription>
+                        Write the space's pages, from notes to documents, linked to anything in any
+                        app.
+                    </ItemDescription>
+                </ItemContent>
+                <ItemActions>
+                    <Button variant="outline">Add</Button>
+                </ItemActions>
+            </Item>
+        </div>
+    ),
+    when: [{ set: { variant: "outline" } }],
 });
 
 /** A note's row, its picture framed on its own. */
