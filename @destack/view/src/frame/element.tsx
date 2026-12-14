@@ -9,7 +9,7 @@ import type { ViewCategory } from "@destack/package";
 import { CATEGORY_PARAMETER, PANEL_PARAMETER, ViewContext } from "../declare/context.ts";
 import { useActions } from "../page/action.ts";
 import { CONSENT_EVENT, useEnvironment, useMount, type ViewMount } from "../page/context.ts";
-import { ErrorFallback } from "../page/fallback.tsx";
+import { ViewErrored } from "../page/status.tsx";
 import { Show } from "../solid/flow.ts";
 import { createEffect, createSignal, onCleanup, untrack } from "../solid/reactive.ts";
 import { type Frame, useFrames } from "./frame.ts";
@@ -153,10 +153,10 @@ export function FrameElement(properties: {
                 </Show>
             }
         >
-            {/* Fallback, in the element's styles */}
+            {/* Failure, in the element's styles */}
             {(refused) => (
                 <div {...style.attrs(properties.xstyle)}>
-                    <ErrorFallback failure={refused} retry={load} />
+                    <ViewErrored failure={refused} retry={load} />
                 </div>
             )}
         </Show>

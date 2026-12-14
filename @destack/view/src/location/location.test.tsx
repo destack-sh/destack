@@ -1,4 +1,3 @@
-import { FALLBACKS } from "../page/fallback.tsx";
 import { destackTheme } from "@destack/theme/declare";
 import { IconLibrary, IconSprite } from "@destack/icon";
 import { Localization, SOURCE_LOCALE, t } from "@destack/locale";
@@ -191,7 +190,7 @@ test("read the address while its screen's object loads", async () => {
             ),
         }),
     });
-    const Root = await main.load(FALLBACKS);
+    const Root = await main.load();
 
     // show the address while the note never loads
     const element = show(

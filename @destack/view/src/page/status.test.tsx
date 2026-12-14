@@ -7,8 +7,7 @@ import type { JSX } from "../solid/component.ts";
 import { createMemo } from "../solid/reactive.ts";
 import { changed, render } from "../test/dom.ts";
 import { testWorld } from "../test/browser.ts";
-import type { ErrorFallbackProperties } from "../declare/view.ts";
-import { FALLBACKS } from "./fallback.tsx";
+import type { ViewErroredProperties } from "../declare/view.ts";
 
 /** The longest a test waits for a render, far above the few microtasks a local resource takes. */
 const RENDER_MILLISECONDS = 2000;
@@ -24,7 +23,7 @@ function SignedOut(): JSX.Element {
 }
 
 /** Show the failure's code, as a view's own error part may. */
-function Code(properties: ErrorFallbackProperties): JSX.Element {
+function Code(properties: ViewErroredProperties): JSX.Element {
     return <p>{properties.failure.code}</p>;
 }
 
@@ -48,9 +47,9 @@ test("draw failed views", async () => {
     });
 
     // draw all three
-    const Own = await own.load(FALLBACKS);
-    const Plain = await plain.load(FALLBACKS);
-    const Ended = await ended.load(FALLBACKS);
+    const Own = await own.load();
+    const Plain = await plain.load();
+    const Ended = await ended.load();
     const drawn = [render(() => <Own />), render(() => <Plain />), render(() => <Ended />)];
 
     // show the own part, the default without a way out, and the default offering to sign in
@@ -82,7 +81,7 @@ test("keep a failed screen inside its outlet", async () => {
             pages: async () => ({ paths: ["/"] }),
         },
     });
-    const Root = await framed.load(FALLBACKS);
+    const Root = await framed.load();
     const { container } = render(() => <Root />);
 
     // show the frame, the failure drawn where the screen was
@@ -107,7 +106,7 @@ test("retry transient failures", async () => {
     });
 
     // try again from the runtime's error part
-    const Root = await flaky.load(FALLBACKS);
+    const Root = await flaky.load();
     const { container } = render(() => <Root />);
     const failed = container.textContent;
     container.querySelector("button")?.click();
@@ -145,7 +144,7 @@ test("ask again for what the person lifts", async () => {
     });
 
     // continue from the runtime's error part
-    const Root = await asking.load(FALLBACKS);
+    const Root = await asking.load();
     const { container } = render(() => <Root />);
     const refused = container.textContent;
     container.querySelector("button")?.click();
@@ -172,9 +171,9 @@ test("hold the place while pending", async () => {
     });
 
     // draw it before and after the value arrives
-    const Root = await pending.load(FALLBACKS);
+    const Root = await pending.load();
     const { container } = render(() => <Root />);
-    const busy = container.querySelector("main")?.getAttribute("aria-busy");
+    const busy = container.querySelector("[aria-busy]")?.getAttribute("aria-busy");
     release("Ready");
     await changed(container, () => container.textContent === "Ready", RENDER_MILLISECONDS);
 
@@ -200,7 +199,7 @@ test("retry a view once its failure asks", async () => {
         title: t`Offline`,
         component: async () => ({ default: Offline }),
     });
-    const Root = await offline.load(FALLBACKS);
+    const Root = await offline.load();
     const { container } = render(() => <Root />);
     await changed(
         container,

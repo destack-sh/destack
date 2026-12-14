@@ -163,7 +163,7 @@
         "256e6tx0bbzob": {
             "source": "Sign in",
             "context": "action",
-            "locations": ["src/page/fallback.tsx"],
+            "locations": ["src/page/status.tsx"],
             "translation": "Iniciar sessão"
         },
         "266kj3u9leus6": {
@@ -332,7 +332,7 @@
         "3oy4kj0m95r5u": {
             "source": "Try again",
             "context": "action",
-            "locations": ["src/page/fallback.tsx"],
+            "locations": ["src/page/status.tsx"],
             "translation": "Tentar novamente"
         },
         "3pzp5i4dxmohz": {
@@ -558,7 +558,7 @@
         "wc1mo64e2gp8": {
             "source": "Continue",
             "context": "action",
-            "locations": ["src/page/fallback.tsx"],
+            "locations": ["src/page/status.tsx"],
             "translation": "Continuar"
         },
         "yzidyxnbu7ec": {

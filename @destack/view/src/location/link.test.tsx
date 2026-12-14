@@ -1,7 +1,6 @@
 import { t } from "@destack/locale";
 import { expect, test } from "@destack/test";
 import { defineScreen, defineView } from "../declare/view.ts";
-import { FALLBACKS } from "../page/fallback.tsx";
 import { render } from "../test/dom.ts";
 import { testBrowser } from "../test/browser.ts";
 import { Outlet } from "./outlet.tsx";
@@ -37,7 +36,7 @@ test("move the page on a plain click alone", async () => {
             pages: async () => ({ paths: ["/", "/archive"] }),
         },
     });
-    const Root = await notes.load(FALLBACKS);
+    const Root = await notes.load();
     const environment = testBrowser();
     const { container } = render(() => <Root />, { environment });
     const anchor = container.querySelector("a");

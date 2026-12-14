@@ -1,7 +1,6 @@
 import { t } from "@destack/locale";
 import { defineScreen, defineView } from "../declare/view.ts";
 import { framedMount } from "../test/frame.ts";
-import { FALLBACKS } from "../page/fallback.tsx";
 import { MountRoot } from "../page/mount.ts";
 import { Outlet } from "./outlet.tsx";
 
@@ -22,7 +21,7 @@ const notes = defineView({
 });
 
 /** The loaded root of the view of notes. */
-const Notes = await notes.load(FALLBACKS);
+const Notes = await notes.load();
 
 /** Show the view's start screen in a page a shell opens as its main part. */
 export function Framed() {

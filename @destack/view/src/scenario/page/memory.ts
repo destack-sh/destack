@@ -506,8 +506,7 @@ export class MemorySpace {
             url: `${root}${path}`,
             fetch: async (request) => await environment.network.fetch(request),
         });
-        const { FALLBACKS } = await import("../../page/fallback.tsx");
-        const component = await view.load(FALLBACKS);
+        const component = await view.load();
 
         return {
             component,

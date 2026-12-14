@@ -64,7 +64,7 @@ import type { ActionKeybindingDefinition, ObjectType, Package } from "@destack/o
 import type { schema } from "@destack/schema";
 import type { ViewAudience, ViewCategory } from "@destack/package";
 import type { Component } from "@destack/view";
-import type { ErrorFallbackProperties, Screen, ViewRender } from "@destack/view/declare";
+import type { ViewErroredProperties, Screen, ViewRender } from "@destack/view/declare";
 
 interface ViewDefinition<State extends schema.Object> {
     /** The name, unique among the views of the package. */
@@ -90,7 +90,7 @@ interface ViewDefinition<State extends schema.Object> {
     /** Import the component for pending code or data. */
     loading?: () => Promise<{ default: Component }>;
     /** Import the component for a failure. */
-    error?: () => Promise<{ default: Component<ErrorFallbackProperties> }>;
+    error?: () => Promise<{ default: Component<ViewErroredProperties> }>;
     /** How the view renders, in the browser by default. */
     render?: ViewRender;
 }

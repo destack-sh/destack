@@ -150,7 +150,7 @@ export interface ViewDefinition<State extends schema.Object = schema.Object> {
     /** Load the component drawn while the view's code or data is pending, else the runtime's. */
     readonly loading?: () => Promise<{ readonly default: Component }>;
     /** Load the component drawn with the failure when the view fails, else the runtime's. */
-    readonly error?: () => Promise<{ readonly default: Component<ErrorFallbackProperties> }>;
+    readonly error?: () => Promise<{ readonly default: Component<ViewErroredProperties> }>;
     /** How the view renders, in the browser when absent. */
     readonly render?: ViewRender;
 }
@@ -168,19 +168,11 @@ export interface Panel {
 }
 
 /** What a view's error part draws with: how the view failed, and a way to try again. */
-export interface ErrorFallbackProperties {
+export interface ViewErroredProperties {
     /** How the view failed. */
     readonly failure: Failure;
     /** Draw the view again. */
     readonly retry: () => void;
-}
-
-/** The runtime's parts a view draws where it declares none of its own. */
-export interface ViewFallbacks {
-    /** The part drawn while the view's code or data is pending. */
-    readonly loading: Component;
-    /** The part drawn when the view fails. */
-    readonly error: Component<ErrorFallbackProperties>;
 }
 
 /** The parameters of a screen's path: a schema reads a text parameter, an object type an object. */
@@ -413,23 +405,28 @@ export class ViewScreens {
     readonly components: ReadonlyMap<Screen, Component<never>>;
     /** The component of each panel. */
     readonly panels: ReadonlyMap<Panel, Component>;
-    /** The parts drawn while the view or a screen waits or fails. */
-    readonly fallbacks: ViewFallbacks;
+    /** The part drawn while the view or a screen waits. */
+    readonly loading: Component;
+    /** The part drawn once the view or a screen fails. */
+    readonly error: Component<ViewErroredProperties>;
 
     /** Create the screens of a loaded view. */
     constructor(
         components: ReadonlyMap<Screen, Component<never>>,
         panels: ReadonlyMap<Panel, Component>,
-        fallbacks: ViewFallbacks,
+        loading: Component,
+        error: Component<ViewErroredProperties>,
     ) {
+        // keep the screens, the panels, and the parts drawn while they wait or fail
         this.components = components;
         this.panels = panels;
-        this.fallbacks = fallbacks;
+        this.loading = loading;
+        this.error = error;
     }
 
     /** Draw a part inside the failure and wait parts, so a failure stays inside it. */
     guard(children: () => JSX.Element): JSX.Element {
-        const { loading, error } = this.fallbacks;
+        const { loading, error } = this;
 
         return createComponent(Errored, {
             fallback: (thrown: () => unknown, reset: () => void) =>
@@ -617,13 +614,19 @@ export class View<State extends schema.Object = schema.Object> {
     }
 
     /** Load the view's root: its component inside its error and loading parts, with its screens. */
-    async load(fallbacks: ViewFallbacks): Promise<Component> {
-        // load the three parts, the screens and the panels together, the runtime's parts where the view declares none
+    async load(): Promise<Component> {
+        // load the three parts, the screens and the panels together, the page's own where the view declares none
         const [[shown, waiting, failing], screens, panels] = await Promise.all([
             Promise.all([
                 this.component(),
-                this.loading?.() ?? { default: fallbacks.loading },
-                this.error?.() ?? { default: fallbacks.error },
+                this.loading?.() ??
+                    import("../page/status.tsx").then((status) => ({
+                        default: status.ViewLoading,
+                    })),
+                this.error?.() ??
+                    import("../page/status.tsx").then((status) => ({
+                        default: status.ViewErrored,
+                    })),
             ]),
             Promise.all(
                 this.screens.map(
@@ -636,10 +639,12 @@ export class View<State extends schema.Object = schema.Object> {
                 ),
             ),
         ]);
-        const loaded = new ViewScreens(new Map(screens), new Map(panels), {
-            loading: waiting.default,
-            error: failing.default,
-        });
+        const loaded = new ViewScreens(
+            new Map(screens),
+            new Map(panels),
+            waiting.default,
+            failing.default,
+        );
 
         // draw the component inside its failure and wait parts, the view's own where it has them
         return () =>

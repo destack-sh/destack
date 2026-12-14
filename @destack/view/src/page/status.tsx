@@ -3,13 +3,13 @@ import { t } from "@destack/locale";
 import * as style from "@destack/style";
 import { color, space } from "@destack/theme/tokens.stylex";
 import { ViewState } from "../declare/state.ts";
-import type { ErrorFallbackProperties, ViewFallbacks } from "../declare/view.ts";
+import type { ViewErroredProperties } from "../declare/view.ts";
 import { isServer, type JSX } from "../solid/component.ts";
 import { onCleanup } from "../solid/reactive.ts";
 import { useEnvironment } from "./context.ts";
 import { useLocale } from "./locale.ts";
 
-/** The styles of a view's fallbacks: its state centred in the place the host gives the view. */
+/** The styles of a page's states: each centred in the place the host gives the view. */
 const styles = style.create({
     place: {
         display: "grid",
@@ -37,12 +37,12 @@ const styles = style.create({
 });
 
 /** Hold a view's place while its code or data is pending, empty as most loads are local. */
-export function LoadingFallback(): JSX.Element {
-    return <main aria-busy="true" {...style.attrs(styles.place)} />;
+export function ViewLoading(): JSX.Element {
+    return <div aria-busy="true" {...style.attrs(styles.place)} />;
 }
 
 /** Show the state a failure left a view in, and the way out where there is one. */
-export function ErrorFallback(properties: ErrorFallbackProperties): JSX.Element {
+export function ViewErrored(properties: ViewErroredProperties): JSX.Element {
     // read the state the failure left, and how it reads
     const locale = useLocale();
     const environment = useEnvironment();
@@ -89,14 +89,13 @@ export function ErrorFallback(properties: ErrorFallbackProperties): JSX.Element 
     );
 
     return (
-        <main role="alert" data-state={state()} {...style.attrs(styles.place)}>
+        <div
+            role="alert"
+            data-state={state()}
+            data-reason={properties.failure.reason}
+            {...style.attrs(styles.place)}
+        >
             {body}
-        </main>
+        </div>
     );
 }
-
-/** The runtime's parts, which a view draws where it declares none of its own. */
-export const FALLBACKS: ViewFallbacks = {
-    loading: LoadingFallback,
-    error: ErrorFallback,
-};

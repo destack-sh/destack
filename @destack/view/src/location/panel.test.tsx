@@ -1,7 +1,6 @@
 import { t } from "@destack/locale";
 import { expect, test } from "@destack/test";
 import { defineScreen, defineView } from "../declare/view.ts";
-import { FALLBACKS } from "../page/fallback.tsx";
 import { render } from "../test/dom.ts";
 import { testBrowser } from "../test/browser.ts";
 import { PanelOutlet } from "./panel.tsx";
@@ -28,7 +27,7 @@ test("show one of a view's panels", async () => {
         ],
         component: async () => ({ default: () => <PanelOutlet view={notes} name="outline" /> }),
     });
-    const Root = await notes.load(FALLBACKS);
+    const Root = await notes.load();
     const { container } = render(() => <Root />, { environment: testBrowser() });
 
     await expect.poll(() => container.textContent).toBe("Headings");

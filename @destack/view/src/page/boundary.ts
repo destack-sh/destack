@@ -1,6 +1,6 @@
 import { Failure } from "@destack/error";
 import { ViewState } from "../declare/state.ts";
-import type { ErrorFallbackProperties } from "../declare/view.ts";
+import type { ViewErroredProperties } from "../declare/view.ts";
 import type { Component } from "solid-js";
 import { createComponent, type JSX } from "../solid/component.ts";
 import { Errored } from "../solid/flow.ts";
@@ -12,7 +12,7 @@ const VIEW_STATES: ReadonlySet<ViewState> = new Set(["unauthorized", "ungranted"
 /** The properties of a view's error boundary. */
 export interface BoundaryProperties {
     /** The part drawn in place of the failed children. */
-    readonly fallback: Component<ErrorFallbackProperties>;
+    readonly fallback: Component<ViewErroredProperties>;
     /** The children. */
     readonly children: JSX.Element;
 }

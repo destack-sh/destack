@@ -48,8 +48,7 @@ export class ViewPage {
     /** Open a view's page, in the view's own shell or the runtime's under the package's theme. */
     static async open(view: View, declared: PageDeclarations): Promise<ViewPage> {
         // load the view's root and its own shell
-        const { FALLBACKS } = await import("../page/fallback.tsx");
-        const component = await view.load(FALLBACKS);
+        const component = await view.load();
         const { render } = view;
         const own =
             render.mode === "static" && render.document !== undefined
