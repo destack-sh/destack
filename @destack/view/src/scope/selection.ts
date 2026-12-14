@@ -31,7 +31,7 @@ export function useSelection(): SelectionState {
 
     // write the selection of the entry shown now
     const select = (items: readonly ObjectReference[]): void => {
-        void client.selection.set({ entry: entry(), items: [...items] });
+        client.selection.set({ entry: entry(), items: [...items] });
     };
 
     return { items: () => row()?.items ?? [], select };

@@ -52,9 +52,9 @@ export function useDraft(key: Accessor<string>): DraftState {
         const row = next.edits === undefined ? found()[0] : undefined;
         if (next.edits !== undefined) {
             const value = schema.json().parse(next.edits);
-            void client.draft.set({ installation: installation(), key: key(), value });
+            client.draft.set({ installation: installation(), key: key(), value });
         } else if (row !== undefined) {
-            void client.draft.delete({ id: row.id });
+            client.draft.delete({ id: row.id });
         }
     };
     onCleanup(write);
