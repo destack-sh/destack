@@ -66,6 +66,11 @@ export const BoardPage = {
                 : group.groups.flatMap((inner) => records(inner, keys));
         };
 
+        // write each row alone in a list without groups, else under its groups' keys
+        if (view.groupBy === undefined || view.groupBy.length === 0) {
+            return rows.map((row) => [frame.titleText(type, row)]);
+        }
+
         return frame.groups(rows, view, type).flatMap((group) => records(group, []));
     },
 };

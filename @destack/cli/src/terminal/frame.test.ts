@@ -369,6 +369,14 @@ test("draw a board", () => {
     });
 });
 
+test("draw a list without groups", () => {
+    const list = viewOf({ kind: "list" });
+
+    expect(
+        new Frame(TestCli.terminal(), CONTEXT, new Map()).draw(steps, list, step).split("\n"),
+    ).toEqual(["request", "read", "write", "commit"]);
+});
+
 test("draw a calendar", () => {
     // place three issues: one due three hours ago, two due in two days
     const rows = [
