@@ -35,6 +35,12 @@ const styles = style.create({
         gap: space[6],
         padding: space[4],
     },
+    // stack an object's groups of properties as the inspector stacks its objects
+    object: {
+        display: "flex",
+        flexDirection: "column",
+        gap: space[6],
+    },
 });
 
 /** The properties of an inspector's parts, the native element's attributes included. */
@@ -83,27 +89,51 @@ export function useInspected(view: View): Accessor<readonly ObjectReference[]> {
 export interface InspectorObjectProperties {
     /** The object. */
     readonly reference: ObjectReference;
-    /** Render the object once it reads, its title and properties when absent. */
-    readonly children?: (object: LookupObject) => JSX.Element;
+    /** What the inspector shows of the object. */
+    readonly children: JSX.Element;
 }
 
-/** Render an inspected object once it reads, set through its place, the empty state once gone. */
+/** Render an inspected object's groups of properties below each other, set through its place. */
 export function InspectorObject(properties: InspectorObjectProperties): JSX.Element {
-    const found = useObject(() => properties.reference);
-
     return (
-        <div ref={place(() => Place.current(properties.reference))}>
-            <Show when={found()} keyed fallback={<InspectorEmpty />}>
-                {(object) =>
-                    properties.children?.(object) ?? <InspectorProperties object={object} />
-                }
-            </Show>
+        <div ref={place(() => Place.current(properties.reference))} {...style.attrs(styles.object)}>
+            {properties.children}
         </div>
     );
 }
 
-/** Render an object's title and the properties its type declares. */
-export function InspectorProperties(properties: { readonly object: LookupObject }): JSX.Element {
+/** Render an object's title and the properties its type declares, the empty state once gone. */
+export function InspectorProperties(properties: {
+    readonly reference: ObjectReference;
+}): JSX.Element {
+    const found = useObject(() => properties.reference);
+
+    return (
+        <Show when={found()} keyed fallback={<InspectorEmpty />}>
+            {(object) => <InspectorPropertiesValues object={object} />}
+        </Show>
+    );
+}
+
+/** Render the inspector a frame draws where its view declares none: each object's properties. */
+export function InspectorPanel(properties: { readonly view: View }): JSX.Element {
+    const inspected = useInspected(properties.view);
+
+    return (
+        <Inspector>
+            <For each={inspected()} fallback={<InspectorEmpty />}>
+                {(reference) => (
+                    <InspectorObject reference={reference}>
+                        <InspectorProperties reference={reference} />
+                    </InspectorObject>
+                )}
+            </For>
+        </Inspector>
+    );
+}
+
+/** Render a found object's title and the properties its type declares. */
+function InspectorPropertiesValues(properties: { readonly object: LookupObject }): JSX.Element {
     const { type, row } = properties.object;
     const appearance = useAppearance(type);
 
@@ -116,18 +146,5 @@ export function InspectorProperties(properties: { readonly object: LookupObject 
                 </For>
             </ObjectPropertiesValues>
         </ObjectProperties>
-    );
-}
-
-/** Render the inspector a frame draws where its view declares none: each object's properties. */
-export function InspectorPanel(properties: { readonly view: View }): JSX.Element {
-    const inspected = useInspected(properties.view);
-
-    return (
-        <Inspector>
-            <For each={inspected()} fallback={<InspectorEmpty />}>
-                {(reference) => <InspectorObject reference={reference} />}
-            </For>
-        </Inspector>
     );
 }
