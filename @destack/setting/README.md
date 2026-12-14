@@ -4,7 +4,8 @@ Declare, place and resolve scoped settings.
 
 ## Overview
 
-`@destack/setting` is VS Code's configuration contributions with Chrome's recommended and required policies: declared settings, scoped values, and resolutions with their sources.
+`@destack/setting` is Destack's settings model, like VS Code's configuration with Chrome's recommended and required policies.
+You declare settings, place values in scopes, and resolve the effective value with its sources.
 
 1. **Declarations**: declare a typed `Setting` with a default and a scope with `defineSetting`.
 2. **Groups**: list settings under a heading with `defineSettingGroup`.
@@ -42,7 +43,6 @@ const notesPackage = definePackage({
     title: t`Notes`,
     description: t`Keep notes.`,
     icon: "sticky-note",
-    color: "yellow",
     mounts: [notes],
 });
 
@@ -83,7 +83,7 @@ export const region = defineSetting({
 });
 ```
 
-A setting has a `default` or is `required`, so each scope must place a value.
+A setting has a `default`, or is `required` and needs a value placed in each scope.
 
 | Option                 | What it declares                                                              |
 | ---------------------- | ----------------------------------------------------------------------------- |
@@ -98,15 +98,35 @@ A setting has a `default` or is `required`, so each scope must place a value.
 | `deprecated`           | the migration guidance of a deprecated setting                                |
 | `convert`              | the conversions of earlier values, by the edition each leads to               |
 
-A `Setting` answers its value and its resolutions.
+A `Setting` reads its value and its resolutions.
 
-| Verb                                                | What it does                                                        |
-| --------------------------------------------------- | ------------------------------------------------------------------- |
-| `Setting.read(settings)`                            | reads the value among an installation's resolved settings           |
-| `Setting.resolve(selection, values, chain, device)` | resolves the value for a selection from placed and device values    |
-| `Setting.isUnset(selection, values, chain)`         | reports whether a required setting has no value for a selection     |
-| `Setting.reference`                                 | the setting's `{ packageId, name }`, which its values refer to      |
-| `Setting.action`                                    | the action changing its value, which the owner of the value handles |
+```ts excerpt src/setting/setting.ts
+/** A typed setting declaration, typed by whether it has a default. */
+export class Setting<
+    Value extends schema.Schema = schema.Schema,
+    Default extends SettingDefault<Value> = SettingDefault<Value>,
+> {
+    /** The identity its values refer to. */
+    get reference(): DeclarationReference;
+    /** The action changing its value, which the owner of the value handles. */
+    readonly action: Action<{ value: Value }>;
+    /** Read the setting's value among an installation's resolved settings. */
+    read(settings: JsonObject): schema.Infer<Value>;
+    /** Resolve the effective value for a selection, skipping invalid stored values as sources. */
+    resolve(
+        selection: SettingSelection,
+        values: readonly SettingValue[],
+        chain: readonly string[],
+        device: readonly DeviceValue[] = [],
+    ): SettingResolution<schema.Infer<Value>>;
+    /** Report whether a setting without a default has no value placed for a selection. */
+    isUnset(
+        selection: SettingSelection,
+        values: readonly SettingValue[],
+        chain: readonly string[],
+    ): boolean;
+}
+```
 
 ### Groups
 
@@ -180,7 +200,7 @@ destack setting pageSize set 50 --scope space
 
 ### Resolutions
 
-`setting.resolve` answers the effective value with its sources.
+`setting.resolve` returns the effective value with its sources.
 
 ```ts
 import type { ObjectClient, ObjectsOf } from "@destack/object/client";
@@ -217,15 +237,41 @@ A resolution ranks the default and every applying value, lowest precedence first
 |            | values set in the selection's scope, an installation's above its space's above its package's above an unnarrowed one      |
 | highest    | a device setting's value on the device                                                                                    |
 
-Conflicting requirements refuse the resolution.
+Conflicting requirements refuse the resolution, and a `SettingResolution` lists the winning sources and the overridden ones.
 
-| Field         | What it is                                                                                                                            |
-| ------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `value`       | the effective value                                                                                                                   |
-| `sources`     | the winning values or agreeing requirements, then the invalid values skipped, each a `default`, `value`, `device` or `invalid` source |
-| `overridden`  | the other values that apply, lowest precedence first                                                                                  |
-| `enforcement` | `"required"` when a requirement fixes the value, else `"ordinary"`                                                                    |
-| `keys`        | how each key resolved, for a setting that merges keys                                                                                 |
+```ts excerpt src/setting/resolution.ts
+/** An effective value with the sources deciding it. */
+export const SettingResolution = Object.assign(
+    schema.object({
+        /** The setting. */
+        setting: DeclarationReference,
+        /** The selection the value is resolved for. */
+        selection: SettingSelection,
+        /** The effective value. */
+        value: schema.json(),
+        /** The agreeing requirements or winning sources, then the skipped invalid values. */
+        sources: schema.array(SettingSource).min(1),
+        /** The other applicable sources in ascending precedence. */
+        overridden: schema.array(SettingSource),
+        /** Whether a requirement fixes the value, or some key of a merged value. */
+        enforcement: schema.enum(["ordinary", "required"]),
+        /** How each record key resolved, absent for a setting merging whole values. */
+        keys: schema
+            .record(
+                schema.string(),
+                schema.object({
+                    /** The source deciding the key. */
+                    source: SettingSource,
+                    /** The other sources setting the key, in ascending precedence. */
+                    overridden: schema.array(SettingSource),
+                    /** Whether a requirement fixes the key. */
+                    enforcement: schema.enum(["ordinary", "required"]),
+                }),
+            )
+            .exactOptional(),
+    }),
+);
+```
 
 ## Conventions
 
@@ -269,14 +315,14 @@ Settings follow the copy conventions of [`@destack/locale`](../locale#copy).
 ### VS Code settings
 
 Declared settings with a schema, a default and a scope follow VS Code's configuration contributions.
-Managers recommend or require values from enclosing scopes.
+Managers recommend or require values from enclosing scopes, like Chrome's policies.
 
-| VS Code                                 | `@destack/setting`         | Difference                                                               |
-| --------------------------------------- | -------------------------- | ------------------------------------------------------------------------ |
-| `contributes.configuration`             | `defineSetting`            | Declared in code, with a schema and `convert` for earlier values.        |
-| configuration `title` and categories    | `defineSettingGroup`       | A group titles a name prefix, and groups nest by their names.            |
-| `scope: "application"`, `"resource"`, … | `scope`, `overrides`       | A user, a space or a device, narrowed by package, space or installation. |
-| user and workspace `settings.json`      | `setting` objects          | Rows in scopes, which enclosing scopes' values reach.                    |
-| policies                                | `"recommend"`, `"require"` | Placed by an account or organization, with `require` above every value.  |
-| `inspect(key)`                          | `resolve`                  | Answers the winning sources and the overridden ones.                     |
-| `restartRequired`                       | `apply: "restart"`         | The same.                                                                |
+| VS Code                                 | `@destack/setting`         | Difference                           |
+| --------------------------------------- | -------------------------- | ------------------------------------ |
+| `contributes.configuration`             | `defineSetting`            | declared in code, with `convert`     |
+| configuration `title` and categories    | `defineSettingGroup`       | groups nest by their names           |
+| `scope: "application"`, `"resource"`, … | `scope`, `overrides`       | a user, a space or a device          |
+| user and workspace `settings.json`      | `setting` objects          | rows that enclosing scopes reach     |
+| policies                                | `"recommend"`, `"require"` | placed by an account or organization |
+| `inspect(key)`                          | `resolve`                  | winning and overridden sources       |
+| `restartRequired`                       | `apply: "restart"`         |                                      |
