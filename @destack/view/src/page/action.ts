@@ -24,7 +24,7 @@ import {
     type KeybindingKey,
     type ActionInputs,
     type ActionResolution,
-    type ActionValue,
+    type ActionType,
     Choice,
     creating,
     defineAction,
@@ -463,7 +463,7 @@ export class ActionRegistry {
         const isOffered = await Promise.all(
             listed.map(async (action) => {
                 const under = action.inputs.find(
-                    ({ value }) => value.kind === "object" && value.under !== undefined,
+                    ({ type }) => type.kind === "object" && type.under !== undefined,
                 );
 
                 return (
@@ -579,10 +579,10 @@ export class ActionRegistry {
                 );
             if (listed !== undefined) {
                 return [input.name, listed.title];
-            } else if (input.value.kind === "object") {
+            } else if (input.type.kind === "object") {
                 return [input.name, Array.isArray(value) ? value.length : 1];
-            } else if (input.value.kind === "choice") {
-                const choice = input.value.choices.find((each) => each.value === value);
+            } else if (input.type.kind === "choice") {
+                const choice = input.type.choices.find((each) => each.value === value);
 
                 return [
                     input.name,
@@ -613,7 +613,7 @@ export class ActionRegistry {
     /** Report whether a person picks an input from a list at an element. */
     isListed(action: Action, input: ActionInput, element: Element | null): boolean {
         const key = DeclarationReference.key(action.reference);
-        const { kind } = input.value;
+        const { kind } = input.type;
 
         return (
             kind === "object" ||
@@ -634,14 +634,14 @@ export class ActionRegistry {
         // take what the handler lists
         const chosen = this.#chosen(DeclarationReference.key(action.reference), element);
         const handled = chosen?.handler.choices?.(input.name, element) ?? [];
-        const { value } = input;
+        const taken = input.type;
 
         // search the objects in the scope of the one the action is on, such as a task's assignee
-        if (handled.length === 0 && value.kind === "object" && value.under === undefined) {
+        if (handled.length === 0 && taken.kind === "object" && taken.under === undefined) {
             const where = await this.where(action, input, element, {});
             const scope = this.#scopeAt(action, element);
 
-            return this.search({ ...value, where }, text, scope, localization);
+            return this.search({ ...taken, where }, text, scope, localization);
         }
 
         // else find the text in the titles and descriptions of the listed ones
@@ -664,11 +664,11 @@ export class ActionRegistry {
         localization: Localization,
     ): Promise<readonly Choice[]> {
         // take the active choices the input declares
-        const { value } = input;
-        if (value.kind === "choice") {
+        const taken = input.type;
+        if (taken.kind === "choice") {
             const states = await this.#next(action, input, element);
 
-            return value.choices
+            return taken.choices
                 .filter(
                     (each) =>
                         Choice.isOffered(each) &&
@@ -678,11 +678,11 @@ export class ActionRegistry {
                 .map((each) => Choice.of(each, localization));
         }
         // else the people who may read the object
-        else if (value.kind === "person") {
+        else if (taken.kind === "person") {
             return this.#people(action, input, element, localization);
         }
         // else the objects under those the action is on, such as a task's tags
-        else if (value.kind === "object" && value.under !== undefined) {
+        else if (taken.kind === "object" && taken.under !== undefined) {
             return this.#under(action, input, element, localization);
         }
 
@@ -836,10 +836,10 @@ export class ActionRegistry {
         readonly client: ObjectReplica | undefined;
     }> {
         // find their type and the replica of the space of those the action is on
-        const { value } = input;
+        const taken = input.type;
         const on = this.#on(action, element);
-        const [type] = value.kind !== "object" || value.types === "any" ? [] : value.types;
-        const under = value.kind === "object" ? value.under : undefined;
+        const [type] = taken.kind !== "object" || taken.types === "any" ? [] : taken.types;
+        const under = taken.kind === "object" ? taken.under : undefined;
         const [first] = on;
         if (type === undefined || under === undefined || first === undefined) {
             return { type, rows: [], client: undefined };
@@ -907,19 +907,19 @@ export class ActionRegistry {
         values: JsonObject,
     ): Promise<JsonCondition> {
         // meet the input's own condition, and share a field with every target where it says so
-        const { value } = input;
-        if (value.kind !== "object") {
+        const taken = input.type;
+        if (taken.kind !== "object") {
             throw new TypeError(`input '${input.name}' takes no objects`);
         }
-        const conditions: JsonCondition[] = value.where === undefined ? [] : [value.where];
-        if (value.within !== undefined) {
-            const shared = await this.#within(action, value.within, element);
+        const conditions: JsonCondition[] = taken.where === undefined ? [] : [taken.where];
+        if (taken.within !== undefined) {
+            const shared = await this.#within(action, taken.within, element);
             conditions.push(shared ?? { id: { in: [] } });
         }
 
         // leave out the objects the other inputs have, such as a link's parent
         const held = action.inputs
-            .filter((other) => other.name !== input.name && other.value.kind === "object")
+            .filter((other) => other.name !== input.name && other.type.kind === "object")
             .flatMap((other) => [values[other.name] ?? []].flat())
             .map((each) => ObjectReference.parse(each).id);
         if (held.length > 0) {
@@ -1007,19 +1007,19 @@ export class ActionRegistry {
 
     /** Find the objects a person picks for a value: its type's, meeting its condition and text. */
     async search(
-        value: Extract<ActionValue, { readonly kind: "object" }>,
+        objects: Extract<ActionType, { readonly kind: "object" }>,
         text: string,
         scope: string | undefined,
         localization: Localization,
     ): Promise<Choice[]> {
         // search the types' objects in the scope, else in the page's space, any type it has for any
-        const { types, where = {} } = value;
+        const { types, where = {} } = objects;
         const client = this.#clientOf(types === "any" ? undefined : types[0], scope);
         if (client === undefined) {
             return [];
         }
         const live = client.$search(text, {
-            types: this.searchable(value.types, client),
+            types: this.searchable(objects.types, client),
             where,
             limit: CHOICES,
         });
@@ -1032,12 +1032,12 @@ export class ActionRegistry {
     /** Find the replica of an input's objects: the one its action is on, else the page's. */
     clientOf(
         action: Action,
-        { value }: ActionInput,
+        input: ActionInput,
         element: Element | null,
     ): ObjectReplica | undefined {
-        return value.kind === "object"
+        return input.type.kind === "object"
             ? this.#clientOf(
-                  value.types === "any" ? undefined : value.types[0],
+                  input.type.types === "any" ? undefined : input.type.types[0],
                   this.#scopeAt(action, element),
               )
             : undefined;
@@ -1055,7 +1055,7 @@ export class ActionRegistry {
         const key = DeclarationReference.key(action.reference);
         const handled = this.#chosen(key, element)?.handler.choices?.(input.name, element) ?? [];
         const listed = handled.find((each) => JSON.stringify(each.value) === JSON.stringify(value));
-        const { kind } = input.value;
+        const { kind } = input.type;
         if (listed !== undefined) {
             return listed;
         } else if (kind !== "object" && kind !== "person") {
@@ -1171,12 +1171,12 @@ export class ActionRegistry {
         const key = DeclarationReference.key(action.reference);
         const handled = this.#chosen(key, element)?.handler.target?.(element);
         const { target } = action;
-        if (handled !== undefined || target?.value.kind !== "object") {
+        if (handled !== undefined || target?.type.kind !== "object") {
             return handled;
         }
 
         // title a lone object, and count several of the one type a target is of
-        const [type] = target.value.types === "any" ? [] : target.value.types;
+        const [type] = target.type.types === "any" ? [] : target.type.types;
         if (type === undefined) {
             return undefined;
         }

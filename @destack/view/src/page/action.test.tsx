@@ -1323,10 +1323,7 @@ test("title a chosen object by its row", async () => {
     expect(chosen).toEqual({
         value: bread,
         title: "Bread",
-        card: [
-            { kind: "reference", value: PERSON },
-            { kind: "choice", title: "open", value: "open" },
-        ],
+        card: { owner: PERSON, status: "open" },
     });
 });
 

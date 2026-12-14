@@ -163,8 +163,8 @@ export function useAction<Inputs extends ActionInputs>(
         const own = place();
         const asked = input();
         const isNoneListed =
-            asked?.value.kind === "choice" &&
-            asked.value.choices.some((choice) => choice.value === null);
+            asked?.type.kind === "choice" &&
+            asked.type.choices.some((choice) => choice.value === null);
         const set = values().filter((value) => value !== null || isNoneListed);
         if (own === undefined || asked === undefined || set.length === 0) {
             return [];
