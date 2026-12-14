@@ -24,6 +24,8 @@ import type { OtlpSignal } from "@destack/telemetry/otlp";
 import { ObjectDescription, ObjectTypePool } from "../object/description.ts";
 import { RelationGraph } from "../query/query.ts";
 
+export { ObjectChannel };
+
 /** What the device worker tells the tab that started it: it serves, or it failed to open. */
 const WorkerAnswer = schema.discriminatedUnion("kind", [
     schema.object({ kind: schema.literal("serving") }),
