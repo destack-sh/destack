@@ -1036,12 +1036,15 @@ export class Snapshot {
 
     /** Select a table's logged columns and computed values. */
     #fields(table: Table, namespace: Namespace) {
-        const extras = Object.fromEntries(
-            Object.entries(namespace.extras).map(([name, expression]) => [
-                name,
-                Expression.select(expression, table, namespace),
-            ]),
-        );
+        // return the logged columns directly when there are no computed fields
+        const entries = Object.entries(namespace.extras);
+        if (entries.length === 0) {
+            return table[TABLE].logged;
+        }
+        const extras: Record<string, ReturnType<typeof Expression.select>> = {};
+        for (const [name, expression] of entries) {
+            extras[name] = Expression.select(expression, table, namespace);
+        }
 
         return { ...table[TABLE].logged, ...extras };
     }
