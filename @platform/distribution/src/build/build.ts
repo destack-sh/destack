@@ -25,6 +25,7 @@ import {
     DistributionPlatform,
     PackageModule,
     PackageName,
+    type PackageVersion,
 } from "@destack/package";
 import {
     BuildImage,
@@ -210,11 +211,20 @@ export class PlatformBuild implements AsyncDisposable {
             images.set(name, image);
         }
 
-        // keep unchanged packages at their already-released versions so only changed ones publish
+        // keep unchanged packages at their released versions, so only changed ones publish
+        //  and the images it ships are the released ones
         if (released !== undefined && released.size > 0 && versions === undefined) {
             const kept = await PlatformBuild.#unchangedVersions(store, images, released);
+            const { log } = TelemetryScope.of(
+                import.meta.destack.package,
+                store.environment.telemetry,
+            );
             const count = Object.keys(kept).length;
-            if (count > 0 && count < images.size) {
+            log.info("platform.release.kept", {
+                "platform.package.count": images.size,
+                "platform.release.count": count,
+            });
+            if (count > 0) {
                 return PlatformBuild.#image(store, packages, graph, undefined, kept);
             }
         }
@@ -281,21 +291,24 @@ export class PlatformBuild implements AsyncDisposable {
         return isDestack && isExported && isPlatform;
     }
 
-    /** Read the name of every package a checkout releases, with no build. */
+    /** Read every package a checkout releases, with no build. */
     static async releases(
         root: string,
         host: Environment<"files" | "process" | "host">,
-    ): Promise<readonly string[]> {
+    ): Promise<readonly PackageVersion[]> {
         // open the workspace over the release store, starting no compiler
         await using opened = new AsyncDisposableStack();
         const store = opened.use(await LocalBuildStore.open(join(root, RELEASES_DIRECTORY), host));
         await using compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
         const workspace = await Workspace.open(root, compilers, {});
 
-        // name every member of the released packages' closures once
+        // take every member of the released packages' closures once
         const packages = await PlatformBuild.#packages(workspace, root, "release", host.files);
+        const members = packages.flatMap((each) => each.members);
 
-        return [...new Set(packages.flatMap((each) => each.members.map((member) => member.name)))];
+        return [
+            ...new Map(members.map((member) => [member.name, member.packageJson.package])).values(),
+        ];
     }
 
     /** Publish each image into its account's forge, answering whether it released any. */
@@ -423,67 +436,51 @@ export class PlatformBuild implements AsyncDisposable {
         return true;
     }
 
-    /** Read each package's latest release on its forge, in three batched queries per handle. */
+    /** Read each package's latest release on its forge, in two batched queries per handle. */
     static async released(
         session: Session,
         environment: Environment,
-        names: readonly string[],
+        packages: readonly PackageVersion[],
     ): Promise<Map<string, ReleasedPackage>> {
-        // read each handle's latest releases in three batched queries per handle
-        const handles = Map.groupBy(names, (name) => PackageName.split(name).handle);
+        // group the packages by handle, read by id, as an unlisted package lists to none
+        const handles = Map.groupBy(packages, (each) => PackageName.split(each.name).handle);
+        const read = await Promise.all(
+            [...handles].map(async ([handle, owned]) => {
+                // read the latest channels, then their releases, logging how many it found
+                const { registry, home } = await PlatformBuild.#registry(
+                    session,
+                    handle,
+                    environment,
+                );
+                const ids = owned.map((each) => each.id);
+                const channels = await registry.channel.findMany({
+                    scope: home,
+                    where: { parent: { id: { in: ids } }, name: LATEST_CHANNEL },
+                    limit: ids.length,
+                });
+                const latest = await registry.release.findMany({
+                    scope: home,
+                    where: { id: { in: channels.map((channel) => channel.release.id) } },
+                    limit: channels.length,
+                });
+                PlatformBuild.#log(environment, "platform.release.read", handle, {
+                    "platform.release.count": latest.length,
+                });
+
+                return latest;
+            }),
+        );
+
+        // name each release by its package
+        const names = new Map(packages.map((each) => [each.id, each.name]));
 
         return new Map(
-            (
-                await Promise.all(
-                    [...handles].map(async ([handle, named]) => {
-                        // read the handle's packages, latest channels and releases in three queries
-                        const { registry, home } = await PlatformBuild.#registry(
-                            session,
-                            handle,
-                            environment,
-                        );
-                        const locals = named.map((name) => PackageName.split(name).local);
-                        const foundPackages = await registry.package.findMany({
-                            scope: home,
-                            where: { name: { in: locals } },
-                            limit: locals.length,
-                        });
-                        if (foundPackages.length === 0) {
-                            return [];
-                        }
-                        const namesById = new Map(
-                            foundPackages.map((each) => [each.id, `@${handle}/${each.name}`]),
-                        );
-                        const ids = foundPackages.map((each) => each.id);
-                        const channels = await registry.channel.findMany({
-                            scope: home,
-                            where: { parent: { id: { in: ids } }, name: LATEST_CHANNEL },
-                            limit: ids.length,
-                        });
-                        if (channels.length === 0) {
-                            return [];
-                        }
-                        const latest = await registry.release.findMany({
-                            scope: home,
-                            where: { id: { in: channels.map((channel) => channel.release.id) } },
-                            limit: channels.length,
-                        });
-
-                        return latest.flatMap((release) => {
-                            const name = namesById.get(release.parent.id);
-
-                            return name === undefined
-                                ? []
-                                : [
-                                      [
-                                          name,
-                                          { version: release.version, image: release.image },
-                                      ] as const,
-                                  ];
-                        });
-                    }),
-                )
-            ).flat(),
+            read
+                .flat()
+                .map((release) => [
+                    found(names, release.parent.id),
+                    { version: release.version, image: release.image },
+                ]),
         );
     }
 
