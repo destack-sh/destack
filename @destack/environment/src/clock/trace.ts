@@ -56,6 +56,11 @@ export class AbortTrace {
         this.#mark(reason, "ended waits begun at", site, true);
     }
 
+    /** Record where a timeout signal was made under the reason it aborted with. */
+    made(reason: unknown, site: Error | undefined): void {
+        this.#mark(reason, "timed out a signal made at", site, false);
+    }
+
     /** Throw an aborted signal's reason, recording the wait's site under it. */
     throwIfAborted(signal: AbortSignal, site: Error | undefined): void {
         if (signal.aborted) {

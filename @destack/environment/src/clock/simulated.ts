@@ -89,10 +89,15 @@ export class SimulatedClock implements Clock {
 
     /** Make a signal aborting with a timeout once the clock passes some milliseconds from now. */
     timeout(milliseconds: number): AbortSignal {
-        // abort as the web's timeout signal does, outside the counted waits
+        // abort as the web's timeout signal does, outside the counted waits, showing where it was made
         const controller = new AbortController();
+        const site = abortTrace.begin();
         this.#wait(milliseconds, false).then(
-            () => controller.abort(new DOMException("signal timed out", "TimeoutError")),
+            () => {
+                const reason = new DOMException("signal timed out", "TimeoutError");
+                abortTrace.made(reason, site);
+                controller.abort(reason);
+            },
             (error: unknown) => controller.abort(error),
         );
 

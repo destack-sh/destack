@@ -28,6 +28,26 @@ test("show the wait sites in the reason's stack", () => {
     expect(reason.stack).toBe(`${stack}\nended waits begun at:\n${sites}`);
 });
 
+test("show where a timeout signal was made", () => {
+    const trace = new AbortTrace();
+    trace.enable();
+    const reason = new Error("signal timed out");
+    const stack = reason.stack;
+    const made = new Error("made");
+    const ended = new Error("ended");
+
+    // time out a signal made at one site, ending a wait at another
+    trace.made(reason, made);
+    trace.end(reason, ended);
+
+    // show the site that made it, then the wait it ended
+    const sections = [
+        `\ntimed out a signal made at:\n${AbortTrace.format(made)}`,
+        `\nended waits begun at:\n${AbortTrace.format(ended)}`,
+    ];
+    expect(reason.stack).toBe(`${stack}${sections.join("")}`);
+});
+
 test("replace the whole stack on a write", () => {
     const trace = new AbortTrace();
     trace.enable();
