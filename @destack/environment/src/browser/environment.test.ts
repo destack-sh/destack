@@ -31,7 +31,7 @@ test("move through session history", async () => {
         loads: navigation.loads,
     }).toEqual({
         stored: ["dark", null, null],
-        current: { url: "https://notes.test/blog/", index: 3, state: undefined },
+        current: { url: "https://notes.test/blog/", key: "4", index: 3, state: undefined },
         moves: [
             "https://notes.test/inbox",
             "https://notes.test/inbox?page=2",
