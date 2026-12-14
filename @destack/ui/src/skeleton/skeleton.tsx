@@ -1,6 +1,6 @@
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
-import { color, motion, radius } from "@destack/theme/tokens.stylex";
+import { color, motion, radius, stroke } from "@destack/theme/tokens.stylex";
 import { type JSX } from "@destack/view";
 import { type ElementProperties, renderElement } from "../render/index.ts";
 
@@ -13,7 +13,7 @@ const pulse = style.keyframes({
 /** The styles of a skeleton. */
 const styles = style.create({
     skeleton: {
-        borderWidth: { default: null, [media.forcedColors]: "1px" },
+        borderWidth: { default: null, [media.forcedColors]: stroke.border },
         borderStyle: { default: null, [media.forcedColors]: "dashed" },
         borderRadius: radius[3],
         backgroundColor: `color-mix(in oklab, ${color.foreground} 10%, transparent)`,

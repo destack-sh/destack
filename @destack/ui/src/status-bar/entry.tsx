@@ -4,7 +4,7 @@ import type { JsonObject } from "@destack/schema";
 import * as style from "@destack/style";
 import { visuallyHiddenStyle } from "../visually-hidden/index.ts";
 import { media } from "@destack/style/media.stylex";
-import { color, space, swatch } from "@destack/theme/tokens.stylex";
+import { color, icon, size, space, swatch } from "@destack/theme/tokens.stylex";
 import {
     For,
     type JSX,
@@ -43,25 +43,22 @@ import { mergeProperties, type RenderAttributes } from "../render/index.ts";
 import { Hint } from "../tooltip/index.ts";
 import { StatusBarButton, StatusBarItem } from "./status-bar.tsx";
 
-/** The size of a status's mark, its icon or progress ring: a tab's icon's. */
-const MARK_SIZE = "16px";
-
 /** The stroke of a ring with a share, in its 20 unit view box: about 3px at the mark's size. */
 const RING_WIDTH = 4;
 
-/** The drop of a row's mark, centring the 16px mark on the title's 20px line. */
-const MARK_OFFSET = "2px";
+/** The drop of a row's mark, centring the mark on the title's line. */
+const MARK_OFFSET = `calc((1lh - ${icon.base}) / 2)`;
 
 /** The width of a status's panel: room for a task's name, its value and its bar. */
-const PANEL_WIDTH = "320px";
+const PANEL_WIDTH = `calc(8 * ${size[3]})`;
 
 /** The styles of a status: its mark, and its panel of rows. */
 const styles = style.create({
     mark: {
         display: "inline-flex",
         flexShrink: 0,
-        inlineSize: MARK_SIZE,
-        blockSize: MARK_SIZE,
+        inlineSize: icon.base,
+        blockSize: icon.base,
     },
     share: {
         color: { default: swatch.accentMark, [media.forcedColors]: "Highlight" },
@@ -385,7 +382,7 @@ export function StatusBarMark(properties: StatusBarMarkProperties): JSX.Element 
                 <Show when={properties.icon}>
                     {(name) => (
                         <span {...style.attrs(look())}>
-                            <Icon icon={name()} size={MARK_SIZE} />
+                            <Icon icon={name()} size={icon.base} />
                         </span>
                     )}
                 </Show>

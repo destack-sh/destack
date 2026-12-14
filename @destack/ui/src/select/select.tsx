@@ -61,7 +61,7 @@ const styles = style.create({
     sm: {
         height: size[1],
         paddingBlock: 0,
-        paddingInline: space[2],
+        paddingInline: space.controlSm,
     },
     // drop the frame until a pointer rests on it, as a toolbar's buttons do
     ghost: {
@@ -87,7 +87,7 @@ const styles = style.create({
         justifyContent: "space-between",
         gap: space.rowGap,
         minHeight: size[2],
-        paddingBlock: space[1],
+        paddingBlock: space.rowBlock,
         paddingInline: space.rowInset,
         borderRadius: radius[2],
         backgroundColor: {
@@ -106,14 +106,14 @@ const styles = style.create({
         },
     },
     label: {
-        paddingBlock: space[1],
+        paddingBlock: space.rowBlock,
         paddingInline: space.rowInset,
         color: color.mutedForeground,
         fontWeight: weight.medium,
     },
     separator: {
         marginBlock: space[1],
-        marginInline: `calc(-1 * ${space[1]})`,
+        marginInline: `calc(-1 * ${space.popupInset})`,
         height: 0,
         borderTopWidth: stroke.border,
         borderColor: color.border,

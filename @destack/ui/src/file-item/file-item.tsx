@@ -94,7 +94,7 @@ const styles = style.create({
     },
     cards: {
         display: "grid",
-        gridTemplateColumns: `repeat(auto-fill, minmax(min(9rem, calc(50% - ${space[2]})), 1fr))`,
+        gridTemplateColumns: `repeat(auto-fill, minmax(min(calc(3 * ${size[4]}), calc(50% - ${space[2]})), 1fr))`,
         gap: space[3],
     },
     item: {

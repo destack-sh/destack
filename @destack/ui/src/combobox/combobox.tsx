@@ -84,7 +84,7 @@ const styles = style.create({
         maxHeight: `calc(8 * ${size[3]})`,
         overflowY: "auto",
         inset: "auto",
-        padding: space[1],
+        padding: space.popupInset,
     },
 });
 

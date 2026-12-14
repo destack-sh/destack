@@ -2,7 +2,7 @@ import { type ActionInput, type ObjectRow, type ObjectType, Property } from "@de
 import { type JsonValue, present } from "@destack/schema";
 import * as style from "@destack/style";
 import { text } from "@destack/theme/text";
-import { color, radius, size, space, weight } from "@destack/theme/tokens.stylex";
+import { color, radius, size, space, weight, width } from "@destack/theme/tokens.stylex";
 import {
     createContext,
     createMemo,
@@ -22,9 +22,6 @@ import { addProperty } from "./actions.ts";
 import { type ElementProperties, renderElement } from "../render/index.ts";
 import { ABSENT, ObjectFieldValue, ValueInput } from "../value-field/index.ts";
 
-/** The least width of the labels, so values line up across groups: 96 pixels, a two-word label. */
-const LABEL_WIDTH = "6rem";
-
 /** The styles of an object's properties. */
 const styles = style.create({
     group: {
@@ -40,7 +37,7 @@ const styles = style.create({
     // set the labels in one column and the values beside them
     values: {
         display: "grid",
-        gridTemplateColumns: `minmax(${LABEL_WIDTH}, max-content) minmax(0, 1fr)`,
+        gridTemplateColumns: `minmax(${width.label}, max-content) minmax(0, 1fr)`,
         alignItems: "center",
         columnGap: space[2],
         rowGap: 0,

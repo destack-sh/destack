@@ -1,6 +1,7 @@
 import { type Message, t } from "@destack/locale";
 import { type PlainDate, RecurrenceRule, type Weekday } from "@destack/schema";
 import * as style from "@destack/style";
+import { size } from "@destack/theme/tokens.stylex";
 import { For, type JSX, useLocale } from "@destack/view";
 import { NumberField } from "../number-field/index.ts";
 import { Select, SelectItem } from "../select/index.ts";
@@ -33,7 +34,7 @@ const WEEKLY: RecurrenceRule = { frequency: "weekly" };
 /** The styles of a repeating rule's input. */
 const styles = style.create({
     every: {
-        width: "6rem",
+        width: `calc(2 * ${size[4]})`,
     },
 });
 

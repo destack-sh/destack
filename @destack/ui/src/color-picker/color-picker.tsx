@@ -3,7 +3,7 @@ import { field } from "@destack/object";
 import { schema } from "@destack/schema";
 import { t } from "@destack/locale";
 import * as style from "@destack/style";
-import { color, radius, space, stroke, width } from "@destack/theme/tokens.stylex";
+import { color, icon, radius, space, stroke, width } from "@destack/theme/tokens.stylex";
 import {
     createContext,
     createEffect,
@@ -72,7 +72,7 @@ export const checkers = style.create({
 });
 
 /** The edge of a thumb, seen on any color. */
-const THUMB_EDGE = "0 0 0 1px rgb(0 0 0 / 0.5), inset 0 0 0 1px rgb(0 0 0 / 0.5)";
+const THUMB_EDGE = `0 0 0 ${stroke.border} rgb(0 0 0 / 0.5), inset 0 0 0 ${stroke.border} rgb(0 0 0 / 0.5)`;
 
 /** The properties people change in a color picker's controls and inspector. */
 const COLOR_PICKER_PROPERTIES = {
@@ -137,8 +137,8 @@ const styles = style.create({
     thumb: {
         position: "absolute",
         boxSizing: "border-box",
-        width: space[4],
-        height: space[4],
+        width: icon.base,
+        height: icon.base,
         translate: "-50% 50%",
         borderWidth: stroke.ring,
         borderStyle: "solid",
@@ -172,15 +172,15 @@ const styles = style.create({
         pointerEvents: "none",
     },
     slider: {
-        height: space[4],
+        height: icon.base,
     },
     track: {
-        height: space[4],
+        height: icon.base,
         background: CHECKERS,
         forcedColorAdjust: "none",
     },
     vertical: {
-        width: space[4],
+        width: icon.base,
         height: "auto",
     },
     run: (image: string) => ({

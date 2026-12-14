@@ -26,6 +26,7 @@ import {
 /** The panel's share of the peek when it first opens, in percent. */
 const PANEL_SIZE = 35;
 
+// TODO #Incomplete: Resizable takes pixels only, so this minimum ignores the theme's scaling
 /** The panel's narrowest width, room for a label and a value side by side. */
 const PANEL_MINIMUM = "320px";
 

@@ -177,7 +177,7 @@ const styles = style.create({
     },
     panel: {
         width: "max-content",
-        maxWidth: `min(36rem, calc(100vw - 2 * ${space[1]}))`,
+        maxWidth: `min(calc(12 * ${size[4]}), calc(100vw - 2 * ${space[1]}))`,
         padding: space[3],
     },
     of: {

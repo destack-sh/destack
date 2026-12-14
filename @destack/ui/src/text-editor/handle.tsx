@@ -90,7 +90,7 @@ const styles = style.create({
     },
     drop: {
         position: "fixed",
-        height: "2px",
+        height: stroke.ring,
         borderRadius: radius[1],
         backgroundColor: swatch.accentMark,
         pointerEvents: "none",

@@ -29,7 +29,7 @@ const styles = style.create({
         gap: space[1],
     },
     step: {
-        paddingInline: space[3],
+        paddingInline: space.controlBase,
     },
     label: {
         // show only the arrow on a narrow page

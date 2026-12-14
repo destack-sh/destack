@@ -17,7 +17,7 @@ import {
 } from "../render/index.ts";
 
 /** The width of the bar marking the shown place. */
-const MARK_WIDTH = "3px";
+const MARK_WIDTH = stroke.mark;
 
 /** The height of the app: its host's size container, as a sidebar beside the rail takes. */
 const VIEWPORT_HEIGHT = "100cqh";

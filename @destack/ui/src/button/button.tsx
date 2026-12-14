@@ -251,9 +251,9 @@ const variants = style.create({
 
 /** The height and padding of each size, the border counted inside the padding. */
 const sizes = style.create({
-    sm: { height: size[1], paddingInline: `calc(${space[2]} - ${stroke.border})` },
-    default: { height: size[2], paddingInline: `calc(${space[3]} - ${stroke.border})` },
-    lg: { height: size[3], paddingInline: `calc(${space[4]} - ${stroke.border})` },
+    sm: { height: size[1], paddingInline: `calc(${space.controlSm} - ${stroke.border})` },
+    default: { height: size[2], paddingInline: `calc(${space.controlBase} - ${stroke.border})` },
+    lg: { height: size[3], paddingInline: `calc(${space.controlLg} - ${stroke.border})` },
 });
 
 /** The square of each size, for a button showing only its icon. */

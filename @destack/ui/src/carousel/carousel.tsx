@@ -5,7 +5,7 @@ import { Icon } from "@destack/ui/icon";
 import { t, type Direction } from "@destack/locale";
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
-import { color, radius, space, swatch } from "@destack/theme/tokens.stylex";
+import { color, icon, radius, space, swatch } from "@destack/theme/tokens.stylex";
 import {
     type Accessor,
     createContext,
@@ -50,8 +50,8 @@ const styles = style.create({
     },
     dot: {
         // draw a dot in the middle of a larger target
-        width: space[4],
-        height: space[4],
+        width: icon.base,
+        height: icon.base,
         padding: space[1],
         borderRadius: radius.full,
         backgroundColor: { default: color.border, [media.forcedColors]: "CanvasText" },

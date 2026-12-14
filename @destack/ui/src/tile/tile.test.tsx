@@ -22,6 +22,6 @@ test("render a tile's colour icon on its sky", () => {
 
     // draw the sky behind it and size the icon to four fifths of the tile
     expect(markup(container)).toBe(
-        '<span data-slot="tile-sky" style="--x-backgroundImage: linear-gradient(180deg, #0b1730, #1d3a5f, #4f7f97); --x-fontSize: calc(3.5rem * 0.8);">!</span>',
+        '<span data-slot="tile-sky" style="--x-backgroundImage: linear-gradient(180deg, #0b1730, #1d3a5f, #4f7f97); --x-fontSize: calc(calc(var(--destack-size-4) + var(--destack-space-2)) * 0.8);">!</span>',
     );
 });

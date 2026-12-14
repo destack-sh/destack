@@ -1,7 +1,7 @@
 import { state } from "@destack/theme/state";
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
-import { color, weight } from "@destack/theme/tokens.stylex";
+import { color, radius, stroke, weight } from "@destack/theme/tokens.stylex";
 import type { JSX } from "@destack/view";
 import { type ElementProperties, renderElement } from "../render/index.ts";
 
@@ -15,9 +15,9 @@ const styles = style.create({
             default: color.border,
             ":hover": { default: null, [media.hover]: "currentColor" },
         },
-        textDecorationThickness: "1px",
+        textDecorationThickness: stroke.border,
         textUnderlineOffset: "0.2em",
-        borderRadius: "2px",
+        borderRadius: radius[1],
     },
 });
 

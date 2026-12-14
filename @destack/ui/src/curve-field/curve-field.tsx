@@ -4,7 +4,7 @@ import { present } from "@destack/schema";
 import * as style from "@destack/style";
 import type { CubicBezier } from "@destack/style";
 import { media } from "@destack/style/media.stylex";
-import { color, radius, space, stroke } from "@destack/theme/tokens.stylex";
+import { color, radius, size, space, stroke } from "@destack/theme/tokens.stylex";
 import { createControllableSignal, For, type JSX, omit, untrack, useLocale } from "@destack/view";
 import {
     type ComponentProperties,
@@ -21,7 +21,7 @@ const ROOM = 0.25;
 const RANGE = { min: -ROOM, max: 1 + ROOM } as const;
 
 /** The least width of a curve field, room to drag its points where nothing sizes it. */
-const MIN_WIDTH = "10rem";
+const MIN_WIDTH = `calc(4 * ${size[3]})`;
 
 /** The quarters of the curve's square, where its grid lines run. */
 const QUARTERS = [0.25, 0.5, 0.75] as const;
@@ -102,7 +102,7 @@ const styles = style.create({
         borderColor: color.background,
         borderRadius: radius.full,
         backgroundColor: color.foreground,
-        boxShadow: `0 0 0 1px ${color.border}`,
+        boxShadow: `0 0 0 ${stroke.border} ${color.border}`,
         cursor: { default: "grab", ":active": "grabbing" },
         outlineOffset: 2,
         scale: { default: null, ":hover": { default: null, [media.hover]: 1.15 } },

@@ -1,4 +1,5 @@
 import * as style from "@destack/style";
+import { size, space } from "@destack/theme/tokens.stylex";
 import { brand } from "@destack/theme/brand.stylex";
 import { planet } from "@destack/theme/mark";
 import { createUniqueId, type JSX } from "@destack/view";
@@ -17,8 +18,8 @@ const styles = style.create({
     mark: {
         display: "block",
         flexShrink: 0,
-        inlineSize: "1.75rem",
-        blockSize: "1.75rem",
+        inlineSize: `calc(${size[1]} + ${space[1]})`,
+        blockSize: `calc(${size[1]} + ${space[1]})`,
     },
     // draw the ring in deep space on a light ground, and in cream on a dark one
     ring: {

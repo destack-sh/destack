@@ -1,7 +1,7 @@
 import { type Message, t } from "@destack/locale";
 import { DURATION_UNITS, Duration, type DurationUnit } from "@destack/schema";
 import * as style from "@destack/style";
-import { space } from "@destack/theme/tokens.stylex";
+import { size, space } from "@destack/theme/tokens.stylex";
 import { For, type JSX, useLocale } from "@destack/view";
 import { Button } from "../button/index.ts";
 import { UnitParts } from "../dimension-field/index.ts";
@@ -30,7 +30,7 @@ const styles = style.create({
     },
     unit: {
         display: "grid",
-        gridTemplateColumns: "minmax(0, 1fr) 9rem auto",
+        gridTemplateColumns: `minmax(0, 1fr) calc(3 * ${size[4]}) auto`,
         alignItems: "center",
         gap: space[2],
     },

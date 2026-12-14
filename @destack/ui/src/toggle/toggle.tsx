@@ -76,9 +76,22 @@ const variants = style.create({
 
 /** The height and padding of each size. */
 const sizes = style.create({
-    sm: { minWidth: size[1], height: size[1], gap: space[1], paddingInline: space[2] },
-    default: { minWidth: size[2], height: size[2], paddingInline: space[2] },
-    lg: { minWidth: size[3], height: size[3], paddingInline: space[3] },
+    sm: {
+        minWidth: size[1],
+        height: size[1],
+        gap: space[1],
+        paddingInline: `calc(${space.controlSm} - ${stroke.border})`,
+    },
+    default: {
+        minWidth: size[2],
+        height: size[2],
+        paddingInline: `calc(${space.controlBase} - ${stroke.border})`,
+    },
+    lg: {
+        minWidth: size[3],
+        height: size[3],
+        paddingInline: `calc(${space.controlLg} - ${stroke.border})`,
+    },
 });
 
 /** The square of each size, for a toggle showing only its icon. */

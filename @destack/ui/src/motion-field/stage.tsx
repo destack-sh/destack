@@ -12,7 +12,7 @@ const styles = style.create({
     stage: {
         display: "grid",
         placeItems: "center",
-        height: "6rem",
+        height: `calc(2 * ${size[4]})`,
         borderRadius: radius[2],
         backgroundColor: color.muted,
         overflow: "hidden",

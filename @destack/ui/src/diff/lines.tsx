@@ -1,7 +1,7 @@
 import type { Range, Token } from "@destack/code";
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
-import { radius, space, swatch } from "@destack/theme/tokens.stylex";
+import { radius, space, stroke, swatch } from "@destack/theme/tokens.stylex";
 import { createMemo, type JSX, Show, useLocale } from "@destack/view";
 import { Icon } from "@destack/ui/icon";
 import { t } from "@destack/locale";
@@ -16,7 +16,7 @@ const styles = style.create({
         backgroundColor: swatch.successTint,
         borderRadius: radius[1],
         boxDecorationBreak: "clone",
-        boxShadow: `inset 0 0 0 1px color-mix(in oklab, ${swatch.successMark} 45%, transparent)`,
+        boxShadow: `inset 0 0 0 ${stroke.border} color-mix(in oklab, ${swatch.successMark} 45%, transparent)`,
         color: swatch.successTintText,
         textDecorationLine: { default: null, [media.forcedColors]: "underline" },
     },
@@ -24,7 +24,7 @@ const styles = style.create({
         backgroundColor: swatch.destructiveTint,
         borderRadius: radius[1],
         boxDecorationBreak: "clone",
-        boxShadow: `inset 0 0 0 1px color-mix(in oklab, ${swatch.destructiveMark} 45%, transparent)`,
+        boxShadow: `inset 0 0 0 ${stroke.border} color-mix(in oklab, ${swatch.destructiveMark} 45%, transparent)`,
         color: swatch.destructiveTintText,
         textDecorationLine: { default: null, [media.forcedColors]: "line-through" },
     },

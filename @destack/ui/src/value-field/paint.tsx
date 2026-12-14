@@ -21,7 +21,7 @@ import {
     PAINT_KINDS,
 } from "@destack/style";
 import * as style from "@destack/style";
-import { space } from "@destack/theme/tokens.stylex";
+import { size, space } from "@destack/theme/tokens.stylex";
 import { For, type JSX, Show, useLocale } from "@destack/view";
 import { ColorInput } from "./color.tsx";
 import { Select, SelectItem } from "../select/index.ts";
@@ -35,7 +35,7 @@ const NEW_LAYER: Fill = { paint: Paint.black, blend: "normal", isVisible: true }
 /** The styles of the inputs of paints. */
 const styles = style.create({
     picker: {
-        width: "20rem",
+        width: `calc(8 * ${size[3]})`,
     },
     stack: {
         display: "flex",

@@ -3,6 +3,7 @@ import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
 import {
     color,
+    icon,
     motion,
     radius,
     shadow,
@@ -85,7 +86,7 @@ const styles = style.create({
         flexShrink: 0,
         boxSizing: "content-box",
         width: `calc(${size[2]} - 2 * ${stroke.border})`,
-        height: space[4],
+        height: icon.base,
         borderWidth: stroke.border,
         borderColor: { default: "transparent", [media.forcedColors]: "ButtonBorder" },
         borderRadius: radius.full,
@@ -105,8 +106,8 @@ const styles = style.create({
     thumb: {
         display: "block",
         flexShrink: 0,
-        width: space[4],
-        height: space[4],
+        width: icon.base,
+        height: icon.base,
         borderRadius: radius.full,
         backgroundColor: { default: "white", [media.forcedColors]: "ButtonText" },
         boxShadow: shadow.raised,

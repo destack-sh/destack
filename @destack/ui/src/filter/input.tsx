@@ -14,10 +14,10 @@ import { useFilter } from "./state.ts";
 import { FilterText, type FilterToken } from "./text.ts";
 
 /** The width of an idle field: its icon, a gap and the placeholder, at the end of a bar. */
-const IDLE_WIDTH = "6.5rem";
+const IDLE_WIDTH = `calc(2 * ${size[4]} + ${space[2]})`;
 
 /** The width of a field in use, about 30 characters of a filter at the small size. */
-const OPEN_WIDTH = "16rem";
+const OPEN_WIDTH = `calc(8 * ${size[2]})`;
 
 /** The styles of a filter's text field: a ghost control until used, and its words. */
 const styles = style.create({

@@ -104,7 +104,7 @@
         :scope :where(a) {
             text-decoration-line: underline;
             text-decoration-color: var(--destack-swatch-accent-solid);
-            text-decoration-thickness: 1px;
+            text-decoration-thickness: var(--destack-stroke-border);
             text-underline-offset: 0.2em;
         }
 
@@ -175,8 +175,8 @@
         /* rule quotes in the text color, with text aligned to list items */
         :scope :where(blockquote) {
             margin-inline: 0;
-            padding-inline-start: calc(var(--destack-space-5) - 3px);
-            border-inline-start: 3px solid var(--destack-color-foreground);
+            padding-inline-start: calc(var(--destack-space-5) - var(--destack-stroke-mark));
+            border-inline-start: var(--destack-stroke-mark) solid var(--destack-color-foreground);
         }
 
         :scope :where(blockquote > * + *) {
@@ -256,7 +256,7 @@
             --prose-alert: var(--destack-swatch-info-solid);
             --prose-alert-text: var(--destack-swatch-info-text);
             padding: var(--destack-space-3) var(--destack-space-4);
-            border-inline-start: 3px solid var(--prose-alert);
+            border-inline-start: var(--destack-stroke-mark) solid var(--prose-alert);
             border-radius: var(--destack-radius-2);
             background-color: color-mix(in oklab, var(--prose-alert) 8%, transparent);
         }

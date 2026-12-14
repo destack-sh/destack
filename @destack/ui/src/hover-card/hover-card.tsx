@@ -57,7 +57,7 @@ const styles = style.create({
         maxHeight: `calc(100dvh - 2 * ${space[1]})`,
         overflowWrap: "anywhere",
         inset: "auto",
-        padding: space[4],
+        padding: space.surfaceInset,
     },
 });
 

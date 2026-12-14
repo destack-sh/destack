@@ -81,16 +81,16 @@ const TabsListContext = createContext<{
 }>({ variant: () => "default", sizing: () => "fit" });
 
 /** The most width of a tab that is as wide as the others, 200 pixels, as page tabs have it. */
-const FIXED_WIDTH = "12.5rem";
+const FIXED_WIDTH = `calc(5 * ${size[3]})`;
 
 /** The least width of a tab that is as wide as the others, 36 pixels, which fits its icon. */
-const ICON_WIDTH = "2.25rem";
+const ICON_WIDTH = `calc(${size[2]} + ${space[1]})`;
 
 /** The least width of a tab that shrinks, which fits its icon, its close button and a letter. */
-const LEAST_WIDTH = "5rem";
+const LEAST_WIDTH = `calc(2 * ${size[3]})`;
 
 /** The most width of a tab that shrinks, some twenty letters, as browsers draw them. */
-const MOST_WIDTH = "14rem";
+const MOST_WIDTH = `calc(7 * ${size[2]})`;
 
 /** The styles of tabs and their elements. */
 const styles = style.create({
@@ -313,7 +313,7 @@ const styles = style.create({
         alignItems: "center",
         gap: space[2],
         height: size[2],
-        paddingInline: space[3],
+        paddingInline: space.controlBase,
         borderWidth: stroke.border,
         borderColor: "transparent",
         borderRadius: radius[3],

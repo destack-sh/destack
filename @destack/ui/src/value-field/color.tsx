@@ -1,7 +1,7 @@
 import { t } from "@destack/locale";
 import { type Bindable, type Reference } from "@destack/style";
 import * as style from "@destack/style";
-import { radius, space } from "@destack/theme/tokens.stylex";
+import { radius, size, space } from "@destack/theme/tokens.stylex";
 import { createSignal, For, type JSX, Show, useLocale } from "@destack/view";
 import { Button } from "../button/index.ts";
 import {
@@ -50,7 +50,7 @@ const styles = style.create({
         gap: space[1],
     },
     opacity: {
-        width: "5.5rem",
+        width: `calc(${size[4]} + ${size[3]})`,
         flexShrink: 0,
     },
 });

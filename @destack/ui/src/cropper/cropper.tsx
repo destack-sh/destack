@@ -58,8 +58,7 @@ const HANDLE = size[1];
 const SCRIM = "0 0 0 9999px rgb(0 0 0 / 0.5)";
 
 /** The lines at the thirds of the frame, along one side. */
-const LINES =
-    "transparent calc(100% / 3), rgb(255 255 255 / 0.6) 0 calc(100% / 3 + 1px), transparent 0 calc(200% / 3), rgb(255 255 255 / 0.6) 0 calc(200% / 3 + 1px), transparent 0";
+const LINES = `transparent calc(100% / 3), rgb(255 255 255 / 0.6) 0 calc(100% / 3 + ${stroke.border}), transparent 0 calc(200% / 3), rgb(255 255 255 / 0.6) 0 calc(200% / 3 + ${stroke.border}), transparent 0`;
 
 /** The lines at the thirds of the frame. */
 const THIRDS = `linear-gradient(to right, ${LINES}), linear-gradient(to bottom, ${LINES})`;

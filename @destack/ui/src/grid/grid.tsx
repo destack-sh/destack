@@ -1,7 +1,7 @@
 import { SPACE } from "../position/index.ts";
 import { t } from "@destack/locale";
 import * as style from "@destack/style";
-import { space } from "@destack/theme/tokens.stylex";
+import { size, space } from "@destack/theme/tokens.stylex";
 import { type JSX, merge, omit } from "@destack/view";
 import { type ElementProperties, renderElement } from "../render/index.ts";
 import {
@@ -11,7 +11,7 @@ import {
 } from "@destack/view/declare";
 
 /** The narrowest column and the space between cells unless set, a column of about 30 characters. */
-const DEFAULTS = { min: "16rem" } as const;
+const DEFAULTS = { min: `calc(8 * ${size[2]})` } as const;
 
 /** The styles of a grid. */
 const styles = style.create({

@@ -4,7 +4,16 @@ import { t } from "@destack/locale";
 import * as style from "@destack/style";
 import { state } from "@destack/theme/state";
 import { media } from "@destack/style/media.stylex";
-import { color, radius, size, space, stroke, text, width } from "@destack/theme/tokens.stylex";
+import {
+    color,
+    icon,
+    radius,
+    size,
+    space,
+    stroke,
+    text,
+    width,
+} from "@destack/theme/tokens.stylex";
 import { transition } from "@destack/theme/motion";
 import * as typography from "@destack/theme/text";
 import {
@@ -79,7 +88,7 @@ const DIALOG_DETAIL_WIDTH = `calc(4 / 3 * ${width.palette})`;
 const DIALOG_CHROME = `(2 * ${DIALOG_OFFSET} + 2 * ${size[4]})`;
 
 /** The tallest a command dialog's options grow, and their fixed height in a body. */
-const DIALOG_LIST_HEIGHT = `min(25rem, 100dvh - ${DIALOG_CHROME})`;
+const DIALOG_LIST_HEIGHT = `min(calc(10 * ${size[3]}), 100dvh - ${DIALOG_CHROME})`;
 
 /** The inset of a command dialog's icons, headings and footer: the list's and an option's. */
 const DIALOG_INSET = `calc(${space[2]} + ${space[3]})`;
@@ -144,7 +153,7 @@ const styles = style.create({
         maxHeight: `calc(8 * ${size[3]})`,
         overflowX: "hidden",
         overflowY: "auto",
-        padding: space[1],
+        padding: space.popupInset,
     },
     separator: {
         marginBlock: space[1],
@@ -261,7 +270,7 @@ const dialogStyles = style.create({
     },
     heading: {
         paddingBlockStart: space[1],
-        paddingInline: `calc(${space[3]} + (${DIALOG_ICON} - 1rem) / 2)`,
+        paddingInline: `calc(${space[3]} + (${DIALOG_ICON} - ${icon.base}) / 2)`,
     },
     // start every title on one edge, keeping the icon's room in an option without one
     item: {

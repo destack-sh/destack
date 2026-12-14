@@ -302,7 +302,7 @@ const styles = style.create({
         flexGrow: 1,
         flexBasis: space[9],
         gap: space[1],
-        minWidth: `min(100%, 12rem)`,
+        minWidth: `min(100%, calc(4 * ${size[4]}))`,
     },
     line: {
         overflow: "hidden",

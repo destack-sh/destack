@@ -1,6 +1,6 @@
 import { swatches } from "@destack/theme/swatch";
 import * as style from "@destack/style";
-import { radius, space } from "@destack/theme/tokens.stylex";
+import { icon, radius } from "@destack/theme/tokens.stylex";
 import { type Choice, PresentableField } from "@destack/object";
 import { ObjectReference } from "@destack/sync";
 import { createMemo, type JSX, ObjectLookupContext, Show, useContext } from "@destack/view";
@@ -19,8 +19,8 @@ const styles = style.create({
         color: fill,
     }),
     dot: (fill: string) => ({
-        width: space[2],
-        height: space[2],
+        width: icon.dot,
+        height: icon.dot,
         borderRadius: radius.full,
         backgroundColor: fill,
         forcedColorAdjust: "none",
@@ -36,11 +36,12 @@ export function ChoiceIcon(properties: {
     const lookup = useContext(ObjectLookupContext);
     const hue = () => properties.choice.color;
     const glyph = createMemo((): GlyphValue | undefined => {
-        const { icon, value } = properties.choice;
+        const chosen = properties.choice.icon;
+        const value = properties.choice.value;
 
         // show a chosen icon as it is
-        if (icon === undefined || !("file" in icon)) {
-            return icon;
+        if (chosen === undefined || !("file" in chosen)) {
+            return chosen;
         }
         // show a stored image from the object it is on
         else if (lookup !== null) {

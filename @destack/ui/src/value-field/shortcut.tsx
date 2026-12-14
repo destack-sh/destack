@@ -1,7 +1,7 @@
 import { KeyPress, type Stroke, t } from "@destack/locale";
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
-import { color, swatch } from "@destack/theme/tokens.stylex";
+import { color, stroke, swatch } from "@destack/theme/tokens.stylex";
 import { createSignal, type JSX, Show, useActions, useLocale } from "@destack/view";
 import { Button, type ButtonProperties } from "../button/index.ts";
 import { KbdShortcut } from "../kbd/index.ts";
@@ -17,8 +17,8 @@ const styles = style.create({
         boxShadow: {
             default: null,
             ":is([aria-pressed=true])": {
-                default: `inset 0 0 0 1px ${swatch.accentMark}`,
-                [media.forcedColors]: "inset 0 0 0 1px Highlight",
+                default: `inset 0 0 0 ${stroke.border} ${swatch.accentMark}`,
+                [media.forcedColors]: `inset 0 0 0 ${stroke.border} Highlight`,
             },
         },
     },
@@ -88,7 +88,7 @@ export function ShortcutRecorder(properties: ShortcutRecorderProperties): JSX.El
         // read the press as a stroke
         const press = KeyPress.of(event);
         const recorded = strokes() ?? [];
-        const stroke = actions.keyboard().stroke(press);
+        const keystroke = actions.keyboard().stroke(press);
         const isRemoving = press.key === "Backspace" || press.key === "Delete";
 
         // cancel on Escape
@@ -105,8 +105,8 @@ export function ShortcutRecorder(properties: ShortcutRecorderProperties): JSX.El
             setStrokes(null);
         }
         // take a stroke, and save a full sequence
-        else if (stroke !== undefined) {
-            const next = [...recorded, stroke];
+        else if (keystroke !== undefined) {
+            const next = [...recorded, keystroke];
             if (next.length === MOST_STROKES) {
                 save(next);
             } else {

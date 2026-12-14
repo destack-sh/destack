@@ -80,7 +80,7 @@ const FIELD_LEGEND_PROPERTIES = {
 
 /** An error as it appears. */
 const appear = style.keyframes({
-    from: { opacity: 0, transform: "translateY(-0.25rem)" },
+    from: { opacity: 0, transform: `translateY(calc(-1 * ${space[1]}))` },
 });
 
 /** The styles of a field and its elements. */
@@ -250,7 +250,7 @@ const sizes = {
         // line labels and controls up in two columns, as a property sheet
         across: {
             display: "grid",
-            gridTemplateColumns: "minmax(4.5rem, 2fr) minmax(0, 5fr)",
+            gridTemplateColumns: `minmax(calc(${size[4]} + ${size[1]}), 2fr) minmax(0, 5fr)`,
             columnGap: space[3],
         },
         group: { rowGap: space[2], columnGap: space[1] },

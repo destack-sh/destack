@@ -13,7 +13,7 @@ test("fit columns by minimum", () => {
 
     // each grid marks its columns and gap for its styles to read
     expect(grids.map((grid) => grid.getAttribute("style"))).toEqual([
-        "--x-gridTemplateColumns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr)); --x-gap: var(--destack-space-4);",
+        "--x-gridTemplateColumns: repeat(auto-fit, minmax(min(calc(8 * var(--destack-size-2)), 100%), 1fr)); --x-gap: var(--destack-space-4);",
         "--x-gridTemplateColumns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr)); --x-gap: var(--destack-space-2);",
     ]);
 });

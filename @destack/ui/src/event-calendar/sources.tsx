@@ -1,7 +1,7 @@
 import { swatches } from "@destack/theme/swatch";
 import { renderElement } from "../render/index.ts";
 import * as style from "@destack/style";
-import { radius, space } from "@destack/theme/tokens.stylex";
+import { icon, radius, space } from "@destack/theme/tokens.stylex";
 import { text } from "@destack/theme/text";
 import { For, type JSX, omit } from "@destack/view";
 import { Checkbox } from "../checkbox/index.ts";
@@ -21,8 +21,8 @@ const styles = style.create({
         gap: space[2],
     },
     swatch: {
-        width: space[2],
-        height: space[2],
+        width: icon.dot,
+        height: icon.dot,
         borderRadius: radius.full,
         flexShrink: 0,
     },

@@ -4,6 +4,7 @@ import * as style from "@destack/style";
 import {
     color,
     font,
+    icon,
     radius,
     size,
     space,
@@ -49,12 +50,11 @@ const styles = style.create({
         color: color.foreground,
         boxShadow: {
             default: `inset 0 0 0 ${stroke.border} ${color.border}`,
-            ":is([data-pressed] *)": `0 0 0 2px ${color.background}, 0 0 0 4px ${color.foreground}`,
+            ":is([data-pressed] *)": `0 0 0 ${stroke.ring} ${color.background}, 0 0 0 calc(2 * ${stroke.ring}) ${color.foreground}`,
         },
     },
     sample: {
         fontFamily: font.display,
-        fontSize: "1.25rem",
         lineHeight: 1,
     },
     marks: {
@@ -69,8 +69,8 @@ const styles = style.create({
         backgroundColor: swatch.accentSolid,
     },
     dot: {
-        width: space[2],
-        height: space[2],
+        width: icon.dot,
+        height: icon.dot,
         borderRadius: radius.full,
     },
     name: {
@@ -139,7 +139,7 @@ function ThemePreview(properties: { readonly definition: ThemeDefinition }): JSX
 
     return (
         <span style={variables()} {...style.attrs(styles.preview)}>
-            <span {...style.attrs(styles.sample)}>Aa</span>
+            <span {...style.attrs(text.xl, styles.sample)}>Aa</span>
             <span {...style.attrs(styles.marks)}>
                 <span {...style.attrs(styles.bar)} />
                 <For each={CARD_HUES}>

@@ -13,13 +13,14 @@ import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
 import {
     color,
+    icon,
     radius,
     shadow,
     size,
     space,
     stroke,
-    weight,
     swatch,
+    weight,
 } from "@destack/theme/tokens.stylex";
 import { text } from "@destack/theme/text";
 import {
@@ -267,9 +268,9 @@ const styles = style.create({
             content: "''",
             position: "absolute",
             insetInlineStart: `calc(${space[1]} / -2 - ${stroke.ring})`,
-            insetBlockStart: `calc(${space[2]} / -2 - ${stroke.ring} / 2)`,
-            width: space[2],
-            height: space[2],
+            insetBlockStart: `calc(${icon.dot} / -2 - ${stroke.ring} / 2)`,
+            width: icon.dot,
+            height: icon.dot,
             borderRadius: radius.full,
             backgroundColor: swatch.destructiveMark,
         },

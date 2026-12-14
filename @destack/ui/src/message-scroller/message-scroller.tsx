@@ -3,7 +3,7 @@ import { plural, t } from "@destack/locale";
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
 import { state } from "@destack/theme/state";
-import { color, motion, radius, shadow, space, stroke } from "@destack/theme/tokens.stylex";
+import { color, motion, radius, shadow, size, space, stroke } from "@destack/theme/tokens.stylex";
 import { type JSX, omit, onSettled, Show, useContext, useLocale } from "@destack/view";
 import { Button, type ButtonProperties } from "../button/index.ts";
 import { Icon } from "../icon/index.ts";
@@ -24,7 +24,7 @@ import {
 } from "@destack/view/declare";
 
 /** The height a row is taken to have until it is drawn. */
-const ROW_HEIGHT = "auto 10rem";
+const ROW_HEIGHT = `auto calc(4 * ${size[3]})`;
 
 /** The styles of a message scroller and its parts. */
 const styles = style.create({

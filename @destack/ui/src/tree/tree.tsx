@@ -52,7 +52,7 @@ const styles = style.create({
         alignItems: "center",
         minHeight: size[2],
         gap: space.rowGap,
-        paddingBlock: space[1],
+        paddingBlock: space.rowBlock,
         paddingInlineEnd: space.rowInset,
         borderRadius: radius[2],
         cursor: "default",

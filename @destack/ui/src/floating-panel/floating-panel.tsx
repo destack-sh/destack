@@ -64,7 +64,7 @@ const styles = style.create({
         gap: space[2],
         flexShrink: 0,
         paddingBlock: space[2],
-        paddingInline: space[3],
+        paddingInline: space.surfaceInset,
         borderBlockEndWidth: stroke.border,
         borderBlockEndColor: color.border,
         cursor: { default: "grab", ":is([data-moving])": "grabbing" },
@@ -84,7 +84,7 @@ const styles = style.create({
     body: {
         flexGrow: 1,
         minHeight: 0,
-        padding: space[3],
+        padding: space.surfaceInset,
         overflow: "auto",
         overscrollBehavior: { default: "contain", [media.print]: "auto" },
     },

@@ -23,7 +23,7 @@ import {
 import * as style from "@destack/style";
 import { present, schema } from "@destack/schema";
 import { state } from "@destack/theme/state";
-import { color, radius, space, stroke } from "@destack/theme/tokens.stylex";
+import { color, radius, size, space, stroke } from "@destack/theme/tokens.stylex";
 import {
     createControllableSignal,
     createSignal,
@@ -155,7 +155,7 @@ const styles = style.create({
     // a labeled line of controls, its label as wide as every other's
     line: {
         display: "grid",
-        gridTemplateColumns: "3rem minmax(0, 1fr) auto",
+        gridTemplateColumns: `${size[4]} minmax(0, 1fr) auto`,
         alignItems: "center",
         gap: space[2],
     },
@@ -177,7 +177,7 @@ const styles = style.create({
     // the color as text, its opacity apart as a number, as design tools write it
     color: {
         display: "grid",
-        gridTemplateColumns: "minmax(0, 1fr) 5rem",
+        gridTemplateColumns: `minmax(0, 1fr) calc(2 * ${size[3]})`,
         gap: space[2],
     },
     strip: {
@@ -229,7 +229,7 @@ const styles = style.create({
     }),
     number: {
         flexShrink: 0,
-        width: "6rem",
+        width: `calc(2 * ${size[4]})`,
     },
 });
 

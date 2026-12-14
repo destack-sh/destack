@@ -91,7 +91,7 @@ const COLUMN_TYPE = "column";
 export const CARD_TYPE = "card";
 
 /** A card's edge inside its box, which no scrolling column clips, and its cast shadow below. */
-const CARD_SHADOW = `inset 0 0 0 ${stroke.border} ${shadow.edge}, 0 1px 2px ${shadow.cast}`;
+const CARD_SHADOW = shadow.raised;
 
 /** The height of a card until it is measured, in pixels, two lines in its padding. */
 const CARD_HEIGHT = 64;
@@ -288,7 +288,7 @@ const styles = style.create({
         gap: space[3],
     },
     item: {
-        borderWidth: { default: null, [media.forcedColors]: "1px" },
+        borderWidth: { default: null, [media.forcedColors]: stroke.border },
         borderStyle: { default: null, [media.forcedColors]: "solid" },
         paddingBlock: space[2],
         paddingInline: space[3],
@@ -326,7 +326,7 @@ const styles = style.create({
         fieldSizing: "content",
         paddingBlock: space[2],
         paddingInline: space[3],
-        borderWidth: { default: 0, [media.forcedColors]: "1px" },
+        borderWidth: { default: 0, [media.forcedColors]: stroke.border },
         borderRadius: radius[3],
         outlineStyle: "none",
         backgroundColor: color.card,

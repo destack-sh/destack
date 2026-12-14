@@ -91,7 +91,7 @@ const styles = style.create({
         cursor: "pointer",
     },
     editor: {
-        width: "14rem",
+        width: `calc(7 * ${size[2]})`,
     },
 });
 

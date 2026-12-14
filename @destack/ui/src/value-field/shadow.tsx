@@ -5,6 +5,7 @@ import { t } from "@destack/locale";
 import { schema } from "@destack/schema";
 import { type Bindable, Dimension, Shadow } from "@destack/style";
 import * as style from "@destack/style";
+import { width } from "@destack/theme/tokens.stylex";
 import { For, type JSX, useLocale } from "@destack/view";
 import { Popover, PopoverContent, PopoverTrigger } from "../popover/index.ts";
 import { Label } from "../label/index.ts";
@@ -30,7 +31,7 @@ const CHOICES = {
 /** The styles of a shadow's popover. */
 const styles = style.create({
     popover: {
-        width: "18rem",
+        width: width.popover,
     },
 });
 

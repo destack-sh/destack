@@ -58,7 +58,7 @@ const styles = style.create({
         width: `min(100% - 2 * ${space[4]}, ${DIALOG_WIDTH})`,
         maxWidth: "none",
         margin: "auto",
-        padding: space[5],
+        padding: space.sheetInset,
         borderRadius: radius[5],
         // take the focus without a ring where nothing inside takes it
         outlineStyle: "none",
@@ -79,7 +79,7 @@ const styles = style.create({
     },
     close: {
         position: "absolute",
-        top: `calc(${space[5]} - ${space[1]})`,
+        top: `calc(${space.sheetInset} - ${space[1]})`,
         insetInlineEnd: space[3],
     },
     header: {

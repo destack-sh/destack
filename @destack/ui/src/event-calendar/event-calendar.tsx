@@ -3,7 +3,7 @@ import { t } from "@destack/locale";
 import { nth } from "@destack/schema";
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
-import { space, weight } from "@destack/theme/tokens.stylex";
+import { size, space, weight } from "@destack/theme/tokens.stylex";
 import { text } from "@destack/theme/text";
 import {
     useActions,
@@ -42,7 +42,7 @@ import {
 } from "./state.ts";
 
 /** The height of a calendar that sets none: about ten hours of a day at the default hour height. */
-const DEFAULT_HEIGHT = "40rem";
+const DEFAULT_HEIGHT = `calc(16 * ${size[3]})`;
 
 /** How often the now line moves: each minute, finer than a column's pixels between snaps. */
 const NOW_INTERVAL = { minutes: 1 } as const;

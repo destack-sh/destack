@@ -3,7 +3,7 @@ import { t } from "@destack/locale";
 import { field } from "@destack/object";
 import { schema } from "@destack/schema";
 import * as style from "@destack/style";
-import { space } from "@destack/theme/tokens.stylex";
+import { size, space } from "@destack/theme/tokens.stylex";
 import { type JSX, omit } from "@destack/view";
 import { type ElementProperties, renderElement } from "../render/index.ts";
 import {
@@ -30,7 +30,7 @@ const SWITCHER_PROPERTIES = {
         .string(schema.string())
         .labeled(t.context("label")`Threshold`)
         .described(t`The container width below which the elements stack, any CSS length.`)
-        .default("30rem"),
+        .default(`calc(12 * ${size[3]})`),
     space: SPACE.described(t`The space between the elements.`).default("4"),
     limit: field
         .integer(schema.number().int().min(1).max(9))

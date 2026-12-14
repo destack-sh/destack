@@ -172,7 +172,7 @@ const styles = style.create({
         maxHeight: `calc(100dvh - 2 * ${space[1]})`,
         overflowY: "auto",
         inset: "auto",
-        padding: space[1],
+        padding: space.popupInset,
         // reserve room for the media before every row's text while any row shows some
         [gutter.width]: {
             default: "0px",
@@ -190,7 +190,7 @@ const styles = style.create({
         alignItems: "center",
         minHeight: size[2],
         gap: space.rowGap,
-        paddingBlock: space[1],
+        paddingBlock: space.rowBlock,
         paddingInline: space.rowInset,
         paddingInlineStart: INSET,
         borderRadius: radius[2],
@@ -233,7 +233,7 @@ const styles = style.create({
         color: color.mutedForeground,
     },
     empty: {
-        paddingBlock: space[1],
+        paddingBlock: space.rowBlock,
         paddingInline: space.rowInset,
         paddingInlineStart: INSET,
         color: color.mutedForeground,
@@ -244,7 +244,7 @@ const styles = style.create({
         alignItems: "center",
         gap: space.rowGap,
         minHeight: size[2],
-        paddingBlock: space[1],
+        paddingBlock: space.rowBlock,
         paddingInline: space.rowInset,
         paddingInlineStart: INSET,
         fontWeight: weight.medium,
@@ -279,7 +279,7 @@ const styles = style.create({
     separator: {
         height: 0,
         marginBlock: space[1],
-        marginInline: `calc(-1 * ${space[1]})`,
+        marginInline: `calc(-1 * ${space.popupInset})`,
         borderTopStyle: "solid",
         borderTopWidth: stroke.border,
         borderTopColor: color.border,

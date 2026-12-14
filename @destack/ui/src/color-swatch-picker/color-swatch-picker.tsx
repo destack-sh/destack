@@ -64,7 +64,7 @@ const styles = style.create({
     },
     swatch: {
         forcedColorAdjust: { default: null, [media.forcedColors]: "none" },
-        borderWidth: { default: null, [media.forcedColors]: "1px" },
+        borderWidth: { default: null, [media.forcedColors]: stroke.border },
         borderStyle: { default: null, [media.forcedColors]: "solid" },
         borderColor: { default: null, [media.forcedColors]: "CanvasText" },
         width: { default: `calc(${size[1]} * 0.75)`, [media.pointerCoarse]: size[2] },

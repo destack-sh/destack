@@ -36,7 +36,7 @@ export const INPUT_VARIANTS = {
 /** The styles of an input and of every control that looks like one. */
 const styles = style.create({
     box: {
-        paddingInline: space[3],
+        paddingInline: space.controlBase,
         borderWidth: stroke.border,
         borderColor: { default: color.input, ":focus-visible": color.ring },
         borderRadius: radius[3],

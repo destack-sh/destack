@@ -13,7 +13,7 @@ test("pass the threshold to sizes", () => {
 
     // each switcher marks its threshold for its elements' sizes to read
     expect(switchers.map((switcher) => switcher.getAttribute("style"))).toEqual([
-        "--x---switcher-threshold: 30rem; --x-gap: var(--destack-space-4);",
+        "--x---switcher-threshold: calc(12 * var(--destack-size-3)); --x-gap: var(--destack-space-4);",
         "--x---switcher-threshold: 40rem; --x-gap: var(--destack-space-2);",
     ]);
 });

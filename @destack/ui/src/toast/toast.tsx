@@ -147,7 +147,7 @@ const styles = style.create({
         borderRadius: radius[4],
         backgroundColor: color.popover,
         color: color.foreground,
-        boxShadow: `0 4px 12px ${shadow.cast}`,
+        boxShadow: shadow.overlay,
     },
     content: {
         display: "flex",
@@ -157,8 +157,7 @@ const styles = style.create({
         justifyContent: "flex-end",
         columnGap: space[2],
         minHeight: size[3],
-        padding: space[3],
-        paddingInlineStart: space[4],
+        padding: space.surfaceInset,
         transitionProperty: "opacity",
         transitionDuration: motion.durationShort,
         transitionTimingFunction: motion.easingStandard,

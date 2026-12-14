@@ -13,7 +13,7 @@ import {
 import * as style from "@destack/style";
 import { createMemo, createSignal, For, type JSX, Show, useLocale } from "@destack/view";
 import { present } from "@destack/schema";
-import { space } from "@destack/theme/tokens.stylex";
+import { size, space } from "@destack/theme/tokens.stylex";
 import { Button } from "../button/index.ts";
 import {
     Command,
@@ -39,7 +39,7 @@ const styles = style.create({
         flex: 1,
         minWidth: 0,
         justifyContent: "space-between",
-        paddingInline: space[3],
+        paddingInline: space.controlBase,
     },
     name: {
         minWidth: 0,
@@ -48,7 +48,7 @@ const styles = style.create({
         whiteSpace: "nowrap",
     },
     menu: {
-        width: "16rem",
+        width: `calc(8 * ${size[2]})`,
         padding: 0,
     },
     face: (family: string) => ({

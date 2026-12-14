@@ -48,7 +48,7 @@ const styles = style.create({
         color: color.mutedForeground,
         boxShadow: {
             default: `inset 0 0 0 ${stroke.border} ${color.border}`,
-            ":is([data-pressed])": `0 0 0 2px ${color.background}, 0 0 0 4px ${color.foreground}`,
+            ":is([data-pressed])": `0 0 0 ${stroke.ring} ${color.background}, 0 0 0 calc(2 * ${stroke.ring}) ${color.foreground}`,
         },
         cursor: "pointer",
     },

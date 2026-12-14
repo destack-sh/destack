@@ -17,6 +17,7 @@ import {
 } from "@destack/style";
 import { present } from "@destack/schema";
 import * as style from "@destack/style";
+import { width } from "@destack/theme/tokens.stylex";
 import { type JSX, Show, useLocale } from "@destack/view";
 import { Icon } from "../icon/index.ts";
 import { Popover, PopoverContent, PopoverTrigger } from "../popover/index.ts";
@@ -45,7 +46,7 @@ const CHOICES = {
 /** The styles of a text format's popover. */
 const styles = style.create({
     popover: {
-        width: "18rem",
+        width: width.popover,
     },
 });
 
@@ -234,7 +235,7 @@ export function TextStrokeInput(properties: InputProperties<TextStroke>): JSX.El
                         units={["px", "em"]}
                         disabled={properties.disabled === true}
                         value={current().width}
-                        onValueChange={(width) => change({ width })}
+                        onValueChange={(value) => change({ width: value })}
                     />
                 </ValueSet>
             )}

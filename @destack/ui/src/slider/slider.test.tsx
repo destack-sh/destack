@@ -25,7 +25,7 @@ test("render range inputs per thumb", () => {
     expect(markup(container)).toBe(
         '<div data-slot="slider" role="group" data-orientation="horizontal" aria-label="Volume">' +
             '<div data-slot="slider-track" data-orientation="horizontal">' +
-            '<div data-slot="slider-indicator" style="--x-insetInlineStart: 0%; --x-insetInlineEnd: calc(var(--destack-space-4) / 2 + (100% - var(--destack-space-4)) * 0.6);" data-orientation="horizontal"></div></div>' +
+            '<div data-slot="slider-indicator" style="--x-insetInlineStart: 0%; --x-insetInlineEnd: calc(var(--destack-icon-base) / 2 + (100% - var(--destack-icon-base)) * 0.6);" data-orientation="horizontal"></div></div>' +
             '<input type="range" data-slot="slider-thumb" data-orientation="horizontal" min="0" max="100" step="5" aria-label="Volume" aria-orientation="horizontal"></div>',
     );
     expect(thumbs(container)).toEqual(["40"]);
@@ -46,7 +46,7 @@ test("compose a range", () => {
 
     expect([thumbs(container), range]).toEqual([
         ["20", "90"],
-        "--x-insetInlineStart: calc(var(--destack-space-4) / 2 + (100% - var(--destack-space-4)) * 0.2); --x-insetInlineEnd: calc(var(--destack-space-4) / 2 + (100% - var(--destack-space-4)) * 0.1);",
+        "--x-insetInlineStart: calc(var(--destack-icon-base) / 2 + (100% - var(--destack-icon-base)) * 0.2); --x-insetInlineEnd: calc(var(--destack-icon-base) / 2 + (100% - var(--destack-icon-base)) * 0.1);",
     ]);
 });
 

@@ -98,7 +98,7 @@ const styles = style.create({
     // hug a few controls, as a bar beside selected words does
     fit: {
         width: "fit-content",
-        padding: space[1],
+        padding: space.popupInset,
     },
     content: {
         outlineStyle: "none",
@@ -109,7 +109,7 @@ const styles = style.create({
         maxHeight: `calc(100dvh - 2 * ${space[1]})`,
         overflowWrap: "anywhere",
         inset: "auto",
-        padding: space[4],
+        padding: space.surfaceInset,
     },
     modal: {
         "::backdrop": {

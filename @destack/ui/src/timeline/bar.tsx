@@ -65,7 +65,7 @@ const styles = style.create({
         boxSizing: "border-box",
         minWidth: stroke.ring,
         borderRadius: radius[2],
-        borderWidth: { default: null, [media.forcedColors]: "1px" },
+        borderWidth: { default: null, [media.forcedColors]: stroke.border },
         borderStyle: { default: null, [media.forcedColors]: "solid" },
         textAlign: "start",
         cursor: "default",
@@ -80,7 +80,7 @@ const styles = style.create({
         position: "absolute",
         inset: 0,
         borderRadius: "inherit",
-        borderWidth: { default: null, [media.forcedColors]: "1px" },
+        borderWidth: { default: null, [media.forcedColors]: stroke.border },
         borderStyle: { default: null, [media.forcedColors]: "solid" },
     },
     summary: {
@@ -150,7 +150,7 @@ const styles = style.create({
         marginInline: `calc(${String(LINK_BEND * 2)}px)`,
     },
     progress: {
-        borderInlineEndWidth: { default: null, [media.forcedColors]: "2px" },
+        borderInlineEndWidth: { default: null, [media.forcedColors]: stroke.ring },
         borderInlineEndStyle: { default: null, [media.forcedColors]: "solid" },
         position: "absolute",
         insetBlock: 0,

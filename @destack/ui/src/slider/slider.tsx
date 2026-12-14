@@ -6,6 +6,7 @@ import { media } from "@destack/style/media.stylex";
 import { text } from "@destack/theme/text";
 import {
     color,
+    icon,
     motion,
     radius,
     shadow,
@@ -56,13 +57,13 @@ const TOUCH_SIZE = size[1];
 const FOCUS_RING = `0 0 0 ${stroke.ring} ${color.ring}`;
 
 /** The width and height of a thumb. */
-const THUMB_SIZE = space[4];
+const THUMB_SIZE = icon.base;
 
 /** The look of a thumb in every engine. */
 const THUMB = {
     boxSizing: "border-box",
-    width: space[4],
-    height: space[4],
+    width: THUMB_SIZE,
+    height: THUMB_SIZE,
     borderStyle: "solid",
     borderWidth: stroke.border,
     borderColor: { default: swatch.accentMark, [media.forcedColors]: "Highlight" },
@@ -105,7 +106,7 @@ const styles = style.create({
         alignItems: "center",
         justifyItems: "stretch",
         width: "100%",
-        height: space[4],
+        height: THUMB_SIZE,
         opacity: { default: 1, ":is([data-disabled])": 0.5 },
         cursor: {
             default: "pointer",
@@ -126,7 +127,7 @@ const styles = style.create({
     vertical: {
         justifyItems: "center",
         alignItems: "stretch",
-        width: space[4],
+        width: THUMB_SIZE,
         height: `calc(4 * ${size[3]})`,
         touchAction: "pan-x",
         "::before": {
@@ -167,7 +168,7 @@ const styles = style.create({
         gridArea: "1 / 1",
         appearance: "none",
         width: "100%",
-        height: space[4],
+        height: THUMB_SIZE,
         pointerEvents: "none",
         outlineStyle: "none",
         margin: 0,
@@ -184,7 +185,7 @@ const styles = style.create({
         },
     },
     verticalThumb: {
-        width: space[4],
+        width: THUMB_SIZE,
         height: "100%",
         writingMode: "vertical-lr",
         direction: "rtl",

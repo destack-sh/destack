@@ -38,6 +38,9 @@ const blink = style.keyframes({
     "20%, 50%": { opacity: 0 },
 });
 
+/** The least font size a touch browser types into without zooming in, as iOS Safari has it. */
+const LEAST_TYPED_SIZE = "16px";
+
 /** The styles of a one-time code input and its elements. */
 const styles = style.create({
     root: {
@@ -55,7 +58,7 @@ const styles = style.create({
         height: "100%",
         color: "transparent",
         caretColor: "transparent",
-        fontSize: { default: "inherit", [media.pointerCoarse]: "max(1em, 16px)" },
+        fontSize: { default: "inherit", [media.pointerCoarse]: `max(1em, ${LEAST_TYPED_SIZE})` },
         letterSpacing: "-0.5em",
         outlineStyle: "none",
         cursor: { default: "text", ":disabled": "not-allowed" },

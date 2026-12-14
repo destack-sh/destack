@@ -1,19 +1,19 @@
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
 import { text } from "@destack/theme/text";
-import { color, radius, space } from "@destack/theme/tokens.stylex";
+import { color, radius, size, space } from "@destack/theme/tokens.stylex";
 import { type IconSky, TILE_SCALE } from "@destack/icon";
 import { type JSX, omit } from "@destack/view";
 import { type ElementProperties, renderElement } from "../render/index.ts";
 
 /** The width of a tile: its media, with room for a title of about twelve characters. */
-const TILE_WIDTH = "6rem";
+const TILE_WIDTH = `calc(2 * ${size[4]})`;
 
 /** The size of a tile's media: its icon with a fifth of the plate around it. */
-const MEDIA_SIZE = "3.5rem";
+const MEDIA_SIZE = `calc(${size[4]} + ${space[2]})`;
 
 /** The size of a tile's icon: three fifths of its media. */
-const ICON_SIZE = "2.125rem";
+const ICON_SIZE = `calc(${MEDIA_SIZE} * 3 / 5)`;
 
 /** The styles of a tile and its parts. */
 const styles = style.create({

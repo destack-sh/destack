@@ -4,7 +4,7 @@ import { ORIENTATION } from "../position/index.ts";
 import { t } from "@destack/locale";
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
-import { color, motion, radius, space, stroke, swatch } from "@destack/theme/tokens.stylex";
+import { color, icon, motion, radius, space, stroke, swatch } from "@destack/theme/tokens.stylex";
 import {
     type Accessor,
     createContext,
@@ -93,8 +93,8 @@ const styles = style.create({
         justifyContent: "center",
         flexShrink: 0,
         marginBlockStart: { default: null, [BESIDE_CONTENT]: `calc((1lh - ${space[4]}) / 2)` },
-        width: space[4],
-        height: space[4],
+        width: icon.base,
+        height: icon.base,
         borderWidth: stroke.border,
         borderColor: color.mutedForeground,
         borderRadius: radius.full,

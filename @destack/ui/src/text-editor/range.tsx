@@ -5,7 +5,7 @@ import * as style from "@destack/style";
 import { surface } from "@destack/theme/surface";
 import { swatches } from "@destack/theme/swatch";
 import { text } from "@destack/theme/text";
-import { radius, space, weight } from "@destack/theme/tokens.stylex";
+import { radius, space, stroke, weight } from "@destack/theme/tokens.stylex";
 import {
     type Accessor,
     createEffect,
@@ -76,12 +76,12 @@ const styles = style.create({
     }),
     // a commented row, underlined in its hue
     underline: (fill: string) => ({
-        boxShadow: `inset 0 -2px 0 ${fill}`,
+        boxShadow: `inset 0 calc(-1 * ${stroke.ring}) 0 ${fill}`,
     }),
     // another person's caret in their hue
     caret: (fill: string) => ({
-        inlineSize: "2px",
-        marginInlineStart: "-1px",
+        inlineSize: stroke.ring,
+        marginInlineStart: `calc(${stroke.ring} / -2)`,
         backgroundColor: fill,
     }),
     // the bar under a suggestion's end

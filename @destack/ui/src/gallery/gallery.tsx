@@ -2,7 +2,7 @@ import type { ObjectReference } from "@destack/sync";
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
 import { state } from "@destack/theme/state";
-import { color, radius, space, weight } from "@destack/theme/tokens.stylex";
+import { color, radius, space, stroke, weight } from "@destack/theme/tokens.stylex";
 import { text } from "@destack/theme/text";
 import {
     type Accessor,
@@ -100,7 +100,7 @@ const styles = style.create({
         zIndex: 1,
         inset: 0,
         borderRadius: "inherit",
-        outlineOffset: "-3px",
+        outlineOffset: `calc(-1 * (${stroke.ring} + ${stroke.border}))`,
         cursor: "pointer",
     },
     more: {

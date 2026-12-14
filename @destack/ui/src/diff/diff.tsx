@@ -9,6 +9,7 @@ import { text } from "@destack/theme/text";
 import {
     color,
     font,
+    icon,
     radius,
     shadow,
     size,
@@ -68,7 +69,7 @@ const NUMBER_WIDTH = "calc(var(--diff-digits) * 1ch + 1.5em)";
 const SQUARES = 5;
 
 /** The lines a removed change is hatched with, so more than its color tells it apart. */
-const HATCH = `repeating-linear-gradient(-45deg, ${swatch.destructiveMark} 0 2px, color-mix(in oklab, ${swatch.destructiveMark} 35%, transparent) 2px 4px)`;
+const HATCH = `repeating-linear-gradient(-45deg, ${swatch.destructiveMark} 0 ${stroke.ring}, color-mix(in oklab, ${swatch.destructiveMark} 35%, transparent) ${stroke.ring} calc(2 * ${stroke.ring}))`;
 
 /** The styles of a diff, its header, its lines and its folds. */
 const styles = style.create({
@@ -128,8 +129,8 @@ const styles = style.create({
     removedCount: { color: swatch.destructiveText },
     squares: { display: "inline-flex", gap: `calc(${space[1]} / 2)` },
     square: {
-        width: space[2],
-        height: space[2],
+        width: icon.dot,
+        height: icon.dot,
         borderRadius: radius[1],
         backgroundColor: color.border,
     },
@@ -276,7 +277,7 @@ const styles = style.create({
         display: "flex",
         gap: `calc(${space[1]} / 2)`,
         padding: `calc(${space[1]} / 2)`,
-        marginBlockStart: "-0.3rem",
+        marginBlockStart: `calc(-1 * ${space[1]})`,
         borderRadius: radius[2],
         backgroundColor: color.background,
         boxShadow: shadow.raised,
@@ -294,7 +295,7 @@ const styles = style.create({
     annotationBody: {
         position: "sticky",
         insetInlineStart: 0,
-        width: "min(48rem, 100cqi)",
+        width: `min(calc(16 * ${size[4]}), 100cqi)`,
         boxSizing: "border-box",
         padding: space[3],
     },

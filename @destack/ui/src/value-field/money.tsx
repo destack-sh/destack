@@ -1,6 +1,7 @@
 import { t } from "@destack/locale";
 import { Currency, Money, present } from "@destack/schema";
 import * as style from "@destack/style";
+import { size } from "@destack/theme/tokens.stylex";
 import { createMemo, For, type JSX, useLocale } from "@destack/view";
 import { NumberField } from "../number-field/index.ts";
 import {
@@ -23,10 +24,10 @@ const NO_MONEY: Money = { amount: 0, currency: "EUR" };
 const styles = style.create({
     amount: {
         flex: 1,
-        minWidth: "6rem",
+        minWidth: `calc(2 * ${size[4]})`,
     },
     currency: {
-        width: "12rem",
+        width: `calc(4 * ${size[4]})`,
     },
 });
 

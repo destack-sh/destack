@@ -4,7 +4,7 @@ import { type Bindable, Reference, type TokenType } from "@destack/style";
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
 import { TOKENS, type TokenEntry, type TokenGroup } from "@destack/theme";
-import { color, radius, space, stroke } from "@destack/theme/tokens.stylex";
+import { color, radius, space, stroke, width } from "@destack/theme/tokens.stylex";
 import { createMemo, createSignal, For, type JSX, onSettled, Show, useLocale } from "@destack/view";
 import { Button } from "../button/index.ts";
 import { InputGroup, InputGroupAddon } from "../input-group/index.ts";
@@ -63,7 +63,7 @@ const styles = style.create({
         backgroundColor: paint,
     }),
     menu: {
-        width: "18rem",
+        width: width.popover,
         padding: 0,
     },
     bind: {

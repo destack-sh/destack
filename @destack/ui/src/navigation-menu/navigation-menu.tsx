@@ -79,7 +79,7 @@ const styles = style.create({
         justifyContent: "center",
         gap: space[1],
         height: size[2],
-        paddingInline: space[3],
+        paddingInline: space.controlBase,
         borderRadius: radius[3],
         backgroundColor: {
             default: color.background,

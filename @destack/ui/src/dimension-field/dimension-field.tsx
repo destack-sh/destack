@@ -2,7 +2,7 @@ import { t } from "@destack/locale";
 import { field } from "@destack/object";
 import { Dimension, DimensionUnit } from "@destack/style";
 import * as style from "@destack/style";
-import { space } from "@destack/theme/tokens.stylex";
+import { size, space } from "@destack/theme/tokens.stylex";
 import { createControllableSignal, For, type JSX, omit, untrack, useLocale } from "@destack/view";
 import {
     type ComponentProperties,
@@ -35,7 +35,7 @@ const styles = style.create({
     },
     number: {
         flex: 1,
-        minWidth: "4rem",
+        minWidth: `calc(2 * ${size[2]})`,
     },
 });
 

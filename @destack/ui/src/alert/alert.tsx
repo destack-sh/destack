@@ -1,6 +1,6 @@
 import { field } from "@destack/object";
 import * as style from "@destack/style";
-import { color, radius, space, stroke, weight, swatch } from "@destack/theme/tokens.stylex";
+import { color, radius, size, space, stroke, swatch, weight } from "@destack/theme/tokens.stylex";
 import { text } from "@destack/theme/text";
 import { t } from "@destack/locale";
 import { type JSX, omit, useLocale } from "@destack/view";
@@ -14,7 +14,7 @@ import {
 } from "@destack/view/declare";
 
 /** The width an alert takes inside a parent sized to its content, which its queries cannot read. */
-const INTRINSIC_WIDTH = "28rem";
+const INTRINSIC_WIDTH = `calc(14 * ${size[2]})`;
 
 /** The query of an alert too narrow for its actions beside its text, which go below it. */
 const NARROW_QUERY = "@container alert (max-width: 28rem)";

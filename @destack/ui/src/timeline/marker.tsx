@@ -70,7 +70,7 @@ const styles = style.create({
         pointerEvents: "none",
     },
     range: {
-        borderInlineWidth: { default: null, [media.forcedColors]: "1px" },
+        borderInlineWidth: { default: null, [media.forcedColors]: stroke.border },
         borderInlineStyle: { default: null, [media.forcedColors]: "dashed" },
         position: "absolute",
         insetBlock: 0,

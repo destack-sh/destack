@@ -11,6 +11,7 @@ import { Button } from "../button/index.ts";
 import { t } from "@destack/locale";
 import { MOTION_PROPERTIES, type MotionFrame, MotionProperty, MotionValue } from "@destack/style";
 import * as style from "@destack/style";
+import { width } from "@destack/theme/tokens.stylex";
 import { For, type JSX, Show, useLocale } from "@destack/view";
 import {
     DropdownMenu,
@@ -26,7 +27,7 @@ import { TransitionInput } from "../value-field/transition.tsx";
 /** The styles of a frame's popover. */
 const styles = style.create({
     picker: {
-        width: "18rem",
+        width: width.popover,
     },
 });
 

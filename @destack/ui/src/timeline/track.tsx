@@ -122,7 +122,7 @@ const styles = style.create({
     inlineMilestone: {
         insetBlock: "auto",
         pointerEvents: "auto",
-        borderWidth: { default: null, [media.forcedColors]: "2px" },
+        borderWidth: { default: null, [media.forcedColors]: stroke.ring },
         borderStyle: { default: null, [media.forcedColors]: "solid" },
         position: "absolute",
         top: `calc(50% - ${space[2]} / 2)`,

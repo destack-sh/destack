@@ -158,20 +158,23 @@ const alignments = style.create({
     "inline-end": {
         order: 1,
         // set a trailing button in as far as it is from the group's top and bottom
-        paddingInlineEnd: { default: space[3], ":has(> [data-slot=button]:last-child)": space[1] },
+        paddingInlineEnd: {
+            default: space.controlBase,
+            ":has(> [data-slot=button]:last-child)": space[1],
+        },
     },
     "block-start": {
         order: -1,
         justifyContent: "flex-start",
         width: "100%",
-        paddingInline: space[3],
+        paddingInline: space.controlBase,
         paddingTop: space[3],
     },
     "block-end": {
         order: 1,
         justifyContent: "flex-start",
         width: "100%",
-        paddingInline: space[3],
+        paddingInline: space.controlBase,
         paddingBottom: space[3],
     },
 });

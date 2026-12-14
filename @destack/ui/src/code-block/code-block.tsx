@@ -98,18 +98,18 @@ const styles = style.create({
     pickable: { cursor: "pointer" },
     marked: {
         outlineStyle: { default: null, [media.forcedColors]: "solid" },
-        outlineWidth: { default: null, [media.forcedColors]: "2px" },
-        outlineOffset: { default: null, [media.forcedColors]: "-2px" },
+        outlineWidth: { default: null, [media.forcedColors]: stroke.ring },
+        outlineOffset: { default: null, [media.forcedColors]: `calc(-1 * ${stroke.ring})` },
         outlineColor: { default: null, [media.forcedColors]: "Highlight" },
         backgroundColor: `color-mix(in oklab, ${swatch.accentTint} 45%, ${color.background})`,
-        boxShadow: `inset 3px 0 0 ${swatch.accentMark}`,
+        boxShadow: `inset ${stroke.mark} 0 0 ${swatch.accentMark}`,
     },
     markedNumber: {
         backgroundColor: {
             default: `color-mix(in oklab, ${swatch.accentTint} 70%, ${color.background})`,
             [media.forcedColors]: "Highlight",
         },
-        boxShadow: `inset 3px 0 0 ${swatch.accentMark}`,
+        boxShadow: `inset ${stroke.mark} 0 0 ${swatch.accentMark}`,
         color: { default: swatch.accentTintText, [media.forcedColors]: "HighlightText" },
         forcedColorAdjust: { default: null, [media.forcedColors]: "none" },
     },

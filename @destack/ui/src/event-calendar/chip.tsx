@@ -6,7 +6,16 @@ import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
 import type { IconName } from "@destack/icon";
 import { Icon } from "@destack/ui/icon";
-import { color, radius, size, space, stroke, swatch, weight } from "@destack/theme/tokens.stylex";
+import {
+    color,
+    icon,
+    radius,
+    size,
+    space,
+    stroke,
+    swatch,
+    weight,
+} from "@destack/theme/tokens.stylex";
 import { text } from "@destack/theme/text";
 import {
     useActions,
@@ -175,8 +184,8 @@ const styles = style.create({
     },
     dot: {
         flexShrink: 0,
-        width: space[2],
-        height: space[2],
+        width: icon.dot,
+        height: icon.dot,
         borderRadius: radius.full,
     },
     time: {
@@ -514,12 +523,12 @@ export function EventCalendarPreview(properties: {
                 </strong>
                 <div {...style.attrs(styles.actions)}>
                     <For each={PREVIEW_ACTIONS}>
-                        {({ action, icon }) => (
-                            <Show when={actions.has(action, chip())}>
+                        {(entry) => (
+                            <Show when={actions.has(entry.action, chip())}>
                                 <ActionButton
-                                    action={action}
+                                    action={entry.action}
                                     element={chip()}
-                                    icon={icon}
+                                    icon={entry.icon}
                                     isIconOnly
                                     size="sm"
                                     variant="ghost"

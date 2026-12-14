@@ -22,6 +22,7 @@ import {
     ViewTransitionName,
 } from "@destack/style";
 import * as style from "@destack/style";
+import { width } from "@destack/theme/tokens.stylex";
 import { createSignal, type JSX, Show, untrack, useLocale } from "@destack/view";
 import {
     type ComponentProperties,
@@ -94,7 +95,7 @@ const CHOICES = {
 /** The styles of a motion field. */
 const styles = style.create({
     picker: {
-        width: "18rem",
+        width: width.popover,
     },
 });
 
