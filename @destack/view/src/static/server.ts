@@ -290,11 +290,12 @@ export class ViewServer {
         let isEnded = false;
         const flushed = Promise.withResolvers<void>();
 
-        // report a render that passes its deadline
+        // fail a render that passes its deadline
         let outcome: "rendered" | "expired" = "rendered";
         const expire = () => {
             if (lifetime.state === "expired") {
                 outcome = "expired";
+                failure ??= { error: signal.reason };
                 globalThis.reportError(signal.reason);
                 deadline.abort(EXPIRED);
             }
