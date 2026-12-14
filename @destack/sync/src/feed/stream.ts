@@ -252,7 +252,9 @@ export class Stream {
                     ? { "destack.stream.reason": Failure.of(ended.reason).message }
                     : {}),
             });
-            this.#feed.leave(this.#evaluation);
+            if (!this.#feed.leave(this.#evaluation)) {
+                this.#evaluation.disarm();
+            }
             following.abort();
             this.#disarm.abort();
             await requesting;
@@ -325,6 +327,9 @@ export class Stream {
         let published = start.sequence;
         let hasWaited = false;
         const waking = drain === undefined ? signal : AbortSignal.any([signal, drain]);
+        let cachedBeats: AbortSignal | undefined;
+        let cachedMoves: AbortSignal | undefined;
+        let cachedWoken: AbortSignal | undefined;
         while (!waking.aborted) {
             // move to the queries a subscriber asked for, alone, at the current position
             const requested = this.#requested;
@@ -373,19 +378,25 @@ export class Stream {
                         position: { log, epoch, sequence },
                     };
                 }
-                // wait for a watched commit, a reshape or the next beat, unless one came meanwhile
+                // wait for a watched commit, a reshape or the next beat, reusing the wake signal
                 else if (
                     sequence === position.sequence &&
                     this.#requested === undefined &&
                     this.#feed.beats.rounds === this.#lastBeat &&
                     !this.#isBeaten
                 ) {
-                    const woken = AbortSignal.any([
-                        waking,
-                        this.#feed.beats.signal,
-                        this.#moves.signal,
-                    ]);
-                    await this.#evaluation.wait(sequence, woken, this.#scopes);
+                    const beatsSignal = this.#feed.beats.signal;
+                    const movesSignal = this.#moves.signal;
+                    if (
+                        cachedWoken === undefined ||
+                        cachedBeats !== beatsSignal ||
+                        cachedMoves !== movesSignal
+                    ) {
+                        cachedBeats = beatsSignal;
+                        cachedMoves = movesSignal;
+                        cachedWoken = AbortSignal.any([waking, beatsSignal, movesSignal]);
+                    }
+                    await this.#evaluation.wait(sequence, cachedWoken, this.#scopes);
                     hasWaited = true;
                 }
                 position = { log, epoch, sequence };
