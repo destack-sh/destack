@@ -20,6 +20,14 @@ import type { ObjectStore } from "../server/store.ts";
 /** A rollup's value: a measure of related objects, absent without any. */
 export const ROLLUP_VALUE = schema.number().nullable();
 
+/** Read a rollup value as a number or null without schema re-parsing. */
+export function rollupValue(value: unknown): number | null {
+    if (value === null || typeof value === "number") {
+        return value;
+    }
+    throw new TypeError("rollup value is not a number or null");
+}
+
 /** The query, page and view of a list's input. */
 export type ListInput = {
     readonly [
@@ -134,14 +142,20 @@ function queryTables(query: sync.Query): Table[] {
 
 /** Read a get call's object with the rollups its type computes, as its caller sees them. */
 export function get(call: MethodCall): Readonly<Record<string, unknown>> {
-    // parse the rollups
+    // return the target directly when the type has no rollups
     const target: Readonly<Record<string, unknown>> = present(call.target, "a get call's object");
-    const rolled = Object.keys(call.object.rollups).map((name): [string, number | null] => [
-        name,
-        ROLLUP_VALUE.parse(target[name]),
-    ]);
+    const names = Object.keys(call.object.rollups);
+    if (names.length === 0) {
+        return target;
+    }
 
-    return { ...target, ...Object.fromEntries(rolled) };
+    // verify each rollup value
+    const result: Record<string, unknown> = { ...target };
+    for (const name of names) {
+        result[name] = rollupValue(target[name]);
+    }
+
+    return result;
 }
 
 /** Compile a call's query over the scopes the caller sees. */

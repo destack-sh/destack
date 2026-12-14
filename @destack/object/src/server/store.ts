@@ -172,7 +172,7 @@ import { TelemetryScope } from "@destack/telemetry";
 import type { Execution } from "../method/execution.ts";
 import type { Isolate } from "../hook/isolate.ts";
 import type { MountFetch, ObjectPackage, PackageServer } from "./implementation.ts";
-import { ROLLUP_VALUE } from "../query/list.ts";
+import { rollupValue } from "../query/list.ts";
 import { ObjectFile } from "../file/file.ts";
 import { ObjectFileServer } from "../file/server.ts";
 import { HmacKey } from "../webhook/hmac.ts";
@@ -2563,7 +2563,8 @@ export class ObjectStore {
                 }),
             { duration: { attributes } },
         );
-        const [result] = MethodCall.results(callable, [call], [answer]);
+        const isLocal = this.objects.some((served) => served.isTypeOf(call));
+        const [result] = MethodCall.results(callable, [call], [answer], isLocal);
 
         return result;
     }
@@ -2623,6 +2624,11 @@ export class ObjectStore {
         }
         const database = await this.#databaseOf(object, scope);
         const read = async () => {
+            // skip prepare, commit and settle for reads without prepared external work
+            if (method.prepared === undefined) {
+                return readIn(undefined);
+            }
+
             // prepare on the served type, then read, commit and settle
             const prepared = await this.#prepare(
                 [{ object: this.served(object), name, input }],
@@ -2750,7 +2756,7 @@ export class ObjectStore {
             throw new TypeError(`'${object.name}.${name}' did not return an async iterable`);
         }
         const encode = (value: unknown) =>
-            this.#present(called.snapshot, authorization, object, called, value);
+            this.#format(called.snapshot, authorization, object, called, value);
 
         return (async function* () {
             try {
@@ -2801,10 +2807,17 @@ export class ObjectStore {
             },
         );
 
+        const isLocal =
+            this.outbox === undefined &&
+            transaction.calls.every((entry) =>
+                this.objects.some((served) => served.isTypeOf(entry)),
+            );
+
         return MethodCall.results(
             [...this.objects, ...this.replicated],
             transaction.calls,
             answers,
+            isLocal,
         );
     }
 
@@ -5249,7 +5262,7 @@ export class ObjectStore {
         }
 
         // present the result, track changes and record the call
-        const presented = await this.#present(
+        const presented = await this.#format(
             context.snapshot,
             authorization,
             object,
@@ -5363,7 +5376,7 @@ export class ObjectStore {
     }
 
     /** Redact and encode a call's result: a value, an object page, or an object with its texts. */
-    async #present(
+    async #format(
         view: Snapshot,
         authorization: Authorization,
         object: ObjectType,
@@ -5406,7 +5419,7 @@ export class ObjectStore {
         }
         // answer one object with its texts, and a read's rollups
         else {
-            const read = Row.parse(executed);
+            const read = isPlainRow(executed) ? executed : Row.parse(executed);
             const stored = table[TABLE].row(read);
             const redacted = await authorization.redact(object, [stored]);
             const row = nth(redacted.rows, 0);
@@ -5423,22 +5436,16 @@ export class ObjectStore {
             }
             const texts =
                 object.text.length === 0 ? undefined : await Chunk.texts(view, object, scope, [id]);
+            const record = table[TABLE].record(table[TABLE].encode(row));
+            const formatted: Record<string, JsonValue> =
+                texts === undefined ? { ...record } : { ...record, ...texts.get(id) };
+            if (method.kind === "get") {
+                for (const name of Object.keys(object.rollups)) {
+                    formatted[name] = rollupValue(read[name]);
+                }
+            }
 
-            const rolled =
-                method.kind === "get"
-                    ? Object.fromEntries(
-                          Object.keys(object.rollups).map((name) => [
-                              name,
-                              ROLLUP_VALUE.parse(read[name]),
-                          ]),
-                      )
-                    : {};
-
-            return {
-                ...table[TABLE].record(table[TABLE].encode(row)),
-                ...texts?.get(id),
-                ...rolled,
-            };
+            return formatted;
         }
     }
 
@@ -5449,44 +5456,54 @@ export class ObjectStore {
         included: ListIncluded,
         role: "item" | "related",
     ): JsonObject {
-        // return plain rows without relations or rollups directly without copying entries
+        // classify non-column entries into rollups vs chunks and relations in one pass
         const table = object.table[TABLE];
         const id = requireIdentifier(row["id"]);
         let relations: [string, unknown][] | undefined;
+        let rolled: Record<string, JsonValue> | undefined;
         for (const name of Object.keys(row)) {
-            if (!Object.hasOwn(table.columns, name)) {
+            if (Object.hasOwn(table.columns, name)) {
+                continue;
+            }
+            if (Object.hasOwn(object.rollups, name)) {
+                rolled ??= {};
+                rolled[name] = rollupValue(row[name]);
+            } else {
                 relations ??= [];
                 relations.push([name, row[name]]);
             }
         }
+
+        // encode rows with only own columns and rollups directly
         if (relations === undefined) {
             const record = table.record(table.encode(row));
+            const formatted = rolled === undefined ? record : Object.assign(record, rolled);
             if (role === "related") {
-                included.records[id] = record;
+                included.records[id] = formatted;
             }
 
-            return record;
+            return formatted;
         }
 
-        // read its texts and rollups, and each relation's identifiers, a reference to several types under the reference
+        // read its texts and each relation's identifiers, a reference to several types under the reference
         const texts: Record<string, JsonValue> = {};
-        const rolled: Record<string, JsonValue> = {};
         const related: Record<string, null | string | readonly string[]> = {};
         for (const [name, value] of relations) {
             // read the texts its chunks hold
             if (name === CHUNKS) {
                 Object.assign(texts, Chunk.text(object, Chunk.included(value)));
             }
-            // read a rollup the query computed
-            else if (Object.hasOwn(object.rollups, name)) {
-                rolled[name] = ROLLUP_VALUE.parse(value);
-            }
             // gather each related record once, by its identifier
             else {
                 const target = this.relations.related(object, name).object;
                 const gather = (each: unknown) =>
                     requireIdentifier(
-                        this.#read(target, Row.parse(each), included, "related")["id"],
+                        this.#read(
+                            target,
+                            isPlainRow(each) ? each : Row.parse(each),
+                            included,
+                            "related",
+                        )["id"],
                     );
                 const ids =
                     value === null || value === undefined
@@ -6065,6 +6082,11 @@ function isListedPage(
         "items" in value &&
         Array.isArray(value.items)
     );
+}
+
+/** Report whether a value is a plain object row without running Zod parsing. */
+function isPlainRow(value: unknown): value is Row {
+    return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 /** Require a non-empty string row identifier without running Zod parsing. */

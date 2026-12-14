@@ -442,6 +442,7 @@ export class MethodCall<
         objects: readonly ObjectType[],
         calls: Calls,
         answers: readonly unknown[],
+        isLocal?: boolean,
     ): ResultsOf<Calls>;
     /**
      * Read the answers of calls, each parsed by its method's output schema.
@@ -452,13 +453,17 @@ export class MethodCall<
         objects: readonly ObjectType[],
         calls: readonly sync.Call[],
         answers: readonly unknown[],
+        isLocal = false,
     ): unknown[] {
         return calls.map((entry, index) => {
-            // parse each answer by its type's method
+            // trust built-in answers formatted locally by this store, parsing custom and remote ones
             const type = present(
                 objects.find((each) => each.isTypeOf(entry)),
                 sync.Call.label(entry),
             );
+            if (isLocal && type.method(entry.method).kind !== "custom") {
+                return answers[index];
+            }
 
             return type.result(entry.method, answers[index]);
         });
