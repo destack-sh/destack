@@ -262,7 +262,7 @@ function ButtonProperties(): JSX.Element {
                                 }))
                             }
                         >
-                            {(given) => <ValueInput {...given} type={input.value} />}
+                            {(given) => <ValueInput {...given} type={input.type} />}
                         </ActionInputField>
                     )}
                 </For>

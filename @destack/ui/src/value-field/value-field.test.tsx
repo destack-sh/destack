@@ -11,7 +11,7 @@ import {
     type Transition,
     type Typography,
 } from "@destack/style";
-import type { ActionValue, Choice } from "@destack/object";
+import type { ActionType, Choice } from "@destack/object";
 import { type JsonValue, type Money, present, type Rating } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { createSignal, flush, type JSX } from "@destack/view";
@@ -76,7 +76,7 @@ function draw<Value extends JsonValue | undefined>(
 }
 
 /** Draw the input of a value's kind, recording what it gives. */
-function drawKind(type: ActionValue, start?: JsonValue, choices: readonly Choice[] = []) {
+function drawKind(type: ActionType, start?: JsonValue, choices: readonly Choice[] = []) {
     return draw<JsonValue | undefined>(
         (properties) => <ValueInput {...properties} type={type} choices={choices} />,
         start,
@@ -84,7 +84,7 @@ function drawKind(type: ActionValue, start?: JsonValue, choices: readonly Choice
 }
 
 test("edit text and numbers", () => {
-    const text = drawKind({ kind: "text" });
+    const text = drawKind({ kind: "text", form: "plain" });
     text.type("Lake");
     text.type("");
     const number = drawKind({ kind: "number", format: { style: "percent" } });
@@ -516,7 +516,7 @@ test("edit mixed values", () => {
     // press the mark, which the label names and which hands the focus to the input
     const { container, given, type } = drawLabelled<JsonValue | undefined>(
         { label: "Title", start: MIXED, inherited: undefined },
-        (input) => <ValueInput {...input} type={{ kind: "text" }} />,
+        (input) => <ValueInput {...input} type={{ kind: "text", form: "plain" }} />,
     );
     const mark = present(
         [...container.querySelectorAll("button")].find((button) => nameOf(button) === "Mixed"),

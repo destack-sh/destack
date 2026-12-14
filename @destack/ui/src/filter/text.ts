@@ -232,7 +232,7 @@ export class FilterText {
 
     /** Print a value of a field: an object by its title, anything else as it is. */
     #printValue(field: string | undefined, value: JsonValue): string {
-        const kind = field === undefined ? undefined : this.control.filter(field)?.input.value.kind;
+        const kind = field === undefined ? undefined : this.control.filter(field)?.input.type.kind;
         const choice =
             field === undefined || (kind !== "object" && kind !== "person")
                 ? undefined
@@ -284,7 +284,7 @@ export class FilterText {
     /** Read a value of a field: a choice by its value or its title, a number, or the text. */
     #readValue(field: string, word: string): JsonValue | undefined {
         // match a choice the field offers, by value or by title
-        const kind = this.control.filter(field)?.input.value.kind;
+        const kind = this.control.filter(field)?.input.type.kind;
         const lowered = word.toLowerCase();
         const choice = this.control
             .suggestions(field, this.locale)

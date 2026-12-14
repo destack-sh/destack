@@ -9,7 +9,7 @@ const FILTERS = [
             name: "title",
             label: t.context("label")`Title`,
             presence: "optional",
-            value: { kind: "text" },
+            type: { kind: "text", form: "plain" },
         }),
     ),
 ];

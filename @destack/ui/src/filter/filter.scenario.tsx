@@ -1,6 +1,6 @@
 import * as style from "@destack/style";
 import { type Message, t } from "@destack/locale";
-import { ActionInput, type ActionValue, ObjectFilter } from "@destack/object";
+import { ActionInput, type ActionType, ObjectFilter } from "@destack/object";
 import { Condition, type JsonCondition, Moment, now } from "@destack/db";
 import { defineScenario } from "@destack/scenario";
 import { space } from "@destack/theme/tokens.stylex";
@@ -58,17 +58,22 @@ const PEOPLE = ["Ada", "Grace", "Barbara"].map((name) => ({
 
 /** The fields of a task a person filters by. */
 const FILTERS = [
-    filterOf("title", t.context("label")`Title`, { kind: "text" }),
+    filterOf("title", t.context("label")`Title`, { kind: "text", form: "plain" }),
     filterOf("state", t.context("label")`State`, {
         kind: "choice",
         choices: STATES,
+        machine: undefined,
     }),
     filterOf("assignee", t.context("label")`Assignee`, { kind: "person" }),
     filterOf("estimate", t.context("label")`Estimate`, {
         kind: "number",
         minimum: 0,
     }),
-    filterOf("due", t.context("label")`Due`, { kind: "time" }),
+    filterOf("due", t.context("label")`Due`, {
+        kind: "time",
+        unit: "millisecond",
+        precision: "minute",
+    }),
     filterOf("isPinned", t.context("label")`Pinned`, { kind: "boolean" }),
 ];
 
@@ -326,8 +331,8 @@ export const filterParts = defineScenario({
 });
 
 /** Filter a task's field by what it holds. */
-function filterOf(name: string, label: Message, value: ActionValue): ObjectFilter {
-    return new ObjectFilter(new ActionInput({ name, label, presence: "optional", value }));
+function filterOf(name: string, label: Message, type: ActionType): ObjectFilter {
+    return new ObjectFilter(new ActionInput({ name, label, presence: "optional", type }));
 }
 
 /** Write a condition's values joined by "or", in bold. */

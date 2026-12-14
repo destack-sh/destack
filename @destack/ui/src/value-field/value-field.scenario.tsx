@@ -64,7 +64,11 @@ export const valueFieldKinds = defineScenario({
             <div {...style.attrs(styles.form)}>
                 <Field>
                     <FieldLabel>Title</FieldLabel>
-                    <ValueInput aria-label={undefined} type={{ kind: "text" }} {...of("title")} />
+                    <ValueInput
+                        aria-label={undefined}
+                        type={{ kind: "text", form: "plain" }}
+                        {...of("title")}
+                    />
                 </Field>
                 <Field>
                     <FieldLabel>Share</FieldLabel>
@@ -90,13 +94,21 @@ export const valueFieldKinds = defineScenario({
                 </Field>
                 <Field>
                     <FieldLabel>Due</FieldLabel>
-                    <ValueInput aria-label={undefined} type={{ kind: "time" }} {...of("due")} />
+                    <ValueInput
+                        aria-label={undefined}
+                        type={{ kind: "time", unit: "millisecond", precision: "minute" }}
+                        {...of("due")}
+                    />
                 </Field>
                 <Field>
                     <FieldLabel>State</FieldLabel>
                     <ValueInput
                         aria-label={undefined}
-                        type={{ kind: "choice", choices: [{ value: "open" }, { value: "done" }] }}
+                        type={{
+                            kind: "choice",
+                            choices: [{ value: "open" }, { value: "done" }],
+                            machine: undefined,
+                        }}
                         choices={[
                             { value: "open", title: "Open" },
                             { value: "done", title: "Done" },

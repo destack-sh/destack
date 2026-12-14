@@ -1,5 +1,5 @@
 import { t } from "@destack/locale";
-import { type ActionValue, Choice } from "@destack/object";
+import { type ActionType, Choice } from "@destack/object";
 import { type JsonValue, schema } from "@destack/schema";
 import * as style from "@destack/style";
 import { space } from "@destack/theme/tokens.stylex";
@@ -28,7 +28,7 @@ const styles = style.create({
 /** The properties of a list input. */
 export type ListInputProperties = ValueInputProperties & {
     /** The input of each item. */
-    readonly item: ActionValue;
+    readonly item: ActionType;
 };
 
 /** Render a list as tags for texts, toggles for choices, or rows of item inputs. */

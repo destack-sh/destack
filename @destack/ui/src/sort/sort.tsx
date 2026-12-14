@@ -292,7 +292,7 @@ function FieldLabel(properties: {
     return (
         <>
             <Show when={control.field(properties.name)}>
-                {(each) => <ValueIcon type={each().value} icon={each().icon} />}
+                {(each) => <ValueIcon type={each().type} icon={each().icon} />}
             </Show>
             {control.title(properties.name, locale())}
         </>

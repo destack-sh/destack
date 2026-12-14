@@ -153,7 +153,7 @@ ObjectProperty.input = (object: ObjectType, name: string): ActionInput | undefin
         ? object.setter(name).inputs.find((each) => each.name === name)
         : undefined;
 
-    return input?.value.kind === "json" ? input : undefined;
+    return input?.type.kind === "json" ? input : undefined;
 };
 
 /** Render a field's inline input, and set the field through its action on change. */
@@ -177,7 +177,7 @@ function ObjectPropertyInput(
     return (
         <span ref={setElement} {...style.attrs(styles.input)}>
             <ValueInput
-                type={properties.input.value}
+                type={properties.input.type}
                 value={properties.row[properties.name] ?? undefined}
                 onValueChange={set}
                 aria-label={properties.input.title(locale())}

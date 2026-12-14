@@ -245,7 +245,7 @@ export function ActionDialog(): JSX.Element {
         const choices = new Map(
             await Promise.all(
                 inputsOf(question)
-                    .filter((input) => input.value.kind !== "object")
+                    .filter((input) => input.type.kind !== "object")
                     .map(
                         async (input) =>
                             [
@@ -293,7 +293,7 @@ export function ActionDialog(): JSX.Element {
         const [single, ...others] = current.question.asked;
         const isListed =
             single !== undefined &&
-            (PICKED_KINDS.has(single.value.kind) ||
+            (PICKED_KINDS.has(single.type.kind) ||
                 (current.choices.get(single.name) ?? []).length > 0);
 
         return others.length === 0 && isListed ? single : undefined;
@@ -414,9 +414,9 @@ function ActionChoices(properties: ActionChoicesProperties): JSX.Element {
     const actions = useActions();
     const { question } = properties.asking;
     const input = untrack(() => properties.input);
-    const { value } = input;
+    const { type } = input;
     const client = actions.clientOf(question.action, input, question.element);
-    if (value.kind === "object" && client !== undefined) {
+    if (type.kind === "object" && client !== undefined) {
         const where = createMemo(
             async () =>
                 await actions.where(question.action, input, question.element, properties.values),
@@ -424,7 +424,7 @@ function ActionChoices(properties: ActionChoicesProperties): JSX.Element {
 
         return (
             <ObjectPicker
-                types={actions.searchable(value.types, client)}
+                types={actions.searchable(type.types, client)}
                 where={where}
                 scope={() => client.$scope}
             >
@@ -636,9 +636,9 @@ function ActionForm(properties: {
     const isCreation = action.call?.isCreation === true;
     const inputs = inputsOf(question);
     const start = Object.fromEntries(
-        inputs.flatMap(({ name, presence, value }) => {
+        inputs.flatMap(({ name, presence, type }) => {
             const given = question.values[name];
-            const isSwitch = presence === "required" && value.kind === "boolean";
+            const isSwitch = presence === "required" && type.kind === "boolean";
 
             return given !== undefined ? [[name, given]] : isSwitch ? [[name, false]] : [];
         }),
@@ -647,7 +647,7 @@ function ActionForm(properties: {
     // answer, and ask again from the chosen properties while the person creates more
     const [isMore, setMore] = createSignal(question.isAgain);
     const texts = new Set(
-        inputs.filter(({ value }) => value.kind === "text").map(({ name }) => name),
+        inputs.filter(({ type }) => type.kind === "text").map(({ name }) => name),
     );
     const form = useForm<ActionValues>({
         values: () => start,
@@ -765,13 +765,13 @@ function ActionCreation(properties: ActionInputsProperties): JSX.Element {
     const locale = useLocale();
     const { inputs, values, onValueChange } = properties;
     const heading = inputs.find(
-        ({ presence, value }) => presence === "required" && value.kind === "text",
+        ({ presence, type }) => presence === "required" && type.kind === "text",
     );
     const presentation = properties.asking.question.action.call?.object.presentation;
     const icon = inputs.find(({ name }) => name === fieldOf(presentation?.icon));
     const tint = inputs.find(({ name }) => name === fieldOf(presentation?.color));
-    const chips = inputs.filter((input) => input !== tint && CHIP_KINDS.has(input.value.kind));
-    const notes = inputs.filter((input) => input !== heading && input.value.kind === "text");
+    const chips = inputs.filter((input) => input !== tint && CHIP_KINDS.has(input.type.kind));
+    const notes = inputs.filter((input) => input !== heading && input.type.kind === "text");
     const fields = inputs.filter(
         (input) =>
             input !== heading &&
@@ -806,7 +806,7 @@ function ActionCreation(properties: ActionInputsProperties): JSX.Element {
                 <Show when={icon}>
                     {(input) => (
                         <GlyphInput
-                            type={input().value}
+                            type={input().type}
                             aria-label={input().title(locale())}
                             required={false}
                             disabled={false}
@@ -890,11 +890,11 @@ function ActionFields(properties: ActionInputsProperties): JSX.Element {
                     >
                         {(field) => (
                             <Show
-                                when={input.value.kind === "object"}
+                                when={input.type.kind === "object"}
                                 fallback={
                                     <ValueInput
                                         {...field}
-                                        type={input.value}
+                                        type={input.type}
                                         choices={properties.asking.choices.get(input.name) ?? []}
                                     />
                                 }
@@ -975,7 +975,7 @@ function ActionChip(properties: {
     // show the value or its default as its choice, listed or titled by the input, else its name
     const locale = useLocale();
     const input = untrack(() => properties.input);
-    const isObject = input.value.kind === "object" || input.value.kind === "person";
+    const isObject = input.type.kind === "object" || input.type.kind === "person";
     const listed = (): readonly Choice[] => properties.asking.choices.get(input.name) ?? [];
     const [isOpen, setOpen] = createSignal(false);
     const shown = () => properties.value ?? input.default;
@@ -999,7 +999,7 @@ function ActionChip(properties: {
             {input.title(locale())}
         </span>
     );
-    const isListed = () => PICKED_KINDS.has(input.value.kind) || listed().length > 0;
+    const isListed = () => PICKED_KINDS.has(input.type.kind) || listed().length > 0;
 
     return (
         <Popover open={isOpen()} onOpenChange={setOpen}>
@@ -1030,7 +1030,7 @@ function ActionChip(properties: {
                     when={isListed()}
                     fallback={
                         <ValueInput
-                            type={input.value}
+                            type={input.type}
                             aria-label={input.title(locale())}
                             disabled={false}
                             value={properties.value}
@@ -1117,8 +1117,8 @@ function inputsOf(question: ActionQuestion): readonly ActionInput[] {
 
     return call?.isCreation === true
         ? question.action.inputs.filter(
-              ({ name, presence, value }) =>
-                  presence === "required" || value.kind !== "json" || name === icon,
+              ({ name, presence, type }) =>
+                  presence === "required" || type.kind !== "json" || name === icon,
           )
         : question.asked;
 }
@@ -1142,8 +1142,8 @@ function referencesOf(
 /** Read the one object type an input picks, where it creates objects by their title. */
 function creationType(input: ActionInput): ObjectType | undefined {
     // take the input's one object type, with a creation and a title field
-    const { value } = input;
-    const [only] = value.kind === "object" && value.types.length === 1 ? value.types : [];
+    const taken = input.type;
+    const [only] = taken.kind === "object" && taken.types.length === 1 ? taken.types : [];
     const type = typeof only === "object" ? only : undefined;
 
     return type?.creation() === undefined || type.presentation.title === undefined

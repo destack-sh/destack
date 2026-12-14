@@ -99,7 +99,7 @@ export class SortControl {
 
     /** Say what a direction of a field is called. */
     words(name: string, direction: Direction, locale: Localization): string {
-        const [ascending, descending] = WORDS[this.field(name)?.value.kind ?? ""] ?? PLAIN;
+        const [ascending, descending] = WORDS[this.field(name)?.type.kind ?? ""] ?? PLAIN;
 
         return locale.render(direction === "asc" ? ascending : descending);
     }

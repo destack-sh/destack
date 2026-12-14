@@ -1,7 +1,9 @@
 import { Search, type JsonCondition } from "@destack/db";
 import { argument, t } from "@destack/locale";
-import type { Choice, ObjectType, ObjectValue } from "@destack/object";
+import { type Choice, type ObjectType, ValueType } from "@destack/object";
+import { type JsonValue, present } from "@destack/schema";
 import * as style from "@destack/style";
+import { ObjectReference, ObjectTypeReference } from "@destack/sync";
 import { color, space } from "@destack/theme/tokens.stylex";
 import {
     type Accessor,
@@ -60,6 +62,8 @@ export interface ObjectPickerState {
     readonly found: SearchState;
     /** Whether the database finds the objects by the text, else the list filters them. */
     readonly isSearched: boolean;
+    /** The types of the objects it offers. */
+    readonly types: readonly ObjectType[];
 }
 
 /** The objects the nearest picker follows. */
@@ -89,7 +93,7 @@ export function ObjectPicker(properties: {
     });
 
     return (
-        <ObjectPickerContext value={{ found, isSearched }}>
+        <ObjectPickerContext value={{ found, isSearched, types }}>
             {properties.children}
         </ObjectPickerContext>
     );
@@ -223,10 +227,30 @@ export function ObjectPickerValues(properties: {
     /** The object. */
     readonly choice: Choice;
 }): JSX.Element {
+    // find the object's type among the picker's, and the fields its card shows a value of
+    const picker = useObjectPicker();
+    const type = () => {
+        const reference = ObjectReference.parse(properties.choice.value);
+        const key = ObjectTypeReference.key(reference);
+
+        return present(
+            picker.types.find((each) => ObjectTypeReference.key(each.typeReference) === key),
+            `the picked type '${key}'`,
+        );
+    };
+    const shown = () =>
+        Object.entries(properties.choice.card ?? {}).flatMap(([name, value]) => {
+            const valueType = type().valueType(name);
+            const isHidden =
+                value === undefined || (valueType.kind === "boolean" && value !== true);
+
+            return isHidden ? [] : [{ type: valueType, value }];
+        });
+
     return (
         <span data-slot="object-picker-values" {...style.attrs(styles.values)}>
-            <For each={(properties.choice.card ?? []).filter((value) => isShown(value))}>
-                {(value) => <ObjectPickerValue value={value} />}
+            <For each={shown()}>
+                {(each) => <ObjectPickerValue type={each.type} value={each.value} />}
             </For>
         </span>
     );
@@ -244,39 +268,44 @@ export function useObjectPicker(): ObjectPickerState {
 
 /** Render one value: a choice by its icon, an object by its avatar, else as text. */
 function ObjectPickerValue(properties: {
-    /** The value, never absent. */
-    readonly value: ObjectValue;
+    /** What the value is. */
+    readonly type: ValueType;
+    /** The value. */
+    readonly value: JsonValue;
 }): JSX.Element {
+    // read a choice as it looks, and another object or a principal by its reference
+    const locale = useLocale();
+    const chosen = () => {
+        const { type, value } = properties;
+
+        return type.kind === "choice" ? ValueType.choice(type, value, locale()) : undefined;
+    };
+    const referenced = () => {
+        const { type, value } = properties;
+
+        return type.kind === "object" || type.kind === "person"
+            ? ObjectReference.parse(value)
+            : undefined;
+    };
+
     return (
-        <Switch fallback={<Value value={properties.value} />}>
+        <Switch fallback={<Value type={properties.type} value={properties.value} />}>
             {/* A choice or a state, titled for those who hover or hear it */}
-            <Match
-                when={
-                    properties.value.kind === "choice" || properties.value.kind === "state"
-                        ? properties.value
-                        : undefined
-                }
-            >
-                {(chosen) => (
+            <Match when={chosen()}>
+                {(choice) => (
                     <span
                         role="img"
-                        aria-label={chosen().title}
-                        title={chosen().title}
+                        aria-label={choice().title}
+                        title={choice().title}
                         {...style.attrs(styles.icon)}
                     >
-                        <ChoiceIcon choice={chosen()} />
+                        <ChoiceIcon choice={choice()} />
                     </span>
                 )}
             </Match>
 
             {/* Another object or a principal */}
-            <Match
-                when={
-                    properties.value.kind === "reference" || properties.value.kind === "subject"
-                        ? properties.value.value
-                        : undefined
-                }
-            >
+            <Match when={referenced()}>
                 {(reference) => <ObjectAvatar reference={reference()} size="sm" />}
             </Match>
         </Switch>
@@ -286,9 +315,4 @@ function ObjectPickerValue(properties: {
 /** Read the search the database took, the nearest list's without one. */
 function searchOf(typed: string | undefined): Search | undefined {
     return typed === undefined ? undefined : Search.of(typed);
-}
-
-/** Report whether a row shows a value: one stored, and a boolean only when true. */
-function isShown(value: ObjectValue): boolean {
-    return value.kind !== "absent" && !(value.kind === "boolean" && !value.value);
 }

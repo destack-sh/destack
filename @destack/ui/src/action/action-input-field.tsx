@@ -35,7 +35,7 @@ export function ActionInputField(properties: ActionInputFieldProperties): JSX.El
             label={label()}
             icon={input().icon}
             description={description()}
-            orientation={input().value.kind === "boolean" ? "horizontal" : properties.orientation}
+            orientation={input().type.kind === "boolean" ? "horizontal" : properties.orientation}
             value={properties.value}
             inherited={input().default}
             onValueChange={properties.onValueChange}

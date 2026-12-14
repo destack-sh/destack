@@ -5,7 +5,6 @@ import {
     creating,
     ObjectGroup,
     type ObjectTotals,
-    ObjectValue,
     type ObjectRow,
     ObjectTreeLayout,
     type ObjectType,
@@ -596,9 +595,7 @@ export type ObjectListItemValueProperties = ObjectFieldValueProperties;
 export function ObjectListItemValue(properties: ObjectListItemValueProperties): JSX.Element {
     // show nothing for a value never set or cleared
     const isSet = () => {
-        const value = ObjectValue.at(properties.row, properties.name);
-
-        return value !== undefined && value !== null;
+        return properties.object.value(properties.row, properties.name) !== undefined;
     };
 
     return (
@@ -751,16 +748,14 @@ export function ObjectListGroupTotal(properties: {
     readonly name: string;
 }): JSX.Element {
     // read the total of the heading's group as its field's value
-    const locale = useLocale();
     const heading = useHeading();
-    const value = (): ObjectValue =>
-        properties.totals.value(properties.name, locale(), heading.group);
+    const value = () => properties.totals.value(properties.name, heading.group);
 
     // leave out a total the group has no value for
     return (
-        <Show when={value().kind !== "absent"}>
+        <Show when={value() !== undefined}>
             <span data-slot="object-list-group-total" {...style.attrs(styles.count)}>
-                <Value value={value()} />
+                <Value type={properties.totals.type(properties.name)} value={value()} />
             </span>
         </Show>
     );

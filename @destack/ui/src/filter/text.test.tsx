@@ -1,6 +1,6 @@
 import type { JsonCondition } from "@destack/db";
 import { Locale, Localization, type Message, t } from "@destack/locale";
-import { ActionInput, type ActionValue, Comparison, ObjectFilter } from "@destack/object";
+import { ActionInput, type ActionType, Comparison, ObjectFilter } from "@destack/object";
 import { expect, test } from "@destack/test";
 import { flush } from "@destack/view";
 import { FilterControl } from "./control.ts";
@@ -15,15 +15,19 @@ const STATES = [
 
 /** The fields of a task, and its searched text. */
 const FILTERS = [
-    filterOf("title", t.context("label")`Title`, { kind: "text" }),
-    filterOf("state", t.context("label")`State`, { kind: "choice", choices: STATES }),
+    filterOf("title", t.context("label")`Title`, { kind: "text", form: "plain" }),
+    filterOf("state", t.context("label")`State`, {
+        kind: "choice",
+        choices: STATES,
+        machine: undefined,
+    }),
     filterOf("estimate", t.context("label")`Estimate`, { kind: "number" }),
     new ObjectFilter(
         new ActionInput({
             name: "SEARCH",
             label: t.context("label")`Text`,
             presence: "optional",
-            value: { kind: "text" },
+            type: { kind: "text", form: "plain" },
         }),
         [Comparison.search],
     ),
@@ -111,6 +115,6 @@ test("complete keys and values", () => {
 });
 
 /** Build a filter on a field. */
-function filterOf(name: string, label: Message, value: ActionValue): ObjectFilter {
-    return new ObjectFilter(new ActionInput({ name, label, presence: "optional", value }));
+function filterOf(name: string, label: Message, type: ActionType): ObjectFilter {
+    return new ObjectFilter(new ActionInput({ name, label, presence: "optional", type }));
 }

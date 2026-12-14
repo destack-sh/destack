@@ -1,7 +1,7 @@
 import { Condition, type JsonCondition, Moment, Predicate } from "@destack/db";
 import { type Localization, t } from "@destack/locale";
 import {
-    type ActionValue,
+    type ActionType,
     Choice,
     type Comparison,
     type ObjectFilter,
@@ -27,7 +27,7 @@ const COMBINING: ReadonlySet<string> = new Set(["AND", "OR", "NOT"]);
 
 /** Find the objects a person picks for an object filter's value, by what they type. */
 export type FilterSearch = (
-    value: Extract<ActionValue, { readonly kind: "object" }>,
+    type: Extract<ActionType, { readonly kind: "object" }>,
     text: string,
 ) => Promise<readonly Choice[]>;
 
@@ -176,12 +176,12 @@ export class FilterControl {
     choices(name: string, locale: Localization): readonly Choice[] {
         // take the values given for it, else what it holds offers
         const given = this.#options.choices?.[name];
-        const value = this.filter(name)?.input.value;
+        const type = this.filter(name)?.input.type;
         if (given !== undefined) {
             return given;
-        } else if (value?.kind === "choice") {
-            return value.choices.map((choice) => Choice.of(choice, locale));
-        } else if (value?.kind === "boolean") {
+        } else if (type?.kind === "choice") {
+            return type.choices.map((choice) => Choice.of(choice, locale));
+        } else if (type?.kind === "boolean") {
             return [
                 { value: true, title: locale.render(t.context("option")`yes`) },
                 { value: false, title: locale.render(t.context("option")`no`) },
@@ -194,20 +194,20 @@ export class FilterControl {
     /** Find the objects some values of an object filter name, which its choices then list. */
     resolve(name: string, values: readonly JsonValue[]): void {
         // find only the objects of a searched filter that no choice lists yet
-        const value = this.filter(name)?.input.value;
+        const type = this.filter(name)?.input.type;
         const known = untrack(() => this.#objects(name));
         const missing = values.filter(
             (each): each is string =>
                 typeof each === "string" && !known.some((choice) => choice.value === each),
         );
-        if (!this.isSearched(name) || value?.kind !== "object" || missing.length === 0) {
+        if (!this.isSearched(name) || type?.kind !== "object" || missing.length === 0) {
             return;
         }
 
         // find them by their identifiers, within what the filter offers
         const named = { id: { in: missing } };
-        const where = value.where === undefined ? named : { AND: [value.where, named] };
-        this.#search?.({ ...value, where }, "")
+        const where = type.where === undefined ? named : { AND: [type.where, named] };
+        this.#search?.({ ...type, where }, "")
             .then((choices) => {
                 this.#setResolved(name, FilterControl.#identified(choices));
             })
@@ -238,22 +238,22 @@ export class FilterControl {
         return (
             this.#search !== undefined &&
             this.#options.choices?.[name] === undefined &&
-            this.filter(name)?.input.value.kind === "object"
+            this.filter(name)?.input.type.kind === "object"
         );
     }
 
     /** Find the objects of an object filter by what a person types. */
     search(name: string, text: string): void {
         // search only a filter whose objects are found
-        const value = this.filter(name)?.input.value;
-        if (!this.isSearched(name) || value?.kind !== "object") {
+        const type = this.filter(name)?.input.type;
+        if (!this.isSearched(name) || type?.kind !== "object") {
             return;
         }
 
         // keep the answer of the latest search alone, as an earlier one may answer later
         const search = (this.#searches.get(name) ?? 0) + 1;
         this.#searches.set(name, search);
-        this.#search?.(value, text)
+        this.#search?.(type, text)
             .then((choices) => {
                 if (this.#searches.get(name) === search) {
                     this.#setFound(name, FilterControl.#identified(choices));

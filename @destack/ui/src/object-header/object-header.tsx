@@ -265,7 +265,7 @@ function ObjectIcon(properties: {
     return (
         <FilesContext value={files}>
             <ObjectIconPicker
-                type={input.value}
+                type={input.type}
                 aria-label={locale().render(setter.title)}
                 required={false}
                 disabled={false}

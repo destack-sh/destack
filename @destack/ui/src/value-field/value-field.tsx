@@ -1,7 +1,7 @@
 import type { Search } from "@destack/db";
 import { type NumberFormat, t } from "@destack/locale";
 import type { IconName } from "@destack/icon/name";
-import { ActionInput, type ActionValue, Choice } from "@destack/object";
+import { ActionInput, type ActionType, Choice, ValueType } from "@destack/object";
 import { canonicalize, type JsonValue, PlainDate, SchemaReference } from "@destack/schema";
 import * as style from "@destack/style";
 import { createSignal, flush, For, Show, type JSX, untrack, useLocale } from "@destack/view";
@@ -48,12 +48,12 @@ const styles = style.create({
 });
 
 /** The kinds of values a person gives. */
-export type ValueKind = ActionValue["kind"];
+export type ValueKind = ActionType["kind"];
 
 /** The properties of the input of a value of a kind, such as an action's input. */
-export interface ValueInputProperties<
-    Type extends ActionValue = ActionValue,
-> extends InputProperties<JsonValue | undefined> {
+export interface ValueInputProperties<Type extends ActionType = ActionType> extends InputProperties<
+    JsonValue | undefined
+> {
     /** What it takes. */
     readonly type: Type;
     /** The choices a person picks from, none for what they type. */
@@ -262,15 +262,22 @@ function KindInput(
     switch (type.kind) {
         case "text":
             return <TextInput {...properties} />;
+        case "message":
+            // NOTE #Incomplete: a message takes any JSON until messages get their own input
+            return <SchemaValueInput {...properties} type={ValueType.any} />;
         case "number":
+        case "duration": {
+            // count a duration in its unit, as any number
+            const numbers = type.kind === "number" ? type : { kind: "number" as const };
+
             return (
                 <NumberInput
                     {...properties}
                     value={typeof properties.value === "number" ? properties.value : undefined}
-                    min={type.minimum}
-                    max={type.maximum}
-                    step={type.step}
-                    format={formatOf(type)}
+                    min={numbers.minimum}
+                    max={numbers.maximum}
+                    step={numbers.step}
+                    format={formatOf(numbers)}
                 >
                     <NumberFieldPrefix>
                         <Icon icon="arrow-left-right" />
@@ -278,6 +285,7 @@ function KindInput(
                     <NumberFieldInput />
                 </NumberInput>
             );
+        }
         case "boolean":
             return <BooleanInput {...properties} />;
         case "time":
@@ -296,7 +304,7 @@ function KindInput(
 
 /** Render a JSON value with its schema's input or a list input. */
 function SchemaValueInput(
-    properties: ValueInputProperties<Extract<ActionValue, { readonly kind: "json" }>>,
+    properties: ValueInputProperties<Extract<ActionType, { readonly kind: "json" }>>,
 ): JSX.Element {
     // read the named schema's input and the list item input
     const type = untrack(() => properties.type);
@@ -413,7 +421,7 @@ function FoundInput(properties: ValueInputProperties): JSX.Element {
 }
 
 /** Read how a number is written, whole ones without a decimal separator. */
-function formatOf({ format, step }: ActionValue & { readonly kind: "number" }): NumberFormat {
+function formatOf({ format, step }: ActionType & { readonly kind: "number" }): NumberFormat {
     return {
         ...(step === 1 && format?.style === undefined ? { maximumFractionDigits: 0 } : {}),
         ...format,

@@ -39,7 +39,7 @@ import {
 import { type JsonCondition, Moment } from "@destack/db";
 import { present } from "@destack/schema";
 import { type Message, t } from "@destack/locale";
-import { ActionInput, type ActionValue, defineAction, ObjectFilter } from "@destack/object";
+import { ActionInput, type ActionType, defineAction, ObjectFilter } from "@destack/object";
 import { ActionButton, ActionMenu, items, removeItems } from "../action/index.ts";
 import type {} from "./actions.ts";
 import { Filter, matchesFilter } from "../filter/index.ts";
@@ -402,8 +402,16 @@ const LAUNCH_PRIORITIES = [
 
 /** The fields of a launch task a person filters by, the choices listed beside them. */
 const FILTERS = [
-    filterOf("status", t.context("label")`Status`, { kind: "choice", choices: [] }),
-    filterOf("priority", t.context("label")`Priority`, { kind: "choice", choices: [] }),
+    filterOf("status", t.context("label")`Status`, {
+        kind: "choice",
+        choices: [],
+        machine: undefined,
+    }),
+    filterOf("priority", t.context("label")`Priority`, {
+        kind: "choice",
+        choices: [],
+        machine: undefined,
+    }),
     filterOf("estimate", t.context("label")`Estimate`, { kind: "number", minimum: 0 }),
     filterOf("isBlocked", t.context("label")`Blocked`, { kind: "boolean" }),
 ];
@@ -599,8 +607,8 @@ export const dataTableTasks = defineScenario({
 });
 
 /** Filter a launch task's field by what it holds. */
-function filterOf(name: string, label: Message, value: ActionValue): ObjectFilter {
-    return new ObjectFilter(new ActionInput({ name, label, presence: "optional", value }));
+function filterOf(name: string, label: Message, type: ActionType): ObjectFilter {
+    return new ObjectFilter(new ActionInput({ name, label, presence: "optional", type }));
 }
 
 /** Move between a data table's cells with the arrow keys, Home and End. */

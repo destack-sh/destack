@@ -1,5 +1,6 @@
-import { type Field, type ObjectType, ObjectValue } from "@destack/object";
-import type { JsonObject } from "@destack/schema";
+import { ActionInput, type Field, type ObjectType, ValueType } from "@destack/object";
+import { type JsonObject, type JsonValue, PlainDate, schema } from "@destack/schema";
+import { ObjectReference } from "@destack/sync";
 import * as style from "@destack/style";
 import { color, space } from "@destack/theme/tokens.stylex";
 import type { Localization } from "@destack/locale";
@@ -42,15 +43,17 @@ const styles = style.create({
 
 /** The properties of a field's value. */
 export interface ValueProperties {
-    /** The value, as its field's type reads it. */
-    readonly value: ObjectValue;
+    /** What the value is. */
+    readonly type: ValueType;
+    /** The value, absent for none. */
+    readonly value: JsonValue | undefined;
 }
 
 /** Render one field's value by its kind: a choice or an object by its icon and title. */
 export function Value(properties: ValueProperties): JSX.Element {
     const locale = useLocale();
 
-    return <>{draw(properties.value, locale())}</>;
+    return <>{draw(properties.type, properties.value, locale())}</>;
 }
 
 /** The properties of an object's field value. */
@@ -68,53 +71,73 @@ export interface ObjectFieldValueProperties {
 /** Render an object's field value as it is, another object or a person by its face. */
 export function ObjectFieldValue(properties: ObjectFieldValueProperties): JSX.Element {
     // read the value by its field, a property's under the object's properties
-    const locale = useLocale();
-    const value = () =>
-        ObjectValue.of(
-            properties.object,
-            properties.name,
-            ObjectValue.at(properties.row, properties.name),
-            locale(),
-            properties.properties,
-        );
+    const type = () => properties.object.valueType(properties.name, properties.properties);
 
-    return <Value value={value()} />;
+    return <Value type={type()} value={properties.object.value(properties.row, properties.name)} />;
 }
 
-/** Draw a value by its kind, in a reader's locale. */
-function draw(value: ObjectValue, locale: Localization): JSX.Element {
-    // write text as it is, a number in the reader's format and a time as their date
-    if (value.kind === "text") {
-        return <span {...style.attrs(styles.title)}>{value.value}</span>;
-    } else if (value.kind === "number") {
-        return (
-            <span {...style.attrs(styles.number)}>{locale.number(value.value, value.format)}</span>
-        );
-    } else if (value.kind === "time") {
-        return <span>{locale.date(value.value, { month: "short", day: "numeric" })}</span>;
-    } else if (value.kind === "date") {
-        return <span>{locale.plainDate(value.value, { month: "short", day: "numeric" })}</span>;
-    } else if (value.kind === "duration") {
-        return <span {...style.attrs(styles.number)}>{locale.duration(value.value)}</span>;
+/** Draw a value by its type, in a reader's locale. */
+function draw(type: ValueType, value: JsonValue | undefined, locale: Localization): JSX.Element {
+    // write absence muted, text as it reads, and a number in the reader's format
+    if (value === undefined) {
+        return <span {...style.attrs(styles.absent)}>{ABSENT}</span>;
+    } else if (type.kind === "text" || type.kind === "message") {
+        return <span {...style.attrs(styles.title)}>{ValueType.text(type, value, locale)}</span>;
+    } else if (type.kind === "number") {
+        const number = locale.number(schema.number().parse(value), type.format);
+
+        return <span {...style.attrs(styles.number)}>{number}</span>;
+    }
+    // write a time and a date as their day, and a duration in its largest unit
+    else if (type.kind === "time") {
+        const instant = ValueType.milliseconds(type, value);
+
+        return <span>{locale.date(instant, { month: "short", day: "numeric" })}</span>;
+    } else if (type.kind === "date") {
+        const date = PlainDate.parse(value);
+
+        return <span>{locale.plainDate(date, { month: "short", day: "numeric" })}</span>;
+    } else if (type.kind === "duration") {
+        const length = locale.duration(ValueType.milliseconds(type, value));
+
+        return <span {...style.attrs(styles.number)}>{length}</span>;
     }
     // check a true boolean
-    else if (value.kind === "boolean" && value.value) {
-        return <Icon icon="check" />;
+    else if (type.kind === "boolean") {
+        return value === true ? (
+            <Icon icon="check" />
+        ) : (
+            <span {...style.attrs(styles.absent)}>{ABSENT}</span>
+        );
     }
     // show a choice or a state by its icon and title
-    else if (value.kind === "choice" || value.kind === "state") {
+    else if (type.kind === "choice") {
+        const choice = ValueType.choice(type, value, locale);
+
         return (
             <span {...style.attrs(styles.choice)}>
-                <ChoiceIcon choice={value} />
-                <span {...style.attrs(styles.title)}>{value.title}</span>
+                <ChoiceIcon choice={choice} />
+                <span {...style.attrs(styles.title)}>{choice.title}</span>
             </span>
         );
     }
+    // show another object or a principal as its chip
+    else if (type.kind === "object" || type.kind === "person") {
+        return (
+            <ObjectChip reference={ObjectReference.parse(value)}>
+                <ObjectChipTrigger variant="plain">
+                    <ObjectChipIcon />
+                    <ObjectChipTitle />
+                </ObjectChipTrigger>
+                <ObjectChipPreview />
+            </ObjectChip>
+        );
+    }
     // show a list of texts as badges
-    else if (value.kind === "texts") {
+    else if (ActionInput.item(type)?.kind === "text") {
         return (
             <Cluster space="1">
-                <For each={value.value}>
+                <For each={schema.array(schema.string()).parse(value)}>
                     {(text) => (
                         <Badge variant="soft" color="gray">
                             {text}
@@ -124,24 +147,7 @@ function draw(value: ObjectValue, locale: Localization): JSX.Element {
             </Cluster>
         );
     }
-    // show another object or a principal as its chip
-    else if (value.kind === "reference" || value.kind === "subject") {
-        return (
-            <ObjectChip reference={value.value}>
-                <ObjectChipTrigger variant="plain">
-                    <ObjectChipIcon />
-                    <ObjectChipTitle />
-                </ObjectChipTrigger>
-                <ObjectChipPreview />
-            </ObjectChip>
-        );
-    }
-    // show structure as its JSON, muted
-    else if (value.kind === "json") {
-        return (
-            <span {...style.attrs(styles.absent, styles.title)}>{JSON.stringify(value.value)}</span>
-        );
-    }
 
-    return <span {...style.attrs(styles.absent)}>{ABSENT}</span>;
+    // show other structure as its JSON, muted
+    return <span {...style.attrs(styles.absent, styles.title)}>{JSON.stringify(value)}</span>;
 }

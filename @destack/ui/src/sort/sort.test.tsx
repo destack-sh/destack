@@ -3,14 +3,18 @@ import { expect, test } from "@destack/test";
 import { createSignal, flush } from "@destack/view";
 import { render, stubPopovers } from "@destack/view/test";
 import { type Message, t } from "@destack/locale";
-import { ActionInput, type ActionValue } from "@destack/object";
+import { ActionInput, type ActionType } from "@destack/object";
 import { Sort, SortAdd, SortControl, SortList } from "./index.ts";
 
 /** The fields of a task. */
 const SORTS = [
-    sortOf("title", t.context("label")`Title`, { kind: "text" }),
-    sortOf("due", t.context("label")`Due`, { kind: "time" }),
-    sortOf("state", t.context("label")`State`, { kind: "choice", choices: [] }),
+    sortOf("title", t.context("label")`Title`, { kind: "text", form: "plain" }),
+    sortOf("due", t.context("label")`Due`, {
+        kind: "time",
+        unit: "millisecond",
+        precision: "minute",
+    }),
+    sortOf("state", t.context("label")`State`, { kind: "choice", choices: [], machine: undefined }),
 ];
 
 test("edit sort fields", () => {
@@ -118,6 +122,6 @@ test("describe directions in words", () => {
 });
 
 /** Sort tasks by a field holding a value of some kind. */
-function sortOf(name: string, label: Message, value: ActionValue): ActionInput {
-    return new ActionInput({ name, label, presence: "optional", value });
+function sortOf(name: string, label: Message, type: ActionType): ActionInput {
+    return new ActionInput({ name, label, presence: "optional", type });
 }

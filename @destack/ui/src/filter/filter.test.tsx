@@ -1,6 +1,6 @@
 import type { JsonCondition } from "@destack/db";
 import { Locale, Localization, type Message, t } from "@destack/locale";
-import { ActionInput, type ActionValue, ObjectFilter } from "@destack/object";
+import { ActionInput, type ActionType, ObjectFilter } from "@destack/object";
 import { present } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { createSignal, flush } from "@destack/view";
@@ -22,10 +22,18 @@ const STATES = [
 
 /** The fields of a task. */
 const FILTERS = [
-    filterOf("title", t.context("label")`Title`, { kind: "text" }),
-    filterOf("state", t.context("label")`State`, { kind: "choice", choices: STATES }),
+    filterOf("title", t.context("label")`Title`, { kind: "text", form: "plain" }),
+    filterOf("state", t.context("label")`State`, {
+        kind: "choice",
+        choices: STATES,
+        machine: undefined,
+    }),
     filterOf("estimate", t.context("label")`Estimate`, { kind: "number" }),
-    filterOf("due", t.context("label")`Due`, { kind: "time" }),
+    filterOf("due", t.context("label")`Due`, {
+        kind: "time",
+        unit: "millisecond",
+        precision: "minute",
+    }),
     filterOf("isPinned", t.context("label")`Pinned`, { kind: "boolean" }),
 ];
 
@@ -397,6 +405,6 @@ test("resolve the objects a condition names", async () => {
 });
 
 /** Filter a task's field by what it holds. */
-function filterOf(name: string, label: Message, value: ActionValue): ObjectFilter {
-    return new ObjectFilter(new ActionInput({ name, label, presence: "optional", value }));
+function filterOf(name: string, label: Message, type: ActionType): ObjectFilter {
+    return new ObjectFilter(new ActionInput({ name, label, presence: "optional", type }));
 }

@@ -1824,7 +1824,7 @@ export function MenuValue(properties: {
     // take a number or text on Enter, a number only once it reads as one
     const enter = (event: KeyboardEvent & { readonly currentTarget: HTMLInputElement }) => {
         const { value, valueAsNumber } = event.currentTarget;
-        const isNumber = input.value.kind === "number";
+        const isNumber = input.type.kind === "number";
         if (event.key === "Enter" && !(isNumber && Number.isNaN(valueAsNumber))) {
             event.preventDefault();
             take(isNumber ? valueAsNumber : value);
@@ -1833,11 +1833,11 @@ export function MenuValue(properties: {
 
     return (
         <Show
-            when={input.value.kind === "date"}
+            when={input.type.kind === "date"}
             fallback={
                 <Input
                     aria-label={input.title(locale())}
-                    type={input.value.kind === "number" ? "number" : "text"}
+                    type={input.type.kind === "number" ? "number" : "text"}
                     value={draft() ?? written()}
                     onInput={(event) => setDraft(event.currentTarget.value)}
                     onKeyDown={enter}
@@ -1856,7 +1856,7 @@ export function MenuValue(properties: {
 
 /** Report whether a menu takes an input's value in place, as a day or in a field. */
 MenuValue.isTaken = (input: ActionInput | undefined): boolean =>
-    input !== undefined && TAKEN_KINDS.has(input.value.kind);
+    input !== undefined && TAKEN_KINDS.has(input.type.kind);
 
 /** Render a choice's icon and title in a menu item. */
 function MenuChoiceLabel(properties: {

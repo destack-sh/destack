@@ -35,8 +35,8 @@ test("label every property", () => {
         Object.entries(component.properties).flatMap(([key, definition]) => {
             const input = ActionInput.of(key, definition);
             const untitled =
-                input.value.kind === "choice"
-                    ? input.value.choices.filter(
+                input.type.kind === "choice"
+                    ? input.type.choices.filter(
                           (choice) =>
                               choice.title === undefined &&
                               typeof choice.value === "string" &&
@@ -125,22 +125,20 @@ function otherValuesOf(
     if (definition === undefined) {
         return [];
     }
-    const { value, presence } = ActionInput.of(key, definition);
-    if (value.kind === "choice") {
-        return value.choices.map((choice) => choice.value).filter((each) => each !== current);
-    } else if (value.kind === "boolean") {
+    const { type, presence } = ActionInput.of(key, definition);
+    if (type.kind === "choice") {
+        return type.choices.map((choice) => choice.value).filter((each) => each !== current);
+    } else if (type.kind === "boolean") {
         return [current !== true];
-    } else if (value.kind === "number") {
-        const number = typeof current === "number" ? current : (value.minimum ?? 0);
+    } else if (type.kind === "number") {
+        const number = typeof current === "number" ? current : (type.minimum ?? 0);
 
-        return [
-            value.maximum !== undefined && number + 1 > value.maximum ? number - 1 : number + 1,
-        ];
-    } else if (value.kind === "text") {
+        return [type.maximum !== undefined && number + 1 > type.maximum ? number - 1 : number + 1];
+    } else if (type.kind === "text") {
         return [current === "Changed" ? "Changed again" : "Changed"];
     }
     // clear an optional JSON value, such as a paint
-    else if (value.kind === "json" && presence === "optional" && current !== undefined) {
+    else if (type.kind === "json" && presence === "optional" && current !== undefined) {
         return [undefined];
     }
 

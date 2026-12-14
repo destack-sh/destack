@@ -1,7 +1,7 @@
 import { ORIENTATION } from "../position/index.ts";
 import { type Localization, plural, t } from "@destack/locale";
 import {
-    type ActionValue,
+    type ActionType,
     type Choice,
     type Comparison,
     type ObjectFilter,
@@ -394,7 +394,7 @@ export function FilterField(properties: FilterElementProperties): JSX.Element {
                 >
                     {(each) => (
                         <>
-                            <ValueIcon type={each().input.value} icon={each().input.icon} />
+                            <ValueIcon type={each().input.type} icon={each().input.icon} />
                             {each().input.title(locale())}
                         </>
                     )}
@@ -611,15 +611,13 @@ export function FilterEditor(properties: {
     // find the objects of an object filter as it opens, before the person types
     untrack(() => control.search(name(), ""));
     const listing = createMemo(() => control.choices(name(), locale()));
-    const entered = (): ActionValue | undefined => {
+    const entered = (): ActionType | undefined => {
         // type what is not chosen from a list
-        const type = field()?.input.value;
+        const type = field()?.input.type;
 
         return type === undefined || type.kind === "choice" || type.kind === "object"
             ? undefined
-            : type.kind === "number" || type.kind === "json"
-              ? type
-              : { kind: type.kind };
+            : type;
     };
     const choices = (): readonly Choice[] => (arity() === "span" ? spans() : listing());
     const isListed = (): boolean =>
@@ -845,7 +843,7 @@ export function FilterAdd(properties: FilterAddProperties): JSX.Element {
                                             add((id) => control.add(input.name, [], id), true)
                                         }
                                     >
-                                        <ValueIcon type={input.value} icon={input.icon} />
+                                        <ValueIcon type={input.type} icon={input.icon} />
                                         {input.title(locale())}
                                     </CommandItem>
                                 )}
@@ -873,7 +871,7 @@ export function FilterAdd(properties: FilterAddProperties): JSX.Element {
                                                     }
                                                 >
                                                     <ValueIcon
-                                                        type={input.value}
+                                                        type={input.type}
                                                         icon={input.icon}
                                                     />
                                                     <span {...style.attrs(styles.of)}>
@@ -1162,7 +1160,7 @@ function wordsOf(
     locale: Localization,
 ): string {
     // write each value as its field's kind is read, and count many
-    const held = control.filter(rule.field)?.input.value;
+    const held = control.filter(rule.field)?.input.type;
     const arity = control.comparison(rule)?.arity;
     const words = rule.values
         .filter((value) => value !== null)
@@ -1182,7 +1180,7 @@ function wordsOf(
 function wordOf(
     value: JsonValue,
     choices: readonly Choice[],
-    held: ActionValue | undefined,
+    held: ActionType | undefined,
     arity: Comparison["arity"] | undefined,
     locale: Localization,
 ): string {

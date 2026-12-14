@@ -10,9 +10,11 @@ const ICONS: Readonly<Record<ValueKind, IconName>> = {
     number: "hash",
     boolean: "square-check",
     time: "clock",
+    duration: "timer",
     date: "calendar",
     choice: "circle-chevron-down",
     person: "user",
+    message: "languages",
     object: "box",
     json: "braces",
 };

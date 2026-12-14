@@ -1,5 +1,5 @@
 import type { Message } from "@destack/locale";
-import { ActionInput, type ActionValue } from "@destack/object";
+import { ActionInput, type ActionType } from "@destack/object";
 import type { ObjectStoreDescription } from "@destack/object/client";
 import { type schema, SchemaReference } from "@destack/schema";
 import type { JSX } from "@destack/view";
@@ -53,7 +53,7 @@ export class SchemaInputs {
     }
 
     /** Find the input of a value's named schema. */
-    find(type: ActionValue): SchemaInput | undefined {
+    find(type: ActionType): SchemaInput | undefined {
         // read the schema name of a JSON value
         const name = type.kind === "json" ? SchemaReference.root(type.schema) : null;
 
@@ -61,7 +61,7 @@ export class SchemaInputs {
     }
 
     /** Read the placement of a value's input. */
-    placement(type: ActionValue): SchemaInputPlacement {
+    placement(type: ActionType): SchemaInputPlacement {
         // set a list of rows below its label, and tags or toggles beside it
         const item = ActionInput.item(type);
         const isRows = item !== undefined && item.kind !== "text" && item.kind !== "choice";
