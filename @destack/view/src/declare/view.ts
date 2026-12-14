@@ -20,7 +20,7 @@ import type { ActionDeclaration } from "../palette/declaration.ts";
 import type { JSX } from "@solidjs/web";
 import { type Component, createContext } from "solid-js";
 import { Failure } from "@destack/error";
-import { createComponent, isServer } from "../solid/component.ts";
+import { createComponent } from "../solid/component.ts";
 import { Errored } from "../solid/flow.ts";
 import { Loading } from "../solid/loading.ts";
 import { ViewState } from "./state.ts";
@@ -433,7 +433,7 @@ export class ViewScreens {
 
         return createComponent(Errored, {
             fallback: (thrown: () => unknown, reset: () => void) =>
-                createComponent(error, { failure: fail(thrown()), retry: reset }),
+                createComponent(error, { failure: ViewState.report(thrown()), retry: reset }),
             get children() {
                 return createComponent(Loading, {
                     get fallback() {
@@ -762,17 +762,6 @@ export const ViewEntry = {
         return `${ViewEntry.prefix}${name}/module`;
     },
 };
-
-/** Read a view's failure, reporting an unexpected one in a browser. */
-function fail(error: unknown): Failure {
-    // report an unexpected failure in a browser, as a server's stream reports its own
-    const failure = Failure.of(error);
-    if (!isServer && ViewState.of(failure) === "failed") {
-        globalThis.reportError(error);
-    }
-
-    return failure;
-}
 
 /** Read a view's keys by action: each action's bindings, in the order the view lists them. */
 function keysOf(
