@@ -36,6 +36,8 @@ export const PLATFORM = {
         "machines",
         "computer",
         "stack",
+        "bridge",
+        "bridges",
         "package",
         "packages",
         "installation",
