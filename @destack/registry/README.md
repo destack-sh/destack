@@ -4,7 +4,8 @@ Publish and resolve packages, releases and channels, and push builds and Git, th
 
 ## Overview
 
-`@destack/registry` is the npm registry's model as a protocol: object types and mounts that any package can implement, such as the forge in every account's home.
+`@destack/registry` is Destack's package registry, like the npm registry in object types that any package can implement.
+You publish and resolve packages, and `@destack/forge` implements the registry in every account's home.
 
 1. **Publishing**: push an image, and publish the account's packages in it as `release` objects.
 2. **Channels**: point named lines of releases, such as `latest`, at a release.
@@ -96,7 +97,7 @@ export async function publish(
 
 ### Channels
 
-Each channel is a dist-tag: npm clients read `latest` and the others by name, and no channel points at a yanked release.
+Each channel is a dist-tag: npm clients read `latest` and the others by name, and a channel does not point at a yanked release.
 
 ```ts
 import type { ObjectClient, ObjectsOf } from "@destack/object/client";
@@ -172,13 +173,13 @@ export const protocols = [registryPackage];
 
 ### npm registry
 
-Packages, versions and dist-tags follow the npm registry.
+Packages, versions and dist-tags follow the npm registry protocol, which the home of each publisher implements.
 
-| npm registry          | `@destack/registry`    | Difference                                                   |
-| --------------------- | ---------------------- | ------------------------------------------------------------ |
-| a tarball per version | a release by its image | Builds and images are pushed as an OCI client pushes images. |
-| one registry          | each publisher's       | Any package can implement it, in the publisher's home.       |
-| dist-tags             | `channel`              | Objects installations follow.                                |
-| `npm deprecate`       | `release.deprecate`    | Deprecated releases still resolve, with a message.           |
-| `npm install`         | the `npm` mount        | Read-only: a listing and each release's source tarball.      |
-| `pnpm -r publish`     | `package.publish`      | One publish releases the images' packages, required first.   |
+| npm registry          | `@destack/registry`    | Difference                    |
+| --------------------- | ---------------------- | ----------------------------- |
+| a tarball per version | a release by its image | images pushed like OCI images |
+| one registry          | each publisher's       | in the publisher's home       |
+| dist-tags             | `channel`              | objects installations follow  |
+| `npm deprecate`       | `release.deprecate`    |                               |
+| `npm install`         | the `npm` mount        | read-only                     |
+| `pnpm -r publish`     | `package.publish`      | required packages first       |
