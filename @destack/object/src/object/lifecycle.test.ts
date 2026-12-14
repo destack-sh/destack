@@ -5,6 +5,8 @@ import { Scope } from "@destack/sync";
 import { expect, onTestFinished, refusal, test } from "@destack/test";
 import { TestDatabase } from "@destack/db/test";
 import { defineObject, definePackage, expiring, field, shareable } from "../index.ts";
+import { METHOD_KINDS } from "../method/kind.ts";
+import { ObjectLifecycle, type ObjectPhase } from "./lifecycle.ts";
 import objectPackage from "../package.ts";
 import { DeviceReplica } from "../device/index.ts";
 import { TestObjectStore, testIdentity } from "../test/index.ts";
@@ -30,6 +32,56 @@ const voucher = defineObject(
 const vouchersPackage = definePackage({
     ...testIdentity,
     objects: [...Object.values(objectPackage.objects), voucher],
+});
+
+test("allow methods by phase", () => {
+    // list the kinds each phase allows from outside the package, as reads and as writes
+    const lifecycle = new ObjectLifecycle({}, []);
+    const phases: ObjectPhase[] = [
+        "deleting",
+        "trashed",
+        "expired",
+        "suspended",
+        "archived",
+        "template",
+        "live",
+    ];
+    const allowed = (phase: ObjectPhase, mutates: boolean) =>
+        METHOD_KINDS.filter((kind) => lifecycle.allows({ kind, mutates }, phase));
+    const matrix = phases.map((phase) => ({
+        phase,
+        reads: allowed(phase, false),
+        writes: allowed(phase, true),
+        isParent: lifecycle.allowsChild(phase),
+    }));
+
+    // allow every kind but the trash's and the archive's own outside those phases
+    const others = METHOD_KINDS.filter((kind) => !["restore", "purge", "unarchive"].includes(kind));
+    const trash = ["get", "restore", "purge", "relationships"];
+    expect(matrix).toEqual([
+        {
+            phase: "deleting",
+            reads: METHOD_KINDS,
+            writes: others.filter((kind) => kind !== "delete"),
+            isParent: false,
+        },
+        { phase: "trashed", reads: trash, writes: trash, isParent: false },
+        { phase: "expired", reads: [], writes: [], isParent: false },
+        { phase: "suspended", reads: METHOD_KINDS, writes: others, isParent: true },
+        {
+            phase: "archived",
+            reads: METHOD_KINDS,
+            writes: ["delete", "unarchive", "grant", "revoke"],
+            isParent: false,
+        },
+        {
+            phase: "template",
+            reads: METHOD_KINDS,
+            writes: ["update", "delete", "move", "grant", "revoke", "edit"],
+            isParent: true,
+        },
+        { phase: "live", reads: METHOD_KINDS, writes: others, isParent: true },
+    ]);
 });
 
 test("remove an expired object from reads and live queries", async () => {
