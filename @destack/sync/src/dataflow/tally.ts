@@ -49,6 +49,11 @@ export class Tally implements Result {
     readonly #measures: Readonly<Record<string, Measure>>;
     /** The columns sums and averages add up. */
     readonly #summed: readonly string[];
+    /** The min and max measure entries. */
+    readonly #extremeMeasures: readonly (readonly [
+        string,
+        { readonly function: "min" | "max"; readonly column: string },
+    ])[];
     /** The rows of the group. */
     #count: number;
     /** The sums of the added-up columns, by property. */
@@ -75,6 +80,11 @@ export class Tally implements Result {
         this.group = group;
         this.#measures = measures;
         this.#summed = Tally.#summedColumns(measures);
+        this.#extremeMeasures = Object.entries(measures).flatMap(([name, measure]) =>
+            measure.function === "min" || measure.function === "max"
+                ? [[name, { function: measure.function, column: measure.column }] as const]
+                : [],
+        );
         this.sequence = measurement.sequence;
         this.#count = measurement.rows;
         this.#counts =
@@ -84,10 +94,8 @@ export class Tally implements Result {
         for (const [column, summed] of Object.entries(measurement.sums)) {
             this.#sums.set(column, summed);
         }
-        for (const [name, measure] of Object.entries(measures)) {
-            if (measure.function === "min" || measure.function === "max") {
-                this.#extremes.set(name, measurement.extremes[name] ?? null);
-            }
+        for (const [name] of this.#extremeMeasures) {
+            this.#extremes.set(name, measurement.extremes[name] ?? null);
         }
     }
 
@@ -280,10 +288,7 @@ export class Tally implements Result {
 
         // take each extreme from the counted values, or lose it without them
         let isExact = true;
-        for (const [name, measure] of Object.entries(this.#measures)) {
-            if (measure.function !== "min" && measure.function !== "max") {
-                continue;
-            }
+        for (const [name, measure] of this.#extremeMeasures) {
             const value = row[measure.column] ?? null;
             if (value === null) {
                 continue;
