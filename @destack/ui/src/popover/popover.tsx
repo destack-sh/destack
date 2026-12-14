@@ -580,7 +580,13 @@ export class HoverPopover<Payload = unknown> extends PopoverState<Payload> {
 
     /** Close the popover as the pointer leaves its trigger, unless it heads for the popover. */
     leave(event: HoverEvent): void {
-        this.#polygon.enter(event, this.isOpen() ? this.content : undefined);
+        // head for the open popover, else close at once
+        const { content } = this;
+        if (this.isOpen() && content !== undefined) {
+            this.#polygon.enter(event, content);
+        } else {
+            this.#polygon.stop();
+        }
         this.#polygon.defer(
             () => true,
             () => this.closeLater(new OpenChange("trigger-hover")),

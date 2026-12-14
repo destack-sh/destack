@@ -51,15 +51,14 @@ export class SafePolygon {
         onCleanup(() => this.stop());
     }
 
-    /** Follow a pointer that leaves a trigger until it arrives at its overlay or turns away. */
-    enter(event: HoverEvent, overlay: HTMLElement | undefined): void {
-        // read where it left, and leave a pointer without an overlay to head for alone
+    /** Follow a pointer from a trigger until it arrives at the open overlay or turns away. */
+    enter(event: HoverEvent, overlay: HTMLElement): void {
+        // read where it left, and leave a pointer already over the overlay alone
         this.stop();
         const trigger = event.target.getBoundingClientRect();
         const exit = { x: trigger.left + event.x, y: trigger.top + event.y };
-        const distance =
-            overlay === undefined ? 0 : distanceOf(exit, overlay.getBoundingClientRect());
-        if (overlay === undefined || distance === 0) {
+        const distance = distanceOf(exit, overlay.getBoundingClientRect());
+        if (distance === 0) {
             return;
         }
 

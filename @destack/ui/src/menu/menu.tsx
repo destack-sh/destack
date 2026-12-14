@@ -730,11 +730,15 @@ export class MenuState<Payload = unknown> {
         });
     }
 
-    /** Let the pointer leave the trigger of a submenu on its way to it. */
+    /** Let the pointer leave the trigger of an open submenu on its way to it. */
     leaveTrigger(event: HoverEvent): void {
+        // follow the way to this submenu once open, leaving the way to another open one alone
         this.#timer.clear();
         const parent = present(this.parent, "the submenu's parent menu");
-        parent.polygon.enter(event, untrack(this.isOpen) ? this.#content : undefined);
+        const content = this.#content;
+        if (untrack(this.isOpen) && content !== undefined) {
+            parent.polygon.enter(event, content);
+        }
     }
 
     /** Highlight an item: the DOM focus, or the search's highlight in a menu with a search. */
