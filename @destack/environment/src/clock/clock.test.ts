@@ -66,3 +66,21 @@ test("run timers by handle", async () => {
         pending: 0,
     });
 });
+
+test("read a moment and run on from it", async () => {
+    // start at noon and run on with the system clock's timers
+    vi.setSystemTime(Date.parse("2026-12-14T08:00:00Z"));
+    const noon = Clock.at(Clock.system, Date.parse("2026-10-01T12:00:00Z"));
+    const start = new Date(noon.now()).toISOString();
+    let isDone = false;
+    const sleeping = noon.sleep(1000).then(() => (isDone = true));
+    await vi.advanceTimersByTimeAsync(1000);
+    await sleeping;
+
+    // expect it to read noon, then a second later once its sleep ends
+    expect({ start, later: new Date(noon.now()).toISOString(), isDone }).toEqual({
+        start: "2026-10-01T12:00:00.000Z",
+        later: "2026-10-01T12:00:01.000Z",
+        isDone: true,
+    });
+});
