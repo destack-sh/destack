@@ -646,24 +646,29 @@ export class Prediction {
         return counts;
     }
 
-    /** Follow how many mutations are pending, yielding each change. */
-    async *waiting(database: DatabaseConnection, signal: AbortSignal): AsyncGenerator<number> {
-        // recount after writes to these tables
+    /** Follow the pending mutations by identifier, in order, yielding each change. */
+    async *waiting(
+        database: DatabaseConnection,
+        signal: AbortSignal,
+    ): AsyncGenerator<readonly string[]> {
+        // reread after writes to these tables
         const read = [mutation, replicaPosition].map((table) => table[TABLE].sqlName);
         const isWritten = async (tables: ReadonlySet<string>) =>
             read.some((table) => tables.has(table));
 
-        // count the pending mutations, yielding each changed count
-        let yielded: number | undefined;
+        // read the pending mutations, yielding each changed list
+        let yielded: string | undefined;
         while (!signal.aborted) {
             const { generation } = database.state.commits;
-            const [counted] = await database
-                .select({ waiting: count() })
+            const rows = await database
+                .select({ id: mutation.id })
                 .from(mutation)
-                .where(Prediction.#pending());
-            const { waiting } = present(counted, "a count's row");
-            if (waiting !== yielded) {
-                yielded = waiting;
+                .where(Prediction.#pending())
+                .orderBy(mutation.position);
+            const waiting = rows.map((row) => row.id);
+            const listed = waiting.join(" ");
+            if (listed !== yielded) {
+                yielded = listed;
                 yield waiting;
             }
 

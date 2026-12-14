@@ -417,7 +417,7 @@ test("read and count pending mutations", async () => {
 
 test("follow pending mutations", async () => {
     const simulation = testSimulation({ seed: 1, start: START });
-    // follow the count while three notes are predicted
+    // follow the pending ones while three notes are predicted
     const client = await open({
         simulation,
         tables: [note, ...replicaTables, ...predictionTables],
@@ -425,15 +425,15 @@ test("follow pending mutations", async () => {
     const prediction = predicting([note]);
     const notes = new Replica({ name: "notes", scope: "inbox", tables: [note] });
     await replicate(notes, client, [page(1, [], { reset: true })], prediction);
-    const counts: number[] = [];
+    const lists: (readonly string[])[] = [];
     const stopping = new AbortController();
     const following = (async () => {
         for await (const waiting of prediction.waiting(client, stopping.signal)) {
-            counts.push(waiting);
+            lists.push(waiting);
         }
     })();
     const settled = async (expected: number) => {
-        await expect.poll(() => counts.at(-1)).toBe(expected);
+        await expect.poll(() => lists.at(-1)?.length).toBe(expected);
     };
     await settled(0);
     for (const [id, created] of zip(IDS, NOTES)) {
@@ -443,7 +443,7 @@ test("follow pending mutations", async () => {
 
             return { kind: "add", calls, result: undefined };
         });
-        await settled(counts.length);
+        await settled(lists.length);
     }
 
     // acknowledge the first and reject the second, leaving the third
@@ -452,8 +452,15 @@ test("follow pending mutations", async () => {
     stopping.abort();
     await expect(following).rejects.toBe(stopping.signal.reason);
 
-    // count after each commit: three added, then the acknowledgement and the rejection one by one
-    expect(counts).toEqual([0, 1, 2, 3, 2, 1]);
+    // list after each commit: three added in order, then the acknowledgement and the rejection one by one
+    expect(lists).toEqual([
+        [],
+        [IDS[0]],
+        [IDS[0], IDS[1]],
+        [IDS[0], IDS[1], IDS[2]],
+        [IDS[1], IDS[2]],
+        [IDS[2]],
+    ]);
 });
 
 test("predict branch edits", async () => {
