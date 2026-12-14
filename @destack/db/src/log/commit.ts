@@ -353,13 +353,11 @@ export class ChangeSet {
         try {
             await database.transaction(
                 async (transaction) => {
-                    // take the commit lock, read the position and send the changes in one round trip
-                    const locked = transaction.log.serialize();
-                    const reading =
-                        reads.tables.length === 0 ? undefined : transaction.log.position();
+                    // lock and read the log head when validating reads, pipelined with the writes
+                    const reading = reads.tables.length === 0 ? undefined : transaction.log.lock();
                     const writing = this.apply(transaction);
-                    const settled = await Promise.allSettled([locked, reading, writing]);
-                    const [, read, written] = settled;
+                    const settled = await Promise.allSettled([reading, writing]);
+                    const [read, written] = settled;
                     position = read.status === "fulfilled" ? read.value : undefined;
 
                     // refuse once a commit since the base touched a read

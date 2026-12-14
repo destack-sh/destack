@@ -42,8 +42,8 @@ onSqlite(
             {
                 dialect: "postgresql",
                 format: "destack.db.database/10",
-                tables: "b03c0630a1fb0ebea13699659b13e7205e34dd6b901971cf1ac823e4493f5f97",
-                triggerCacheKey: 7,
+                tables: "7585a396da9be83731174ce1a99d1286d011fceb2dfd4b9b091ca3d021e2687a",
+                triggerCacheKey: 8,
                 triggers: "97c383be013476866ef0728b194f551aebaaf5caaf25652cce66b177c370f2ab",
             },
         ]);

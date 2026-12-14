@@ -8,7 +8,7 @@ import type { Column } from "../table/column.ts";
 import type { Dialect } from "../dialect/dialect.ts";
 import { DatabaseError } from "../error/error.ts";
 import { SpanPath, abortTrace } from "@destack/environment";
-import { COMMIT_LOCK, LOG_EPOCH, LOG_CHECKPOINT, LOG_START, LOG_REPLICA, LOG } from "./schema.ts";
+import { LOG_EPOCH, LOG_CHECKPOINT, LOG_START, LOG_REPLICA, LOG } from "./schema.ts";
 import { describeLog } from "./schema.ts";
 import type { StagedChange } from "./transaction.ts";
 import { LogEntry, type SequencedEntry } from "./entry.ts";
@@ -417,13 +417,20 @@ export class Log {
         }
     }
 
-    /** Block the log's other commits until this transaction ends. */
-    async serialize(): Promise<void> {
+    /** Block the log's other commits until this transaction ends and read the current head. */
+    async lock(): Promise<LogPosition> {
+        // lock and read the PostgreSQL head in one volatile call so the read sees every earlier commit
         if (this.database.dialect === "postgresql") {
-            await SERIALIZE.run(this.database, {
-                schema: present(this.database.state.schema, "the database's schema"),
-            });
+            const [row] = await LOCK.all(this.database, {});
+
+            return {
+                log: LogColumn.text(row?.["log"]),
+                epoch: LogColumn.text(row?.["epoch"]),
+                sequence: LogColumn.integer(row?.["sequence"]),
+            };
         }
+
+        return await this.position();
     }
 
     /** Read the scope of the log's rows: its owner's identity. */
@@ -1568,10 +1575,9 @@ const HEAD_READS = {
 /** The pragma reading a SQLite file's data version, which another connection's commit changes. */
 const DATA_VERSION = "PRAGMA data_version";
 
-/** The statement taking the log's commit lock in a PostgreSQL schema. */
-const SERIALIZE = new Statement(
-    (value) =>
-        sql`SELECT pg_advisory_xact_lock(${sql.raw(String(COMMIT_LOCK))}, hashtext(${value("schema")}))`,
+/** The statement taking the log's commit lock and reading its head in PostgreSQL. */
+const LOCK = new Statement(
+    () => sql`SELECT log, epoch, sequence FROM ${sql.relation(`${LOG}_lock`)}()`,
 );
 
 /** The statements reading log entries after a sequence: a page or a transaction's rest. */

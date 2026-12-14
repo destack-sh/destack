@@ -19,7 +19,7 @@ const NOTIFICATION_BYTES = 7_800;
 
 /** The PostgreSQL log: its tables, functions and triggers. */
 export const postgresLog: LogDialect = {
-    triggerCacheKey: 7,
+    triggerCacheKey: 8,
     create: () => createPostgresLog(),
     install: (table, description) => postgresLogTriggers(table, description),
     remove: (table) => [
@@ -34,6 +34,7 @@ function createPostgresLog(): readonly string[] {
     return [
         ...createLogTables(),
         ...createEpoch(),
+        createLock(),
         createStamp(),
         createStaged(),
         createInsert(),
@@ -72,6 +73,23 @@ function createLogTables(): string[] {
             sequence BIGINT NOT NULL
         )`,
     ];
+}
+
+/** Create the function taking the commit lock and reading the log head in one round trip. */
+function createLock(): string {
+    return `CREATE OR REPLACE FUNCTION ${quote(`${LOG}_lock`)}()
+        RETURNS TABLE (log TEXT, epoch TEXT, sequence BIGINT)
+        LANGUAGE plpgsql VOLATILE SET search_path FROM CURRENT AS $$
+        BEGIN
+            PERFORM pg_advisory_xact_lock(${COMMIT_LOCK}, hashtext(current_schema()));
+            RETURN QUERY SELECT
+                (SELECT entry.log FROM ${quote(LOG_EPOCH)} AS entry WHERE entry.slot = 1),
+                (SELECT entry.epoch FROM ${quote(LOG_EPOCH)} AS entry WHERE entry.slot = 1),
+                GREATEST(
+                    COALESCE((SELECT max(entry.sequence) FROM ${quote(LOG)} AS entry WHERE entry.kind = 'commit'), 0),
+                    COALESCE((SELECT max(entry.sequence) FROM ${quote(LOG_START)} AS entry), 0)
+                );
+        END $$`;
 }
 
 /** Create the stamp a logging transaction calls last. */

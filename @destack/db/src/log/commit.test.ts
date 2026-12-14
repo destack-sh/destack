@@ -1280,23 +1280,18 @@ test("batch inserts updates and deletes", async () => {
     });
 
     // write the slugs and nulls, one statement per group of rows
-    const isPostgres = TestDatabase.target() === "postgresql";
-    const stamp = isPostgres ? { "queries{SELECT}": 1 } : {};
     const statements = {
         inserting: {
             "queries{INSERT:destack__db__commit_entry}": 1,
             "queries{SELECT:__destack_log_epoch}": 1,
-            ...stamp,
             "queries{TRANSACTION}": 1,
         },
         updating: {
-            ...stamp,
             "queries{TRANSACTION}": 1,
             "queries{UPDATE:destack__db__commit_entry}": 2,
         },
         deleting: {
             "queries{DELETE:destack__db__commit_entry}": 1,
-            ...stamp,
             "queries{TRANSACTION}": 1,
         },
     };
