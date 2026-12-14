@@ -17,8 +17,6 @@ import {
     provisioned,
 } from "../index.ts";
 import { claim } from "../../tests/fixture/claim.ts";
-import * as objectRoot from "../index.ts";
-import * as accessRoot from "@destack/access";
 import { TABLE, declareState } from "@destack/db";
 import { textChunk } from "../text/index.ts";
 import { space } from "../test/space.ts";
@@ -113,40 +111,6 @@ test("describe permissions", () => {
     expect(misdescribedNotes).toThrow(
         new TypeError("object 'note' describes no permission 'delete'"),
     );
-});
-
-test("index root exports", () => {
-    // index the roots' namespaces as a reference, then compare every value either index records
-    const reference = new ExportIndex({
-        "@destack/object": objectRoot,
-        "@destack/access": accessRoot,
-    });
-    const loaded = ExportIndex.loaded();
-    const values = Object.values(objectRoot).flatMap((value): unknown[] => {
-        const members: unknown[] =
-            typeof value === "object" && value !== null ? Object.values(value) : [];
-
-        return [value, ...members];
-    });
-    const differing = values
-        .filter(
-            (value) =>
-                JSON.stringify(reference.locate(value)) !== JSON.stringify(loaded.locate(value)),
-        )
-        .map((value) => [reference.locate(value), loaded.locate(value)]);
-
-    // compare the paths of the declarations and tables both find, in any order
-    const paths = (found: readonly unknown[]) =>
-        found.map((value) => JSON.stringify(reference.locate(value))).toSorted();
-    expect({
-        differing,
-        declarations: paths(loaded.declarations()),
-        tables: paths(loaded.tables()),
-    }).toEqual({
-        differing: [],
-        declarations: paths(reference.declarations()),
-        tables: paths(reference.tables()),
-    });
 });
 
 /** Boxes a provider provisions. */
@@ -656,7 +620,7 @@ test("describe handled methods", () => {
     // write the method as its path, which resolves to the type's method
     expect({
         written,
-        isSame: ExportIndex.loaded().resolve(path) === invitation.methods.create,
+        isSame: ExportIndex.root().resolve(path) === invitation.methods.create,
     }).toEqual({
         written: { $export: path },
         isSame: true,
@@ -688,7 +652,7 @@ test("refuse unexported handled methods", () => {
         ),
     );
     expect(() =>
-        ExportIndex.loaded().resolve({ package: "@destack/object", path: ["nothing"] }),
+        ExportIndex.root().resolve({ package: "@destack/object", path: ["nothing"] }),
     ).toThrow("the export @destack/object#nothing");
 });
 

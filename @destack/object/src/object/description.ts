@@ -1,6 +1,7 @@
 import { Message } from "@destack/locale";
 import { IconDeclaration } from "@destack/icon/declare";
 import * as accessExports from "@destack/access";
+import * as objectExports from "../index.ts";
 import { Policy, PolicySubject } from "@destack/access";
 import { TABLE, Table, DatabaseState, Placeholder } from "@destack/db";
 import {
@@ -29,41 +30,7 @@ import { PackageDescription, SERVER_EXPORT } from "../declare/description.ts";
 import { InstallationKind } from "../declare/binding.ts";
 import { MethodDescription, ObjectType, type ObjectDefinition } from "./object.ts";
 import { TEXT_READ } from "../text/policy.ts";
-import * as objectIndexExports from "./index.ts";
-import * as addressExports from "../address/index.ts";
-import * as fieldExports from "../field/index.ts";
-import * as methodExports from "../method/index.ts";
-import * as traitExports from "../trait/index.ts";
 import { OBJECT_SCHEMAS } from "../trait/presentable.ts";
-import * as replicaExports from "../replica/index.ts";
-import * as queryExports from "../query/index.ts";
-import * as errorExports from "../error/index.ts";
-import * as auditExports from "../audit/index.ts";
-import * as policyAccessExports from "../access/index.ts";
-import * as historyExports from "../history/index.ts";
-import * as sequenceExports from "../sequence/index.ts";
-import * as textExports from "../text/index.ts";
-import * as dictionaryExports from "../dictionary/index.ts";
-import * as linkExports from "../link/index.ts";
-import * as draftExports from "../draft/index.ts";
-import * as tagExports from "../tag/index.ts";
-import * as selectionExports from "../selection/index.ts";
-import * as propertyExports from "../property/index.ts";
-import * as stackExports from "../stack/index.ts";
-import * as installationExports from "../installation/index.ts";
-import * as branchExports from "../branch/index.ts";
-import * as approvalExports from "../approval/index.ts";
-import * as claimExports from "../claim/index.ts";
-import * as hookExports from "../hook/index.ts";
-import * as declareExports from "../declare/index.ts";
-import * as layoutExports from "../layout/index.ts";
-import * as presentationExports from "../presentation/index.ts";
-import * as procedureExports from "../procedure/index.ts";
-import * as healthExports from "../health/index.ts";
-import * as bodyExports from "../http/body.ts";
-import * as hmacExports from "../webhook/hmac.ts";
-import * as webhookExports from "../webhook/standard.ts";
-import * as filterExports from "../filter/index.ts";
 
 /** The key with a described object's keys in written order, which sorted keys alone would lose. */
 const ORDER_KEY = "$order";
@@ -97,8 +64,8 @@ export class ExportIndex {
     readonly #paths = new Map<unknown, ExportPath>();
     /** The value at each recorded path, by the path's key. */
     readonly #values = new Map<string, unknown>();
-    /** The index of the loaded modules, built at the first read. */
-    static #loaded: ExportIndex | undefined;
+    /** The index of the roots, built at the first call. */
+    static #root: ExportIndex | undefined;
 
     /** Index the exports of module namespaces. */
     constructor(modules: Readonly<Record<string, Readonly<Record<string, unknown>>>>) {
@@ -125,50 +92,14 @@ export class ExportIndex {
         }
     }
 
-    /** Index object's exports, read from the modules its root exports, and access's. */
-    static loaded(): ExportIndex {
-        // index each module once, at the first call, beside the root whose evaluation may be running
-        ExportIndex.#loaded ??= new ExportIndex({
-            "@destack/object": {
-                ...objectIndexExports,
-                ...addressExports,
-                ...fieldExports,
-                ...methodExports,
-                ...traitExports,
-                ...replicaExports,
-                ...queryExports,
-                ...errorExports,
-                ...auditExports,
-                ...policyAccessExports,
-                ...installationExports,
-                ...historyExports,
-                ...sequenceExports,
-                ...textExports,
-                ...tagExports,
-                ...propertyExports,
-                ...linkExports,
-                ...dictionaryExports,
-                ...draftExports,
-                ...selectionExports,
-                ...stackExports,
-                ...branchExports,
-                ...approvalExports,
-                ...claimExports,
-                ...hookExports,
-                ...declareExports,
-                ...layoutExports,
-                ...presentationExports,
-                ...procedureExports,
-                ...healthExports,
-                ...bodyExports,
-                ...hmacExports,
-                ...webhookExports,
-                ...filterExports,
-            },
+    /** Index object's root exports and access's, once at the first call. */
+    static root(): ExportIndex {
+        ExportIndex.#root ??= new ExportIndex({
+            "@destack/object": objectExports,
             "@destack/access": accessExports,
         });
 
-        return ExportIndex.#loaded;
+        return ExportIndex.#root;
     }
 
     /** Find the path of an exported value, absent for one no indexed module exports. */
@@ -456,7 +387,7 @@ export class ObjectTypePool {
     /** The policies, those of the object types included, by reference key. */
     readonly policies = new Map<string, Policy>();
     /** The exports descriptions refer to by path. */
-    readonly exports = ExportIndex.loaded();
+    readonly exports = ExportIndex.root();
     /** The tables object types map, by SQL name: the known types' and the exported ones. */
     readonly tables = new Map<string, Table>(
         this.exports.tables().map((table) => [table[TABLE].sqlName, table]),
@@ -720,7 +651,7 @@ class Position {
 
     /** Place a definition's root at its type's name. */
     static root(name: string): Position {
-        return new Position(name, [], false, ExportIndex.loaded());
+        return new Position(name, [], false, ExportIndex.root());
     }
 
     /** Place an entry: its path, definition keys and whether it may be lazy. */
