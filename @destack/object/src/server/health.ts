@@ -180,6 +180,9 @@ export class Health {
 
     /** Report whether a request asks a liveness or readiness probe. */
     static isProbe(request: Request): boolean {
+        if (!request.url.includes("/livez") && !request.url.includes("/readyz")) {
+            return false;
+        }
         const path = new URL(request.url).pathname;
 
         return path === "/livez" || path === "/readyz";
@@ -187,9 +190,12 @@ export class Health {
 
     /** Answer liveness and readiness probes for a state. */
     static probe(request: Request, state: HealthState): Response | undefined {
-        // match the probe paths
+        // match the probe paths without parsing URLs of normal requests
+        if (!request.url.includes("/livez") && !request.url.includes("/readyz")) {
+            return;
+        }
         const path = new URL(request.url).pathname;
-        if (!Health.isProbe(request)) {
+        if (path !== "/livez" && path !== "/readyz") {
             return;
         }
 
