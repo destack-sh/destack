@@ -1023,6 +1023,11 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
         return targets === undefined ? [] : ReferenceTargets.isList(targets) ? targets : undefined;
     }
 
+    /** Whether the store stamps the value on writes, which callers never write or fill. */
+    get isStamped(): boolean {
+        return this.written === false && this.fill === undefined;
+    }
+
     /** Whether a foreign key checks the reference: one type, unless deleting it keeps the row. */
     get isForeignKey(): boolean {
         const { source } = this;

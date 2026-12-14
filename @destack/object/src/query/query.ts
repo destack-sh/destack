@@ -288,8 +288,12 @@ export class RelationGraph {
         };
 
         // relate the types references refer to, within structs and variants too, and the parent
+        //  by its nesting, which knows the hosts an attachment's parent may be
         const variants = new Map<string, string[]>();
-        for (const [property, field] of Object.entries(object.leaves)) {
+        const leaves = Object.entries(object.leaves).filter(
+            ([property]) => object.parent === undefined || property !== "parent",
+        );
+        for (const [property, field] of leaves) {
             const served = this.#of(field.target?.());
             const relation = field.relationAt(property);
             const on = { kind: "key", column: "id", parent: field.key(property) } as const;

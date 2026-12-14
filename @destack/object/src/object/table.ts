@@ -235,6 +235,25 @@ export const ObjectTable = {
         return definition.trashable !== undefined || isFinalized;
     },
 
+    /** Describe an object to its traits: its table once derived, and its type once assembled. */
+    object(
+        definition: ObjectDefinition,
+        packageId: PackageId,
+        table: () => Table,
+        self: () => ObjectType,
+    ): TraitObject {
+        return {
+            name: definition.name,
+            identity: definition.identity ?? definition.name,
+            packageId,
+            table,
+            type: self,
+            storage: ObjectType.storageKind(definition.storage),
+            isPrincipal: definition.represents !== undefined,
+            isUniverseOnly: ObjectType.isUniverseOnly(definition),
+        };
+    },
+
     /** Read the fields an object has: its traits', its declaration's, and its states' times. */
     fields(
         definition: ObjectDefinition,
@@ -296,16 +315,7 @@ export const ObjectTable = {
         const keyColumn = ObjectTable.keyColumn(definition.key);
         let derived: Table | undefined;
         const table = () => present(derived, `the table of ${name}`);
-        const object: TraitObject = {
-            name,
-            identity: definition.identity ?? name,
-            packageId,
-            table,
-            type: self,
-            storage: ObjectType.storageKind(definition.storage),
-            isPrincipal: definition.represents !== undefined,
-            isUniverseOnly: ObjectType.isUniverseOnly(definition),
-        };
+        const object = ObjectTable.object(definition, packageId, table, self);
 
         // build the columns and gather the dependents and tree the traits add
         const builders = ObjectTable.columns(definition, applied, object);
@@ -361,11 +371,7 @@ export const ObjectTable = {
                     ? {}
                     : { predefined: definition.predefined }),
                 // read each reference as one value over its columns
-                composites: ObjectTable.composites(
-                    ObjectTable.fields(definition, applied, object),
-                    Object.keys(builders),
-                    name,
-                ),
+                composites: ObjectTable.composites(self().fields, Object.keys(builders), name),
                 // index the objects' names at the claim home across databases
                 globalIndexes: () =>
                     Object.entries(definition.indexes ?? {}).map(([indexName, declared]) => ({
@@ -430,7 +436,7 @@ export const ObjectTable = {
 
         // build the field columns, the traits' fields among them, with text in chunks
         const fields = Object.fromEntries(
-            Object.entries(ObjectTable.fields(definition, applied, object))
+            Object.entries(object.type().fields)
                 .flatMap(([name, field]) => Object.entries(field.expand(name)))
                 .filter(([, field]) => field.type !== "text" && field.type !== "rollup")
                 .map(([property, field]) => [

@@ -96,6 +96,6 @@ test("derive inherited role permissions", () => {
             ),
         },
         ["auditor", "commenter", "editor", "owner", "viewer"],
-        ["owner", "starred"],
+        ["createdBy", "updatedBy", "parent", "owner", "starred"],
     ]);
 });

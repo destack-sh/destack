@@ -25,8 +25,9 @@ const VERIFY_INPUT = schema.object({
 const VERIFICATION_FIELDS = {
     /** The subject who last verified the object, absent while unverified. */
     verifiedBy: field
-        .reference()
+        .subject()
         .optional()
+        .stamped()
         .labeled(t.context("label")`Verified by`),
     /** The time the verification runs out, absent while unverified or verified for good. */
     verifiedUntil: field
@@ -35,8 +36,9 @@ const VERIFICATION_FIELDS = {
         .labeled(t.context("label")`Verified until`),
     /** The subject who flagged the object as outdated, absent without a flag. */
     flaggedBy: field
-        .reference()
+        .subject()
         .optional()
+        .stamped()
         .labeled(t.context("label")`Flagged by`),
 };
 

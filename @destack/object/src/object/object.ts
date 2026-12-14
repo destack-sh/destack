@@ -289,6 +289,8 @@ interface ObjectCache<Self extends ObjectType = ObjectType> {
     mapping?: TableMapping;
     /** The traits the objects take. */
     traits?: readonly TraitInstance[];
+    /** The fields the objects have: their traits', their declaration's, and their states' times. */
+    fields?: Readonly<Record<string, Field>>;
     /** The conditions and finalizers its controlled trait declares. */
     controlled?: { readonly conditions: readonly string[]; readonly finalizers: readonly string[] };
     /** The schema of one stack declaration, derived from the create input. */
@@ -1307,9 +1309,21 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         }
     }
 
-    /** The fields each object has, for objects declared by fields. */
+    /** The fields each object has: its traits', its declaration's, and its states' times. */
     get fields(): Configuration["fields"] {
-        return this.declared.fields;
+        // describe the type to its traits once, as its table does
+        if (this.cache.fields === undefined) {
+            const packageId = (this.declared.represents?.package ?? this.package).id;
+            const object = ObjectTable.object(
+                this.declared,
+                packageId,
+                () => this.table,
+                () => this,
+            );
+            this.cache.fields = ObjectTable.fields(this.declared, this.traits, object);
+        }
+
+        return this.cache.fields;
     }
 
     /** Read the fields by column path, each struct's and variant's members by their own path. */
@@ -1352,14 +1366,18 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return this.definition.created;
     }
 
-    /** List the fields whose JSON forms differ between a row before, absent for none, and after. */
+    /** List the fields a write changed, besides stamps, between a row before and after. */
     changed(before: Row | undefined, after: Row): string[] {
         const encoded = Table.json(this.table, after);
         const prior = before === undefined ? {} : Table.json(this.table, before);
 
-        return Object.keys(this.fields).filter(
-            (name) => canonicalize(prior[name] ?? null) !== canonicalize(encoded[name] ?? null),
-        );
+        return Object.entries(this.fields)
+            .filter(
+                ([name, field]) =>
+                    !field.isStamped &&
+                    canonicalize(prior[name] ?? null) !== canonicalize(encoded[name] ?? null),
+            )
+            .map(([name]) => name);
     }
 
     /** The fields callers write, at creation, after it, or both. */
@@ -1734,7 +1752,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return this.presentation.card ?? this.shown.slice(0, CARD_FIELDS);
     }
 
-    /** The fields the objects show beside their title and identifier, besides unshown types. */
+    /** The fields the objects show beside their title and identifier, besides stamps. */
     get shown(): readonly string[] {
         // leave out the presentation's own fields, and the numbering its identifier reads
         const { presentation, numbering } = this;
@@ -1761,7 +1779,10 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         ]);
 
         return Object.entries(this.fields)
-            .filter(([name, field]) => !presented.has(name) && !UNSHOWN_TYPES.has(field.type))
+            .filter(
+                ([name, field]) =>
+                    !presented.has(name) && !field.isStamped && !UNSHOWN_TYPES.has(field.type),
+            )
             .map(([name]) => name);
     }
 
@@ -3561,8 +3582,11 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
 
     /** List the objects a change starts to refer to through references no foreign key checks. */
     targets(change: RowChange): ObjectReference[] {
-        // read each such reference after the change
+        // leave out ephemeral objects, whose store holds none of what they refer to
         const { before, after } = change;
+        if (this.storage === "ephemeral") {
+            return [];
+        }
 
         return Object.entries(this.fields).flatMap(([name, field]) => {
             // skip other fields, references a foreign key checks, and an empty reference

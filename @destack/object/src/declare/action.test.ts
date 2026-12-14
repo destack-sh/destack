@@ -1071,8 +1071,15 @@ test("create from the place", () => {
                 ["dueAt", "time"],
             ],
         },
-        // start a folder beside the folder the person is at, rather than in it
-        inFolder: { values: {}, initial: {}, asked: [["title", "text"]] },
+        // start a folder beside the folder the person is at, asking for its parent
+        inFolder: {
+            values: {},
+            initial: {},
+            asked: [
+                ["parent", "object"],
+                ["title", "text"],
+            ],
+        },
     });
 });
 
