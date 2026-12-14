@@ -311,17 +311,26 @@ export class Table<
         table: Definition,
         row: JsonObject,
     ): Partial<Select<Definition>> & Row {
-        const decoded: Row = Object.fromEntries(
-            table[TABLE].entries.flatMap(([property, column]) => {
-                const value = Object.hasOwn(row, property) ? row[property] : undefined;
+        const decoded: Record<string, ColumnValue> = {};
+        for (const [property, column] of table[TABLE].entries) {
+            if (!Object.hasOwn(row, property)) {
+                continue;
+            }
+            const value = row[property];
+            if (value !== undefined) {
+                decoded[property] =
+                    value === null ||
+                    (Column.isPlain(column) &&
+                        (typeof value === "string" ||
+                            typeof value === "number" ||
+                            typeof value === "boolean"))
+                        ? value
+                        : column.definition.fromJson(value);
+            }
+        }
 
-                return value === undefined
-                    ? []
-                    : [[property, value === null ? null : column.definition.fromJson(value)]];
-            }),
-        );
-
-        return mapValues<Row, Partial<Select<Definition>> & Row>(decoded, (value) => value);
+        // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- each present column was decoded through its definition
+        return decoded as Partial<Select<Definition>> & Row;
     }
 
     /** Validate a table's selected record, each composite as one value. */
