@@ -1981,11 +1981,11 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         );
     }
 
-    /** Read the values an object takes to show in a view's group: its filter's and the group's. */
+    /** Read the values an object takes to show in a view or group: the filter's and the group's. */
     defaults(
         view: ObjectView,
-        group: ObjectGroup,
         context: ActionContext,
+        group?: ObjectGroup,
         properties: Readonly<Record<string, Field>> = {},
     ): JsonObject {
         // take each field the view's filter sets to one value, where it runs
@@ -2001,7 +2001,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         );
 
         // then the value of the group's field and of each group around it
-        const grouped = this.#groupValues(view, group, properties);
+        const grouped = group === undefined ? [] : this.#groupValues(view, group, properties);
 
         return Object.fromEntries([...fixed, ...grouped]);
     }

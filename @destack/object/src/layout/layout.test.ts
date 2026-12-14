@@ -2,6 +2,7 @@ import { argument, Localization, plural, SOURCE_LOCALE, t } from "@destack/local
 import { schema } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { through } from "@destack/access";
+import type { OpenCondition } from "@destack/db";
 import { Choice, defineObject, field } from "../index.ts";
 import { nested } from "../trait/index.ts";
 import { space } from "../test/space.ts";
@@ -248,6 +249,11 @@ function grouped(by: string): ObjectView {
     return { name: "board", title: t`Board`, layout: { kind: "board" }, groupBy: [by] };
 }
 
+/** Build a list view keeping the objects a condition takes. */
+function filtered(where: OpenCondition): ObjectView {
+    return ObjectView.of({ name: "open", title: t`Open`, layout: { kind: "list" }, where });
+}
+
 test("group words by their initial", () => {
     // group titles by their first letter, accents folded and signs apart, inside each state
     const tasks = [
@@ -270,7 +276,7 @@ test("group words by their initial", () => {
 
     // set the state of a new task in a group, but no title
     const [first] = todo?.groups ?? [];
-    const defaults = first === undefined ? undefined : task.defaults(view, first, CONTEXT);
+    const defaults = first === undefined ? undefined : task.defaults(view, CONTEXT, first);
 
     expect({ initials, defaults }).toEqual({
         initials: [
@@ -280,4 +286,13 @@ test("group words by their initial", () => {
         ],
         defaults: { state: "todo" },
     });
+});
+
+test("start an object with the values its view keeps", () => {
+    // take a choice's first value, a set value, and nothing for a range
+    expect([
+        task.defaults(filtered({ state: { in: ["started", "todo"] } }), CONTEXT),
+        task.defaults(filtered({ state: "done" }), CONTEXT),
+        task.defaults(filtered({ title: { contains: "a" } }), CONTEXT),
+    ]).toEqual([{ state: "started" }, { state: "done" }, {}]);
 });
