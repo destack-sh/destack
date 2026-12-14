@@ -98,13 +98,13 @@ export class TestDatabase<
             readonly mount: string;
         },
     ): Promise<TestDatabase<Models>> {
-        // copy it from the image the world started from, else create it migrated
+        // copy it from the image the world started from, else create it, migrated unless told otherwise
         const { simulation, mount, environment } = options;
         const restored = simulation.restored(mount);
         const database =
             restored === undefined
-                ? await TestDatabase.create(tables, { ...options, isMigrated: true })
-                : await TestDatabase.#copy(tables, DatabaseImage.parse(restored), environment);
+                ? await TestDatabase.create(tables, { isMigrated: true, ...options })
+                : await TestDatabase.copy(tables, DatabaseImage.parse(restored), environment);
 
         // write it into the world's images
         simulation.mount(mount, (directory) => database.#image(directory));
@@ -224,7 +224,7 @@ export class TestDatabase<
     }
 
     /** Copy one database of an image into a claimed schema or a temporary file. */
-    static async #copy<Models extends Readonly<Record<string, Model>>>(
+    static async copy<Models extends Readonly<Record<string, Model>>>(
         tables: declaration.Database<Models> | readonly Table[],
         source: DatabaseImage,
         environment: DatabaseEnvironment,
