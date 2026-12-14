@@ -638,11 +638,12 @@ export class MenuState<Payload = unknown> {
                   ? delegate.first()
                   : delegate.last();
 
-        // focus the item, else as a dialog does: the control marked autofocus, the first, or itself,
+        // focus the item, else as a dialog does: the shown control marked autofocus, the first, or itself,
         //  such as the search
         if (target === undefined) {
-            const marked = content.querySelector<HTMLElement>("[autofocus]");
-            (marked ?? tabbablesIn(content)[0] ?? content).focus();
+            const tabbables = tabbablesIn(content);
+            const marked = tabbables.find((element) => element.autofocus);
+            (marked ?? tabbables[0] ?? content).focus();
         } else {
             this.list.focus.enter(target);
         }
