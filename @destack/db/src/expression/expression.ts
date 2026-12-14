@@ -25,14 +25,26 @@ const SCALAR_KINDS: Readonly<Partial<Record<ColumnKind, ScalarKind>>> = {
     text: "text",
 };
 
-/** A selected text value. */
-const SELECTED_TEXT = schema.string();
+/** Read a selected text value from a database driver. */
+function readSelectedText(value: unknown): string {
+    if (typeof value === "string") {
+        return value;
+    }
+    throw new TypeError("selected text value is not a string");
+}
 
-/** A selected number as drivers return it: a number, exact integer or PostgreSQL decimal text. */
-const SELECTED_NUMBER = schema
-    .union([schema.number(), schema.bigint(), schema.string()])
-    .transform((value) => Number(value))
-    .pipe(schema.number());
+/** Read a selected number from a database driver: number, bigint or PostgreSQL decimal text. */
+function readSelectedNumber(value: unknown): number {
+    if (typeof value === "number" && Number.isFinite(value)) {
+        return value;
+    } else if (typeof value === "bigint" || typeof value === "string") {
+        const parsed = Number(value);
+        if (Number.isFinite(parsed)) {
+            return parsed;
+        }
+    }
+    throw new TypeError("selected number value is invalid");
+}
 
 /** The kinds an expression yields. */
 type Kind = "integer" | "real" | "text" | "json";
@@ -505,11 +517,12 @@ export const Expression = {
 
     /** Render a scalar expression for a selection, read back as text or a number by its kind. */
     select(expression: Expression, table: Table, namespace: Namespace = { extras: {} }): SQL {
-        const rendered = Expression.render(expression, table, namespace);
+        const kind = Expression.kind(expression, table, namespace);
+        const rendered = renderAs(expression, kind, table, namespace);
 
-        return Expression.kind(expression, table, namespace) === "text"
-            ? rendered.mapWith((value) => SELECTED_TEXT.parse(value))
-            : rendered.mapWith((value) => SELECTED_NUMBER.parse(value));
+        return kind === "text"
+            ? rendered.mapWith(readSelectedText)
+            : rendered.mapWith(readSelectedNumber);
     },
 };
 
@@ -1009,20 +1022,20 @@ function kindOfRollup(
     table: Table,
     namespace: Namespace,
 ): Kind | undefined {
-    // read the kind of a rollup
+    // count always yields an integer once the namespace resolves rollups
     const rollup = requireRelation(namespace.rollup, "measures", expression.via, table);
+    if (expression.function === "count") {
+        return "integer";
+    }
+
+    // read the measured column
     const { definition } = rollup(
         expression.function,
         expression.via,
         expression.column,
         expression.where,
     );
-    // count to an integer
-    if (expression.function === "count") {
-        return "integer";
-    }
-    // read the measured column
-    else if (definition === undefined) {
+    if (definition === undefined) {
         throw DatabaseError.of(
             "QUERY_INVALID",
             `rollup '${expression.function}' of '${expression.via}' is invalid: needs a column`,
