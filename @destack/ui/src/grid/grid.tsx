@@ -19,7 +19,7 @@ const styles = style.create({
         display: "grid",
     },
     layout: (min: string, gap: string) => ({
-        gridTemplateColumns: `repeat(auto-fit, minmax(min(${min}, 100%), 1fr))`,
+        gridTemplateColumns: `repeat(auto-fill, minmax(min(${min}, 100%), 1fr))`,
         gap,
     }),
 });
@@ -36,7 +36,7 @@ export interface GridAttributes
     readonly min?: string;
 }
 
-/** Lay elements out in as many equal columns as fit, each at least the minimum wide. */
+/** Lay elements out in as many equal columns as the width fits, however many elements there are. */
 export const Grid = defineComponent({
     name: "grid",
     properties: GRID_PROPERTIES,
