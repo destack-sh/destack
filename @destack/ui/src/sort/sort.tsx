@@ -128,7 +128,9 @@ export function Sort(properties: SortProperties): JSX.Element {
         <SortContext value={control}>
             {renderElement("div", "sort", rest, styles.sort, {
                 role: "group" as const,
-                "aria-label": locale().render(t.context("title")`Sort`),
+                get "aria-label"() {
+                    return locale().render(t.context("title")`Sort`);
+                },
                 get children() {
                     return contentOr(properties, () => <SortMenu />);
                 },

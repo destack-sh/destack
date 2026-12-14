@@ -221,7 +221,7 @@ export function PaneGroup(properties: PaneGroupProperties): JSX.Element {
                 <DragContext value={drags.manager}>
                     {renderElement("div", "pane-group", rest, styles.group, {
                         role: "group",
-                        ref: [(element) => control.attach(element), ...control.handlers(locale())],
+                        ref: [(element) => control.attach(element), ...control.handlers(locale)],
                         onKeyDown: (event) => moveFocus(event, control),
                         get children() {
                             return (
