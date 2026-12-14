@@ -12,9 +12,9 @@ import { type Identifier, type JsonValue, present, schema } from "@destack/schem
 import { ReplicaSet, Scope, Subject } from "@destack/sync";
 import type * as sync from "@destack/sync";
 import type { StepType, Workflow } from "@destack/workflow";
-import type { Machine } from "../machine/index.ts";
+import type { Machine } from "./machine.ts";
 import { MachineError } from "../error/index.ts";
-import type { Builder } from "./build.ts";
+import type { Builder } from "../computer/build.ts";
 
 /** The placed steps this machine runs at once, two beside a laptop's other work. */
 const RUN_CONCURRENCY = 2;
@@ -48,7 +48,7 @@ export interface RunnerFunction {
 }
 
 /** The machine's runner: it follows the steps placed on it and runs each by its function. */
-export class Runner {
+export class MachineRunner {
     /** The machine whose replicas list the steps. */
     readonly #machine: Machine;
     /** The functions the steps run, by name. */

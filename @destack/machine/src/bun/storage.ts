@@ -44,8 +44,8 @@ const S3_REGION = "local";
 /** The directory below the spaces' directory with each space's blobs in a directory of its own. */
 const BLOBS_DIRECTORY = "blobs";
 
-/** What a computer stores its spaces with. */
-export interface LocalSpaceStorageOptions {
+/** What a Bun machine stores its spaces with. */
+export interface BunSpaceStorageOptions {
     /** The machine keeping the spaces, whose scope their sockets' memory is in. */
     readonly machine: Identifier<"machine">;
     /** The directory of the spaces' databases, buckets, events and snapshots. */
@@ -64,8 +64,8 @@ export interface LocalSpaceStorageOptions {
     readonly templates?: Map<string, Promise<Uint8Array>>;
 }
 
-/** The spaces' storage on a computer: SQLite files or schemas, local buckets and Git. */
-export class LocalSpaceStorage implements SpaceStorage, AsyncDisposable {
+/** The spaces' storage on Bun: SQLite files or Postgres schemas, local buckets and Git. */
+export class BunSpaceStorage implements SpaceStorage, AsyncDisposable {
     /** The main database every space stores. */
     readonly main: SpaceStorage["main"];
     /** The tables every space replicates of packages a space can install. */
@@ -75,7 +75,7 @@ export class LocalSpaceStorage implements SpaceStorage, AsyncDisposable {
     /** The servers' ephemeral object types. */
     readonly ephemeral: SpaceStorage["ephemeral"];
     /** What the host stores the spaces with. */
-    readonly #options: LocalSpaceStorageOptions;
+    readonly #options: BunSpaceStorageOptions;
     /** The databases of the spaces and their installations, as SQLite files or schemas. */
     readonly #databases: DatabaseCluster;
     /** The live sockets of the spaces, in memory. */
@@ -85,7 +85,7 @@ export class LocalSpaceStorage implements SpaceStorage, AsyncDisposable {
 
     /** Take the stores the host opened for the spaces. */
     private constructor(
-        options: LocalSpaceStorageOptions,
+        options: BunSpaceStorageOptions,
         opened: Pick<SpaceStorage, "main" | "replicated" | "kinds" | "ephemeral"> & {
             readonly databases: DatabaseCluster;
             readonly sockets: SocketRegistry;
@@ -104,7 +104,7 @@ export class LocalSpaceStorage implements SpaceStorage, AsyncDisposable {
     }
 
     /** Open the spaces' stores under a directory. */
-    static async open(options: LocalSpaceStorageOptions): Promise<LocalSpaceStorage> {
+    static async open(options: BunSpaceStorageOptions): Promise<BunSpaceStorage> {
         // provide the spaces' databases as SQLite files below the directory or a cluster's schemas, Git and mail
         const databases: DatabaseCluster =
             options.databases === "files"
@@ -131,7 +131,7 @@ export class LocalSpaceStorage implements SpaceStorage, AsyncDisposable {
                 connectBunSqlite(":memory:", tables, { environment: options.environment }),
         });
 
-        return new LocalSpaceStorage(options, { ...declared, databases, sockets, providers });
+        return new BunSpaceStorage(options, { ...declared, databases, sockets, providers });
     }
 
     /** Open a space's blob directory. */
@@ -281,7 +281,7 @@ export class LocalSpaceVolume implements SpaceVolume {
     /** The space. */
     readonly #space: Identifier<"space">;
     /** What the host stores the spaces with. */
-    readonly #options: LocalSpaceStorageOptions;
+    readonly #options: BunSpaceStorageOptions;
     /** The databases of the space's installations, measured by their files or schemas. */
     readonly #databases: DatabaseCluster;
     /** What the volume opened, closed once the space stops. */
@@ -298,7 +298,7 @@ export class LocalSpaceVolume implements SpaceVolume {
             "database" | "blobs" | "events" | "sockets" | "providers" | "connectors"
         > & {
             readonly space: Identifier<"space">;
-            readonly options: LocalSpaceStorageOptions;
+            readonly options: BunSpaceStorageOptions;
             readonly databases: DatabaseCluster;
             readonly lifetime: AsyncDisposableStack;
         },

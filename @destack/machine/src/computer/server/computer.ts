@@ -39,7 +39,7 @@ import { MachineError } from "../../error/index.ts";
 import { computer, type MachineEnrollment } from "../device/object/index.ts";
 import { SignInRunner } from "./sign-in.ts";
 import { ScopeReceiver } from "./scope.ts";
-import { Runner } from "../runner.ts";
+import { MachineRunner } from "../../machine/runner.ts";
 import machinePackage from "../../package.ts";
 import { CheckoutServer } from "../checkout/server/index.ts";
 import { installation } from "@destack/installation/object";
@@ -72,7 +72,7 @@ export class ComputerServer {
     /** The computer the machine runs on: its system, architecture, release and name. */
     readonly platform: Environment<"host">["host"];
     /** The runner of the steps placed on this machine. */
-    readonly runner: Runner;
+    readonly runner: MachineRunner;
     /** What the development workflow builds with. */
     readonly build: Pick<CheckoutServer, "compilers" | "host" | "configure">;
     /** This computer's device, whose partition stores the computer's record and distribution. */
@@ -290,7 +290,7 @@ export class ComputerServer {
                 // follow the directory, the identities and this machine's placements
                 ...Machine.shapes(id),
                 // follow the steps placed on this machine and the installations selecting its checkouts
-                ...Runner.shapes(id, steps),
+                ...MachineRunner.shapes(id, steps),
                 ...CheckoutServer.shapes(id),
             ],
             mounts: { development: (request, caller) => checkouts.development(request, caller) },

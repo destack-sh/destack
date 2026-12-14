@@ -10,7 +10,7 @@ import { PrintTransport } from "@destack/mail/print";
 import { Identifier } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { testHost } from "@destack/test/host";
-import { LocalSpaceStorage } from "./storage.ts";
+import { BunSpaceStorage } from "./storage.ts";
 
 /** The spaces' databases as SQLite files below a directory, or as schemas of the test cluster. */
 const BACKENDS = {
@@ -33,7 +33,7 @@ test("keep a space's own database, listing it and reopening it at its log until 
     const environment = testHost();
     const directory = await environment.files.makeTemporaryDirectory("storage-");
     const keyring = await LocalKeyring.open(new MemoryKeychain(), "keys/storage", environment);
-    await using storage = await LocalSpaceStorage.open({
+    await using storage = await BunSpaceStorage.open({
         machine: Identifier.create("machine", environment),
         directory,
         endpoint: "http://127.0.0.1:1",

@@ -29,11 +29,11 @@ import {
 } from "@destack/installation/object";
 import { MethodCall } from "@destack/object";
 import type { CommitSource } from "../installation/build.ts";
-import type { RunnerContext } from "./runner.ts";
+import type { RunnerContext } from "../machine/runner.ts";
 import { WorkingTree } from "./checkout/index.ts";
 import type { Machine } from "../machine/index.ts";
 import { MachineError } from "../error/index.ts";
-import type { LocalSpaceStorage } from "../bun/storage.ts";
+import type { BunSpaceStorage } from "../bun/storage.ts";
 
 /** A build's row as the run's actor reads it. */
 type BuildRow = SelectRecord<typeof build.table>;
@@ -52,7 +52,7 @@ export class Builder {
     /** The host builtins' images, pulled once with all their files. */
     #images: Promise<readonly BuildImage[]> | undefined;
     /** The spaces' storage with the repository trees. */
-    readonly #spaces: LocalSpaceStorage;
+    readonly #spaces: BunSpaceStorage;
     /** The host the working trees are checked out on. */
     readonly #environment: LocalGitEnvironment;
     /** The end of the last build in each working tree. */
@@ -62,7 +62,7 @@ export class Builder {
     constructor(
         machine: Machine,
         compilers: CompilerPool,
-        spaces: LocalSpaceStorage,
+        spaces: BunSpaceStorage,
         environment: LocalGitEnvironment,
     ) {
         // set the machine, its universe's registry, its compilers, the spaces' storage and the host

@@ -70,11 +70,11 @@ import {
     MachineOrigin,
 } from "@destack/account/address";
 import { ComputerServer } from "./server/index.ts";
-import { LocalSpaceStorage } from "../bun/storage.ts";
+import { BunSpaceStorage } from "../bun/storage.ts";
 import { computer, type MachineEnrollment, signIn } from "./device/object/index.ts";
 import { ENDPOINT_FORMAT, MachineProcess, LOCK_FILE, UniverseHome } from "./process/index.ts";
 import { Builder } from "./build.ts";
-import { Runner } from "./runner.ts";
+import { MachineRunner } from "../machine/runner.ts";
 import { BUILD_COMPILE } from "../installation/compile.ts";
 import { computerServer, machineWorkload, deviceWorkload } from "./server/workload.ts";
 import { Environment, HostAddress, REQUEST_TIMEOUT_MILLISECONDS } from "@destack/environment";
@@ -346,7 +346,7 @@ export class Computer implements AsyncDisposable {
                 const compilers = await CompilerPool.open(builds, options.toolchain);
                 stack.defer(() => compilers[Symbol.asyncDispose]());
                 const spaces = stack.use(
-                    await LocalSpaceStorage.open({
+                    await BunSpaceStorage.open({
                         machine: machineId,
                         directory: join(options.directory, "spaces"),
                         endpoint: origin,
@@ -416,7 +416,7 @@ export class Computer implements AsyncDisposable {
                         ),
                     ),
                     targets: COMPUTER_RUNTIMES,
-                    isRunner: true,
+                    roles: ["host", "runner"],
                     isEnforcingEntitlements: false,
                     // serve accounts' hostnames on a managed machine, which their DNS points at
                     isServingHostnames: options.enrollment?.kind === "managed",
@@ -483,7 +483,7 @@ export class Computer implements AsyncDisposable {
                 const builder = new Builder(machine, compilers, spaces, options.environment);
 
                 // run the steps placed on this machine by their functions
-                const runner = new Runner(
+                const runner = new MachineRunner(
                     machine,
                     {
                         [BUILD_COMPILE.name]: {
@@ -828,7 +828,7 @@ export class Computer implements AsyncDisposable {
         options: ComputerOptions,
         partitions: Map<string, ComputerPartition>,
         opened: Pick<Computer, "machine" | "device" | "authenticator" | "events" | "compilers"> & {
-            readonly runner: Runner;
+            readonly runner: MachineRunner;
             readonly packages: LocalBuildStore;
         },
     ): Promise<
@@ -942,7 +942,7 @@ export class Computer implements AsyncDisposable {
     static #server(
         options: ComputerOptions,
         opened: Pick<Computer, "machine" | "device" | "events" | "compilers"> & {
-            readonly runner: Runner;
+            readonly runner: MachineRunner;
         },
         deviceEvents: EventStore,
         receive: ComputerServer["receive"],
