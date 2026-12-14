@@ -20,7 +20,7 @@ Where packages run: machines, the spaces they serve, and the relays reaching the
 
 | Package                                  | What it does                                                                                                                                                                            | Prior art                |
 | ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------ |
-| [`@destack/machine`](@destack/machine)   | Run a machine: serve the spaces placed on it with their modules (buckets, vaults, connections, messages, observability, audit), route their installations' calls and keep their builds. | —                        |
+| [`@destack/machine`](@destack/machine)   | Run a machine: serve the spaces placed on it with their modules (buckets, vaults, connections, messages, observability, audit), route their installations' calls and store their builds. | —                        |
 | [`@destack/relay`](@destack/relay)       | Relay HTTP requests for Destack names to the machines serving them.                                                                                                                     | Cloudflare Tunnel, ngrok |
 | [`@destack/tunnel`](@destack/tunnel)     | Tunnel HTTP requests over one WebSocket session between a machine and a relay.                                                                                                          | Cloudflare Tunnel        |
 | [`@destack/universe`](@destack/universe) | Run a universe: the account, object, setting and universe packages over one store at one origin.                                                                                        | Kubernetes control plane |
@@ -48,8 +48,8 @@ How packages are built, tested and published.
 
 | Package                                  | What it does                                                                                                         | Prior art                      |
 | ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------- | ------------------------------ |
-| [`@destack/build`](@destack/build)       | Compile Destack packages into one module output per runtime, and keep the builds by content.                         | Vite, Rolldown, OCI registries |
-| [`@destack/git`](@destack/git)           | Declare Git storage in Destack and keep its repositories locally or in Cloudflare Artifacts.                         | —                              |
+| [`@destack/build`](@destack/build)       | Compile Destack packages into one module output per runtime, and store the builds by content.                         | Vite, Rolldown, OCI registries |
+| [`@destack/git`](@destack/git)           | Declare Git storage in Destack and store its repositories locally or in Cloudflare Artifacts.                         | —                              |
 | [`@destack/registry`](@destack/registry) | Publish and resolve packages, releases and channels, and push builds and Git, through the registry a space installs. | npm registry                   |
 | [`@destack/test`](@destack/test)         | Write and run Destack tests: unit tests on Vitest, simulated worlds, and scenarios played through drivers.           | Vitest, Playwright             |
 | [`@destack/check`](@destack/check)       | Lint, format and check Destack packages and their READMEs with one command.                                          | Oxlint                         |
@@ -99,7 +99,7 @@ What every package uses: schemas, errors, effects, messages, telemetry, mail and
 | [`@destack/error`](@destack/error)             | Declare the errors a package's callers receive, each with a stable reason, an HTTP code and typed data.               | gRPC status codes                                       |
 | [`@destack/environment`](@destack/environment) | Take every effect through one environment: time, randomness and the network, real or simulated.                       | FoundationDB simulation, TigerBeetle VOPR               |
 | [`@destack/icon`](@destack/icon)               | Draw interface icons and app icons.                                                                                   | Phosphor, Lucide                                        |
-| [`@destack/style`](@destack/style)             | Describe colors and styles as the web does, and style components with StyleX.                                         | CSS values, CSS Color 4, StyleX, Tailwind, Radix Colors |
+| [`@destack/style`](@destack/style)             | Describe colors and styles in the formats of the web, and style components with StyleX.                                         | CSS values, CSS Color 4, StyleX, Tailwind, Radix Colors |
 | [`@destack/code`](@destack/code)               | Parse, compare, patch and merge source code in the browser, in Bun and in workers.                                    | Lezer, CodeMirror, git                                  |
 | [`@destack/locale`](@destack/locale)           | Localise messages and format numbers, money and dates for a person's language and region.                             | Lingui, MessageFormat 2                                 |
 | [`@destack/telemetry`](@destack/telemetry)     | Instrument Destack packages with traces, metrics, logs, exceptions and analytics.                                     | OpenTelemetry, Sentry                                   |
@@ -107,4 +107,4 @@ What every package uses: schemas, errors, effects, messages, telemetry, mail and
 | [`@destack/package`](@destack/package)         | Describe Destack packages, their declarations, builds and source code.                                                | Deno permissions                                        |
 | [`@destack/scenario`](@destack/scenario)       | Declare scenarios: a declaration in a state, or the steps it takes and the checks after them.                         | Storybook CSF, Gherkin                                  |
 | [`@destack/resource`](@destack/resource)       | Declare the resources a package uses, bind their clients in a workload, and plan their changes.                       | Kubernetes CRDs, Terraform                              |
-| [`@destack/identity`](@destack/identity)       | Prove who a principal is and keep the keys proving it.                                                                | did:plc, JWK, DPoP                                      |
+| [`@destack/identity`](@destack/identity)       | Prove who a principal is and store the keys that prove it.                                                                | did:plc, JWK, DPoP                                      |
