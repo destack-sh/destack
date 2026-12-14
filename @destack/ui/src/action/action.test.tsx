@@ -412,6 +412,59 @@ test("show checked state and submenus", async () => {
     });
 });
 
+/** Set the note's due day. */
+const schedule = defineAction({
+    name: "note.schedule",
+    title: t`Due`,
+    input: { due: field.date() },
+});
+
+test("pick a day from a date input's calendar", async () => {
+    // draw a note's menu with its due day's submenu open
+    stubPopovers();
+    const ran: unknown[] = [];
+    const { container } = render(() => {
+        const actions = useActions();
+        onCleanup(actions.handle(schedule, { run: ({ values }) => void ran.push(values) }));
+
+        return (
+            <DropdownMenu defaultOpen>
+                <DropdownMenuTrigger>Note</DropdownMenuTrigger>
+                <DropdownMenuContent>
+                    <MenuAction action={schedule} />
+                </DropdownMenuContent>
+            </DropdownMenu>
+        );
+    });
+    flush();
+    await wait(0);
+    flush();
+    const trigger = container.querySelector<HTMLElement>("[data-menu-item]");
+    trigger?.click();
+    await wait(0);
+    flush();
+
+    // pick the tenth of the month shown
+    const day = [...document.querySelectorAll<HTMLElement>("[data-day]")].find(
+        (each) => each.getAttribute("data-outside") === null && each.textContent === "10",
+    );
+    const picked = day?.getAttribute("data-day");
+    day?.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, isPrimary: true }));
+    day?.focus();
+    flush();
+    const isKept = day?.isConnected;
+    day?.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, isPrimary: true }));
+    day?.click();
+    await wait(0);
+
+    // keep the pressed day through its press, and run with it
+    expect({ picked: picked !== undefined, isKept, ran }).toEqual({
+        picked: true,
+        isKept: true,
+        ran: [{ due: picked }],
+    });
+});
+
 test("enable a late handled button", () => {
     // show the button inside an element that handles the action
     const ran: string[] = [];
