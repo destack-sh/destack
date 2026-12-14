@@ -166,14 +166,20 @@ export class Screen {
         return this.locate(locator);
     }
 
-    /** Read where an element starts along the line, from the screen's start in its direction. */
+    /** Read where an element's content starts along the line, from the screen's start. */
     #start(element: HTMLElement): number {
-        // measure from the left in left-to-right text, else from the right
+        // measure the box from the left in left-to-right text, else from the right
         const box = element.getBoundingClientRect();
         const screen = this.container.getBoundingClientRect();
-        const isRightToLeft = getComputedStyle(element).direction === "rtl";
+        const computed = getComputedStyle(element);
+        const isRightToLeft = computed.direction === "rtl";
+        const edge = isRightToLeft ? screen.right - box.right : box.left - screen.left;
 
-        return Math.round(isRightToLeft ? screen.right - box.right : box.left - screen.left);
+        // step past its border and padding to its content
+        const border = Number.parseFloat(computed.borderInlineStartWidth);
+        const padding = Number.parseFloat(computed.paddingInlineStart);
+
+        return Math.round(edge + border + padding);
     }
 
     /** Count the elements a locator matches, else its scopes when they are not exactly one. */

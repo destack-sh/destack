@@ -31,7 +31,7 @@ export const Observation = schema.union([
         value: Locator,
     }),
     schema.object({
-        /** Where each matching element starts along the line, in pixels from the screen's start. */
+        /** Where each match's content starts along the line, in pixels from the screen's start. */
         starts: Locator,
     }),
     schema.object({
