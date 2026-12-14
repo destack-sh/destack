@@ -3712,6 +3712,11 @@
             "locations": ["src/password-field/password-field.scenario.tsx"],
             "translation": "Ein abgelehntes Geheimnis."
         },
+        "29rhkumrtwud9": {
+            "source": "Open a note, move down, rename one, fold the ideas and scroll to the end of ten thousand notes.",
+            "locations": ["src/object-list/object-list.browser.scenario.tsx"],
+            "translation": "Eine Notiz öffnen, nach unten gehen, eine umbenennen, die Ideen einklappen und bis zum Ende von zehntausend Notizen scrollen."
+        },
         "29sjicyiubrhy": {
             "source": "Refuses presses on this radio alone.",
             "locations": ["src/radio-group/radio-group.tsx"],
@@ -5412,6 +5417,11 @@
             "source": "Larger than {$p0}",
             "locations": ["src/file-item/limits.ts"],
             "translation": "Größer als {$p0}"
+        },
+        "2u8r1wae80qap": {
+            "source": "A long launch's ten thousand notes by stage, every tenth nested under the one before.",
+            "locations": ["src/object-list/object-list.scenario.tsx"],
+            "translation": "Zehntausend Notizen eines langen Starts nach Phase, jede zehnte unter der vorherigen verschachtelt."
         },
         "2u9mpjc7rsh7s": {
             "source": "A function's changes in its language's colors.",

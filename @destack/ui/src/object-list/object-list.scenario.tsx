@@ -141,6 +141,27 @@ const NOTES: readonly Note[] = [
     { id: "brief", scope: SCOPE, title: "Press brief", stage: "done", parent: null },
 ];
 
+/** The kinds of launch note the long list cycles through. */
+const KINDS = [
+    "Launch post",
+    "Pricing page",
+    "Answers for the FAQ",
+    "Customer quote",
+    "Press brief",
+    "Changelog entry",
+    "Release email",
+    "Demo video",
+] as const;
+
+/** The notes of a long launch: every tenth nests under the note before it. */
+const MANY: readonly Note[] = Array.from({ length: 10_000 }, (_, index) => ({
+    id: `note-${String(index)}`,
+    scope: SCOPE,
+    title: `${KINDS[index % KINDS.length] ?? KINDS[0]} ${String(index + 1)}`,
+    stage: STAGES[index % STAGES.length] ?? "idea",
+    parent: index % 10 === 9 ? note.reference(SCOPE, `note-${String(index - 1)}`) : null,
+}));
+
 /** The notes by stage, as a list. */
 const VIEW: ObjectView = {
     name: "stages",
@@ -157,9 +178,9 @@ const createNote = defineAction({
 });
 
 /** Render a launch's notes by stage, which the person folds, opens and adds to. */
-function Notes(): JSX.Element {
+function Notes(properties: { readonly notes: readonly Note[] }): JSX.Element {
     // keep the notes, the view and the note last opened
-    const [notes, setNotes] = createSignal<readonly Note[]>(NOTES);
+    const [notes, setNotes] = createSignal<readonly Note[]>(properties.notes);
     const [view, setView] = createSignal(VIEW);
     const [opened, setOpened] = createSignal("");
     const actions = useActions();
@@ -244,7 +265,9 @@ function Notes(): JSX.Element {
                 onClick={() =>
                     setNotes((all) =>
                         all.map((each) =>
-                            each.id === "post" ? { ...each, title: "Launch post, final" } : each,
+                            each.id === "post" || each.id === "note-0"
+                                ? { ...each, title: "Launch post, final" }
+                                : each,
                         ),
                     )
                 }
@@ -261,7 +284,16 @@ export const objectListNotes = defineScenario({
     name: "notes",
     description: t`A launch's notes by stage, with the customer quotes nested under the launch post.`,
     layout: "padded",
-    render: () => <Notes />,
+    render: () => <Notes notes={NOTES} />,
+});
+
+/** A long launch's ten thousand notes by stage. */
+export const objectListMany = defineScenario({
+    of: ObjectList,
+    name: "many",
+    description: t`A long launch's ten thousand notes by stage, every tenth nested under the one before.`,
+    layout: "padded",
+    render: () => <Notes notes={MANY} />,
 });
 
 /** Fold the ideas, leaving their heading. */
