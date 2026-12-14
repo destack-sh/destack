@@ -110,8 +110,8 @@ const objectSync = schema.object({
     connection: connectionState,
     /** The changes the node pushes to their homes. */
     push: schema.object({
-        /** How many changes wait for their homes. */
-        waiting: schema.number().int().nonnegative(),
+        /** The changes waiting for their homes, by identifier. */
+        waiting: schema.array(schema.uuidv7()),
         /** The changes their homes refused, until dismissed. */
         refusals: schema.array(Refusal),
     }),
@@ -129,7 +129,7 @@ export const ObjectSync = Object.assign(objectSync, {
     /** The sync before a remote's first answer, with nothing to push or pull. */
     connecting: {
         connection: CONNECTING,
-        push: { waiting: 0, refusals: [] },
+        push: { waiting: [], refusals: [] },
         pull: { pending: 0 },
     } satisfies ObjectSync,
 });

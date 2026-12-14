@@ -263,7 +263,7 @@ const DECODER = new TextDecoder();
 const PARTIES = "parties";
 
 /** The format of a channel's frames, which a tab and a device worker of another build refuse. */
-export const CHANNEL_FORMAT = new Format("@destack/object", "channel", { current: 4, oldest: 4 });
+export const CHANNEL_FORMAT = new Format("@destack/object", "channel", { current: 5, oldest: 5 });
 
 /** A frame on the channel with its format, address, W3C trace headers, and whether to trace it. */
 const Envelope = schema.object({

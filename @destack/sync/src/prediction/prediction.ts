@@ -660,12 +660,7 @@ export class Prediction {
         let yielded: string | undefined;
         while (!signal.aborted) {
             const { generation } = database.state.commits;
-            const rows = await database
-                .select({ id: mutation.id })
-                .from(mutation)
-                .where(Prediction.#pending())
-                .orderBy(mutation.position);
-            const waiting = rows.map((row) => row.id);
+            const waiting = await this.pendingIds(database);
             const listed = waiting.join(" ");
             if (listed !== yielded) {
                 yielded = listed;
@@ -679,6 +674,17 @@ export class Prediction {
             });
         }
         signal.throwIfAborted();
+    }
+
+    /** Read the identifiers of the pending mutations, in order. */
+    async pendingIds(database: DatabaseConnection): Promise<string[]> {
+        const rows = await database
+            .select({ id: mutation.id })
+            .from(mutation)
+            .where(Prediction.#pending())
+            .orderBy(mutation.position);
+
+        return rows.map((row) => row.id);
     }
 
     /** Read the mutations their homes refused, in order. */
