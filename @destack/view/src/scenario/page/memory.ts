@@ -55,6 +55,7 @@ import { type Accessor, useContext } from "solid-js";
 import { useEnvironment, ViewHost, ViewMount } from "../../page/context.ts";
 import { useDisplay, useTheme } from "../../page/theme.ts";
 import { Language } from "../../page/locale.ts";
+import { ViewPerson } from "../../scope/person.ts";
 import { ViewRoot } from "../../page/mount.ts";
 import { mountPackages } from "../../page/view.ts";
 import type { Endpoint } from "@destack/object/client";
@@ -333,7 +334,7 @@ export class MemorySpace {
                 lifetime,
             );
             await MemorySpace.#signUp(universe);
-            await created.#own();
+            await created.#follow();
 
             return created;
         });
@@ -360,16 +361,19 @@ export class MemorySpace {
                 environment,
                 lifetime,
             );
-            await joined.#own();
+            await joined.#follow();
 
             return joined;
         });
     }
 
-    /** Open the person's scope, as a browser does. */
-    async #own(): Promise<void> {
-        const own = Object.values(DeviceRole.objects([], ["user"]));
-        this.clients.set(this.person.id, await this.replica(this.person.id, own));
+    /** Open the person's scope and follow their profile and settings, as a browser does. */
+    async #follow(): Promise<void> {
+        // open the replica, and wait for the person's profile and settings
+        const objects = Object.values(DeviceRole.objects([], ["user"]));
+        const replica = await this.replica(this.person.id, objects);
+        await new ViewPerson(this.person.id).follow(replica);
+        this.clients.set(this.person.id, replica);
     }
 
     /** Open a memory space for a view, or join the framing page's, after its scenario's calls. */
