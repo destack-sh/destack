@@ -15,7 +15,7 @@ import {
 import { type JsonObject, JsonValue } from "@destack/schema";
 import { Expression, Condition } from "@destack/db";
 import { argument, type Localization, Message, t } from "@destack/locale";
-import { Action, ActionInput, type ActionValue, Choice, ChoiceDefinition } from "@destack/object";
+import { Action, ActionInput, type ActionType, Choice, ChoiceDefinition } from "@destack/object";
 import type { SettingDefault, SettingDefinition } from "../declare/setting.ts";
 import type { SettingValue } from "../object/setting.ts";
 import type { DeviceValue, SettingResolution, SettingSource } from "./resolution.ts";
@@ -148,7 +148,7 @@ export class Setting<
     /** The action changing its value, which the owner of the value handles. */
     readonly action: Action<{ value: Value }>;
     /** The type of value its action takes. */
-    readonly type: ActionValue;
+    readonly type: ActionType;
 
     /** Create a setting from a checked declaration. */
     constructor(owner: PackageVersion, definition: SettingDefinition<Value, Default>) {
@@ -168,7 +168,7 @@ export class Setting<
             undefined,
             [input],
         );
-        this.type = input.value;
+        this.type = input.type;
     }
 
     /** Read the choices of the value in a locale. */
