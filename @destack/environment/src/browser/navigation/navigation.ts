@@ -183,6 +183,8 @@ export class MemoryNavigation implements Navigation {
     readonly #listeners = new Set<(change: NavigationChange) => void>();
     /** The URLs loaded as new documents, oldest first. */
     readonly #loads: string[] = [];
+    /** The listeners of loads of new documents. */
+    readonly #loaders = new Set<(url: string) => void>();
 
     /** Start a history at a URL. */
     constructor(url: string) {
@@ -212,18 +214,18 @@ export class MemoryNavigation implements Navigation {
     /** Load a URL as a new document: a new entry, recorded among the loads. */
     assign(url: string): void {
         this.navigate(url);
-        this.#loads.push(this.currentEntry.url);
+        this.#load();
     }
 
     /** Load a URL as a new document in place of the current entry, recorded among the loads. */
     replace(url: string): void {
         this.navigate(url, { history: "replace" });
-        this.#loads.push(this.currentEntry.url);
+        this.#load();
     }
 
     /** Load the current entry again as a new document, recorded among the loads. */
     reload(): void {
-        this.#loads.push(this.currentEntry.url);
+        this.#load();
     }
 
     /** The URLs loaded as new documents, oldest first. */
@@ -256,6 +258,22 @@ export class MemoryNavigation implements Navigation {
         this.#listeners.add(listener);
 
         return { [Symbol.dispose]: () => this.#listeners.delete(listener) };
+    }
+
+    /** Call a listener on each load of a new document until the subscription disposes. */
+    onLoad(listener: (url: string) => void): Disposable {
+        this.#loaders.add(listener);
+
+        return { [Symbol.dispose]: () => this.#loaders.delete(listener) };
+    }
+
+    /** Record a load of the current entry as a new document, and tell each listener of loads. */
+    #load(): void {
+        const { url } = this.currentEntry;
+        this.#loads.push(url);
+        for (const listener of this.#loaders) {
+            listener(url);
+        }
     }
 
     /** Tell each listener the current entry, stopping once a listener's move told a newer one. */
