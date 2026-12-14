@@ -142,7 +142,7 @@ export class Prediction {
 
                 // place it on top, or after the main line's below a checked-out branch
                 const branch = options.isMainLine === true ? undefined : checkedOut;
-                const stack = await this.#stack(transaction);
+                const stack = await this.#stack(transaction, checkedOut);
                 const index =
                     branch === undefined && checkedOut !== undefined
                         ? stack.findIndex((entry) => entry.kind === "branch")
@@ -251,10 +251,9 @@ export class Prediction {
             branch: undefined,
             position: (top?.position ?? 0) + 1,
         });
-        const [layered] = await transaction.select({ position: max(layer.position) }).from(layer);
         await transaction.insert(layer).values({
             key: id,
-            position: (layered?.position ?? 0) + 1,
+            position: sql<number>`COALESCE((SELECT MAX(${layer.position}) FROM ${layer}), 0) + 1`,
             changes: this.#encode(recorded.changes),
             tables: this.#tables(recorded.calls, recorded.changes),
         });
@@ -308,22 +307,22 @@ export class Prediction {
         }
 
         // show the main line once the checked-out branch closes
-        const branch = await this.checkedOut(transaction);
+        let branch = await this.checkedOut(transaction);
         if (
             branch !== undefined &&
             !((await this.#branches?.isOpen(transaction, branch)) ?? true)
         ) {
             await transaction.delete(checkout);
+            branch = undefined;
         }
 
         // predict every layer in order
-        await this.#apply(transaction, await this.#stack(transaction), 1, undefined);
+        await this.#apply(transaction, await this.#stack(transaction, branch), 1, undefined);
     }
 
     /** List the layers in apply order: the main line, then the branch's rows and edits. */
-    async #stack(transaction: DatabaseConnection): Promise<Layer[]> {
-        // read the branch shown and the queue
-        const branch = await this.checkedOut(transaction);
+    async #stack(transaction: DatabaseConnection, branch: string | undefined): Promise<Layer[]> {
+        // read the queue and place the checked-out branch's rows between main-line and branch edits
         const queued = await this.#queued(transaction);
 
         return [
@@ -473,6 +472,9 @@ export class Prediction {
             .from(layer)
             .where(gte(layer.position, position))
             .orderBy(desc(layer.position));
+        if (rows.length === 0) {
+            return;
+        }
 
         // restore each row as it was before the first layer, latest change first
         const inverse = new ChangeSet();
@@ -610,19 +612,32 @@ export class Prediction {
         } = {},
     ): Promise<(Mutation & { readonly origin: string; readonly branch?: string })[]> {
         return database.transaction(async (transaction) => {
-            // read them and mark them sent in one transaction, so no prediction composes into them
-            const pending = await this.pending(transaction, options);
-            await transaction
+            // claim the pending mutations in one statement so no prediction composes into them
+            const selected = transaction
+                .select({ id: mutation.id })
+                .from(mutation)
+                .where(Prediction.#pending())
+                .orderBy(asc(mutation.position));
+            const bounded = options.limit === undefined ? selected : selected.limit(options.limit);
+            const rows = await transaction
                 .update(mutation)
                 .set({ state: "sent" })
-                .where(
-                    inArray(
-                        mutation.id,
-                        pending.map((entry) => entry.id),
-                    ),
-                );
+                .where(inArray(mutation.id, bounded))
+                .returning({
+                    id: mutation.id,
+                    origin: mutation.origin,
+                    calls: mutation.calls,
+                    branch: mutation.branch,
+                    position: mutation.position,
+                });
+            rows.sort((left, right) => left.position - right.position);
 
-            return pending;
+            return rows.map((row) => ({
+                id: row.id,
+                origin: row.origin,
+                calls: row.calls,
+                ...(row.branch === null ? {} : { branch: row.branch }),
+            }));
         });
     }
 
@@ -764,19 +779,24 @@ export class Prediction {
             .where(eq(mutation.id, id));
 
         // find a replica of the predicted tables whose confirming page arrived first
+        const reflections = await new ReplicaSet(transaction).reflections();
+        const covered = reflections.filter(
+            (reflection) =>
+                reflection.position.log === position.log &&
+                reflection.position.epoch === position.epoch &&
+                reflection.position.sequence >= position.sequence,
+        );
+        if (covered.length === 0) {
+            return;
+        }
         const [predicted] = await transaction
             .select({ tables: layer.tables })
             .from(layer)
             .where(eq(layer.key, id));
         const tables =
             predicted === undefined ? [] : LayerTables.parse(JSON.parse(predicted.tables));
-        const reflections = await new ReplicaSet(transaction).reflections();
-        const reflecting = reflections.find(
-            (reflection) =>
-                reflection.position.log === position.log &&
-                reflection.position.epoch === position.epoch &&
-                reflection.position.sequence >= position.sequence &&
-                reflection.tables.some((table) => tables.includes(table)),
+        const reflecting = covered.find((reflection) =>
+            reflection.tables.some((table) => tables.includes(table)),
         );
 
         // settle at its position
