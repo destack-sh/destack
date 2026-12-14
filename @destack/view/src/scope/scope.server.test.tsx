@@ -79,6 +79,6 @@ test("end a visitor's server render with a user setting's default", async () => 
     );
     const html = await response.text();
 
-    // show the setting's default, with no refusal
-    expect([html.includes(">arranged 0<"), html.includes("unavailable")]).toEqual([true, false]);
+    // show the setting's default, with no refusal's alert
+    expect([html.includes(">arranged 0<"), html.includes('role="alert"')]).toEqual([true, false]);
 });

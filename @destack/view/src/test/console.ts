@@ -1,4 +1,5 @@
 import { afterEach } from "@destack/test";
+import { OBSERVE } from "solid-js";
 
 /** The warnings and errors the running test logged. */
 const logged: string[] = [];
@@ -12,6 +13,13 @@ for (const level of ["warn", "error"] as const) {
         log.apply(console, values);
     };
 }
+
+// record each error Solid finds outside server rendering, with its stack
+OBSERVE?.diagnostics.subscribe((event) => {
+    if (event.severity === "error" && event.kind !== "ssr") {
+        logged.push(`${event.code}: ${event.message}\nmet ${new Error("here").stack ?? ""}`);
+    }
+});
 
 // fail a test that logs a warning or error, unless it spies on the console
 afterEach(() => {
