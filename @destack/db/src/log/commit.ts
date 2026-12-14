@@ -375,7 +375,7 @@ export class ChangeSet {
                     await records(transaction);
                 },
                 {
-                    ...(this.#needsDeferred(database.dialect)
+                    ...(this.#isDeferred(database.dialect)
                         ? { constraints: "deferred" as const }
                         : {}),
                     isolationLevel: "read committed",
@@ -399,30 +399,41 @@ export class ChangeSet {
         );
     }
 
-    /** Decide whether this change set needs deferred constraints. */
-    #needsDeferred(dialect: Dialect): boolean {
+    /** Report whether this change set defers constraints. */
+    #isDeferred(dialect: Dialect): boolean {
         // defer only when constraints can transiently fail between rows of the batch
         if (this.changes.length <= 1) {
             return false;
         }
 
-        // scan changes for deletes, key-moving updates, or multiple inserts
-        let inserts = 0;
+        // defer deletes and key-moving updates, and collect tables receiving inserts
+        const inserts = new Set<string>();
         for (const change of this.changes) {
             // defer deletes
             if (change.after === null) {
                 return true;
             }
-            // defer multiple inserts that may reference each other
+            // collect tables receiving inserts
             else if (change.before === null) {
-                inserts += 1;
-                if (inserts > 1) {
-                    return true;
-                }
+                inserts.add(change.table[TABLE].sqlName);
             }
             // defer key-moving updates
             else if (ChangeSet.#operation(change, dialect) === "single") {
                 return true;
+            }
+        }
+
+        // skip deferring when no rows are inserted
+        if (inserts.size === 0) {
+            return false;
+        }
+
+        // defer when any written table has a foreign key targeting an inserted table
+        for (const change of this.changes) {
+            for (const constraint of change.table[TABLE].constraints(dialect)) {
+                if (constraint.kind === "foreignKey" && inserts.has(constraint.references)) {
+                    return true;
+                }
             }
         }
 
