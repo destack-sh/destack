@@ -252,14 +252,22 @@ export class Focus<Key> {
         }
 
         // move on from a removed key the person had focused to the one after it, else before it
-        const isOwn = controlled === undefined && own.kind === "focused";
-        const isRemoved = isOwn && delegate.keys?.().includes(own.key) === false;
-        const keys = before?.keys ?? [];
-        const at = before?.active === undefined ? -1 : keys.indexOf(before.active);
-        const near =
-            isRemoved && at >= 0 ? [...keys.slice(at), ...keys.slice(0, at).toReversed()] : [];
+        if (controlled === undefined && own.kind === "focused") {
+            const current = delegate.keys?.();
+            const remaining = current === undefined ? undefined : new Set(current);
+            const isRemoved = remaining !== undefined && !remaining.has(own.key);
+            const keys = before?.keys ?? [];
+            const at = before?.active === undefined ? -1 : keys.indexOf(before.active);
+            const near =
+                isRemoved && at >= 0 ? [...keys.slice(at), ...keys.slice(0, at).toReversed()] : [];
 
-        return near.find((each) => delegate.has(each)) ?? delegate.first();
+            return (
+                (remaining === undefined ? undefined : near.find((each) => remaining.has(each))) ??
+                delegate.first()
+            );
+        }
+
+        return delegate.first();
     }
 }
 
