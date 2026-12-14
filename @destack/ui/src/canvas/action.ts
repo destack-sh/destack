@@ -1,0 +1,95 @@
+import { argument, t } from "@destack/locale";
+import { defineAction, field } from "@destack/object";
+import { DIRECTIONS } from "../action/action.ts";
+import type { CanvasTool } from "./state.ts";
+
+/** The titles and icons of the tools a press on a canvas works with. */
+export const TOOLS = {
+    select: { title: t.context("option")`Select`, icon: "mouse-pointer-2" },
+    hand: { title: t.context("option")`Hand`, icon: "hand" },
+    box: { title: t.context("option")`Box`, icon: "square" },
+    note: { title: t.context("option")`Note`, icon: "sticky-note" },
+    text: { title: t.context("option")`Text`, icon: "type" },
+    arrow: { title: t.context("option")`Arrow`, icon: "move-up-right" },
+    draw: { title: t.context("option")`Draw`, icon: "pencil" },
+    frame: { title: t.context("option")`Frame`, icon: "frame" },
+} as const satisfies Record<CanvasTool, { readonly title: unknown; readonly icon: string }>;
+
+/** The steps a nudge moves shapes by: one pixel, or ten. */
+export const STEPS = field
+    .enum({
+        small: { title: t.context("option")`Small` },
+        large: { title: t.context("option")`Large` },
+    })
+    .labeled(t.context("label")`Step`);
+
+/** The places shapes move to in the order they draw in. */
+export const ORDERS = field
+    .enum({
+        forward: { title: t.context("option")`Forward`, icon: "chevron-up" },
+        backward: { title: t.context("option")`Backward`, icon: "chevron-down" },
+        front: { title: t.context("option")`To front`, icon: "arrow-up-to-line" },
+        back: { title: t.context("option")`To back`, icon: "arrow-down-to-line" },
+    })
+    .labeled(t.context("label")`Order`);
+
+/** Pick what a press on the canvas does. */
+export const useTool = defineAction({
+    name: "canvas.tool",
+    title: t.context("action")`Use tool`,
+    summary: t.context("action")`Use ${argument("tool")}`,
+    category: t.context("title")`Canvas`,
+    keybinding: [
+        { keys: "v", input: { tool: "select" } },
+        { keys: "h", input: { tool: "hand" } },
+        { keys: "r", input: { tool: "box" } },
+        { keys: "n", input: { tool: "note" } },
+        { keys: "t", input: { tool: "text" } },
+        { keys: "a", input: { tool: "arrow" } },
+        { keys: "d", input: { tool: "draw" } },
+        { keys: "f", input: { tool: "frame" } },
+    ],
+    input: { tool: field.enum(TOOLS).labeled(t.context("label")`Tool`) },
+});
+
+/** Move the selected shapes a step in a direction. */
+export const nudgeShapes = defineAction({
+    name: "canvas.nudge",
+    title: t.context("action")`Nudge`,
+    summary: t.context("action")`Nudge ${argument("direction")}`,
+    category: t.context("title")`Canvas`,
+    keybinding: [
+        { keys: "up", input: { direction: "up", step: "small" } },
+        { keys: "down", input: { direction: "down", step: "small" } },
+        { keys: "left", input: { direction: "left", step: "small" } },
+        { keys: "right", input: { direction: "right", step: "small" } },
+        { keys: "shift+up", input: { direction: "up", step: "large" } },
+        { keys: "shift+down", input: { direction: "down", step: "large" } },
+        { keys: "shift+left", input: { direction: "left", step: "large" } },
+        { keys: "shift+right", input: { direction: "right", step: "large" } },
+    ],
+    input: { direction: DIRECTIONS, step: STEPS },
+});
+
+/** Move the selected shapes forward or back in the order they draw in. */
+export const arrangeShapes = defineAction({
+    name: "canvas.arrange",
+    title: t.context("action")`Arrange`,
+    summary: t.context("action")`Move ${argument("order")}`,
+    category: t.context("title")`Canvas`,
+    keybinding: [
+        { keys: "]", input: { order: "forward" } },
+        { keys: "[", input: { order: "backward" } },
+        { keys: "mod+]", input: { order: "front" } },
+        { keys: "mod+[", input: { order: "back" } },
+    ],
+    input: { order: ORDERS },
+});
+
+/** Write the selected shape's text. */
+export const editShape = defineAction({
+    name: "canvas.edit",
+    title: t.context("action")`Edit text`,
+    category: t.context("title")`Canvas`,
+    keybinding: "enter",
+});
