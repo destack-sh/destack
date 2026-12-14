@@ -27,7 +27,7 @@ test("hydrate a refused query's error in place", async () => {
     const parsed = new DOMParser().parseFromString(html, "text/html");
     document.documentElement.remove();
     document.append(document.adoptNode(parsed.documentElement));
-    const served = document.body.querySelector("main")?.outerHTML;
+    const served = document.body.querySelector("[role=alert]")?.outerHTML;
 
     // hydrate the whole page
     const uninstall = installHydration(document.documentElement);
@@ -46,10 +46,10 @@ test("hydrate a refused query's error in place", async () => {
         dispose();
         uninstall();
     });
-    await changed(document.body, () => document.body.querySelector("main") !== null, SHOW_TIME);
+    await changed(document.body, () => document.body.querySelector("[role=alert]") !== null, SHOW_TIME);
 
     // expect the served error view, hydrated in place
-    const hydrated = document.body.querySelector("main")?.outerHTML;
+    const hydrated = document.body.querySelector("[role=alert]")?.outerHTML;
     const refused =
         "[SSR_RENDER_ERROR_CONTAINED] Render error caught by <Errored>: FamilyError: note 'notes' is forbidden: ada cannot read";
     expect([served !== undefined, hydrated === served, warn.mock.calls, contained]).toEqual([
