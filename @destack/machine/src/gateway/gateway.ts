@@ -1,7 +1,7 @@
 import type { ServerRuntime } from "@destack/package/runtime";
 import { installation, type Endpoint, Instance, Installation } from "@destack/installation/object";
 import type { RenderRequest } from "@destack/view/declare";
-import type { Voucher } from "@destack/object/server";
+import { ACCESS_HEADER, type Voucher } from "@destack/object/server";
 import { ViewState } from "@destack/view/declare";
 import * as accountObject from "@destack/account/object";
 import { ROUTE_HEADER, SOCKET_HEADER, SOCKET_INSTANCE_HEADER } from "@destack/object/workload";
@@ -1397,14 +1397,19 @@ export class Gateway {
                 return machine.serve(sent, async () => await this.vouch(acting, visitor, target));
             }
 
-            // take a person's token for the request and for each call of a socket, as the universe vouches for each
-            // TODO #Security: confine an anonymous visitor's remote calls to reads, once exchange issues for anyone
+            // take a person's token for the request and for each call of a socket
             const token = Caller.isAnonymous(visitor)
                 ? undefined
                 : () => this.exchange(acting, visitor, target);
             const headers = new Headers(sent.headers);
+
+            // attach the person's bearer token
             if (token !== undefined) {
                 headers.set("authorization", `Bearer ${await token()}`);
+            }
+            // confine an anonymous visitor to reads when asked
+            else if (confinement.access === "read") {
+                headers.set(ACCESS_HEADER, "read");
             }
             const forwarded = new Request(sent, { headers });
 
