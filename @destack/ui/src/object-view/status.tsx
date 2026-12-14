@@ -13,6 +13,7 @@ import {
     Show,
     Switch,
     useLocale,
+    useActionContext,
 } from "@destack/view";
 import { ViewState } from "@destack/view/declare";
 import { ActionButton } from "../action/index.ts";
@@ -164,6 +165,7 @@ export function ObjectViewEmpty<Row extends ObjectRow>(properties: {
 }): JSX.Element {
     // read the type, the person's filter, and another view that hides less
     const locale = useLocale();
+    const context = useActionContext();
     const query = () => properties.query;
     const type = () => query().catalog.type;
     const isFiltered = () => Object.keys(query().filter()).length > 0;
@@ -175,7 +177,7 @@ export function ObjectViewEmpty<Row extends ObjectRow>(properties: {
     return (
         <Empty role="status">
             <Switch>
-                {/* None at all: the type, what it is, and its creation where it has one */}
+                {/* None at all: the type, what it is, and its creation with the view's values */}
                 <Match when={query().isNone()}>
                     <EmptyHeader>
                         <EmptyMedia variant="icon">
@@ -196,7 +198,14 @@ export function ObjectViewEmpty<Row extends ObjectRow>(properties: {
                     </EmptyHeader>
                     <Show when={type().creation()}>
                         {(action) => (
-                            <EmptyContent ref={place(() => new Place().with(creating(type()), {}))}>
+                            <EmptyContent
+                                ref={place(() =>
+                                    new Place().with(
+                                        creating(type()),
+                                        type().defaults(query().view(), context()),
+                                    ),
+                                )}
+                            >
                                 <ActionButton action={action()} variant="outline" />
                             </EmptyContent>
                         )}
