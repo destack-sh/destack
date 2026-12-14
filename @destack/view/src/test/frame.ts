@@ -2,6 +2,7 @@ import { principal } from "@destack/access";
 import { Digest } from "@destack/schema";
 import { Scope } from "@destack/sync";
 import { ViewMount } from "../page/context.ts";
+import { ViewContext } from "../declare/context.ts";
 
 /** Refuse what the test mount does not reach. */
 function unreached(): never {
@@ -11,10 +12,10 @@ function unreached(): never {
 /** Take the mount of a page a shell at Home opens, on one of its panels or on its screens. */
 export function framedMount(panel: string | null): ViewMount {
     return ViewMount.detached({
-        context: {
-            installation: "installation-tasks",
-            space: "space-personal",
-            account: "account-example",
+        context: ViewContext.parse({
+            installation: "installation-01996ab0-0000-7000-8000-00000000f009",
+            space: "space-01996ab0-0000-7000-8000-00000000f002",
+            account: "account-01996ab0-0000-7000-8000-00000000f008",
             address: "@example",
             view: "main",
             objects: {},
@@ -22,11 +23,13 @@ export function framedMount(panel: string | null): ViewMount {
             base: "",
             universe: "https://destack.app",
             catalogs: [],
+            locale: "en",
+            timeZone: "UTC",
             user: principal.user.reference(
                 Scope.universe.id,
                 "user-01996ab0-0000-7000-8000-000000000001",
             ),
-        },
+        }),
         clients: () => new Map(),
         signal: new AbortController().signal,
         open: unreached,

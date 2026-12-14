@@ -5,8 +5,15 @@ import { BrowserEnvironment } from "@destack/environment/browser";
 import { DeviceRole } from "../browser/request.ts";
 import type { ObjectConnection } from "@destack/object/client";
 import { DeviceReplica } from "@destack/object/device";
-import type { EphemeralHost, Workload, WorkloadContext } from "@destack/object/workload";
+import type {
+    EphemeralHost,
+    ServerContext,
+    Workload,
+    WorkloadContext,
+} from "@destack/object/workload";
 import { present } from "@destack/schema";
+import { Catalog, Locale, Localization, SOURCE_LOCALE, SOURCE_LOCALIZATION } from "@destack/locale";
+import { BuildManifest, type BuildReader } from "@destack/package/manifest";
 import { TelemetryScope } from "@destack/telemetry";
 import type { PageDeclarations } from "../page/view.ts";
 import type { StaticSite, View } from "../declare/view.ts";
@@ -35,27 +42,61 @@ export class ViewServer {
     readonly page: ViewPage;
     /** The server's environment, which each render gives its request's URL. */
     readonly environment: Environment;
+    /** The catalogs of the deployment's builds, which renders take their language's from. */
+    readonly catalogs: readonly Catalog[];
     /** The view's pages module once loaded. */
     #pages: Promise<StaticSite> | undefined;
 
-    /** Answer a view's page on a server in its environment. */
-    constructor(page: ViewPage, environment: Environment) {
+    /** Answer a view's page on a server in its environment, translated by the catalogs. */
+    constructor(page: ViewPage, environment: Environment, catalogs: readonly Catalog[]) {
         this.page = page;
         this.environment = environment;
+        this.catalogs = catalogs;
     }
 
-    /** Open a view's page to answer on a server. */
+    /** Open a view's page to answer on a server, translated by the catalogs. */
     static async open(
         view: View,
         declared: PageDeclarations,
         environment: Environment,
+        catalogs: readonly Catalog[],
     ): Promise<ViewServer> {
-        return new ViewServer(await ViewPage.open(view, declared), environment);
+        return new ViewServer(await ViewPage.open(view, declared), environment, catalogs);
+    }
+
+    /** Read the catalogs of a deployment's build and of each dependency build's own package. */
+    static async read(server: ServerContext): Promise<Catalog[]> {
+        // read the build's catalogs whole, as they include its unpublished dependencies'
+        const own = await Catalog.read(server.build);
+
+        // read each dependency build's catalogs of its own package
+        const dependencies = await server.dependencies();
+        const others = await Promise.all(
+            dependencies.map(async (reader) => await ViewServer.#own(reader)),
+        );
+
+        return [...own, ...others.flat()];
+    }
+
+    /** Read a build's catalogs of its own package, leaving those of its dependencies. */
+    static async #own(reader: BuildReader): Promise<Catalog[]> {
+        // leave an npm unit's build, which has no catalogs
+        if (!BuildManifest.isPackage(reader.manifest)) {
+            return [];
+        }
+        const packageId = reader.manifest.package.id;
+
+        return (await Catalog.read(reader)).filter((catalog) => catalog.package === packageId);
     }
 
     /** Start a package's view workload: render each view its host asks for as the visitor. */
     static start(views: readonly View[], declared: PageDeclarations): Workload["start"] {
         return (context) => {
+            // read the catalogs once, as the workload runs one build
+            const catalogs = ViewServer.read(
+                present(context.server, "the server context of the installation with views"),
+            );
+
             // open each view's server once, as a page never changes while the workload runs
             const servers = new Map<string, Promise<ViewServer>>();
             const server = (name: string) => {
@@ -67,7 +108,11 @@ export class ViewServer {
 
                 // open its server on first use
                 const opening =
-                    servers.get(name) ?? ViewServer.open(view, declared, context.environment);
+                    servers.get(name) ??
+                    catalogs.then(
+                        async (read) =>
+                            await ViewServer.open(view, declared, context.environment, read),
+                    );
                 servers.set(name, opening);
 
                 return opening;
@@ -145,7 +190,16 @@ export class ViewServer {
         const lifetime = this.#lifetime();
         const opened = new AsyncDisposableStack();
         try {
-            return await this.#stream(request, links, lifetime, opened, mount, instruments, ended);
+            return await this.#stream(
+                request,
+                links,
+                this.#localize(head),
+                lifetime,
+                opened,
+                mount,
+                instruments,
+                ended,
+            );
         } catch (error) {
             lifetime.end(error);
             await opened.disposeAsync();
@@ -157,6 +211,7 @@ export class ViewServer {
     async #stream(
         request: Request,
         links: string,
+        localization: Localization,
         lifetime: RenderLifetime,
         opened: AsyncDisposableStack,
         mount: ((lifetime: AbortSignal, opened: AsyncDisposableStack) => ViewMount) | null,
@@ -172,7 +227,7 @@ export class ViewServer {
 
         // run the render's actions for the mount's person in its space, its icons' sheets loaded
         const sprite = new IconSpriteStream();
-        const root = page.root(rendered, sprite);
+        const root = page.root(rendered, sprite, localization);
         await Promise.all(IconSheetName.options.map(async (sheet) => await page.icons.load(sheet)));
         if (mounted !== null) {
             root.actions.attach(
@@ -403,6 +458,19 @@ export class ViewServer {
             `render of view '${name}' is invalid: a value of type ${type} does not serialize for its page`,
             { cause: error },
         );
+    }
+
+    /** Localize a page in its context's language, a page without a context in the source. */
+    #localize(head: PageHead | null): Localization {
+        // take the context's language's catalogs along its fallback chain
+        const context = head?.context;
+        if (context === undefined) {
+            return SOURCE_LOCALIZATION;
+        }
+        const chain = Locale.fallback(context.locale, SOURCE_LOCALE);
+        const catalogs = this.catalogs.filter((catalog) => chain.includes(catalog.locale));
+
+        return Localization.of(context.locale, catalogs, { timeZone: context.timeZone });
     }
 
     /** Load the view's pages module once. */

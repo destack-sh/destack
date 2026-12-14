@@ -42,7 +42,7 @@ export async function hydrateStatic(
     const telemetry = await startPageTelemetry(view, environment);
     const page = await ViewPage.open(view, declared);
     const rendered = Environment.instrument(environment, telemetry);
-    const root = page.root(rendered, new IconSpriteDocument(document));
+    const root = page.root(rendered, new IconSpriteDocument(document), SOURCE_LOCALIZATION);
     const dispose = hydrate(() => page.render(null, root), document);
     performance.mark(HYDRATED_MARK);
 
@@ -84,7 +84,7 @@ export async function hydrateIslands(
             environment: rendered,
             actions,
             localization: () => localization,
-            components: () => theme.components,
+            theme,
             sprite: new IconSprite(icons, new IconSpriteDocument(document)),
         }),
     );

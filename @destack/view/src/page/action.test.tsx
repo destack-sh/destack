@@ -254,7 +254,7 @@ test("run by the person's keys", async () => {
     calendar.append(input);
     const pick = defineAction({ name: "pick", title: t`Pick`, keybinding: "p" });
     const [keys, setKeys] = createSignal<Readonly<Record<string, string | null>>>({});
-    const actions = new ActionRegistry({ keybindings: keys });
+    const actions = new ActionRegistry({ shortcuts: keys });
     const ran: string[] = [];
     actions.handle(pick, { run: () => void ran.push("page") });
     actions.handle(plan, { run: () => void ran.push("calendar") }, calendar);
@@ -295,7 +295,7 @@ test("override view keys", () => {
     const other = defineAction({ name: "other", title: t`Other`, keybinding: "o" });
     const [keys, setKeys] = createSignal<Readonly<Record<string, string | null>>>({});
     const actions = new ActionRegistry({
-        keybindings: keys,
+        shortcuts: keys,
         keys: {
             [DeclarationReference.key(pick.reference)]: Keybinding.of(
                 pick.reference,

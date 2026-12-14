@@ -1,7 +1,4 @@
 import * as style from "@destack/style";
-import { SOURCE_LOCALE } from "@destack/locale";
-import { DEFAULT_DISPLAY, Theme, type ThemeDescription } from "@destack/theme";
-import { destackTheme } from "@destack/theme/declare";
 import type { JSX } from "@solidjs/web";
 import {
     AppearanceScript,
@@ -10,24 +7,26 @@ import {
     HydrationScript,
     Viewport,
 } from "../document/index.ts";
+import { useLocale } from "../page/locale.ts";
 import { IconSpriteDocument } from "../page/sprite.ts";
+import { useDisplay, useTheme } from "../page/theme.ts";
 
-/** What a static view's default page shell renders: the page under the package's theme. */
+/** What a view's default page shell renders: the page. */
 export interface ViewDocumentProperties {
     /** The page. */
     readonly children?: JSX.Element;
-    /** The theme the package declares, Destack's when absent. */
-    readonly theme?: ThemeDescription;
 }
 
-/** Render a static view's page shell, styled by the package's theme and hydrating the page. */
+/** Render a view's page shell in the page's theme, display and language, hydrating the page. */
 export function ViewDocument(properties: ViewDocumentProperties): JSX.Element {
-    // style the root by the package's theme in the default display, following the visitor's appearance
-    const theme = properties.theme === undefined ? destackTheme : new Theme(properties.theme);
-    const variables = theme.variables(DEFAULT_DISPLAY);
+    // style the root by the theme in the display, in the page's language
+    const theme = useTheme();
+    const display = useDisplay();
+    const locale = useLocale();
+    const root = () => style.attributes([], theme().variables(display()));
 
     return (
-        <html lang={SOURCE_LOCALE} {...style.attributes([], variables)}>
+        <html lang={locale().tag} {...root()}>
             <head>
                 <meta charset="utf-8" />
                 <Viewport colorScheme="light dark" />

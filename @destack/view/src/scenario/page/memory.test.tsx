@@ -19,7 +19,7 @@ import { defineView } from "../../declare/view.ts";
 import { useClient, useQuery, useSetting } from "../../scope/index.ts";
 import { recents } from "../../palette/setting.ts";
 import { useSearch } from "../../scope/search.ts";
-import { useTelemetry, useView } from "../../page/context.ts";
+import { useEnvironment, useTelemetry, useView } from "../../page/context.ts";
 import { place, useActions } from "../../page/action.ts";
 import { useLocale } from "../../page/locale.ts";
 import { createSignal, onSettled, untrack } from "solid-js";
@@ -88,7 +88,7 @@ export const cardsTwoCards = defineScenario({
 test("render over a scenario's calls", async () => {
     // render the view holding two cards, with its package's types as its page gives them
     const element = document.createElement("main");
-    const frame = { scenario: cardsTwoCards, objects: [card] };
+    const frame = { scenario: cardsTwoCards, objects: [card], dependencies: async () => [] };
     const rendered = renderScenario(element, frame, testBrowser());
     onTestFinished(() => rendered[Symbol.dispose]());
     onTestFinished(() => {
@@ -131,7 +131,7 @@ test("mount a view under its package's telemetry", async () => {
     const element = document.createElement("main");
     const rendered = renderScenario(
         element,
-        { scenario: tracedOpen, objects: [card] },
+        { scenario: tracedOpen, objects: [card], dependencies: async () => [] },
         testBrowser(),
     );
     onTestFinished(() => rendered[Symbol.dispose]());
@@ -167,7 +167,7 @@ export const universeCardsEmpty = defineScenario({
 test("read the universe at its home", async () => {
     // render a view reading the universe, which opens outside the view's context
     const element = document.createElement("main");
-    const frame = { scenario: universeCardsEmpty, objects: [card] };
+    const frame = { scenario: universeCardsEmpty, objects: [card], dependencies: async () => [] };
     const rendered = renderScenario(element, frame, testBrowser());
     onTestFinished(() => rendered[Symbol.dispose]());
 
@@ -208,7 +208,7 @@ test("home the person at their personal account's home", async () => {
     const element = document.createElement("main");
     const rendered = renderScenario(
         element,
-        { scenario: ownHomeFresh, objects: [user] },
+        { scenario: ownHomeFresh, objects: [user], dependencies: async () => [] },
         testBrowser(),
     );
     onTestFinished(() => rendered[Symbol.dispose]());
@@ -401,13 +401,79 @@ test("save a person's setting in their scope", async () => {
     const element = document.createElement("main");
     const rendered = renderScenario(
         element,
-        { scenario: recentsSaved, objects: [] },
+        { scenario: recentsSaved, objects: [], dependencies: async () => [] },
         testBrowser(),
     );
     onTestFinished(() => rendered[Symbol.dispose]());
 
     // read the saved entry back from the person's scope
     await changed(element, () => element.textContent === "open", RENDER_MILLISECONDS);
+});
+
+/** Show the page's time zone, moving the person to Tokyo and loading the page again. */
+function Zone() {
+    const view = useView();
+    const locale = useLocale();
+    const { navigation } = useEnvironment();
+    const people = useClient({ user });
+
+    // move the person to Tokyo in their profile, then load the page again, as a settings page does
+    const move = async () => {
+        const id = schema.identifier("user").parse(view().user.id);
+        const person = present(
+            await people.user.findFirst({ scopes: "every", where: { id } }),
+            "the person's profile",
+        );
+        await people.user.update({ id, revision: person.revision, timeZone: "Asia/Tokyo" });
+        navigation.reload();
+    };
+
+    return (
+        <button type="button" onClick={() => void move()}>
+            {`${view().timeZone} ${locale().timeZone}`}
+        </button>
+    );
+}
+
+/** The person's time zone. */
+const zone = defineView({
+    name: "zone",
+    title: t`Zone`,
+    objects: [],
+    component: async () => ({ default: Zone }),
+});
+
+/** The view showing the person's time zone. */
+export const zoneShown = defineScenario({
+    of: zone,
+    interaction: viewInteraction,
+    name: "shown",
+    description: t`The view showing the person's time zone.`,
+    when: [],
+});
+
+test("render in the person's time zone after a reload", async () => {
+    // render the view in the person's own time zone
+    const element = document.createElement("main");
+    const rendered = renderScenario(
+        element,
+        { scenario: zoneShown, objects: [user], dependencies: async () => [] },
+        testBrowser(),
+    );
+    onTestFinished(() => rendered[Symbol.dispose]());
+    await changed(
+        element,
+        () => element.textContent === "Europe/Zurich Europe/Zurich",
+        RENDER_MILLISECONDS,
+    );
+
+    // move the person to Tokyo, which the page renders in once it loads again
+    element.querySelector("button")?.click();
+    await changed(
+        element,
+        () => element.textContent === "Asia/Tokyo Asia/Tokyo",
+        RENDER_MILLISECONDS,
+    );
 });
 
 /** A person's visit to a space, kept in memory. */
@@ -466,7 +532,11 @@ test("search stored and ephemeral objects at their home", async () => {
     const element = document.createElement("main");
     const rendered = renderScenario(
         element,
-        { scenario: roundsAndVisitsOneRound, objects: [round, visit] },
+        {
+            scenario: roundsAndVisitsOneRound,
+            objects: [round, visit],
+            dependencies: async () => [],
+        },
         testBrowser(),
     );
     onTestFinished(() => rendered[Symbol.dispose]());
@@ -480,7 +550,7 @@ test("offer the people who may read an object", async () => {
     const element = document.createElement("main");
     const rendered = renderScenario(
         element,
-        { scenario: assigneesOneJob, objects: [job, relationship] },
+        { scenario: assigneesOneJob, objects: [job, relationship], dependencies: async () => [] },
         testBrowser(),
     );
     onTestFinished(() => rendered[Symbol.dispose]());
@@ -494,7 +564,7 @@ test("search numbered objects at their home", async () => {
     const element = document.createElement("main");
     const rendered = renderScenario(
         element,
-        { scenario: roundsOneRound, objects: [round, job] },
+        { scenario: roundsOneRound, objects: [round, job], dependencies: async () => [] },
         testBrowser(),
     );
     onTestFinished(() => rendered[Symbol.dispose]());

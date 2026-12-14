@@ -7,7 +7,7 @@ import { setting } from "@destack/setting/object";
 import { Scope } from "@destack/sync";
 import { expect, test } from "@destack/test";
 import { testHost } from "@destack/test/host";
-import type { ViewContext } from "../declare/context.ts";
+import { ViewContext } from "../declare/context.ts";
 import { defineView } from "../declare/view.ts";
 import { objectViews } from "../setting/view.ts";
 import { ViewServer } from "../static/server.ts";
@@ -24,10 +24,10 @@ const tasks = PackageVersion.parse({
 const ADA = "user-01a0c80b-614e-739e-a21a-66fd749e17cb";
 
 /** What the host gives the served view: Tasks in Ada's home, for Ada. */
-const CONTEXT: ViewContext = {
+const CONTEXT = ViewContext.parse({
     installation: "installation-01a0c80b-614e-739e-a21a-66fd749e17cc",
     space: "space-01a0c80b-614e-739e-a21a-66fd749e17cd",
-    account: "account-ada",
+    account: "account-01996ab0-0000-7000-8000-00000000f006",
     address: "@example",
     view: "tasks",
     objects: {},
@@ -36,7 +36,9 @@ const CONTEXT: ViewContext = {
     user: { packageId: tasks.id, type: "user", scope: Scope.universe.id, id: ADA },
     universe: "https://destack.example",
     catalogs: [],
-};
+    locale: "en",
+    timeZone: "UTC",
+});
 
 /** Show how many views the person arranged. */
 function Arranged(): string {
@@ -63,7 +65,7 @@ test("end a visitor's server render with a user setting's default", async () => 
         },
         { package: tasks },
     );
-    const server = await ViewServer.open(view, { actions: [], icons: [] }, environment);
+    const server = await ViewServer.open(view, { actions: [], icons: [] }, environment, []);
     const response = await server.respond(
         new Request("https://tasks--home--ada.space.example/tasks"),
         { script: "/view.js", stylesheets: [], preloads: [], context: visitor },

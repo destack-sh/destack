@@ -14,6 +14,6 @@ export const objectViews = defineSetting({
     default: {},
     merge: "key",
     scope: "user",
-    overrides: ["space", "installation", "device"],
+    overrides: ["space", "installation"],
     apply: "immediate",
 });

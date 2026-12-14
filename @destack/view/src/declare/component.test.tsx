@@ -3,7 +3,9 @@ import { field } from "@destack/object";
 import { expect, test } from "@destack/test";
 import { render } from "@solidjs/web";
 import { Errored, flush } from "solid-js";
-import { ComponentDefaultsContext, defineComponent } from "./component.ts";
+import { Theme } from "@destack/theme";
+import { ThemeContext } from "../page/theme.ts";
+import { defineComponent } from "./component.ts";
 
 /** A mark drawn in a weight, regular by default. */
 const Mark = defineComponent({
@@ -20,15 +22,18 @@ const Mark = defineComponent({
 /** Draw marks under a theme's values for them, and read what each shows. */
 function draw(values: Readonly<Record<string, string>>): string {
     const element = document.createElement("div");
-    const themed = [{ package: Mark.package.name, name: "mark", values }];
+    const theme = new Theme({
+        name: "marked",
+        components: [{ package: Mark.package.name, name: "mark", values }],
+    });
     const dispose = render(
         () => (
             <Errored fallback={(error) => <b>{String(error())}</b>}>
-                <ComponentDefaultsContext value={() => themed}>
+                <ThemeContext value={() => theme}>
                     <Mark />
                     <Mark weight={undefined} />
                     <Mark weight="bold" />
-                </ComponentDefaultsContext>
+                </ThemeContext>
                 <Mark />
             </Errored>
         ),

@@ -1,3 +1,4 @@
+import { SOURCE_LOCALIZATION } from "@destack/locale";
 import { expect, onTestFinished, test, vi } from "@destack/test";
 import { hydrate } from "@solidjs/web";
 import { testBrowser } from "../test/browser.ts";
@@ -45,7 +46,7 @@ test("finish an expired render in the browser", async () => {
         () =>
             page.render(
                 mount(closing.signal),
-                page.root(testBrowser(), new IconSpriteDocument(document)),
+                page.root(testBrowser(), new IconSpriteDocument(document), SOURCE_LOCALIZATION),
             ),
         document,
     );

@@ -1,3 +1,4 @@
+import { SOURCE_LOCALIZATION } from "@destack/locale";
 import { yieldToEventLoop } from "@destack/environment";
 import { expect, onTestFinished, test, vi } from "@destack/test";
 import { hydrate } from "@solidjs/web";
@@ -35,7 +36,7 @@ test("describe the machine in the browser alone", async () => {
         () =>
             page.render(
                 mount(closing.signal),
-                page.root(testBrowser(), new IconSpriteDocument(document)),
+                page.root(testBrowser(), new IconSpriteDocument(document), SOURCE_LOCALIZATION),
             ),
         document,
     );

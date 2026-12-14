@@ -1,3 +1,4 @@
+import { destackTheme } from "@destack/theme/declare";
 import { IconLibrary, IconSprite } from "@destack/icon";
 import { Localization, SOURCE_LOCALE, t } from "@destack/locale";
 import { principal } from "@destack/access";
@@ -7,16 +8,14 @@ import { expect, onTestFinished, test } from "@destack/test";
 import { defineScreen, defineView, type View } from "../declare/view.ts";
 import { ActionRegistry } from "../page/action.ts";
 import { ViewMount } from "../page/context.ts";
+import { ViewContext } from "../declare/context.ts";
 import { renderView } from "../page/mount.ts";
 import { testBrowser } from "../test/browser.ts";
 import { useLocation } from "./location.ts";
 import { IconSpriteDocument } from "../page/sprite.ts";
 
-/** The person the pages render for. */
-const USER = principal.user.reference(
-    Scope.universe.id,
-    "user-01996ab0-0000-7000-8000-000000000001",
-);
+/** The visitor the pages render for. */
+const VISITOR = principal.anonymous.reference(Scope.universe.id, "anonymous");
 
 /** Refuse a call the pages never make. */
 function refuse(): never {
@@ -44,10 +43,10 @@ function shown(view: View, board: ReturnType<typeof defineScreen>, path: string)
         renderView(() => <Location />, element, {
             package: import.meta.destack.package,
             actions: new ActionRegistry(),
-            components: () => [],
+            theme: destackTheme,
             sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
             mount: ViewMount.detached({
-                context: {
+                context: ViewContext.parse({
                     installation: "installation-01996ab0-0000-7000-8000-000000000003",
                     space: "space-01996ab0-0000-7000-8000-000000000005",
                     account: "account-01996ab0-0000-7000-8000-000000000002",
@@ -60,8 +59,10 @@ function shown(view: View, board: ReturnType<typeof defineScreen>, path: string)
                     base: "",
                     universe: "https://destack.app",
                     catalogs: [],
-                    user: USER,
-                },
+                    locale: "en",
+                    timeZone: "UTC",
+                    user: VISITOR,
+                }),
                 clients: () => new Map(),
                 signal: new AbortController().signal,
                 open: refuse,

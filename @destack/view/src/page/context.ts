@@ -8,9 +8,6 @@ import type {
     ObjectConnection,
     ObjectStoreDescription,
 } from "@destack/object/client";
-import type { LocaleTag } from "@destack/locale";
-import type { TimeZone } from "@destack/schema";
-import type { ComponentDefaults } from "@destack/theme";
 import { ViewCategory } from "@destack/package";
 import {
     CATEGORY_PARAMETER,
@@ -162,12 +159,6 @@ export type ViewAttach = (
         readonly host: Extract<ViewHost, { readonly kind: "mount" }>;
         /** The page's actions. */
         readonly actions: ActionRegistry;
-        /** The language the page shows. */
-        readonly locale: Accessor<LocaleTag>;
-        /** The time zone the page writes instants in. */
-        readonly timeZone: Accessor<TimeZone>;
-        /** The page's component defaults. */
-        readonly components: Accessor<readonly ComponentDefaults[]>;
     },
     signal: AbortSignal,
 ) => Promise<void>;

@@ -1,11 +1,12 @@
 import type { PackageId } from "@destack/package";
+import type { BuildReader } from "@destack/package/manifest";
 import { Scope } from "@destack/sync";
 import { principal } from "@destack/access";
 import type { ObjectType } from "@destack/object";
 import type { BrowserEnvironment } from "@destack/environment/browser";
 import type { JSX } from "@solidjs/web";
 import { render } from "@solidjs/web";
-import { type Accessor, createComponent, createSignal } from "solid-js";
+import { type Accessor, createComponent } from "solid-js";
 import { type Catalog, Localization, LocaleTag, SOURCE_LOCALE } from "@destack/locale";
 import { ActionHost, ActionRegistry } from "../../page/action.ts";
 import { ViewRoot } from "../../page/mount.ts";
@@ -13,7 +14,7 @@ import { type PropertiesOf, Scenario } from "@destack/scenario";
 import { CallStep } from "@destack/object";
 import type { Globals } from "../interaction.ts";
 import { View } from "../../declare/view.ts";
-import { MemorySpace, MemoryView } from "./memory.ts";
+import { MemorySpace, MemoryView, type MemoryViewProperties } from "./memory.ts";
 import type { MemoryPort } from "./port.ts";
 import { type JsonObject, present, schema } from "@destack/schema";
 import {
@@ -36,7 +37,6 @@ import { ViewError } from "../../error/error.ts";
 import type { PageDeclarations } from "../../page/view.ts";
 import { IconSpriteDocument } from "../../page/sprite.ts";
 import { IconLibrary, IconSprite } from "@destack/icon";
-import { Presentation } from "../../browser/presentation.ts";
 import { Reference } from "@destack/style";
 
 /** The paint of a point's frame, the theme's paint of a page's root in `theme.css`. */
@@ -104,6 +104,8 @@ export interface ScenarioFrame<
     readonly objects?: readonly ObjectType[];
     /** The object types of the fixture apps that the scenarios install, by package. */
     readonly fixtures?: ReadonlyMap<PackageId, readonly ObjectType[]>;
+    /** The builds of the page's image, which a view's memory space reads dependencies from. */
+    readonly dependencies?: () => Promise<readonly BuildReader[]>;
     /** The declarations of the scenario's package, Destack's theme alone when absent. */
     readonly declared?: PageDeclarations;
     /** The port to the space of the framing page, which the view joins. */
@@ -117,18 +119,16 @@ export function frameStyle(globals: Globals, shown: Theme): Readonly<Record<stri
     return { ...shown.variables({ ...DEFAULT_DISPLAY, ...display }), ...FRAME_PAINT };
 }
 
-/** Read the style of a person's frame. */
-function presentedStyle(globals: Globals, presentation: Presentation): Record<string, string> {
-    // take the person's style
-    const style: Record<string, string> = { ...presentation.style, ...FRAME_PAINT };
-
-    // follow the globals' system appearance
+/** Read the style of a person's frame: their theme and display, in the globals' appearance. */
+function personStyle(globals: Globals, shown: Theme, display: Display): Record<string, string> {
+    // follow the globals' appearance where the person follows the system's
     const { appearance } = GlobalsDisplay.parse(globals.theme ?? {});
-    if (appearance !== undefined && style["color-scheme"] === "light dark") {
-        style["color-scheme"] = appearance === "system" ? "light dark" : appearance;
-    }
+    const current =
+        appearance !== undefined && display.appearance === "system"
+            ? { ...display, appearance }
+            : display;
 
-    return style;
+    return { ...shown.variables(current), ...FRAME_PAINT };
 }
 
 /** Set the globals' theme as the person's theme. */
@@ -188,11 +188,16 @@ export function renderScenario<Of, Step, Observation, Scope, Instance>(
     // frame the declaration in the locale and the direction components read, styled with the theme's variables and the width
     const direction = given.direction === undefined ? {} : { direction: given.direction };
     const { timeZone } = environment;
-    const first = Localization.of(locale, frame.catalogs ?? [], { ...direction, timeZone });
-    const [localized, setLocalized] = createSignal(first, { ownedWrite: true });
+    const localized = Localization.of(locale, frame.catalogs ?? [], { ...direction, timeZone });
+    const localization = () => localized;
 
-    // follow the person's language in a view's frame, else take the part's
-    const localization = frame.scenario.of instanceof View ? localized : () => first;
+    // localize a view in the person's language and time zone, the globals' language over theirs
+    const localize: MemoryViewProperties["localize"] = (profile) =>
+        Localization.of(
+            given.locale === undefined ? profile.locale : locale,
+            frame.catalogs ?? [],
+            { ...direction, timeZone: profile.timeZone },
+        );
 
     // make the frame's element, styled in the locale, direction and theme
     const container = document.createElement("div");
@@ -203,7 +208,6 @@ export function renderScenario<Of, Step, Observation, Scope, Instance>(
     for (const [name, value] of Object.entries(frameStyle(given, shown))) {
         container.style.setProperty(name, value);
     }
-    const [components, setComponents] = createSignal(shown.components, { ownedWrite: true });
 
     // size the frame to the width given
     if (given.width !== undefined) {
@@ -259,39 +263,19 @@ export function renderScenario<Of, Step, Observation, Scope, Instance>(
     // take the memory space a view opens, for the steps that cut its link or call in it
     let memory: MemorySpace | undefined;
     const opened = (space: MemorySpace) => {
-        // take the space
+        // take the space, and place the globals' theme as the person's
         memory = space;
-
-        // present the view in the person's settings and profile
-        const page = {
-            context: {
-                user: space.person,
-                space: MemorySpace.space,
-                installation: MemorySpace.installation,
-            },
-            packageId: frame.scenario.package.id,
-            theme: shown,
-        };
         const own = present(space.clients.get(space.person.id), "the person's own scope");
-        const following = Presentation.follow(page, own, space.device.id, closing.signal);
-
-        // place the theme, then localize and restyle after each presentation
-        void (async () => {
-            await placeTheme(own, given);
-            for await (const next of following) {
-                const tag = given.locale === undefined ? next.locale : locale;
-                const options = { ...direction, timeZone: next.timeZone };
-                setLocalized(Localization.of(tag, frame.catalogs ?? [], options));
-                container.lang = tag;
-                restyleFrame(container, presentedStyle(given, next));
-                setComponents(next.components);
-            }
-        })().catch((error: unknown) => {
+        placeTheme(own, given).catch((error: unknown) => {
             if (!closing.signal.aborted) {
                 globalThis.reportError(error);
             }
         });
     };
+
+    // restyle the frame in the person's theme and display
+    const restyle = (next: Theme, display: Display) =>
+        restyleFrame(container, personStyle(given, next, display));
 
     // render the declaration under its package's root as every page does, removing the frame on unmount
     const dispose = render(
@@ -301,13 +285,13 @@ export function renderScenario<Of, Step, Observation, Scope, Instance>(
                 environment,
                 actions,
                 localization,
-                components,
+                theme: shown,
                 sprite: new IconSprite(
                     new IconLibrary(frame.declared?.icons ?? []),
                     new IconSpriteDocument(document),
                 ),
                 get children() {
-                    return renderFrame(frame, opened);
+                    return renderFrame(frame, opened, restyle, localize);
                 },
             }),
         container,
@@ -329,6 +313,8 @@ export function renderScenario<Of, Step, Observation, Scope, Instance>(
 function renderFrame<Of, Step, Observation, Scope, Instance>(
     frame: ScenarioFrame<Of, Step, Observation, Scope, Instance>,
     opened: (memory: MemorySpace) => void,
+    restyle: (theme: Theme, display: Display) => void,
+    localize: MemoryViewProperties["localize"],
 ): JSX.Element {
     // read the properties its set steps and a host's controls give, as its declaration takes them
     const { scenario } = frame;
@@ -347,12 +333,15 @@ function renderFrame<Of, Step, Observation, Scope, Instance>(
             view: scenario.of,
             objects,
             fixtures: frame.fixtures ?? new Map(),
+            dependencies: present(frame.dependencies, "the builds of the page's image"),
             calls: callsOf(scenario),
             actions: frame.declared?.actions ?? [],
             // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- a view's scenario sets its location as its properties
             location: properties,
             opened,
+            restyle,
             space: frame.space ?? null,
+            localize,
             ...(part === undefined ? {} : { render: () => elementOf(part(properties)) }),
         });
     }

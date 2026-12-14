@@ -6,7 +6,7 @@ import { Digest } from "@destack/schema";
 import { Scope } from "@destack/sync";
 import { expect, test } from "@destack/test";
 import { OpenPath, ViewAddress } from "../declare/address.ts";
-import type { ViewContext } from "../declare/context.ts";
+import { ViewContext } from "../declare/context.ts";
 import { ViewMount } from "../page/context.ts";
 import { MountRoot } from "../page/mount.ts";
 import { changed, render } from "../test/dom.ts";
@@ -28,10 +28,10 @@ const BOARD = ViewAddress.of({
 });
 
 /** What a host gives the page framing the board. */
-const CONTEXT: ViewContext = {
-    installation: "installation-home",
-    space: "space-personal",
-    account: "account-example",
+const CONTEXT = ViewContext.parse({
+    installation: "installation-01996ab0-0000-7000-8000-00000000f007",
+    space: "space-01996ab0-0000-7000-8000-00000000f002",
+    account: "account-01996ab0-0000-7000-8000-00000000f008",
     address: "@example",
     view: "main",
     objects: {},
@@ -39,8 +39,10 @@ const CONTEXT: ViewContext = {
     base: "",
     universe: "https://destack.app",
     catalogs: [],
+    locale: "en",
+    timeZone: "UTC",
     user: principal.user.reference(Scope.universe.id, "user-01996ab0-0000-7000-8000-000000000001"),
-};
+});
 
 /** Refuse what the frame's page does not reach. */
 function unreached(what: string): never {

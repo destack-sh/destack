@@ -801,13 +801,13 @@ export const notes = defineView({
 ### Change a person's setting
 
 `useSetting` reads a setting of the person, and sets it where its value applies, or in a place the caller gives.
-Its target moves the value between everywhere, the space and this device.
+Its target moves the value between everywhere and the space, where the setting permits.
 
 ```tsx
 import { appearance } from "@destack/view/setting";
 import { useSetting } from "@destack/view";
 
-/** Switch the person to dark where their appearance applies, or on this device alone. */
+/** Switch the person to dark where their appearance applies. */
 export function Appearance() {
     const [value, set] = useSetting(appearance);
 
@@ -816,9 +816,6 @@ export function Appearance() {
             <p>{value() ?? "system"}</p>
             <button type="button" onClick={() => set("dark")}>
                 Dark
-            </button>
-            <button type="button" onClick={() => set("dark", "device")}>
-                Dark here
             </button>
         </section>
     );

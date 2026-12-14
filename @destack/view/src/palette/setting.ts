@@ -14,7 +14,6 @@ export const shortcut = defineSetting({
     schema: Shortcut,
     default: "alt+space",
     scope: "user",
-    overrides: ["device"],
     apply: "restart",
 });
 
@@ -26,7 +25,6 @@ export const keybindings = defineSetting({
     schema: Keybindings,
     default: {},
     scope: "user",
-    overrides: ["device"],
     merge: "key",
 });
 
@@ -39,7 +37,6 @@ export const sources = defineSetting({
     schema: PaletteSources,
     default: {},
     scope: "user",
-    overrides: ["device"],
     merge: "key",
 });
 

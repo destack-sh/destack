@@ -1,6 +1,6 @@
 import type { ObjectType } from "@destack/object";
 import type { BrowserEnvironment } from "@destack/environment/browser";
-import { type Clock, Environment, type Scheduler } from "@destack/environment";
+import { Clock, Environment, type Scheduler } from "@destack/environment";
 import {
     LineExporter,
     LOG_LEVEL_VARIABLE,
@@ -11,11 +11,12 @@ import { OtlpExport, SpanBuffer } from "@destack/telemetry/otlp";
 import { TelemetryScope } from "@destack/telemetry";
 import { Scenario, SetStep } from "@destack/scenario";
 import { SimulationStep } from "@destack/environment/simulation/step";
-import { type JsonObject, present, schema, Uuid } from "@destack/schema";
+import { Digest, type JsonObject, present, schema, Uuid } from "@destack/schema";
 import { CallStep } from "@destack/object";
 import { Component } from "../../declare/component.ts";
 import { Catalog } from "@destack/locale";
-import type { PackageId } from "@destack/package";
+import { OriginPath, type PackageId } from "@destack/package";
+import { BuildImage, BuildListCache, BuildManifest, BuildReader } from "@destack/package/manifest";
 import { CONTEXT_ELEMENT, ViewContext } from "../../declare/context.ts";
 import type { JSX } from "@solidjs/web";
 import { createSignal, flush } from "solid-js";
@@ -145,6 +146,7 @@ export class SyntheticScreen {
             readonly globals?: Globals;
             readonly objects?: readonly ObjectType[];
             readonly fixtures?: ReadonlyMap<PackageId, readonly ObjectType[]>;
+            readonly dependencies?: () => Promise<readonly BuildReader[]>;
             readonly declared?: PageDeclarations;
             readonly space?: MemoryPort;
         } = {},
@@ -207,6 +209,7 @@ export class SyntheticScreen {
                     ...(page.catalogs === undefined ? {} : { catalogs: page.catalogs }),
                     ...(page.objects === undefined ? {} : { objects: page.objects }),
                     ...(page.fixtures === undefined ? {} : { fixtures: page.fixtures }),
+                    ...(page.dependencies === undefined ? {} : { dependencies: page.dependencies }),
                     globals,
                     ...(page.declared === undefined ? {} : { declared: page.declared }),
                     ...(page.space === undefined ? {} : { space: page.space }),
@@ -418,6 +421,8 @@ export class ScenarioPage {
     readonly objects: readonly ObjectType[];
     /** The object types of the fixture apps that the scenarios install, by package. */
     readonly fixtures: ReadonlyMap<PackageId, readonly ObjectType[]>;
+    /** The builds of the page's image, which its memory spaces' homes read dependencies from. */
+    readonly dependencies: () => Promise<readonly BuildReader[]>;
     /** The declarations of the page's package that its views run with. */
     readonly declared: PageDeclarations;
     /** The page's environment. */
@@ -440,6 +445,7 @@ export class ScenarioPage {
             | "catalogs"
             | "objects"
             | "fixtures"
+            | "dependencies"
             | "declared"
             | "environment"
             | "space"
@@ -451,6 +457,7 @@ export class ScenarioPage {
         this.catalogs = fields.catalogs;
         this.objects = fields.objects;
         this.fixtures = fields.fixtures;
+        this.dependencies = fields.dependencies;
         this.declared = fields.declared;
         this.environment = fields.environment;
         this.space = fields.space;
@@ -504,7 +511,12 @@ export class ScenarioPage {
         window.addEventListener("unhandledrejection", (event) => captureException(event.reason));
 
         // fetch every catalog the page's builds serve, as its context lists them
-        const catalogs = await fetchCatalogs(owner, environment);
+        const context = readContext();
+        const catalogs = await fetchCatalogs(owner, context, environment);
+
+        // open its image's builds once a memory space's home first reads them
+        let image: Promise<readonly BuildReader[]> | undefined;
+        const dependencies = async () => await (image ??= openImage(context, environment));
 
         // keep a look-only page, such as a matrix's cell, out of the focus and the pointer
         const isInert = url.searchParams.has("inert");
@@ -527,6 +539,7 @@ export class ScenarioPage {
             catalogs,
             objects,
             fixtures,
+            dependencies,
             declared,
             environment,
             space,
@@ -595,14 +608,21 @@ export class ScenarioPage {
         this.element.append(element);
         const globals = Globals.parse(address.globals);
 
+        // start its time at its world's start where the page plays it, as a driver starts the world there
+        const own = value.globals === undefined ? {} : Globals.parse(value.globals);
+        const start = own.start ?? globals.start;
+        const environment = this.#isolate(
+            address.start === "page" && start !== undefined ? Date.parse(start) : undefined,
+        );
+
         // lay a point out along its axes, else show it alone, else play a trajectory
         const isPoint = Scenario.isPoint(value);
         if (isPoint && address.matrix !== null) {
-            return this.#matrix(value, address, element, globals);
+            return this.#matrix(value, address, element, globals, environment);
         } else if (isPoint) {
-            return this.#point(value, address.properties, element, globals);
+            return this.#point(value, address.properties, element, globals, environment);
         } else {
-            return await this.#trajectory(value, address.start, element, globals);
+            return await this.#trajectory(value, address.start, element, globals, environment);
         }
     }
 
@@ -612,10 +632,10 @@ export class ScenarioPage {
         address: ScenarioAddress,
         element: HTMLElement,
         globals: Globals,
+        environment: BrowserEnvironment,
     ): Disposable {
         // draw every cell of the axes with the point's values, a pressed cell shown alone
         const { catalogs, objects, declared } = this;
-        const environment = this.#isolated();
         const values = valuesOf(scenario, address.properties);
         const matrix = new Matrix(
             element,
@@ -643,10 +663,11 @@ export class ScenarioPage {
         given: JsonObject,
         element: HTMLElement,
         globals: Globals,
+        environment: BrowserEnvironment,
     ): Disposable {
         // render the point with its properties and those given
         const properties = { ...Scenario.properties(scenario), ...given };
-        const synthetic = this.#synthetic(scenario, properties, element, globals);
+        const synthetic = this.#synthetic(scenario, properties, element, globals, environment);
 
         return {
             [Symbol.dispose]: () => {
@@ -662,10 +683,11 @@ export class ScenarioPage {
         player: ScenarioAddress["start"],
         element: HTMLElement,
         globals: Globals,
+        environment: BrowserEnvironment,
     ): Promise<Disposable> {
         // render it with its start's properties
         const start = scenario.from === undefined ? {} : Scenario.properties(scenario.from);
-        const synthetic = this.#synthetic(scenario, start, element, globals);
+        const synthetic = this.#synthetic(scenario, start, element, globals, environment);
 
         // take the start's steps after its opening calls, other than properties, each once the page settles,
         //  unless the driver takes them with real input
@@ -687,11 +709,15 @@ export class ScenarioPage {
         };
     }
 
-    /** Read the page's environment with randomness of the scenario's own, counting UUIDs afresh. */
-    #isolated(): BrowserEnvironment {
-        const { random } = this.environment;
+    /** Read the page's environment with its own randomness, its clock at a start if given. */
+    #isolate(start: number | undefined): BrowserEnvironment {
+        const { random, clock } = this.environment;
 
-        return { ...this.environment, random: { ...random, sequence: Uuid.sequence() } };
+        return {
+            ...this.environment,
+            random: { ...random, sequence: Uuid.sequence() },
+            clock: start === undefined ? clock : Clock.at(clock, start),
+        };
     }
 
     /** Render a scenario's declaration in an element, exposing its screen to a test's driver. */
@@ -700,19 +726,21 @@ export class ScenarioPage {
         properties: JsonObject,
         element: HTMLElement,
         globals: Globals,
+        environment: BrowserEnvironment,
     ): SyntheticScreen {
         // render the declaration on the page's own time, and expose its screen
         const synthetic = SyntheticScreen.render(
             element,
             scenario,
             properties,
-            this.#isolated(),
+            environment,
             async (result) => await result,
             {
                 catalogs: this.catalogs,
                 globals,
                 objects: this.objects,
                 fixtures: this.fixtures,
+                dependencies: this.dependencies,
                 declared: this.declared,
                 ...(this.space === null ? {} : { space: this.space }),
             },
@@ -758,17 +786,23 @@ function valuesOf(scenario: Scenario, given: JsonObject): JsonObject {
     return schema.jsonObject().parse({ ...defaults, ...Scenario.properties(scenario), ...given });
 }
 
-/** Fetch every catalog the page's builds serve, as the page's context lists them below its base. */
-async function fetchCatalogs(
-    owner: PackageId,
-    environment: BrowserEnvironment,
-): Promise<Catalog[]> {
-    // read the page's context, which lists the catalogs
+/** Read the page's context, which lists its catalogs and its image. */
+function readContext(): ViewContext {
+    // read the context the server wrote into the page
     const element = document.getElementById(CONTEXT_ELEMENT);
     if (element === null) {
         throw new TypeError(`the page has no '${CONTEXT_ELEMENT}' context`);
     }
-    const context = ViewContext.parse(JSON.parse(element.textContent));
+
+    return ViewContext.parse(JSON.parse(element.textContent));
+}
+
+/** Fetch the catalogs a page's context lists, at their build paths. */
+async function fetchCatalogs(
+    owner: PackageId,
+    context: ViewContext,
+    environment: BrowserEnvironment,
+): Promise<Catalog[]> {
     const root = `${new URL(environment.navigation.currentEntry.url).origin}${context.base}`;
 
     return Promise.all(
@@ -784,6 +818,39 @@ async function fetchCatalogs(
             return Catalog.of(path, await response.json(), owner);
         }),
     );
+}
+
+/** Open the package builds of a page's image by its context's digest. */
+async function openImage(
+    context: ViewContext,
+    environment: BrowserEnvironment,
+): Promise<BuildReader[]> {
+    // read the image
+    const base = new URL(`${OriginPath.build}/`, environment.navigation.currentEntry.url);
+    const fetch = async (input: URL, initialize: RequestInit) =>
+        await environment.network.fetch(new Request(input, initialize));
+    const response = await fetch(new URL(context.build, base), {});
+    if (!response.ok) {
+        throw new TypeError(`could not read the page's image: status '${String(response.status)}'`);
+    }
+    const image = BuildImage.parse(await response.json());
+
+    // open each build with shared lists, and take the package builds
+    const lists = new BuildListCache();
+    const builds = await Promise.all(
+        Object.keys(image.builds).map(
+            async (digest) =>
+                await BuildReader.origin(
+                    base,
+                    Digest.parse(digest),
+                    fetch,
+                    environment.crypto,
+                    lists,
+                ),
+        ),
+    );
+
+    return builds.filter((build) => BuildManifest.isPackage(build.manifest));
 }
 
 /** A step a page takes: a property change, a person's input, or a wait. */

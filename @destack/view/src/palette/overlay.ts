@@ -6,7 +6,6 @@ import type { ActionDeclaration } from "./declaration.ts";
 import type { ActionEntry } from "./entry.ts";
 import { PaletteMessage } from "./message.ts";
 import { type ActionRegistry, redo, undo } from "../page/action.ts";
-import type { Presentation } from "../browser/presentation.ts";
 import { ACTION_PARAMETER, FOCUS_PARAMETER } from "../declare/context.ts";
 import { Keyboard, type Localization, t } from "@destack/locale";
 import * as style from "@destack/style";
@@ -58,8 +57,6 @@ export class PaletteOverlay {
     readonly #navigation: Pick<Navigation, "currentEntry">;
     /** Read the page's localization now. */
     readonly #localization: () => Localization;
-    /** Read the person's key combinations now, and whether they offer the package's actions. */
-    readonly #presentation: () => Pick<Presentation, "keybindings" | "isOffered">;
 
     /** Serve the palette over a page with its handled actions and its package's declared ones. */
     constructor(options: {
@@ -67,14 +64,12 @@ export class PaletteOverlay {
         readonly declared: readonly ActionDeclaration[];
         readonly navigation: Pick<Navigation, "currentEntry">;
         readonly localization: () => Localization;
-        readonly presentation: () => Pick<Presentation, "keybindings" | "isOffered">;
     }) {
         // set the handled and declared actions, the navigation and what the page reads now
         this.#actions = options.actions;
         this.#declared = options.declared;
         this.#navigation = options.navigation;
         this.#localization = options.localization;
-        this.#presentation = options.presentation;
     }
 
     /** Run what the person's keys bind until aborted: a handled action, else the palette at it. */
@@ -130,7 +125,8 @@ export class PaletteOverlay {
     /** List the key combinations at a focus: its handled actions', then the package's offered. */
     keybindings(focus: Element | null): Keybinding[] {
         // bind each handled action, and each declared one while the person offers them
-        const { keybindings: overrides, isOffered } = this.#presentation();
+        const overrides = this.#actions.shortcuts();
+        const isOffered = this.#actions.isOffered();
         const actions = this.#actions
             .nearest(focus)
             .actions(focus)

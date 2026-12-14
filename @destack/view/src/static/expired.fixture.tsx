@@ -4,7 +4,7 @@ import { t } from "@destack/locale";
 import { PackageVersion } from "@destack/package";
 import { Digest } from "@destack/schema";
 import { testHost } from "@destack/test/host";
-import type { ViewContext } from "../declare/context.ts";
+import { ViewContext } from "../declare/context.ts";
 import { defineView } from "../declare/view.ts";
 import { ViewMount } from "../page/context.ts";
 import { useMount } from "../page/context.ts";
@@ -22,10 +22,10 @@ const ROWS_PACKAGE = PackageVersion.parse({
 });
 
 /** What the host gives the served view. */
-export const CONTEXT: ViewContext = {
-    installation: "installation-rows",
-    space: "space-home",
-    account: "account-ada",
+export const CONTEXT = ViewContext.parse({
+    installation: "installation-01996ab0-0000-7000-8000-00000000f00b",
+    space: "space-01996ab0-0000-7000-8000-00000000f005",
+    account: "account-01996ab0-0000-7000-8000-00000000f006",
     address: "@example",
     view: "rows",
     objects: {},
@@ -34,7 +34,9 @@ export const CONTEXT: ViewContext = {
     user: { packageId: ROWS_PACKAGE.id, type: "anonymous", scope: "universe", id: "anonymous" },
     universe: "https://destack.example",
     catalogs: [],
-};
+    locale: "en",
+    timeZone: "UTC",
+});
 
 /** Follow the rows: never on the server, at once in the browser. */
 async function* follow(): AsyncGenerator<readonly string[]> {
@@ -82,6 +84,7 @@ export async function serve(): Promise<string> {
         view,
         { actions: [], icons: [] },
         { ...testHost(), clock },
+        [],
     );
     const response = await server.respond(
         new Request("https://rows--home--ada.space.example/rows"),

@@ -1,14 +1,10 @@
 import { Field } from "@destack/object";
 import { DeclarationName, ModuleMetadata, type PackageVersion } from "@destack/package";
-import type { ComponentDefaults } from "@destack/theme";
+import type { Theme } from "@destack/theme";
 import type { JSX } from "@solidjs/web";
-import { type Accessor, createContext, createMemo, useContext } from "solid-js";
+import { type Accessor, createMemo } from "solid-js";
 import { merge, untrack } from "../solid/reactive.ts";
-
-/** The defaults the page's theme gives components, none outside a page. */
-export const ComponentDefaultsContext = createContext<Accessor<readonly ComponentDefaults[]>>(
-    () => [],
-);
+import { useTheme } from "../page/theme.ts";
 
 /** The properties people change in a component's controls and inspector, each a field, by name. */
 export type ComponentFields = Readonly<Record<string, Field>>;
@@ -128,8 +124,7 @@ export function defineComponent<
     // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- each default is its field's own initial value
     const defaults = defaultsOf(properties) as DeclaredDefaults<Fields>;
     const component = (given: Without<Properties, keyof Fields> & GivenProperties<Fields>) => {
-        const themed = useContext(ComponentDefaultsContext);
-        const filled = fill(owner.name, name, properties, defaults, themed, given);
+        const filled = fill(owner.name, name, properties, defaults, useTheme(), given);
 
         // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- the defaults are these fields' own
         return render(merge(given, filled) as unknown as Properties);
@@ -171,13 +166,15 @@ function fill(
     name: string,
     fields: ComponentFields,
     defaults: Readonly<Record<string, unknown>>,
-    themed: Accessor<readonly ComponentDefaults[]>,
+    theme: Accessor<Theme>,
     given: object,
 ): Record<string, unknown> {
     // read the theme's values for the component, failing on one its field does not take
     const values = createMemo(() => {
         // find the component's entry, none for a theme that leaves it out
-        const found = themed().find((each) => each.package === owner && each.name === name);
+        const found = theme().components.find(
+            (each) => each.package === owner && each.name === name,
+        );
         const set = found?.values ?? {};
         for (const [property, value] of Object.entries(set)) {
             const field = fields[property];

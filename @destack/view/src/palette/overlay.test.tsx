@@ -55,7 +55,7 @@ const bold = defineAction({ name: "bold", title: t`Bold` });
 function palette(overrides: Readonly<Record<string, string | null>> = {}) {
     // handle the actions and listen on the page
     const ran: string[] = [];
-    const actions = new ActionRegistry();
+    const actions = new ActionRegistry({ shortcuts: () => overrides });
     actions.handle(copyLink, { run: () => void ran.push("copy") });
     actions.handle(zoom, { run: () => void ran.push("zoom") });
     actions.handle(send, { run: () => void ran.push("send") });
@@ -71,7 +71,6 @@ function palette(overrides: Readonly<Record<string, string | null>> = {}) {
             },
         },
         localization: () => Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" }),
-        presentation: () => ({ keybindings: overrides, isOffered: true }),
     });
     const stopping = new AbortController();
     onTestFinished(() => stopping.abort());
@@ -261,7 +260,6 @@ test("route Edit menu undo", () => {
             currentEntry: { url: "http://notes.localhost:7470/home", index: 0, state: null },
         },
         localization: () => Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" }),
-        presentation: () => ({ keybindings: {}, isOffered: true }),
     });
     const stopping = new AbortController();
     onTestFinished(() => stopping.abort());

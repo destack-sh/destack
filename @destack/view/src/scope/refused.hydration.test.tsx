@@ -1,3 +1,4 @@
+import { SOURCE_LOCALIZATION } from "@destack/locale";
 import { expect, onTestFinished, test, vi } from "@destack/test";
 import { hydrate } from "@solidjs/web";
 import { ViewPage } from "../static/page.ts";
@@ -36,7 +37,7 @@ test("hydrate a refused query's error in place", async () => {
         () =>
             page.render(
                 mount(closing.signal),
-                page.root(testBrowser(), new IconSpriteDocument(document)),
+                page.root(testBrowser(), new IconSpriteDocument(document), SOURCE_LOCALIZATION),
             ),
         document,
     );

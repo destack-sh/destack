@@ -1,3 +1,4 @@
+import { destackTheme } from "@destack/theme/declare";
 import { ViewMount } from "./context.ts";
 import { testIdentity } from "@destack/object/test";
 import { IconLibrary, IconSprite } from "@destack/icon";
@@ -8,7 +9,7 @@ import { argument, type LocaleTag, Localization, plural, SOURCE_LOCALE, t } from
 import { principal } from "@destack/access";
 import { Scope } from "@destack/sync";
 import { expect, test } from "@destack/test";
-import type { ViewContext } from "../declare/context.ts";
+import { ViewContext } from "../declare/context.ts";
 import { renderView } from "./mount.ts";
 import { useNow } from "./now.ts";
 import { mountPackages, usePackage } from "./view.ts";
@@ -39,11 +40,11 @@ const OPEN = String.fromCodePoint(0x2068);
 /** The pop directional isolate closing a string value. */
 const CLOSE = String.fromCodePoint(0x2069);
 
-/** What a host gives a view mounted in a test, before setting the person's locale. */
-const CONTEXT: ViewContext = {
-    installation: "installation-notes",
-    space: "space-personal",
-    account: "account-florian",
+/** What a host gives a view a visitor opens in a test. */
+const CONTEXT = ViewContext.parse({
+    installation: "installation-01996ab0-0000-7000-8000-00000000f001",
+    space: "space-01996ab0-0000-7000-8000-00000000f002",
+    account: "account-01996ab0-0000-7000-8000-00000000f003",
     address: "@example",
     view: "notes",
     objects: {},
@@ -51,8 +52,10 @@ const CONTEXT: ViewContext = {
     base: "",
     universe: "https://destack.app",
     catalogs: [],
-    user: principal.user.reference(Scope.universe.id, "user-01996ab0-0000-7000-8000-000000000001"),
-};
+    locale: "en",
+    timeZone: "UTC",
+    user: principal.anonymous.reference(Scope.universe.id, "anonymous"),
+});
 
 /** The message the status shows. */
 const SAVED = t`Saved ${"3"} notes`;
@@ -75,7 +78,7 @@ function readText(locale: LocaleTag, environment: BrowserEnvironment): string {
     const dispose = renderView(Status, element, {
         package: import.meta.destack.package,
         actions: new ActionRegistry(),
-        components: () => [],
+        theme: destackTheme,
         sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
         mount: ViewMount.detached({
             context: CONTEXT,
@@ -180,7 +183,7 @@ test("call declared packages only", async () => {
     const dispose = renderView(Count, element, {
         package: import.meta.destack.package,
         actions: new ActionRegistry(),
-        components: () => [],
+        theme: destackTheme,
         sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
         mount: ViewMount.detached({
             context: CONTEXT,
@@ -214,7 +217,7 @@ test("call declared packages only", async () => {
         {
             package: import.meta.destack.package,
             actions: new ActionRegistry(),
-            components: () => [],
+            theme: destackTheme,
             sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
             mount: ViewMount.detached({
                 context: CONTEXT,
@@ -248,7 +251,7 @@ test("tick the view's clock", async () => {
     const dispose = renderView(Now, element, {
         package: import.meta.destack.package,
         actions: new ActionRegistry(),
-        components: () => [],
+        theme: destackTheme,
         sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
         mount: ViewMount.detached({
             context: CONTEXT,

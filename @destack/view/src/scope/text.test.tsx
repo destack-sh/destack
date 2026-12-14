@@ -1,11 +1,13 @@
+import { destackTheme } from "@destack/theme/declare";
 import { ViewMount } from "../page/context.ts";
+import { ViewContext } from "../declare/context.ts";
 import { testWorld } from "../test/browser.ts";
 import { IconLibrary, IconSprite } from "@destack/icon";
 import { argument, Localization, plural, SOURCE_LOCALE, t } from "@destack/locale";
 import { none, principal, relation } from "@destack/access";
 import { TestDatabase } from "@destack/db/test";
 import { defineObject, field, type TextBuffer, type TextRope } from "@destack/object";
-import { ObjectRemote, type UndoSelection } from "@destack/object/client";
+import { ObjectRemote, type ObjectReplica, type UndoSelection } from "@destack/object/client";
 import { DeviceReplica } from "@destack/object/device";
 import { Digest, nth, schema } from "@destack/schema";
 import { Scope } from "@destack/sync";
@@ -16,6 +18,8 @@ import { renderView } from "../page/mount.ts";
 import { createEffect, createSignal } from "../solid/reactive.ts";
 import { useTextField } from "./text.ts";
 import { IconSpriteDocument } from "../page/sprite.ts";
+import { openOfflineReplica } from "@destack/object/test";
+import { settingReplica } from "@destack/setting/test";
 
 /** A notebook with notes. */
 const notebook = defineObject({
@@ -112,6 +116,7 @@ test("edit a text field through the page's undo, a buffer per opening", async ()
     // open a note, with the page's undo over its replica
     const { simulation, tab } = testWorld();
     const client = await openClient(tab);
+    const settings = await openOfflineReplica(USER, { ...settingReplica, objects: {} }, tab);
     const { id } = await client.note.create({ body: [{ text: "Apples" }] }).predicted;
     await simulation.jump(tab.clock.now() + 1000);
     const actions = new ActionRegistry();
@@ -146,10 +151,10 @@ test("edit a text field through the page's undo, a buffer per opening", async ()
         renderView(() => <Body />, element, {
             package: import.meta.destack.package,
             actions,
-            components: () => [],
+            theme: destackTheme,
             sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
             mount: ViewMount.detached({
-                context: {
+                context: ViewContext.parse({
                     installation: "installation-01996ab0-0000-7000-8000-000000000006",
                     space: "space-01996ab0-0000-7000-8000-000000000005",
                     account: "account-01996ab0-0000-7000-8000-000000000002",
@@ -162,12 +167,15 @@ test("edit a text field through the page's undo, a buffer per opening", async ()
                     base: "",
                     universe: "https://destack.app",
                     catalogs: [],
+                    locale: "en",
+                    timeZone: "UTC",
                     user: USER,
-                },
+                }),
                 clients: () =>
-                    new Map([
+                    new Map<string, ObjectReplica>([
                         [SCOPE, client],
                         [OTHER, client],
+                        [USER.id, settings],
                     ]),
                 signal: new AbortController().signal,
                 open: refuse,

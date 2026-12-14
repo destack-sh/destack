@@ -1,7 +1,8 @@
 import { principal } from "@destack/access";
 import { SpaceAddress } from "@destack/account/address";
 import { DeclarationName } from "@destack/package";
-import { Digest, schema } from "@destack/schema";
+import { LocaleTag } from "@destack/locale";
+import { Digest, schema, TimeZone } from "@destack/schema";
 import { ObjectReference, Subject } from "@destack/sync";
 import { ViewError } from "../error/error.ts";
 
@@ -50,11 +51,11 @@ export type ContextScope = (typeof CONTEXT_SCOPES)[number];
 /** What the host gives a view: where and for whom it runs. */
 const viewContext = schema.object({
     /** The installation serving the view. */
-    installation: schema.string().min(1),
+    installation: schema.identifier("installation"),
     /** The space of the installation. */
-    space: schema.string().min(1),
+    space: schema.identifier("space"),
     /** The account of the space. */
-    account: schema.string().min(1),
+    account: schema.identifier("account"),
     /** The space's address, such as `@ada` or `@ada/work`. */
     address: SpaceAddress,
     /** The declared view's name. */
@@ -66,9 +67,13 @@ const viewContext = schema.object({
     /** The person using the view, or an anonymous visitor. */
     user: Subject,
     /** The person's home space, absent where the host opens none for the view. */
-    home: schema.string().min(1).exactOptional(),
+    home: schema.identifier("space").exactOptional(),
+    /** The language and region the page renders in: the person's own, else the visitor's. */
+    locale: LocaleTag,
+    /** The time zone the page writes instants in: the person's own, else UTC for a visitor. */
+    timeZone: TimeZone,
     /** The computer's device whose local objects the page opens, absent for none. */
-    device: schema.string().min(1).exactOptional(),
+    device: schema.identifier("device").exactOptional(),
     /** The objects the page's address opens, by the parameter of the screen showing them. */
     objects: schema.record(schema.string(), ObjectReference),
     /** The universe's origin, whose pages keep the person's account. */
