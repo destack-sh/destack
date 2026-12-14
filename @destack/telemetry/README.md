@@ -4,12 +4,12 @@ Instrument Destack packages with traces, metrics, logs, exceptions and analytics
 
 ## Overview
 
-`@destack/telemetry` is OpenTelemetry's API with one scope per package: traces, metrics and logs, with exceptions and analytics on the same signals.
+`@destack/telemetry` is a package's telemetry, like OpenTelemetry's API with one scope per package.
+You record traces, metrics and logs, and record exceptions and analytics on the same signals.
 
-1. **Recording**: record a package's spans, metrics and logs, failures and analytics through its `TelemetryScope`.
+1. **Scopes**: record the spans, metrics, logs, failures and analytics of a package through its `TelemetryScope`.
 2. **Meters**: declare a measure of what a space uses with `defineMeter`.
-3. **Exporting**: start a program's OpenTelemetry SDK with `startTelemetry`, and export through an `OtlpExporter`.
-4. **Testing**: read, print and benchmark a test world's telemetry with `TestTelemetry`.
+3. **Exporters**: start a program's OpenTelemetry SDK with `startTelemetry`, and export through an `OtlpExporter`.
 
 For example, this is how you scope a package, and record a span with its duration and a log.
 
@@ -33,18 +33,18 @@ export async function savePage(environment: Environment, text: string) {
 
 ## Reference
 
-### Recording
+### Scopes
 
-#### Spans, metrics and logs
+#### TelemetryScope
 
-`TelemetryScope.of(package, telemetry)` is OpenTelemetry's `getTracer`, `getMeter` and `getLogger` for one package.
-`span` follows work that answers a stream, each step in the span, and ends it once the stream ends.
+A package records every signal through one `TelemetryScope`, which `TelemetryScope.of` creates from the OpenTelemetry tracer, meter and logger of the package.
+`span` also follows work that returns a stream: it ends once the stream ends, and records a reader that closes early as `CLIENT_CLOSED_REQUEST`.
 
 ```ts
 import type { Environment } from "@destack/environment";
 import { TelemetryScope } from "@destack/telemetry";
 
-/** Answer a list call with a stream of pages, and check access with its decision read at the end. */
+/** Serve a list call with a stream of pages, and check access with its decision read at the end. */
 export async function* listPages(environment: Environment, pages: AsyncIterable<string>) {
     const { span } = TelemetryScope.of(import.meta.destack.package, environment.telemetry);
     const attributes = { "rpc.method": "note/list" };
@@ -65,26 +65,40 @@ export async function* listPages(environment: Environment, pages: AsyncIterable<
 }
 ```
 
-It names the package's signals under its scope, such as `example` for `@example/pages`.
+The scope prefixes the names of the package's signals, such as `example.` for `@example/pages`.
 
-| Verb                                              | What it does                                                              |
-| ------------------------------------------------- | ------------------------------------------------------------------------- |
-| `TelemetryScope.span(name, attributes, run)`      | runs work in a child span, and records its duration when asked            |
-| `TelemetryScope.measure(name, attributes, run)`   | records the seconds work took without a span, with the failure it ends in |
-| `TelemetryScope.metric.histogram`, `.counter`, …  | declares an instrument whose attributes take listed values                |
-| `TelemetryScope.log.info(name, attributes)`       | emits a log record under an event name, also `debug` and `warn`           |
-| `TelemetryScope.captureException(error, context)` | records a handled failure as an exception in the active trace             |
-| `TelemetryScope.track(name, attributes)`          | records an action a person took                                           |
-| `TelemetryScope.visit(route, detail)`             | records a view a person opened at a route                                 |
+```ts excerpt src/scope/scope.ts
+export interface TelemetryScope {
+    /** Create spans attributed to the package. */
+    readonly tracer: Tracer;
+    /** Create metric instruments attributed to the package. */
+    readonly meter: PackageMeter;
+    /** Emit logs attributed to the package. */
+    readonly logger: Logger;
+    /** Emit structured log records named by literal event names. */
+    readonly log: Log;
+    /** Run work in a child span, or read the active span. */
+    readonly span: SpanRunner;
+    /** Run work, recording its seconds on the named duration, with the failure it ends in. */
+    readonly measure: SpanRunner["measure"];
+    /** Declare metric instruments whose attributes take bounded values. */
+    readonly metric: MetricFactory;
+    /** Record a failure the package handled as an exception in the active trace. */
+    readonly captureException: (error: unknown, context?: CaptureContext) => void;
+    /** Record a message as an exception-level event in the active trace. */
+    readonly captureMessage: (message: string, context?: CaptureContext) => void;
+    /** Record an action a person took under a literal name, with its properties. */
+    readonly track: (name: string, attributes?: Attributes) => void;
+    /** Record a view a person opened at a route. */
+    readonly visit: (route: string, detail?: VisitDetail) => void;
+}
+```
 
-#### Failures
+#### TelemetryScope.captureException
 
-`captureException` records a handled failure in the active trace.
+`captureException` records a failure the package handled, such as a failed export, as an exception in the active trace; `@destack/observability` groups exceptions into issues by fingerprint.
 
 ```ts
-import type { Environment } from "@destack/environment";
-import { TelemetryScope } from "@destack/telemetry";
-
 /** Record a failed export as a warning, grouped with every other failed export. */
 export function reportExport(environment: Environment, error: unknown) {
     const { captureException } = TelemetryScope.of(
@@ -99,14 +113,28 @@ export function reportExport(environment: Environment, error: unknown) {
 }
 ```
 
-#### Analytics
+`tags` and `fingerprint` decide how issues group; `attributes` only describe the exception.
 
-`track` and `visit` record what a person did and opened.
+```ts excerpt src/scope/scope.ts
+export interface CaptureContext {
+    /** How bad the failure is, error by default. */
+    readonly level?: Level;
+    /** Bounded labels to filter and group issues by, such as the feature. */
+    readonly tags?: Readonly<Record<string, string>>;
+    /** The fingerprint grouping the failure into an issue, replacing the one its frames give. */
+    readonly fingerprint?: readonly string[];
+    /** Details beside the tags that issues never group by, such as the failing key. */
+    readonly attributes?: Attributes;
+    /** Whether the failure escaped the code it ran in, such as a request handler. */
+    readonly isEscaped?: boolean;
+}
+```
+
+#### TelemetryScope.track
+
+`track` records what a person did, and `visit` records what a person opened.
 
 ```ts
-import type { Environment } from "@destack/environment";
-import { TelemetryScope } from "@destack/telemetry";
-
 /** Record a person opening a note and sharing it with the space. */
 export function shareNote(environment: Environment) {
     const { track, visit } = TelemetryScope.of(import.meta.destack.package, environment.telemetry);
@@ -117,7 +145,7 @@ export function shareNote(environment: Environment) {
 
 ### Meters
 
-`defineMeter` declares a `Meter`, a measure of what a space uses, priced apart by attribute.
+`defineMeter` declares a `Meter`: a measure of what a space uses, priced apart by attribute value.
 
 ```ts
 import { t } from "@destack/locale";
@@ -132,6 +160,23 @@ export const requests = defineMeter({
 });
 ```
 
+`defineMeter` parses the definition with `MeterMetadata`, so a wrong field fails when the module loads.
+
+```ts excerpt src/meter/meter.ts
+export const MeterMetadata = schema.object({
+    /** The package-local name. */
+    name: DeclarationName,
+    /** What the meter counts. */
+    description: Message,
+    /** How the meter folds a period's events. */
+    aggregation: MeterAggregation,
+    /** The unit of an event's value, such as request or byte. */
+    unit: schema.string().min(1),
+    /** The attributes its events carry, each with the values it takes, priced apart. */
+    attributes: schema.record(schema.string().min(1), MeterAttribute),
+});
+```
+
 A meter folds a month's events into one usage per space and attribute value.
 
 | Aggregation | Usage                            |
@@ -142,10 +187,10 @@ A meter folds a month's events into one usage per space and attribute value.
 | `last`      | the latest value                 |
 | `average`   | the values' mean over the period |
 
-### Exporting
+### Exporters
 
 `startTelemetry` starts a program's OpenTelemetry SDK once, and `OtlpExporter.http` exports OTLP/JSON through a fetch.
-`RatioSampler` and `TailSampler` sample a ratio of traces and every failed or slow trace.
+`RatioSampler` samples a ratio of traces, and `TailSampler` samples every failed or slow trace.
 
 ```ts
 import { BunEnvironment } from "@destack/environment/bun";
@@ -170,11 +215,11 @@ export async function startExporting(endpoint: string) {
 }
 ```
 
-### Testing
+## Examples
 
-#### Exceptions
+### Test a captured exception
 
-`TestTelemetry` reads a simulation's recorded exceptions.
+`TestTelemetry` reads the exceptions a simulation recorded.
 
 ```ts
 import { TelemetryScope } from "@destack/telemetry";
@@ -195,9 +240,9 @@ test("capture a failed export", async () => {
 });
 ```
 
-#### Counts
+### Count a span in a test
 
-`SimulatedTelemetry.counts()` gives each histogram's count and seconds, in all and by target.
+`SimulatedTelemetry.counts()` returns the count and seconds of each histogram, in all and by target.
 
 ```ts
 import { TelemetryScope } from "@destack/telemetry";
@@ -221,15 +266,15 @@ test("save a page once", async () => {
 });
 ```
 
-#### Trees
+### Print the span tree of a test
 
-Setting `"DESTACK_TELEMETRY"` to `tree` prints each test world's span tree with world and host time, and its histograms with p50 and p95.
+Setting `"DESTACK_TELEMETRY"` to `tree` prints the span tree of each test world with world and host time, and its histograms with p50 and p95.
 
 ```sh
 DESTACK_TELEMETRY=tree bun run test tests/apply.test.ts
 ```
 
-#### Benchmarks
+### Benchmark a change
 
 `destack test --tier bench` reports host seconds per operation with p50 and p95, and each histogram's count per operation, for benchstat.
 
@@ -243,7 +288,7 @@ benchstat node_modules/.cache/destack/bench/main/database-sqlite.txt node_module
 ### Signal names
 
 Signals follow OpenTelemetry's semantic conventions, and a package's own names start with its scope.
-Spans and logs carry identifiers and metrics do not, so each metric has a bounded set of series.
+Spans and logs have identifiers, and metrics leave them out, so each metric has a bounded set of series.
 
 | Signal            | Name                                        | Such as                            |
 | ----------------- | ------------------------------------------- | ---------------------------------- |
@@ -258,7 +303,7 @@ Spans and logs carry identifiers and metrics do not, so each metric has a bounde
 
 ### Levels
 
-Each log record has one of four levels.
+A level sets who acts on a record, and whether a process prints it.
 
 | Level   | Meaning                                               | Such as                                                      |
 | ------- | ----------------------------------------------------- | ------------------------------------------------------------ |
@@ -297,13 +342,13 @@ Each case uses one kind of record, and program output, such as a command's resul
 | Case                                       | Record                                              |
 | ------------------------------------------ | --------------------------------------------------- |
 | a process goes through a phase             | an info span through the package's `TelemetryScope` |
-| a server answers a request                 | a span, with the request's outcome as attributes    |
+| a server handles a request                 | a span, with the request's outcome as attributes    |
 | a failure reaches its owner                | one exception, captured by the owner                |
 | a record refers to a user, space or object | the identifier, without secrets or personal content |
 
 ### Copy
 
-Meters follow the copy conventions of [`@destack/locale`](../locale#copy), as usage pages show them.
+Meters follow the copy conventions of [`@destack/locale`](../locale#copy), since usage pages show them.
 
 | Text              | Shape          | Write               |
 | ----------------- | -------------- | ------------------- |
