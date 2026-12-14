@@ -145,7 +145,8 @@ export class Builder {
             host: await this.#builtins(),
             resolver: await Resolver.host(
                 this.#compilers.store.environment.files,
-                this.#machine.distribution.version(),
+                import.meta.destack.package.version,
+                this.#machine.distribution.versions(),
             ),
         });
 
