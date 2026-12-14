@@ -1,4 +1,4 @@
-import { REASON_ATTRIBUTE } from "@destack/environment";
+import { REASON_ATTRIBUTE } from "@destack/error";
 import { schema } from "@destack/schema";
 import type { CapturedRecord, TestTelemetry } from "@destack/telemetry/test";
 

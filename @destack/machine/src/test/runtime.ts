@@ -1,3 +1,4 @@
+import type { Authentication } from "@destack/access";
 import type { Scheduler } from "@destack/environment";
 import type { BuildReader } from "@destack/package/manifest";
 import type { ServerRuntime } from "@destack/package/runtime";
@@ -5,7 +6,10 @@ import { type Digest, JsonValue, present } from "@destack/schema";
 import type { InstanceExit, InstanceSpec, Runtime } from "../runtime/index.ts";
 import type { BuildStore } from "@destack/build/store";
 
-/** A runtime recording the instances it starts and stops. */
+/** Answer a call forwarded to an instance, in the partition it names. */
+type TestServe = (instanceId: string, request: Request, partition?: string) => Promise<Response>;
+
+/** A runtime recording the instances it starts and stops, and the calls forwarded to them. */
 export class TestRuntime implements Runtime {
     /** The server runtime. */
     readonly name: ServerRuntime;
@@ -13,12 +17,16 @@ export class TestRuntime implements Runtime {
     readonly started: InstanceSpec[] = [];
     /** The instances stopped, in order. */
     readonly stopped: string[] = [];
+    /** The forwarded calls: instance, path, caller subject and authorization. */
+    readonly forwarded: [string, string, string | null, string | null][] = [];
     /** The instances running now: those left running earlier, then each started and not stopped. */
     readonly #running: Set<string>;
     /** The scheduler a call's module import runs on. */
     readonly #scheduler: Scheduler;
     /** The builds whose image's root module a call imports. */
     readonly #builds: Pick<BuildStore, "root">;
+    /** Answer a forwarded call as the instance. */
+    readonly #serve: TestServe;
 
     /** Run instances as a server runtime, bun by default, importing on a world's scheduler. */
     constructor(options: {
@@ -30,12 +38,15 @@ export class TestRuntime implements Runtime {
         readonly name?: ServerRuntime;
         /** The instances an earlier process of its machine left running, none by default. */
         readonly earlier?: readonly string[];
+        /** Answer a forwarded call as the instance, naming the instance by default. */
+        readonly serve?: TestServe;
     }) {
         // store the runtime's name, the instances left running and the scheduler
         this.name = options.name ?? "bun";
         this.#running = new Set(options.earlier ?? []);
         this.#scheduler = options.scheduler;
         this.#builds = options.builds;
+        this.#serve = options.serve ?? (async (instanceId) => Response.json({ instanceId }));
     }
 
     /** Record a run started, running it from then on. */
@@ -61,14 +72,28 @@ export class TestRuntime implements Runtime {
         return new Promise(() => {});
     }
 
-    /** Identify no instance. */
-    identify(): undefined {
-        return undefined;
+    /** Identify a running instance by its id as its secret. */
+    identify(secret: string): InstanceSpec | undefined {
+        return this.started.find((run) => run.instanceId === secret && this.isRunning(secret));
     }
 
-    /** Refuse requests. */
-    async fetch(instanceId: string): Promise<Response> {
-        throw new TypeError(`the test runtime serves no requests of '${instanceId}'`);
+    /** Record a forwarded call and answer it as the instance. */
+    async fetch(
+        instanceId: string,
+        path: string,
+        request: Request,
+        authentication?: Authentication,
+        partition?: string,
+    ): Promise<Response> {
+        // record the call, without a caller for a mount's anonymous one
+        this.forwarded.push([
+            instanceId,
+            path,
+            authentication?.caller.subject.id ?? null,
+            request.headers.get("authorization"),
+        ]);
+
+        return await this.#serve(instanceId, request, partition);
     }
 
     /** Deliver no requests. */

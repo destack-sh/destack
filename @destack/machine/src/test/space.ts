@@ -24,7 +24,7 @@ import { Refusal } from "./refusal.ts";
 import type { Connector } from "@destack/resource";
 import { join } from "node:path";
 import { LocalBucketHost } from "@destack/bucket/bun";
-import { defineDatabase, eq, hashName, type Table, TABLE } from "@destack/db";
+import { and, defineDatabase, eq, hashName, type Table, TABLE } from "@destack/db";
 import {
     type ControllerSet,
     ControlLoop,
@@ -2490,13 +2490,15 @@ export class TestSpace implements AsyncDisposable, TestScope {
         options: {
             /** The targets it selects for its package's declarations, none by default. */
             readonly bindings?: Installation["bindings"];
+            /** The builds of the packages it requires, none by default. */
+            readonly builds?: readonly BuildReader[];
         } = {},
     ): Promise<Identifier<"installation">> {
-        // follow a release the machine ships, else publish the build at the region's forge
+        // follow a release the machine ships, else publish the build with those it requires at the region's forge
         const released = BuildManifest.package(build.manifest);
         const isDistributed = this.machine.distribution.builtins.has(released.id);
         if (!isDistributed) {
-            await this.publish(build);
+            await this.publish(build, options.builds);
         }
 
         // create it as the owner, named by its package
@@ -2530,6 +2532,49 @@ export class TestSpace implements AsyncDisposable, TestScope {
         }
 
         return id;
+    }
+
+    /** Update a build's package installation to its release as the owner, approving the plan. */
+    async update(build: BuildReader): Promise<void> {
+        // publish the release, then move the installation of its package to it
+        const released = BuildManifest.package(build.manifest);
+        await this.publish(build);
+        const installations = this.as(this.owner.subject).client(installationPackage).installation;
+        const [found] = await installations.findMany({
+            scope: this.id,
+            where: { packageId: released.id },
+        });
+        const { id } = present(found, `the installation of '${released.name}'`);
+        await installations.update({
+            scope: this.id,
+            id,
+            source: { kind: "release", version: released.version },
+        });
+
+        // approve the plan it waits on and wait until the machine serves it
+        await this.approve(id);
+        await this.settle();
+    }
+
+    /** Read the running instance of an installation's deployment of a release. */
+    async instance(
+        installationId: Identifier<"installation">,
+        release: string,
+    ): Promise<Identifier<"instance">> {
+        const { deployment, instance } = object;
+        const [row] = await this.database
+            .select({ id: instance.table.id })
+            .from(instance.table)
+            .innerJoin(deployment.table, eq(instance.table.deploymentId, deployment.table.id))
+            .where(
+                and(
+                    eq(deployment.table.installationId, installationId),
+                    eq(deployment.table.release, release),
+                    eq(instance.table.status, "running"),
+                ),
+            );
+
+        return present(row, `the running instance of ${installationId} at ${release}`).id;
     }
 
     /** Uninstall an installation by its name as the owner, and let the machine settle it. */
