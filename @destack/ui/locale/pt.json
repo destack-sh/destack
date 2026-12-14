@@ -768,6 +768,12 @@
             "locations": ["src/motion-field/animation.tsx"],
             "translation": "Faixas"
         },
+        "1afg3q3x39f6a": {
+            "source": "Deprecated",
+            "context": "title",
+            "locations": ["src/object-view/status.browser.scenario.tsx"],
+            "translation": "Obsoletos"
+        },
         "1ahxdec370k2p": {
             "source": "Synced",
             "context": "label",
@@ -1566,6 +1572,12 @@
             "locations": ["src/action/action-menu.tsx", "src/palette/palette.tsx"],
             "translation": "Pesquisar ações"
         },
+        "1jtjxowjrd7k1": {
+            "source": "Show {$view}",
+            "context": "action",
+            "locations": ["src/object-view/status.tsx"],
+            "translation": "Mostrar {$view}"
+        },
         "1jtw678yk5tda": {
             "source": "The most elements in one row, above which they always stack.",
             "locations": ["src/switcher/switcher.tsx"],
@@ -1855,6 +1867,11 @@
             ],
             "translation": "Centro"
         },
+        "1n4g0x1s24ha2": {
+            "source": "Nothing matches the filter.",
+            "locations": ["src/object-view/status.tsx"],
+            "translation": "Nada corresponde ao filtro."
+        },
         "1n4nkne1t9m9q": {
             "source": "Never",
             "context": "option",
@@ -2018,6 +2035,12 @@
             "locations": ["src/alert/alert.tsx"],
             "translation": "Aviso"
         },
+        "1ossujacxklma": {
+            "source": "Offline",
+            "context": "title",
+            "locations": ["src/object-view/status.tsx"],
+            "translation": "Offline"
+        },
         "1ot1avru7x6fc": {
             "source": "An accent written out to edit.",
             "locations": ["src/color-picker/color-picker.scenario.tsx"],
@@ -2055,6 +2078,12 @@
             ],
             "locations": ["src/reaction/reaction.tsx"],
             "translation": ".input {$p0 :number} .match $p0 one {{{$p0} outra pessoa}} * {{{$p0} outras}}"
+        },
+        "1p5im0ce7i89y": {
+            "source": "Nothing in {$view}",
+            "context": "title",
+            "locations": ["src/object-view/status.tsx"],
+            "translation": "Nada em {$view}"
         },
         "1pkje12jknyma": {
             "source": "Bind to token",
@@ -3869,6 +3898,12 @@
             "locations": ["src/card/card.tsx"],
             "translation": "Quanto espaço o cartão deixa à volta do conteúdo."
         },
+        "2anitf8h4jddp": {
+            "source": "No matches",
+            "context": "title",
+            "locations": ["src/object-view/status.tsx"],
+            "translation": "Sem resultados"
+        },
         "2anrxofjofy7y": {
             "source": "A toolbar with a title on one end and actions on the other.",
             "locations": ["src/cluster/cluster.scenario.tsx"],
@@ -4746,6 +4781,12 @@
             "locations": ["src/dropzone/dropzone.scenario.tsx"],
             "translation": "Uma página que aceita uma pasta largada em qualquer lado."
         },
+        "2ko6l4lmhea66": {
+            "source": "No {$type}",
+            "context": "title",
+            "locations": ["src/object-view/status.tsx"],
+            "translation": "Nenhum item: {$type}"
+        },
         "2krbsoptjvtvr": {
             "source": "Notes in a table that sorts, filters, selects, hides columns and pages.",
             "locations": ["src/data-table/data-table.scenario.tsx"],
@@ -5389,6 +5430,11 @@
             "source": "A help page's questions with every answer open.",
             "locations": ["src/accordion/accordion.scenario.tsx"],
             "translation": "As perguntas de uma página de ajuda com todas as respostas abertas."
+        },
+        "2t2wmmxxl132s": {
+            "source": "A view of deprecated terms while none is deprecated.",
+            "locations": ["src/object-view/status.browser.scenario.tsx"],
+            "translation": "Uma visualização de termos obsoletos sem nenhum obsoleto."
         },
         "2t3qpz0y7d5vc": {
             "source": "Move earlier",
@@ -6605,6 +6651,12 @@
             "locations": ["src/dropdown-menu/dropdown-menu.scenario.tsx"],
             "translation": "As ações de uma nota abertas por baixo do botão."
         },
+        "39pvg1ley5rse": {
+            "source": "All",
+            "context": "title",
+            "locations": ["src/object-view/status.browser.scenario.tsx"],
+            "translation": "Todos"
+        },
         "39qn6a3cl348o": {
             "source": "Whether they hide until the message is pointed at.",
             "locations": ["src/message/message.tsx"],
@@ -7153,6 +7205,11 @@
             "context": "action",
             "locations": ["src/action/action.ts", "src/text-editor/actions.ts"],
             "translation": "Mover para {$direction}"
+        },
+        "3exqhowkh13ti": {
+            "source": "A space without terms, offering to make one.",
+            "locations": ["src/object-view/status.browser.scenario.tsx"],
+            "translation": "Um espaço sem termos, com a opção de criar um."
         },
         "3ez4h1yhk0cfa": {
             "source": "Add tag",
@@ -7857,6 +7914,11 @@
             "locations": ["src/composer/composer.tsx"],
             "translation": "O tamanho de uma conversa, ou menor para um comentário."
         },
+        "3ohp8q1hjybg6": {
+            "source": "A filter that matches none of the terms, offering to clear it.",
+            "locations": ["src/object-view/status.browser.scenario.tsx"],
+            "translation": "Um filtro que não corresponde a nenhum termo, com a opção de limpá-lo."
+        },
         "3olzm07wo7le9": {
             "source": "Nothing changed",
             "context": "option",
@@ -7887,7 +7949,11 @@
         "3oy4kj0m95r5u": {
             "source": "Try again",
             "context": "action",
-            "locations": ["src/action/action.ts", "src/player/player.tsx"],
+            "locations": [
+                "src/action/action.ts",
+                "src/object-view/status.tsx",
+                "src/player/player.tsx"
+            ],
             "translation": "Tentar novamente"
         },
         "3p3bo73kg0a8l": {
@@ -8073,6 +8139,11 @@
             "source": "No line break at the end",
             "locations": ["src/diff/lines.tsx"],
             "translation": "Sem quebra de linha no final"
+        },
+        "3reytnysriyza": {
+            "source": "Show every term from a view that takes none.",
+            "locations": ["src/object-view/status.browser.scenario.tsx"],
+            "translation": "Mostrar todos os termos a partir de uma visualização que não contém nenhum."
         },
         "3rkrow5tltvck": {
             "source": "A sidebar's width, its number and its unit.",
@@ -8587,6 +8658,12 @@
             "context": "label",
             "locations": ["src/value-field/paint.tsx"],
             "translation": "Camada {$p0}"
+        },
+        "645uo7t08uuw": {
+            "source": "Clear filter",
+            "context": "action",
+            "locations": ["src/object-view/status.tsx"],
+            "translation": "Limpar filtro"
         },
         "6hr08qrqxm9d": {
             "source": "Four steps jumping at their ends, as a ticking clock moves.",
@@ -9301,6 +9378,11 @@
             "source": "A note's options, pinning it set on its own.",
             "locations": ["src/dropdown-menu/dropdown-menu.scenario.tsx"],
             "translation": "As opções de uma nota, a fixação definida à parte."
+        },
+        "eyydnmdwm0bp": {
+            "source": "This shows once you are back online.",
+            "locations": ["src/object-view/status.tsx"],
+            "translation": "Isto aparece quando você voltar a ficar online."
         },
         "f0dys2zi5zi4": {
             "source": "Sum {$p0}",

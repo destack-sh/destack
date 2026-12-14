@@ -1,6 +1,14 @@
 import { principal, through } from "@destack/access";
 import { argument, plural, t } from "@destack/locale";
-import { defineObject, field, presentable, searchable, term } from "@destack/object";
+import {
+    defineObject,
+    field,
+    objectView,
+    presentable,
+    property,
+    searchable,
+    term,
+} from "@destack/object";
 import { schema } from "@destack/schema";
 import { defineView } from "@destack/view/declare";
 
@@ -33,7 +41,7 @@ export const note = defineObject(
 export const wiki = defineView({
     name: "wiki",
     title: t.context("title")`Wiki`,
-    objects: [note, term],
+    objects: [note, term, objectView, property],
     component: async () => ({ default: () => null }),
 });
 
