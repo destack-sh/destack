@@ -187,8 +187,11 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
         const screen = new BrowserScreen(tab.page, tab.time, tab.pointer, tab.errors, load);
         Driver.report(scenario, "page", opened);
 
-        // let the page settle, refusing one that loads again while the scenario plays
+        // wait for the page to settle before pausing its clock
         await screen.settle();
+        if (host.kind === "memory" && tab.time === "paused") {
+            await tab.page.clock.pauseAt(simulation.clock.now() + LOAD_TIME);
+        }
         screen.requireClean();
 
         // bind the steps to the memory space, else to the run's space
@@ -475,11 +478,6 @@ class ScenarioTab {
                 }
             });
         });
-
-        // stop the page's time until the scenario pauses
-        if (time === "paused") {
-            await tab.page.clock.pauseAt(now + LOAD_TIME);
-        }
 
         // save the page's start profile
         if (profiler !== undefined) {
