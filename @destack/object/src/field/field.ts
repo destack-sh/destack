@@ -1711,10 +1711,12 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
         return text(name).validate(validator);
     }
 
-    /** Read the one value a condition's entry sets the field to, none for a range or a choice. */
+    /** Read the value a condition's entry keeps the field at: the one set, or a choice's first. */
     fixed(entry: JsonValue): JsonValue | undefined {
+        // read the entry's operators, and the values it chooses among
         const isObject = typeof entry === "object" && entry !== null && !Array.isArray(entry);
         const operators = isObject ? JsonValue.object(entry) : {};
+        const choices = schema.array(schema.json()).min(1).safeParse(operators["in"]);
 
         // a reference by its parts, unless the entry asks a choice or a presence of it
         if (this.reference !== "none" && isObject) {
@@ -1730,7 +1732,11 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
         else if (!isObject && !Array.isArray(entry)) {
             return entry;
         }
-        // a range, a choice or a presence, which sets no one value
+        // a choice, by its first value
+        else if (choices.success) {
+            return choices.data[0];
+        }
+        // a range or a presence, which keeps no one value
         else {
             return undefined;
         }
