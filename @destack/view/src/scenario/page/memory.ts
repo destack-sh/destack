@@ -51,9 +51,10 @@ import { ViewError } from "../../error/error.ts";
 import { type Component, type JSX, createComponent } from "../../solid/component.ts";
 import { Loading } from "../../solid/loading.ts";
 import { createEffect, createMemo, createSignal, onCleanup } from "../../solid/reactive.ts";
-import { useContext } from "solid-js";
+import { type Accessor, useContext } from "solid-js";
 import { useEnvironment, ViewHost, ViewMount } from "../../page/context.ts";
 import { useDisplay, useTheme } from "../../page/theme.ts";
+import { Language } from "../../page/locale.ts";
 import { ViewRoot } from "../../page/mount.ts";
 import { mountPackages } from "../../page/view.ts";
 import type { Endpoint } from "@destack/object/client";
@@ -157,7 +158,7 @@ export function MemoryView(properties: MemoryViewProperties): JSX.Element {
                 package: properties.view.package,
                 environment,
                 actions,
-                localization: () => localization,
+                localization,
                 theme: theme(),
                 sprite,
                 mount,
@@ -423,18 +424,22 @@ export class MemorySpace {
     ): Promise<{
         readonly component: Component;
         readonly mount: ViewMount;
-        readonly localization: Localization;
+        readonly localization: Accessor<Localization>;
     }> {
-        // localize in the person's profile, as a page's host does
+        // localize in the person's profile, as a page's host does, again on each change of it
         const own = present(this.clients.get(this.person.id), "the person's own scope");
+        const id = schema.identifier("user").parse(this.person.id);
         const profile = present(
-            await own.$collection(user).findFirst({
-                scopes: "every",
-                where: { id: schema.identifier("user").parse(this.person.id) },
-            }),
+            await own.$collection(user).findFirst({ scopes: "every", where: { id } }),
             "the person's profile",
         );
-        const localization = properties.localize(profile);
+        const [localization, setLocalization] = createSignal(properties.localize(profile));
+        const relocalize = async () => {
+            for await (const language of Language.follow(own, id, profile, signal)) {
+                setLocalization(properties.localize(language));
+            }
+        };
+        relocalize().catch(reportError);
 
         // place the person in the space
         const { view } = properties;
@@ -450,8 +455,8 @@ export class MemorySpace {
             base: "",
             universe: MemorySpace.#universe,
             catalogs: [],
-            locale: localization.tag,
-            timeZone: localization.timeZone,
+            locale: profile.locale,
+            timeZone: profile.timeZone,
             user: this.person,
             device: MemorySpace.#device,
         };

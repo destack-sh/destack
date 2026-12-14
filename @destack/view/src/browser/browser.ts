@@ -48,6 +48,7 @@ import { ActionRegistry, palette } from "../page/action.ts";
 import { ViewError } from "../error/error.ts";
 import { ReloadStream } from "./reload.ts";
 import { IconSpriteDocument } from "../page/sprite.ts";
+import { Language } from "../page/locale.ts";
 
 /** A view mounted on a page, with its device's tabs and its connections. */
 class BrowserMount {
@@ -260,14 +261,23 @@ async function attach(
         ViewPage.open(view, declared),
         fetchCatalogs(context, root, view.package.id, environment),
     ]);
-    const localization = Localization.of(context.locale, catalogs, {
-        timeZone: context.timeZone,
-    });
+    const [localization, setLocalization] = createSignal(
+        Localization.of(context.locale, catalogs, { timeZone: context.timeZone }),
+    );
+    relocalize(
+        attaching,
+        context,
+        root,
+        view.package.id,
+        setLocalization,
+        signal,
+        environment,
+    ).catch(reportError);
     const dispose = render(
         () =>
             loaded.content(opened.mount, {
                 actions,
-                localization: () => localization,
+                localization,
                 environment,
                 theme: loaded.theme,
                 sprite: new IconSprite(loaded.icons, new IconSpriteDocument(document)),
@@ -390,18 +400,29 @@ export async function mount(
                 opening,
                 fetchCatalogs(context, root, view.package.id, environment),
             ]);
-            const localization = Localization.of(context.locale, catalogs, {
-                timeZone: context.timeZone,
-            });
-            const server = page.root(rendered, new IconSpriteDocument(document), localization);
+            const [localization, setLocalization] = createSignal(
+                Localization.of(context.locale, catalogs, { timeZone: context.timeZone }),
+            );
+            const server = page.root(rendered, new IconSpriteDocument(document), localization());
             const actions = new ActionRegistry({ keys: view.keys, environment });
             const attaching = opened.follow(actions, stopping.signal);
+
+            // localize the page again each time its person changes their language or time zone
+            relocalize(
+                attaching,
+                context,
+                root,
+                view.package.id,
+                setLocalization,
+                stopping.signal,
+                environment,
+            ).catch(reportError);
             const dispose = await instruments.span("destack.page.hydrate", {}, () =>
                 hydrate(
                     () =>
                         page.render(opened.mount, {
                             actions,
-                            localization: server.localization,
+                            localization,
                             environment: rendered,
                             theme: page.theme,
                             sprite: server.sprite,
@@ -421,7 +442,7 @@ export async function mount(
                 actions,
                 declared: declared.actions,
                 navigation,
-                localization: () => localization,
+                localization,
             });
             overlay.listen(stopping.signal);
             actions.handle(palette, { run: (event) => overlay.open(event.element) });
@@ -479,6 +500,33 @@ async function fetchCatalogs(
             return Catalog.of(path, await response.json(), owner);
         }),
     );
+}
+
+/** Localize a person's page again on each change of their language or time zone. */
+async function relocalize(
+    attaching: ReturnType<typeof openTabs>,
+    context: ViewContext,
+    root: string,
+    owner: PackageId,
+    set: (localization: Localization) => void,
+    signal: AbortSignal,
+    environment: Pick<BrowserEnvironment, "network">,
+): Promise<void> {
+    // leave a visitor's page in the language it rendered in
+    if (!principal.user.is(context.user)) {
+        return;
+    }
+
+    // follow the person's own scope once the tabs open
+    const { tabs, open } = await attaching;
+    const person = user.identifier(context.user.id);
+    const own = tabs.get(person) ?? (await open(person, signal));
+
+    // fetch each new language's catalogs and localize the page in it
+    for await (const language of Language.follow(own, person, context, signal)) {
+        const catalogs = await fetchCatalogs({ ...context, ...language }, root, owner, environment);
+        set(Localization.of(language.locale, catalogs, { timeZone: language.timeZone }));
+    }
 }
 
 /** Open a tab for each scope a view's context opens over the person's device, and others later. */
