@@ -45,3 +45,30 @@ test("go back to the earlier entry, none before the first", () => {
         { url: "https://tasks.example.test/views/all", canGoBack: false },
     ]);
 });
+
+test("tell each load of a new document until disposed", () => {
+    // assign, replace and reload, then reload once more after disposing
+    const navigation = new MemoryNavigation("https://tasks.example.test/views/all");
+    const loaded: string[] = [];
+    const listening = navigation.onLoad((url) => loaded.push(url));
+    navigation.assign("/release-notes");
+    navigation.replace("/roadmap");
+    navigation.reload();
+    listening[Symbol.dispose]();
+    navigation.reload();
+
+    // expect three loads told, and all four recorded
+    expect({ loaded, loads: navigation.loads }).toEqual({
+        loaded: [
+            "https://tasks.example.test/release-notes",
+            "https://tasks.example.test/roadmap",
+            "https://tasks.example.test/roadmap",
+        ],
+        loads: [
+            "https://tasks.example.test/release-notes",
+            "https://tasks.example.test/roadmap",
+            "https://tasks.example.test/roadmap",
+            "https://tasks.example.test/roadmap",
+        ],
+    });
+});
