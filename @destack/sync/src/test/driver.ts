@@ -97,6 +97,8 @@ export class FeedDriver implements Driver<FeedStep, FeedObservation> {
     #failure: unknown = undefined;
     /** The rows the last snapshot held. */
     #snapshot = 0;
+    /** The persistent replica database reused across incremental resume steps. */
+    #replica: { readonly replica: Replica; readonly database: DatabaseConnection } | undefined;
     /** The writes taken so far, numbering each. */
     #writes = 0;
 
@@ -131,6 +133,43 @@ export class FeedDriver implements Driver<FeedStep, FeedObservation> {
         // subscribe directly until each subscriber completes
         else if ("subscribe" in step) {
             await this.#subscribe(step.subscribe, step.subscribers);
+        }
+        // write rows while disconnected, then resume a replicated follower until caught up
+        else if ("replicate" in step && step.writes !== undefined) {
+            if (this.#replica === undefined) {
+                const database = await openReplica({ simulation: this.simulation });
+                const replica = new Replica({
+                    name: "replica",
+                    scope: "inbox",
+                    tables: Workload.tables,
+                });
+                const initial = new Follower(
+                    this.#feed,
+                    QUERY_SETS[step.replicate],
+                    Workload.tables,
+                    {
+                        audience: AUDIENCE,
+                        replica: { replica, database },
+                    },
+                );
+                initial.start();
+                await initial.wait(await this.#source.log.position());
+                await initial.stop();
+                this.#replica = { replica, database };
+            }
+
+            // commit writes while no follower runs, then catch up from the saved replica position
+            for (let index = 0; index < step.writes; index += 1) {
+                await this.#workload.write(this.#source);
+            }
+            const resumed = new Follower(this.#feed, QUERY_SETS[step.replicate], Workload.tables, {
+                audience: AUDIENCE,
+                replica: this.#replica,
+            });
+            resumed.start();
+            await resumed.wait(await this.#source.log.position());
+            await resumed.stop();
+            this.#snapshot = resumed.replica.rows.size;
         }
         // snapshot into a new follower's memory, or a new replica database
         else if ("snapshot" in step || "replicate" in step) {

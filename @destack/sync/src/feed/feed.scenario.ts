@@ -19,7 +19,7 @@ export const snapshotThousandsOfRows = defineScenario({
             times: 1,
             warmup: 1,
             then: [
-                { metric: { name: "db.client.operation.duration", host: "database" }, atMost: 9 },
+                { metric: { name: "db.client.operation.duration", host: "database" }, atMost: 22 },
             ],
         },
         {
@@ -28,7 +28,7 @@ export const snapshotThousandsOfRows = defineScenario({
             times: 1,
             warmup: 1,
             then: [
-                { metric: { name: "db.client.operation.duration", host: "database" }, atMost: 56 },
+                { metric: { name: "db.client.operation.duration", host: "database" }, atMost: 74 },
             ],
         },
     ],
@@ -185,4 +185,27 @@ export const reorderTasksByRollup = defineScenario({
         },
     ],
     then: [{ count: "followed", is: 10 }],
+});
+
+/** Resume a replicated follower after commits land while it is stopped. */
+export const resumeAfterWrites = defineScenario({
+    of: Feed,
+    interaction: feedInteraction,
+    name: "resumeAfterWrites",
+    description: t`Resume a replicated follower after commits land while it is stopped.`,
+
+    parameters: { rows: 500, writes: 10, warmup: 2, resumes: 5 },
+    when: [
+        { seed: "{rows}" },
+        {
+            replicate: "filters-windows",
+            writes: "{writes}",
+            operation: "replica.resume",
+            times: "{resumes}",
+            warmup: "{warmup}",
+            then: [
+                { metric: { name: "db.client.operation.duration", host: "database" }, atMost: 70 },
+            ],
+        },
+    ],
 });

@@ -65,8 +65,10 @@ export const FeedStep = schema.union([
         snapshot: QuerySet,
     }),
     schema.object({
-        /** Snapshot a query set into a new replica database, then stop its follower. */
+        /** Snapshot a query set into a new replica database, or resume one after writes. */
         replicate: QuerySet,
+        /** The writes to commit while stopped before resuming a persistent replica. */
+        writes: schema.number().int().positive().exactOptional(),
     }),
 ]);
 /** A step of a feed world. */
