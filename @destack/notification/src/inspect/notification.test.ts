@@ -57,7 +57,7 @@ test("describe declared notifications", () => {
                             source: "selected",
                             types: [document.typeReference],
                         },
-                        { kind: "text", name: "text", presence: "required" },
+                        { kind: "text", form: "plain", name: "text", presence: "required" },
                     ],
                 },
             },
