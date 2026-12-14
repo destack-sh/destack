@@ -53,3 +53,27 @@ export const panelNotebooks = defineScenario({
     ),
     then: [{ count: { role: "link", name: "Lisbon" }, is: 1 }],
 });
+
+/** A notebook's nested section entry, set on its own. */
+export const panelMenuSubButtonDefault = defineScenario({
+    of: PanelMenuSubButton,
+    name: "default",
+    description: t`A notebook's nested section entry, set on its own.`,
+    layout: "fullscreen",
+    render: (properties) => (
+        <PanelContent>
+            <PanelMenu>
+                <PanelMenuItem>
+                    <PanelMenuButton href="/trips">Trips</PanelMenuButton>
+                    <PanelMenuSub>
+                        <PanelMenuSubItem>
+                            <PanelMenuSubButton href="/trips/lisbon" {...properties}>
+                                Lisbon
+                            </PanelMenuSubButton>
+                        </PanelMenuSubItem>
+                    </PanelMenuSub>
+                </PanelMenuItem>
+            </PanelMenu>
+        </PanelContent>
+    ),
+});
