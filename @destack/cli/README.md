@@ -4,8 +4,8 @@ Use Destack from the terminal: sign in, install packages and work with a space's
 
 ## Overview
 
-`@destack/cli` is `destack`, a kubectl-style command line: a command per object type the space installs, and a few verbs for the journeys a person takes.
-Every line it prints follows one visual language, which [Conventions](#conventions) lists.
+`@destack/cli` is `destack`, a command line like kubectl with a command for each object type the space installs, and a few verbs for the journeys of a person.
+You work with a space from the terminal, and every printed line follows the [Conventions](#conventions).
 
 1. **Accounts**: sign in with `destack login`, and pick a space with `destack switch`.
 2. **Objects**: list, get, create and call objects with a command per type the space installs.
@@ -114,7 +114,7 @@ destack test trace .destack/test/trace/open-a-notebook-0.otlp.jsonl --baseline b
 #### Dependencies
 
 `add`, `remove` and `update` change the package's dependencies with Bun, taking a Destack account's packages from the universe and others from npm.
-`check` and `test` install them first, so a checkout has no install step.
+`check` and `test` install them first, and a checkout does not need an install step.
 
 ```sh
 destack add @ada/charts zod
@@ -123,7 +123,7 @@ destack remove zod
 ```
 
 `add` refuses Destack's own packages, such as `@destack/object`, which come with the engine.
-It routes every other Destack scope in `bunfig.toml` to `$DESTACK_REGISTRY`, the universe's address `destack` gives Bun.
+`add` routes every other Destack scope in `bunfig.toml` to `$DESTACK_REGISTRY`, the universe's address `destack` gives Bun.
 
 ```toml
 [install.scopes]
@@ -162,7 +162,7 @@ A failed command prints one error and exits with a status.
 destack notebooks --json || echo "failed with $?"
 ```
 
-A script can tell a misuse or a missing sign-in from a failure.
+A script reads a misuse or a missing sign-in from the status.
 
 | Status | Means                   |
 | ------ | ----------------------- |
@@ -175,7 +175,7 @@ A script can tell a misuse or a missing sign-in from a failure.
 
 ### Lines
 
-A command prints five kinds of line: an event, a question, a hint, a heading and a record.
+Each line is an event, a question, a hint, a heading or a record.
 An event, a question and a hint put one word in a gutter of ten characters, so a session's words line up.
 
 ```console
@@ -210,7 +210,7 @@ $ destack notebook plans
   owner  ada
 ```
 
-### Colours
+### Colors
 
 Each treatment has one meaning, and a state is always a word or a glyph too.
 
@@ -235,7 +235,7 @@ A list marks how each row stands with a dot.
 
 ### Wording
 
-An event names its noun and quotes its name, and its word's tense says how it stands.
+An event gives its noun and quotes its name, and its word's tense shows how it stands.
 
 ```console
   Building  package '@example/notebooks'
@@ -245,7 +245,7 @@ An event names its noun and quotes its name, and its word's tense says how it st
 
 ### Programs
 
-A pipe gets the same words without the gutter, the margin and the colour, a table's rows tab-separated without a header, and `--json` the values.
+A pipe gets the same words without the gutter, the margin and the color; a table's rows come tab-separated without a header, and `--json` writes the values.
 
 ```console
 $ destack notebooks | cat
@@ -257,31 +257,31 @@ Ideas	grace	notebook-01a31b7a-1d2e-7f40-8c6b-5a9e0d3f7c12
 
 ### kubectl
 
-Plural listings and `--watch` follow kubectl.
+Plural listings and `--watch` follow kubectl, with the types of the packages a space installs.
 
-| kubectl                          | `destack`          | Difference                                             |
-| -------------------------------- | ------------------ | ------------------------------------------------------ |
-| `kubectl get <kind>`             | `destack <nouns>`  | Types come from the space's packages, without plugins. |
-| `--selector`, `--field-selector` | `--where <filter>` | One filter language over any field and relation.       |
-| kubeconfig contexts              | `switch`           | The machine keeps the session and its tokens.          |
+| kubectl                          | `destack`          | Difference                        |
+| -------------------------------- | ------------------ | --------------------------------- |
+| `kubectl get <kind>`             | `destack <nouns>`  | types from the packages           |
+| `--selector`, `--field-selector` | `--where <filter>` | one filter over fields, relations |
+| kubeconfig contexts              | `switch`           | the machine keeps the session     |
 
 ### cargo
 
-The gutter of an event follows cargo's right-aligned status words.
+The gutter of an event follows the right-aligned status words of cargo.
 
-| cargo                 | `destack`              | Difference                                         |
-| --------------------- | ---------------------- | -------------------------------------------------- |
-| `   Compiling`, green | `  Building`, by state | Questions, hints and errors share the same gutter. |
-| `error:` at the edge  | `error` in the gutter  | Causes and the trace follow as hints below it.     |
+| cargo                 | `destack`              | Difference                           |
+| --------------------- | ---------------------- | ------------------------------------ |
+| `   Compiling`, green | `  Building`, by state | questions and hints share the gutter |
+| `error:` at the edge  | `error` in the gutter  | causes follow as hints               |
 
 ### Bun
 
-Dependencies follow Bun's package manager.
+Dependencies follow Bun's package manager, with Destack scopes routed to the universe.
 
-| Bun                         | `destack`                  | Difference                                          |
-| --------------------------- | -------------------------- | --------------------------------------------------- |
-| `bun add`, `remove`         | `destack add`, `remove`    | Routes Destack scopes, and refuses engine packages. |
-| `bun update`                | `destack update`           | Sets the universe's address for routed scopes.      |
-| `bun install`               | none                       | `check` and `test` install first.                   |
-| registries in `bunfig.toml` | `$DESTACK_REGISTRY` routes | Any universe installs the same checkout.            |
-| lifecycle scripts           | `--ignore-scripts`         | Dependencies run no code at install.                |
+| Bun                         | `destack`                  | Difference                          |
+| --------------------------- | -------------------------- | ----------------------------------- |
+| `bun add`, `remove`         | `destack add`, `remove`    | refuses engine packages             |
+| `bun update`                | `destack update`           |                                     |
+| `bun install`               | `check` and `test`         | they install first                  |
+| registries in `bunfig.toml` | `$DESTACK_REGISTRY` routes | one checkout for any universe       |
+| lifecycle scripts           | `--ignore-scripts`         | dependencies run no code at install |
