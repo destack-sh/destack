@@ -1,4 +1,5 @@
 import { Message } from "@destack/locale";
+import { IconDeclaration } from "@destack/icon/declare";
 import * as accessExports from "@destack/access";
 import { Policy, PolicySubject } from "@destack/access";
 import { TABLE, Table, DatabaseState, Placeholder } from "@destack/db";
@@ -788,6 +789,10 @@ class Position {
             return { $kind: value.toJSON() };
         } else if (value instanceof ResourceDeclaration) {
             return { $resource: value.toJSON() };
+        }
+        // write a declared icon as its reference, which views draw from its package
+        else if (value instanceof IconDeclaration) {
+            return this.encodeObject({ package: value.package, name: value.name });
         }
         // write exported code as its export path, preserving its identity
         else if (exported !== undefined) {

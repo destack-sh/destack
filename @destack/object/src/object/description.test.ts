@@ -1,4 +1,5 @@
 import { principal, relation, through } from "@destack/access";
+import { defineIcon } from "@destack/icon/declare";
 import { argument, plural, t } from "@destack/locale";
 import { schema, canonicalize, nth, toJsonSchema } from "@destack/schema";
 import { ObjectTypeReference } from "@destack/sync";
@@ -355,7 +356,8 @@ test("roundtrip write modes", () => {
 });
 
 test("roundtrip integer choices", () => {
-    // describe a type with an integer chosen from numbers, and declare it again
+    // describe a type with an integer chosen from numbers, one drawn by a declared icon
+    const bar = defineIcon({ name: "bar", drawing: { body: '<rect width="3" height="9"/>' } });
     const urgent = { title: t`Urgent`, icon: "circle-alert", color: "red" } as const;
     const flag = defineObject(
         {
@@ -363,16 +365,18 @@ test("roundtrip integer choices", () => {
             plural: "flags",
             title: t`${plural(argument("count"), { one: "Flag", other: "Flags" })}`,
             scope: space,
-            fields: { priority: field.integer({ 0: { title: t`None` }, 1: urgent }) },
+            fields: {
+                priority: field.integer({ 0: { title: t`None`, icon: bar }, 1: urgent }),
+            },
             access: { permissions: ["read"] },
         },
         () => ({}),
     );
     const declared = nth(ObjectTypePool.of(TYPES).declare([ObjectDescription.of(flag)]), 0);
 
-    // take the written choices, each by its number
+    // take the written choices, each by its number, the declared icon by its reference
     expect(declared.fields["priority"]?.choices).toEqual([
-        { value: 0, title: t`None` },
+        { value: 0, title: t`None`, icon: { package: bar.package, name: "bar" } },
         { value: 1, ...urgent },
     ]);
 });
