@@ -93,6 +93,12 @@ export function Outlet<State extends schema.Object>(
     return screens.guard(() => shown());
 }
 
+/** Fail the screen around as finding no object at its address, which its outlet shows. */
+export function NotFound(properties: { readonly object: ObjectReference }): JSX.Element {
+    const { type, id } = properties.object;
+    throw ViewError.of("OBJECT_NOT_FOUND", `${type} '${id}' not found`);
+}
+
 /** Focus the first autofocus element, else the page, unless focus moved since the move began. */
 function resetFocus(focused: Element | null): void {
     // keep a focus the person or the screen moved
