@@ -175,9 +175,9 @@ export class DiscoveryType {
         return found[0];
     }
 
-    /** Refuse a key the type cannot find: one that is no identifier of a type without keys. */
+    /** Refuse a value the type cannot find: no identifier, live number or declared key. */
     requireFindable(key: string): void {
-        if (!this.type.identifies(key) && this.type.keyed === undefined) {
+        if (this.type.identify(key) === "id" && !this.type.identifies(key)) {
             throw CliError.of(
                 "USAGE_INVALID",
                 `identifier '${key}' is invalid: missing key, so give an identifier, or list them with '${this.plural}'`,
