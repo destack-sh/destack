@@ -298,10 +298,10 @@ export class FrameRegistry {
     adopt(frame: Frame, signal: AbortSignal): void {
         // forward the keybindings as they change
         const actions = this.#actions;
-        createEffect(
-            () => actions.actions(null).flatMap((action) => actions.keybindings(action)),
-            (keybindings) => frame.forward(keybindings),
-        );
+        createEffect(() => actions.actions(null).flatMap((action) => actions.keybindings(action)), {
+            effect: (keybindings) => frame.forward(keybindings),
+            error: (error) => void ViewState.report(error),
+        });
 
         // list the frame until it goes
         this.#change((frames) => [...frames, frame]);

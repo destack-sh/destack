@@ -6,14 +6,20 @@ import { TelemetryScope } from "@destack/telemetry";
 import { testHost } from "@destack/test/host";
 import { present } from "@destack/schema";
 import { expect, onTestFinished, test, vi } from "@destack/test";
-import { flush } from "../solid/reactive.ts";
+import { createMemo, createSignal, flush } from "../solid/reactive.ts";
 import { render, renderHook } from "../test/dom.ts";
 import { MountRoot } from "../page/mount.ts";
 import { ActionRegistry } from "../page/action.ts";
 import type { LocationState } from "../location/location.ts";
 import { useSync, type ViewSync } from "../scope/sync.ts";
 import { defineStatus } from "../status/status.ts";
-import { type Keybinding, ObjectConnectionState } from "@destack/object";
+import {
+    CallError,
+    defineAction,
+    type Keybinding,
+    ObjectConnectionState,
+    Place,
+} from "@destack/object";
 import { FrameChannel } from "./channel.ts";
 import { Frame, FrameRegistry, useFrames } from "./frame.ts";
 import { framedMount } from "../test/frame.ts";
@@ -356,24 +362,23 @@ test("refuse a connect in a format the shell does not speak", async () => {
     });
 });
 
-test("fail a view whose page cannot load its app, until the app connects", async () => {
-    // tell of a failed load from the app's window, then connect the reloaded app
+test("fail a view whose page shows no app, until the app connects", async () => {
+    // tell of a refused page from the app's window, then connect the reloaded app
     const { element, frame, closing } = frameApp();
-    element.title = "Tasks";
     const errors = reported();
-    const data = { destack: "frame.fail" };
+    const failure = Failure.http("NOT_FOUND", "screen of '/page-gone' not found");
+    const data = { destack: "frame.fail", failure };
     const source = element.contentWindow;
     window.dispatchEvent(new MessageEvent("message", { data, source, origin: APP_ORIGIN }));
     flush();
-    const shown = frame.failure()?.message;
+    const shown = Failure.of(frame.failure());
     connect(element.contentWindow, APP_ORIGIN, closing.signal);
     flush();
 
-    // expect the failure reported and shown on the frame, until the app connects
-    const failed = "view 'Tasks' is unavailable: the browser could not fetch its modules";
+    // expect the page's failure on the frame until the app connects
     expect({ errors, shown, cleared: frame.failure() }).toEqual({
-        errors: [failed],
-        shown: failed,
+        errors: [],
+        shown: failure,
         cleared: null,
     });
 });
@@ -417,6 +422,47 @@ test("list a view's frames until they go", () => {
     expect({ before, after: registry.frames() }).toEqual({
         before: [going, staying],
         after: [staying],
+    });
+});
+
+test("forward the keybindings on beside a place that fails, which its part shows", () => {
+    // place the task while its part finds it, with a key to mark it
+    const errors = vi.spyOn(console, "error");
+    onTestFinished(() => errors.mockRestore());
+    const mark = defineAction({ name: "mark", title: t`Mark`, keybinding: "mod+k" });
+    const actions = new ActionRegistry();
+    actions.handle(mark, { run: () => undefined });
+    const registry = new FrameRegistry(actions);
+    const { frame } = frameApp();
+    const forwarded: string[][] = [];
+    vi.spyOn(frame, "forward").mockImplementation(
+        (keybindings) => void forwarded.push(keybindings.flatMap(({ key }) => key)),
+    );
+    const [isFound, setFound] = createSignal(true);
+    let unplace: (() => void) | undefined;
+    renderHook(() => {
+        const found = createMemo(() => {
+            if (!isFound()) {
+                throw CallError.http("NOT_FOUND", { message: "task not found" });
+            }
+
+            return TASK;
+        });
+        unplace = actions.place(() => Place.current(found()));
+        registry.adopt(frame, new AbortController().signal);
+    });
+    flush();
+
+    // lose the task, then take its part away
+    setFound(false);
+    flush();
+    unplace?.();
+    flush();
+
+    // expect the keys again once the part goes, with no error logged
+    expect({ forwarded, errors: errors.mock.calls }).toEqual({
+        forwarded: [["mod+k"], ["mod+k"]],
+        errors: [],
     });
 });
 
