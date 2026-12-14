@@ -407,8 +407,10 @@ export class TableDefinition<
     readonly #treeColumns: TreeColumns | undefined;
     /** The multikey indexes, built on first read. */
     #multikeyIndexes: readonly MultikeyIndex[] | undefined;
-    /** Whether the table declares no composite columns. */
-    readonly #hasNoComposites: boolean;
+    /** The declared composite entries in declaration order. */
+    readonly #compositeEntries: readonly (readonly [string, Composite])[];
+    /** The column names stored inside composite fields. */
+    readonly #storedColumns: ReadonlySet<string>;
     /** The primary key properties, read on first use. */
     #key: readonly string[] | undefined;
     /** The unique keys, read on first use. */
@@ -458,7 +460,10 @@ export class TableDefinition<
         this.dependents = declaration.dependents;
         this.fullText = declaration.fullText;
         this.composites = declaration.composites;
-        this.#hasNoComposites = Object.keys(declaration.composites).length === 0;
+        this.#compositeEntries = Object.entries(declaration.composites);
+        this.#storedColumns = new Set(
+            this.#compositeEntries.flatMap(([, composite]) => composite.columns),
+        );
         this.predefined = declaration.predefined.map((row) => this.row(row));
         this.#globalIndexes = declaration.globalIndexes;
         this.source = options.source;
@@ -842,19 +847,24 @@ export class TableDefinition<
         row: Readonly<Record<string, Value>>,
     ): Readonly<Record<string, Value | JsonObject | null>> {
         // take a table without composites as it is
-        const composites = Object.entries(this.composites);
-        if (composites.length === 0) {
+        if (this.#compositeEntries.length === 0) {
             return row;
         }
 
-        // replace each composite's columns with its value, leaving out one the row lacks
-        const stored = new Set(composites.flatMap(([, composite]) => composite.columns));
-        const plain = Object.entries(row).filter(([property]) => !stored.has(property));
-        const values = composites.flatMap(([name, composite]): [string, JsonObject | null][] =>
-            Object.hasOwn(row, composite.keyColumn) ? [[name, composite.read(row)]] : [],
-        );
+        // copy non-composite columns and replace each composite's columns with its value
+        const result: Record<string, Value | JsonObject | null> = {};
+        for (const [property, value] of Object.entries(row)) {
+            if (!this.#storedColumns.has(property)) {
+                result[property] = value;
+            }
+        }
+        for (const [name, composite] of this.#compositeEntries) {
+            if (Object.hasOwn(row, composite.keyColumn)) {
+                result[name] = composite.read(row);
+            }
+        }
 
-        return { ...Object.fromEntries(plain), ...Object.fromEntries(values) };
+        return result;
     }
 
     /** The fields a record has: each column, a composite's columns as its one name. */
@@ -877,7 +887,7 @@ export class TableDefinition<
         record: Readonly<Record<string, Value | JsonValue | ColumnValue | undefined>>,
     ): Readonly<Record<string, Value | ColumnValue>> {
         // take a table without composites as it is, its absent values left out
-        if (this.#hasNoComposites) {
+        if (this.#compositeEntries.length === 0) {
             const result: Record<string, Value | ColumnValue> = {};
             for (const [property, value] of Object.entries(record)) {
                 if (value !== undefined) {
@@ -910,7 +920,7 @@ export class TableDefinition<
     order<Direction>(
         orderBy: Readonly<Record<string, Direction>>,
     ): Readonly<Record<string, Direction>> {
-        if (this.#hasNoComposites) {
+        if (this.#compositeEntries.length === 0) {
             return orderBy;
         }
 
@@ -924,12 +934,30 @@ export class TableDefinition<
 
     /** Write a condition on records as one on rows, each composite's entry on its columns. */
     condition(where: OpenCondition): OpenCondition {
-        // take a table without composites as it is
-        if (this.#hasNoComposites) {
+        // take a table without composites or a flat scalar condition on plain columns as it is
+        if (this.#compositeEntries.length === 0 || this.#isPlainCondition(where)) {
             return where;
         }
 
         return TableDefinition.#nested(this.#operands(this.#columns(where)));
+    }
+
+    /** Report whether a condition has only plain scalar equalities on non-composite columns. */
+    #isPlainCondition(where: OpenCondition): boolean {
+        for (const [name, entry] of Object.entries(where)) {
+            if (
+                name === "AND" ||
+                name === "OR" ||
+                name === "NOT" ||
+                this.composites[name] !== undefined ||
+                this.#storedColumns.has(name) ||
+                (typeof entry === "object" && entry !== null)
+            ) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /** Rewrite each composite's entry into its columns, and each combined condition's own. */
@@ -979,12 +1007,17 @@ export class TableDefinition<
             return value;
         }
         const entries = Object.entries(value).map(([name, entry]): [string, unknown] => {
-            const operand = FieldReference.safeParse(entry);
-            const isOperand = operand.success && COMPARISONS.some((each) => each === name);
+            if (typeof entry !== "object" || entry === null) {
+                return [name, entry];
+            }
+            const isComparison = COMPARISONS.some((each) => each === name);
+            const operand = isComparison ? FieldReference.safeParse(entry) : undefined;
 
             return [
                 name,
-                isOperand ? { field: this.#operand(operand.data.field) } : this.#operands(entry),
+                operand?.success === true
+                    ? { field: this.#operand(operand.data.field) }
+                    : this.#operands(entry),
             ];
         });
 
@@ -1039,6 +1072,9 @@ export class TableDefinition<
 
     /** Refuse a composite's column in a record or condition, which names the composite instead. */
     #requireUnstored(name: string): void {
+        if (!this.#storedColumns.has(name)) {
+            return;
+        }
         const [owner] = this.#stored(name) ?? [];
         if (owner !== undefined) {
             throw new TypeError(
