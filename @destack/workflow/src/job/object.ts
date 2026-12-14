@@ -31,15 +31,7 @@ export const job = defineObject(
             /** When the job ended, absent while open. */
             completedAt: field.time().optional(),
         },
-        traits: [
-            expiring([
-                {
-                    after: { days: 7 },
-                    from: "completedAt",
-                    where: { completedAt: { isNotNull: true } },
-                },
-            ]),
-        ],
+        traits: [expiring([{ after: { days: 7 }, from: "completedAt" }])],
         access: {
             relations: { runner: { subjects: [machine] } },
             permissions: {

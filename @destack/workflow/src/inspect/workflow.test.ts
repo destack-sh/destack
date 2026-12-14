@@ -69,11 +69,15 @@ test("describe a workflow", () => {
                 required: ["sent"],
                 additionalProperties: false,
             },
-            // wait for grant requests and the workflow's steps
+            // wait for grant requests, placed jobs and the workflow's steps
             waits: [
                 {
                     packageId: "package-01a0d462-1b26-7401-be27-6258e0a32141",
                     name: "grant-request",
+                },
+                {
+                    packageId: "package-01a1441c-7a6d-7444-b168-a063d720a275",
+                    name: "job",
                 },
                 { packageId: digest.package.id, name: "digest-step" },
             ],
