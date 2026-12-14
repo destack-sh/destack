@@ -364,9 +364,9 @@ test("follow an object until its home deletes it", async () => {
     // create a notebook at its home, then follow it through a device
     const { connect, openDevice, clock } = await serveNotes();
     const alice = connect(users.alice);
+    const { id } = await alice.notebook.create({ spaceId, name: "Travel" });
     const device = await openDevice(users.alice);
     device.online();
-    const { id } = await alice.notebook.create({ spaceId, name: "Travel" });
     const followed = device.client.notebook.findFirst({ scope: spaceId, where: { id } });
 
     // delete it at its home once the follow shows it, and follow until it is gone
