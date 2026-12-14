@@ -220,8 +220,8 @@ function FrameWindow(properties: { readonly view: View }): JSX.Element {
         const url = new URL(change.entry.url);
 
         return {
-            tab: Frame.page,
             path: FrameNavigation.path(url, new URL(root(), url), untrack(context).base),
+            key: change.entry.key,
             index: change.entry.index,
             state: LocationState.nullable().parse(change.entry.state ?? null),
             type: change.type,
