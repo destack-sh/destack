@@ -50,6 +50,8 @@ import {
 } from "../render/index.ts";
 import { Button, type ButtonProperties } from "../button/index.ts";
 import { toggleInspector, toggleSidebar } from "./actions.ts";
+import { ActionButton, type ActionButtonProperties } from "../action/index.ts";
+import type { ActionInputs } from "@destack/object";
 import { Input, type InputProperties } from "../input/index.ts";
 import { icons } from "../icon/icons.stylex.ts";
 import { entryMarker } from "./marker.stylex.ts";
@@ -1054,17 +1056,16 @@ export function SidebarGroupLabel(
     );
 }
 
-/** Render a button in the corner of a group, such as one that adds an entry. */
-export function SidebarGroupAction(properties: ButtonProperties): JSX.Element {
-    const rest = omit(properties, "xstyle", "style");
-
+/** Render a button in the corner of a group running an action, such as one that adds an entry. */
+export function SidebarGroupAction<Inputs extends ActionInputs>(
+    properties: ActionButtonProperties<Inputs>,
+): JSX.Element {
     return (
-        <Button
+        <ActionButton
             isIconOnly
             variant="ghost"
             size="sm"
-            data-slot="sidebar-group-action"
-            {...rest}
+            {...properties}
             xstyle={[styles.groupAction, properties.xstyle]}
         />
     );
@@ -1184,17 +1185,16 @@ export function SidebarMenuSkeleton(
     });
 }
 
-/** Render a button at the end of an entry, such as one that opens the entry's menu. */
-export function SidebarMenuAction(properties: ButtonProperties): JSX.Element {
-    const rest = omit(properties, "xstyle", "style");
-
+/** Render a button at the end of an entry running an action, such as one that adds below it. */
+export function SidebarMenuAction<Inputs extends ActionInputs>(
+    properties: ActionButtonProperties<Inputs>,
+): JSX.Element {
     return (
-        <Button
+        <ActionButton
             isIconOnly
             variant="ghost"
             size="sm"
-            data-slot="sidebar-menu-action"
-            {...rest}
+            {...properties}
             xstyle={[styles.menuAction, properties.xstyle]}
         />
     );
