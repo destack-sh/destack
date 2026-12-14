@@ -725,9 +725,10 @@ async function describeDeclaration(
         }
         described = await Reflect.apply(functions.describe, undefined, [value]);
     } catch (cause) {
+        const failure = cause instanceof Error ? cause : new Error(String(cause));
         throw BuildError.of(
             "INSPECTION_INVALID",
-            `declaration ${kind.kind} '${name}' in '${site.module}' is invalid: its evaluation failed`,
+            `declaration ${kind.kind} '${name}' in '${site.module}' is invalid: failed with '${failure.message}'`,
             { cause },
         );
     }

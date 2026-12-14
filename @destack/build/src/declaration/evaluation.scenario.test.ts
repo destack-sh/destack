@@ -332,6 +332,33 @@ test("report a call across lines whole", async () => {
     ]);
 });
 
+test("report why a declaration cannot be described", async () => {
+    // let the thing kind's describe function refuse every thing
+    await using simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const directory = await thingPackage(
+        'import { defineThing } from "@example/owner";\n\nexport const greeting = defineThing({ name: "greeting" });\n',
+        environment,
+    );
+    await environment.files.writeTextFile(
+        join(directory, "../owner/inspect.ts"),
+        'export function describe(): never {\n    throw new TypeError("a thing cannot be described");\n}\n',
+    );
+
+    // refuse the build with the declaration and the reason its description failed
+    await using store = await LocalBuildStore.temporary(environment);
+    const compilers = await CompilerPool.open(store, async () => Toolchain.workspace());
+    const workspacePackage = await (
+        await Workspace.open(directory, compilers)
+    ).package(directory, "release");
+
+    expect(await refusal(workspacePackage.build({ outputs: OUTPUTS }))).toEqual([
+        "BAD_REQUEST",
+        "INSPECTION_INVALID",
+        "declaration thing 'greeting' in 'src/app.ts' is invalid: failed with 'a thing cannot be described'",
+    ]);
+});
+
 /** Write a part kind's package beside the thing kind's, which reads a thing's part as its value. */
 async function partPackage(app: string, environment: Environment<"files" | "process">) {
     // declare the part kind by its own package's constructor, linked into the thing kind's
