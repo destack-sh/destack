@@ -49,6 +49,10 @@ type FilterRefusals = {
 export class Authorization extends access.Authorization {
     /** The caller's resolved access in the call's scope. */
     readonly access: Access;
+    /** The caller context `access` was resolved for. */
+    readonly #resolvedContext: AccessContext;
+    /** The count of writes to deciding tables when `access` was resolved. */
+    readonly #decidingWrites: number;
 
     /** Authorize a caller in one transaction. */
     constructor(
@@ -69,8 +73,27 @@ export class Authorization extends access.Authorization {
             readonly held?: Access;
         },
     ) {
+        // record the resolved access, caller context and deciding-table write count
         super(authorizer, transaction, context, environment, options);
         this.access = options.resolved;
+        this.#resolvedContext = context();
+        this.#decidingWrites = transaction.changes.writes(authorizer.schema.decidingTables);
+    }
+
+    /** Reuse the call's resolved access while deciding tables and caller context are unchanged. */
+    override async resolve(scope: string, snapshot = this.snapshot): Promise<Access> {
+        // answer the call's resolved access without re-reading unchanged deciding tables
+        if (
+            this.access.scope === scope &&
+            snapshot === this.snapshot &&
+            this.context() === this.#resolvedContext &&
+            this.transaction.changes.writes(this.authorizer.schema.decidingTables) ===
+                this.#decidingWrites
+        ) {
+            return this.access;
+        }
+
+        return await super.resolve(scope, snapshot);
     }
 
     /** Authorize the caller to apply a declaration that manages its rows, keeping its access. */
