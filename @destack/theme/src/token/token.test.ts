@@ -65,7 +65,7 @@ test("declare token families", () => {
 
     // the font weights a theme names, and the line widths
     expect(keys("weight")).toEqual(WeightName.options);
-    expect(keys("stroke")).toEqual(["border", "ring"]);
+    expect(keys("stroke")).toEqual(["border", "ring", "mark"]);
 
     // the durations and easings
     expect(keys("motion")).toEqual([

@@ -484,6 +484,20 @@ export const space = defineConsts({
     rowInset: "var(--destack-space-row-inset)",
     /** The room between the parts of a row. */
     rowGap: "var(--destack-space-row-gap)",
+    /** The room above and below the text of a compact row, such as a menu's. */
+    rowBlock: "var(--destack-space-row-block)",
+    /** The room around the rows of a popup, such as a menu's or a list box's. */
+    popupInset: "var(--destack-space-popup-inset)",
+    /** The room beside the content of a small control, such as a small button's. */
+    controlSm: "var(--destack-space-control-sm)",
+    /** The room beside the content of a control, such as a button's or an input's. */
+    controlBase: "var(--destack-space-control-base)",
+    /** The room beside the content of a large control. */
+    controlLg: "var(--destack-space-control-lg)",
+    /** The room around the content of a popover, a toast or another small floating surface. */
+    surfaceInset: "var(--destack-space-surface-inset)",
+    /** The room around the content of a large surface, such as a dialog's or a sheet's. */
+    sheetInset: "var(--destack-space-sheet-inset)",
 });
 
 /** Control heights, scaled by the scaling and density. */
@@ -504,6 +518,8 @@ export const icon = defineConsts({
     base: "var(--destack-icon-base)",
     /** Icons that stand alone as a place, such as a rail's. */
     lg: "var(--destack-icon-lg)",
+    /** Dots beside text, such as a status's, a swatch's or an event's. */
+    dot: "var(--destack-icon-dot)",
 });
 
 /** Widths of panels and overlays, scaled by the scaling and density. */
@@ -528,8 +544,6 @@ export const width = defineConsts({
     form: "var(--destack-width-form)",
     /** The widest a block of centred text runs, such as an empty state's. */
     prose: "var(--destack-width-prose)",
-    /** A vertical attachment tile's width. */
-    tile: "var(--destack-width-tile)",
     /** The narrowest a horizontal attachment row runs. */
     row: "var(--destack-width-row)",
     /** A board column's width. */
@@ -568,6 +582,8 @@ export const stroke = defineConsts({
     border: "var(--destack-stroke-border)",
     /** Focus rings. */
     ring: "var(--destack-stroke-ring)",
+    /** Bars marking a place or a line, such as a rail's shown place or a quote's edge. */
+    mark: "var(--destack-stroke-mark)",
 });
 
 /** Elevation shadows of the surface levels. */
