@@ -184,9 +184,14 @@ type InverseReferrer<Object extends ObjectType, Objects, Name> =
             : never
         : never;
 
-/** The inverses some fields' references to an object type name. */
+/** The inverses of some fields' references to an object type, in structs and variants too. */
 type InversesOf<Fields, Object extends ObjectType> = {
-    [Key in keyof Fields]: InverseOf<Fields[Key], Object>;
+    [Key in keyof Fields]:
+        | InverseOf<Fields[Key], Object>
+        | InverseOf<
+              Fields[Key] extends Field<infer Configuration> ? Configuration["leaves"] : never,
+              Object
+          >;
 }[keyof Fields];
 
 /** The inverse a reference names, when it may refer to an object type. */

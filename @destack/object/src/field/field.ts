@@ -37,6 +37,7 @@ import {
     type Select,
     type Table,
     textEnum,
+    Variant,
 } from "@destack/db";
 import { Message, NumberFormat, type Localization } from "@destack/locale";
 import {
@@ -46,6 +47,8 @@ import {
     JsonValue,
     MergePatch,
     PlainDate,
+    present,
+    type JsonObject,
 } from "@destack/schema";
 import type { BuilderCall } from "../object/description.ts";
 import type { ObjectConstraint } from "../object/constraint.ts";
@@ -121,6 +124,8 @@ export const FIELD_TYPES = [
     "state",
     "text",
     "rollup",
+    "struct",
+    "variant",
 ] as const;
 
 /** The meaning of a field beyond its stored value. */
@@ -152,10 +157,15 @@ const BUILDER_TYPES: Readonly<Record<FieldSource["builder"], FieldType>> = {
     type: "type",
     state: "state",
     reference: "reference",
+    struct: "struct",
+    variant: "variant",
 };
 
 /** The JSON Schema of any JSON value, which a field of no schema of its own takes. */
 const ANY_JSON = JsonValue.object(toJsonSchema(schema.json()));
+
+/** The part a variant stores its kind under, as tagged unions call it. */
+const VARIANT_TAG = "kind";
 
 /** The kinds of value people give for a field, by its meaning. */
 const VALUE_KIND: Readonly<Partial<Record<FieldType, (typeof VALUE_KINDS)[number]>>> = {
@@ -315,7 +325,15 @@ export type FieldSource =
     | {
           readonly builder: "reference";
           readonly arguments: readonly [targets?: ReferenceTargets, options?: ReferenceOptions];
+      }
+    | { readonly builder: "struct"; readonly arguments: readonly [members: FieldMembers] }
+    | {
+          readonly builder: "variant";
+          readonly arguments: readonly [kinds: Readonly<Record<string, FieldMembers>>];
       };
+
+/** The fields of a struct, or of one kind of a variant, by name. */
+export type FieldMembers = Readonly<Record<string, Field>>;
 
 /** The modifiers a field's description records after its builder call, in decoding order. */
 export const FIELD_MODIFIERS = [
@@ -363,7 +381,7 @@ export type FieldColumn<
 
 /** A field's signature: its value and its flags. */
 export interface FieldConfiguration {
-    /** The value the field stores. */
+    /** The value the field stores in its column, none for a struct or variant. */
     readonly value: ColumnValue;
     /** Whether every object must have a value. */
     readonly required: boolean;
@@ -391,7 +409,26 @@ export interface FieldConfiguration {
     readonly machine: StateMachine | undefined;
     /** Whether an update writes the value as a merge patch. */
     readonly patched: boolean;
+    /** The columns a struct or variant stores its members in, none for another field. */
+    readonly parts: FieldParts;
+    /** A struct's or variant's whole value, records read under its name, none for another field. */
+    readonly record: JsonObject | undefined;
+    /** A struct's or variant's whole value as writes give it, none for another field. */
+    readonly input: JsonObject | undefined;
+    /** The fields within a struct or variant, nested ones too, as one union. */
+    readonly leaves: unknown;
 }
+
+/** A column a struct or variant stores a member in: its value, and whether every value has it. */
+export interface FieldPart {
+    /** The value the column stores. */
+    readonly value: ColumnValue;
+    /** Whether every value of the struct or variant stores one, as far as the member goes. */
+    readonly required: boolean;
+}
+
+/** The columns a struct or variant stores its members in, by their suffix after its property. */
+export type FieldParts = Readonly<Record<string, FieldPart>>;
 
 /** A field's flags as the values it stores, each typed by its signature's flag. */
 interface FieldFlags<Configuration extends FieldConfiguration = FieldConfiguration> {
@@ -442,7 +479,151 @@ type FieldConfigurationOf<
         ? Machine
         : undefined;
     readonly patched: Options extends { readonly patched: infer Flag } ? Flag : false;
+    readonly parts: Options extends { readonly parts: infer Parts extends FieldParts } ? Parts : {};
+    readonly record: Options extends { readonly record: infer Record extends JsonObject }
+        ? Record
+        : undefined;
+    readonly input: Options extends { readonly input: infer Input extends JsonObject }
+        ? Input
+        : undefined;
+    readonly leaves: Options extends { readonly leaves: infer Leaves } ? Leaves : never;
 };
+
+/** The members of a union as one intersection, none for no members. */
+type Joined<Union> = (Union extends unknown ? (each: Union) => void : never) extends (
+    each: infer All,
+) => void
+    ? All & {}
+    : never;
+
+/** Whether both flags are true. */
+type Both<Left extends boolean, Right extends boolean> = Left extends true ? Right : false;
+
+/** The columns a member is stored in under a property: its own parts, a reference's, else one. */
+type MemberParts<Member, Property extends string, Required extends boolean> =
+    Member extends Field<infer Configuration>
+        ? Configuration["record"] extends JsonObject
+            ? {
+                  readonly [
+                      Suffix in keyof Configuration["parts"] & string as `${Property}${Suffix}`
+                  ]: {
+                      readonly value: Configuration["parts"][Suffix]["value"];
+                      readonly required: Both<
+                          Both<Required, Configuration["required"]>,
+                          Configuration["parts"][Suffix]["required"]
+                      >;
+                  };
+              }
+            : Configuration["reference"] extends "none"
+              ? {
+                    readonly [Key in Property]: {
+                        readonly value: Configuration["value"];
+                        readonly required: Both<Required, Configuration["required"]>;
+                    };
+                }
+              : {
+                    readonly [Key in `${Property}${Capitalize<ReferenceKey<Member>>}`]: {
+                        readonly value: Configuration["value"];
+                        readonly required: Both<Required, Configuration["required"]>;
+                    };
+                } & {
+                    readonly [Key in `${Property}${ReferenceSuffix<Configuration>}`]: {
+                        readonly value: string;
+                        readonly required: Both<Required, Configuration["required"]>;
+                    };
+                }
+        : never;
+
+/** The columns a struct stores its members in, by suffix after its property. */
+type StructParts<Members> = Joined<
+    {
+        [Name in keyof Members & string]: MemberParts<Members[Name], Capitalize<Name>, true>;
+    }[keyof Members & string]
+>;
+
+/** The columns a variant stores its kind and members in, by suffix after its property. */
+type VariantParts<Kinds> = {
+    readonly Kind: { readonly value: keyof Kinds & string; readonly required: true };
+} & Joined<
+    {
+        [Kind in keyof Kinds & string]: {
+            [Name in keyof Kinds[Kind] & string]: MemberParts<
+                Kinds[Kind][Name],
+                `${Capitalize<Kind>}${Capitalize<Name>}`,
+                false
+            >;
+        }[keyof Kinds[Kind] & string];
+    }[keyof Kinds & string]
+>;
+
+/** A member's value: a struct's, variant's or reference's whole value, else its column's. */
+type MemberValue<Member, Mode extends "select" | "insert"> =
+    Member extends Field<infer Configuration>
+        ? Configuration["record"] extends JsonObject
+            ? Mode extends "select"
+                ? Configuration["record"]
+                : Configuration["input"]
+            : Configuration["reference"] extends "none"
+              ? Configuration["value"]
+              : ReferenceParts<Member, Mode> & {
+                    readonly [Part in ReferenceKey<Member>]: NonNullable<Configuration["value"]>;
+                }
+        : never;
+
+/** Whether a member is required. */
+type IsRequired<Member> =
+    Member extends Field<infer Configuration> ? Configuration["required"] : false;
+
+/** The members' values by name, an optional member's absent when it has none. */
+type MemberValues<Members, Mode extends "select" | "insert"> = {
+    readonly [
+        Name in keyof Members & string as IsRequired<Members[Name]> extends true ? Name : never
+    ]: MemberValue<Members[Name], Mode>;
+} & {
+    readonly [
+        Name in keyof Members & string as IsRequired<Members[Name]> extends true ? never : Name
+    ]?: MemberValue<Members[Name], Mode>;
+};
+
+/** The fields within some members, nested ones too, as one union. */
+type LeavesOf<Members> = {
+    [Name in keyof Members & string]: Members[Name] extends Field<infer Configuration>
+        ? Configuration["record"] extends JsonObject
+            ? Configuration["leaves"]
+            : Members[Name]
+        : never;
+}[keyof Members & string];
+
+/** A type's properties as one object. */
+type Flat<Value> = { [Key in keyof Value]: Value[Key] } & {};
+
+/** A struct's value as reads give it or writes take it: its members' values by name. */
+export type StructValue<Members, Mode extends "select" | "insert" = "select"> = Flat<
+    MemberValues<Members, Mode>
+>;
+
+/** A variant's value as reads give it or writes take it: its kind and its members' values. */
+export type VariantValue<Kinds, Mode extends "select" | "insert" = "select"> = {
+    [Kind in keyof Kinds & string]: Flat<{ readonly kind: Kind } & MemberValues<Kinds[Kind], Mode>>;
+}[keyof Kinds & string];
+
+/** A struct field's signature: its members' columns, values and fields. */
+type StructConfiguration<Members> = FieldConfigurationOf<{
+    value: never;
+    parts: StructParts<Members>;
+    record: StructValue<Members>;
+    input: StructValue<Members, "insert">;
+    leaves: LeavesOf<Members>;
+}>;
+
+/** A variant field's signature: its kind's and members' columns, values and fields. */
+type VariantConfiguration<Kinds> = FieldConfigurationOf<{
+    value: never;
+    parts: VariantParts<Kinds>;
+    record: VariantValue<Kinds>;
+    input: VariantValue<Kinds, "insert">;
+    leaves: { [Kind in keyof Kinds & string]: LeavesOf<Kinds[Kind]> }[keyof Kinds & string];
+}>;
 
 /** A field of a declared signature, each absent flag at its default. */
 export type FieldOf<Options extends Partial<FieldConfiguration> & { readonly value: ColumnValue }> =
@@ -474,6 +655,10 @@ type FlagConfiguration<Configuration extends FieldConfiguration, Flags extends F
     readonly local: Configuration["local"];
     readonly machine: Configuration["machine"];
     readonly patched: Configuration["patched"];
+    readonly parts: Configuration["parts"];
+    readonly record: Configuration["record"];
+    readonly input: Configuration["input"];
+    readonly leaves: Configuration["leaves"];
 };
 
 /** What a structured value keeps alive. */
@@ -494,11 +679,13 @@ export type FieldFill = "caller" | "now";
 export type FieldsByColumn<Fields> = {
     readonly [
         Key in keyof Fields & string as Fields[Key] extends Field<infer Configuration>
-            ? Configuration["reference"] extends "identifier" | "object"
-                ? `${Key}Id`
-                : Configuration["reference"] extends "type"
-                  ? `${Key}Type`
-                  : Key
+            ? Configuration["record"] extends JsonObject
+                ? never
+                : Configuration["reference"] extends "identifier" | "object"
+                  ? `${Key}Id`
+                  : Configuration["reference"] extends "type"
+                    ? `${Key}Type`
+                    : Key
             : Key
     ]: Fields[Key] extends Field<infer Configuration>
         ? Configuration["reference"] extends "identifier" | "object"
@@ -528,7 +715,59 @@ export type FieldsByColumn<Fields> = {
               >
           >
         : never;
+} & {
+    readonly [Entry in RecordPartOf<Fields> as Entry["column"]]: Field<
+        FieldConfigurationOf<{ value: Entry["value"]; required: Entry["required"] }>
+    >;
 };
+
+/** Each column a struct or variant stores a member in, its value, and whether every row has one. */
+type RecordPartOf<Fields> = {
+    [Key in keyof Fields & string]: Fields[Key] extends Field<infer Configuration>
+        ? Configuration["record"] extends JsonObject
+            ? {
+                  [Suffix in keyof Configuration["parts"] & string]: {
+                      readonly column: `${Key}${Suffix}`;
+                      readonly value: Configuration["parts"][Suffix]["value"];
+                      readonly required: Both<
+                          Configuration["required"],
+                          Configuration["parts"][Suffix]["required"]
+                      >;
+                  };
+              }[keyof Configuration["parts"] & string]
+            : never
+        : never;
+}[keyof Fields & string];
+
+/** The name of each struct or variant field. */
+type RecordName<Fields> = {
+    [Key in keyof Fields & string]: Fields[Key] extends Field<infer Configuration>
+        ? Configuration["record"] extends JsonObject
+            ? Key
+            : never
+        : never;
+}[keyof Fields & string];
+
+/** Each struct's or variant's value under its name, null where an optional one has none. */
+type RecordValues<Fields, Mode extends "select" | "insert"> = Mode extends "select"
+    ? {
+          readonly [Key in RecordName<Fields>]: Fields[Key] extends Field<infer Configuration>
+              ? Configuration["required"] extends true
+                  ? Configuration["record"]
+                  : Configuration["record"] | null
+              : never;
+      }
+    : {
+          readonly [
+              Key in RecordName<Fields> as IsRequired<Fields[Key]> extends true ? Key : never
+          ]: Fields[Key] extends Field<infer Configuration> ? Configuration["input"] : never;
+      } & {
+          readonly [
+              Key in RecordName<Fields> as IsRequired<Fields[Key]> extends true ? never : Key
+          ]?: Fields[Key] extends Field<infer Configuration>
+              ? Configuration["input"] | null
+              : never;
+      };
 
 /** The name of each reference field. */
 type ReferenceName<Fields> = {
@@ -581,7 +820,7 @@ export type RecordOf<Fields, Columns, Mode extends "select" | "insert" = "select
     [
         Name in keyof Columns as Name extends keyof ReferenceKeyColumn<Fields>
             ? ReferenceKeyColumn<Fields>[Name] & string
-            : Name extends ReferencePartColumn<Fields>
+            : Name extends ReferencePartColumn<Fields> | RecordPartOf<Fields>["column"]
               ? never
               : Name
     ]: Name extends keyof ReferenceKeyColumn<Fields>
@@ -591,7 +830,7 @@ export type RecordOf<Fields, Columns, Mode extends "select" | "insert" = "select
               ReferenceKey<Fields[ReferenceKeyColumn<Fields>[Name] & keyof Fields]>
           >
         : Columns[Name];
-};
+} & RecordValues<Fields, Mode>;
 
 /** A reference's value under its key column's type: null where the column is null. */
 type ReferenceRecord<Value, Parts, Key extends string> =
@@ -916,7 +1155,7 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
     /** List the issues of a JSON value the field does not take, at a path. */
     issues(value: unknown, path: readonly string[]): SchemaIssue[] {
         // validate it as the field's column reads JSON, building that schema once
-        this.#json ??= this.column("value", "value", "durable").definition.json;
+        this.#json ??= this.json;
         const parsed = this.#json.safeParse(value);
 
         return parsed.success
@@ -1337,8 +1576,43 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
         return [this.key(property)];
     }
 
-    /** Describe how a reference is one value over its columns, none for other fields. */
-    composite(property: string): Composite | undefined {
+    /** Describe how a reference, struct or variant is one value over its columns. */
+    composite(property: string): Composite | Variant | undefined {
+        // store a struct's members each under its own name, keyed by the first one every value has
+        const { source } = this;
+        if (source.builder === "struct") {
+            const [members] = source.arguments;
+            const [key] = present(
+                Object.entries(members).find(([, member]) => member.required),
+                "a required member of a struct",
+            );
+
+            return new Composite({
+                schema: Field.#object(members),
+                parts: Field.#parts(property, members),
+                key,
+            });
+        }
+        // store a variant's kind under its own name, and each kind's members under the kind's
+        else if (source.builder === "variant") {
+            const [kinds] = source.arguments;
+
+            return new Variant({
+                schema: Field.#union(kinds),
+                tag: VARIANT_TAG,
+                column: Field.#member(property, VARIANT_TAG),
+                members: Object.fromEntries(
+                    Object.entries(kinds).map(([kind, members]) => [
+                        kind,
+                        new Composite({
+                            schema: Field.#object(members),
+                            parts: Field.#parts(Field.#member(property, kind), members),
+                        }),
+                    ]),
+                ),
+            });
+        }
+
         // store a type as its package and name
         if (this.reference === "type") {
             const { packageId, type } = Field.columnsOf(property);
@@ -1409,6 +1683,15 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
 
     /** List the fields an object has for this one under a property. */
     expand(property: string): Readonly<Record<string, Field>> {
+        // store a struct's or variant's members each in their own columns
+        if (this.source.builder === "struct" || this.source.builder === "variant") {
+            return Object.fromEntries(
+                Object.entries(this.leaves(property)).flatMap(([path, leaf]) =>
+                    Object.entries(leaf.expand(path)),
+                ),
+            );
+        }
+
         // store an identifier under `<property>Id`, beside its target's scope
         if (this.reference === "identifier") {
             return {
@@ -1451,6 +1734,102 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
         return { [property]: this };
     }
 
+    /** The schema of the field's values: a struct, variant or reference whole, else a column. */
+    get json(): schema.Schema<JsonValue> {
+        return (
+            this.composite("value")?.schema ??
+            this.column("value", "value", "durable").definition.json
+        );
+    }
+
+    /** List the fields a value is made of under a property: a struct's or variant's by path. */
+    leaves(property: string): Readonly<Record<string, Field>> {
+        // take each member of a struct, as optional as the struct
+        const { source } = this;
+        if (source.builder === "struct") {
+            const members = Object.fromEntries(
+                Object.entries(source.arguments[0]).flatMap(([name, member]) =>
+                    Object.entries(member.leaves(Field.#member(property, name))),
+                ),
+            );
+
+            return this.required ? members : Field.#loose(members);
+        }
+        // take a variant's kind, as optional as the variant, then each kind's members, which only it has
+        else if (source.builder === "variant") {
+            const [kinds] = source.arguments;
+            const [first, ...rest] = Object.keys(kinds);
+            const members = Object.entries(kinds).flatMap(([name, each]) =>
+                Object.entries(each).flatMap(([part, member]) =>
+                    Object.entries(
+                        member.leaves(Field.#member(Field.#member(property, name), part)),
+                    ),
+                ),
+            );
+            const leaves = {
+                [Field.#member(property, VARIANT_TAG)]: field.enum([
+                    present(first, "a kind"),
+                    ...rest,
+                ]),
+                ...Field.#loose(Object.fromEntries(members)),
+            };
+
+            return this.required ? leaves : Field.#loose(leaves);
+        }
+
+        return { [property]: this };
+    }
+
+    /** Make each of some fields optional, as the members of an optional struct are. */
+    static #loose(fields: Readonly<Record<string, Field>>): Readonly<Record<string, Field>> {
+        return Object.fromEntries(
+            // oxlint-disable-next-line destack/exact-optional -- a field's optional makes its column nullable, unlike a schema's
+            Object.entries(fields).map(([path, each]) => [path, each.optional()]),
+        );
+    }
+
+    /** Join a member to a property, as `formBoxGeo` for `geo` of `formBox`. */
+    static #member(property: string, name: string): string {
+        return `${property}${name.charAt(0).toUpperCase()}${name.slice(1)}`;
+    }
+
+    /** Build the schema of a variant's values: each kind's members, told apart by the kind. */
+    static #union(kinds: Readonly<Record<string, FieldMembers>>): schema.Schema<JsonObject> {
+        const [first, ...rest] = Object.entries(kinds).map(([kind, members]) =>
+            Field.#object(members).extend({ [VARIANT_TAG]: schema.literal(kind) }),
+        );
+
+        return schema.discriminatedUnion(VARIANT_TAG, [present(first, "a kind"), ...rest]);
+    }
+
+    /** Build the schema of a struct's members, an optional member absent from its values. */
+    static #object(
+        members: FieldMembers,
+    ): schema.Object<Record<string, schema.Schema<JsonValue | undefined>>> {
+        return schema.object(
+            Object.fromEntries(
+                Object.entries(members).map(([name, member]) => [
+                    name,
+                    member.required ? member.json : member.json.exactOptional(),
+                ]),
+            ),
+        );
+    }
+
+    /** Read where a struct's members are stored under a property: a column or a value within. */
+    static #parts(
+        property: string,
+        members: FieldMembers,
+    ): Readonly<Record<string, string | Composite | Variant>> {
+        return Object.fromEntries(
+            Object.entries(members).map(([name, member]) => {
+                const path = Field.#member(property, name);
+
+                return [name, member.composite(path) ?? path];
+            }),
+        );
+    }
+
     /** Name the column holding the relation of a subject set a field names. */
     static relationColumnOf(property: string): string {
         return `${property}Relation`;
@@ -1489,6 +1868,15 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
 
     /** List a reference's constraints under a property: its index, and an object's pairs. */
     constraints(property: string): Readonly<Record<string, ObjectConstraint>> {
+        // constrain a struct's or variant's members by their own constraints
+        if (this.source.builder === "struct" || this.source.builder === "variant") {
+            return Object.fromEntries(
+                Object.entries(this.leaves(property)).flatMap(([path, leaf]) =>
+                    Object.entries(leaf.constraints(path)),
+                ),
+            );
+        }
+
         // index a type reference's columns
         if (this.reference === "type") {
             const { packageId, type } = Field.columnsOf(property);
@@ -1622,6 +2010,32 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
             fill: flags.fill,
             reference: flags.reference,
         });
+    }
+
+    /** Refuse a member stored in no column of the row, as a text or a rollup is. */
+    static requireStorable(members: FieldMembers): void {
+        for (const [name, member] of Object.entries(members)) {
+            // refuse a member without a column
+            if (member.type === "text" || member.type === "rollup") {
+                throw new TypeError(`member '${name}' is invalid: a ${member.type} has no column`);
+            }
+
+            // refuse a member whose stored value differs from its JSON form, as bytes do
+            const isComposite = member.composite(name) !== undefined;
+            const kind = isComposite
+                ? undefined
+                : member.column(name, name, "durable").definition.kind;
+            if (kind === "binary" || kind === "bigint") {
+                throw new TypeError(
+                    `member '${name}' is invalid: a ${member.type} is stored apart from its JSON form`,
+                );
+            }
+        }
+    }
+
+    /** Refuse to build one column for a struct or variant, whose members have their own. */
+    static refuseColumn(): never {
+        throw new TypeError("a struct or variant stores its members in their own columns");
     }
 
     /** Build a required, written field of one type from a nullable column. */
@@ -2236,5 +2650,46 @@ export const field = {
     /** A text stored in chunks and changed by edits, allowing some marks and nodes. */
     text(types: readonly (TextMarkType | TextNodeType)[] = []): TextField {
         return new TextField(types);
+    },
+
+    /** A value of several members, each stored in its own column. */
+    struct<const Members extends FieldMembers>(
+        members: Members,
+    ): Field<StructConfiguration<Members>> {
+        // refuse a struct whose absence no required member keys
+        if (!Object.values(members).some((member) => member.required)) {
+            throw new TypeError("a struct needs a required member");
+        }
+        Field.requireStorable(members);
+
+        return new Field<StructConfiguration<Members>>({
+            source: { builder: "struct", arguments: [members] },
+            build: () => Field.refuseColumn(),
+            ...WRITTEN,
+        });
+    },
+
+    /** A value of one of several kinds, its kind and each kind's members in their own columns. */
+    variant<const Kinds extends Readonly<Record<string, FieldMembers>>>(
+        kinds: Kinds,
+    ): Field<VariantConfiguration<Kinds>> {
+        // refuse a variant of no kinds, and a member in the kind's place
+        if (Object.keys(kinds).length === 0) {
+            throw new TypeError("a variant needs a kind");
+        }
+        for (const members of Object.values(kinds)) {
+            if (Object.hasOwn(members, VARIANT_TAG)) {
+                throw new TypeError(
+                    `member '${VARIANT_TAG}' is invalid: a variant stores its kind there`,
+                );
+            }
+            Field.requireStorable(members);
+        }
+
+        return new Field<VariantConfiguration<Kinds>>({
+            source: { builder: "variant", arguments: [kinds] },
+            build: () => Field.refuseColumn(),
+            ...WRITTEN,
+        });
     },
 };

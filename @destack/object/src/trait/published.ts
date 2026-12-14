@@ -10,6 +10,7 @@ import {
     type Subscription,
 } from "@destack/sync";
 import { ObjectError } from "../error/error.ts";
+import { Field } from "../field/field.ts";
 import { ObjectController } from "../object/controller.ts";
 import type { ObjectType } from "../object/object.ts";
 import { RelationName } from "../query/name.ts";
@@ -240,12 +241,11 @@ export const Published = {
 
         // take each written object's references
         const references = typed.flatMap(({ change, object }) => {
-            const fields = change.operation === "delete" ? {} : object.fields;
+            const fields = change.operation === "delete" ? {} : object.leaves;
 
             return Object.entries(fields).flatMap(([name, field]) => {
                 // take the object a reference names, none for a subject or once concealed or empty
-                const parts = object.table[TABLE].composites[name]?.parts ?? {};
-                const id = change.row[parts["id"] ?? name];
+                const id = change.row[field.key(name)];
                 const { target } = field;
                 if (typeof id !== "string" || field.source.builder === "subject") {
                     return [];
@@ -258,8 +258,9 @@ export const Published = {
                 }
                 // take the type an object reference names among the stored ones, refusing another
                 else if (field.reference === "object") {
-                    const packageId = change.row[parts["packageId"] ?? ""];
-                    const type = schema.string().parse(change.row[parts["type"] ?? ""]);
+                    const columns = Field.columnsOf(name);
+                    const packageId = change.row[columns.packageId];
+                    const type = schema.string().parse(change.row[columns.type]);
                     const named = types.find(
                         (each) => each.package.id === packageId && each.name === type,
                     );

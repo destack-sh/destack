@@ -138,53 +138,53 @@ test("relate the platform's types and an attaching type", () => {
     expect(described).toMatchInlineSnapshot(`
       {
         "destack__access__grant": {
-          "backlinks": "many destack__object__link {"kind":"key","column":"targetId","parent":"id"} {"target":{"packageId":"package-01a0c80b-614e-739e-a21a-66fd749e17ca","type":"grant"}}",
+          "backlinks": "many destack__object__link {"kind":"key","column":"targetId","parent":"id"} {"AND":[{"target":{"packageId":"package-01a0c80b-614e-739e-a21a-66fd749e17ca"}},{"target":{"type":"grant"}}]}",
         },
         "destack__access__invitation": {
-          "backlinks": "many destack__object__link {"kind":"key","column":"targetId","parent":"id"} {"target":{"packageId":"package-01a0c80b-614e-739e-a21a-66fd749e17ca","type":"invitation"}}",
+          "backlinks": "many destack__object__link {"kind":"key","column":"targetId","parent":"id"} {"AND":[{"target":{"packageId":"package-01a0c80b-614e-739e-a21a-66fd749e17ca"}},{"target":{"type":"invitation"}}]}",
         },
         "destack__access__relationship": {
-          "backlinks": "many destack__object__link {"kind":"key","column":"targetId","parent":"id"} {"target":{"packageId":"package-01a0c80b-614e-739e-a21a-66fd749e17ca","type":"relationship"}}",
+          "backlinks": "many destack__object__link {"kind":"key","column":"targetId","parent":"id"} {"AND":[{"target":{"packageId":"package-01a0c80b-614e-739e-a21a-66fd749e17ca"}},{"target":{"type":"relationship"}}]}",
         },
         "destack__access__role": {
-          "backlinks": "many destack__object__link {"kind":"key","column":"targetId","parent":"id"} {"target":{"packageId":"package-01a0c80b-614e-739e-a21a-66fd749e17ca","type":"role"}}",
+          "backlinks": "many destack__object__link {"kind":"key","column":"targetId","parent":"id"} {"AND":[{"target":{"packageId":"package-01a0c80b-614e-739e-a21a-66fd749e17ca"}},{"target":{"type":"role"}}]}",
         },
         "destack__object__activity": {
-          "backlinks": "many destack__object__link {"kind":"key","column":"targetId","parent":"id"} {"target":{"packageId":"package-01a0d462-1b26-7401-be27-6258e0a32141","type":"activity"}}",
+          "backlinks": "many destack__object__link {"kind":"key","column":"targetId","parent":"id"} {"AND":[{"target":{"packageId":"package-01a0d462-1b26-7401-be27-6258e0a32141"}},{"target":{"type":"activity"}}]}",
         },
         "destack__object__approval": {
-          "backlinks": "many destack__object__link {"kind":"key","column":"targetId","parent":"id"} {"target":{"packageId":"package-01a0d462-1b26-7401-be27-6258e0a32141","type":"approval"}}",
+          "backlinks": "many destack__object__link {"kind":"key","column":"targetId","parent":"id"} {"AND":[{"target":{"packageId":"package-01a0d462-1b26-7401-be27-6258e0a32141"}},{"target":{"type":"approval"}}]}",
           "parent:destack__object__grant_request": "one destack__object__grant_request {"kind":"key","column":"id","parent":"parentId"} null",
           "parent:example__notes__note": "one example__notes__note {"kind":"key","column":"id","parent":"parentId"} null",
         },
         "destack__object__branch": {
-          "backlinks": "many destack__object__link {"kind":"key","column":"targetId","parent":"id"} {"target":{"packageId":"package-01a0d462-1b26-7401-be27-6258e0a32141","type":"branch"}}",
+          "backlinks": "many destack__object__link {"kind":"key","column":"targetId","parent":"id"} {"AND":[{"target":{"packageId":"package-01a0d462-1b26-7401-be27-6258e0a32141"}},{"target":{"type":"branch"}}]}",
           "branchChanges": "many destack__object__branch_change {"kind":"key","column":"parentId","parent":"id"} null",
           "branchEntries": "many destack__object__branch_entry {"kind":"key","column":"parentId","parent":"id"} null",
           "grant-requests": "many destack__object__grant_request {"kind":"key","column":"parentId","parent":"id"} {"parent":{"packageId":"package-01a0d462-1b26-7401-be27-6258e0a32141","type":"branch"}}",
         },
         "destack__object__branch_change": {
-          "backlinks": "many destack__object__link {"kind":"key","column":"targetId","parent":"id"} {"target":{"packageId":"package-01a0d462-1b26-7401-be27-6258e0a32141","type":"branch-change"}}",
+          "backlinks": "many destack__object__link {"kind":"key","column":"targetId","parent":"id"} {"AND":[{"target":{"packageId":"package-01a0d462-1b26-7401-be27-6258e0a32141"}},{"target":{"type":"branch-change"}}]}",
           "parent": "one destack__object__branch {"kind":"key","column":"id","parent":"parentId"} null",
         },
         "destack__object__branch_entry": {
-          "backlinks": "many destack__object__link {"kind":"key","column":"targetId","parent":"id"} {"target":{"packageId":"package-01a0d462-1b26-7401-be27-6258e0a32141","type":"branch-entry"}}",
+          "backlinks": "many destack__object__link {"kind":"key","column":"targetId","parent":"id"} {"AND":[{"target":{"packageId":"package-01a0d462-1b26-7401-be27-6258e0a32141"}},{"target":{"type":"branch-entry"}}]}",
           "parent": "one destack__object__branch {"kind":"key","column":"id","parent":"parentId"} null",
         },
         "destack__object__call": {
-          "backlinks": "many destack__object__link {"kind":"key","column":"targetId","parent":"id"} {"target":{"packageId":"package-01a0d462-1b26-7401-be27-6258e0a32141","type":"call"}}",
+          "backlinks": "many destack__object__link {"kind":"key","column":"targetId","parent":"id"} {"AND":[{"target":{"packageId":"package-01a0d462-1b26-7401-be27-6258e0a32141"}},{"target":{"type":"call"}}]}",
         },
         "destack__object__draft": {
-          "backlinks": "many destack__object__link {"kind":"key","column":"targetId","parent":"id"} {"target":{"packageId":"package-01a0d462-1b26-7401-be27-6258e0a32141","type":"draft"}}",
+          "backlinks": "many destack__object__link {"kind":"key","column":"targetId","parent":"id"} {"AND":[{"target":{"packageId":"package-01a0d462-1b26-7401-be27-6258e0a32141"}},{"target":{"type":"draft"}}]}",
         },
         "destack__object__grant_request": {
           "approvals": "many destack__object__approval {"kind":"key","column":"parentId","parent":"id"} {"parent":{"packageId":"package-01a0d462-1b26-7401-be27-6258e0a32141","type":"grant-request"}}",
-          "backlinks": "many destack__object__link {"kind":"key","column":"targetId","parent":"id"} {"target":{"packageId":"package-01a0d462-1b26-7401-be27-6258e0a32141","type":"grant-request"}}",
+          "backlinks": "many destack__object__link {"kind":"key","column":"targetId","parent":"id"} {"AND":[{"target":{"packageId":"package-01a0d462-1b26-7401-be27-6258e0a32141"}},{"target":{"type":"grant-request"}}]}",
           "parent:destack__object__branch": "one destack__object__branch {"kind":"key","column":"id","parent":"parentId"} null",
           "parent:example__notes__note": "one example__notes__note {"kind":"key","column":"id","parent":"parentId"} null",
         },
         "destack__object__link": {
-          "backlinks": "many destack__object__link {"kind":"key","column":"targetId","parent":"id"} {"target":{"packageId":"package-01a0d462-1b26-7401-be27-6258e0a32141","type":"link"}}",
+          "backlinks": "many destack__object__link {"kind":"key","column":"targetId","parent":"id"} {"AND":[{"target":{"packageId":"package-01a0d462-1b26-7401-be27-6258e0a32141"}},{"target":{"type":"link"}}]}",
           "target:destack__access__grant": "one destack__access__grant {"kind":"key","column":"id","parent":"targetId"} null",
           "target:destack__access__invitation": "one destack__access__invitation {"kind":"key","column":"id","parent":"targetId"} null",
           "target:destack__access__relationship": "one destack__access__relationship {"kind":"key","column":"id","parent":"targetId"} null",
@@ -210,41 +210,41 @@ test("relate the platform's types and an attaching type", () => {
           "target:example__notes__note": "one example__notes__note {"kind":"key","column":"id","parent":"targetId"} null",
         },
         "destack__object__object_view": {
-          "backlinks": "many destack__object__link {"kind":"key","column":"targetId","parent":"id"} {"target":{"packageId":"package-01a0d462-1b26-7401-be27-6258e0a32141","type":"object-view"}}",
+          "backlinks": "many destack__object__link {"kind":"key","column":"targetId","parent":"id"} {"AND":[{"target":{"packageId":"package-01a0d462-1b26-7401-be27-6258e0a32141"}},{"target":{"type":"object-view"}}]}",
         },
         "destack__object__proof": {
-          "backlinks": "many destack__object__link {"kind":"key","column":"targetId","parent":"id"} {"target":{"packageId":"package-01a0d462-1b26-7401-be27-6258e0a32141","type":"proof"}}",
+          "backlinks": "many destack__object__link {"kind":"key","column":"targetId","parent":"id"} {"AND":[{"target":{"packageId":"package-01a0d462-1b26-7401-be27-6258e0a32141"}},{"target":{"type":"proof"}}]}",
         },
         "destack__object__property": {
-          "backlinks": "many destack__object__link {"kind":"key","column":"targetId","parent":"id"} {"target":{"packageId":"package-01a0d462-1b26-7401-be27-6258e0a32141","type":"property"}}",
+          "backlinks": "many destack__object__link {"kind":"key","column":"targetId","parent":"id"} {"AND":[{"target":{"packageId":"package-01a0d462-1b26-7401-be27-6258e0a32141"}},{"target":{"type":"property"}}]}",
         },
         "destack__object__tag": {
           "ancestors": "many destack__object__tag {"kind":"ancestors","column":"parentId"} null",
-          "backlinks": "many destack__object__link {"kind":"key","column":"targetId","parent":"id"} {"target":{"packageId":"package-01a0d462-1b26-7401-be27-6258e0a32141","type":"tag"}}",
+          "backlinks": "many destack__object__link {"kind":"key","column":"targetId","parent":"id"} {"AND":[{"target":{"packageId":"package-01a0d462-1b26-7401-be27-6258e0a32141"}},{"target":{"type":"tag"}}]}",
           "descendants": "many destack__object__tag {"kind":"descendants","column":"parentId"} null",
           "taggings": "many destack__object__tagging {"kind":"key","column":"tagId","parent":"id"} null",
         },
         "destack__object__tagging": {
-          "backlinks": "many destack__object__link {"kind":"key","column":"targetId","parent":"id"} {"target":{"packageId":"package-01a0d462-1b26-7401-be27-6258e0a32141","type":"tagging"}}",
+          "backlinks": "many destack__object__link {"kind":"key","column":"targetId","parent":"id"} {"AND":[{"target":{"packageId":"package-01a0d462-1b26-7401-be27-6258e0a32141"}},{"target":{"type":"tagging"}}]}",
           "tag": "one destack__object__tag {"kind":"key","column":"id","parent":"tagId"} null",
         },
         "destack__object__term": {
-          "backlinks": "many destack__object__link {"kind":"key","column":"targetId","parent":"id"} {"target":{"packageId":"package-01a0d462-1b26-7401-be27-6258e0a32141","type":"term"}}",
+          "backlinks": "many destack__object__link {"kind":"key","column":"targetId","parent":"id"} {"AND":[{"target":{"packageId":"package-01a0d462-1b26-7401-be27-6258e0a32141"}},{"target":{"type":"term"}}]}",
           "textChunks": "many destack__object__text_chunk {"kind":"key","column":"parentId","parent":"id"} {"parent":{"packageId":"package-01a0d462-1b26-7401-be27-6258e0a32141","type":"term"}}",
         },
         "destack__object__text_chunk": {
-          "backlinks": "many destack__object__link {"kind":"key","column":"targetId","parent":"id"} {"target":{"packageId":"package-01a0d462-1b26-7401-be27-6258e0a32141","type":"text-chunk"}}",
+          "backlinks": "many destack__object__link {"kind":"key","column":"targetId","parent":"id"} {"AND":[{"target":{"packageId":"package-01a0d462-1b26-7401-be27-6258e0a32141"}},{"target":{"type":"text-chunk"}}]}",
           "parent:destack__object__term": "one destack__object__term {"kind":"key","column":"id","parent":"parentId"} null",
         },
         "destack__object__text_node": {
-          "backlinks": "many destack__object__link {"kind":"key","column":"targetId","parent":"id"} {"target":{"packageId":"package-01a0d462-1b26-7401-be27-6258e0a32141","type":"text-node"}}",
+          "backlinks": "many destack__object__link {"kind":"key","column":"targetId","parent":"id"} {"AND":[{"target":{"packageId":"package-01a0d462-1b26-7401-be27-6258e0a32141"}},{"target":{"type":"text-node"}}]}",
         },
         "destack__object__text_run": {
-          "backlinks": "many destack__object__link {"kind":"key","column":"targetId","parent":"id"} {"target":{"packageId":"package-01a0d462-1b26-7401-be27-6258e0a32141","type":"text-run"}}",
+          "backlinks": "many destack__object__link {"kind":"key","column":"targetId","parent":"id"} {"AND":[{"target":{"packageId":"package-01a0d462-1b26-7401-be27-6258e0a32141"}},{"target":{"type":"text-run"}}]}",
         },
         "example__notes__note": {
           "approvals": "many destack__object__approval {"kind":"key","column":"parentId","parent":"id"} {"parent":{"packageId":"package-01996ab0-0000-7000-8000-0000000000f1","type":"note"}}",
-          "backlinks": "many destack__object__link {"kind":"key","column":"targetId","parent":"id"} {"target":{"packageId":"package-01996ab0-0000-7000-8000-0000000000f1","type":"note"}}",
+          "backlinks": "many destack__object__link {"kind":"key","column":"targetId","parent":"id"} {"AND":[{"target":{"packageId":"package-01996ab0-0000-7000-8000-0000000000f1"}},{"target":{"type":"note"}}]}",
           "grant-requests": "many destack__object__grant_request {"kind":"key","column":"parentId","parent":"id"} {"parent":{"packageId":"package-01996ab0-0000-7000-8000-0000000000f1","type":"note"}}",
         },
       }

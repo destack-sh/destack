@@ -3,7 +3,7 @@ import { Policy } from "@destack/access";
 import { Scope } from "@destack/sync";
 import {
     type ColumnBuilder,
-    Composite,
+    type Stored,
     type ColumnBuilderMap,
     defineTable,
     identifier,
@@ -258,12 +258,12 @@ export const ObjectTable = {
         ]);
     },
 
-    /** Read the references a type's rows store over several columns, each as one value. */
+    /** Read the references, structs and variants a type's rows store over several columns. */
     composites(
         fields: Readonly<Record<string, Field>>,
         columns: readonly string[],
         name: string,
-    ): Record<string, Composite> {
+    ): Record<string, Stored> {
         // take each reference field's composite under its name
         const composites = Object.entries(fields).flatMap(([property, field]) => {
             const composite = field.composite(property);

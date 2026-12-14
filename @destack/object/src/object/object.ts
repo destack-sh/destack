@@ -47,6 +47,7 @@ import {
     sql,
     type SQL,
     TABLE,
+    Composite,
     type Scalar,
     Table,
     type TreeColumns,
@@ -1065,6 +1066,8 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
     private readonly assembler: ObjectAssembler<Configuration>;
     /** The members derived from the definition, each on first use. */
     private readonly derived: ObjectDerived<Configuration>;
+    /** The fields by column path, struct and variant members among them, built on first use. */
+    #leaves: Readonly<Record<string, Field>> | undefined;
     /** The values built once from the declaration, which implementations share. */
     private cache: ObjectCache<ObjectType<Configuration>> = ObjectCache.empty();
     /** Whether the authored members and traits were validated, which copies inherit. */
@@ -1306,6 +1309,17 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
     /** The fields each object has, for objects declared by fields. */
     get fields(): Configuration["fields"] {
         return this.declared.fields;
+    }
+
+    /** Read the fields by column path, each struct's and variant's members by their own path. */
+    get leaves(): Readonly<Record<string, Field>> {
+        this.#leaves ??= Object.fromEntries(
+            Object.entries(this.fields).flatMap(([name, field]) =>
+                Object.entries(field.leaves(name)),
+            ),
+        );
+
+        return this.#leaves;
     }
 
     /** The columns needing a separate read permission. */
@@ -2071,7 +2085,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
 
             return composite === undefined
                 ? [name]
-                : [...composite.columns, ...Object.values(composite.shared)];
+                : [...composite.columns, ...composite.sharedColumns];
         });
 
         return [...new Set(columns)];
@@ -2273,7 +2287,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
 
     /** List the fields referring to objects of other types, by name, each with that type. */
     references(this: ObjectType): { readonly name: string; readonly target: ObjectType }[] {
-        return Object.entries(this.fields).flatMap(([name, field]) => {
+        return Object.entries(this.leaves).flatMap(([name, field]) => {
             const target = field.target?.();
 
             return target === undefined || field.type !== "reference" ? [] : [{ name, target }];
@@ -3589,7 +3603,8 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
 
                 // complete a stored scope the value leaves out from its object's row
                 const composite = this.table[TABLE].composites[name];
-                const isCompleted = composite?.completed.includes("scope") === true;
+                const isCompleted =
+                    composite instanceof Composite && composite.completed.includes("scope");
                 if (isCompleted && given["scope"] === undefined) {
                     const row = await view
                         .read(target.table)
@@ -3652,7 +3667,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
     /** The object types the type refers to: reference targets and relation subject types. */
     get referenced(): readonly ObjectType[] {
         // take the targets of reference fields and the types polymorphic fields accept
-        const fields = Object.values(this.fields).flatMap((field) => {
+        const fields = Object.values(this.leaves).flatMap((field) => {
             const { source, target } = field;
             const accepted = source.builder === "subject" ? source.arguments : (field.types ?? []);
 

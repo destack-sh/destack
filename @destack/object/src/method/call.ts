@@ -1795,7 +1795,7 @@ export class MethodCall<
         const columns = (name: string) => {
             const composite = definition.composites[name];
 
-            return composite === undefined ? [name] : Object.values(composite.parts);
+            return composite === undefined ? [name] : composite.columns;
         };
         const updated = (conflict.update ?? []).filter((name) =>
             columns(name).some(

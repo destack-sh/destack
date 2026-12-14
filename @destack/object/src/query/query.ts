@@ -97,9 +97,9 @@ export class RelationGraph {
             }
         }
 
-        // index inverse references by target table
+        // index inverse references by target table, those within structs and variants too
         for (const referrer of this.#listed) {
-            for (const [property, field] of Object.entries(referrer.fields)) {
+            for (const [property, field] of Object.entries(referrer.leaves)) {
                 // take a reference with an inverse, and its targets
                 const name = field.inverseRelation;
                 if (name === undefined || !field.isObjectReference) {
@@ -287,9 +287,9 @@ export class RelationGraph {
             named[name] ??= relation;
         };
 
-        // relate the types references refer to, and the parent of a nested type
+        // relate the types references refer to, within structs and variants too, and the parent
         const variants = new Map<string, string[]>();
-        for (const [property, field] of Object.entries(object.fields)) {
+        for (const [property, field] of Object.entries(object.leaves)) {
             const served = this.#of(field.target?.());
             const relation = field.relationAt(property);
             const on = { kind: "key", column: "id", parent: field.key(property) } as const;
@@ -356,14 +356,18 @@ export class RelationGraph {
 
         // relate the referrers whose reference to the type names its inverse, by that name
         for (const inverse of this.#inverses.get(RelationGraph.#table(object)) ?? []) {
+            // match a reference to several types by this type, through the value storing it
+            const columns =
+                inverse.property === undefined ? undefined : Field.columnsOf(inverse.property);
+            const stored = inverse.referrer.table[TABLE];
             const where =
-                inverse.property === undefined
+                columns === undefined
                     ? undefined
                     : {
-                          [inverse.property]: {
-                              packageId: object.policy.definition.packageId,
-                              type: object.name,
-                          },
+                          AND: [
+                              stored.compare(columns.packageId, object.policy.definition.packageId),
+                              stored.compare(columns.type, object.name),
+                          ],
                       };
             relate(inverse.name, QueryDerivation.many(inverse.referrer, inverse.on, where));
         }

@@ -193,6 +193,32 @@ Each kind is a function on `field`, such as `field.date()`.
 | `type`            | an object type                                               |
 | `rollup`          | a count, sum, average or extreme of related objects          |
 | `fractionalIndex` | a position among siblings                                    |
+| `struct`          | named members, each in its own column                        |
+| `variant`         | one of several kinds of members, its kind in its own column  |
+
+A struct stores each member in its own column, and a variant also stores its kind, so `geo` of the box kind of `form` lands in `formBoxGeo`.
+Each member stores its JSON form, so a struct or variant does not take bytes or 64-bit numbers.
+
+```ts
+import { t } from "@destack/locale";
+import { defineObject, field } from "@destack/object";
+
+const point = field.struct({ x: field.number(), y: field.number() });
+
+export const shape = defineObject({
+    name: "shape",
+    plural: "shapes",
+    title: t`Shapes`,
+    fields: {
+        position: point,
+        form: field.variant({
+            box: { geo: field.enum(["rectangle", "ellipse"]) },
+            arrow: { end: point, target: field.reference().optional() },
+            group: {},
+        }),
+    },
+});
+```
 
 Modifiers change how a field is written, read or stored.
 
