@@ -5,13 +5,13 @@ import { createMemo, createSignal, flush, handle, Loading, omit } from "@destack
 import { markup, render } from "@destack/view/test";
 import {
     AutocompleteContext,
-    AutocompleteControl,
+    AutocompleteState,
     AutocompleteInput,
 } from "../autocomplete/index.ts";
 import type { CollectionSection } from "../collection/index.ts";
 import {
     GridList,
-    GridListControl,
+    GridListState,
     GridListEmpty,
     GridListLoading,
     type GridListMove,
@@ -40,7 +40,7 @@ test("render rows without a viewport", () => {
     // render the digits three to a row and click the second
     const picked: string[] = [];
     const { container } = render(() => {
-        const grid = new GridListControl<string>({
+        const grid = new GridListState<string>({
             sections: () => DIGITS,
             key: (digit) => digit,
             text: (digit) => digit,
@@ -50,7 +50,7 @@ test("render rows without a viewport", () => {
 
         return (
             <GridList
-                control={grid}
+                state={grid}
                 label={(digit) => `digit ${digit}`}
                 groupHeader={(heading) => (
                     <div {...omit(heading, "label", "section", "isSticky", "xstyle")}>
@@ -84,7 +84,7 @@ test("wait in a loading boundary, then tell it is empty", async () => {
     const { promise: arriving, resolve: release } = Promise.withResolvers<readonly string[]>();
     const { container } = render(() => {
         const items = createMemo(async () => await arriving);
-        const grid = new GridListControl<string>({
+        const grid = new GridListState<string>({
             sections: () => [{ key: "digits", items: items() }],
             key: (digit) => digit,
             text: (digit) => digit,
@@ -93,7 +93,7 @@ test("wait in a loading boundary, then tell it is empty", async () => {
 
         return (
             <Loading fallback={<GridListLoading>Loading digits</GridListLoading>}>
-                <GridListProvider control={grid}>
+                <GridListProvider state={grid}>
                     <GridListEmpty>No digits</GridListEmpty>
                 </GridListProvider>
             </Loading>
@@ -116,7 +116,7 @@ test("tell a list empty only without rows, the headings of folded sections inclu
         { key: "todo", label: "To do", items: [] },
     ]);
     const { container } = render(() => {
-        const grid = new GridListControl<string>({
+        const grid = new GridListState<string>({
             sections,
             key: (each) => each,
             text: (each) => each,
@@ -124,7 +124,7 @@ test("tell a list empty only without rows, the headings of folded sections inclu
         });
 
         return (
-            <GridListProvider control={grid}>
+            <GridListProvider state={grid}>
                 <GridListEmpty>No tasks</GridListEmpty>
             </GridListProvider>
         );
@@ -144,7 +144,7 @@ test("refuse disabled cells", () => {
     // render the digits with the second disabled, and click the first two
     const picked: string[] = [];
     const { container } = render(() => {
-        const grid = new GridListControl<string>({
+        const grid = new GridListState<string>({
             sections: () => DIGITS,
             key: (digit) => digit,
             text: (digit) => digit,
@@ -153,7 +153,7 @@ test("refuse disabled cells", () => {
             onAction: (digit) => picked.push(digit),
         });
 
-        return <GridList control={grid} label={(digit) => `digit ${digit}`} />;
+        return <GridList state={grid} label={(digit) => `digit ${digit}`} />;
     });
     flush();
     const cells = [...container.querySelectorAll<HTMLElement>("[role=gridcell]")];
@@ -175,8 +175,8 @@ test("navigate from a search field", () => {
     // lay the symbols a search finds out three to a row
     const picked: string[] = [];
     const { container } = render(() => {
-        const autocomplete = new AutocompleteControl({});
-        const grid = new GridListControl<readonly [string, string]>({
+        const autocomplete = new AutocompleteState({});
+        const grid = new GridListState<readonly [string, string]>({
             sections: () => [
                 {
                     key: "math",
@@ -193,7 +193,7 @@ test("navigate from a search field", () => {
         return (
             <AutocompleteContext value={autocomplete}>
                 <AutocompleteInput aria-label="Symbol" />
-                <GridList control={grid} aria-label="Symbols" label={([, name]) => name} />
+                <GridList state={grid} aria-label="Symbols" label={([, name]) => name} />
                 <output>{grid.active()?.[1]}</output>
             </AutocompleteContext>
         );
@@ -220,8 +220,8 @@ test("navigate from a search field", () => {
 
 test("fill the current cell", () => {
     const { container } = render(() => {
-        const autocomplete = new AutocompleteControl({});
-        const grid = new GridListControl<readonly [string, string]>({
+        const autocomplete = new AutocompleteState({});
+        const grid = new GridListState<readonly [string, string]>({
             sections: () => [{ key: "math", items: SYMBOLS }],
             key: ([symbol]) => symbol,
             text: ([, name]) => name,
@@ -232,7 +232,7 @@ test("fill the current cell", () => {
         return (
             <AutocompleteContext value={autocomplete}>
                 <AutocompleteInput aria-label="Symbol" />
-                <GridList control={grid} aria-label="Symbols" label={([, name]) => name} />
+                <GridList state={grid} aria-label="Symbols" label={([, name]) => name} />
             </AutocompleteContext>
         );
     });
@@ -262,7 +262,7 @@ test("select cards by row", () => {
     // seven cards in rows of three that select several, opened ones collected
     const opened: string[] = [];
     const { container } = render(() => {
-        const grid = new GridListControl<string>({
+        const grid = new GridListState<string>({
             sections: () => [{ key: "cards", items: ["a", "b", "c", "d", "e", "f", "g"] }],
             key: (card) => card,
             text: (card) => card,
@@ -271,7 +271,7 @@ test("select cards by row", () => {
             onAction: (card) => opened.push(card),
         });
 
-        return <GridList control={grid} label={(card) => card} />;
+        return <GridList state={grid} label={(card) => card} />;
     });
     flush();
     const cards = [...container.querySelectorAll<HTMLElement>("[role=gridcell]")];
@@ -325,7 +325,7 @@ test("select with modifiers", () => {
     // press the second card with command held, then the third plainly
     const opened: string[] = [];
     const { container } = render(() => {
-        const grid = new GridListControl<string>({
+        const grid = new GridListState<string>({
             sections: () => [{ key: "cards", items: ["a", "b", "c"] }],
             key: (card) => card,
             text: (card) => card,
@@ -333,7 +333,7 @@ test("select with modifiers", () => {
             onAction: (card) => opened.push(card),
         });
 
-        return <GridList control={grid} label={(card) => card} />;
+        return <GridList state={grid} label={(card) => card} />;
     });
     flush();
     const cards = [...container.querySelectorAll<HTMLElement>("[role=gridcell]")];
@@ -360,7 +360,7 @@ function drawLetters(order: "manual" | "sorted" = "manual") {
     const [isEmpty, setEmpty] = createSignal(false);
     const peek = defineAction({ name: "peek", title: t`Peek`, keybinding: "space" });
     const { container } = render(() => {
-        const grid = new GridListControl<string>({
+        const grid = new GridListState<string>({
             sections: () => [
                 { key: "first", label: "First", items: isEmpty() ? [] : ["a", "b", "c"] },
                 { key: "none", label: "None", items: [] },
@@ -381,7 +381,7 @@ function drawLetters(order: "manual" | "sorted" = "manual") {
                     run: ({ element }) => void peeked.push(grid.keyAt(element) ?? "none"),
                 })}
             >
-                <GridList control={grid} label={(letter) => letter} />
+                <GridList state={grid} label={(letter) => letter} />
             </div>
         );
     });
@@ -415,16 +415,16 @@ test("skip remeasuring on insert", () => {
         height.mockRestore();
     });
     render(() => {
-        const grid = new GridListControl<string>({
+        const grid = new GridListState<string>({
             sections: () => [{ key: "letters", label: "Letters", items: letters() }],
             key: (letter) => letter,
             text: (letter) => letter,
         });
 
         return (
-            <GridListProvider control={grid}>
+            <GridListProvider state={grid}>
                 <GridListViewport>
-                    <GridList control={grid} label={(letter) => letter}>
+                    <GridList state={grid} label={(letter) => letter}>
                         {(cell) => (
                             <div {...omit(cell, "item", "isActive", "isSelected")}>{cell.item}</div>
                         )}
@@ -527,7 +527,7 @@ test("yield Space to actions", () => {
 test("take focus under the pointer", () => {
     // move a mouse over the first item from each
     const { container } = render(() => {
-        const grid = new GridListControl({
+        const grid = new GridListState({
             sections: () => DIGITS,
             key: (digit) => digit,
             text: (digit) => digit,
@@ -542,8 +542,8 @@ test("take focus under the pointer", () => {
                 <dialog open>
                     <button>Inside</button>
                 </dialog>
-                <GridListProvider control={grid}>
-                    <GridList control={grid} aria-label="Digits" label={(digit) => digit} />
+                <GridListProvider state={grid}>
+                    <GridList state={grid} aria-label="Digits" label={(digit) => digit} />
                 </GridListProvider>
             </>
         );

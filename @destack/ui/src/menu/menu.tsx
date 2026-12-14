@@ -59,7 +59,7 @@ import {
 import {
     Autocomplete,
     AutocompleteContext,
-    type AutocompleteControl,
+    type AutocompleteState,
     AutocompleteInput,
     type AutocompleteInputProperties,
 } from "../autocomplete/index.ts";
@@ -142,10 +142,10 @@ const MENU_CHECK_ITEM_PROPERTIES = {
 };
 
 /** The menu of the nearest menu, null outside one. */
-const MenuContext = createContext<MenuControl | null>(null);
+const MenuContext = createContext<MenuState | null>(null);
 
 /** The selected value of the nearest radio group of a menu, null outside one. */
-const MenuRadioContext = createContext<MenuRadioControl | null>(null);
+const MenuRadioContext = createContext<MenuRadioState | null>(null);
 
 /** The item around a shortcut, which takes the shortcut's keys. */
 const MenuItemContext = createContext<MenuItemJoin | null>(null);
@@ -321,7 +321,7 @@ export type MenuFocus = "first" | "last" | "menu" | "none";
 /** A pointer held down since it opened a menu, which chooses the item it is let go over. */
 export class MenuRelease {
     /** The menu the pointer opened. */
-    readonly #control: MenuControl;
+    readonly #menu: MenuState;
     /** Stop waiting for the pointer to be let go. */
     #stop: () => void;
     /** Whether the next click is the one the press that opened the menu leaves behind. */
@@ -332,9 +332,9 @@ export class MenuRelease {
     readonly #timer: Timeout;
 
     /** Create a release of a menu, waiting for no pointer. */
-    constructor(control: MenuControl) {
+    constructor(menu: MenuState) {
         // start with the pointer up
-        this.#control = control;
+        this.#menu = menu;
         this.#stop = () => undefined;
         this.#isClickSwallowed = false;
         this.#isKeeping = false;
@@ -347,14 +347,14 @@ export class MenuRelease {
         // leave a press that closes the menu to its click
         this.#isClickSwallowed = false;
         const isPlain = event.button === 0 && !event.ctrlKey;
-        const isOpen = untrack(() => this.#control.state.isFrom(trigger?.element));
+        const isOpen = untrack(() => this.#menu.state.isFrom(trigger?.element));
         if (event.pointerType !== "mouse" || !isPlain || isOpen) {
             return;
         }
 
         // open it on the menu itself, highlighting no item, and wait for the pointer
         this.#isClickSwallowed = true;
-        this.#control.open("menu", new OpenChange("trigger-press", event, trigger));
+        this.#menu.open("menu", new OpenChange("trigger-press", event, trigger));
         this.await(event);
     }
 
@@ -364,17 +364,17 @@ export class MenuRelease {
         const isSwallowed = this.#isClickSwallowed && event.detail !== 0;
         this.#isClickSwallowed = false;
         if (isSwallowed) {
-            this.#control.keep();
+            this.#menu.keep();
 
             return;
         }
 
         // close the menu, open it on its first item for a key, or on the menu itself for a pointer
         const change = new OpenChange("trigger-press", event, trigger);
-        if (untrack(() => this.#control.state.isFrom(trigger?.element))) {
-            this.#control.close(true, change);
+        if (untrack(() => this.#menu.state.isFrom(trigger?.element))) {
+            this.#menu.close(true, change);
         } else {
-            this.#control.open(event.detail === 0 ? "first" : "menu", change);
+            this.#menu.open(event.detail === 0 ? "first" : "menu", change);
         }
     }
 
@@ -406,7 +406,7 @@ export class MenuRelease {
             } else if (isWithin) {
                 this.#keep();
             } else {
-                this.#control.close(true, new OpenChange("outside-press", released));
+                this.#menu.close(true, new OpenChange("outside-press", released));
             }
         };
         document?.addEventListener("pointerup", up, true);
@@ -426,13 +426,13 @@ export class MenuRelease {
 }
 
 /** The open state, elements and focus of a menu or submenu. */
-export class MenuControl<Payload = unknown> {
+export class MenuState<Payload = unknown> {
     /** The id of the menu element. */
     readonly id: string;
     /** The open state, and the trigger it opened from. */
     readonly state: OpenState<Payload>;
     /** The menu this one is a submenu of, null for a top menu. */
-    readonly parent: MenuControl | null;
+    readonly parent: MenuState | null;
     /** Whether the menu is open. */
     readonly isOpen: Accessor<boolean>;
     /** The point a context menu opens at, undefined for a menu that opens beside its trigger. */
@@ -440,7 +440,7 @@ export class MenuControl<Payload = unknown> {
     /** The menu's own items in document order. */
     readonly list: ListState;
     /** The search that filters the items, undefined for a menu without one. */
-    readonly search: AutocompleteControl | undefined;
+    readonly search: AutocompleteState | undefined;
     /** Choose the item a pointer that opened the menu is let go over, after a drag to it. */
     readonly release: MenuRelease;
     /** Handle a horizontal arrow key a top menu leaves unused. */
@@ -466,7 +466,7 @@ export class MenuControl<Payload = unknown> {
     /** The pending open of a submenu whose trigger is hovered. */
     readonly #timer: Timeout;
     /** The open submenus. */
-    readonly #children: Set<MenuControl>;
+    readonly #children: Set<MenuState>;
     /** Why the platform closes the menu. */
     readonly #dismissal: Dismissal;
     /** Replace the point a context menu opens at. */
@@ -477,11 +477,7 @@ export class MenuControl<Payload = unknown> {
     readonly #setMedia: Setter<number>;
 
     /** Create a closed menu, a submenu under a parent, filtered by a given search. */
-    constructor(
-        parent: MenuControl | null,
-        options: MenuOptions = {},
-        search?: AutocompleteControl,
-    ) {
+    constructor(parent: MenuState | null, options: MenuOptions = {}, search?: AutocompleteState) {
         // follow the controlled state, else the menu's own, without elements yet
         this.id = createUniqueId();
         this.state = new OpenState(options, this.id);
@@ -830,7 +826,7 @@ export class MenuControl<Payload = unknown> {
     }
 
     /** Read the top menu of a chain of submenus. */
-    root(): MenuControl {
+    root(): MenuState {
         return this.parent === null ? this : this.parent.root();
     }
 }
@@ -858,7 +854,7 @@ export interface MenuItemJoin extends Record<"ref", (element: HTMLElement) => vo
 /** The properties of a top menu's root. */
 export interface MenuRootProperties<Payload = unknown> extends MenuOptions {
     /** The menu that triggers elsewhere open, which holds the open state in the root's place. */
-    readonly control?: MenuControl<Payload>;
+    readonly state?: MenuState<Payload>;
     /** The trigger and content, or what it shows for the trigger it opened from. */
     readonly children?: OpenChildren<Payload>;
 }
@@ -870,7 +866,7 @@ export interface MenuOptions extends OpenProperties {
 }
 
 /** The selected value of a radio group in a menu. */
-export interface MenuRadioControl {
+export interface MenuRadioState {
     /** The selected value. */
     readonly value: Accessor<string | undefined>;
     /** Select a value. */
@@ -932,17 +928,17 @@ export interface MenuRadioItemAttributes extends MenuItemAttributes {
 }
 
 /** Read the menu of the nearest menu, refusing elements outside one. */
-export function useMenu(): MenuControl {
-    const control = useContext(MenuContext);
-    if (control === null) {
+export function useMenu(): MenuState {
+    const menu = useContext(MenuContext);
+    if (menu === null) {
         throw new TypeError("menu elements need a menu around them");
     }
 
-    return control;
+    return menu;
 }
 
 /** Read the search a new menu follows: the nearest one its parent menu does not follow. */
-export function useMenuSearch(parent: MenuControl | null): AutocompleteControl | undefined {
+export function useMenuSearch(parent: MenuState | null): AutocompleteState | undefined {
     const search = useContext(AutocompleteContext) ?? undefined;
 
     return search === parent?.search ? undefined : search;
@@ -950,17 +946,17 @@ export function useMenuSearch(parent: MenuControl | null): AutocompleteControl |
 
 /** Hold the open state of a top menu, or of a submenu of the nearest menu without one passed. */
 export function Menu<Payload = unknown>(properties: {
-    readonly control?: MenuControl<Payload>;
+    readonly state?: MenuState<Payload>;
     readonly children?: OpenChildren<Payload>;
 }): JSX.Element {
     // take the given menu, else a submenu of the nearest menu under any search of its own
-    let control = untrack(() => properties.control);
-    if (control === undefined) {
+    let menu = untrack(() => properties.state);
+    if (menu === undefined) {
         const parent = useMenu();
-        control = new MenuControl<Payload>(parent, {}, useMenuSearch(parent));
+        menu = new MenuState<Payload>(parent, {}, useMenuSearch(parent));
     }
 
-    return <MenuContext value={control}>{control.state.render(properties.children)}</MenuContext>;
+    return <MenuContext value={menu}>{menu.state.render(properties.children)}</MenuContext>;
 }
 
 /** Render the menu in the top layer, which arrow keys, Home, End and typed letters move through. */
@@ -971,17 +967,17 @@ export const MenuContent = defineComponent({
         properties: RenderProperties<MenuContentAttributes, typeof MENU_CONTENT_PROPERTIES>,
     ): JSX.Element {
         // read the menu, its placement and the text direction
-        const control = useMenu();
+        const menu = useMenu();
         const locale = useLocale();
         const { scheduler } = useEnvironment();
         const rest = omit(properties, "anchor", "side", "align", "sideOffset");
 
         // show and hide the menu as it opens and closes
-        createEffect(control.isOpen, (isOpen) => untrack(() => control.sync(isOpen)));
+        createEffect(menu.isOpen, (isOpen) => untrack(() => menu.sync(isOpen)));
 
         // place a context menu at its point
         const position = (): style.Styles => {
-            const point = control.point();
+            const point = menu.point();
 
             return point === undefined ? null : Position.at(point);
         };
@@ -990,7 +986,7 @@ export const MenuContent = defineComponent({
             <Overlay>
                 <PositionAnchor
                     anchor={properties.anchor}
-                    onAnchor={(element) => control.setAnchor(element)}
+                    onAnchor={(element) => menu.setAnchor(element)}
                 />
                 {renderElement(
                     "div",
@@ -1002,18 +998,16 @@ export const MenuContent = defineComponent({
                         styles.content,
                         Position.beside(properties.side, properties.align),
                         Position.offset(properties.side, properties.sideOffset),
-                        control.parent !== null && styles.submenu,
+                        menu.parent !== null && styles.submenu,
                         position(),
                     ],
                     {
-                        id: control.id,
+                        id: menu.id,
                         popover: "auto" as const,
                         role: "menu" as const,
                         tabindex: -1,
                         get "aria-labelledby"() {
-                            return control.point() === undefined
-                                ? control.state.labelId()
-                                : undefined;
+                            return menu.point() === undefined ? menu.state.labelId() : undefined;
                         },
                         get "data-side"() {
                             return properties.side;
@@ -1022,16 +1016,16 @@ export const MenuContent = defineComponent({
                             return properties.align;
                         },
                         get "data-media"() {
-                            return control.hasMedia() ? "" : undefined;
+                            return menu.hasMedia() ? "" : undefined;
                         },
                         ref: (element) => {
                             TopLayer.of(element).watch(element, scheduler);
-                            control.setContent(element);
+                            menu.setContent(element);
                         },
-                        onToggle: (event) => control.follow(event),
-                        onKeyDown: (event) => navigate(event, control, locale().direction),
-                        onPointerMove: (event) => control.move(event),
-                        onFocusOut: (event) => control.list.focus.focusOut(event),
+                        onToggle: (event) => menu.follow(event),
+                        onKeyDown: (event) => navigate(event, menu, locale().direction),
+                        onPointerMove: (event) => menu.move(event),
+                        onFocusOut: (event) => menu.list.focus.focusOut(event),
                     },
                 )}
             </Overlay>
@@ -1050,11 +1044,11 @@ export const MenuItem = defineComponent({
         properties: RenderProperties<MenuItemAttributes, typeof MENU_ITEM_PROPERTIES>,
     ): JSX.Element {
         // join the menu and report the item's state over its styles
-        const control = useMenu();
+        const menu = useMenu();
         const rest = omit(properties, "onSelect", "disabled", "variant");
-        const item = control.join(() => properties.disabled);
+        const item = menu.join(() => properties.disabled);
         const hover: Hover = new Hover({
-            onHoverStart: (event) => control.hover(event.target, () => hover.isHovered()),
+            onHoverStart: (event) => menu.hover(event.target, () => hover.isHovered()),
         });
 
         return (
@@ -1094,7 +1088,7 @@ export const MenuItem = defineComponent({
                         get "data-disabled"() {
                             return properties.disabled ? "" : undefined;
                         },
-                        onClick: (event: MouseEvent) => choose(event, control, properties),
+                        onClick: (event: MouseEvent) => choose(event, menu, properties),
                         onKeyDown: activate,
                     }),
                 )}
@@ -1114,7 +1108,7 @@ export const MenuCheckboxItem = defineComponent({
         properties: RenderProperties<MenuCheckboxItemAttributes, typeof MENU_CHECK_ITEM_PROPERTIES>,
     ): JSX.Element {
         // join the menu, reporting the check over the item's styles
-        const control = useMenu();
+        const menu = useMenu();
         const rest = omit(
             properties,
             "checked",
@@ -1123,9 +1117,9 @@ export const MenuCheckboxItem = defineComponent({
             "disabled",
             "children",
         );
-        const item = control.join(() => properties.disabled);
+        const item = menu.join(() => properties.disabled);
         const hover: Hover = new Hover({
-            onHoverStart: (event) => control.hover(event.target, () => hover.isHovered()),
+            onHoverStart: (event) => menu.hover(event.target, () => hover.isHovered()),
         });
 
         return (
@@ -1175,7 +1169,7 @@ export const MenuCheckboxItem = defineComponent({
                             if (!properties.disabled) {
                                 properties.onCheckedChange?.(!properties.checked);
                             }
-                            choose(event, control, properties);
+                            choose(event, menu, properties);
                         },
                         onKeyDown: (event: RenderEvent<KeyboardEvent>) => activate(event),
                         get children() {
@@ -1206,7 +1200,7 @@ export type MenuCheckboxItemProperties = ComponentProperties<typeof MenuCheckbox
 /** Render a group of radio items that share one selected value. */
 export function MenuRadioGroup(properties: MenuRadioGroupProperties): JSX.Element {
     const rest = omit(properties, "value", "onValueChange");
-    const radio: MenuRadioControl = {
+    const radio: MenuRadioState = {
         value: () => properties.value,
         select: (value) => properties.onValueChange?.(value),
     };
@@ -1226,16 +1220,16 @@ export const MenuRadioItem = defineComponent({
         properties: RenderProperties<MenuRadioItemAttributes, typeof MENU_CHECK_ITEM_PROPERTIES>,
     ): JSX.Element {
         // join the menu and its radio group, refusing an item outside a group
-        const control = useMenu();
+        const menu = useMenu();
         const radio = useContext(MenuRadioContext);
         if (radio === null) {
             throw new TypeError("a menu radio item needs a menu radio group around it");
         }
         const rest = omit(properties, "value", "onSelect", "disabled", "children");
         const isChecked = (): boolean => radio.value() === properties.value;
-        const item = control.join(() => properties.disabled);
+        const item = menu.join(() => properties.disabled);
         const hover: Hover = new Hover({
-            onHoverStart: (event) => control.hover(event.target, () => hover.isHovered()),
+            onHoverStart: (event) => menu.hover(event.target, () => hover.isHovered()),
         });
 
         return (
@@ -1285,7 +1279,7 @@ export const MenuRadioItem = defineComponent({
                             if (!properties.disabled) {
                                 radio.select(properties.value);
                             }
-                            choose(event, control, properties);
+                            choose(event, menu, properties);
                         },
                         onKeyDown: (event: RenderEvent<KeyboardEvent>) => activate(event),
                         get children() {
@@ -1315,11 +1309,11 @@ export type MenuRadioItemProperties = ComponentProperties<typeof MenuRadioItem>;
 
 /** Render a label over a group of items. */
 export function MenuLabel(properties: MenuElementProperties<HTMLDivElement>): JSX.Element {
-    const control = useMenu();
+    const menu = useMenu();
 
     return renderElement("div", "menu-label", properties, styles.label, {
         get hidden() {
-            return control.isSearching();
+            return menu.isSearching();
         },
     });
 }
@@ -1343,23 +1337,23 @@ export function MenuSearch(properties: AutocompleteInputProperties): JSX.Element
 
 /** Render a line between groups of items. */
 export function MenuSeparator(properties: MenuElementProperties<HTMLDivElement>): JSX.Element {
-    const control = useMenu();
+    const menu = useMenu();
 
     return renderElement("div", "menu-separator", properties, styles.separator, {
         role: "separator",
         get hidden() {
-            return control.isSearching();
+            return menu.isSearching();
         },
     });
 }
 
 /** Render a message while the search shows no item. */
 export function MenuEmpty(properties: MenuElementProperties<HTMLDivElement>): JSX.Element {
-    const control = useMenu();
+    const menu = useMenu();
     const locale = useLocale();
 
     return (
-        <Show when={control.isSearching() && control.list.collection.size() === 0}>
+        <Show when={menu.isSearching() && menu.list.collection.size() === 0}>
             {renderElement("div", "menu-empty", properties, styles.empty, {
                 role: "presentation",
                 get children() {
@@ -1447,15 +1441,15 @@ export function MenuSubTrigger(
     properties: Omit<MenuItemProperties, "onSelect" | "variant">,
 ): JSX.Element {
     // read the submenu and the direction its arrow key points in
-    const control = useMenu();
+    const menu = useMenu();
     const locale = useLocale();
     const rest = omit(properties, "disabled", "children");
     const isEnabled = (): boolean => properties.disabled !== true;
-    const parent = control.parent;
+    const parent = menu.parent;
     if (parent === null) {
         throw new TypeError("a menu sub trigger needs a submenu around it");
     }
-    const id = control.state.triggerId();
+    const id = menu.state.triggerId();
     const item = parent.join(() => !isEnabled());
     const opens = (key: string): boolean =>
         key === "Enter" ||
@@ -1466,10 +1460,10 @@ export function MenuSubTrigger(
     const hover: Hover = new Hover({
         onHoverStart: (event) => {
             if (isEnabled()) {
-                control.hoverTrigger(event.target, () => hover.isHovered());
+                menu.hoverTrigger(event.target, () => hover.isHovered());
             }
         },
-        onHoverEnd: (event) => control.leaveTrigger(event),
+        onHoverEnd: (event) => menu.leaveTrigger(event),
     });
 
     return renderElement(
@@ -1478,7 +1472,7 @@ export function MenuSubTrigger(
         rest,
         () => [
             styles.item,
-            (control.isOpen() || item.isHighlighted()) && styles.open,
+            (menu.isOpen() || item.isHighlighted()) && styles.open,
             properties.disabled === true && state.inert,
         ],
         mergeProperties(hover.attributes(), {
@@ -1490,9 +1484,9 @@ export function MenuSubTrigger(
             tabindex: -1,
             "aria-haspopup": "menu" as const,
             get "aria-expanded"() {
-                return control.isOpen() ? "true" : "false";
+                return menu.isOpen() ? "true" : "false";
             },
-            "aria-controls": control.id,
+            "aria-controls": menu.id,
             get "aria-disabled"() {
                 return properties.disabled === true ? "true" : undefined;
             },
@@ -1500,15 +1494,15 @@ export function MenuSubTrigger(
                 return item.choice();
             },
             "data-menu-item": "" as const,
-            ref: [item.ref, (element: HTMLElement) => control.setTrigger(element)],
+            ref: [item.ref, (element: HTMLElement) => menu.setTrigger(element)],
             onFocus: item.onFocus,
-            onClick: () => isEnabled() && control.open("first"),
+            onClick: () => isEnabled() && menu.open("first"),
             onKeyDown: (event: KeyboardEvent & { readonly currentTarget: HTMLElement }) => {
                 // open the submenu of an enabled trigger and focus its first item
                 if (isEnabled() && opens(event.key)) {
                     event.preventDefault();
                     event.stopPropagation();
-                    control.open("first");
+                    menu.open("first");
                 }
             },
             // render the trigger's contents as a row of the parent menu
@@ -1537,7 +1531,7 @@ export function MenuSubTrigger(
 /** Move the focus within a menu, close it, or hand a horizontal arrow key to its menubar. */
 function navigate(
     event: KeyboardEvent & { readonly currentTarget: HTMLDivElement },
-    control: MenuControl,
+    menu: MenuState,
     direction: Direction,
 ): void {
     // leave keys from a submenu to the submenu
@@ -1554,20 +1548,20 @@ function navigate(
         event.target instanceof Element &&
         event.target !== event.currentTarget &&
         event.target.closest("[data-menu-item]") === null;
-    if (event.key === "Escape" || (event.key === back && control.parent !== null && !isControl)) {
+    if (event.key === "Escape" || (event.key === back && menu.parent !== null && !isControl)) {
         event.preventDefault();
         event.stopPropagation();
-        control.close(true, new OpenChange(event.key === "Escape" ? "escape-key" : "none", event));
+        menu.close(true, new OpenChange(event.key === "Escape" ? "escape-key" : "none", event));
     } else if (event.key === "Tab") {
-        control.root().close(false, new OpenChange("focus-out", event));
+        menu.root().close(false, new OpenChange("focus-out", event));
     }
     // leave the other keys to a control in the menu, such as a field or a calendar
     else if (isControl) {
         return;
     }
     // hand left and right in a top menu to its menubar
-    else if ((event.key === "ArrowLeft" || event.key === "ArrowRight") && control.parent === null) {
-        control.onCross?.(event, direction);
+    else if ((event.key === "ArrowLeft" || event.key === "ArrowRight") && menu.parent === null) {
+        menu.onCross?.(event, direction);
     }
     // enter the items from the menu itself, down at the first and up at the last
     else if (
@@ -1575,15 +1569,15 @@ function navigate(
         (event.key === "ArrowDown" || event.key === "ArrowUp")
     ) {
         event.preventDefault();
-        const delegate = control.list.delegate;
+        const delegate = menu.list.delegate;
         const target = event.key === "ArrowDown" ? delegate.first() : delegate.last();
         if (target !== undefined) {
-            control.list.focus.enter(target);
+            menu.list.focus.enter(target);
         }
     }
     // move with the arrow keys, Home, End and typed letters
     else {
-        control.list.focus.move(event, direction);
+        menu.list.focus.move(event, direction);
     }
 }
 
@@ -1608,7 +1602,7 @@ function focusIn(element: HTMLElement | undefined): void {
 /** Run an item's action and close every menu unless the action prevents it. */
 function choose(
     event: MouseEvent,
-    control: MenuControl,
+    menu: MenuState,
     properties: Pick<MenuItemProperties, "onSelect" | "disabled">,
 ): void {
     // ignore a disabled item
@@ -1622,7 +1616,7 @@ function choose(
 
     // close the menus and return the focus to the trigger, unless the action prevents it
     if (!selected.defaultPrevented) {
-        control.root().close(true, new OpenChange("item-press", event));
+        menu.root().close(true, new OpenChange("item-press", event));
     }
 }
 
@@ -1647,9 +1641,8 @@ export function MenuAction<Inputs extends ActionInputs>(
     // run it where the menu opened, by the keys the person has for it
     const actions = useActions();
     const locale = useLocale();
-    const control = useMenu();
-    const element = () =>
-        properties.element === undefined ? control.origin() : properties.element;
+    const menu = useMenu();
+    const element = () => (properties.element === undefined ? menu.origin() : properties.element);
     const keys = () => actions.shortcut(properties.action, properties.given);
     const own = useAction(() => ({
         action: properties.action,
@@ -1731,16 +1724,15 @@ export function MenuActionInput<Inputs extends ActionInputs>(
 ): JSX.Element {
     // follow the action where the menu opened while it is open, its choices by the menu's search
     const actions = useActions();
-    const control = useMenu();
+    const menu = useMenu();
     const locale = useLocale();
     const search = useContext(AutocompleteContext);
-    const element = () =>
-        properties.element === undefined ? control.origin() : properties.element;
+    const element = () => (properties.element === undefined ? menu.origin() : properties.element);
     const own = useAction(() => ({
         action: properties.action,
         element: element(),
         given: properties.given,
-        isFollowed: control.root().isOpen(),
+        isFollowed: menu.root().isOpen(),
         text: search?.value() ?? "",
     }));
     const input = () => (own.isEnabled() ? own.input() : undefined);
@@ -1797,7 +1789,7 @@ export function MenuValue(properties: {
     readonly input: ActionInput;
 }): JSX.Element {
     // start from the value every target shares
-    const control = useMenu();
+    const menu = useMenu();
     const locale = useLocale();
     const own = untrack(() => properties.state);
     const input = untrack(() => properties.input);
@@ -1818,7 +1810,7 @@ export function MenuValue(properties: {
     // run the action with the value, then close every menu
     const take = (value: JsonValue) => {
         own.start(value);
-        control.root().close(true, new OpenChange("item-press"));
+        menu.root().close(true, new OpenChange("item-press"));
     };
 
     // take a number or text on Enter, a number only once it reads as one

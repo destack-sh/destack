@@ -1,6 +1,6 @@
 import type { LabelProperties } from "../label/index.ts";
 import { type JSX, omit, onCleanup, untrack } from "@destack/view";
-import { controlOf, OpenChange, type TriggerProperties } from "../layer/index.ts";
+import { stateOf, OpenChange, type TriggerProperties } from "../layer/index.ts";
 import { type ElementProperties, renderElement } from "../render/index.ts";
 import {
     Menu,
@@ -19,7 +19,7 @@ import {
     MenuField,
     MenuFieldLabel,
     type MenuShortcutProperties,
-    MenuControl,
+    MenuState,
     MenuSubTrigger,
     useMenu,
     useMenuSearch,
@@ -42,7 +42,7 @@ import {
 /** The properties of a dropdown menu's trigger, a native button's attributes included. */
 export type DropdownMenuTriggerProperties<Payload = unknown> = ElementProperties &
     Omit<JSX.ButtonHTMLAttributes<HTMLButtonElement>, "class" | "style" | "ref"> &
-    TriggerProperties<Payload, MenuControl<Payload>> & {
+    TriggerProperties<Payload, MenuState<Payload>> & {
         /** Whether the up and down arrows open the menu, as they do outside a grid's cells. */
         readonly isOpenedByArrows?: boolean;
     };
@@ -52,9 +52,9 @@ export function DropdownMenu<Payload = unknown>(
     properties: MenuRootProperties<Payload>,
 ): JSX.Element {
     const search = useMenuSearch(null);
-    const control = controlOf(properties, () => new MenuControl<Payload>(null, properties, search));
+    const menu = stateOf(properties, () => new MenuState<Payload>(null, properties, search));
 
-    return <Menu control={control}>{properties.children}</Menu>;
+    return <Menu state={menu}>{properties.children}</Menu>;
 }
 
 /** Render the element that opens its menu on click, Enter, Space and the arrows. */
@@ -62,44 +62,44 @@ export function DropdownMenuTrigger<Payload = unknown>(
     properties: DropdownMenuTriggerProperties<Payload>,
 ): JSX.Element {
     // open its root's menu, or the one it is given from elsewhere
-    const given = untrack(() => properties.control);
-    const control = given ?? useMenu();
-    const id = control.state.triggerId();
+    const given = untrack(() => properties.state);
+    const menu = given ?? useMenu();
+    const id = menu.state.triggerId();
     let element: HTMLElement | undefined;
     const triggerOf = (event: Event & { readonly currentTarget: HTMLElement }) => ({
         element: event.currentTarget,
         payload: properties.payload,
     });
     onCleanup(() => given?.drop(element));
-    const rest = omit(properties, "control", "payload", "isOpenedByArrows");
+    const rest = omit(properties, "state", "payload", "isOpenedByArrows");
 
     return renderElement("button", "dropdown-menu-trigger", rest, [], {
         type: "button",
         id,
         "aria-haspopup": "menu",
         get "aria-expanded"() {
-            return control.state.isFrom(element) ? "true" : "false";
+            return menu.state.isFrom(element) ? "true" : "false";
         },
-        "aria-controls": control.id,
+        "aria-controls": menu.id,
         // declare the menu the trigger opens, so the platform keeps it open on the press's release
-        popovertarget: control.id,
+        popovertarget: menu.id,
         ref: (target: HTMLElement) => {
             element = target;
             if (given === undefined) {
-                control.setTrigger(target);
+                menu.setTrigger(target);
             }
         },
-        onPointerDown: (event) => control.release.press(event, triggerOf(event)),
+        onPointerDown: (event) => menu.release.press(event, triggerOf(event)),
         onMouseDown: (event) => {
             // leave the focus to the menu a mouse opens
-            if (control.isOpen()) {
+            if (menu.isOpen()) {
                 event.preventDefault();
             }
         },
         onClick: (event) => {
             // open or close the menu here, instead of the platform toggling it
             event.preventDefault();
-            control.release.click(event, triggerOf(event));
+            menu.release.click(event, triggerOf(event));
         },
         onKeyDown: (event) => {
             // open on the arrow keys where they open it, focusing the first or the last item
@@ -107,7 +107,7 @@ export function DropdownMenuTrigger<Payload = unknown>(
             if (properties.isOpenedByArrows !== false && isArrow) {
                 event.preventDefault();
                 const focus = event.key === "ArrowDown" ? "first" : "last";
-                control.open(focus, new OpenChange("trigger-press", event, triggerOf(event)));
+                menu.open(focus, new OpenChange("trigger-press", event, triggerOf(event)));
             }
         },
     });

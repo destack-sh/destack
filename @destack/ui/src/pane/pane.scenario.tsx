@@ -199,7 +199,7 @@ function Custom(): JSX.Element {
         >
             {(pane) => (
                 <Pane>
-                    <Tabs control={usePane().tabs}>
+                    <Tabs state={usePane().tabs}>
                         <PaneHeader
                             render={(bar) => (
                                 <Overflow

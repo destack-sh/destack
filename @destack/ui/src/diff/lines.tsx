@@ -6,7 +6,7 @@ import { createMemo, type JSX, Show, useLocale } from "@destack/view";
 import { Icon } from "@destack/ui/icon";
 import { t } from "@destack/locale";
 import { CodeTokens } from "../code/index.ts";
-import type { DiffControl } from "./control.ts";
+import type { DiffState } from "./state.ts";
 import type { DiffLine, DiffSide } from "./model.ts";
 
 /** The styles of changed words: a theme's text on its tint, edged by the mark. */
@@ -41,17 +41,17 @@ interface Run {
 /** Render the code of a line in its colors, its changed words marked. */
 export function DiffCode(properties: {
     /** The diff. */
-    readonly control: DiffControl;
+    readonly state: DiffState;
     /** The line. */
     readonly line: DiffLine;
 }): JSX.Element {
     // cut the line at its changed words
-    const runs = createMemo(() => runsOf(properties.control, properties.line));
+    const runs = createMemo(() => runsOf(properties.state, properties.line));
     const locale = useLocale();
     const isOpen = (): boolean => {
         // report a last line whose break only one text has
         const { before, after } = properties.line;
-        const model = properties.control.model();
+        const model = properties.state.model();
 
         return (
             (before !== undefined && model.isOpen("before", before)) ||
@@ -85,13 +85,13 @@ export function DiffCode(properties: {
 }
 
 /** Read the tokens of a line, cut at the words that changed. */
-function runsOf(control: DiffControl, line: DiffLine): readonly Run[] {
+function runsOf(state: DiffState, line: DiffLine): readonly Run[] {
     // parse as far as the line
     const side: DiffSide = line.after === undefined ? "before" : "after";
-    const model = control.model();
+    const model = state.model();
     const source = model[side];
     const range = source.range(line[side] ?? 0);
-    const tokens = control.syntax[side].tokens(line[side] ?? 0);
+    const tokens = state.syntax[side].tokens(line[side] ?? 0);
 
     // read between the changed words and within them by turns
     const runs: Run[] = [];

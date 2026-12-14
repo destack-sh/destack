@@ -34,7 +34,7 @@ import {
 const KEYBOARD_STEP = 10;
 
 /** The panel group of the nearest group, null outside one. */
-const ResizableContext = createContext<ResizableControl | null>(null);
+const ResizableContext = createContext<ResizableState | null>(null);
 
 /** How far past its line a handle takes the pointer, more for a finger. */
 const REACH = {
@@ -126,7 +126,7 @@ export interface ResizablePanelState {
 }
 
 /** The panels of a resizable group in order and the shares a handle moves between neighbours. */
-export class ResizableControl {
+export class ResizableState {
     /** The direction the panels line up in. */
     readonly direction: () => Axis;
     /** The panels in document order. */
@@ -385,13 +385,13 @@ export interface ResizableHandleAttributes extends Omit<
 }
 
 /** Read the panel group around an element, refusing elements outside one. */
-export function useResizable(): ResizableControl {
-    const control = useContext(ResizableContext);
-    if (control === null) {
+export function useResizable(): ResizableState {
+    const resizable = useContext(ResizableContext);
+    if (resizable === null) {
         throw new TypeError("resizable panels and handles need a panel group around them");
     }
 
-    return control;
+    return resizable;
 }
 
 /** Render a row or column of panels whose shares the handles between them change. */
@@ -405,7 +405,7 @@ export const ResizablePanelGroup = defineComponent({
         >,
     ): JSX.Element {
         // share one group with its panels and handles
-        const control = new ResizableControl(() => properties.direction, properties);
+        const resizable = new ResizableState(() => properties.direction, properties);
         const rest = omit(properties, "direction", "layout", "onLayout", "onLayoutCommit");
 
         // follow each given layout once the panels exist, and leave moves in between
@@ -413,12 +413,12 @@ export const ResizablePanelGroup = defineComponent({
             () => {
                 // take a given layout for the panels, unless the panels have it
                 const { layout } = properties;
-                const panels = control.panels();
+                const panels = resizable.panels();
                 if (layout === undefined || layout.length !== panels.length) {
                     return undefined;
                 }
 
-                return untrack(() => control.matches(layout)) ? undefined : { layout, panels };
+                return untrack(() => resizable.matches(layout)) ? undefined : { layout, panels };
             },
             (followed) => {
                 followed?.panels.forEach((panel, index) => panel.resize(followed.layout[index]));
@@ -426,7 +426,7 @@ export const ResizablePanelGroup = defineComponent({
         );
 
         return (
-            <ResizableContext value={control}>
+            <ResizableContext value={resizable}>
                 {renderElement(
                     "div",
                     "resizable-panel-group",
@@ -436,7 +436,7 @@ export const ResizablePanelGroup = defineComponent({
                         get "data-panel-group-direction"() {
                             return properties.direction;
                         },
-                        ref: (element) => control.setElement(element),
+                        ref: (element) => resizable.setElement(element),
                     },
                 )}
             </ResizableContext>
@@ -450,7 +450,7 @@ export type ResizablePanelGroupProperties = ComponentProperties<typeof Resizable
 /** Render a panel that takes its share of the group. */
 export function ResizablePanel(properties: ResizablePanelProperties): JSX.Element {
     // join the group with the panel's share and limits
-    const control = useResizable();
+    const resizable = useResizable();
     const [share, resize] = createSignal(properties.defaultSize, { ownedWrite: true });
     let element: HTMLElement | undefined;
     const panel: ResizablePanelState = {
@@ -463,7 +463,7 @@ export function ResizablePanel(properties: ResizablePanelProperties): JSX.Elemen
         collapsible: properties.collapsible === true,
         collapsedSize: properties.collapsedSize ?? 0,
     };
-    control.addPanel(panel);
+    resizable.addPanel(panel);
     const rest = omit(
         properties,
         "defaultSize",
@@ -475,16 +475,16 @@ export function ResizablePanel(properties: ResizablePanelProperties): JSX.Elemen
 
     // read whether a panel that can collapse is collapsed
     const isCollapsible = (): boolean =>
-        panel.collapsible && control.isShareable(panel.collapsedSize);
+        panel.collapsible && resizable.isShareable(panel.collapsedSize);
     const isCollapsed = (): boolean =>
-        isCollapsible() && control.sizeOf(panel) <= control.share(panel.collapsedSize);
+        isCollapsible() && resizable.sizeOf(panel) <= resizable.share(panel.collapsedSize);
 
     // keep the content as its share changes
     return renderElement(
         "div",
         "resizable-panel",
         rest,
-        () => [styles.panel, styles.share(control.sizeOf(panel))],
+        () => [styles.panel, styles.share(resizable.sizeOf(panel))],
         {
             id: panel.id,
             get "data-collapsed"() {
@@ -506,12 +506,12 @@ export const ResizableHandle = defineComponent({
         properties: RenderProperties<ResizableHandleAttributes, typeof RESIZABLE_HANDLE_PROPERTIES>,
     ): JSX.Element {
         // read the group, this handle's place and the panel before it
-        const control = useResizable();
+        const resizable = useResizable();
         const locale = useLocale();
         let element: HTMLElement | undefined;
-        const handle = control.addHandle(() => element);
+        const handle = resizable.addHandle(() => element);
         const rest = omit(properties, "withHandle", "children");
-        const before = (): ResizablePanelState | undefined => control.panels()[handle()];
+        const before = (): ResizablePanelState | undefined => resizable.panels()[handle()];
         let start: { readonly extent: number; readonly layout: number[] } = {
             extent: 0,
             layout: [],
@@ -524,17 +524,17 @@ export const ResizableHandle = defineComponent({
                 onMoveStart: (event) => {
                     const group = event.target.parentElement?.getBoundingClientRect();
                     const extent =
-                        control.direction() === "horizontal" ? group?.width : group?.height;
-                    start = { extent: extent ?? 0, layout: control.layout() };
+                        resizable.direction() === "horizontal" ? group?.width : group?.height;
+                    start = { extent: extent ?? 0, layout: resizable.layout() };
                 },
-                onMoveEnd: () => control.commit(),
+                onMoveEnd: () => resizable.commit(),
                 onMove: (event) => {
                     // step by an arrow key along the group's axis, mirrored right to left
-                    const isHorizontal = control.direction() === "horizontal";
+                    const isHorizontal = resizable.direction() === "horizontal";
                     const mirror = isHorizontal && locale().direction === "rtl" ? -1 : 1;
                     if (event.pointerType === "keyboard") {
                         const steps = isHorizontal ? event.deltaX * mirror : event.deltaY;
-                        control.move(handle(), steps * KEYBOARD_STEP);
+                        resizable.move(handle(), steps * KEYBOARD_STEP);
 
                         return;
                     }
@@ -542,7 +542,7 @@ export const ResizableHandle = defineComponent({
                     // follow a pointer by its share of the group since it pressed
                     const offset = isHorizontal ? event.offsetX * mirror : event.offsetY;
                     if (start.extent > 0) {
-                        control.move(handle(), (offset / start.extent) * 100, start.layout);
+                        resizable.move(handle(), (offset / start.extent) * 100, start.layout);
                     }
                 },
             },
@@ -555,13 +555,13 @@ export const ResizableHandle = defineComponent({
                 const panel = before();
                 if (event.key === "Enter") {
                     event.preventDefault();
-                    control.toggle(handle());
-                    control.commit();
+                    resizable.toggle(handle());
+                    resizable.commit();
                 } else if (panel !== undefined && (event.key === "Home" || event.key === "End")) {
                     event.preventDefault();
                     const limit = event.key === "Home" ? panel.minimum : panel.maximum;
-                    control.move(handle(), control.share(limit) - control.sizeOf(panel));
-                    control.commit();
+                    resizable.move(handle(), resizable.share(limit) - resizable.sizeOf(panel));
+                    resizable.commit();
                 }
             },
         };
@@ -570,7 +570,7 @@ export const ResizableHandle = defineComponent({
             "div",
             "resizable-handle",
             rest,
-            () => [state.focus, styles.handle, handles[control.direction()]],
+            () => [state.focus, styles.handle, handles[resizable.direction()]],
             mergeProperties(
                 mergeProperties(move.attributes(), keys),
                 mergeProperties(
@@ -578,26 +578,28 @@ export const ResizableHandle = defineComponent({
                         role: "separator" as const,
                         tabindex: 0,
                         get "aria-orientation"() {
-                            return control.direction() === "horizontal" ? "vertical" : "horizontal";
+                            return resizable.direction() === "horizontal"
+                                ? "vertical"
+                                : "horizontal";
                         },
                         get "aria-controls"() {
                             return before()?.id;
                         },
                         get "aria-valuenow"() {
-                            return Math.round(sizeOrZero(control, before()));
+                            return Math.round(sizeOrZero(resizable, before()));
                         },
                         get "aria-valuemin"() {
-                            return limitOf(control, before()?.minimum ?? 0);
+                            return limitOf(resizable, before()?.minimum ?? 0);
                         },
                         get "aria-valuemax"() {
-                            return limitOf(control, before()?.maximum ?? 100);
+                            return limitOf(resizable, before()?.maximum ?? 100);
                         },
                         get children() {
                             return (
                                 <Show when={properties.withHandle}>
                                     <div
                                         aria-hidden="true"
-                                        {...style.attrs(styles.grip, grips[control.direction()])}
+                                        {...style.attrs(styles.grip, grips[resizable.direction()])}
                                     />
                                 </Show>
                             );
@@ -614,11 +616,11 @@ export const ResizableHandle = defineComponent({
 export type ResizableHandleProperties = ComponentProperties<typeof ResizableHandle>;
 
 /** Read a handle's limit as a rounded share, none for pixels before the group is measured. */
-function limitOf(control: ResizableControl, limit: ResizableSize): number | undefined {
-    return control.isShareable(limit) ? Math.round(control.share(limit)) : undefined;
+function limitOf(resizable: ResizableState, limit: ResizableSize): number | undefined {
+    return resizable.isShareable(limit) ? Math.round(resizable.share(limit)) : undefined;
 }
 
 /** Read a panel's share, or zero before the panel mounts. */
-function sizeOrZero(control: ResizableControl, panel: ResizablePanelState | undefined): number {
-    return panel === undefined ? 0 : control.sizeOf(panel);
+function sizeOrZero(resizable: ResizableState, panel: ResizablePanelState | undefined): number {
+    return panel === undefined ? 0 : resizable.sizeOf(panel);
 }

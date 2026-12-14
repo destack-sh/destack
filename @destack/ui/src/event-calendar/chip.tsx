@@ -24,7 +24,7 @@ import { HoverCardContent, type HoverCardContentProperties } from "../hover-card
 import { OpenChange } from "../layer/index.ts";
 import { Hover, Press } from "../interaction/index.ts";
 import { mergeProperties, renderElement, type Render } from "../render/index.ts";
-import { useEventCalendar } from "./control.ts";
+import { useEventCalendar } from "./state.ts";
 import { CalendarEvent, type TimedCalendarEvent } from "./event.ts";
 
 /** The width of a list row's time, room for a range such as "10:30 – 11:45 AM". */
@@ -264,20 +264,20 @@ export interface EventCalendarEventProperties extends Omit<
 /** Render an event: a tinted bar for a whole day, a dot and time on a row, a block in a column. */
 export function EventCalendarEvent(properties: EventCalendarEventProperties): JSX.Element {
     // read the event's color, its time if any, and whether it is lifted
-    const control = useEventCalendar();
+    const calendar = useEventCalendar();
     const locale = useLocale();
-    const hue = (): Hue => control.colorOf(properties.event);
-    const isBusy = (): boolean => control.isBusy(properties.event);
+    const hue = (): Hue => calendar.colorOf(properties.event);
+    const isBusy = (): boolean => calendar.isBusy(properties.event);
     const timed = (): TimedCalendarEvent | undefined =>
         CalendarEvent.isTimed(properties.event) ? properties.event : undefined;
     const time = (at: number): string =>
-        locale().date(at, { hour: "numeric", minute: "2-digit", timeZone: control.timeZone() });
+        locale().date(at, { hour: "numeric", minute: "2-digit", timeZone: calendar.timeZone() });
     const isDayLong = (): boolean =>
         timed() !== undefined && CalendarEvent.isAllDay(properties.event);
     const rest = omit(properties, "event", "layout", "isStart", "isEnd", "children");
 
     // preview the event in the calendar's card while a pointer rests on it or it has the focus
-    const { card } = control;
+    const { card } = calendar;
     let element: HTMLElement | undefined;
     onCleanup(() => card.drop(element));
     const openPreview = () => {
@@ -298,7 +298,8 @@ export function EventCalendarEvent(properties: EventCalendarEventProperties): JS
 
     // open the event on a press or Enter, and on Space in a list, where no drag takes it
     const press = new Press({
-        onPress: (gesture) => (isBusy() ? undefined : control.press(properties.event.key, gesture)),
+        onPress: (gesture) =>
+            isBusy() ? undefined : calendar.press(properties.event.key, gesture),
         keys: untrack(() => properties.layout) === "list" ? ["Enter", " "] : ["Enter"],
         shouldCancelOnMove: untrack(() => properties.layout) !== "list",
     });
@@ -325,7 +326,7 @@ export function EventCalendarEvent(properties: EventCalendarEventProperties): JS
             properties.layout === "inline" &&
                 !isBusy() && [styles.edged, fills.edge(swatches[hue()].mark)],
             isBusy() && styles.busy,
-            control.selection.isSelected(properties.event.key) && styles.selected,
+            calendar.selection.isSelected(properties.event.key) && styles.selected,
             !properties.isEnd && styles.continues,
             !properties.isStart && styles.continued,
         ],
@@ -342,10 +343,10 @@ export function EventCalendarEvent(properties: EventCalendarEventProperties): JS
                     return isBusy() ? "" : undefined;
                 },
                 get "data-selected"() {
-                    return control.selection.isSelected(properties.event.key) ? "" : undefined;
+                    return calendar.selection.isSelected(properties.event.key) ? "" : undefined;
                 },
                 get "aria-pressed"() {
-                    return control.selection.isSelected(properties.event.key) ? "true" : "false";
+                    return calendar.selection.isSelected(properties.event.key) ? "true" : "false";
                 },
                 get "data-layout"() {
                     return properties.layout;
@@ -368,7 +369,7 @@ export function EventCalendarEvent(properties: EventCalendarEventProperties): JS
                                                     {
                                                         hour: "numeric",
                                                         minute: "2-digit",
-                                                        timeZone: control.timeZone(),
+                                                        timeZone: calendar.timeZone(),
                                                     },
                                                 )}
                                             </>
@@ -420,7 +421,7 @@ export function EventCalendarEvent(properties: EventCalendarEventProperties): JS
                                         {locale().dateRange(current().start, current().end, {
                                             hour: "numeric",
                                             minute: "2-digit",
-                                            timeZone: control.timeZone(),
+                                            timeZone: calendar.timeZone(),
                                         })}
                                     </span>
                                 )}
@@ -439,17 +440,17 @@ export function EventCalendarPreviewCard(
     properties: Omit<HoverCardContentProperties, "children">,
 ): JSX.Element {
     // show the previewed event while the calendar's card is open, closing it as a drag starts
-    const control = useEventCalendar();
-    const { card } = control;
+    const calendar = useEventCalendar();
+    const { card } = calendar;
     createEffect(
-        () => control.manager.operation() !== undefined,
+        () => calendar.manager.operation() !== undefined,
         (isDragging) => (isDragging ? card.close() : undefined),
     );
     const event = () => {
         const key = card.state.payload();
 
-        return card.isOpen() && key !== undefined && control.hasEvent(key)
-            ? control.eventOf(key)
+        return card.isOpen() && key !== undefined && calendar.hasEvent(key)
+            ? calendar.eventOf(key)
             : undefined;
     };
 
@@ -472,12 +473,12 @@ export function EventCalendarPreview(properties: {
     readonly xstyle?: style.Styles;
 }): JSX.Element {
     // read the event's times, calendar and resource, and where its actions run
-    const control = useEventCalendar();
+    const calendar = useEventCalendar();
     const locale = useLocale();
     const actions = useActions();
-    const chip = () => control.elementOf(properties.event.key);
-    const source = () => control.sourceOf(properties.event);
-    const resource = () => control.resourceOf(properties.event);
+    const chip = () => calendar.elementOf(properties.event.key);
+    const source = () => calendar.sourceOf(properties.event);
+    const resource = () => calendar.resourceOf(properties.event);
     const times = () => {
         const event = properties.event;
 
@@ -488,7 +489,7 @@ export function EventCalendarPreview(properties: {
                   day: "numeric",
                   hour: "numeric",
                   minute: "2-digit",
-                  timeZone: control.timeZone(),
+                  timeZone: calendar.timeZone(),
               })
             : locale().plainDateRange(event.start, event.end, {
                   weekday: "short",
@@ -505,7 +506,7 @@ export function EventCalendarPreview(properties: {
                     aria-hidden="true"
                     {...style.attrs(
                         styles.mark,
-                        fills.dot(swatches[control.colorOf(properties.event)].mark),
+                        fills.dot(swatches[calendar.colorOf(properties.event)].mark),
                     )}
                 />
                 <strong data-slot="event-calendar-preview-title" {...style.attrs(styles.heading)}>
@@ -580,8 +581,8 @@ export function EventCalendarBackground(
     properties: EventCalendarBackgroundProperties,
 ): JSX.Element {
     // take the event's color, else its calendar's
-    const control = useEventCalendar();
-    const hue = (): Hue => control.colorOf(properties.event);
+    const calendar = useEventCalendar();
+    const hue = (): Hue => calendar.colorOf(properties.event);
     const rest = omit(properties, "event", "children");
 
     return renderElement(

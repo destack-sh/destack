@@ -52,11 +52,8 @@ import type {
     Table_RowPagination,
     Table_RowSelection,
     TableFeatures,
-    TableState_ColumnGrouping,
-    TableState_RowExpanding,
     TableState_RowPagination,
-    TableState_RowSelection,
-    TableState_RowSorting,
+    TableState_All,
 } from "@tanstack/table-core";
 import { Button } from "../button/index.ts";
 import { Checkbox } from "../checkbox/index.ts";
@@ -106,7 +103,7 @@ import {
 import {
     type CellKey,
     type DataTableCellChange,
-    DataTableControl,
+    DataTableState,
     type DataTableEditor,
     type DataTableEditorKind,
     type DataTableRowMove,
@@ -119,7 +116,7 @@ import {
     isSelectableCell,
     keyText,
     metaOf,
-} from "./control.ts";
+} from "./state.ts";
 import { createGutter, type DataTableGutter } from "./gutter.ts";
 import type { DataTableInstance } from "./table.ts";
 import { Length, Virtualizer } from "../virtualizer/index.ts";
@@ -484,7 +481,7 @@ export function DataTable<Features extends TableFeatures, Row extends RowData>(
     });
     const isVirtual = untrack(() => properties.isVirtual === true);
     const gutter = createGutter(root, columns, () => properties.gutter ?? "outside");
-    const control = new DataTableControl({
+    const grid = new DataTableState({
         locale: useLocale(),
         table: untrack(() => properties.table),
         rows,
@@ -505,10 +502,10 @@ export function DataTable<Features extends TableFeatures, Row extends RowData>(
     // mount the focused and the edited row out of view, as their elements have the focus
     const persisted = createMemo(
         () => {
-            const focused = control.focus.current();
+            const focused = grid.focus.current();
             const ids = new Set([
                 focused?.kind === "body" ? focused.row : undefined,
-                control.edit()?.row,
+                grid.edit()?.row,
             ]);
 
             return rows().flatMap((row, index) => (ids.has(row.id) ? [index] : []));
@@ -548,14 +545,14 @@ export function DataTable<Features extends TableFeatures, Row extends RowData>(
     // announce a refused paste by its text and the column that refused it
     const refusalText = () => {
         // say nothing without a refusal
-        const refusal = control.refusal();
+        const refusal = grid.refusal();
         if (refusal === undefined) {
             return undefined;
         }
 
         // read the column of the refused cell
         const cell = present(
-            control.cellAt({ kind: "body", row: refusal.row, column: refusal.column }),
+            grid.cellAt({ kind: "body", row: refusal.row, column: refusal.column }),
             `the refused cell '${refusal.row}' '${refusal.column}'`,
         );
 
@@ -563,13 +560,13 @@ export function DataTable<Features extends TableFeatures, Row extends RowData>(
     };
 
     // follow the state, and the slices of it the rows read apart from the cells' selection
-    const tracked: Accessor<DataTableState> = untrack(() => properties.table.tracked);
+    const tracked: Accessor<TableState_All> = untrack(() => properties.table.tracked);
     const slices: DataTableSlices = {
         state: tracked,
         rowSelection: createMemo(() => tracked().rowSelection),
         expanded: createMemo(() => tracked().expanded),
         isArranged: createMemo(() => isArranged(tracked())),
-        changeColumn: (column, run) => control.changeColumn(column, run),
+        changeColumn: (column, run) => grid.changeColumn(column, run),
     };
 
     // move rows by their handles where the owner takes moves, and columns where the table orders them
@@ -626,7 +623,7 @@ export function DataTable<Features extends TableFeatures, Row extends RowData>(
                 giveRows(element);
                 setScroller(isVirtual ? element : undefined);
             },
-            onKeyDown: (event) => keyDown(event, control, locale().direction),
+            onKeyDown: (event) => keyDown(event, grid, locale().direction),
             onClick: (event) => {
                 // open what the page's menu offers on a row as its grip is clicked
                 const grip =
@@ -637,9 +634,9 @@ export function DataTable<Features extends TableFeatures, Row extends RowData>(
                     actions.start(openMenu, grip);
                 }
             },
-            onCopy: (event) => control.copy(event),
-            onPaste: (event) => control.paste(event),
-            onFocusOut: (event) => control.focus.focusOut(event),
+            onCopy: (event) => grid.copy(event),
+            onPaste: (event) => grid.paste(event),
+            onFocusOut: (event) => grid.focus.focusOut(event),
             get children() {
                 return (
                     <>
@@ -663,9 +660,7 @@ export function DataTable<Features extends TableFeatures, Row extends RowData>(
                                     role={follow(properties.table.tracked, () =>
                                         rows().some(isExpandableRow) ? "treegrid" : "grid",
                                     )}
-                                    aria-multiselectable={
-                                        control.isSelecting() ? "true" : undefined
-                                    }
+                                    aria-multiselectable={grid.isSelecting() ? "true" : undefined}
                                     aria-rowcount={rows().length + headerGroups().length}
                                 >
                                     <TableHeader>
@@ -681,7 +676,7 @@ export function DataTable<Features extends TableFeatures, Row extends RowData>(
                                                     <For each={group.headers}>
                                                         {(header, column) => (
                                                             <DataTableHeaderCell
-                                                                control={control}
+                                                                state={grid}
                                                                 pins={pins}
                                                                 header={header}
                                                                 cell={{
@@ -722,7 +717,7 @@ export function DataTable<Features extends TableFeatures, Row extends RowData>(
                                         >
                                             {(entry) => (
                                                 <BodyRow
-                                                    control={control}
+                                                    state={grid}
                                                     pins={pins}
                                                     row={entry().row}
                                                     index={
@@ -769,7 +764,7 @@ export function DataTable<Features extends TableFeatures, Row extends RowData>(
 /** Render a header cell of a data table, marked with its column's sort. */
 function DataTableHeaderCell<Features extends TableFeatures, Data extends RowData>(properties: {
     /** The grid the cell is a place of. */
-    readonly control: DataTableControl<Features, Data>;
+    readonly state: DataTableState<Features, Data>;
     /** Each pinned column's offsets at its edges, by column id. */
     readonly pins: Accessor<ReadonlyMap<string, PinPlace | undefined>>;
     /** The header the cell shows. */
@@ -780,13 +775,13 @@ function DataTableHeaderCell<Features extends TableFeatures, Data extends RowDat
     readonly isOrdered: boolean;
 }): JSX.Element {
     // render the header, as an item of the sortable row where columns move by a drag of the header
-    const tracked = useDataTableState();
+    const tracked = useTableState();
     const pins = properties.pins;
     const header = properties.header;
     const cell = (attributes: object) => {
         // follow the grid for each header element, as pinning the column swaps its element
         const gridCell = useGridCell(
-            properties.control,
+            properties.state,
             () => properties.cell,
             () => undefined,
         );
@@ -811,7 +806,7 @@ function DataTableHeaderCell<Features extends TableFeatures, Data extends RowDat
                 ]}
                 aria-sort={follow(tracked, () => sortOf(header))}
                 data-column={header.column.id}
-                data-control={metaOf(header.column).isControl === true ? "" : undefined}
+                data-state={metaOf(header.column).isControl === true ? "" : undefined}
             >
                 <span {...style.attrs(styles.headerContent, isEnd(header.column) && styles.end)}>
                     <Show when={!header.isPlaceholder}>
@@ -843,7 +838,7 @@ function DataTableHeaderCell<Features extends TableFeatures, Data extends RowDat
 /** Render a body row of a data table, marked with its selection, level and expansion. */
 function BodyRow<Features extends TableFeatures, Data extends RowData>(properties: {
     /** The grid the row is part of. */
-    readonly control: DataTableControl<Features, Data>;
+    readonly state: DataTableState<Features, Data>;
     /** Each pinned column's offsets at its edges, by column id. */
     readonly pins: Accessor<ReadonlyMap<string, PinPlace | undefined>>;
     /** The row, with its cells, the same record's newest row as the data changes. */
@@ -854,16 +849,16 @@ function BodyRow<Features extends TableFeatures, Data extends RowData>(propertie
     readonly isOrdered: boolean;
 }): JSX.Element {
     // read the row's cells in the columns' order, its edited column, and its selected runs
-    const control = properties.control;
+    const table = properties.state;
     const slices = useDataTableSlices();
     const id = untrack(() => properties.row.id);
-    const cells = createMemo(() => control.cellsOf(properties.row));
+    const cells = createMemo(() => table.cellsOf(properties.row));
     const edited = createMemo(() => {
-        const edit = control.edit();
+        const edit = table.edit();
 
         return edit?.row === id ? edit.column : undefined;
     });
-    const spans = createMemo(() => control.spansOf(properties.row), { equals: isSameSpans });
+    const spans = createMemo(() => table.spansOf(properties.row), { equals: isSameSpans });
     const first = createMemo(
         () => cells().find((each) => metaOf(each.column).isControl !== true)?.column.id,
     );
@@ -883,12 +878,12 @@ function BodyRow<Features extends TableFeatures, Data extends RowData>(propertie
             <For each={cells()} keyed={(cell) => cell.column.id}>
                 {(cell) => (
                     <DataTableBodyCell
-                        control={control}
+                        state={table}
                         pins={properties.pins}
                         cell={cell()}
                         depth={cell().column.id === first() ? depthOf(properties.row) : 0}
                         isEditing={edited() === cell().column.id}
-                        isInBlock={isInSpans(spans(), control.columnPlaceOf(cell().column.id))}
+                        isInBlock={isInSpans(spans(), table.columnPlaceOf(cell().column.id))}
                     />
                 )}
             </For>
@@ -912,7 +907,7 @@ function BodyRow<Features extends TableFeatures, Data extends RowData>(propertie
 /** Render a body cell: its content, its editor while edited, a checkbox for a yes or no. */
 function DataTableBodyCell<Features extends TableFeatures, Data extends RowData>(properties: {
     /** The grid the cell is a place of. */
-    readonly control: DataTableControl<Features, Data>;
+    readonly state: DataTableState<Features, Data>;
     /** Each pinned column's offsets at its edges, by column id. */
     readonly pins: Accessor<ReadonlyMap<string, PinPlace | undefined>>;
     /** The cell, the same column's newest cell as the data changes. */
@@ -925,7 +920,7 @@ function DataTableBodyCell<Features extends TableFeatures, Data extends RowData>
     readonly isInBlock: boolean;
 }): JSX.Element {
     // read the cell anew only for a changed record or value, which spares its content's elements
-    const { control, pins } = properties;
+    const { state: table, pins } = properties;
     const cell = createMemo(() => properties.cell, {
         equals: (previous, next) =>
             previous.row.original === next.row.original && previous.getValue() === next.getValue(),
@@ -934,7 +929,7 @@ function DataTableBodyCell<Features extends TableFeatures, Data extends RowData>
     // read the cell's key, how it shows its value, and its editor where it edits
     const key = (): CellKey => ({ kind: "body", row: cell().row.id, column: cell().column.id });
     const isRefused = () => {
-        const refusal = control.refusal();
+        const refusal = table.refusal();
 
         return refusal?.row === cell().row.id && refusal.column === cell().column.id;
     };
@@ -942,7 +937,7 @@ function DataTableBodyCell<Features extends TableFeatures, Data extends RowData>
         metaOf(cell().column).editor?.kind === "checkbox" &&
         !isGroupRow(cell().row) &&
         !isGroupCell(cell());
-    const editor = () => control.editorOf(cell());
+    const editor = () => table.editorOf(cell());
     const label = () => labelOf(cell().column);
     const isSelectable = (): boolean => {
         const each: object = cell();
@@ -951,7 +946,7 @@ function DataTableBodyCell<Features extends TableFeatures, Data extends RowData>
     };
 
     // follow the grid for the cell
-    const gridCell = useGridCell(control, key, cell);
+    const gridCell = useGridCell(table, key, cell);
 
     return (
         <TableCell
@@ -959,7 +954,7 @@ function DataTableBodyCell<Features extends TableFeatures, Data extends RowData>
             data-in-range={properties.isInBlock ? "" : undefined}
             data-editing={properties.isEditing ? "" : undefined}
             aria-selected={
-                control.isSelecting() && isSelectable()
+                table.isSelecting() && isSelectable()
                     ? properties.isInBlock
                         ? "true"
                         : "false"
@@ -969,7 +964,7 @@ function DataTableBodyCell<Features extends TableFeatures, Data extends RowData>
                 // edit a cell that edits in a field
                 const each = editor();
                 if (each !== undefined && each.kind !== "checkbox") {
-                    control.begin(cell());
+                    table.begin(cell());
                 }
             }}
             xstyle={[
@@ -979,7 +974,7 @@ function DataTableBodyCell<Features extends TableFeatures, Data extends RowData>
                 isEnd(cell().column) && styles.end,
                 properties.depth > 0 && indent.by(space[2], properties.depth),
                 metaOf(cell().column).isControl !== true && [styles.divided, styles.lined],
-                control.isSelecting() && styles.selecting,
+                table.isSelecting() && styles.selecting,
                 isRefused() && styles.refused,
                 metaOf(cell().column).isControl === true && styles.control,
                 pinStyleOf(pins().get(cell().column.id)),
@@ -999,7 +994,7 @@ function DataTableBodyCell<Features extends TableFeatures, Data extends RowData>
                     >
                         {(each) => (
                             <DataTableCellEditor
-                                control={control}
+                                state={table}
                                 editor={each}
                                 value={cell().getValue()}
                                 label={label()}
@@ -1012,7 +1007,7 @@ function DataTableBodyCell<Features extends TableFeatures, Data extends RowData>
                     aria-label={label()}
                     checked={cell().getValue() === true}
                     disabled={editor() === undefined}
-                    onCheckedChange={(checked) => control.set(cell(), checked)}
+                    onCheckedChange={(checked) => table.set(cell(), checked)}
                     xstyle={styles.box}
                 />
             </Show>
@@ -1073,7 +1068,7 @@ function ColumnResizer<Features extends TableFeatures, Data extends RowData>(pro
     readonly header: Header<Features, Data>;
 }): JSX.Element {
     // read the header and its column, which the table's features may size
-    const tracked = useDataTableState();
+    const tracked = useTableState();
     const header: object = properties.header;
     const column: object = properties.header.column;
     const drag = (event: MouseEvent | TouchEvent) => {
@@ -1236,22 +1231,14 @@ function SpacerRow(properties: {
     );
 }
 
-/** The state of a data table a template reads: its sorting, grouping, selection and expansion. */
-export type DataTableState = Partial<
-    TableState_RowSorting &
-        TableState_ColumnGrouping &
-        TableState_RowSelection &
-        TableState_RowExpanding
->;
-
 /** A table's state, and the slices of it its rows read, each changing apart. */
 interface DataTableSlices {
     /** The whole state. */
-    readonly state: Accessor<DataTableState>;
+    readonly state: Accessor<TableState_All>;
     /** The selected rows. */
-    readonly rowSelection: Accessor<DataTableState["rowSelection"]>;
+    readonly rowSelection: Accessor<TableState_All["rowSelection"]>;
     /** The expanded rows. */
-    readonly expanded: Accessor<DataTableState["expanded"]>;
+    readonly expanded: Accessor<TableState_All["expanded"]>;
     /** Whether a sort or grouping sets the rows' order. */
     readonly isArranged: Accessor<boolean>;
     /** Run a change to a column, then focus its header, else the header that takes its place. */
@@ -1259,7 +1246,7 @@ interface DataTableSlices {
 }
 
 /** Read the nearest data table's state in a header or cell template. */
-export function useDataTableState(): Accessor<DataTableState> {
+export function useTableState(): Accessor<TableState_All> {
     return useDataTableSlices().state;
 }
 
@@ -1288,7 +1275,7 @@ export function DataTableColumnHeader<Features extends TableFeatures, Row extend
     properties: DataTableColumnHeaderProperties<Features, Row, Value>,
 ): JSX.Element {
     // read the column's sort and its place among the sorted columns
-    const tracked = useDataTableState();
+    const tracked = useTableState();
     const locale = useLocale();
     const column = properties.column;
     const sorted = () => follow(tracked, () => column.getIsSorted());
@@ -1815,7 +1802,7 @@ function PageSelection(properties: {
 }): JSX.Element {
     // read the table's selection where rows select
     const locale = useLocale();
-    const tracked = useDataTableState();
+    const tracked = useTableState();
     const table = properties.table;
     if (!isSelectableTable(table)) {
         return null;
@@ -2204,7 +2191,7 @@ function idOf(item: string): string {
 }
 
 /** Report whether a table's sort or grouping sets its rows' order, which rows then follow. */
-function isArranged(table: DataTableState): boolean {
+function isArranged(table: TableState_All): boolean {
     return (table.sorting ?? []).length > 0 || (table.grouping ?? []).length > 0;
 }
 
@@ -2319,12 +2306,12 @@ function isEnd<Features extends TableFeatures, Data extends RowData, Value>(
 /** Take a key on a data table's grid: toggle, edit, clear, or move and extend. */
 function keyDown<Features extends TableFeatures, Data extends RowData>(
     event: KeyboardEvent,
-    control: DataTableControl<Features, Data>,
+    table: DataTableState<Features, Data>,
     direction: Direction,
 ): void {
     // leave keys from outside the cells, a field's keys, and every key during an edit
     const target = event.target;
-    const key = control.focus.current();
+    const key = table.focus.current();
     const element = target instanceof Element ? target.closest<HTMLElement>("th, td") : null;
     const isField =
         target instanceof Element && target.matches("input:not([type=checkbox]), textarea, select");
@@ -2334,13 +2321,13 @@ function keyDown<Features extends TableFeatures, Data extends RowData>(
         (event.defaultPrevented && !isBoxEnter) ||
         element === null ||
         isField ||
-        control.edit() !== undefined ||
+        table.edit() !== undefined ||
         key === undefined
     ) {
         return;
     }
-    const cell = control.cellAt(key);
-    const editor = cell === undefined ? undefined : control.editorOf(cell);
+    const cell = table.cellAt(key);
+    const editor = cell === undefined ? undefined : table.editorOf(cell);
     const isPlain = !event.ctrlKey && !event.metaKey && !event.altKey;
     const arrow = ARROWS[event.key];
 
@@ -2355,7 +2342,7 @@ function keyDown<Features extends TableFeatures, Data extends RowData>(
     // toggle a checkbox cell with Enter, as Space does
     else if (cell !== undefined && editor?.kind === "checkbox" && event.key === "Enter") {
         event.preventDefault();
-        control.set(cell, cell.getValue() !== true);
+        table.set(cell, cell.getValue() !== true);
     }
     // edit a cell with Enter or F2, as spreadsheets do
     else if (
@@ -2365,7 +2352,7 @@ function keyDown<Features extends TableFeatures, Data extends RowData>(
         (event.key === "Enter" || event.key === "F2")
     ) {
         event.preventDefault();
-        control.begin(cell);
+        table.begin(cell);
     }
     // edit a text or number cell by typing over it
     else if (
@@ -2376,28 +2363,28 @@ function keyDown<Features extends TableFeatures, Data extends RowData>(
         event.key !== " "
     ) {
         event.preventDefault();
-        control.begin(cell, event.key);
+        table.begin(cell, event.key);
     }
     // clear the selected block, else the cell, with Delete or Backspace
     else if (cell !== undefined && (event.key === "Delete" || event.key === "Backspace")) {
         event.preventDefault();
-        control.clear();
+        table.clear();
     }
     // extend the selected block with Shift and an arrow, the focus staying where it began
-    else if (cell !== undefined && control.isSelecting() && event.shiftKey && arrow !== undefined) {
+    else if (cell !== undefined && table.isSelecting() && event.shiftKey && arrow !== undefined) {
         event.preventDefault();
-        control.extend(cell, arrow(direction));
+        table.extend(cell, arrow(direction));
     }
     // drop the block back to the focused cell with Escape
-    else if (cell !== undefined && control.isSelecting() && event.key === "Escape") {
-        control.select(cell);
+    else if (cell !== undefined && table.isSelecting() && event.key === "Escape") {
+        table.select(cell);
     }
     // move the focus, selecting the body cell it lands on
     else {
-        const moved = control.focus.move(event, direction);
-        const landed = moved === undefined ? undefined : control.cellAt(moved);
+        const moved = table.focus.move(event, direction);
+        const landed = moved === undefined ? undefined : table.cellAt(moved);
         if (landed !== undefined) {
-            control.select(landed);
+            table.select(landed);
         }
     }
 }
@@ -2405,7 +2392,7 @@ function keyDown<Features extends TableFeatures, Data extends RowData>(
 /** Render the field a cell is edited in: text, a number, a date, or a choice. */
 function DataTableCellEditor<Features extends TableFeatures, Data extends RowData>(properties: {
     /** The grid whose edit the field is. */
-    readonly control: DataTableControl<Features, Data>;
+    readonly state: DataTableState<Features, Data>;
     /** The column's editor. */
     readonly editor: DataTableEditor;
     /** The cell's value. */
@@ -2415,9 +2402,9 @@ function DataTableCellEditor<Features extends TableFeatures, Data extends RowDat
 }): JSX.Element {
     // begin from typed text, else from the value, the caret at its end once the field shows
     const locale = useLocale();
-    const control = properties.control;
+    const table = properties.state;
     const editor = untrack(() => properties.editor);
-    const initial = untrack(() => control.edit()?.initial);
+    const initial = untrack(() => table.edit()?.initial);
     let editorElement: HTMLInputElement | HTMLSelectElement | undefined;
     onSettled(() =>
         untrack(() => {
@@ -2448,8 +2435,8 @@ function DataTableCellEditor<Features extends TableFeatures, Data extends RowDat
     // end an edit whose row leaves the table with the text it has
     onCleanup(() =>
         untrack(() => {
-            if (editorElement !== undefined && control.edit() !== undefined) {
-                control.leave(textOf(editorElement));
+            if (editorElement !== undefined && table.edit() !== undefined) {
+                table.leave(textOf(editorElement));
             }
         }),
     );
@@ -2460,13 +2447,13 @@ function DataTableCellEditor<Features extends TableFeatures, Data extends RowDat
     ) => {
         if (event.key === "Enter") {
             event.preventDefault();
-            control.commit(textOf(event.currentTarget), "down");
+            table.commit(textOf(event.currentTarget), "down");
         } else if (event.key === "Tab") {
             event.preventDefault();
-            control.commit(textOf(event.currentTarget), event.shiftKey ? "previous" : "next");
+            table.commit(textOf(event.currentTarget), event.shiftKey ? "previous" : "next");
         } else if (event.key === "Escape") {
             event.preventDefault();
-            control.cancel();
+            table.cancel();
         }
     };
 
@@ -2475,9 +2462,9 @@ function DataTableCellEditor<Features extends TableFeatures, Data extends RowDat
         event: FocusEvent & { readonly currentTarget: HTMLInputElement | HTMLSelectElement },
     ) =>
         untrack(() =>
-            control.edit() === undefined ? undefined : control.leave(textOf(event.currentTarget)),
+            table.edit() === undefined ? undefined : table.leave(textOf(event.currentTarget)),
         );
-    const isInvalid = () => (control.edit()?.isInvalid === true ? "true" : undefined);
+    const isInvalid = () => (table.edit()?.isInvalid === true ? "true" : undefined);
 
     return (
         <Show
@@ -2536,12 +2523,12 @@ interface GridCellAttributes extends Record<"ref", (element: HTMLTableCellElemen
 
 /** Make a cell one place of its data table's grid, a body cell a place of its cell selection. */
 function useGridCell<Features extends TableFeatures, Data extends RowData>(
-    control: DataTableControl<Features, Data>,
+    table: DataTableState<Features, Data>,
     key: () => CellKey,
     cell: () => object | undefined,
 ): GridCellAttributes {
     // read the grid's focus and take the cell's element
-    const focus = control.focus;
+    const focus = table.focus;
     let element: HTMLTableCellElement | undefined;
 
     // focus the cell's single control, else the cell, unless the focus already rests inside it
@@ -2579,9 +2566,9 @@ function useGridCell<Features extends TableFeatures, Data extends RowData>(
         },
         onFocusIn: () => {
             // hand the focus back to an open edit's field, which only Escape or a value ends
-            const edit = control.edit();
-            if (edit !== undefined && !control.isEditing(key())) {
-                control.focusEdit(edit);
+            const edit = table.edit();
+            if (edit !== undefined && !table.isEditing(key())) {
+                table.focusEdit(edit);
 
                 return;
             }
@@ -2589,14 +2576,14 @@ function useGridCell<Features extends TableFeatures, Data extends RowData>(
             // follow the focus in, selecting a body cell the selected block leaves out
             focus.focusIn(key());
             const each = cell();
-            const body = control.cellAt(key());
+            const body = table.cellAt(key());
             if (
                 each !== undefined &&
                 body !== undefined &&
                 isSelectableCell(each) &&
                 !each.getIsSelected()
             ) {
-                control.select(body);
+                table.select(body);
             }
         },
         onMouseDown: (event) => {

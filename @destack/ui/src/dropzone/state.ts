@@ -46,7 +46,7 @@ export interface DropzoneFile {
 }
 
 /** A zone as its parts read it and hand it files. */
-export class DropzoneControl {
+export class DropzoneState {
     /** The options, read as they change. */
     readonly #options: DropzoneOptions;
     /** Whether a drag is over it. */
@@ -236,10 +236,10 @@ export class DropzoneControl {
 }
 
 /** The nearest zone, null outside one. */
-export const DropzoneContext = createContext<DropzoneControl | null>(null);
+export const DropzoneContext = createContext<DropzoneState | null>(null);
 
 /** Read the nearest zone, refusing a part outside one. */
-export function useDropzone(): DropzoneControl {
+export function useDropzone(): DropzoneState {
     const zone = useContext(DropzoneContext);
     if (zone === null) {
         throw new TypeError("a part of a zone needs a zone around it");

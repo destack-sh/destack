@@ -31,7 +31,7 @@ import { Icon } from "../icon/index.ts";
 import { TopLayer } from "../layer/index.ts";
 import { type AnchorBox, Position, PositionPopover } from "../position/index.ts";
 import { mergeProperties } from "../render/index.ts";
-import { type TextEditorControl, useTextEditor } from "./control.ts";
+import { type TextEditorState, useTextEditor } from "./state.ts";
 
 /** The gap between the handle and its line, in pixels. */
 const GAP = 4;
@@ -98,9 +98,9 @@ const styles = style.create({
 });
 
 /** The handle next to the pointed line. */
-export class TextEditorHandleControl {
+export class TextEditorHandleState {
     /** The editor. */
-    readonly editor: TextEditorControl;
+    readonly editor: TextEditorState;
     /** The index of the line, undefined while hidden. */
     readonly line: Accessor<number | undefined>;
     /** Move to another line, or hide. */
@@ -125,7 +125,7 @@ export class TextEditorHandleControl {
     readonly #popovers: Partial<Record<TextEditorGripTarget, PositionPopover>>;
 
     /** Place the handle next to an editor's lines and drag them. */
-    constructor(editor: TextEditorControl, manager: DragManager) {
+    constructor(editor: TextEditorState, manager: DragManager) {
         // track the line
         const [line, setLine] = createSignal<number | undefined>(undefined, { ownedWrite: true });
         this.editor = editor;
@@ -400,25 +400,25 @@ export function TextEditorHandle(): JSX.Element {
     const editor = useTextEditor();
     const drags = useDragManager();
     const locale = useLocale();
-    const control = new TextEditorHandleControl(editor, drags.manager);
+    const handle = new TextEditorHandleState(editor, drags.manager);
     createEffect(
-        () => [control.line(), control.cell(), editor.lines()],
-        () => control.sync(),
+        () => [handle.line(), handle.cell(), editor.lines()],
+        () => handle.sync(),
     );
-    onCleanup(() => control.sync(false));
+    onCleanup(() => handle.sync(false));
     createEffect(editor.content, (element) => {
         if (element === undefined) {
             return undefined;
         }
         const stopping = new AbortController();
         const { signal } = stopping;
-        element.addEventListener("pointermove", (event) => control.point(event.target), {
+        element.addEventListener("pointermove", (event) => handle.point(event.target), {
             signal,
             passive: true,
         });
 
         // follow the tapped line too, as a finger moves no pointer before it taps
-        element.addEventListener("pointerdown", (event) => control.point(event.target), {
+        element.addEventListener("pointerdown", (event) => handle.point(event.target), {
             signal,
             passive: true,
         });
@@ -426,10 +426,10 @@ export function TextEditorHandle(): JSX.Element {
         // hide as a mouse or pen leaves, and leave the tapped line shown as a finger lifts
         element.addEventListener(
             "pointerleave",
-            (event) => event.pointerType !== "touch" && control.leave(event.relatedTarget),
+            (event) => event.pointerType !== "touch" && handle.leave(event.relatedTarget),
             { signal },
         );
-        element.addEventListener("keydown", () => control.hide(), { signal });
+        element.addEventListener("keydown", () => handle.hide(), { signal });
 
         return () => stopping.abort();
     });
@@ -438,26 +438,26 @@ export function TextEditorHandle(): JSX.Element {
         <>
             {/* Grips beside the line, beside the cell's row, and above its column */}
             <TextEditorGrip
-                control={control}
+                state={handle}
                 target="line"
                 label={locale().render(t.context("action")`Open block menu`)}
                 isDraggable
             />
             <TextEditorGrip
-                control={control}
+                state={handle}
                 target="row"
                 label={locale().render(t.context("action")`Open row menu`)}
                 isDraggable={false}
             />
             <TextEditorGrip
-                control={control}
+                state={handle}
                 target="column"
                 label={locale().render(t.context("action")`Open column menu`)}
                 isDraggable={false}
             />
 
             {/* Drop target and preview */}
-            <Show when={control.drop()}>
+            <Show when={handle.drop()}>
                 {(box) => (
                     <div
                         aria-hidden="true"
@@ -466,7 +466,7 @@ export function TextEditorHandle(): JSX.Element {
                     />
                 )}
             </Show>
-            <DragPreview manager={drags.manager} element={() => control.lifted()} />
+            <DragPreview manager={drags.manager} element={() => handle.lifted()} />
             <Show when={!drags.isShared}>
                 <DragAnnouncer manager={drags.manager} />
             </Show>
@@ -477,7 +477,7 @@ export function TextEditorHandle(): JSX.Element {
 /** Render a grip: a press selects, a drag moves lines, and a click opens the menu. */
 function TextEditorGrip(properties: {
     /** The handle. */
-    readonly control: TextEditorHandleControl;
+    readonly state: TextEditorHandleState;
     /** What it stands for. */
     readonly target: TextEditorGripTarget;
     /** The accessible label. */
@@ -488,9 +488,9 @@ function TextEditorGrip(properties: {
     // stand beside the line or row, or above the column
     const { scheduler } = useEnvironment();
     const actions = useActions();
-    const { control, target } = properties;
+    const { state: handle, target } = properties;
     const side = target === "column" ? "top" : "left";
-    const press = (event: PointerEvent | MouseEvent) => control.press(target, event.shiftKey);
+    const press = (event: PointerEvent | MouseEvent) => handle.press(target, event.shiftKey);
 
     return (
         <div
@@ -499,9 +499,9 @@ function TextEditorGrip(properties: {
             data-target={target}
             ref={(element: HTMLElement) => {
                 TopLayer.of(element).watch(element, scheduler);
-                control.setContent(target, element);
+                handle.setContent(target, element);
             }}
-            onPointerLeave={(event) => control.leave(event.relatedTarget)}
+            onPointerLeave={(event) => handle.leave(event.relatedTarget)}
             {...style.attrs(
                 ...Position.beside(side, target === "column" ? "center" : "start"),
                 Position.offset(side, target === "line" ? GAP : -CELL_GRIP / 2),
@@ -515,7 +515,7 @@ function TextEditorGrip(properties: {
                 aria-haspopup="menu"
                 aria-label={properties.label}
                 {...mergeProperties(
-                    properties.isDraggable ? control.draggable.pointerAttributes() : {},
+                    properties.isDraggable ? handle.draggable.pointerAttributes() : {},
                     { onPointerDown: press },
                 )}
                 onClick={(event) => {

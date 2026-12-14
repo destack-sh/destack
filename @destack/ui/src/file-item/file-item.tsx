@@ -31,11 +31,11 @@ import {
 } from "../render/index.ts";
 import {
     FileItemContext,
-    FileItemControl,
+    FileItemState,
     type FileItemLayout,
     type FileItemOptions,
     useFileItem,
-} from "./control.ts";
+} from "./state.ts";
 import type { FileKind } from "./kind.ts";
 import { describeReason } from "./limits.ts";
 import { FileSize } from "./size.ts";
@@ -292,10 +292,7 @@ export const FileItem = defineComponent({
                 return properties.layout ?? groupLayout();
             },
         });
-        const control = new FileItemControl(
-            item,
-            () => group === null || group.focus.isActive(key),
-        );
+        const file = new FileItemState(item, () => group === null || group.focus.isActive(key));
         const rest = omit(
             properties,
             "file",
@@ -313,17 +310,17 @@ export const FileItem = defineComponent({
         const handlers = [
             placeItems({ targets: () => [key], reference: () => properties.reference }),
             handle(openItem, {
-                isEnabled: () => control.isOpenable,
+                isEnabled: () => file.isOpenable,
                 run: () => opens(element)?.click(),
             }),
             handle(removeItems, {
-                isEnabled: (place) => isGrouped && place === element && control.isRemovable,
-                run: () => control.remove(),
+                isEnabled: (place) => isGrouped && place === element && file.isRemovable,
+                run: () => file.remove(),
             }),
-            handle(retryItem, { isEnabled: () => control.isRetryable, run: () => control.retry() }),
+            handle(retryItem, { isEnabled: () => file.isRetryable, run: () => file.retry() }),
         ];
-        const isCard = (): boolean => control.layout === "card";
-        const isSmall = (): boolean => control.size === "sm";
+        const isCard = (): boolean => file.layout === "card";
+        const isSmall = (): boolean => file.size === "sm";
         const isSmallRow = (): boolean => isSmall() && !isCard();
 
         return renderElement(
@@ -335,8 +332,8 @@ export const FileItem = defineComponent({
                 styles.item,
                 isCard() ? styles.card : styles.row,
                 isSmallRow() && styles.rowSmall,
-                control.isOpenable && styles.opens,
-                control.isFailed && styles.failed,
+                file.isOpenable && styles.opens,
+                file.isFailed && styles.failed,
                 isGrouped && state.focus,
             ],
             {
@@ -348,35 +345,35 @@ export const FileItem = defineComponent({
                 onKeyDown: (event: KeyboardEvent & { readonly currentTarget: Element }) => {
                     // open it by Space, as a button does
                     const isOwn = isGrouped && event.target === event.currentTarget;
-                    if (isOwn && event.key === " " && control.isOpenable) {
+                    if (isOwn && event.key === " " && file.isOpenable) {
                         event.preventDefault();
                         opens(element)?.click();
                     }
                 },
                 get "data-layout"() {
-                    return control.layout;
+                    return file.layout;
                 },
                 get "data-size"() {
-                    return control.size;
+                    return file.size;
                 },
                 get "data-state"() {
-                    return control.status;
+                    return file.status;
                 },
                 role: isGrouped ? "listitem" : undefined,
                 get children() {
                     return (
-                        <FileItemContext value={control}>
+                        <FileItemContext value={file}>
                             {contentOr(properties, () => (
                                 <>
                                     <FileItemOpen />
                                     <FileItemMedia />
                                     <FileItemContent>
                                         <FileItemTitle />
-                                        <Show when={!isSmallRow() || control.status !== "done"}>
+                                        <Show when={!isSmallRow() || file.status !== "done"}>
                                             <FileItemDescription />
                                         </Show>
                                     </FileItemContent>
-                                    <Show when={control.isRetryable || control.isRemovable}>
+                                    <Show when={file.isRetryable || file.isRemovable}>
                                         <FileItemActions />
                                     </Show>
                                 </>
@@ -751,7 +748,7 @@ function opens(item: HTMLElement | undefined): HTMLElement | null {
 }
 
 /** Write why a file could not be sent: in the app's words, as a refusal, or as its upload ended. */
-function describeFailure({ error, reason }: FileItemControl, locale: Localization): string {
+function describeFailure({ error, reason }: FileItemState, locale: Localization): string {
     if (typeof error === "string") {
         return error;
     } else if (error !== undefined) {
@@ -766,7 +763,7 @@ function describeFailure({ error, reason }: FileItemControl, locale: Localizatio
 }
 
 /** Write what a file is, how far it is sent, or why it failed. */
-function describe(item: FileItemControl, locale: Localization): string {
+function describe(item: FileItemState, locale: Localization): string {
     // write why it failed, or how far it is
     const { file, status } = item;
     if (item.isFailed) {

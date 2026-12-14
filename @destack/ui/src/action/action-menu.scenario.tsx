@@ -18,7 +18,7 @@ import { ActionBar } from "./action-bar.tsx";
 import {
     GridList,
     GridListCell,
-    GridListControl,
+    GridListState,
     GridListProvider,
     GridListViewport,
 } from "../grid-list/index.ts";
@@ -102,7 +102,7 @@ function Notes(): JSX.Element {
         void setNotes((all) =>
             all.map((note) => (ids.includes(note.id) ? { ...note, shelf } : note)),
         );
-    const list = new GridListControl<Note>({
+    const list = new GridListState<Note>({
         sections: () => [{ key: "notes", items: notes() }],
         key: (note) => note.id,
         text: (note) => note.title,
@@ -156,9 +156,9 @@ function Notes(): JSX.Element {
     return (
         <div {...style.attrs(styles.page)}>
             <Stack>
-                <GridListProvider control={list}>
+                <GridListProvider state={list}>
                     <GridListViewport>
-                        <GridList control={list} aria-label="Notes" label={(note) => note.title}>
+                        <GridList state={list} aria-label="Notes" label={(note) => note.title}>
                             {(cell) => (
                                 <GridListCell
                                     {...omit(cell, "item")}

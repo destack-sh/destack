@@ -15,7 +15,7 @@ import {
     TimelineTrack,
     TimelineBody,
     TimelineCell,
-    type TimelineControl,
+    type TimelineState,
     TimelineColumn,
     TimelineGrid,
     TimelineCorner,
@@ -1665,26 +1665,26 @@ test("fold and unfold all", () => {
             color: "green",
         },
     ];
-    let control: TimelineControl | undefined;
+    let timeline: TimelineState | undefined;
     const { container } = render(() => (
         <Timeline items={items} timeZone="UTC" rowHeight={32}>
             <TimelineBody>
                 <TimelineRowList />
             </TimelineBody>
-            <Probe read={(read) => (control = read)} />
+            <Probe read={(read) => (timeline = read)} />
         </Timeline>
     ));
     const state = () => ({
         rows: rowsOf(container).length,
         rollups: container.querySelectorAll("[data-slot=timeline-rollup]").length,
     });
-    control?.tree.collapseAll();
+    timeline?.tree.collapseAll();
     flush();
     const collapsed = state();
-    control?.tree.expandAll();
+    timeline?.tree.expandAll();
     flush();
     const expanded = state();
-    control?.tree.collapseAll();
+    timeline?.tree.collapseAll();
     flush();
     container.querySelector<HTMLElement>("[data-slot=timeline-row]")?.focus();
     press(container, "*");
@@ -1696,8 +1696,8 @@ test("fold and unfold all", () => {
     });
 });
 
-/** Hand a test the nearest timeline's control. */
-function Probe(properties: { readonly read: (control: TimelineControl) => void }): JSX.Element {
+/** Hand a test the nearest timeline's state. */
+function Probe(properties: { readonly read: (timeline: TimelineState) => void }): JSX.Element {
     properties.read(useTimeline());
 
     return null;
@@ -2037,23 +2037,23 @@ test("shade nothing on offset axes", () => {
     // a trace of a Saturday, an hour long, zoomed in past its shortest window
     measureElements();
     const start = Date.UTC(2026, 10, 21);
-    let control: TimelineControl | undefined;
+    let timeline: TimelineState | undefined;
     const { container } = render(() => (
         <Timeline
             items={[{ key: "run", label: "Run", start, end: start + 3_600_000 }]}
             axis="offset"
         >
-            <Probe read={(each) => (control = each)} />
+            <Probe read={(each) => (timeline = each)} />
             <TimelineBody />
         </Timeline>
     ));
     flush();
     const shades = container.querySelectorAll("[data-slot=timeline-non-working]").length;
     for (let count = 0; count < 60; count += 1) {
-        control?.window.zoom(2, 0.5);
+        timeline?.window.zoom(2, 0.5);
         flush();
     }
-    const range = control?.window.range();
+    const range = timeline?.window.range();
 
     expect({ shades, length: (range?.end ?? 0) - (range?.start ?? 0) }).toEqual({
         shades: 0,
@@ -2064,16 +2064,16 @@ test("shade nothing on offset axes", () => {
 test("land offsets on marks", () => {
     // a trace that starts 37 milliseconds past a round time
     measureElements();
-    let control: TimelineControl | undefined;
+    let timeline: TimelineState | undefined;
     render(() => (
         <Timeline items={[{ key: "run", label: "Run", start: 1037, end: 2037 }]} axis="offset">
-            <Probe read={(each) => (control = each)} />
+            <Probe read={(each) => (timeline = each)} />
             <TimelineBody />
         </Timeline>
     ));
     flush();
-    const marks = control?.window.ticks().map((tick) => tick.at) ?? [];
-    const landed = control?.window.snap(1250, "start");
+    const marks = timeline?.window.ticks().map((tick) => tick.at) ?? [];
+    const landed = timeline?.window.snap(1250, "start");
 
     expect({ landed, isMark: marks.includes(landed ?? 0) }).toEqual({ landed: 1237, isMark: true });
 });

@@ -43,10 +43,10 @@ import { useListBox } from "../list-box/index.ts";
 import {
     type PaletteIcon,
     type PaletteItem,
-    PaletteControl,
+    PaletteState,
     type PalettePage,
     type PaletteResults,
-} from "./control.ts";
+} from "./state.ts";
 
 /** The styles of a palette's actions panel and its entries' marks. */
 const styles = style.create({
@@ -132,7 +132,7 @@ function PaletteContent(properties: {
     const command = useCommand();
     const list = useListBox();
     let search: HTMLInputElement | undefined;
-    const control = new PaletteControl({
+    const state = new PaletteState({
         command,
         root: () => properties.root,
         uses: () => properties.uses,
@@ -144,7 +144,7 @@ function PaletteContent(properties: {
     // rank the shown page's entries while open, and leave the last ones as it closes
     const isOpen = useContext(OpenContext);
     const results = createMemo<PaletteResults>((last) =>
-        isOpen() ? control.results() : (last ?? NONE),
+        isOpen() ? state.results() : (last ?? NONE),
     );
     const entries = createMemo(() => [
         ...results().recent,
@@ -165,23 +165,23 @@ function PaletteContent(properties: {
         const shortcut = item?.actions.find(
             (action) => action.shortcut !== undefined && keyboard.matches(action.shortcut, event),
         );
-        if (control.acting() !== undefined && event.key === "Escape") {
+        if (state.acting() !== undefined && event.key === "Escape") {
             event.preventDefault();
-            control.act(undefined);
+            state.act(undefined);
         } else if (item === undefined) {
             return;
         } else if (keyboard.matches("mod+k", event)) {
             event.preventDefault();
-            control.act(control.acting() === undefined ? item : undefined);
+            state.act(state.acting() === undefined ? item : undefined);
         } else if (second !== undefined && keyboard.matches("mod+enter", event)) {
             event.preventDefault();
-            control.run(item, second).catch(reportError);
+            state.run(item, second).catch(reportError);
         } else if (event.key === "Tab" && !event.shiftKey && item.page !== undefined) {
             event.preventDefault();
-            control.drill(item);
+            state.drill(item);
         } else if (shortcut !== undefined) {
             event.preventDefault();
-            control.run(item, shortcut).catch(reportError);
+            state.run(item, shortcut).catch(reportError);
         }
     };
 
@@ -190,14 +190,14 @@ function PaletteContent(properties: {
             <CommandInput
                 ref={(element) => (search = element)}
                 placeholder={
-                    control.page().placeholder ?? locale().render(t`Search or run a command`)
+                    state.page().placeholder ?? locale().render(t`Search or run a command`)
                 }
                 onKeyDown={keys}
             />
             <CommandBody>
                 <CommandList>
                     <CommandEmpty>
-                        {control.isPending()
+                        {state.isPending()
                             ? locale().render(t.context("option")`Searching…`)
                             : locale().render(t.context("title")`No results.`)}
                     </CommandEmpty>
@@ -207,7 +207,7 @@ function PaletteContent(properties: {
                                 {locale().render(t.context("title")`Recent`)}
                             </CommandGroupLabel>
                             <For each={results().recent} keyed={(item) => item.id}>
-                                {(item) => <PaletteEntry item={item()} control={control} />}
+                                {(item) => <PaletteEntry item={item()} state={state} />}
                             </For>
                         </CommandGroup>
                     </Show>
@@ -219,7 +219,7 @@ function PaletteContent(properties: {
                                     {(item) => (
                                         <PaletteEntry
                                             item={item()}
-                                            control={control}
+                                            state={state}
                                             text={result().group.text?.()}
                                         />
                                     )}
@@ -239,7 +239,7 @@ function PaletteContent(properties: {
                 </Show>
             </CommandBody>
             <CommandFooter>
-                <CommandFooterLocation>{control.page().title}</CommandFooterLocation>
+                <CommandFooterLocation>{state.page().title}</CommandFooterLocation>
                 <Show when={highlighted()}>
                     {(item) => (
                         <>
@@ -260,13 +260,13 @@ function PaletteContent(properties: {
                     )}
                 </Show>
             </CommandFooter>
-            <Show when={control.acting()}>
+            <Show when={state.acting()}>
                 {(item) => (
                     <ActionsPanel
                         item={item()}
-                        control={control}
+                        state={state}
                         onClose={() => {
-                            control.act(undefined);
+                            state.act(undefined);
                             search?.focus();
                         }}
                     />
@@ -281,7 +281,7 @@ function PaletteEntry(properties: {
     /** The entry. */
     readonly item: PaletteItem;
     /** The palette, which runs it. */
-    readonly control: PaletteControl;
+    readonly state: PaletteState;
     /** The text it matches, the typed one when absent. */
     readonly text?: string | undefined;
 }): JSX.Element {
@@ -295,9 +295,9 @@ function PaletteEntry(properties: {
                 // open the entry's page when it has no action, else run its first action
                 const { item } = properties;
                 if (item.actions.length === 0) {
-                    properties.control.drill(item);
+                    properties.state.drill(item);
                 } else {
-                    properties.control.run(item).catch(reportError);
+                    properties.state.run(item).catch(reportError);
                 }
             }}
         >
@@ -347,7 +347,7 @@ function ActionsPanel(properties: {
     /** The entry whose actions the panel lists. */
     readonly item: PaletteItem;
     /** The palette, which runs them. */
-    readonly control: PaletteControl;
+    readonly state: PaletteState;
     /** Close the panel and return to the palette's search. */
     readonly onClose: () => void;
 }): JSX.Element {
@@ -383,7 +383,7 @@ function ActionsPanel(properties: {
                                     keywords={[action.title]}
                                     xstyle={action.isDestructive === true && styles.destructive}
                                     onSelect={() =>
-                                        void properties.control.run(properties.item, action)
+                                        void properties.state.run(properties.item, action)
                                     }
                                 >
                                     <CommandItemIcon>{iconOf(action.icon)}</CommandItemIcon>

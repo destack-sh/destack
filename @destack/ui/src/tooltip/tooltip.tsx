@@ -27,7 +27,7 @@ import {
 import { HoverPopover } from "../popover/index.ts";
 import { type Anchor, Position, PositionAnchor, ANCHOR_PROPERTIES } from "../position/index.ts";
 import {
-    controlOf,
+    stateOf,
     OpenChange,
     type OpenChildren,
     type OpenProperties,
@@ -61,7 +61,7 @@ const TOOLTIP_CONTENT_PROPERTIES = {
 };
 
 /** A tooltip: a hover popover that shows at once and without motion while its group is warm. */
-export class TooltipControl<Payload = unknown> extends HoverPopover<Payload> {
+export class TooltipState<Payload = unknown> extends HoverPopover<Payload> {
     /** Whether the tooltip shows without motion: warm, or opened by the keyboard. */
     readonly isInstant: Accessor<boolean>;
     /** The group the tooltip shows and hides in. */
@@ -112,7 +112,7 @@ export class TooltipControl<Payload = unknown> extends HoverPopover<Payload> {
 }
 
 /** The tooltip of the nearest tooltip root, null outside one. */
-export const TooltipContext = createContext<TooltipControl | null>(null);
+export const TooltipContext = createContext<TooltipState | null>(null);
 
 /** The tooltips that show one after another without waiting, after the last one hid. */
 export class TooltipGroup {
@@ -218,7 +218,7 @@ export interface TooltipOptions extends OpenProperties {
 /** The properties of a tooltip root, its open state included. */
 export interface TooltipProperties<Payload = unknown> extends TooltipOptions {
     /** The tooltip that triggers elsewhere open, which holds the open state in the root's place. */
-    readonly control?: TooltipControl<Payload>;
+    readonly state?: TooltipState<Payload>;
     /** The trigger and content, or what it shows for the trigger it opened from. */
     readonly children?: OpenChildren<Payload>;
 }
@@ -226,7 +226,7 @@ export interface TooltipProperties<Payload = unknown> extends TooltipOptions {
 /** The properties of a tooltip's trigger, a native button's attributes included. */
 export type TooltipTriggerProperties<Payload = unknown> = ElementProperties &
     Omit<JSX.ButtonHTMLAttributes<HTMLButtonElement>, "class" | "style"> &
-    TriggerProperties<Payload, TooltipControl<Payload>>;
+    TriggerProperties<Payload, TooltipState<Payload>>;
 
 /** The properties of a tooltip's content besides its declared ones: its anchor and gap. */
 export interface TooltipContentAttributes extends Omit<
@@ -244,7 +244,7 @@ export interface TooltipContentAttributes extends Omit<
 }
 
 /** Read the tooltip of the nearest tooltip root, refusing elements outside one. */
-export function useTooltip(): TooltipControl {
+export function useTooltip(): TooltipState {
     const tooltip = useContext(TooltipContext);
     if (tooltip === null) {
         throw new TypeError("tooltip elements need a tooltip root around them");
@@ -256,7 +256,7 @@ export function useTooltip(): TooltipControl {
 /** Connect a trigger to the tooltip that describes it. */
 export function Tooltip<Payload = unknown>(properties: TooltipProperties<Payload>): JSX.Element {
     // take the caller's tooltip, else one of its own
-    const tooltip = controlOf(properties, () => new TooltipControl<Payload>(properties));
+    const tooltip = stateOf(properties, () => new TooltipState<Payload>(properties));
 
     return (
         <TooltipContext value={tooltip}>{tooltip.state.render(properties.children)}</TooltipContext>
@@ -268,9 +268,9 @@ export function TooltipTrigger<Payload = unknown>(
     properties: TooltipTriggerProperties<Payload>,
 ): JSX.Element {
     // show its root's tooltip, or the one it is given from elsewhere
-    const given = untrack(() => properties.control);
+    const given = untrack(() => properties.state);
     const tooltip = given ?? useTooltip();
-    const rest = omit(properties, "control", "payload");
+    const rest = omit(properties, "state", "payload");
     let element: HTMLElement | undefined;
     const change = (reason: OpenReason, target: HTMLElement, event?: Event) =>
         new OpenChange(reason, event, { element: target, payload: properties.payload });

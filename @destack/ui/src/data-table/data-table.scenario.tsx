@@ -57,7 +57,7 @@ import {
     orderColumn,
     selectionColumn,
 } from "./data-table.tsx";
-import { type DataTableCellChange, DataTableEditor } from "./control.ts";
+import { type DataTableCellChange, DataTableEditor } from "./state.ts";
 import { createTable } from "./table.ts";
 import { defineScenario } from "@destack/scenario";
 import { viewInteraction } from "@destack/view/scenario";

@@ -19,7 +19,7 @@ import {
 } from "@destack/view";
 import {
     AutocompleteContext,
-    AutocompleteControl,
+    AutocompleteState,
     AutocompleteInput,
     type AutocompleteInputProperties,
     type AutocompleteValueProperties,
@@ -30,7 +30,7 @@ import {
     GridList,
     GridListCell,
     type GridListCellProperties,
-    GridListControl,
+    GridListState,
     ColumnFit,
     type GridListElementProperties,
     GridListEmpty,
@@ -150,15 +150,15 @@ const styles = style.create({
 });
 
 /** The grid an icon picker's parts share. */
-export interface IconPickerControl {
+export interface IconPickerState {
     /** The grid of the icons the search finds. */
-    readonly grid: GridListControl<CoreIconName>;
+    readonly grid: GridListState<CoreIconName>;
     /** Render a cell of the grid. */
     readonly cell: (properties: GridListCellProperties<CoreIconName>) => JSX.Element;
 }
 
 /** The nearest icon picker's grid, null outside one. */
-const IconPickerContext = createContext<IconPickerControl | null>(null);
+const IconPickerContext = createContext<IconPickerState | null>(null);
 
 /** The properties people change in an icon picker's controls and inspector. */
 const ICON_PICKER_PROPERTIES = {
@@ -189,10 +189,10 @@ export const IconPicker = defineComponent({
         // load the icons once and lay out the ones the search finds by category
         const locale = useLocale();
         const rest = omit(properties, "onIconSelect", "columns", "cell");
-        const autocomplete = new AutocompleteControl({});
+        const autocomplete = new AutocompleteState({});
         const icons = createMemo(async () => await loadIcons());
         const fit = new ColumnFit(() => properties.columns);
-        const grid = new GridListControl<CoreIconName>({
+        const grid = new GridListState<CoreIconName>({
             sections: () =>
                 layOutIcons(icons(), autocomplete.value().trim().toLowerCase(), locale()),
             key: (icon) => icon,
@@ -201,15 +201,15 @@ export const IconPicker = defineComponent({
             autocomplete,
             onAction: (icon) => properties.onIconSelect(icon),
         });
-        const control: IconPickerControl = {
+        const state: IconPickerState = {
             grid,
             cell: (cell) => (properties.cell ?? IconPickerIcon)(cell),
         };
 
         return (
-            <IconPickerContext value={control}>
+            <IconPickerContext value={state}>
                 <AutocompleteContext value={autocomplete}>
-                    <GridListProvider control={grid}>
+                    <GridListProvider state={grid}>
                         {renderElement(
                             "div",
                             "icon-picker",
@@ -279,7 +279,7 @@ export function IconPickerContent(
                 {locale().render(t`No icon found`)}
             </GridListEmpty>
             <GridList
-                control={picker.grid}
+                state={picker.grid}
                 aria-label={locale().render(t.context("title")`Icons`)}
                 data-slot="icon-picker-list"
                 label={(icon) => icon}
@@ -410,7 +410,7 @@ function layOutIcons(
 }
 
 /** Read the nearest icon picker, refusing a part outside one. */
-export function useIconPicker(): IconPickerControl {
+export function useIconPicker(): IconPickerState {
     const picker = useContext(IconPickerContext);
     if (picker === null) {
         throw new TypeError("an icon picker part needs an icon picker around it");

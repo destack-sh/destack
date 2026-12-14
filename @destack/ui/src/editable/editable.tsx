@@ -21,7 +21,7 @@ import {
     useLocale,
 } from "@destack/view";
 import { Button, type ButtonProperties } from "../button/index.ts";
-import { type FieldControl, readText, useFieldControl, useFieldValue } from "../field/control.ts";
+import { type FieldState, readText, useFieldState, useFieldValue } from "../field/state.ts";
 import { Icon } from "../icon/index.ts";
 import {
     contentOr,
@@ -162,13 +162,13 @@ interface EditableDraft {
 }
 
 /** A text and whether it is being changed. */
-export class EditableControl {
+export class EditableState {
     /** The text. */
     readonly value: Accessor<string>;
     /** Whether the text is being changed. */
     readonly isEdited: Accessor<boolean>;
     /** The field around it, null outside one. */
-    readonly field: FieldControl | null;
+    readonly field: FieldState | null;
     /** The properties. */
     readonly properties: RenderProperties<EditableAttributes, typeof EDITABLE_PROPERTIES>;
     /** The element around it. */
@@ -189,7 +189,7 @@ export class EditableControl {
     /** Follow a text. */
     constructor(
         properties: RenderProperties<EditableAttributes, typeof EDITABLE_PROPERTIES>,
-        fieldControl: FieldControl | null,
+        fieldState: FieldState | null,
     ) {
         // follow the controlled or uncontrolled text, and the draft over it
         const [committed, setCommitted] = createControllableSignal<string>({
@@ -215,7 +215,7 @@ export class EditableControl {
         };
         this.isEdited = isEdited;
         this.properties = properties;
-        this.field = fieldControl;
+        this.field = fieldState;
         this.#committed = committed;
         this.#setCommitted = setCommitted;
         this.#draft = draft;
@@ -320,16 +320,16 @@ export class EditableControl {
 }
 
 /** The nearest text changed in place, null outside one. */
-const EditableContext = createContext<EditableControl | null>(null);
+const EditableContext = createContext<EditableState | null>(null);
 
 /** Read the nearest text changed in place, refusing a part outside one. */
-export function useEditable(): EditableControl {
-    const control = useContext(EditableContext);
-    if (control === null) {
+export function useEditable(): EditableState {
+    const editable = useContext(EditableContext);
+    if (editable === null) {
         throw new TypeError("an editable part needs an editable around it");
     }
 
-    return control;
+    return editable;
 }
 
 /** Render a text a person changes where it stands. */
@@ -344,7 +344,7 @@ export const Editable = defineComponent({
             read: readText,
         });
         const properties = merge(DEFAULTS, bound);
-        const control = new EditableControl(properties, useFieldControl());
+        const editable = new EditableState(properties, useFieldState());
         const rest = omit(
             properties,
             "value",
@@ -370,14 +370,14 @@ export const Editable = defineComponent({
         );
 
         return (
-            <EditableContext value={control}>
+            <EditableContext value={editable}>
                 {renderElement("div", "editable", rest, styles.editable, {
-                    ref: (element: HTMLElement) => (control.element = element),
+                    ref: (element: HTMLElement) => (editable.element = element),
                     get "data-editing"() {
-                        return control.isEdited() ? "" : undefined;
+                        return editable.isEdited() ? "" : undefined;
                     },
                     get "data-disabled"() {
-                        return control.isDisabled() ? "" : undefined;
+                        return editable.isDisabled() ? "" : undefined;
                     },
                     get "data-readonly"() {
                         return properties.readOnly ? "" : undefined;
@@ -396,7 +396,7 @@ export const Editable = defineComponent({
                                         type="hidden"
                                         name={properties.name}
                                         form={properties.form}
-                                        value={control.value()}
+                                        value={editable.value()}
                                     />
                                 </Show>
                             </>
@@ -416,13 +416,13 @@ export function EditablePreview(
     properties: EditableElementProperties<HTMLSpanElement>,
 ): JSX.Element {
     // show the placeholder while it is empty
-    const control = useEditable();
+    const editable = useEditable();
     const locale = useLocale();
     const isActivated = (): boolean =>
-        control.isEditable() && control.properties.activationMode !== "none";
+        editable.isEditable() && editable.properties.activationMode !== "none";
 
     return (
-        <Show when={!control.isEdited()}>
+        <Show when={!editable.isEdited()}>
             {renderElement(
                 "span",
                 "editable-preview",
@@ -432,7 +432,7 @@ export function EditablePreview(
                     styles.text,
                     styles.preview,
                     transition.hover,
-                    control.value() === "" && styles.empty,
+                    editable.value() === "" && styles.empty,
                 ],
                 {
                     get role() {
@@ -445,7 +445,7 @@ export function EditablePreview(
                         return isActivated() ? locale().render(t`Press Enter to edit`) : undefined;
                     },
                     get "data-disabled"() {
-                        return control.isEditable() ? undefined : "";
+                        return editable.isEditable() ? undefined : "";
                     },
                     onClick: ({
                         currentTarget,
@@ -453,27 +453,27 @@ export function EditablePreview(
                         // leave a press that selects text
                         const selection = currentTarget.ownerDocument.getSelection();
                         const isSelecting = selection?.isCollapsed === false;
-                        if (control.properties.activationMode === "click" && !isSelecting) {
-                            control.begin();
+                        if (editable.properties.activationMode === "click" && !isSelecting) {
+                            editable.begin();
                         }
                     },
                     onDblClick: () => {
-                        if (control.properties.activationMode === "dblclick") {
-                            control.begin();
+                        if (editable.properties.activationMode === "dblclick") {
+                            editable.begin();
                         }
                     },
                     onKeyDown: (event: KeyboardEvent) => {
                         const isBegun = event.key === "Enter" || event.key === "F2";
                         if (isBegun && isActivated() && event.target === event.currentTarget) {
                             event.preventDefault();
-                            control.begin();
+                            editable.begin();
                         }
                     },
                     get children() {
                         return contentOr(properties, () =>
-                            control.value() === ""
-                                ? (control.properties.placeholder ?? "")
-                                : control.value(),
+                            editable.value() === ""
+                                ? (editable.properties.placeholder ?? "")
+                                : editable.value(),
                         );
                     },
                 },
@@ -491,10 +491,10 @@ export type EditableInputProperties = Omit<
 
 /** Render the text as it is written, selected whole. */
 export function EditableInput(properties: EditableInputProperties): JSX.Element {
-    const control = useEditable();
+    const editable = useEditable();
 
     return (
-        <Show when={control.isEdited()}>
+        <Show when={editable.isEdited()}>
             <EditableText {...properties} />
         </Show>
     );
@@ -503,14 +503,14 @@ export function EditableInput(properties: EditableInputProperties): JSX.Element 
 /** Render the text while it is changed, kept by Enter or leaving it, left by Escape. */
 function EditableText(properties: EditableInputProperties): JSX.Element {
     // take the focus, the text selected
-    const control = useEditable();
+    const editable = useEditable();
     const locale = useLocale();
-    control.remember();
+    editable.remember();
     type Text = HTMLInputElement | HTMLTextAreaElement;
     const take = (element: Text): void =>
         queueMicrotask(() => {
             element.focus();
-            if (control.properties.selectOnFocus !== false) {
+            if (editable.properties.selectOnFocus !== false) {
                 element.select();
             }
         });
@@ -518,56 +518,56 @@ function EditableText(properties: EditableInputProperties): JSX.Element {
         // break a line by Enter in a text with lines
         const isHeld = event.metaKey || event.ctrlKey;
         const isEnter = event.key === "Enter" && !event.isComposing;
-        const isKept = control.properties.multiline === true ? isHeld : !event.shiftKey;
-        const mode = control.properties.submitMode;
+        const isKept = editable.properties.multiline === true ? isHeld : !event.shiftKey;
+        const mode = editable.properties.submitMode;
         if (isEnter && isKept && (mode === "enter" || mode === "both")) {
             event.preventDefault();
-            control.submit();
-            control.focus();
+            editable.submit();
+            editable.focus();
         } else if (event.key === "Escape") {
             event.preventDefault();
             event.stopPropagation();
-            control.cancel();
-            control.focus();
+            editable.cancel();
+            editable.focus();
         }
     };
     const leave = (event: FocusEvent): void => {
         // stay while the focus goes to a button beside it
         const { relatedTarget } = event;
         const isInside =
-            relatedTarget instanceof Node && control.element?.contains(relatedTarget) === true;
-        const mode = control.properties.submitMode;
+            relatedTarget instanceof Node && editable.element?.contains(relatedTarget) === true;
+        const mode = editable.properties.submitMode;
         if (!isInside && (mode === "blur" || mode === "both")) {
-            control.submit();
+            editable.submit();
         }
     };
     const rest = omit(properties, "xstyle", "style");
     const shared = {
-        ...control.field?.attributes(),
+        ...editable.field?.attributes(),
         "data-slot": "editable-input",
         get "aria-label"() {
-            return control.field === null ? locale().render(t.context("label")`Text`) : undefined;
+            return editable.field === null ? locale().render(t.context("label")`Text`) : undefined;
         },
         get placeholder() {
-            return control.properties.placeholder;
+            return editable.properties.placeholder;
         },
         get maxlength() {
-            return control.properties.maxLength;
+            return editable.properties.maxLength;
         },
         get value() {
-            return control.value();
+            return editable.value();
         },
     };
 
     return (
         <Show
-            when={control.properties.multiline === true}
+            when={editable.properties.multiline === true}
             fallback={
                 <input
                     {...shared}
                     {...rest}
                     ref={take}
-                    onInput={(event) => control.type(event.currentTarget.value)}
+                    onInput={(event) => editable.type(event.currentTarget.value)}
                     onKeyDown={press}
                     onBlur={leave}
                     {...style.attributes(
@@ -582,7 +582,7 @@ function EditableText(properties: EditableInputProperties): JSX.Element {
                 {...rest}
                 rows={1}
                 ref={take}
-                onInput={(event) => control.type(event.currentTarget.value)}
+                onInput={(event) => editable.type(event.currentTarget.value)}
                 onKeyDown={press}
                 onBlur={leave}
                 {...style.attributes(
@@ -596,18 +596,18 @@ function EditableText(properties: EditableInputProperties): JSX.Element {
 
 /** Render the button that begins the change, gone while it goes on. */
 export function EditableTrigger(properties: ButtonProperties): JSX.Element {
-    const control = useEditable();
+    const editable = useEditable();
     const locale = useLocale();
 
     return (
-        <Show when={!control.isEdited() && control.isEditable()}>
+        <Show when={!editable.isEdited() && editable.isEditable()}>
             <Button
                 isIconOnly
                 data-slot="editable-trigger"
                 variant="ghost"
                 size="sm"
                 aria-label={locale().render(t.context("action")`Edit`)}
-                {...mergeProperties({ onClick: () => control.begin() }, properties)}
+                {...mergeProperties({ onClick: () => editable.begin() }, properties)}
             >
                 {contentOr(properties, () => (
                     <Icon icon="pencil" />
@@ -619,11 +619,11 @@ export function EditableTrigger(properties: ButtonProperties): JSX.Element {
 
 /** Render the button that keeps the change, there while it goes on. */
 export function EditableSubmit(properties: ButtonProperties): JSX.Element {
-    const control = useEditable();
+    const editable = useEditable();
     const locale = useLocale();
 
     return (
-        <Show when={control.isEdited()}>
+        <Show when={editable.isEdited()}>
             <Button
                 isIconOnly
                 data-slot="editable-submit"
@@ -632,8 +632,8 @@ export function EditableSubmit(properties: ButtonProperties): JSX.Element {
                 {...mergeProperties(
                     {
                         onClick: () => {
-                            control.submit();
-                            control.focus();
+                            editable.submit();
+                            editable.focus();
                         },
                     },
                     properties,
@@ -649,11 +649,11 @@ export function EditableSubmit(properties: ButtonProperties): JSX.Element {
 
 /** Render the button that leaves the change, there while it goes on. */
 export function EditableCancel(properties: ButtonProperties): JSX.Element {
-    const control = useEditable();
+    const editable = useEditable();
     const locale = useLocale();
 
     return (
-        <Show when={control.isEdited()}>
+        <Show when={editable.isEdited()}>
             <Button
                 isIconOnly
                 data-slot="editable-cancel"
@@ -663,8 +663,8 @@ export function EditableCancel(properties: ButtonProperties): JSX.Element {
                 {...mergeProperties(
                     {
                         onClick: () => {
-                            control.cancel();
-                            control.focus();
+                            editable.cancel();
+                            editable.focus();
                         },
                     },
                     properties,

@@ -32,7 +32,7 @@ import { TEXT_EDITOR_MARKS } from "./mark.tsx";
 import { TextEditorMenu, TextEditorMenuBlocks, TextEditorMenuItem } from "./menu.tsx";
 import { TextEditorGroup } from "./group.tsx";
 import { commentText } from "./actions.ts";
-import { useTextEditor } from "./control.ts";
+import { useTextEditor } from "./state.ts";
 import {
     TextEditorCursors,
     TextEditorHighlights,
@@ -359,14 +359,14 @@ function PlanComments(properties: {
     readonly first: TextEditorRange;
 }): JSX.Element {
     // add a comment on the selection's anchors, as an app would
-    const control = useTextEditor();
+    const state = useTextEditor();
     const [ranges, setRanges] = createSignal<readonly TextEditorRange[]>(
         [untrack(() => properties.first)],
         { ownedWrite: true },
     );
     const attach = handle(commentText, {
         run: () => {
-            const { anchor, head } = control.edges();
+            const { anchor, head } = state.edges();
             setRanges((before) => [
                 ...before,
                 {
@@ -379,7 +379,7 @@ function PlanComments(properties: {
             ]);
         },
     });
-    createEffect(control.content, (element) => {
+    createEffect(state.content, (element) => {
         if (element !== undefined) {
             attach(element);
         }

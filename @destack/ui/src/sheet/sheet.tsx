@@ -156,7 +156,7 @@ export const SheetContent = defineComponent({
         properties: RenderProperties<SheetContentAttributes, typeof SHEET_CONTENT_PROPERTIES>,
     ): JSX.Element {
         // read the dialog and the sheet's side
-        const control = useDialog();
+        const state = useDialog();
         const rest = omit(properties, "side", "xstyle", "style");
 
         return (
@@ -168,7 +168,7 @@ export const SheetContent = defineComponent({
                     transition.sheet,
                     styles.sheet,
                     sides[properties.side],
-                    control.isOpen() ? enters[properties.side] : exits[properties.side],
+                    state.isOpen() ? enters[properties.side] : exits[properties.side],
                     properties.xstyle,
                 ]}
             />

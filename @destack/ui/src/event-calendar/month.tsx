@@ -22,7 +22,7 @@ import { contentOr, mergeProperties, renderElement } from "../render/index.ts";
 import { EventCalendarBackground, EventCalendarEvent, placement } from "./chip.tsx";
 import {
     EVENT_TYPE,
-    type EventCalendarControl,
+    type EventCalendarState,
     EventCalendarDayContext,
     type EventCalendarDaysProperties,
     EventCalendarEventContext,
@@ -30,7 +30,7 @@ import {
     useEventCalendar,
     useEventCalendarDay,
     type EventCalendarView,
-} from "./control.ts";
+} from "./state.ts";
 import { EventCalendarSwipe } from "./swipe.ts";
 import { OfferedView } from "./view.tsx";
 import { CalendarEvent } from "./event.ts";
@@ -156,9 +156,9 @@ const places = style.create({
 });
 
 /** The month a calendar shows: its grid of weeks, its events and the days a drag measures. */
-export class EventCalendarMonthControl {
+export class EventCalendarMonthState {
     /** The calendar. */
-    readonly control: EventCalendarControl;
+    readonly state: EventCalendarState;
     /** The six weeks of the month from the locale's first day. */
     readonly grid: Accessor<MonthGrid>;
     /** The weeks' shown days, the hidden weekdays left out. */
@@ -171,45 +171,45 @@ export class EventCalendarMonthControl {
     readonly cells = new Map<PlainDate, HTMLElement>();
 
     /** Lay out the calendar's month, anew only when the month changes. */
-    constructor(control: EventCalendarControl) {
+    constructor(calendar: EventCalendarState) {
         // lay the month out in six weeks from the locale's first day
-        this.control = control;
-        const first = createMemo(() => PlainDate.with(control.date(), { day: 1 }));
-        this.grid = createMemo(() => MonthGrid.of(first(), control.week, "fixed"));
+        this.state = calendar;
+        const first = createMemo(() => PlainDate.with(calendar.date(), { day: 1 }));
+        this.grid = createMemo(() => MonthGrid.of(first(), calendar.week, "fixed"));
         this.weeks = createMemo(() =>
-            this.grid().weeks.map((week) => week.filter((day) => !control.isHidden(day))),
+            this.grid().weeks.map((week) => week.filter((day) => !calendar.isHidden(day))),
         );
 
         // read the events shown over the days, and the whole days shaded behind them
         this.spans = createMemo(() =>
-            control
+            calendar
                 .events()
                 .filter((event) => !CalendarEvent.isBackground(event))
-                .map((event) => CalendarEvent.span(event, control.timeZone())),
+                .map((event) => CalendarEvent.span(event, calendar.timeZone())),
         );
         this.shades = createMemo(() =>
-            control
+            calendar
                 .events()
                 .filter(
                     (event) => CalendarEvent.isAllDay(event) && CalendarEvent.isBackground(event),
                 )
-                .map((event) => CalendarEvent.span(event, control.timeZone())),
+                .map((event) => CalendarEvent.span(event, calendar.timeZone())),
         );
     }
 
     /** Report whether a drag aims at a day. */
     isTarget(day: PlainDate): boolean {
-        const target = this.control.manager.targetIn(this.control.dragId(MONTH));
+        const target = this.state.manager.targetIn(this.state.dragId(MONTH));
 
         return target?.kind === "cell" && target.key === day;
     }
 }
 
 /** The month the month's parts render. */
-const EventCalendarMonthContext = createContext<EventCalendarMonthControl | null>(null);
+const EventCalendarMonthContext = createContext<EventCalendarMonthState | null>(null);
 
 /** Read the month a part of the month view renders. */
-export function useEventCalendarMonth(): EventCalendarMonthControl {
+export function useEventCalendarMonth(): EventCalendarMonthState {
     const month = useContext(EventCalendarMonthContext);
     if (month === null) {
         throw new TypeError("a calendar month part needs a calendar month around it");
@@ -247,9 +247,9 @@ export function EventCalendarMonth(properties: EventCalendarPartProperties): JSX
 /** Render the month view while it shows. */
 function MonthView(properties: EventCalendarPartProperties): JSX.Element {
     // lay the month out, and move the focused day through it by the keys
-    const control = useEventCalendar();
+    const calendar = useEventCalendar();
     const locale = useLocale();
-    const month = new EventCalendarMonthControl(control);
+    const month = new EventCalendarMonthState(calendar);
     const measured = new Map<PlainDate, DOMRect>();
     const rest = omit(properties, "children");
     let element: HTMLElement | undefined;
@@ -257,11 +257,11 @@ function MonthView(properties: EventCalendarPartProperties): JSX.Element {
     // take dropped events on the days, stepping a day along a week and a week across weeks
     void new Droppable(
         {
-            id: control.dragId(MONTH),
-            group: control.dragId(MONTH),
+            id: calendar.dragId(MONTH),
+            group: calendar.dragId(MONTH),
             axis: "both",
             element: () => element,
-            accepts: (draggable) => control.accepts(draggable, "cell"),
+            accepts: (draggable) => calendar.accepts(draggable, "cell"),
             measure: () => {
                 measured.clear();
                 for (const [key, cell] of month.cells) {
@@ -279,7 +279,7 @@ function MonthView(properties: EventCalendarPartProperties): JSX.Element {
 
                 return found === undefined
                     ? undefined
-                    : { kind: "cell", droppable: control.dragId(MONTH), key: found[0] };
+                    : { kind: "cell", droppable: calendar.dragId(MONTH), key: found[0] };
             },
             step: (target, step) => {
                 // move a day along the row in the text's direction, or a week across rows
@@ -295,8 +295,8 @@ function MonthView(properties: EventCalendarPartProperties): JSX.Element {
                     ? undefined
                     : {
                           kind: "cell",
-                          droppable: control.dragId(MONTH),
-                          key: control.skipHidden(
+                          droppable: calendar.dragId(MONTH),
+                          key: calendar.skipHidden(
                               PlainDate.add(date, { days: offsets[step] }),
                               offsets[step] < 0 ? -1 : 1,
                           ),
@@ -314,13 +314,13 @@ function MonthView(properties: EventCalendarPartProperties): JSX.Element {
                     label: locale().plainDate(target.key, { dateStyle: "full" }),
                 };
             },
-            drop: (operation) => control.drop(operation),
+            drop: (operation) => calendar.drop(operation),
         },
-        control.manager,
+        calendar.manager,
     );
 
     // turn the pages by a finger's swipe
-    const swipe = new EventCalendarSwipe(control, () => locale().direction === "rtl");
+    const swipe = new EventCalendarSwipe(calendar, () => locale().direction === "rtl");
 
     return (
         <EventCalendarMonthContext value={month}>
@@ -347,9 +347,9 @@ function MonthView(properties: EventCalendarPartProperties): JSX.Element {
                         onKeyDown: (event: KeyboardEvent) =>
                             event.defaultPrevented
                                 ? undefined
-                                : control.focus.move(event, locale().direction),
+                                : calendar.focus.move(event, locale().direction),
                         onFocusOut: (event: FocusEvent & { readonly currentTarget: Element }) =>
-                            control.focus.focusOut(event),
+                            calendar.focus.focusOut(event),
                     },
                 ),
             )}
@@ -399,14 +399,14 @@ export interface EventCalendarDayGridProperties {
 
 /** Render the month's weeks, each from the function given or as the default week. */
 export function EventCalendarDayGrid(properties: EventCalendarDayGridProperties): JSX.Element {
-    const control = useEventCalendar();
+    const calendar = useEventCalendar();
     const month = useEventCalendarMonth();
 
     return (
         <For each={month.weeks()}>
             {(days) => {
                 // stack the events over the week's days
-                const segments = createMemo(() => control.stack(month.spans(), days));
+                const segments = createMemo(() => calendar.stack(month.spans(), days));
                 const week = { days, segments };
 
                 return (
@@ -428,7 +428,7 @@ export function EventCalendarWeek(
     properties: EventCalendarDaysProperties & Omit<EventCalendarPartProperties, "children">,
 ): JSX.Element {
     // lay the week's days out in columns, with rows for the event limit and the link past it
-    const control = useEventCalendar();
+    const calendar = useEventCalendar();
     const locale = useLocale();
     const month = useEventCalendarMonth();
     const { days } = useEventCalendarWeek();
@@ -438,7 +438,7 @@ export function EventCalendarWeek(
         "div",
         "event-calendar-week",
         rest,
-        () => [styles.week, places.columns(days.length), places.rows(control.dayMaxEvents())],
+        () => [styles.week, places.columns(days.length), places.rows(calendar.dayMaxEvents())],
         {
             role: "row" as const,
             get children() {
@@ -458,25 +458,25 @@ export function EventCalendarWeek(
                         </For>
 
                         {/* The week of the year, at the row's start */}
-                        <Show when={control.options.weekNumbers === true}>
+                        <Show when={calendar.options.weekNumbers === true}>
                             <span
                                 data-slot="event-calendar-week-number"
                                 aria-hidden="true"
                                 {...style.attrs(text.xs, styles.weekNumber)}
                             >
-                                {locale().render(control.weekNumber(nth(days, 0)))}
+                                {locale().render(calendar.weekNumber(nth(days, 0)))}
                             </span>
                         </Show>
 
                         {/* Whole days shaded behind the events */}
-                        <For each={control.stack(month.shades(), days)}>
+                        <For each={calendar.stack(month.shades(), days)}>
                             {(segment) => {
                                 const columns = () => Segment.columns(segment, days);
 
                                 return (
                                     <EventCalendarBackground
                                         aria-hidden="true"
-                                        event={control.eventOf(segment.key)}
+                                        event={calendar.eventOf(segment.key)}
                                         xstyle={places.shade(columns().start + 1, columns().span)}
                                     />
                                 );
@@ -492,7 +492,7 @@ export function EventCalendarWeek(
 /** Render a day of a month: its date, the events that start on it and a link to the rest. */
 export function EventCalendarMonthDay(properties: EventCalendarPartProperties): JSX.Element {
     // mark the day a drag aims at, and measure it for drags
-    const control = useEventCalendar();
+    const calendar = useEventCalendar();
     const month = useEventCalendarMonth();
     const { day, index } = useEventCalendarDay();
     const rest = omit(properties, "children");
@@ -507,7 +507,7 @@ export function EventCalendarMonthDay(properties: EventCalendarPartProperties): 
     return (
         <div
             role="gridcell"
-            aria-selected={PlainDate.equals(day, control.date()) ? "true" : "false"}
+            aria-selected={PlainDate.equals(day, calendar.date()) ? "true" : "false"}
             {...style.attrs(styles.cell)}
         >
             {/* Background */}
@@ -520,7 +520,7 @@ export function EventCalendarMonthDay(properties: EventCalendarPartProperties): 
                     styles.day,
                     index() > 0 && styles.divided,
                     places.column(index() + 1),
-                    control.isRestDay(day) && styles.weekend,
+                    calendar.isRestDay(day) && styles.weekend,
                     month.isTarget(day) && state.target,
                 ],
                 mergeProperties(
@@ -557,14 +557,14 @@ export function EventCalendarDate(
     },
 ): JSX.Element {
     // focus the day's date as the month's tab stop
-    const control = useEventCalendar();
+    const calendar = useEventCalendar();
     const locale = useLocale();
     const month = useEventCalendarMonth();
     const { day, index } = useEventCalendarDay();
     const rest = omit(properties, "children");
-    const isToday = () => PlainDate.equals(day, control.today());
+    const isToday = () => PlainDate.equals(day, calendar.today());
     let date: HTMLElement | undefined;
-    control.focus.bind(
+    calendar.focus.bind(
         () => day,
         () => date,
     );
@@ -588,7 +588,7 @@ export function EventCalendarDate(
                     return isToday() ? "" : undefined;
                 },
                 get tabindex() {
-                    return control.focus.isActive(day) ? 0 : -1;
+                    return calendar.focus.isActive(day) ? 0 : -1;
                 },
                 get "aria-label"() {
                     return locale().plainDate(day, { dateStyle: "full" });
@@ -599,8 +599,8 @@ export function EventCalendarDate(
             },
             {
                 ref: (created: HTMLButtonElement) => (date = created),
-                onFocus: () => control.focus.focusIn(day),
-                onClick: () => control.open(day),
+                onFocus: () => calendar.focus.focusIn(day),
+                onClick: () => calendar.open(day),
             },
         ),
     );
@@ -609,16 +609,16 @@ export function EventCalendarDate(
 /** Render the events that start on a day, up to the calendar's limit. */
 export function EventCalendarDayContent(): JSX.Element {
     // read the week's stacked events that start on the day
-    const control = useEventCalendar();
+    const calendar = useEventCalendar();
     const { day } = useEventCalendarDay();
     const { days, segments } = useEventCalendarWeek();
 
     return (
         <For
             each={segments().filter(
-                (segment) => segment.start === day && segment.position < control.dayMaxEvents(),
+                (segment) => segment.start === day && segment.position < calendar.dayMaxEvents(),
             )}
-            keyed={(segment) => control.segmentKey(segment)}
+            keyed={(segment) => calendar.segmentKey(segment)}
         >
             {(segment) => <MonthEvent segment={segment()} days={days} />}
         </For>
@@ -633,12 +633,12 @@ export function EventCalendarMore(
     },
 ): JSX.Element {
     // count the events of the day the limit leaves out
-    const control = useEventCalendar();
+    const calendar = useEventCalendar();
     const locale = useLocale();
     const { day, index } = useEventCalendarDay();
     const { segments } = useEventCalendarWeek();
     const rest = omit(properties, "children");
-    const hidden = () => Segment.hidden(segments(), day, control.dayMaxEvents());
+    const hidden = () => Segment.hidden(segments(), day, calendar.dayMaxEvents());
 
     return (
         <Show when={hidden() > 0}>
@@ -650,7 +650,7 @@ export function EventCalendarMore(
                     text.xs,
                     state.hover,
                     styles.more,
-                    places.span(index() + 1, 1, control.dayMaxEvents() + 2),
+                    places.span(index() + 1, 1, calendar.dayMaxEvents() + 2),
                 ],
                 mergeProperties(
                     {
@@ -663,7 +663,7 @@ export function EventCalendarMore(
                             );
                         },
                     },
-                    { onClick: () => control.open(day) },
+                    { onClick: () => calendar.open(day) },
                 ),
             )}
         </Show>
@@ -678,13 +678,13 @@ function MonthEvent(properties: {
     readonly days: readonly PlainDate[];
 }): JSX.Element {
     // drag the event from this part's first day to another
-    const control = useEventCalendar();
+    const calendar = useEventCalendar();
     const Render = useContext(EventCalendarEventContext) ?? EventCalendarEvent;
-    const event = () => control.eventOf(properties.segment.key);
+    const event = () => calendar.eventOf(properties.segment.key);
     let element: HTMLElement | undefined;
     const lifted = new Draggable(
         {
-            id: control.dragId(
+            id: calendar.dragId(
                 untrack(() => JSON.stringify([properties.segment.key, properties.segment.start])),
             ),
             item: untrack(() => properties.segment.key),
@@ -694,13 +694,13 @@ function MonthEvent(properties: {
             element: () => element,
             home: () => ({
                 kind: "cell",
-                droppable: control.dragId(MONTH),
+                droppable: calendar.dragId(MONTH),
                 key: properties.segment.start,
             }),
         },
-        control.manager,
+        calendar.manager,
     );
-    const draggable = untrack(() => control.isBusy(event())) ? {} : lifted.attributes([" "]);
+    const draggable = untrack(() => calendar.isBusy(event())) ? {} : lifted.attributes([" "]);
     const columns = () => Segment.columns(properties.segment, properties.days);
 
     // forward the drag and the element to the event the caller renders
@@ -720,7 +720,7 @@ function MonthEvent(properties: {
             {...eventAttributes}
             xstyle={[
                 places.span(columns().start + 1, columns().span, properties.segment.position + 2),
-                control.manager.isDragging(properties.segment.key) && placement.dragging,
+                calendar.manager.isDragging(properties.segment.key) && placement.dragging,
             ]}
         />
     );

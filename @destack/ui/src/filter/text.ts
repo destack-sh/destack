@@ -1,7 +1,7 @@
 import type { Localization } from "@destack/locale";
 import { type Choice, Comparison } from "@destack/object";
 import type { JsonValue } from "@destack/schema";
-import type { FilterControl, FilterEntry, FilterRule, FilterSet } from "./control.ts";
+import type { FilterState, FilterEntry, FilterRule, FilterSet } from "./state.ts";
 
 /** The words of a filter's text: a key and its values, maybe negated, or free text. */
 const WORDS =
@@ -55,19 +55,19 @@ export interface FilterCompletion {
 /** A filter written as text, such as `status:todo,started -priority:low estimate:>3`. */
 export class FilterText {
     /** The filter it reads and writes. */
-    readonly control: FilterControl;
+    readonly state: FilterState;
     /** The language its values are read and written in. */
     readonly locale: Localization;
 
     /** Create the text form of a filter. */
-    constructor(control: FilterControl, locale: Localization) {
-        this.control = control;
+    constructor(state: FilterState, locale: Localization) {
+        this.state = state;
         this.locale = locale;
     }
 
     /** Print the filter's conditions on fields as text, leaving out those text does not write. */
     print(): string {
-        return this.control
+        return this.state
             .root()
             .items.flatMap((item) => (item.kind === "rule" ? [this.#printRule(item)] : []))
             .filter((word) => word !== undefined)
@@ -129,14 +129,14 @@ export class FilterText {
 
         // search the free text as the type searches its objects
         const searched = this.#search(free.join(" "));
-        const others = this.control.root().items.filter((item) => item.kind !== "rule");
+        const others = this.state.root().items.filter((item) => item.kind !== "rule");
         const items: FilterEntry[] = [
             ...others,
             ...rules,
             ...(searched === undefined ? [] : [searched]),
         ];
 
-        return { tokens, root: { ...this.control.root(), match: "AND", items } };
+        return { tokens, root: { ...this.state.root(), match: "AND", items } };
     }
 
     /** List what completes the word at the caret: a field's key, or a value of its key. */
@@ -152,7 +152,7 @@ export class FilterText {
         if (colon === -1) {
             const negation = word.startsWith("-") ? "-" : "";
             const typed = word.slice(negation.length).toLowerCase();
-            const choices = this.control
+            const choices = this.state
                 .filters()
                 .map((filter) => filter.input)
                 .filter(
@@ -178,11 +178,11 @@ export class FilterText {
         const field = name === EMPTY || name === PRESENT ? undefined : name;
         const choices =
             field === undefined
-                ? this.control.filters().map((filter) => ({
+                ? this.state.filters().map((filter) => ({
                       value: filter.input.name,
                       title: filter.input.title(this.locale),
                   }))
-                : this.control.suggestions(field, this.locale);
+                : this.state.suggestions(field, this.locale);
 
         return {
             start,
@@ -199,7 +199,7 @@ export class FilterText {
     /** Print a rule as a word, none for a comparison text does not write. */
     #printRule(rule: FilterRule): string | undefined {
         // read the comparison the rule takes beside the field's first
-        const comparisons = this.control.comparisons(rule.field);
+        const comparisons = this.state.comparisons(rule.field);
         const [first] = comparisons;
         const values = rule.values.map((value) => quote(this.#printValue(rule.field, value)));
         const operator = OPERATORS.find(({ names }) => names.includes(rule.comparison));
@@ -232,11 +232,11 @@ export class FilterText {
 
     /** Print a value of a field: an object by its title, anything else as it is. */
     #printValue(field: string | undefined, value: JsonValue): string {
-        const kind = field === undefined ? undefined : this.control.filter(field)?.input.type.kind;
+        const kind = field === undefined ? undefined : this.state.filter(field)?.input.type.kind;
         const choice =
             field === undefined || (kind !== "object" && kind !== "person")
                 ? undefined
-                : this.control.choices(field, this.locale).find((each) => each.value === value);
+                : this.state.choices(field, this.locale).find((each) => each.value === value);
 
         return choice?.title ?? (typeof value === "string" ? value : JSON.stringify(value));
     }
@@ -251,7 +251,7 @@ export class FilterText {
         }
 
         // read the comparison the operator, the range or the negation picks, else the field's first
-        const comparisons = this.control.comparisons(key);
+        const comparisons = this.state.comparisons(key);
         const [first] = comparisons;
         const operator = operatorOf(written);
         const isRange = written.includes(RANGE);
@@ -284,9 +284,9 @@ export class FilterText {
     /** Read a value of a field: a choice by its value or its title, a number, or the text. */
     #readValue(field: string, word: string): JsonValue | undefined {
         // match a choice the field offers, by value or by title
-        const kind = this.control.filter(field)?.input.type.kind;
+        const kind = this.state.filter(field)?.input.type.kind;
         const lowered = word.toLowerCase();
-        const choice = this.control
+        const choice = this.state
             .suggestions(field, this.locale)
             .find(
                 (each) =>
@@ -311,7 +311,7 @@ export class FilterText {
     /** Build a rule whose comparison writes its values, or one without values yet. */
     #rule(field: string, name: string, values: readonly JsonValue[]): FilterRule | undefined {
         // find the comparison by its name
-        const comparison: Comparison | undefined = this.control
+        const comparison: Comparison | undefined = this.state
             .comparisons(field)
             .find((each) => each.name === name);
 
@@ -321,12 +321,12 @@ export class FilterText {
             return undefined;
         }
 
-        return { id: this.control.next(), kind: "rule", field, comparison: name, values };
+        return { id: this.state.next(), kind: "rule", field, comparison: name, values };
     }
 
     /** Build the rule searching free text as the type searches, none without either. */
     #search(text: string): FilterRule | undefined {
-        const filter = this.control
+        const filter = this.state
             .filters()
             .find((each) => each.comparisons.includes(Comparison.search));
 

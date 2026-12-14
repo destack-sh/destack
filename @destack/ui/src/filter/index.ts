@@ -1,6 +1,6 @@
 export * from "./actions.ts";
 export {
-    FilterControl,
+    FilterState,
     type FilterEntry,
     type FilterOptions,
     type FilterOther,
@@ -9,7 +9,7 @@ export {
     type FilterSet,
     matchesFilter,
     useFilter,
-} from "./control.ts";
+} from "./state.ts";
 export * from "./facet.tsx";
 export * from "./filter.tsx";
 export * from "./text.ts";

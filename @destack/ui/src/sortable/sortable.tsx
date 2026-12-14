@@ -261,7 +261,7 @@ interface SortableList {
 }
 
 /** The items of a sortable and the drags that move them. */
-export class SortableControl {
+export class SortableState {
     /** The drags of the sortable. */
     readonly manager: DragManager;
     /** The root's properties, read for nesting. */
@@ -754,7 +754,7 @@ export class SortableControl {
 }
 
 /** The nearest sortable, null outside one. */
-const SortableContext = createContext<SortableControl | null>(null);
+const SortableContext = createContext<SortableState | null>(null);
 
 /** The id and direction of the nearest container, null outside one. */
 const SortableContainerContext = createContext<{
@@ -763,10 +763,10 @@ const SortableContainerContext = createContext<{
 } | null>(null);
 
 /** The nearest item, null outside one. */
-const SortableItemContext = createContext<SortableItemControl | null>(null);
+const SortableItemContext = createContext<SortableItemState | null>(null);
 
 /** The id and state of an item, which its handle and nested containers read. */
-interface SortableItemControl {
+interface SortableItemState {
     /** The item's id. */
     readonly id: string;
     /** The item as its handle drags it. */
@@ -873,14 +873,14 @@ export type SortableHandleProperties = SortableElementProperties<
 export function Sortable(properties: SortableProperties): JSX.Element {
     // move the items by drags that report each drop as a move
     const drags = useDragManager();
-    const control = new SortableControl(properties, drags.manager);
-    const manager = control.manager;
+    const sortable = new SortableState(properties, drags.manager);
+    const manager = sortable.manager;
     const rest = omit(properties, "onMove", "nesting", "indicator", "children");
 
     return (
-        <SortableContext value={control}>
+        <SortableContext value={sortable}>
             {renderElement("div", "sortable", rest, null, {
-                ref: (element: HTMLElement) => control.setElement(element),
+                ref: (element: HTMLElement) => sortable.setElement(element),
                 get "data-dragging"() {
                     return manager.operation() === undefined ? undefined : "";
                 },
@@ -890,7 +890,7 @@ export function Sortable(properties: SortableProperties): JSX.Element {
                             {properties.children}
                             <DragPreview
                                 manager={manager}
-                                element={(id) => control.elementOf(id)}
+                                element={(id) => sortable.elementOf(id)}
                             />
                             <Show when={!drags.isShared}>
                                 <DragAnnouncer manager={manager} />
@@ -914,7 +914,7 @@ export const SortableContainer = defineComponent({
         >,
     ): JSX.Element {
         // join the sortable under the item the container nests in, if any
-        const control = useSortable();
+        const sortable = useSortable();
         const locale = useLocale();
         const parent = useContext(SortableItemContext);
         const rest = omit(
@@ -933,7 +933,7 @@ export const SortableContainer = defineComponent({
 
         // read the container's id and the sortable's nesting once
         const id = untrack(() => properties.id);
-        const isNesting = untrack(() => control.properties.nesting === true);
+        const isNesting = untrack(() => sortable.properties.nesting === true);
 
         // leave an item's children to its own droppable, or add the container's own
         const isChildren = isNesting && parent?.id === id;
@@ -960,7 +960,7 @@ export const SortableContainer = defineComponent({
             },
             persisted: () => {
                 // mount the dragged and the focused item, and those the list around asks for
-                const dragged = control.manager.item();
+                const dragged = sortable.manager.item();
                 const each = focused();
 
                 return [
@@ -973,7 +973,7 @@ export const SortableContainer = defineComponent({
 
         // add the container's droppable, leaving an item's children to the item's
         if (!isChildren) {
-            control.addList({
+            sortable.addList({
                 id,
                 parent: parent?.id,
                 element: () =>
@@ -992,12 +992,12 @@ export const SortableContainer = defineComponent({
         }
 
         // mark the empty container a drag lands in, its line at its start, as items mark theirs
-        const isEmptyTarget = () => !isChildren && control.dropOf(id) === "inside";
+        const isEmptyTarget = () => !isChildren && sortable.dropOf(id) === "inside";
 
         // mark the container a drag aims at, and one refusing the dragged item
         const stateOf = (): "over" | "refused" | "idle" => {
-            const dragged = control.manager.operation()?.item;
-            if (control.manager.targetIn(id) !== undefined) {
+            const dragged = sortable.manager.operation()?.item;
+            if (sortable.manager.targetIn(id) !== undefined) {
                 return "over";
             } else if (dragged !== undefined && properties.allows?.(dragged) === false) {
                 return "refused";
@@ -1034,7 +1034,7 @@ export const SortableContainer = defineComponent({
                                 return properties.orientation;
                             },
                             onFocusIn: (event: FocusEvent) =>
-                                setFocused(control.idOf(event.target)),
+                                setFocused(sortable.idOf(event.target)),
                             onFocusOut: (event: FocusEvent) => {
                                 // forget the focused item once the focus leaves the container
                                 if (
@@ -1064,7 +1064,7 @@ export type SortableContainerProperties = ComponentProperties<typeof SortableCon
 /** Render an item of the nearest container. */
 export function SortableItem(properties: SortableItemProperties): JSX.Element {
     // join the container, refusing an item outside one
-    const control = useSortable();
+    const sortable = useSortable();
     const locale = useLocale();
     const container = useContext(SortableContainerContext);
     if (container === null) {
@@ -1081,10 +1081,10 @@ export function SortableItem(properties: SortableItemProperties): JSX.Element {
     const activator = untrack(() => properties.activator ?? "handle");
     const sensors = untrack(() => properties.sensors ?? SENSORS);
     const isLiftedWhole = activator === "item";
-    const isNesting = untrack(() => control.properties.nesting === true);
+    const isNesting = untrack(() => sortable.properties.nesting === true);
 
     // add the item and the handle that takes the focus back
-    control.addItem({ id, container: container.id, element: () => element });
+    sortable.addItem({ id, container: container.id, element: () => element });
     const draggable = new Draggable(
         {
             id,
@@ -1092,15 +1092,15 @@ export function SortableItem(properties: SortableItemProperties): JSX.Element {
             kind: "move",
             label: () => properties.label ?? element?.textContent?.trim() ?? id,
             element: () => (isLiftedWhole ? element : handle),
-            home: () => control.homeOf(id),
+            home: () => sortable.homeOf(id),
             isDisabled: () => properties.disabled === true,
         },
-        control.manager,
+        sortable.manager,
     );
 
     // take children in a tree, in their container or else inside the item
     if (isNesting) {
-        control.addList({
+        sortable.addList({
             id,
             parent: id,
             element: () => children ?? element,
@@ -1124,7 +1124,7 @@ export function SortableItem(properties: SortableItemProperties): JSX.Element {
         : {};
 
     // follow the drag of this item
-    const isDragging = (): boolean => control.manager.isDragging(id);
+    const isDragging = (): boolean => sortable.manager.isDragging(id);
     const isVertical = (): boolean => container.orientation() === "vertical";
 
     return (
@@ -1145,22 +1145,22 @@ export function SortableItem(properties: SortableItemProperties): JSX.Element {
                     rest,
                     () => {
                         // make room, or mark the side it lands on
-                        const room = control.roomOf(id);
+                        const room = sortable.roomOf(id);
                         const along = `${String(room)}px`;
-                        const isGap = control.properties.indicator === "gap";
+                        const isGap = sortable.properties.indicator === "gap";
 
                         return [
                             styles.item,
                             isLiftedWhole && styles.lifted,
                             isDragging() && (isGap ? styles.gone : styles.dragging),
                             isGap &&
-                                control.manager.item() !== undefined && [
+                                sortable.manager.item() !== undefined && [
                                     styles.shifting,
                                     isVertical()
                                         ? styles.room("0px", along, "0px")
                                         : styles.room(along, "0px", `${String(-room)}px`),
                                 ],
-                            dropStyle(control.dropOf(id), isVertical()),
+                            dropStyle(sortable.dropOf(id), isVertical()),
                         ];
                     },
                     mergeProperties(
@@ -1172,7 +1172,7 @@ export function SortableItem(properties: SortableItemProperties): JSX.Element {
                                     return isDragging() ? "" : undefined;
                                 },
                                 get "data-drop"() {
-                                    return control.dropOf(id);
+                                    return sortable.dropOf(id);
                                 },
                                 get "data-disabled"() {
                                     return properties.disabled === true ? "" : undefined;
@@ -1190,14 +1190,14 @@ export function SortableItem(properties: SortableItemProperties): JSX.Element {
 /** Render the button that lifts the nearest item. */
 export function SortableHandle(properties: SortableHandleProperties): JSX.Element {
     // read the sortable and the item the handle moves
-    const control = useSortable();
+    const sortable = useSortable();
     const locale = useLocale();
     const item = useContext(SortableItemContext);
     if (item === null) {
         throw new TypeError("a sortable handle needs a sortable item around it");
     }
     const rest = omit(properties, "xstyle", "style", "children");
-    const isDragging = (): boolean => control.manager.isDragging(item.id);
+    const isDragging = (): boolean => sortable.manager.isDragging(item.id);
 
     // drag the item from the handle by pointer, touch and keys
     const handle = mergeProperties(
@@ -1243,13 +1243,13 @@ export function SortableHandle(properties: SortableHandleProperties): JSX.Elemen
 }
 
 /** Read the nearest sortable, refusing a part outside one. */
-export function useSortable(): SortableControl {
-    const control = useContext(SortableContext);
-    if (control === null) {
+export function useSortable(): SortableState {
+    const sortable = useContext(SortableContext);
+    if (sortable === null) {
         throw new TypeError("a sortable part needs a sortable around it");
     }
 
-    return control;
+    return sortable;
 }
 
 /** Return the styles that mark where a dragged item lands beside an item. */

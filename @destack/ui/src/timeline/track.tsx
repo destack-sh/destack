@@ -19,14 +19,14 @@ import { Move, Sweep } from "../interaction/index.ts";
 import { contentOr, mergeProperties, renderElement } from "../render/index.ts";
 import { TimelineBar } from "./bar.tsx";
 import {
-    type TimelineBarControl,
+    type TimelineBarState,
     TimelineBarContext,
     TimelineTrackContext,
     type TimelinePartProperties,
     useTimeline,
     useTimelineBar,
     useTimelineRow,
-} from "./control.ts";
+} from "./state.ts";
 import type { TimelineBarPart } from "./drag.ts";
 import { TimelineMarker, TimelineRange } from "./marker.tsx";
 import { rowMarker } from "./marker.stylex.ts";
@@ -137,12 +137,12 @@ const styles = style.create({
 /** Render a row's track: its items' bars, or the room to sweep an undated item's dates out on. */
 export function TimelineTrack(properties: TimelinePartProperties): JSX.Element {
     // sweep dates out on the track of an item without any
-    const control = useTimeline();
+    const state = useTimeline();
     const { node } = useTimelineRow();
     const isEmpty = (): boolean =>
         !("children" in properties) &&
-        control.tree.lanes(node().item.key).length === 0 &&
-        control.tree.rollup(node().item.key).length === 0;
+        state.tree.lanes(node().item.key).length === 0 &&
+        state.tree.rollup(node().item.key).length === 0;
     const rest = omit(properties, "children");
 
     return (
@@ -168,10 +168,10 @@ export interface TimelineBarListProperties {
 /** Render the bars of a row's items, those that overlap in lanes or over one another. */
 export function TimelineBarList(properties: TimelineBarListProperties): JSX.Element {
     // place each item in its lane
-    const control = useTimeline();
+    const state = useTimeline();
     const { node } = useTimelineRow();
     const bars = createMemo(() =>
-        control.tree
+        state.tree
             .lanes(node().item.key)
             .flatMap((lane, index) => lane.map((item) => ({ key: item.key, lane: index }))),
     );
@@ -187,7 +187,7 @@ export function TimelineBarList(properties: TimelineBarListProperties): JSX.Elem
             </For>
 
             {/* The items under a folded item, small along its row's foot */}
-            <For each={control.tree.rollup(node().item.key)}>
+            <For each={state.tree.rollup(node().item.key)}>
                 {(item) => (
                     <span
                         data-slot="timeline-rollup"
@@ -195,9 +195,9 @@ export function TimelineBarList(properties: TimelineBarListProperties): JSX.Elem
                         {...style.attrs(
                             styles.rollup,
                             places.span(
-                                control.window.share(control.tree.drawn(item).start),
-                                control.window.share(control.tree.drawn(item).end) -
-                                    control.window.share(control.tree.drawn(item).start),
+                                state.window.share(state.tree.drawn(item).start),
+                                state.window.share(state.tree.drawn(item).end) -
+                                    state.window.share(state.tree.drawn(item).start),
                             ),
                             places.fill(swatches[TimelineItem.hue(item)].mark, color.background),
                         )}
@@ -218,30 +218,28 @@ function TrackItem(properties: {
     readonly children: ((item: () => TimelineItem) => JSX.Element) | undefined;
 }): JSX.Element {
     // place the bar along the window
-    const control = useTimeline();
+    const state = useTimeline();
     const { node } = useTimelineRow();
-    const height = (): number => control.rowHeight(node());
+    const height = (): number => state.rowHeight(node());
     const locale = useLocale();
     const key = untrack(() => properties.item);
-    const item = () => control.drag.preview(key);
-    const from = () => control.window.share(control.tree.drawn(item()).start);
-    const to = () => control.window.share(control.tree.drawn(item()).end);
+    const item = () => state.drag.preview(key);
+    const from = () => state.window.share(state.tree.drawn(item()).start);
+    const to = () => state.window.share(state.tree.drawn(item()).end);
 
     // drag the bar, its edges and its links
     const elements = new Map<TimelineBarPart, HTMLElement>();
     const isDraggable = untrack(
-        () =>
-            control.options.onItemsChange !== undefined ||
-            control.options.onLinkCreate !== undefined,
+        () => state.options.onItemsChange !== undefined || state.options.onLinkCreate !== undefined,
     );
     const drags = isDraggable
-        ? control.drag.draggables(key, (part) => elements.get(part))
+        ? state.drag.draggables(key, (part) => elements.get(part))
         : undefined;
 
     // drag the done share at its grip, previewed until let go
     const [moving, setMoving] = createSignal<number>();
     const commitProgress = (done: number): void =>
-        control.tree.commit([{ ...item(), progress: Math.round(done * 100) / 100 }]);
+        state.tree.commit([{ ...item(), progress: Math.round(done * 100) / 100 }]);
     let element: HTMLElement | undefined;
     const doneAt = (clientX: number, lane: HTMLElement): number => {
         // mirror the pointer's place right to left
@@ -271,7 +269,7 @@ function TrackItem(properties: {
     );
 
     // share the bar's place and drags with its parts
-    const bar: TimelineBarControl = {
+    const bar: TimelineBarState = {
         key,
         item,
         lane: () => properties.lane,
@@ -281,8 +279,7 @@ function TrackItem(properties: {
         variant: () => item().variant ?? "tint",
         isMilestone: () => item().start !== undefined && item().start === item().end,
         isMoving: () =>
-            control.drag.manager.isDragging(key) &&
-            control.drag.manager.operation()?.kind !== "link",
+            state.drag.manager.isDragging(key) && state.drag.manager.operation()?.kind !== "link",
         open: () =>
             item().start === undefined ? "start" : item().end === undefined ? "end" : undefined,
         progress: () => moving() ?? item().progress,
@@ -301,7 +298,7 @@ function TrackItem(properties: {
                 ref={(created) => (element = created)}
                 {...style.attrs(
                     styles.lane,
-                    control.selection.isSelected(key) && styles.raised,
+                    state.selection.isSelected(key) && styles.raised,
                     places.row(properties.lane * height(), height()),
                 )}
             >
@@ -314,9 +311,9 @@ function TrackItem(properties: {
 /** Render an item's bar and marks, which stand on a track by default. */
 function TrackParts(): JSX.Element {
     // mark the times the item has
-    const control = useTimeline();
+    const state = useTimeline();
     const { item, hue } = useTimelineBar();
-    const end = (): number => control.tree.drawn(item()).end;
+    const end = (): number => state.tree.drawn(item()).end;
 
     return (
         <>
@@ -385,7 +382,7 @@ function UndatedTrack(properties: {
     readonly xstyle: style.Styles | undefined;
 }): JSX.Element {
     // sweep a span out from the pressed time, its start and end snapped as edges
-    const control = useTimeline();
+    const state = useTimeline();
     const locale = useLocale();
     const node = useTimelineRow().node;
     let element: HTMLElement | undefined;
@@ -399,7 +396,7 @@ function UndatedTrack(properties: {
         const along = (x - bounds.left) / bounds.width;
         const share = locale().direction === "rtl" ? 1 - along : along;
 
-        return control.window.instant(share);
+        return state.window.instant(share);
     };
 
     // hand on the swept dates, a step long at the least
@@ -407,13 +404,13 @@ function UndatedTrack(properties: {
         {
             at: (x) => atPointer(x),
             span: (anchor, at) => ({
-                start: control.window.snap(Math.min(anchor, at), "start"),
-                end: control.window.snap(Math.max(anchor, at), "end"),
+                start: state.window.snap(Math.min(anchor, at), "start"),
+                end: state.window.snap(Math.max(anchor, at), "end"),
             }),
-            canStart: () => control.options.onItemsChange !== undefined,
+            canStart: () => state.options.onItemsChange !== undefined,
             onSweep: (swept) => {
-                const end = Math.max(swept.end, control.window.step(swept.start, 1, "end"));
-                control.tree.commit([{ ...node().item, start: swept.start, end }]);
+                const end = Math.max(swept.end, state.window.step(swept.start, 1, "end"));
+                state.tree.commit([{ ...node().item, start: swept.start, end }]);
             },
         },
         useEnvironment().clock,
@@ -431,7 +428,7 @@ function UndatedTrack(properties: {
             {...style.attrs(styles.track, styles.undated, properties.xstyle)}
         >
             {/* The hint on a hovered or focused row, before any sweep */}
-            <Show when={sweep.span() === undefined && control.options.onItemsChange !== undefined}>
+            <Show when={sweep.span() === undefined && state.options.onItemsChange !== undefined}>
                 <span data-slot="timeline-undated-hint" {...style.attrs(text.xs, styles.hint)}>
                     {locale().render(t`Drag to set dates`)}
                 </span>
@@ -446,13 +443,12 @@ function UndatedTrack(properties: {
                             text.xs,
                             styles.sweep,
                             places.span(
-                                control.window.share(swept().start),
-                                control.window.share(swept().end) -
-                                    control.window.share(swept().start),
+                                state.window.share(swept().start),
+                                state.window.share(swept().end) - state.window.share(swept().start),
                             ),
                         )}
                     >
-                        {control.window.rangeLabel({ ...node().item, ...swept() })}
+                        {state.window.rangeLabel({ ...node().item, ...swept() })}
                     </span>
                 )}
             </Show>

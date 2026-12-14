@@ -22,7 +22,7 @@ import {
     renderElement,
 } from "../render/index.ts";
 import { Textarea, type TextareaProperties } from "../textarea/index.ts";
-import type { ComposerMentionControl } from "./mention.tsx";
+import type { ComposerMentionState } from "./mention.tsx";
 import {
     type ComponentProperties,
     defineComponent,
@@ -156,14 +156,14 @@ const frames = style.create({
 export type ComposerSubmitMode = "enter" | "ctrlEnter" | "none";
 
 /** How a composer is sent and stopped, which any text in it uses. */
-export class ComposerControl {
+export class ComposerState {
     /** The composer's form. */
     form: HTMLFormElement | undefined;
     /** The composer's text area. */
     input: HTMLTextAreaElement | undefined;
     /** The mention list its @ searches show, undefined without one. */
     #mention:
-        | { readonly control: ComposerMentionControl; readonly direction: () => Direction }
+        | { readonly state: ComposerMentionState; readonly direction: () => Direction }
         | undefined;
     /** The composer's properties. */
     readonly #properties: RenderProperties<ComposerAttributes, typeof COMPOSER_PROPERTIES>;
@@ -184,10 +184,10 @@ export class ComposerControl {
     }
 
     /** Show a mention list for the @ searches of its text until the list unmounts. */
-    mention(control: ComposerMentionControl, direction: () => Direction): void {
-        this.#mention = { control, direction };
+    mention(state: ComposerMentionState, direction: () => Direction): void {
+        this.#mention = { state, direction };
         onCleanup(() => {
-            if (this.#mention?.control === control) {
+            if (this.#mention?.state === state) {
                 this.#mention = undefined;
             }
         });
@@ -195,12 +195,12 @@ export class ComposerControl {
 
     /** Read the @ search before the caret of its text, for its mention list. */
     read(input: HTMLTextAreaElement): void {
-        this.#mention?.control.read(input);
+        this.#mention?.state.read(input);
     }
 
     /** Close its mention list, as the text loses the focus. */
     leave(): void {
-        this.#mention?.control.typeahead.close();
+        this.#mention?.state.typeahead.close();
     }
 
     /** Read how the keys send it. */
@@ -235,7 +235,7 @@ export class ComposerControl {
     press(event: KeyboardEvent): void {
         // leave the keys to an open mention list first
         const mention = this.#mention;
-        if (mention !== undefined && mention.control.typeahead.press(event, mention.direction())) {
+        if (mention !== undefined && mention.state.typeahead.press(event, mention.direction())) {
             return;
         }
 
@@ -265,7 +265,7 @@ export class ComposerControl {
 }
 
 /** The nearest composer, null outside one. */
-const ComposerContext = createContext<ComposerControl | null>(null);
+const ComposerContext = createContext<ComposerState | null>(null);
 
 /** The properties of an element of a composer, the native element's attributes included. */
 export type ComposerElementProperties = Omit<JSX.HTMLAttributes<HTMLDivElement>, "class"> &
@@ -304,13 +304,13 @@ export const Composer = defineComponent({
         properties: RenderProperties<ComposerAttributes, typeof COMPOSER_PROPERTIES>,
     ): JSX.Element {
         // send by the form, so its fields, drafts and errors work as any other's
-        const control = new ComposerControl(properties, useActions().keyboard);
+        const state = new ComposerState(properties, useActions().keyboard);
         const rest = omit(properties, "onSubmit", "submitMode", "busy", "onStop", "disabled");
 
         return (
-            <ComposerContext value={control}>
+            <ComposerContext value={state}>
                 {renderElement("form", "composer", rest, styles.composer, {
-                    ref: (form: HTMLFormElement) => (control.form = form),
+                    ref: (form: HTMLFormElement) => (state.form = form),
                     get "data-busy"() {
                         return properties.busy === true ? "" : undefined;
                     },
@@ -319,7 +319,7 @@ export const Composer = defineComponent({
                     },
                     onSubmit: (event: SubmitEvent) => {
                         event.preventDefault();
-                        if (!control.isDisabled()) {
+                        if (!state.isDisabled()) {
                             properties.onSubmit?.(event);
                         }
                     },
@@ -518,7 +518,7 @@ export function ComposerSubmit(properties: ButtonProperties): JSX.Element {
 }
 
 /** Read the nearest composer, refusing a part outside one. */
-export function useComposer(): ComposerControl {
+export function useComposer(): ComposerState {
     const composer = useContext(ComposerContext);
     if (composer === null) {
         throw new TypeError("a composer part needs a composer around it");

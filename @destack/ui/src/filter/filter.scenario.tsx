@@ -7,7 +7,7 @@ import { space } from "@destack/theme/tokens.stylex";
 import { createSignal, For, type JSX, useEnvironment } from "@destack/view";
 import { Cluster } from "../cluster/index.ts";
 import { Item, ItemContent, ItemTitle } from "../item/index.ts";
-import { matchesFilter } from "./control.ts";
+import { matchesFilter } from "./state.ts";
 import { FilterInput } from "./input.tsx";
 import { Header, HeaderActions, HeaderTitle } from "../header/index.ts";
 import {

@@ -9,7 +9,7 @@ import {
     type EventCalendarPartProperties,
     type EventCalendarView,
     useEventCalendar,
-} from "./control.ts";
+} from "./state.ts";
 import { CalendarEvent } from "./event.ts";
 import { OfferedView } from "./view.tsx";
 import { mergeProperties, renderElement } from "../render/index.ts";
@@ -93,16 +93,16 @@ export function EventCalendarYear(properties: EventCalendarPartProperties): JSX.
 /** Render the year view while it shows. */
 function YearView(properties: EventCalendarPartProperties): JSX.Element {
     // count the events of each day of the shown year
-    const control = useEventCalendar();
+    const calendar = useEventCalendar();
     const locale = useLocale();
     const rest = omit(properties, "children");
     const counts = createMemo(() => {
         // read the year's range
         const days = new Map<PlainDate, number>();
-        const range = control.range();
-        for (const event of control.events().filter((each) => !CalendarEvent.isBackground(each))) {
+        const range = calendar.range();
+        for (const event of calendar.events().filter((each) => !CalendarEvent.isBackground(each))) {
             // count the event on each of its days within the year
-            const span = CalendarEvent.span(event, control.timeZone());
+            const span = CalendarEvent.span(event, calendar.timeZone());
             const end = PlainDate.compare(span.end, range.to) < 0 ? span.end : range.to;
             for (
                 let day = PlainDate.compare(span.start, range.from) > 0 ? span.start : range.from;
@@ -118,10 +118,10 @@ function YearView(properties: EventCalendarPartProperties): JSX.Element {
 
     // list the year's months, and the weekdays of the locale's week
     const months = () => {
-        const first = PlainDate.with(control.date(), { month: 1, day: 1 });
+        const first = PlainDate.with(calendar.date(), { month: 1, day: 1 });
 
         return Array.from({ length: MONTHS }, (_, index) =>
-            MonthGrid.of(PlainDate.add(first, { months: index }), control.week, "fit"),
+            MonthGrid.of(PlainDate.add(first, { months: index }), calendar.week, "fit"),
         );
     };
     const weekdays = () => months()[0]?.weeks[0] ?? [];
@@ -150,8 +150,8 @@ function YearView(properties: EventCalendarPartProperties): JSX.Element {
                                         type="button"
                                         tabindex={-1}
                                         onClick={() => {
-                                            control.setDate(grid.month);
-                                            control.setView("month");
+                                            calendar.setDate(grid.month);
+                                            calendar.setView("month");
                                         }}
                                         {...style.attrs(text.sm, state.hover, styles.title)}
                                     >
@@ -194,9 +194,9 @@ function YearView(properties: EventCalendarPartProperties): JSX.Element {
                 onKeyDown: (event: KeyboardEvent) =>
                     event.defaultPrevented
                         ? undefined
-                        : control.focus.move(event, locale().direction),
+                        : calendar.focus.move(event, locale().direction),
                 onFocusOut: (event: FocusEvent & { readonly currentTarget: Element }) =>
-                    control.focus.focusOut(event),
+                    calendar.focus.focusOut(event),
             },
         ),
     );
@@ -212,11 +212,11 @@ function YearDay(properties: {
     readonly column: number;
 }): JSX.Element {
     // take the focus as the calendar's date, marking today
-    const control = useEventCalendar();
+    const calendar = useEventCalendar();
     const locale = useLocale();
-    const isToday = () => PlainDate.equals(properties.day, control.today());
+    const isToday = () => PlainDate.equals(properties.day, calendar.today());
     let element: HTMLElement | undefined;
-    control.focus.bind(
+    calendar.focus.bind(
         () => properties.day,
         () => element,
     );
@@ -232,11 +232,11 @@ function YearDay(properties: {
             data-date={properties.day}
             data-count={properties.count}
             data-today={isToday() ? "" : undefined}
-            tabindex={control.focus.isActive(properties.day) ? 0 : -1}
+            tabindex={calendar.focus.isActive(properties.day) ? 0 : -1}
             aria-label={label()}
             ref={(created: HTMLButtonElement) => (element = created)}
-            onFocus={() => control.focus.focusIn(properties.day)}
-            onClick={() => control.open(properties.day)}
+            onFocus={() => calendar.focus.focusIn(properties.day)}
+            onClick={() => calendar.open(properties.day)}
             {...style.attrs(
                 text.xs,
                 state.hover,

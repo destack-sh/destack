@@ -98,9 +98,9 @@ export interface OpenProperties {
 }
 
 /** What a trigger opens, and what that shows for it. */
-export interface TriggerProperties<Payload, Control> {
+export interface TriggerProperties<Payload, State> {
     /** What it opens, its root's by default. */
-    readonly control?: Control;
+    readonly state?: State;
     /** What that shows for this trigger. */
     readonly payload?: Payload;
 }
@@ -274,24 +274,24 @@ export class OpenState<Payload = unknown> {
     }
 }
 
-/** Take the control a root is given, else one of its own, refusing two owners of the open state. */
-export function controlOf<Control>(
-    properties: OpenProperties & { readonly control?: Control },
-    create: () => Control,
-): Control {
+/** Take the state a root is given, else one of its own, refusing two owners of the open state. */
+export function stateOf<State>(
+    properties: OpenProperties & { readonly state?: State },
+    create: () => State,
+): State {
     // read each alone, as the children belong inside the root
-    const control = untrack(() => properties.control);
+    const state = untrack(() => properties.state);
     const isOwned = untrack(
         () =>
             properties.open !== undefined ||
             properties.defaultOpen !== undefined ||
             properties.onOpenChange !== undefined,
     );
-    if (control !== undefined && isOwned) {
-        throw new TypeError("an overlay given a control leaves its open state to it");
+    if (state !== undefined && isOwned) {
+        throw new TypeError("an overlay given a state refuses open, defaultOpen and onOpenChange");
     }
 
-    return control ?? create();
+    return state ?? create();
 }
 
 /** The last press or key while an overlay was open, which tells why the platform closes it. */

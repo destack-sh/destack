@@ -5,7 +5,7 @@ import {
     Dialog,
     DialogClose,
     DialogContent,
-    DialogControl,
+    DialogState,
     DialogDescription,
     DialogTitle,
     DialogTrigger,
@@ -247,14 +247,14 @@ test("show while controlled open", () => {
 test("open from detached triggers", () => {
     // open from the second picture, then show the third while it is open
     const { container } = render(() => {
-        const viewer = new DialogControl<string>();
+        const viewer = new DialogState<string>();
 
         return (
             <>
-                <DialogTrigger control={viewer} payload="Lake">
+                <DialogTrigger state={viewer} payload="Lake">
                     Lake
                 </DialogTrigger>
-                <DialogTrigger control={viewer} payload="Tram">
+                <DialogTrigger state={viewer} payload="Tram">
                     Tram
                 </DialogTrigger>
                 <button
@@ -267,7 +267,7 @@ test("open from detached triggers", () => {
                 >
                     Next
                 </button>
-                <Dialog control={viewer}>
+                <Dialog state={viewer}>
                     {(name) => (
                         <DialogContent showCloseButton={false}>
                             <DialogTitle>{name()}</DialogTitle>

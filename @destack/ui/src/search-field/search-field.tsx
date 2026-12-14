@@ -1,7 +1,7 @@
 import { t } from "@destack/locale";
 import * as style from "@destack/style";
 import { createControllableSignal, type JSX, omit, Show, untrack, useLocale } from "@destack/view";
-import { readText, useFieldControl, useFieldValue } from "../field/control.ts";
+import { readText, useFieldState, useFieldValue } from "../field/state.ts";
 import { handleFormReset } from "../form-input/index.ts";
 import { Icon } from "../icon/index.ts";
 import {
@@ -58,7 +58,7 @@ export const SearchField = defineComponent({
 
         // follow the controlled text or the field's own
         const locale = useLocale();
-        const fieldControl = useFieldControl();
+        const fieldState = useFieldState();
         const [value, setValue] = createControllableSignal<string>({
             isControlled: () => properties.value !== undefined,
             value: () => properties.value ?? "",
@@ -90,7 +90,7 @@ export const SearchField = defineComponent({
         const isEditable = (): boolean =>
             properties.disabled !== true &&
             !properties.readonly &&
-            fieldControl?.isDisabled() !== true;
+            fieldState?.isDisabled() !== true;
 
         // take the keys of a search
         const keys = (event: KeyboardEvent): void => {
@@ -115,7 +115,7 @@ export const SearchField = defineComponent({
                     enterkeyhint="search"
                     placeholder={locale().render(t.context("label")`Search`)}
                     aria-label={
-                        fieldControl === null
+                        fieldState === null
                             ? locale().render(t.context("label")`Search`)
                             : undefined
                     }

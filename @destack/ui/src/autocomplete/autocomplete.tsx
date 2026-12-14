@@ -28,7 +28,7 @@ const MOVES: ReadonlySet<string> = new Set([
 ]);
 
 /** The search of the nearest autocomplete, null outside one. */
-export const AutocompleteContext = createContext<AutocompleteControl | null>(null);
+export const AutocompleteContext = createContext<AutocompleteState | null>(null);
 
 /** A collection a search field drives: its element, its focused key and the action of each key. */
 export interface AutocompleteTarget {
@@ -86,7 +86,7 @@ export interface AutocompleteInputAttributes {
 }
 
 /** The search field driving one collection's focused key. */
-export class AutocompleteControl {
+export class AutocompleteState {
     /** The typed text, controlled or the autocomplete's own. */
     readonly value: Accessor<string>;
     /** The words of the typed text. */
@@ -214,13 +214,13 @@ export class AutocompleteControl {
 }
 
 /** Read the nearest autocomplete, refusing parts outside one. */
-export function useAutocomplete(): AutocompleteControl {
-    const control = useContext(AutocompleteContext);
-    if (control === null) {
+export function useAutocomplete(): AutocompleteState {
+    const state = useContext(AutocompleteContext);
+    if (state === null) {
         throw new TypeError("an autocomplete part needs an autocomplete around it");
     }
 
-    return control;
+    return state;
 }
 
 /** Keep the search that drives the one collection inside. */
@@ -228,7 +228,7 @@ export function Autocomplete(
     properties: AutocompleteProperties & { readonly children?: JSX.Element },
 ): JSX.Element {
     return (
-        <AutocompleteContext value={new AutocompleteControl(properties)}>
+        <AutocompleteContext value={new AutocompleteState(properties)}>
             {properties.children}
         </AutocompleteContext>
     );
@@ -243,7 +243,7 @@ export type AutocompleteInputProperties = Omit<
 /** Render the search field of the nearest autocomplete. */
 export function AutocompleteInput(properties: AutocompleteInputProperties): JSX.Element {
     // take the search field's attributes from the autocomplete
-    const control = useAutocomplete();
+    const state = useAutocomplete();
     const locale = useLocale();
     const rest = omit(properties, "type");
 
@@ -251,7 +251,7 @@ export function AutocompleteInput(properties: AutocompleteInputProperties): JSX.
         <Input
             type={properties.type ?? "search"}
             data-slot="autocomplete-input"
-            {...control.input(() => locale().direction)}
+            {...state.input(() => locale().direction)}
             {...rest}
         />
     );

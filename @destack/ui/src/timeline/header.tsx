@@ -25,7 +25,7 @@ import {
     useTimeline,
     type TimelinePartProperties,
     MIN_LABEL_WIDTH,
-} from "./control.ts";
+} from "./state.ts";
 import { TIMELINE_ZOOM_LEVELS, type TimelineZoomLevel } from "./window.ts";
 import { places } from "./places.ts";
 
@@ -162,7 +162,7 @@ const CornerContext = createContext<((element: HTMLElement) => void) | null>(nul
 /** Render the header: its corner and axis, those by default, and the edge of the labels' column. */
 export function TimelineHeader(properties: TimelinePartProperties): JSX.Element {
     // lay the corner and the axis out beside the labels' column
-    const control = useTimeline();
+    const timeline = useTimeline();
     const locale = useLocale();
     const rest = omit(properties, "children");
 
@@ -192,7 +192,7 @@ export function TimelineHeader(properties: TimelinePartProperties): JSX.Element 
             onMove: (event) => {
                 const travel = locale().direction === "rtl" ? -event.offsetX : event.offsetX;
                 const step = event.pointerType === "keyboard" ? travel * RESIZE_STEP : travel;
-                control.resizeLabels(start + step, widthOf(header()));
+                timeline.resizeLabels(start + step, widthOf(header()));
             },
         },
         useEnvironment().clock,
@@ -202,7 +202,7 @@ export function TimelineHeader(properties: TimelinePartProperties): JSX.Element 
         "div",
         "timeline-header",
         rest,
-        () => [styles.header, places.columns(control.template())],
+        () => [styles.header, places.columns(timeline.template())],
         {
             ref: setHeader,
             get children() {
@@ -235,7 +235,7 @@ export function TimelineHeader(properties: TimelinePartProperties): JSX.Element 
                             {...style.attrs(
                                 state.focus,
                                 styles.resize,
-                                places.after(control.labelWidth()),
+                                places.after(timeline.labelWidth()),
                             )}
                         />
                     </CornerContext>
@@ -277,7 +277,7 @@ export function TimelineZoom(
         "value" | "defaultValue" | "onValueChange" | "behavior" | "multiple" | "children"
     >,
 ): JSX.Element {
-    const control = useTimeline();
+    const timeline = useTimeline();
     const locale = useLocale();
 
     return (
@@ -288,14 +288,14 @@ export function TimelineZoom(
             {...properties}
             behavior="replace"
             disallowEmptySelection
-            value={control.window.level()}
+            value={timeline.window.level()}
             onValueChange={(value) => {
                 // zoom to the preset the pressed item stands for
                 const level = TIMELINE_ZOOM_LEVELS.find((each) => each === value);
                 if (level === undefined) {
                     throw new RangeError(`timeline zoom level '${value}' is invalid`);
                 }
-                control.window.zoomTo(level);
+                timeline.window.zoomTo(level);
             }}
         >
             <For each={TIMELINE_ZOOM_LEVELS}>
@@ -312,7 +312,7 @@ export function TimelineZoom(
 /** Render the button that brings today to the middle of the window. */
 export function TimelineToday(properties: Omit<ButtonProperties, "onClick">): JSX.Element {
     // read today from the clock when the person asks, the ticking now once mounted
-    const control = useTimeline();
+    const timeline = useTimeline();
     const locale = useLocale();
     const { clock } = useEnvironment();
 
@@ -321,7 +321,7 @@ export function TimelineToday(properties: Omit<ButtonProperties, "onClick">): JS
             variant="outline"
             data-slot="timeline-today"
             {...properties}
-            onClick={() => control.window.reveal(control.window.now() ?? clock.now())}
+            onClick={() => timeline.window.reveal(timeline.window.now() ?? clock.now())}
         >
             {contentOr(properties, () => locale().render(t.context("action")`Today`))}
         </Button>
@@ -331,10 +331,10 @@ export function TimelineToday(properties: Omit<ButtonProperties, "onClick">): JS
 /** Render the axis in two tiers: the periods, such as months, above their marks, such as days. */
 export function TimelineAxis(properties: TimelinePartProperties): JSX.Element {
     // place the periods and the marks by their share of the window
-    const control = useTimeline();
+    const timeline = useTimeline();
     const locale = useLocale();
     const rest = omit(properties, "children");
-    const share = (at: number) => control.window.share(at);
+    const share = (at: number) => timeline.window.share(at);
 
     // sweep a span across the axis and zoom to it on release
     let element: HTMLElement | undefined;
@@ -354,9 +354,9 @@ export function TimelineAxis(properties: TimelinePartProperties): JSX.Element {
             onSweep: (swept) => {
                 // zoom to a span wider than a sliver, leaving a click alone
                 if (swept.end - swept.start > MIN_SWEEP) {
-                    control.window.show({
-                        start: control.window.instant(swept.start),
-                        end: control.window.instant(swept.end),
+                    timeline.window.show({
+                        start: timeline.window.instant(swept.start),
+                        end: timeline.window.instant(swept.end),
                     });
                 }
             },
@@ -388,14 +388,14 @@ export function TimelineAxis(properties: TimelinePartProperties): JSX.Element {
                             </Show>
 
                             {/* Periods */}
-                            <Show when={control.window.periods().length > 0}>
+                            <Show when={timeline.window.periods().length > 0}>
                                 <div
                                     data-slot="timeline-axis-periods"
                                     aria-hidden="true"
                                     {...style.attrs(styles.axisRow)}
                                 >
                                     <For
-                                        each={control.window.periods()}
+                                        each={timeline.window.periods()}
                                         keyed={(period) => period.start}
                                     >
                                         {(period) => (
@@ -423,7 +423,7 @@ export function TimelineAxis(properties: TimelinePartProperties): JSX.Element {
                                 aria-hidden="true"
                                 {...style.attrs(styles.axisRow)}
                             >
-                                <For each={control.window.ticks()} keyed={(tick) => tick.at}>
+                                <For each={timeline.window.ticks()} keyed={(tick) => tick.at}>
                                     {(tick) => (
                                         <span
                                             {...style.attrs(
@@ -442,7 +442,7 @@ export function TimelineAxis(properties: TimelinePartProperties): JSX.Element {
                                                     tick().isCurrent === true && state.checked,
                                                 )}
                                             >
-                                                {control.window.tickLabel(tick())}
+                                                {timeline.window.tickLabel(tick())}
                                             </span>
                                         </span>
                                     )}
@@ -483,11 +483,11 @@ export interface TimelineColumnProperties extends TimelinePartProperties {
 /** Render the header of a column beside the labels, whose cells each row renders. */
 export function TimelineColumn(properties: TimelineColumnProperties): JSX.Element {
     // take the column's width in the header's and every row's grid, in the headers' order
-    const control = useTimeline();
+    const timeline = useTimeline();
     const [element, setElement] = createSignal<HTMLElement | undefined>(undefined, {
         ownedWrite: true,
     });
-    control.addColumn({ element, width: () => properties.width });
+    timeline.addColumn({ element, width: () => properties.width });
     const rest = omit(properties, "width", "ref");
 
     return renderElement("div", "timeline-column", rest, [text.xs, styles.column], {

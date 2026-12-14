@@ -63,16 +63,16 @@ const insets = style.create({
 });
 
 /** The nearest card, null outside one. */
-const CardContext = createContext<CardControl | null>(null);
+const CardContext = createContext<CardState | null>(null);
 
 /** A card as its parts read it. */
-export interface CardControl {
+export interface CardState {
     /** The card's size, which its parts' insets follow. */
     readonly size: Accessor<CardSize>;
 }
 
 /** Read the nearest card, refusing a part outside one. */
-export function useCard(): CardControl {
+export function useCard(): CardState {
     const card = useContext(CardContext);
     if (card === null) {
         throw new TypeError("a card part needs a card around it");

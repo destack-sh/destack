@@ -33,20 +33,20 @@ const PANEL_MINIMUM = "320px";
 const PANEL_MAXIMUM = 60;
 
 /** The nearest peek, null outside one. */
-const PeekContext = createContext<PeekControl | null>(null);
+const PeekContext = createContext<PeekState | null>(null);
 
 /** Read the nearest peek, refusing a part outside one. */
-function usePeek(): PeekControl {
-    const control = useContext(PeekContext);
-    if (control === null) {
+function usePeek(): PeekState {
+    const peek = useContext(PeekContext);
+    if (peek === null) {
         throw new TypeError("a peek's part needs a peek around it");
     }
 
-    return control;
+    return peek;
 }
 
 /** The open state of a peek, which its panel and close button read. */
-interface PeekControl {
+interface PeekState {
     /** Whether the panel shows. */
     readonly isOpen: Accessor<boolean>;
     /** Close the panel for a reason. */
@@ -110,14 +110,14 @@ export function Peek(properties: PeekProperties): JSX.Element {
     // follow the controlled state or the peek's own
     const state = new OpenState(properties, createUniqueId());
     const rest = omit(properties, "open", "defaultOpen", "onOpenChange");
-    const control: PeekControl = {
+    const peek: PeekState = {
         isOpen: state.isOpen,
         close: (change) => void state.follow(false, change),
         titleId: createUniqueId(),
     };
 
     return (
-        <PeekContext value={control}>
+        <PeekContext value={peek}>
             <ResizablePanelGroup
                 {...rest}
                 direction="horizontal"
@@ -145,12 +145,12 @@ export function PeekPanel(
     properties: PeekElementProperties<JSX.HTMLAttributes<HTMLElement>>,
 ): JSX.Element {
     // read the peek
-    const control = usePeek();
+    const peek = usePeek();
     const locale = useLocale();
     const rest = omit(properties, "children");
 
     return (
-        <Show when={control.isOpen()}>
+        <Show when={peek.isOpen()}>
             {/* Splitter */}
             <ResizableHandle aria-label={locale().render(t.context("label")`Resize the peek`)} />
 
@@ -161,12 +161,12 @@ export function PeekPanel(
                 maxSize={PANEL_MAXIMUM}
             >
                 {renderElement("aside", "peek-panel", rest, [styles.panel, transition.panel], {
-                    "aria-labelledby": control.titleId,
+                    "aria-labelledby": peek.titleId,
                     onKeyDown: (event: KeyboardEvent) => {
                         // close it with Escape from inside it
                         if (event.key === "Escape" && !event.defaultPrevented) {
                             event.preventDefault();
-                            control.close(new OpenChange("escape-key", event));
+                            peek.close(new OpenChange("escape-key", event));
                         }
                     },
                     children: properties.children,
@@ -181,7 +181,7 @@ export function PeekHeader(
     properties: PeekElementProperties<JSX.HTMLAttributes<HTMLDivElement>>,
 ): JSX.Element {
     // close it with the button beside the title
-    const control = usePeek();
+    const peek = usePeek();
     const locale = useLocale();
     const rest = omit(properties, "children");
 
@@ -195,7 +195,7 @@ export function PeekHeader(
                     size="sm"
                     data-slot="peek-close"
                     aria-label={locale().render(t.context("action")`Close`)}
-                    onClick={(event) => control.close(new OpenChange("close-press", event))}
+                    onClick={(event) => peek.close(new OpenChange("close-press", event))}
                 >
                     <Icon icon="x" />
                 </Button>
@@ -208,9 +208,9 @@ export function PeekHeader(
 export function PeekTitle(
     properties: PeekElementProperties<JSX.HTMLAttributes<HTMLHeadingElement>>,
 ): JSX.Element {
-    const control = usePeek();
+    const peek = usePeek();
 
-    return renderElement("h2", "peek-title", properties, styles.title, { id: control.titleId });
+    return renderElement("h2", "peek-title", properties, styles.title, { id: peek.titleId });
 }
 
 /** Render the body of a peek's panel below its header. */

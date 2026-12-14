@@ -1,6 +1,6 @@
 import { Color, type ColorFormat, type ColorSpace } from "@destack/style";
 import { type Message, t } from "@destack/locale";
-import type { FieldControl } from "../field/control.ts";
+import type { FieldState } from "../field/state.ts";
 import type { ColorChannel } from "@destack/style";
 import {
     type Accessor,
@@ -50,20 +50,20 @@ export interface ColorPickerOptions {
 }
 
 /** The color of a picker, which its parts share whatever space each shows. */
-export class ColorPickerControl {
+export class ColorPickerState {
     /** The color as it is written. */
     readonly value: Accessor<string>;
     /** The picker's properties. */
     readonly #options: ColorPickerOptions;
     /** The field around the picker, null outside one. */
-    readonly #field: FieldControl | null;
+    readonly #field: FieldState | null;
     /** Replace the written color and tell the change handler. */
     readonly #setValue: (value: string) => void;
     /** The color last picked, whose hue a gray one keeps, and the way it was written. */
     #picked: { readonly color: Color; readonly value: string } | undefined;
 
     /** Follow a picker's color. */
-    constructor(options: ColorPickerOptions, fieldControl: FieldControl | null) {
+    constructor(options: ColorPickerOptions, fieldState: FieldState | null) {
         // follow the controlled color or the picker's own
         const [value, setValue] = createControllableSignal<string>({
             isControlled: () => "value" in options,
@@ -73,7 +73,7 @@ export class ColorPickerControl {
         });
         this.value = value;
         this.#options = options;
-        this.#field = fieldControl;
+        this.#field = fieldState;
         this.#setValue = setValue;
     }
 
@@ -110,14 +110,14 @@ export class ColorPickerControl {
 }
 
 /** The nearest picker, null outside one. */
-export const ColorPickerContext = createContext<ColorPickerControl | null>(null);
+export const ColorPickerContext = createContext<ColorPickerState | null>(null);
 
 /** Read the nearest color picker, refusing a part outside one. */
-export function useColorPicker(): ColorPickerControl {
-    const control = useContext(ColorPickerContext);
-    if (control === null) {
+export function useColorPicker(): ColorPickerState {
+    const state = useContext(ColorPickerContext);
+    if (state === null) {
         throw new TypeError("a color picker part needs a color picker around it");
     }
 
-    return control;
+    return state;
 }

@@ -20,7 +20,7 @@ import {
 } from "@destack/view";
 import { Button } from "../button/index.ts";
 import {
-    controlOf,
+    stateOf,
     Dismissal,
     OpenChange,
     type OpenChildren,
@@ -103,10 +103,10 @@ const styles = style.create({
 });
 
 /** The dialog of the nearest dialog root, null outside one. */
-const DialogContext = createContext<DialogControl | null>(null);
+const DialogContext = createContext<DialogState | null>(null);
 
 /** The open state and ids of a dialog, which its trigger, content and text share. */
-export class DialogControl<Payload = unknown> {
+export class DialogState<Payload = unknown> {
     /** The id of the dialog element. */
     readonly id: string;
     /** The id of the dialog's title. */
@@ -222,7 +222,7 @@ export interface DialogOptions extends OpenProperties {
 /** The properties of a dialog root. */
 export interface DialogProperties<Payload = unknown> extends DialogOptions {
     /** The dialog that triggers elsewhere open, which holds the open state in the root's place. */
-    readonly control?: DialogControl<Payload>;
+    readonly state?: DialogState<Payload>;
     /** The trigger and content, or what it shows for the trigger it opened from. */
     readonly children?: OpenChildren<Payload>;
 }
@@ -233,7 +233,7 @@ export type DialogButtonProperties = ElementProperties &
 
 /** The properties of a dialog's trigger, a button's properties included. */
 export type DialogTriggerProperties<Payload = unknown> = DialogButtonProperties &
-    TriggerProperties<Payload, DialogControl<Payload>>;
+    TriggerProperties<Payload, DialogState<Payload>>;
 
 /** The properties of a dialog's content, the native dialog's attributes included. */
 export interface DialogContentAttributes extends Omit<
@@ -254,24 +254,24 @@ export type DialogElementProperties<Target extends HTMLElement> = Omit<
     ElementProperties;
 
 /** Read the dialog of the nearest dialog root, refusing elements outside one. */
-export function useDialog(): DialogControl {
-    const control = useContext(DialogContext);
-    if (control === null) {
+export function useDialog(): DialogState {
+    const dialog = useContext(DialogContext);
+    if (dialog === null) {
         throw new TypeError("dialog elements need a dialog root around them");
     }
 
-    return control;
+    return dialog;
 }
 
 /** Hold the open state a dialog's trigger, content and text share. */
 export function Dialog<Payload = unknown>(properties: DialogProperties<Payload>): JSX.Element {
     // take the caller's dialog, else one of its own
-    const control = controlOf(properties, () => new DialogControl<Payload>(properties));
+    const dialog = stateOf(properties, () => new DialogState<Payload>(properties));
 
     return (
-        <DialogContext value={control}>
-            <OpenContext value={control.isOpen}>
-                {control.state.render(properties.children)}
+        <DialogContext value={dialog}>
+            <OpenContext value={dialog.isOpen}>
+                {dialog.state.render(properties.children)}
             </OpenContext>
         </DialogContext>
     );
@@ -282,32 +282,32 @@ export function DialogTrigger<Payload = unknown>(
     properties: DialogTriggerProperties<Payload>,
 ): JSX.Element {
     // open its root's dialog, or the one it is given from elsewhere
-    const control = untrack(() => properties.control) ?? useDialog();
-    const rest = omit(properties, "control", "payload");
+    const dialog = untrack(() => properties.state) ?? useDialog();
+    const rest = omit(properties, "state", "payload");
     let element: HTMLElement | undefined;
 
     return renderElement("button", "dialog-trigger", rest, [], {
         type: "button",
         "aria-haspopup": "dialog",
         get "aria-expanded"() {
-            return control.state.isFrom(element) ? "true" : "false";
+            return dialog.state.isFrom(element) ? "true" : "false";
         },
-        "aria-controls": control.id,
+        "aria-controls": dialog.id,
         ref: (target: HTMLElement) => (element = target),
         onClick: (event: MouseEvent & { readonly currentTarget: HTMLElement }) => {
             const trigger = { element: event.currentTarget, payload: properties.payload };
-            control.open(new OpenChange("trigger-press", event, trigger));
+            dialog.open(new OpenChange("trigger-press", event, trigger));
         },
     });
 }
 
 /** Render the element that closes its dialog, a button by default. */
 export function DialogClose(properties: DialogButtonProperties): JSX.Element {
-    const control = useDialog();
+    const dialog = useDialog();
 
     return renderElement("button", "dialog-close", properties, [], {
         type: "button",
-        onClick: (event: MouseEvent) => control.close(new OpenChange("close-press", event)),
+        onClick: (event: MouseEvent) => dialog.close(new OpenChange("close-press", event)),
     });
 }
 
@@ -328,24 +328,24 @@ export const DialogContent = defineComponent({
         properties: RenderProperties<DialogContentAttributes, typeof DIALOG_CONTENT_PROPERTIES>,
     ): JSX.Element {
         // read the dialog and store its element for the effect below
-        const control = useDialog();
+        const dialog = useDialog();
         const locale = useLocale();
         const rest = omit(properties, "showCloseButton", "children");
         let element: HTMLDialogElement | undefined;
         onCleanup(() => {
             // leave the stack when the dialog unmounts open
             if (element !== undefined) {
-                control.detach(element);
+                dialog.detach(element);
             }
         });
 
         // show or close the dialog element as the state changes
         createEffect(
-            () => ({ isOpen: control.isOpen(), isModal: control.isModal() }),
+            () => ({ isOpen: dialog.isOpen(), isModal: dialog.isModal() }),
             () => {
                 // wait for the dialog element to mount
                 if (element !== undefined) {
-                    control.sync(element);
+                    dialog.sync(element);
                 }
             },
         );
@@ -358,31 +358,31 @@ export const DialogContent = defineComponent({
                     rest,
                     [surface.overlay, styles.content, transition.dialog],
                     {
-                        id: control.id,
+                        id: dialog.id,
                         get "data-open"() {
-                            return control.isOpen() ? "" : undefined;
+                            return dialog.isOpen() ? "" : undefined;
                         },
                         get "data-closed"() {
-                            return control.isOpen() ? undefined : "";
+                            return dialog.isOpen() ? undefined : "";
                         },
                         closedby: "any" as const,
                         get "aria-labelledby"() {
-                            return control.isTitled() ? control.titleId : undefined;
+                            return dialog.isTitled() ? dialog.titleId : undefined;
                         },
                         get "aria-describedby"() {
-                            return control.isDescribed() ? control.descriptionId : undefined;
+                            return dialog.isDescribed() ? dialog.descriptionId : undefined;
                         },
-                        ref: (dialog) => (element = dialog),
-                        onCancel: (event) => control.request(event),
+                        ref: (node) => (element = node),
+                        onCancel: (event) => dialog.request(event),
                         onClose: (event) => {
                             // follow the platform, then leave the page once closed
-                            control.follow(event.currentTarget);
-                            control.state.unmount(event.currentTarget);
+                            dialog.follow(event.currentTarget);
+                            dialog.state.unmount(event.currentTarget);
                         },
                         get children() {
                             // mount the parts only while on the page, as most dialogs stay closed
                             return (
-                                <Show when={control.state.isPresent()}>
+                                <Show when={dialog.state.isPresent()}>
                                     {properties.children}
                                     <Show when={properties.showCloseButton}>
                                         <Button
@@ -392,7 +392,7 @@ export const DialogContent = defineComponent({
                                             data-slot="dialog-close"
                                             aria-label={locale().render(t.context("action")`Close`)}
                                             onClick={(event) =>
-                                                control.close(new OpenChange("close-press", event))
+                                                dialog.close(new OpenChange("close-press", event))
                                             }
                                             xstyle={styles.close}
                                         >
@@ -421,11 +421,11 @@ export function DialogFooter(properties: DialogElementProperties<HTMLDivElement>
 
 /** Render the title that names its dialog. */
 export function DialogTitle(properties: DialogElementProperties<HTMLHeadingElement>): JSX.Element {
-    const control = useDialog();
-    control.title();
+    const dialog = useDialog();
+    dialog.title();
 
     return renderElement("h2", "dialog-title", properties, [text.lg, styles.title], {
-        id: control.titleId,
+        id: dialog.titleId,
     });
 }
 
@@ -434,11 +434,11 @@ export function DialogDescription(
     properties: DialogElementProperties<HTMLParagraphElement>,
 ): JSX.Element {
     // describe the dialog for as long as the description renders
-    const control = useDialog();
-    control.describe();
+    const dialog = useDialog();
+    dialog.describe();
 
     return renderElement("p", "dialog-description", properties, [text.sm, styles.description], {
-        id: control.descriptionId,
+        id: dialog.descriptionId,
     });
 }
 

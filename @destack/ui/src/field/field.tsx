@@ -22,7 +22,7 @@ import { t } from "@destack/locale";
 import { field } from "@destack/object";
 import { Button } from "../button/index.ts";
 import { Label, type LabelProperties } from "../label/index.ts";
-import { FieldContext, FieldControl, useFieldControl } from "./control.ts";
+import { FieldContext, FieldState, useFieldState } from "./state.ts";
 import { Separator } from "../separator/index.ts";
 import { mergeProperties, renderElement, type Render } from "../render/index.ts";
 import {
@@ -325,10 +325,10 @@ export const Field = defineComponent({
     name: "field",
     properties: FIELD_PROPERTIES,
     render(properties: RenderProperties<FieldAttributes, typeof FIELD_PROPERTIES>): JSX.Element {
-        // share one control with the field's elements
+        // share one state with the field's elements
         const rest = omit(properties, "orientation", "invalid", "disabled", "field");
         const fieldSize = useFieldSize();
-        const control = new FieldControl(
+        const fieldState = new FieldState(
             () => properties.invalid,
             () => properties.disabled,
             untrack(() => properties.field),
@@ -338,13 +338,13 @@ export const Field = defineComponent({
         // show what the browser says is wrong, and settle on the value as the focus leaves
         const recheck = (event: Event): void => {
             if (isCheckable(event.target)) {
-                control.recheck(event.target);
+                fieldState.recheck(event.target);
             }
         };
         const refuse = (event: Event): void => {
             // take the browser's place, and its focus on the form's first refused control
             const { target } = event;
-            if (isCheckable(target) && control.refuse(target)) {
+            if (isCheckable(target) && fieldState.refuse(target)) {
                 event.preventDefault();
                 const first = [...(target.form?.elements ?? [])].find(
                     (each) => isCheckable(each) && !each.validity.valid,
@@ -386,7 +386,7 @@ export const Field = defineComponent({
                 press?.abort();
                 press = undefined;
                 isPressed = false;
-                control.value?.settle();
+                fieldState.value?.settle();
             };
 
             // settle once a press is over, so an error never moves what is pressed
@@ -401,7 +401,7 @@ export const Field = defineComponent({
         };
 
         return (
-            <FieldContext value={control}>
+            <FieldContext value={fieldState}>
                 {renderElement(
                     "div",
                     "field",
@@ -419,10 +419,10 @@ export const Field = defineComponent({
                                 return properties.orientation;
                             },
                             get "data-invalid"() {
-                                return control.isInvalid() ? "" : undefined;
+                                return fieldState.isInvalid() ? "" : undefined;
                             },
                             get "data-disabled"() {
-                                return control.isDisabled() ? "" : undefined;
+                                return fieldState.isDisabled() ? "" : undefined;
                             },
                         },
                         {
@@ -446,26 +446,26 @@ export type FieldProperties = ComponentProperties<typeof Field>;
 /** Render the label of the nearest field's control. */
 export function FieldLabel(properties: LabelProperties): JSX.Element {
     // read the field, and label it as a legend of the same size reads
-    const control = useFieldControl();
+    const fieldState = useFieldState();
     const fieldSize = useFieldSize();
     const isInHeader = useContext(FieldHeaderContext);
     const rest = omit(properties, "xstyle", "style");
 
     return (
         <Label
-            id={control?.labelId}
+            id={fieldState?.labelId}
             data-slot="field-label"
-            for={control?.isGrouped() === true ? undefined : control?.id}
+            for={fieldState?.isGrouped() === true ? undefined : fieldState?.id}
             {...rest}
             xstyle={[
                 labels[fieldSize],
                 sizes[fieldSize].label,
-                control?.isAcross === true && styles.label,
-                control?.isAcross === true &&
+                fieldState?.isAcross === true && styles.label,
+                fieldState?.isAcross === true &&
                     !isInHeader &&
                     fieldSize === "default" &&
                     styles.across,
-                control?.isDisabled() === true && state.inert,
+                fieldState?.isDisabled() === true && state.inert,
                 properties.xstyle,
             ]}
         />
@@ -478,7 +478,7 @@ export function FieldDescription(
 ): JSX.Element {
     // describe the field's control for as long as the description renders
     const id = createUniqueId();
-    useFieldControl()?.describe(id, () => true);
+    useFieldState()?.describe(id, () => true);
 
     return renderElement("p", "field-description", properties, [text.xs, styles.description], {
         id,
@@ -490,16 +490,16 @@ export function FieldError(properties: FieldErrorProperties): JSX.Element {
     // list the children, else each distinct error message
     const rest = omit(properties, "errors", "children");
     const content = children(() => properties.children);
-    const control = useFieldControl();
+    const fieldState = useFieldState();
     const given = (): readonly ({ readonly message?: string | undefined } | undefined)[] =>
-        properties.errors ?? [{ message: control?.problem() }];
+        properties.errors ?? [{ message: fieldState?.problem() }];
     const messages = (): string[] => [...new Set(given().flatMap((error) => error?.message ?? []))];
 
     // describe the field's control while there is something to show
     const id = createUniqueId();
     const isShown = (): boolean => content.toArray().length > 0 || messages().length > 0;
-    control?.describe(id, isShown);
-    control?.showError(id);
+    fieldState?.describe(id, isShown);
+    fieldState?.showError(id);
 
     return (
         <Show when={isShown()}>
@@ -507,7 +507,7 @@ export function FieldError(properties: FieldErrorProperties): JSX.Element {
                 "div",
                 "field-error",
                 rest,
-                () => [text.xs, styles.error, control?.isAcross === true && styles.below],
+                () => [text.xs, styles.error, fieldState?.isAcross === true && styles.below],
                 {
                     id: id,
                     role: "alert" as const,
@@ -540,8 +540,8 @@ export type FieldConflictProperties = Omit<FieldElementProperties<HTMLDivElement
 export function FieldConflict(properties: FieldConflictProperties): JSX.Element {
     // write their value
     const locale = useLocale();
-    const control = useFieldControl();
-    const value = control?.value;
+    const fieldState = useFieldState();
+    const value = fieldState?.value;
     const rest = omit(properties, "children");
     const write = (theirs: unknown): JSX.Element =>
         properties.children?.(theirs) ??
@@ -553,7 +553,7 @@ export function FieldConflict(properties: FieldConflictProperties): JSX.Element 
 
     // describe the field's control while there is something to show
     const id = createUniqueId();
-    control?.describe(id, () => value?.conflict() !== undefined);
+    fieldState?.describe(id, () => value?.conflict() !== undefined);
 
     return (
         <Show when={value?.conflict()}>
@@ -656,14 +656,14 @@ export function FieldAction(properties: FieldElementProperties<HTMLSpanElement>)
 /** Render a field's label line: its label, then its actions at the end. */
 export function FieldHeader(properties: FieldElementProperties<HTMLDivElement>): JSX.Element {
     // size the line as a row's first cell, where a dense field's grid leaves it to its column
-    const control = useFieldControl();
+    const fieldState = useFieldState();
     const fieldSize = useFieldSize();
 
     return (
         <FieldHeaderContext value={true}>
             {renderElement("div", "field-header", properties, [
                 styles.header,
-                control?.isAcross === true && fieldSize === "default" && styles.across,
+                fieldState?.isAcross === true && fieldSize === "default" && styles.across,
             ])}
         </FieldHeaderContext>
     );
@@ -697,12 +697,12 @@ export function FieldContent(properties: FieldElementProperties<HTMLDivElement>)
 
 /** Render the title of a field as text instead of a label. */
 export function FieldTitle(properties: FieldElementProperties<HTMLDivElement>): JSX.Element {
-    const control = useFieldControl();
+    const fieldState = useFieldState();
 
     return renderElement("div", "field-label", properties, () => [
         text.sm,
         styles.title,
-        control?.isDisabled() === true && state.inert,
+        fieldState?.isDisabled() === true && state.inert,
     ]);
 }
 

@@ -1,7 +1,7 @@
 import { t } from "@destack/locale";
 import { untrack, useLocale } from "@destack/view";
 import { Draggable, type DragOperation, type DragTarget, Droppable } from "../drag/index.ts";
-import { type PaneEntry, type PaneGroupControl, PaneMove, type PaneWindow } from "./control.ts";
+import { type PaneEntry, type PaneGroupState, PaneMove, type PaneWindow } from "./state.ts";
 import { PaneLayout, type PanePlace, type PaneSide } from "./layout.ts";
 
 /** The type of a tab as it is dragged. */
@@ -25,10 +25,10 @@ const GROUP_REACH = 16;
 /** The drags of a group's tabs and panes, and where they land. */
 export class PaneDrag {
     /** The group. */
-    readonly group: PaneGroupControl;
+    readonly group: PaneGroupState;
 
     /** Take what a person drags along the group's own sides. */
-    constructor(group: PaneGroupControl) {
+    constructor(group: PaneGroupState) {
         // take drops beside every pane
         this.group = group;
         const locale = useLocale();

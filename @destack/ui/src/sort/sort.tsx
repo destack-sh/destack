@@ -48,7 +48,7 @@ import {
     SortableItem,
 } from "../sortable/index.ts";
 import { ValueIcon } from "../value-field/index.ts";
-import { SortContext, SortControl, type SortOptions, useSort } from "./control.ts";
+import { SortContext, SortState, type SortOptions, useSort } from "./state.ts";
 import {
     type ComponentProperties,
     defineComponent,
@@ -120,12 +120,12 @@ export type SortProperties = SortOptions & Omit<SortElementProperties, keyof Sor
 /** Render an order a person edits: its parts, or those of a usual sort. */
 export function Sort(properties: SortProperties): JSX.Element {
     // share the keys with the parts
-    const control = new SortControl(properties);
+    const state = new SortState(properties);
     const locale = useLocale();
     const rest = omit(properties, "sorts", "value", "defaultValue", "onValueChange", "children");
 
     return (
-        <SortContext value={control}>
+        <SortContext value={state}>
             {renderElement("div", "sort", rest, styles.sort, {
                 role: "group" as const,
                 "aria-label": locale().render(t.context("title")`Sort`),
@@ -158,15 +158,15 @@ export const SortList = defineComponent({
         properties: RenderProperties<SortListAttributes, typeof SORT_LIST_PROPERTIES>,
     ): JSX.Element {
         // follow each field by its name
-        const control = useSort();
+        const state = useSort();
         const locale = useLocale();
-        const names = createMemo(() => control.keys().map((key) => key.field));
+        const names = createMemo(() => state.keys().map((key) => key.field));
         const orientation = () => properties.orientation;
 
         return (
             <Show when={names().length > 0}>
                 <Sortable
-                    onMove={(move) => control.move(move.id, move.next)}
+                    onMove={(move) => state.move(move.id, move.next)}
                     xstyle={orientation() === "vertical" && styles.wide}
                 >
                     <SortableContainer
@@ -195,17 +195,17 @@ export type SortListProperties = ComponentProperties<typeof SortList>;
 /** Render the nearest field rows sort by, joined into one control: its parts, or the usual ones. */
 export function SortItem(properties: SortElementProperties): JSX.Element {
     // let a drag move it among others
-    const control = useSort();
+    const state = useSort();
     const locale = useLocale();
     const name = useSortItem();
     const rest = omit(properties, "children");
 
     return (
-        <SortableItem id={name} label={control.title(name, locale())}>
+        <SortableItem id={name} label={state.title(name, locale())}>
             <ButtonGroup
                 divided
                 data-slot="sort-item"
-                aria-label={control.title(name, locale())}
+                aria-label={state.title(name, locale())}
                 {...rest}
             >
                 {contentOr(properties, () => (
@@ -223,11 +223,11 @@ export function SortItem(properties: SortElementProperties): JSX.Element {
 
 /** Render the button that drags the nearest field, nothing while it is the only one. */
 export function SortHandle(properties: SortableHandleProperties): JSX.Element {
-    const control = useSort();
+    const state = useSort();
     const join = useJoin();
 
     return (
-        <Show when={control.keys().length > 1}>
+        <Show when={state.keys().length > 1}>
             <SortableHandle
                 data-slot="sort-handle"
                 {...properties}
@@ -244,9 +244,9 @@ export function SortHandle(properties: SortableHandleProperties): JSX.Element {
 /** Render the nearest field, which a menu changes to another. */
 export function SortField(properties: ButtonProperties): JSX.Element {
     // list the fields rows do not sort by yet
-    const control = useSort();
+    const state = useSort();
     const name = useSortItem();
-    const others = createMemo(() => control.others());
+    const others = createMemo(() => state.others());
     const rest = omit(properties, "children");
 
     return (
@@ -271,7 +271,7 @@ export function SortField(properties: ButtonProperties): JSX.Element {
             <DropdownMenuContent align="start">
                 <For each={others()}>
                     {(other) => (
-                        <DropdownMenuItem onSelect={() => control.replace(name, other)}>
+                        <DropdownMenuItem onSelect={() => state.replace(name, other)}>
                             <FieldLabel name={other} />
                         </DropdownMenuItem>
                     )}
@@ -286,15 +286,15 @@ function FieldLabel(properties: {
     /** The field. */
     readonly name: string;
 }): JSX.Element {
-    const control = useSort();
+    const state = useSort();
     const locale = useLocale();
 
     return (
         <>
-            <Show when={control.field(properties.name)}>
+            <Show when={state.field(properties.name)}>
                 {(each) => <ValueIcon type={each().type} icon={each().icon} />}
             </Show>
-            {control.title(properties.name, locale())}
+            {state.title(properties.name, locale())}
         </>
     );
 }
@@ -302,10 +302,10 @@ function FieldLabel(properties: {
 /** Render the direction of the nearest field, which a press turns around. */
 export function SortDirection(properties: ButtonProperties): JSX.Element {
     // read the direction and what it is called
-    const control = useSort();
+    const state = useSort();
     const locale = useLocale();
     const name = useSortItem();
-    const direction = () => control.direction(name) ?? "asc";
+    const direction = () => state.direction(name) ?? "asc";
 
     return (
         <Button
@@ -313,7 +313,7 @@ export function SortDirection(properties: ButtonProperties): JSX.Element {
             variant="secondary"
             size="sm"
             {...mergeProperties(
-                { onClick: () => control.set(name, direction() === "asc" ? "desc" : "asc") },
+                { onClick: () => state.set(name, direction() === "asc" ? "desc" : "asc") },
                 properties,
             )}
             xstyle={[styles.label, properties.xstyle]}
@@ -321,7 +321,7 @@ export function SortDirection(properties: ButtonProperties): JSX.Element {
             {contentOr(properties, () => (
                 <>
                     <Icon icon={direction() === "asc" ? "arrow-up" : "arrow-down"} />
-                    {control.words(name, direction(), locale())}
+                    {state.words(name, direction(), locale())}
                 </>
             ))}
         </Button>
@@ -331,7 +331,7 @@ export function SortDirection(properties: ButtonProperties): JSX.Element {
 /** Render the button that sorts by the nearest field no more, the focus left on the next. */
 export function SortRemove(properties: ButtonProperties): JSX.Element {
     // find where it is, as it goes away with the field
-    const control = useSort();
+    const state = useSort();
     const locale = useLocale();
     const name = useSortItem();
     const remove = ({ currentTarget }: { readonly currentTarget: HTMLElement }): void => {
@@ -341,7 +341,7 @@ export function SortRemove(properties: ButtonProperties): JSX.Element {
             ...(root?.querySelectorAll<HTMLElement>("[data-slot=sort-remove]") ?? []),
         ];
         const place = buttons().indexOf(currentTarget);
-        control.remove(name);
+        state.remove(name);
         flush();
 
         // focus the next field's button, else the one before, else the menu
@@ -371,17 +371,17 @@ export function SortRemove(properties: ButtonProperties): JSX.Element {
 /** Render the button that adds a field, nothing once rows sort by each. */
 export function SortAdd(properties: ButtonProperties): JSX.Element {
     // list the fields left
-    const control = useSort();
+    const state = useSort();
     const locale = useLocale();
     const [isOpen, setOpen] = createSignal(false, { ownedWrite: true });
     const rest = omit(properties, "children");
-    const others = createMemo(() => control.others());
+    const others = createMemo(() => state.others());
     let trigger: HTMLElement | undefined;
     const add = (name: string): void => {
         // close the menu, and hand the focus to the field's direction
         const root = trigger?.closest("[data-slot=sort]");
         setOpen(false);
-        control.set(name);
+        state.set(name);
         flush();
         [...(root?.querySelectorAll<HTMLElement>("[data-slot=sort-direction]") ?? [])]
             .at(-1)
@@ -419,9 +419,9 @@ function FieldCommand(properties: {
     readonly onSelect: (name: string) => void;
 }): JSX.Element {
     // list the fields left
-    const control = useSort();
+    const state = useSort();
     const locale = useLocale();
-    const others = createMemo(() => control.others());
+    const others = createMemo(() => state.others());
 
     return (
         <Command aria-label={locale().render(t.context("title")`Sort`)}>
@@ -433,7 +433,7 @@ function FieldCommand(properties: {
                         {(name) => (
                             <CommandItem
                                 value={name}
-                                keywords={[control.title(name, locale())]}
+                                keywords={[state.title(name, locale())]}
                                 onSelect={() => properties.onSelect(name)}
                             >
                                 <FieldLabel name={name} />
@@ -449,25 +449,25 @@ function FieldCommand(properties: {
 /** Render the button of an order: its fields to choose from, then a panel to change it in. */
 export function SortMenu(properties: ButtonProperties): JSX.Element {
     // open on the fields to choose from, and on the panel once there is one
-    const control = useSort();
+    const state = useSort();
     const locale = useLocale();
     const rest = omit(properties, "children");
     const [isOpen, setOpen] = createSignal(false, { ownedWrite: true });
     let content: HTMLElement | undefined;
 
     // show the one field and its direction, or how many there are
-    const only = () => (control.keys().length === 1 ? control.keys()[0] : undefined);
+    const only = () => (state.keys().length === 1 ? state.keys()[0] : undefined);
 
     // hand the focus to the field's direction in the panel
     const start = (name: string): void => {
-        control.set(name);
+        state.set(name);
         flush();
         content?.querySelector<HTMLElement>("[data-slot=sort-direction]")?.focus();
     };
 
     // close the panel with its last field
     createEffect(
-        () => control.keys().length,
+        () => state.keys().length,
         (count, before) => {
             if (count === 0 && (before ?? 0) > 0) {
                 setOpen(false);
@@ -481,7 +481,7 @@ export function SortMenu(properties: ButtonProperties): JSX.Element {
                 render={(attributes) => (
                     <Button
                         {...attributes}
-                        variant={control.keys().length > 0 ? "secondary" : "ghost"}
+                        variant={state.keys().length > 0 ? "secondary" : "ghost"}
                         size="sm"
                         {...rest}
                     />
@@ -494,10 +494,10 @@ export function SortMenu(properties: ButtonProperties): JSX.Element {
                         fallback={
                             <>
                                 <Icon icon="arrow-down-up" />
-                                {control.keys().length === 0
+                                {state.keys().length === 0
                                     ? locale().render(t.context("action")`Sort`)
                                     : locale().render(
-                                          t`${plural(control.keys().length, { one: "# sort", other: "# sorts" })}`,
+                                          t`${plural(state.keys().length, { one: "# sort", other: "# sorts" })}`,
                                       )}
                             </>
                         }
@@ -507,7 +507,7 @@ export function SortMenu(properties: ButtonProperties): JSX.Element {
                                 <Icon
                                     icon={key().direction === "asc" ? "arrow-up" : "arrow-down"}
                                 />
-                                {control.title(key().field, locale())}
+                                {state.title(key().field, locale())}
                             </>
                         )}
                     </Show>
@@ -516,9 +516,9 @@ export function SortMenu(properties: ButtonProperties): JSX.Element {
             <PopoverContent
                 ref={(element: HTMLElement) => (content = element)}
                 align="start"
-                xstyle={control.keys().length > 0 ? styles.panel : styles.menu}
+                xstyle={state.keys().length > 0 ? styles.panel : styles.menu}
             >
-                <Show when={control.keys().length > 0} fallback={<FieldCommand onSelect={start} />}>
+                <Show when={state.keys().length > 0} fallback={<FieldCommand onSelect={start} />}>
                     <SortList orientation="vertical" />
                     <div {...style.attrs(styles.footer)}>
                         <SortAdd />
@@ -532,16 +532,16 @@ export function SortMenu(properties: ButtonProperties): JSX.Element {
 
 /** Render the button that sorts by nothing, nothing while rows do. */
 export function SortClear(properties: ButtonProperties): JSX.Element {
-    const control = useSort();
+    const state = useSort();
     const locale = useLocale();
 
     return (
-        <Show when={control.keys().length > 0}>
+        <Show when={state.keys().length > 0}>
             <Button
                 data-slot="sort-clear"
                 variant="ghost"
                 size="sm"
-                {...mergeProperties({ onClick: () => control.clear() }, properties)}
+                {...mergeProperties({ onClick: () => state.clear() }, properties)}
             >
                 {contentOr(properties, () => locale().render(t.context("action")`Clear sort`))}
             </Button>

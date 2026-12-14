@@ -18,7 +18,7 @@ import {
     useEnvironment,
     useLocale,
 } from "@destack/view";
-import { type FieldControl, useFieldControl, useFieldValue } from "../field/control.ts";
+import { type FieldState, useFieldState, useFieldValue } from "../field/state.ts";
 import { ListState } from "../focus/index.ts";
 import { mergeProperties } from "../render/index.ts";
 import { FormInput, type FormInputProperties, isFormControl } from "../form-input/index.ts";
@@ -240,11 +240,11 @@ export interface DateSegmentGroupProperties extends Omit<
 }
 
 /** The digits typed into a segmented field's focused segment. */
-export class DateSegmentControl {
+export class DateSegmentState {
     /** The group's properties, read for its format, values and change handler. */
     readonly properties: DateSegmentGroupProperties;
     /** The field the group belongs to, null outside one. */
-    readonly field: FieldControl | null;
+    readonly field: FieldState | null;
     /** The reader's locale, which sets the arrow keys' direction and the day periods' letters. */
     readonly #locale: Accessor<Localization>;
     /** The segments in document order, which the arrow keys and finished segments move between. */
@@ -257,12 +257,12 @@ export class DateSegmentControl {
     /** Create the state of a segmented field from its group's properties. */
     constructor(
         properties: DateSegmentGroupProperties,
-        fieldControl: FieldControl | null,
+        fieldState: FieldState | null,
         locale: Accessor<Localization>,
     ) {
         // set the properties and field, and the segments the arrow keys move between
         this.properties = properties;
-        this.field = fieldControl;
+        this.field = fieldState;
         this.list = new ListState({
             orientation: "horizontal",
             isLooping: false,
@@ -417,7 +417,7 @@ export function DateSegmentField<Value>(
     // follow the value, and the segments typed so far
     const format = untrack(() => properties.format);
     const locale = useLocale();
-    const fieldControl = useFieldControl();
+    const fieldState = useFieldState();
     const rest = omit(
         properties,
         "format",
@@ -501,7 +501,7 @@ export function DateSegmentField<Value>(
                     name={properties.name}
                     form={properties.form}
                     required={properties.required}
-                    disabled={properties.disabled === true || fieldControl?.isDisabled() === true}
+                    disabled={properties.disabled === true || fieldState?.isDisabled() === true}
                     value={writeOf(value())}
                     error={refusal()}
                     onReset={reset}
@@ -517,9 +517,9 @@ export function DateSegmentField<Value>(
 /** Render a group of spinbuttons, one per part of a date or time. */
 export function DateSegmentGroup(properties: DateSegmentGroupProperties): JSX.Element {
     // label the group by its field's label and collect the digits typed into the focused segment
-    const fieldControl = useFieldControl();
+    const fieldState = useFieldState();
     const locale = useLocale();
-    const control = new DateSegmentControl(properties, fieldControl, locale);
+    const segment = new DateSegmentState(properties, fieldState, locale);
     const rest = omit(
         properties,
         "format",
@@ -532,24 +532,24 @@ export function DateSegmentGroup(properties: DateSegmentGroupProperties): JSX.El
         "xstyle",
         "style",
     );
-    fieldControl?.group();
+    fieldState?.group();
     const isInvalid = (): boolean =>
         properties.invalid === true ||
-        fieldControl?.isInvalid() === true ||
+        fieldState?.isInvalid() === true ||
         properties["aria-invalid"] === "true";
 
     return (
         <div
             role="group"
-            {...fieldControl?.groupAttributes()}
+            {...fieldState?.groupAttributes()}
             {...rest}
             aria-invalid={isInvalid() ? "true" : undefined}
-            onFocusOut={(event) => control.list.focus.focusOut(event)}
+            onFocusOut={(event) => segment.list.focus.focusOut(event)}
             {...style.attributes(
                 [
                     dateSegmentBoxStyle({
                         invalid: isInvalid(),
-                        disabled: control.isDisabled(),
+                        disabled: segment.isDisabled(),
                     }),
                     properties.xstyle,
                 ],
@@ -572,15 +572,15 @@ export function DateSegmentGroup(properties: DateSegmentGroupProperties): JSX.El
                     >
                         {(kind) => (
                             <DateSegment
-                                list={control.list}
+                                list={segment.list}
                                 kind={kind()}
                                 format={properties.format}
                                 values={properties.values}
-                                isDisabled={control.isDisabled()}
+                                isDisabled={segment.isDisabled()}
                                 isReadOnly={properties.readOnly === true}
                                 emptyText={locale().render(t.context("option")`Empty`)}
-                                onKey={(key) => !control.isDisabled() && control.press(key, kind())}
-                                onBlur={() => control.finish()}
+                                onKey={(key) => !segment.isDisabled() && segment.press(key, kind())}
+                                onBlur={() => segment.finish()}
                             />
                         )}
                     </Show>

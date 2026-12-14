@@ -1,21 +1,21 @@
 import { expect, test } from "@destack/test";
 import { flush } from "@destack/view";
 import { renderHook } from "@destack/view/test";
-import { type CropArea, CropperControl, type CropperOptions, type CropPosition } from "./index.ts";
+import { type CropArea, CropperState, type CropperOptions, type CropPosition } from "./index.ts";
 
 /** Crop an image of a size in a view of a size. */
-function cropper(options: CropperOptions, width = 800, height = 600): CropperControl {
-    const control = renderHook(() => new CropperControl(options)).result;
+function cropper(options: CropperOptions, width = 800, height = 600): CropperState {
+    const crop = renderHook(() => new CropperState(options)).result;
     const image = document.createElement("img");
     Object.defineProperties(image, {
         naturalWidth: { value: width },
         naturalHeight: { value: height },
     });
-    control.load(image);
-    control.resize({ width: 400, height: 400 });
+    crop.load(image);
+    crop.resize({ width: 400, height: 400 });
     flush();
 
-    return control;
+    return crop;
 }
 
 /** Read a part as its place and size, rounded. */
@@ -24,21 +24,21 @@ function read({ x, y, width, height }: CropArea): readonly number[] {
 }
 
 /** Read the place of the frame and of the image, and the pixels of the screen one takes. */
-function placed(control: CropperControl): readonly number[] {
-    const { x, y, width, height } = control.frame();
-    const origin = control.origin();
+function placed(crop: CropperState): readonly number[] {
+    const { x, y, width, height } = crop.frame();
+    const origin = crop.origin();
 
-    return [x, y, width, height, origin.x, origin.y, control.scale()].map(
+    return [x, y, width, height, origin.x, origin.y, crop.scale()].map(
         (value) => Math.round(value * 100) / 100,
     );
 }
 
 /** Do something to a cropper, and read the part it has then. */
-function after(control: CropperControl, change: () => void): readonly number[] {
+function after(crop: CropperState, change: () => void): readonly number[] {
     change();
     flush();
 
-    return read(control.area());
+    return read(crop.area());
 }
 
 test("fit the largest part", () => {
@@ -61,15 +61,15 @@ test("fit the largest part", () => {
 });
 
 test("move and zoom a part", () => {
-    const control = cropper({ aspectRatio: 1 });
+    const crop = cropper({ aspectRatio: 1 });
 
     expect([
-        after(control, () => control.zoomTo(2)),
-        after(control, () => control.zoomTo(3, { x: 250, y: 150 })),
-        after(control, () => control.moveBy(-500, 90)),
-        after(control, () => control.moveBy(5000, 5000)),
-        after(control, () => control.zoomTo(99)),
-        after(control, () => control.zoomTo(0)),
+        after(crop, () => crop.zoomTo(2)),
+        after(crop, () => crop.zoomTo(3, { x: 250, y: 150 })),
+        after(crop, () => crop.moveBy(-500, 90)),
+        after(crop, () => crop.moveBy(5000, 5000)),
+        after(crop, () => crop.zoomTo(99)),
+        after(crop, () => crop.zoomTo(0)),
     ]).toEqual([
         [250, 150, 300, 300],
         [250, 150, 200, 200],
@@ -182,14 +182,14 @@ test.for([
 );
 
 test("turn and mirror a part", () => {
-    const control = cropper({ defaultValue: { x: 10, y: 20, width: 300, height: 200 } });
+    const crop = cropper({ defaultValue: { x: 10, y: 20, width: 300, height: 200 } });
 
     expect([
-        after(control, () => control.rotate()),
-        after(control, () => control.flip()),
-        after(control, () => control.flip()),
-        after(control, () => control.rotate(-1)),
-        after(control, () => control.reset()),
+        after(crop, () => crop.rotate()),
+        after(crop, () => crop.flip()),
+        after(crop, () => crop.flip()),
+        after(crop, () => crop.rotate(-1)),
+        after(crop, () => crop.reset()),
     ]).toEqual([
         [380, 10, 200, 300],
         [20, 10, 200, 300],
@@ -200,19 +200,19 @@ test("turn and mirror a part", () => {
 });
 
 test("turn a mirrored image", () => {
-    const control = cropper({ defaultValue: { x: 10, y: 20, width: 300, height: 200 } });
+    const crop = cropper({ defaultValue: { x: 10, y: 20, width: 300, height: 200 } });
     const state = (): readonly unknown[] => [
-        control.rotation(),
-        control.mirror().horizontal,
-        control.mirror().vertical,
-        ...read(control.area()),
+        crop.rotation(),
+        crop.mirror().horizontal,
+        crop.mirror().vertical,
+        ...read(crop.area()),
     ];
     const states: (readonly unknown[])[] = [];
     for (const change of [
-        () => control.flip(),
-        () => control.rotate(),
-        () => control.flip("vertical"),
-        () => control.rotate(),
+        () => crop.flip(),
+        () => crop.rotate(),
+        () => crop.flip("vertical"),
+        () => crop.rotate(),
     ]) {
         change();
         flush();
@@ -229,7 +229,7 @@ test("turn a mirrored image", () => {
 
 test("follow owner rotation", () => {
     const given: unknown[] = [];
-    const control = cropper({
+    const crop = cropper({
         rotation: 90,
         flip: { horizontal: true, vertical: false },
         minWidth: 300,
@@ -238,12 +238,12 @@ test("follow owner rotation", () => {
         onFlipChange: (flip) => void given.push(flip),
         onZoomChange: (zoom) => void given.push(zoom),
     });
-    control.rotate();
-    control.flip();
-    control.zoomTo(9);
+    crop.rotate();
+    crop.flip();
+    crop.zoomTo(9);
     flush();
 
-    expect([control.turned(), control.maxZoom(), given]).toEqual([
+    expect([crop.turned(), crop.maxZoom(), given]).toEqual([
         { width: 600, height: 800 },
         2,
         [0, { horizontal: false, vertical: false }, 2],
@@ -252,15 +252,15 @@ test("follow owner rotation", () => {
 
 test("report the settled part", () => {
     const committed: (readonly number[])[] = [];
-    const control = cropper({
+    const crop = cropper({
         defaultValue: { x: 10, y: 20, width: 300, height: 200 },
         onValueCommitted: (value) => void committed.push(read(value)),
     });
-    control.moveBy(5, 5);
-    control.commit();
-    control.rotate();
-    control.flip();
-    control.reset();
+    crop.moveBy(5, 5);
+    crop.commit();
+    crop.rotate();
+    crop.flip();
+    crop.reset();
 
     expect(committed).toEqual([
         [15, 25, 300, 200],
@@ -281,7 +281,7 @@ test("place frame over image", () => {
 
 test("ignore a disabled cropper", () => {
     const given: CropArea[] = [];
-    const control = cropper({ disabled: true, onValueChange: (value) => void given.push(value) });
+    const crop = cropper({ disabled: true, onValueChange: (value) => void given.push(value) });
 
-    expect([after(control, () => control.moveBy(5, 5)), given]).toEqual([[0, 0, 800, 600], []]);
+    expect([after(crop, () => crop.moveBy(5, 5)), given]).toEqual([[0, 0, 800, 600], []]);
 });

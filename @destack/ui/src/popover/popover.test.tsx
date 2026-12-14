@@ -7,7 +7,7 @@ import {
     PopoverAnchor,
     PopoverClose,
     PopoverContent,
-    PopoverControl,
+    PopoverState,
     PopoverDescription,
     PopoverTitle,
     PopoverTrigger,
@@ -322,20 +322,20 @@ test("open from detached triggers", () => {
     showPopovers();
     const changes: unknown[] = [];
     const { container } = render(() => {
-        const card = new PopoverControl<string>({
+        const card = new PopoverState<string>({
             onOpenChange: (open, { reason, trigger }) =>
                 changes.push([open, reason, trigger?.payload]),
         });
 
         return (
             <>
-                <PopoverTrigger control={card} payload="Ada">
+                <PopoverTrigger state={card} payload="Ada">
                     Ada
                 </PopoverTrigger>
-                <PopoverTrigger control={card} payload="Ben">
+                <PopoverTrigger state={card} payload="Ben">
                     Ben
                 </PopoverTrigger>
-                <Popover control={card}>
+                <Popover state={card}>
                     {(name) => <PopoverContent>{name()}</PopoverContent>}
                 </Popover>
             </>
@@ -375,15 +375,15 @@ test("close when the trigger goes", () => {
     showPopovers();
     const [isThere, setThere] = createSignal(true);
     const { container } = render(() => {
-        const card = new PopoverControl<string>();
+        const card = new PopoverState<string>();
 
         return (
             <>
                 <Show when={isThere()}>
-                    <PopoverTrigger control={card}>Ada</PopoverTrigger>
+                    <PopoverTrigger state={card}>Ada</PopoverTrigger>
                 </Show>
-                <PopoverTrigger control={card}>Ben</PopoverTrigger>
-                <Popover control={card}>
+                <PopoverTrigger state={card}>Ben</PopoverTrigger>
+                <Popover state={card}>
                     <PopoverContent>Card</PopoverContent>
                 </Popover>
             </>

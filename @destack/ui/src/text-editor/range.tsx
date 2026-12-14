@@ -21,7 +21,7 @@ import { Icon } from "../icon/index.ts";
 import { Toolbar, ToolbarButton } from "../toolbar/index.ts";
 import { acceptSuggestion, rejectSuggestion } from "./actions.ts";
 import type { AnchorBox } from "../position/index.ts";
-import { useTextEditor } from "./control.ts";
+import { useTextEditor } from "./state.ts";
 
 /** The tint of a range, and the stronger tint at the caret. */
 const TINT = { rest: "20%", active: "40%" } as const;
@@ -215,10 +215,10 @@ export function TextEditorSuggestions(properties: {
     readonly onReject: (mark: TextMark) => void;
 }): JSX.Element {
     // read the suggestions and the caret's suggestion
-    const control = useTextEditor();
+    const editor = useTextEditor();
     const locale = useLocale();
     const marks = createMemo(() =>
-        control
+        editor
             .rope()
             .chunks.flatMap((chunk) => chunk.marks)
             .filter((mark) => mark.type === TextType.suggestion.name),
@@ -242,7 +242,7 @@ export function TextEditorSuggestions(properties: {
         handle(acceptSuggestion, { run: run((at) => properties.onAccept(at)) }),
         handle(rejectSuggestion, { run: run((at) => properties.onReject(at)) }),
     ];
-    createEffect(control.content, (element) => {
+    createEffect(editor.content, (element) => {
         if (element !== undefined) {
             attach.forEach((each) => each(element));
         }
@@ -282,12 +282,12 @@ export function TextEditorSuggestions(properties: {
 
 /** Track the shortest range at the caret, undefined outside all. */
 function useActive(ranges: () => readonly Placed[]): Accessor<string | undefined> {
-    const control = useTextEditor();
+    const editor = useTextEditor();
 
     return createMemo(() => {
         // read the caret and the range offsets
-        const { head } = control.selection();
-        const rope = control.rope();
+        const { head } = editor.selection();
+        const rope = editor.rope();
         const around = ranges()
             .map((range) => {
                 const from = rope.offset(range.anchor);
@@ -310,13 +310,13 @@ function useDrawn<Range extends Placed>(
     readonly drawn: Accessor<readonly Drawn<Range>[]>;
 } {
     // track the overlay and content resizes
-    const control = useTextEditor();
+    const editor = useTextEditor();
     const [overlay, setOverlay] = createSignal<HTMLElement | undefined>(undefined, {
         ownedWrite: true,
     });
     const [resized, setResized] = createSignal(0, { ownedWrite: true });
     const [drawn, setDrawn] = createSignal<readonly Drawn<Range>[]>([], { ownedWrite: true });
-    createEffect(control.content, (element) => {
+    createEffect(editor.content, (element) => {
         if (element === undefined) {
             return undefined;
         }
@@ -330,8 +330,8 @@ function useDrawn<Range extends Placed>(
     createEffect(
         () => ({
             element: overlay(),
-            rope: control.rope(),
-            lines: control.lines(),
+            rope: editor.rope(),
+            lines: editor.lines(),
             ranges: ranges(),
             resized: resized(),
         }),
@@ -351,11 +351,11 @@ function useDrawn<Range extends Placed>(
                     // read the offsets, then measure rows and head
                     const from = rope.offset(range.anchor);
                     const to = rope.offset(range.head);
-                    const caret = control.box(to, to);
+                    const caret = editor.box(to, to);
 
                     return {
                         range,
-                        rows: control.rects(Math.min(from, to), Math.max(from, to)).map(moved),
+                        rows: editor.rects(Math.min(from, to), Math.max(from, to)).map(moved),
                         caret: caret === undefined ? undefined : moved(caret),
                     };
                 }),

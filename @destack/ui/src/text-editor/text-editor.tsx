@@ -50,7 +50,7 @@ import {
 } from "./actions.ts";
 import { placeItems } from "../action/place.ts";
 import type { TextEditorBlock } from "./block.tsx";
-import { TextEditorContext, TextEditorControl, useTextEditor } from "./control.ts";
+import { TextEditorContext, TextEditorState, useTextEditor } from "./state.ts";
 import type { TextEditorMark } from "./mark.tsx";
 import { useTextEditorGroup } from "./group.tsx";
 
@@ -103,33 +103,33 @@ export interface TextEditorProperties {
 /** Edit a text field; all children share one text and selection. */
 export function TextEditor(properties: TextEditorProperties): JSX.Element {
     // join the surrounding group, if any
-    const control = untrack(
+    const editor = untrack(
         () =>
-            new TextEditorControl(properties.text, {
+            new TextEditorState(properties.text, {
                 kinds: properties.kinds,
                 marks: properties.marks,
             }),
     );
-    useTextEditorGroup()?.add(control);
+    useTextEditorGroup()?.add(editor);
 
-    return <TextEditorRoot control={control}>{properties.children}</TextEditorRoot>;
+    return <TextEditorRoot state={editor}>{properties.children}</TextEditorRoot>;
 }
 
 /** Render the element around an editor's parts, such as its content and grips, with its actions. */
 export function TextEditorRoot(properties: {
     /** The editor. */
-    readonly control: TextEditorControl;
+    readonly state: TextEditorState;
     /** The editor's parts. */
     readonly children: JSX.Element;
 }): JSX.Element {
     const locale = useLocale();
-    const control = untrack(() => properties.control);
+    const editor = untrack(() => properties.state);
 
     return (
-        <TextEditorContext value={control}>
+        <TextEditorContext value={editor}>
             <div
                 data-slot="text-editor"
-                ref={actionsOf(control, locale())}
+                ref={actionsOf(editor, locale())}
                 {...style.attrs(styles.root)}
             >
                 {properties.children}
@@ -157,27 +157,27 @@ export type TextEditorContentProperties = Omit<
 /** Render a text's lines for editing. */
 export function TextEditorContent(properties: TextEditorContentProperties): JSX.Element {
     // track the DOM selection, and restore it after each change while focused
-    const control = useTextEditor();
+    const editor = useTextEditor();
     const actions = useActions();
     const [redrawn, setRedrawn] = createSignal<ReadonlyMap<string, number>>(new Map(), {
         ownedWrite: true,
     });
     const [isFocused, setFocused] = createSignal(false, { ownedWrite: true });
     const caret = createMemo(() => {
-        const { anchor, head } = control.selection();
+        const { anchor, head } = editor.selection();
 
         return anchor === head
-            ? control.state.current()[control.state.lineIndex(anchor)]?.key
+            ? editor.state.current()[editor.state.lineIndex(anchor)]?.key
             : undefined;
     });
     let composed:
         | { readonly from: number; readonly to: number; readonly isTargeted: boolean }
         | undefined;
-    let shown = control.state.selected();
+    let shown = editor.state.selected();
     const follow = () => {
         // read the DOM selection, except while composing
         //  or while the DOM selection is older than the text's
-        const element = untrack(control.content);
+        const element = untrack(editor.content);
         const selection = element?.ownerDocument.getSelection();
         const { anchorNode, focusNode } = selection ?? {};
         if (
@@ -185,7 +185,7 @@ export function TextEditorContent(properties: TextEditorContentProperties): JSX.
             selection === null ||
             selection === undefined ||
             composed !== undefined ||
-            !TextRange.isSame(control.state.selected(), shown) ||
+            !TextRange.isSame(editor.state.selected(), shown) ||
             anchorNode === null ||
             anchorNode === undefined ||
             focusNode === null ||
@@ -195,20 +195,20 @@ export function TextEditorContent(properties: TextEditorContentProperties): JSX.
             return;
         }
         // skip a DOM selection that already matches
-        const anchor = control.offsetAt(element, anchorNode, selection.anchorOffset);
-        const head = control.offsetAt(element, focusNode, selection.focusOffset);
+        const anchor = editor.offsetAt(element, anchorNode, selection.anchorOffset);
+        const head = editor.offsetAt(element, focusNode, selection.focusOffset);
         const isBlocks = shown.kind === "blocks";
         const placed = isBlocks ? { anchor: shown.head, head: shown.head } : shown;
         if (anchor !== placed.anchor || head !== placed.head) {
-            control.state.select(anchor, head);
-            shown = control.state.selected();
+            editor.state.select(anchor, head);
+            shown = editor.state.selected();
         }
     };
     createEffect(
         () => ({
-            element: control.content(),
-            lines: control.lines(),
-            selection: control.selection(),
+            element: editor.content(),
+            lines: editor.lines(),
+            selection: editor.selection(),
             redrawn: redrawn(),
         }),
         ({ element, selection }) => {
@@ -219,11 +219,11 @@ export function TextEditorContent(properties: TextEditorContentProperties): JSX.
             if (element === undefined || !element.contains(document?.activeElement ?? null)) {
                 return;
             }
-            const anchor = control.pointAt(
+            const anchor = editor.pointAt(
                 element,
                 selection.kind === "blocks" ? selection.head : selection.anchor,
             );
-            const head = control.pointAt(element, selection.head);
+            const head = editor.pointAt(element, selection.head);
             document
                 ?.getSelection()
                 ?.setBaseAndExtent(anchor.node, anchor.offset, head.node, head.offset);
@@ -231,7 +231,7 @@ export function TextEditorContent(properties: TextEditorContentProperties): JSX.
     );
 
     // track selection changes while the content is mounted
-    createEffect(control.content, (element) => {
+    createEffect(editor.content, (element) => {
         if (element === undefined) {
             return undefined;
         }
@@ -245,9 +245,9 @@ export function TextEditorContent(properties: TextEditorContentProperties): JSX.
     const group = useTextEditorGroup();
     const pass = (event: KeyboardEvent): void => {
         // read the caret, and skip selections, compositions and modifiers
-        const { anchor, head, kind } = control.state.selected();
-        const length = control.state.length();
-        const first = nth(control.state.current(), 0);
+        const { anchor, head, kind } = editor.state.selected();
+        const length = editor.state.length();
+        const first = nth(editor.state.current(), 0);
         const isModified = event.altKey || event.ctrlKey || event.metaKey || event.shiftKey;
         if (
             group === null ||
@@ -260,16 +260,16 @@ export function TextEditorContent(properties: TextEditorContentProperties): JSX.
         }
 
         // find the neighbors and whether the caret is on the first or last row
-        const before = group.next(control, -1);
-        const after = group.next(control, 1);
-        const rowOf = (offset: number) => control.box(offset, offset)?.y;
-        const isFirstRow = () => rowOf(head) === rowOf(control.state.start(first));
+        const before = group.next(editor, -1);
+        const after = group.next(editor, 1);
+        const rowOf = (offset: number) => editor.box(offset, offset)?.y;
+        const isFirstRow = () => rowOf(head) === rowOf(editor.state.start(first));
         const isLastRow = () => rowOf(head) === rowOf(length);
 
         // step into the previous editor
         if (
             before !== undefined &&
-            ((event.key === "ArrowLeft" && head === control.state.start(first)) ||
+            ((event.key === "ArrowLeft" && head === editor.state.start(first)) ||
                 (event.key === "ArrowUp" && isFirstRow()))
         ) {
             before.state.select(before.state.length());
@@ -285,11 +285,11 @@ export function TextEditorContent(properties: TextEditorContentProperties): JSX.
             after.focus();
         }
         // move the text after the caret to a new first line of the next editor
-        else if (after !== undefined && event.key === "Enter" && control.state.isLine) {
-            const rest = control.state.slice(head, length);
+        else if (after !== undefined && event.key === "Enter" && editor.state.isLine) {
+            const rest = editor.state.slice(head, length);
             if (head < length) {
-                control.state.select(head, length);
-                control.state.erase("backward");
+                editor.state.select(head, length);
+                editor.state.erase("backward");
             }
             after.state.edit(() => {
                 // open a first line in the next editor and write the rest into it
@@ -305,14 +305,14 @@ export function TextEditorContent(properties: TextEditorContentProperties): JSX.
         else if (
             before !== undefined &&
             event.key === "Backspace" &&
-            head === control.state.start(first) &&
+            head === editor.state.start(first) &&
             first.type === "paragraph" &&
-            (control.state.current()[1]?.depth ?? 0) === 0
+            (editor.state.current()[1]?.depth ?? 0) === 0
         ) {
-            const rest = control.state.slice(control.state.start(first), control.state.end(0));
+            const rest = editor.state.slice(editor.state.start(first), editor.state.end(0));
             const end = before.state.length();
-            control.state.selectBlocks(0, 0);
-            control.state.remove();
+            editor.state.selectBlocks(0, 0);
+            editor.state.remove();
             before.state.edit(() => {
                 // append the paragraph's text to the previous editor
                 before.state.select(end);
@@ -340,23 +340,23 @@ export function TextEditorContent(properties: TextEditorContentProperties): JSX.
         isSelected: (block) => isSelected(block),
         hasCaret: (block) => isFocused() && caret() === block.key,
         select: (block) => {
-            const index = present(control.state.indexOf(block.key), `the line '${block.key}'`);
-            control.state.select(control.state.end(index));
-            control.focus();
+            const index = present(editor.state.indexOf(block.key), `the line '${block.key}'`);
+            editor.state.select(editor.state.end(index));
+            editor.focus();
         },
         drawn: (block) => redrawn().get(block.key) ?? 0,
     };
 
     // select a line as a block or a cell
-    const isSelected = (block: TextBlock): boolean => control.selectedKeys().has(block.key);
+    const isSelected = (block: TextBlock): boolean => editor.selectedKeys().has(block.key);
 
     // show a placeholder in an empty line: the text's, else the type's title
     //  each block reads only its line, the caret's line and whether the text is empty
     const locale = useLocale();
-    const isBlank = createMemo(() => control.rope().length === 0);
+    const isBlank = createMemo(() => editor.rope().length === 0);
     const placeholderOf = (block: TextBlock): string | undefined => {
         // check whether the block has text
-        const isEmpty = block.spans.length === 0 && control.state.contentOf(block) === "text";
+        const isEmpty = block.spans.length === 0 && editor.state.contentOf(block) === "text";
         const { placeholder } = properties;
 
         // show the text's placeholder in an empty text and at the focused caret, else the title
@@ -384,15 +384,15 @@ export function TextEditorContent(properties: TextEditorContentProperties): JSX.
         );
         if (history !== undefined) {
             event.preventDefault();
-            actions.start(history, untrack(control.content) ?? null);
+            actions.start(history, untrack(editor.content) ?? null);
         }
         // select the line's text, then every line
         else if (keyboard.matches("mod+a", event)) {
             event.preventDefault();
-            control.state.selectAll();
+            editor.state.selectAll();
         }
         // steer menus and selected blocks, then move between editors
-        else if (!control.press(event)) {
+        else if (!editor.press(event)) {
             pass(event);
         }
     };
@@ -400,7 +400,7 @@ export function TextEditorContent(properties: TextEditorContentProperties): JSX.
     // apply each input to the text instead of the DOM
     const input = (event: InputEvent) => {
         // leave selected blocks to their keys
-        if (control.state.selected().kind === "blocks") {
+        if (editor.state.selected().kind === "blocks") {
             event.preventDefault();
 
             return;
@@ -408,14 +408,14 @@ export function TextEditorContent(properties: TextEditorContentProperties): JSX.
 
         // read the selection and the input's target range, then edit by input type
         follow();
-        const element = untrack(control.content);
+        const element = untrack(editor.content);
         const [range] = event.getTargetRanges?.() ?? [];
         const target = () =>
             range === undefined || element === undefined
                 ? undefined
                 : {
-                      from: control.offsetAt(element, range.startContainer, range.startOffset),
-                      to: control.offsetAt(element, range.endContainer, range.endOffset),
+                      from: editor.offsetAt(element, range.startContainer, range.startOffset),
+                      to: editor.offsetAt(element, range.endContainer, range.endOffset),
                   };
         switch (event.inputType) {
             case "insertText":
@@ -423,9 +423,9 @@ export function TextEditorContent(properties: TextEditorContentProperties): JSX.
                 event.preventDefault();
                 const replaced = event.inputType === "insertReplacementText" ? target() : undefined;
                 if (replaced !== undefined) {
-                    control.state.select(replaced.from, replaced.to);
+                    editor.state.select(replaced.from, replaced.to);
                 }
-                control.state.write(event.data ?? event.dataTransfer?.getData("text/plain") ?? "");
+                editor.state.write(event.data ?? event.dataTransfer?.getData("text/plain") ?? "");
                 break;
             }
             case "insertFromDrop": {
@@ -433,30 +433,30 @@ export function TextEditorContent(properties: TextEditorContentProperties): JSX.
                 event.preventDefault();
                 const dropped = target();
                 if (dropped !== undefined) {
-                    control.state.select(dropped.from);
+                    editor.state.select(dropped.from);
                 }
                 if (event.dataTransfer !== null) {
-                    control.paste(event.dataTransfer);
+                    editor.paste(event.dataTransfer);
                 }
                 break;
             }
             case "insertParagraph": {
                 event.preventDefault();
-                control.split();
+                editor.split();
                 break;
             }
             case "insertLineBreak": {
                 // break the line, except in a single-line text
                 event.preventDefault();
-                if (!control.state.isLine) {
-                    control.state.write("\n");
+                if (!editor.state.isLine) {
+                    editor.state.write("\n");
                 }
                 break;
             }
             case "deleteContentBackward":
             case "deleteContentForward": {
                 event.preventDefault();
-                control.state.erase(
+                editor.state.erase(
                     event.inputType === "deleteContentBackward" ? "backward" : "forward",
                 );
                 break;
@@ -468,9 +468,9 @@ export function TextEditorContent(properties: TextEditorContentProperties): JSX.
                 // toggle the offered mark of the input
                 event.preventDefault();
                 const name = FORMATS[event.inputType];
-                const mark = control.marks.find(({ type }) => type.name === name);
+                const mark = editor.marks.find(({ type }) => type.name === name);
                 if (mark !== undefined) {
-                    control.apply(mark);
+                    editor.apply(mark);
                 }
                 break;
             }
@@ -495,8 +495,8 @@ export function TextEditorContent(properties: TextEditorContentProperties): JSX.
                 event.preventDefault();
                 const erased = event.inputType.startsWith("delete") ? target() : undefined;
                 if (erased !== undefined) {
-                    control.state.select(erased.from, erased.to);
-                    control.state.erase("backward");
+                    editor.state.select(erased.from, erased.to);
+                    editor.state.erase("backward");
                 }
             }
         }
@@ -507,22 +507,22 @@ export function TextEditorContent(properties: TextEditorContentProperties): JSX.
         // note the selection when the composition starts
         if (event.type === "compositionstart") {
             follow();
-            composed = { from: control.state.from(), to: control.state.to(), isTargeted: false };
+            composed = { from: editor.state.from(), to: editor.state.to(), isTargeted: false };
         }
         // write the composed text, then render the lines again
         else if (composed !== undefined) {
             const { from, to } = composed;
             composed = undefined;
-            control.state.select(from, to);
-            control.state.write(event.data);
-            redraw(control.state.lineIndex(from));
+            editor.state.select(from, to);
+            editor.state.write(event.data);
+            redraw(editor.state.lineIndex(from));
         }
     };
 
     // render again the top block that the composition changed
     const redraw = (index: number) => {
         // walk up to the top line and count one more render
-        const lines = control.state.current();
+        const lines = editor.state.current();
         let top = index;
         while (top > 0 && nth(lines, top).depth > 0) {
             top -= 1;
@@ -534,10 +534,10 @@ export function TextEditorContent(properties: TextEditorContentProperties): JSX.
     // copy, cut and paste through the clipboard instead of the DOM
     const copy = (event: ClipboardEvent) => {
         follow();
-        if (event.clipboardData !== null && control.copy(event.clipboardData)) {
+        if (event.clipboardData !== null && editor.copy(event.clipboardData)) {
             event.preventDefault();
             if (event.type === "cut") {
-                control.state.erase("backward");
+                editor.state.erase("backward");
             }
         }
     };
@@ -545,7 +545,7 @@ export function TextEditorContent(properties: TextEditorContentProperties): JSX.
         follow();
         event.preventDefault();
         if (event.clipboardData !== null) {
-            control.paste(event.clipboardData);
+            editor.paste(event.clipboardData);
         }
     };
 
@@ -566,10 +566,10 @@ export function TextEditorContent(properties: TextEditorContentProperties): JSX.
         const stopping = new AbortController();
         const { signal } = stopping;
         const start = event.clientY;
-        control.sweep(start, start);
-        control.focus();
+        editor.sweep(start, start);
+        editor.focus();
         const page = content.ownerDocument;
-        page.addEventListener("pointermove", (moved) => control.sweep(start, moved.clientY), {
+        page.addEventListener("pointermove", (moved) => editor.sweep(start, moved.clientY), {
             signal,
         });
         page.addEventListener("pointerup", () => stopping.abort(), { signal });
@@ -580,23 +580,23 @@ export function TextEditorContent(properties: TextEditorContentProperties): JSX.
     return (
         <Text
             {...omit(properties, "placeholder", "xstyle")}
-            blocks={control.blocks()}
+            blocks={editor.blocks()}
             editing={editing}
-            isOpen={(block) => control.isOpen(block)}
-            onOpenChange={(block, isOpen) => control.open(block, isOpen)}
+            isOpen={(block) => editor.isOpen(block)}
+            onOpenChange={(block, isOpen) => editor.open(block, isOpen)}
             onValueChange={(block, value) =>
-                control.state.change(
-                    present(control.state.indexOf(block.key), "a block's line"),
+                editor.state.change(
+                    present(editor.state.indexOf(block.key), "a block's line"),
                     value,
                 )
             }
-            ref={control.setContent}
+            ref={editor.setContent}
             contenteditable="true"
             role="textbox"
             aria-multiline="true"
             xstyle={[
                 styles.content,
-                control.selection().kind !== "text" && styles.blocking,
+                editor.selection().kind !== "text" && styles.blocking,
                 contentMarker,
                 properties.xstyle,
             ]}
@@ -608,7 +608,7 @@ export function TextEditorContent(properties: TextEditorContentProperties): JSX.
             onFocusIn={() => setFocused(true)}
             onFocusOut={() => {
                 setFocused(false);
-                control.close();
+                editor.close();
             }}
             onCompositionStart={compose}
             onCompositionEnd={compose}
@@ -618,44 +618,44 @@ export function TextEditorContent(properties: TextEditorContentProperties): JSX.
 }
 
 /** Handle the table actions in a table. */
-function tableHandlers(control: TextEditorControl): ((element: Element) => void)[] {
+function tableHandlers(editor: TextEditorState): ((element: Element) => void)[] {
     // make new column identifiers from the page's randomness
     const { random } = useEnvironment();
     const column = () => Uuid.v4(random);
-    const isTable = () => control.state.table() !== undefined;
+    const isTable = () => editor.state.table() !== undefined;
     const header = (edge: "row" | "column") => {
         // flip the edge's header on the caret's table
-        const table = control.state.table();
+        const table = editor.state.table();
         if (table !== undefined) {
             const isHeader =
                 edge === "row" ? table.value.hasHeaderRow : table.value.hasHeaderColumn;
-            table.header(edge, !isHeader, control.state);
+            table.header(edge, !isHeader, editor.state);
         }
     };
 
     return [
         handle(addRowAbove, {
-            run: () => control.state.table()?.addRow("before", control.state),
+            run: () => editor.state.table()?.addRow("before", editor.state),
             isEnabled: isTable,
         }),
         handle(addRowBelow, {
-            run: () => control.state.table()?.addRow("after", control.state),
+            run: () => editor.state.table()?.addRow("after", editor.state),
             isEnabled: isTable,
         }),
         handle(addColumnBefore, {
-            run: () => control.state.table()?.addColumn("before", column(), control.state),
+            run: () => editor.state.table()?.addColumn("before", column(), editor.state),
             isEnabled: isTable,
         }),
         handle(addColumnAfter, {
-            run: () => control.state.table()?.addColumn("after", column(), control.state),
+            run: () => editor.state.table()?.addColumn("after", column(), editor.state),
             isEnabled: isTable,
         }),
         handle(removeRows, {
-            run: () => control.state.table()?.removeRows(control.state),
+            run: () => editor.state.table()?.removeRows(editor.state),
             isEnabled: isTable,
         }),
         handle(removeColumns, {
-            run: () => control.state.table()?.removeColumns(control.state),
+            run: () => editor.state.table()?.removeColumns(editor.state),
             isEnabled: isTable,
         }),
         handle(toggleHeaderRow, { run: () => header("row"), isEnabled: isTable }),
@@ -692,13 +692,13 @@ function nameOf(line: Pick<TextLine, "type" | "value">, locale: Localization): s
 function onKind(
     action: typeof turnBlock | typeof insertBlock,
     isTurned: boolean,
-    control: TextEditorControl,
+    editor: TextEditorState,
     localization: Localization,
 ): (element: Element) => void {
-    const kinds = () => control.kinds.filter((kind) => control.isTurnable(kind) === isTurned);
+    const kinds = () => editor.kinds.filter((kind) => editor.isTurnable(kind) === isTurned);
 
     return handle(action, {
-        isEnabled: () => kinds().length > 0 && control.selection().kind !== "cells",
+        isEnabled: () => kinds().length > 0 && editor.selection().kind !== "cells",
         choices: () =>
             kinds().map((kind) => ({
                 value: kind.id,
@@ -706,14 +706,14 @@ function onKind(
                 icon: kind.icon,
             })),
         chosen: () => {
-            const kind = isTurned ? control.kind() : undefined;
+            const kind = isTurned ? editor.kind() : undefined;
 
             return kind === undefined ? [] : [kind.id];
         },
         accepts: ({ kind }) => kind === undefined || kinds().some((each) => each.id === kind),
         run: ({ values }) => {
             const kind = kinds().find((each) => each.id === values.kind);
-            control.apply(present(kind, `the block kind '${values.kind}'`));
+            editor.apply(present(kind, `the block kind '${values.kind}'`));
         },
     });
 }
@@ -722,73 +722,70 @@ function onKind(
 function onColor(
     action: typeof colorText,
     type: TextMarkType,
-    control: TextEditorControl,
+    editor: TextEditorState,
 ): (element: Element) => void {
     return handle(action, {
-        isEnabled: () => control.text.schema.marks.has(type.name),
+        isEnabled: () => editor.text.schema.marks.has(type.name),
         chosen: () => {
-            control.lines();
+            editor.lines();
 
-            return [control.state.markAt(type.name, control.state.from()) ?? "default"];
+            return [editor.state.markAt(type.name, editor.state.from()) ?? "default"];
         },
         run: ({ values }) => {
             // paint cells in a table, else mark the text
             const hue = values.color === "default" ? null : values.color;
-            const table = control.state.table();
-            const isCells = control.state.selected().kind === "cells";
+            const table = editor.state.table();
+            const isCells = editor.state.selected().kind === "cells";
             if (type === TextType.background && isCells && table !== undefined) {
-                table.paint(hue, control.state);
+                table.paint(hue, editor.state);
             } else {
-                control.state.mark(type, hue);
+                editor.state.mark(type, hue);
             }
         },
     });
 }
 
 /** Handle toggling a mark, on while the whole selection has it. */
-function onMark(mark: TextEditorMark, control: TextEditorControl): (element: Element) => void {
+function onMark(mark: TextEditorMark, editor: TextEditorState): (element: Element) => void {
     return handle(mark.action, {
         isOn: () => {
-            control.lines();
-            const { anchor, head } = control.selection();
+            editor.lines();
+            const { anchor, head } = editor.selection();
 
-            return control.state.isMarked(
+            return editor.state.isMarked(
                 mark.type.name,
                 Math.min(anchor, head),
                 Math.max(anchor, head),
             );
         },
-        run: () => control.apply(mark),
+        run: () => editor.apply(mark),
     });
 }
 
 /** Handle the editor's actions on what its parts are on. */
-function actionsOf(
-    control: TextEditorControl,
-    locale: Localization,
-): ((element: Element) => void)[] {
+function actionsOf(editor: TextEditorState, locale: Localization): ((element: Element) => void)[] {
     // leave block actions to the page in single-line texts, and line actions to tables in cells
-    const isBlocks = () => !control.text.schema.isLine;
-    const isLines = () => isBlocks() && control.selection().kind !== "cells";
-    const isIndented = () => !control.state.isLine;
+    const isBlocks = () => !editor.text.schema.isLine;
+    const isLines = () => isBlocks() && editor.selection().kind !== "cells";
+    const isIndented = () => !editor.state.isLine;
 
     return [
-        placeItems({ targets: () => (isBlocks() ? control.items() : []) }),
-        onKind(turnBlock, true, control, locale),
-        onKind(insertBlock, false, control, locale),
-        ...control.marks.map((mark) => onMark(mark, control)),
-        onColor(colorText, TextType.color, control),
-        onColor(colorBackground, TextType.background, control),
-        handle(linkText, { run: () => control.link(), isEnabled: () => control.isLinkable() }),
-        handle(duplicateBlock, { run: () => void control.state.duplicate(), isEnabled: isLines }),
-        handle(removeBlock, { run: () => void control.state.remove(), isEnabled: isLines }),
+        placeItems({ targets: () => (isBlocks() ? editor.items() : []) }),
+        onKind(turnBlock, true, editor, locale),
+        onKind(insertBlock, false, editor, locale),
+        ...editor.marks.map((mark) => onMark(mark, editor)),
+        onColor(colorText, TextType.color, editor),
+        onColor(colorBackground, TextType.background, editor),
+        handle(linkText, { run: () => editor.link(), isEnabled: () => editor.isLinkable() }),
+        handle(duplicateBlock, { run: () => void editor.state.duplicate(), isEnabled: isLines }),
+        handle(removeBlock, { run: () => void editor.state.remove(), isEnabled: isLines }),
         handle(moveBlock, {
             isEnabled: isLines,
             accepts: ({ direction }) => direction !== "left" && direction !== "right",
-            run: ({ values }) => void control.state.move(values.direction === "up" ? -1 : 1),
+            run: ({ values }) => void editor.state.move(values.direction === "up" ? -1 : 1),
         }),
-        handle(indentLine, { run: () => void control.state.indent(1), isEnabled: isIndented }),
-        handle(outdentLine, { run: () => void control.state.indent(-1), isEnabled: isIndented }),
-        ...tableHandlers(control),
+        handle(indentLine, { run: () => void editor.state.indent(1), isEnabled: isIndented }),
+        handle(outdentLine, { run: () => void editor.state.indent(-1), isEnabled: isIndented }),
+        ...tableHandlers(editor),
     ];
 }

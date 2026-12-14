@@ -4,7 +4,7 @@ import { state } from "@destack/theme/state";
 import { color, radius, space, stroke, swatch } from "@destack/theme/tokens.stylex";
 import { type JSX, omit, Show, untrack, useLocale } from "@destack/view";
 import { mergeProperties, renderElement } from "../render/index.ts";
-import { leave, type TimelineElementProperties, useTimeline, useTimelineBar } from "./control.ts";
+import { leave, type TimelineElementProperties, useTimeline, useTimelineBar } from "./state.ts";
 import type { TimelineBarDrags } from "./drag.ts";
 import { rowMarker } from "./marker.stylex.ts";
 import { places } from "./places.ts";
@@ -93,13 +93,13 @@ export type TimelineBarHandleProperties = TimelineElementProperties & {
 /** Render a handle of a bar, where its timeline takes what the handle changes. */
 export function TimelineBarHandle(properties: TimelineBarHandleProperties): JSX.Element {
     // show a link's handle where links are drawn, and the others where a span changes
-    const control = useTimeline();
+    const timeline = useTimeline();
     const bar = useTimelineBar();
     const edge = untrack(() => properties.edge);
     const isShown = (): boolean =>
         edge === "link-start" || edge === "link-end"
-            ? control.options.onLinkCreate !== undefined
-            : control.options.onItemsChange !== undefined && !bar.isMilestone();
+            ? timeline.options.onLinkCreate !== undefined
+            : timeline.options.onItemsChange !== undefined && !bar.isMilestone();
 
     return (
         <Show when={isShown()}>

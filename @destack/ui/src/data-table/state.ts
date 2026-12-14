@@ -282,7 +282,7 @@ export interface DataTableControlOptions<Features extends TableFeatures, Data ex
 }
 
 /** The grid of a data table: its focused cell, its edit, its clipboard and its cell selection. */
-export class DataTableControl<
+export class DataTableState<
     Features extends TableFeatures,
     Data extends RowData,
 > implements KeyboardDelegate<CellKey> {

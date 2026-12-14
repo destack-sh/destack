@@ -31,11 +31,11 @@ import {
 import { type Axis, ORIENTATION } from "../position/index.ts";
 import {
     OverflowContext,
-    OverflowControl,
+    OverflowState,
     OverflowEntry,
     OverflowEntryContext,
     useOverflow,
-} from "./control.ts";
+} from "./state.ts";
 import {
     type ComponentProperties,
     defineComponent,
@@ -103,10 +103,10 @@ export const Overflow = defineComponent({
     ): JSX.Element {
         // hide by the room of the element
         const orientation = (): Axis => properties.orientation;
-        const control = new OverflowControl(orientation, useEnvironment());
+        const state = new OverflowState(orientation, useEnvironment());
 
         return (
-            <OverflowContext value={control}>
+            <OverflowContext value={state}>
                 <OverflowEntryContext value={null}>
                     {renderElement(
                         "div",
@@ -120,7 +120,7 @@ export const Overflow = defineComponent({
                             get children() {
                                 return (
                                     <div
-                                        ref={(element) => control.attach(element)}
+                                        ref={(element) => state.attach(element)}
                                         {...style.attributes([
                                             styles.content,
                                             orientation() === "vertical" && styles.column,
@@ -192,20 +192,20 @@ export function OverflowMenu(properties: {
 /** Render the button that opens the menu, which counts as the item it stands in. */
 export function OverflowMenuTrigger(properties: ButtonProperties): JSX.Element {
     // show and hide the item around it, or the button by itself
-    const control = useOverflow();
+    const state = useOverflow();
     const menu = useMenu();
     const locale = useLocale();
     const around = useContext(OverflowEntryContext);
     let element: HTMLElement | undefined;
     if (around === null) {
-        control.add({ kind: "menu", element: () => element });
+        state.add({ kind: "menu", element: () => element });
     } else {
         around.kind = "menu";
     }
 
     // close the menu once everything fits
     createEffect(
-        () => control.hidden().length,
+        () => state.hidden().length,
         (count) => {
             if (count === 0 && untrack(() => menu.isOpen())) {
                 menu.close(false);
@@ -246,12 +246,12 @@ export type OverflowMenuContentProperties = Omit<MenuContentProperties, "childre
 
 /** Render the menu of what does not fit. */
 export function OverflowMenuContent(properties: OverflowMenuContentProperties): JSX.Element {
-    const control = useOverflow();
+    const state = useOverflow();
     const rest = omit(properties, "children");
 
     return (
         <DropdownMenuContent data-slot="overflow-menu-content" {...rest}>
-            <For each={control.hidden()}>
+            <For each={state.hidden()}>
                 {(entry) =>
                     properties.children === undefined ? (
                         <OverflowMenuItem entry={entry} />

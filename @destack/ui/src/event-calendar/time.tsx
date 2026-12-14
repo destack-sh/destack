@@ -47,7 +47,7 @@ import {
     COLUMNS,
     DAY_MILLISECONDS,
     EVENT_TYPE,
-    type EventCalendarControl,
+    type EventCalendarState,
     EventCalendarDayContext,
     type EventCalendarDaysProperties,
     EventCalendarEventContext,
@@ -55,7 +55,7 @@ import {
     useEventCalendar,
     useEventCalendarDay,
     type EventCalendarView,
-} from "./control.ts";
+} from "./state.ts";
 import { EventCalendarSwipe } from "./swipe.ts";
 import { OfferedView } from "./view.tsx";
 import { CalendarEvent, type TimedCalendarEvent } from "./event.ts";
@@ -358,9 +358,9 @@ const places = style.create({
 });
 
 /** A day's column of hours: its time, the drop it takes, and the event swept out over it. */
-export class EventCalendarColumnControl {
+export class EventCalendarColumnState {
     /** The calendar. */
-    readonly control: EventCalendarControl;
+    readonly state: EventCalendarState;
     /** The day. */
     readonly day: PlainDate;
     /** The resource whose column it is, none without resources. */
@@ -372,30 +372,30 @@ export class EventCalendarColumnControl {
 
     /** Make a column of a day, following the span a sweep over it takes. */
     constructor(
-        control: EventCalendarControl,
+        calendar: EventCalendarState,
         day: PlainDate,
         resource: string | undefined,
         sweep: Accessor<TimeScale | undefined>,
     ) {
         // take the day and resource, its droppable's id and the sweep over it
-        this.control = control;
+        this.state = calendar;
         this.day = day;
         this.resource = resource;
-        this.id = control.column(day, resource);
+        this.id = calendar.column(day, resource);
         this.sweep = sweep;
     }
 
     /** Read the day's span of time, 23 or 25 hours on a daylight-saving day. */
     scale(): TimeScale {
-        return this.control.dayScale(this.day);
+        return this.state.dayScale(this.day);
     }
 
     /** Read a span's place on the day's wall clock: its top and its height. */
     box(span: TimeScale): { readonly top: number; readonly height: number } {
         // cut the span to the day
-        const wall = this.control.wallSpan(this.day, span);
+        const wall = this.state.wallSpan(this.day, span);
 
-        return this.control.wallBox({
+        return this.state.wallBox({
             start: Math.max(wall.start, 0),
             end: Math.min(wall.end, DAY_MILLISECONDS),
         });
@@ -404,7 +404,7 @@ export class EventCalendarColumnControl {
     /** Read the event a drag in progress would leave in this column, at its new time. */
     landing(): TimedCalendarEvent | undefined {
         // leave drags that aim elsewhere alone
-        const operation = this.control.manager.operation();
+        const operation = this.state.manager.operation();
         const target = operation?.target;
         if (
             operation === undefined ||
@@ -414,7 +414,7 @@ export class EventCalendarColumnControl {
         ) {
             return undefined;
         }
-        const outcome = this.control.outcome({ ...operation, target });
+        const outcome = this.state.outcome({ ...operation, target });
         if (!CalendarEvent.isTimed(outcome)) {
             throw new TypeError(`calendar time drop left '${outcome.key}' without a time`);
         }
@@ -424,10 +424,10 @@ export class EventCalendarColumnControl {
 }
 
 /** The column part the column's parts render in. */
-const EventCalendarColumnContext = createContext<EventCalendarColumnControl | null>(null);
+const EventCalendarColumnContext = createContext<EventCalendarColumnState | null>(null);
 
 /** Read the column a part of a day's column renders in. */
-export function useEventCalendarColumn(): EventCalendarColumnControl {
+export function useEventCalendarColumn(): EventCalendarColumnState {
     const column = useContext(EventCalendarColumnContext);
     if (column === null) {
         throw new TypeError("a calendar column part needs a calendar column around it");
@@ -444,15 +444,15 @@ export function EventCalendarTime(properties: EventCalendarPartProperties): JSX.
 /** Render the time view while it shows. */
 function TimeView(properties: EventCalendarPartProperties): JSX.Element {
     // show the days there is room for
-    const control = useEventCalendar();
+    const calendar = useEventCalendar();
     const rest = omit(properties, "children");
     const locale = useLocale();
-    const swipe = new EventCalendarSwipe(control, () => locale().direction === "rtl");
+    const swipe = new EventCalendarSwipe(calendar, () => locale().direction === "rtl");
     const [grid, setGrid] = createSignal<HTMLElement>();
     const gridSize = createElementSize(grid);
     const unit = new Length(() => space[4]);
     createEffect(
-        () => [grid(), gridSize.width, unit.pixels(), control.zones().length] as const,
+        () => [grid(), gridSize.width, unit.pixels(), calendar.zones().length] as const,
         ([element, gridWidth, pixels, zones]) => {
             // measure in the theme's space, so larger text shows fewer days
             if (element === undefined || gridWidth === null || pixels === undefined) {
@@ -461,7 +461,7 @@ function TimeView(properties: EventCalendarPartProperties): JSX.Element {
             const hours = Number.parseFloat(getComputedStyle(element).getPropertyValue(GUTTER));
             const columns = Math.floor((gridWidth / pixels - hours * zones) / COLUMN_WIDTH);
             if (gridWidth > 0 && Number.isFinite(columns)) {
-                control.setRoom(columns);
+                calendar.setRoom(columns);
             }
         },
     );
@@ -497,23 +497,23 @@ function TimeView(properties: EventCalendarPartProperties): JSX.Element {
 /** Render the row of resource labels above their days' headings, none without resources. */
 export function EventCalendarResourceHeader(properties: EventCalendarPartProperties): JSX.Element {
     // label each resource across its shown days
-    const control = useEventCalendar();
+    const calendar = useEventCalendar();
     const rest = omit(properties, "children");
 
     return (
-        <Show when={(control.options.resources ?? []).length > 0}>
+        <Show when={(calendar.options.resources ?? []).length > 0}>
             {renderElement(
                 "div",
                 "event-calendar-resource-header",
                 rest,
                 () => [
                     styles.row,
-                    places.columns(control.columns().length, control.zones().length),
+                    places.columns(calendar.columns().length, calendar.zones().length),
                 ],
                 {
                     get children() {
                         return (
-                            <For each={control.options.resources ?? []}>
+                            <For each={calendar.options.resources ?? []}>
                                 {(resource, index) => (
                                     <span
                                         data-slot="event-calendar-resource"
@@ -522,8 +522,8 @@ export function EventCalendarResourceHeader(properties: EventCalendarPartPropert
                                             text.sm,
                                             styles.resource,
                                             places.span(
-                                                index() * control.days().length + 2,
-                                                control.days().length,
+                                                index() * calendar.days().length + 2,
+                                                calendar.days().length,
                                                 1,
                                             ),
                                         )}
@@ -545,7 +545,7 @@ export function EventCalendarDayHeader(
     properties: EventCalendarDaysProperties & Omit<EventCalendarPartProperties, "children">,
 ): JSX.Element {
     // head each shown day, the week of the year above the hour labels
-    const control = useEventCalendar();
+    const calendar = useEventCalendar();
     const locale = useLocale();
     const rest = omit(properties, "children");
 
@@ -553,24 +553,24 @@ export function EventCalendarDayHeader(
         "div",
         "event-calendar-day-header",
         rest,
-        () => [styles.row, places.columns(control.columns().length, control.zones().length)],
+        () => [styles.row, places.columns(calendar.columns().length, calendar.zones().length)],
         {
             get children() {
                 return (
                     <>
                         {/* The week of the year and the zones' labels above the hour labels */}
                         <div {...style.attrs(text.xs, styles.gutter, places.column(1))}>
-                            <Show when={control.options.weekNumbers === true}>
+                            <Show when={calendar.options.weekNumbers === true}>
                                 <span
                                     data-slot="event-calendar-week-number"
                                     {...style.attrs(styles.weekNumber)}
                                 >
-                                    {locale().render(control.weekNumber(nth(control.days(), 0)))}
+                                    {locale().render(calendar.weekNumber(nth(calendar.days(), 0)))}
                                 </span>
                             </Show>
-                            <Show when={control.zones().length > 1}>
+                            <Show when={calendar.zones().length > 1}>
                                 <div {...style.attrs(styles.zones)}>
-                                    <For each={control.zones()}>
+                                    <For each={calendar.zones()}>
                                         {(zone) => (
                                             <span
                                                 data-slot="event-calendar-zone"
@@ -584,7 +584,7 @@ export function EventCalendarDayHeader(
                                 </div>
                             </Show>
                         </div>
-                        <For each={control.columns()}>
+                        <For each={calendar.columns()}>
                             {(column, index) => {
                                 const day = {
                                     day: column.day,
@@ -620,11 +620,11 @@ export function EventCalendarDayHeading(
     },
 ): JSX.Element {
     // read the heading's day, marking today
-    const control = useEventCalendar();
+    const calendar = useEventCalendar();
     const locale = useLocale();
     const { day, index } = useEventCalendarDay();
     const rest = omit(properties, "children");
-    const isToday = () => PlainDate.equals(day, control.today());
+    const isToday = () => PlainDate.equals(day, calendar.today());
 
     return renderElement(
         "button",
@@ -650,7 +650,7 @@ export function EventCalendarDayHeading(
                     ));
                 },
             },
-            { onClick: () => control.open(day) },
+            { onClick: () => calendar.open(day) },
         ),
     );
 }
@@ -658,30 +658,30 @@ export function EventCalendarDayHeading(
 /** Render the row of all-day events, moved a day at a time, with whole-day shading behind them. */
 export function EventCalendarAllDay(properties: EventCalendarPartProperties): JSX.Element {
     // read the shown days and their whole-day events, stacked in rows
-    const control = useEventCalendar();
+    const calendar = useEventCalendar();
     const locale = useLocale();
     const rest = omit(properties, "children");
-    const days = createMemo(() => control.days());
+    const days = createMemo(() => calendar.days());
 
     // stack each resource's whole-day events over its days, or every event without resources
     const groups = () => {
-        const resources = control.options.resources ?? [];
+        const resources = calendar.options.resources ?? [];
 
         return resources.length === 0 ? [undefined] : resources.map((resource) => resource.key);
     };
     const stackOf = (background: boolean) =>
         groups().flatMap((resource, group) =>
-            control
+            calendar
                 .stack(
-                    control
+                    calendar
                         .events()
                         .filter(
                             (event) =>
                                 CalendarEvent.isAllDay(event) &&
                                 CalendarEvent.isBackground(event) === background &&
-                                control.resourceOf(event)?.key === resource,
+                                calendar.resourceOf(event)?.key === resource,
                         )
-                        .map((event) => CalendarEvent.span(event, control.timeZone())),
+                        .map((event) => CalendarEvent.span(event, calendar.timeZone())),
                     days(),
                 )
                 .map((segment) => ({ segment, resource, offset: group * days().length })),
@@ -695,11 +695,11 @@ export function EventCalendarAllDay(properties: EventCalendarPartProperties): JS
     let dayColumns: DOMRect[] = [];
     void new Droppable(
         {
-            id: control.dragId(DAYS),
-            group: control.dragId(DAYS),
+            id: calendar.dragId(DAYS),
+            group: calendar.dragId(DAYS),
             axis: "inline",
             element: () => row,
-            accepts: (draggable) => control.accepts(draggable, "cell"),
+            accepts: (draggable) => calendar.accepts(draggable, "cell"),
             measure: () => {
                 // measure each day's column, which the all-day row shares in either direction
                 const grid = row?.closest("[data-slot=event-calendar-time]");
@@ -714,13 +714,13 @@ export function EventCalendarAllDay(properties: EventCalendarPartProperties): JS
                 const index = dayColumns.findIndex(
                     (bounds) => x >= bounds.left && x < bounds.right,
                 );
-                const column = control.columns()[index];
+                const column = calendar.columns()[index];
 
                 return column === undefined
                     ? undefined
                     : {
                           kind: "cell",
-                          droppable: control.dragId(DAYS),
+                          droppable: calendar.dragId(DAYS),
                           key: column.day,
                           ...(column.resource === undefined ? {} : { resource: column.resource }),
                       };
@@ -738,9 +738,9 @@ export function EventCalendarAllDay(properties: EventCalendarPartProperties): JS
                     label: locale().plainDate(target.key, { dateStyle: "full" }),
                 };
             },
-            drop: (operation) => control.drop(operation),
+            drop: (operation) => calendar.drop(operation),
         },
-        control.manager,
+        calendar.manager,
     );
 
     return renderElement(
@@ -750,7 +750,7 @@ export function EventCalendarAllDay(properties: EventCalendarPartProperties): JS
         () => [
             styles.row,
             styles.allDay,
-            places.columns(control.columns().length, control.zones().length),
+            places.columns(calendar.columns().length, calendar.zones().length),
         ],
         mergeProperties(
             {
@@ -764,7 +764,7 @@ export function EventCalendarAllDay(properties: EventCalendarPartProperties): JS
 
                                     return (
                                         <EventCalendarBackground
-                                            event={control.eventOf(shade.segment.key)}
+                                            event={calendar.eventOf(shade.segment.key)}
                                             xstyle={places.shade(
                                                 shade.offset + columns().start + 2,
                                                 columns().span,
@@ -779,7 +779,7 @@ export function EventCalendarAllDay(properties: EventCalendarPartProperties): JS
                             <For
                                 each={stacked()}
                                 keyed={(each) =>
-                                    `${control.segmentKey(each.segment)} ${String(each.resource)}`
+                                    `${calendar.segmentKey(each.segment)} ${String(each.resource)}`
                                 }
                             >
                                 {(each) => (
@@ -803,7 +803,7 @@ export function EventCalendarAllDay(properties: EventCalendarPartProperties): JS
 /** Render the scrolling time grid: the time axis and the day columns by default. */
 export function EventCalendarTimeGrid(properties: EventCalendarPartProperties): JSX.Element {
     // read the hour height and the shown days the grid lays out
-    const control = useEventCalendar();
+    const calendar = useEventCalendar();
     const rest = omit(properties, "children");
 
     // open on the working day's start once the hours have a height
@@ -814,7 +814,7 @@ export function EventCalendarTimeGrid(properties: EventCalendarPartProperties): 
             return;
         }
         isOpened = true;
-        const minutes = PlainTime.minutes(control.scrollTime()) - OPENING_LEAD * HOUR_MINUTES;
+        const minutes = PlainTime.minutes(calendar.scrollTime()) - OPENING_LEAD * HOUR_MINUTES;
         element.scrollTop = (element.scrollHeight * minutes) / (DAY_HOURS * HOUR_MINUTES);
     });
 
@@ -830,8 +830,8 @@ export function EventCalendarTimeGrid(properties: EventCalendarPartProperties): 
                         <div
                             {...style.attrs(
                                 styles.body,
-                                places.hours(control.options.hourHeight ?? HOUR_HEIGHT),
-                                places.columns(control.columns().length, control.zones().length),
+                                places.hours(calendar.options.hourHeight ?? HOUR_HEIGHT),
+                                places.columns(calendar.columns().length, calendar.zones().length),
                             )}
                         >
                             {contentOr(properties, () => (
@@ -852,18 +852,18 @@ export function EventCalendarTimeGrid(properties: EventCalendarPartProperties): 
 /** Render the first shown day's hours in each zone, now and the pointer's time marked. */
 export function EventCalendarTimeAxis(properties: EventCalendarPartProperties): JSX.Element {
     // mark each local hour of the day, a daylight-saving day showing 23 or 25
-    const control = useEventCalendar();
+    const calendar = useEventCalendar();
     const locale = useLocale();
     const rest = omit(properties, "children");
-    const scale = () => control.dayScale(nth(control.days(), 0));
+    const scale = () => calendar.dayScale(nth(calendar.days(), 0));
     const ticks = () =>
-        control
+        calendar
             .hours(scale())
             .filter(
                 (tick, index, all) =>
                     index === 0 ||
-                    TimeZone.time(control.timeZone(), tick.at) !==
-                        TimeZone.time(control.timeZone(), nth(all, index - 1).at),
+                    TimeZone.time(calendar.timeZone(), tick.at) !==
+                        TimeZone.time(calendar.timeZone(), nth(all, index - 1).at),
             );
 
     // write a time in a zone, with its minutes where the zone runs off the hour
@@ -876,14 +876,14 @@ export function EventCalendarTimeAxis(properties: EventCalendarPartProperties): 
 
     // write the time now while today is shown, hiding the hour it covers
     const now = () =>
-        control.days().some((day) => PlainDate.equals(day, control.today()))
-            ? control.now()
+        calendar.days().some((day) => PlainDate.equals(day, calendar.today()))
+            ? calendar.now()
             : undefined;
-    const marked = () => control.hovered() ?? now();
+    const marked = () => calendar.hovered() ?? now();
 
     // place an instant at its wall time, whichever day it is on
-    const shareOf = (at: number) => control.wallShare(control.dayOf(at), at);
-    const shareOfTick = (at: number) => control.wallShare(nth(control.days(), 0), at);
+    const shareOf = (at: number) => calendar.wallShare(calendar.dayOf(at), at);
+    const shareOfTick = (at: number) => calendar.wallShare(nth(calendar.days(), 0), at);
     const isCovered = (at: number): boolean => {
         // compare how far down both are
         const current = marked();
@@ -896,7 +896,7 @@ export function EventCalendarTimeAxis(properties: EventCalendarPartProperties): 
         "aria-hidden": "true" as const,
         get children() {
             return (
-                <For each={control.zones()}>
+                <For each={calendar.zones()}>
                     {(zone) => (
                         <div
                             data-slot="event-calendar-zone-hours"
@@ -921,14 +921,14 @@ export function EventCalendarTimeAxis(properties: EventCalendarPartProperties): 
                                 {(current) => (
                                     <span
                                         data-slot={
-                                            control.hovered() === undefined
+                                            calendar.hovered() === undefined
                                                 ? "event-calendar-now-label"
                                                 : "event-calendar-hover-label"
                                         }
                                         {...style.attrs(
                                             text.xs,
                                             styles.hour,
-                                            control.hovered() === undefined
+                                            calendar.hovered() === undefined
                                                 ? styles.nowLabel
                                                 : styles.hoverLabel,
                                             places.at(shareOf(current())),
@@ -949,12 +949,12 @@ export function EventCalendarTimeAxis(properties: EventCalendarPartProperties): 
 /** Render a line across a column at the wall time under the pointer, in every zone. */
 export function EventCalendarHoverLine(properties: EventCalendarPartProperties): JSX.Element {
     // take the pointer's wall time on this column's day
-    const control = useEventCalendar();
+    const calendar = useEventCalendar();
     const column = useEventCalendarColumn();
     const rest = omit(properties, "children");
     const at = () => {
-        const hovered = control.hovered();
-        const zone = control.timeZone();
+        const hovered = calendar.hovered();
+        const zone = calendar.timeZone();
 
         return hovered === undefined
             ? undefined
@@ -968,7 +968,7 @@ export function EventCalendarHoverLine(properties: EventCalendarPartProperties):
                     "div",
                     "event-calendar-hover-line",
                     rest,
-                    () => [styles.hoverLine, places.at(control.wallShare(column.day, current()))],
+                    () => [styles.hoverLine, places.at(calendar.wallShare(column.day, current()))],
                     { "aria-hidden": "true" as const },
                 )
             }
@@ -978,10 +978,10 @@ export function EventCalendarHoverLine(properties: EventCalendarPartProperties):
 
 /** Render a column per shown day, each from the function given or as the default column. */
 export function EventCalendarDayColumnList(properties: EventCalendarDaysProperties): JSX.Element {
-    const control = useEventCalendar();
+    const calendar = useEventCalendar();
 
     return (
-        <For each={control.columns()}>
+        <For each={calendar.columns()}>
             {(column, index) => {
                 const day = {
                     day: column.day,
@@ -1006,7 +1006,7 @@ export function EventCalendarDayColumnList(properties: EventCalendarDaysProperti
 /** Render a day's column: hour lines, events, a sweep, a landing and now by default. */
 export function EventCalendarColumn(properties: EventCalendarPartProperties): JSX.Element {
     // make the day's column, taking drops and sweeps over it
-    const control = useEventCalendar();
+    const calendar = useEventCalendar();
     const locale = useLocale();
     const { day, index, resource } = useEventCalendarDay();
 
@@ -1017,25 +1017,26 @@ export function EventCalendarColumn(properties: EventCalendarPartProperties): JS
             throw new TypeError(`calendar column '${column.id}' read before it laid out`);
         }
 
-        return control.wallInstant(day, (y - box.top) / box.height);
+        return calendar.wallInstant(day, (y - box.top) / box.height);
     };
     const atPointer = (y: number, box: DOMRect | undefined): number =>
-        snap(pointerAt(y, box), scale().start, control.snap);
+        snap(pointerAt(y, box), scale().start, calendar.snap);
     const sweep = new Sweep(
         {
             at: (_x, y) => atPointer(y, element?.getBoundingClientRect()),
             span: (anchor, at) => ({
                 start: Math.min(anchor, at),
-                end: Math.max(anchor + control.snap, at),
+                end: Math.max(anchor + calendar.snap, at),
             }),
             canStart: (event) =>
                 event.target === element &&
-                (control.options.onCreate !== undefined || control.options.mode === "availability"),
-            onSweep: (span) => control.sweep(span, resource),
+                (calendar.options.onCreate !== undefined ||
+                    calendar.options.mode === "availability"),
+            onSweep: (span) => calendar.sweep(span, resource),
         },
         useEnvironment().clock,
     );
-    const column = new EventCalendarColumnControl(control, day, resource, sweep.span);
+    const column = new EventCalendarColumnState(calendar, day, resource, sweep.span);
     const scale = () => column.scale();
     const rest = omit(properties, "children");
     let element: HTMLElement | undefined;
@@ -1045,10 +1046,10 @@ export function EventCalendarColumn(properties: EventCalendarPartProperties): JS
     void new Droppable(
         {
             id: column.id,
-            group: control.dragId(COLUMNS),
+            group: calendar.dragId(COLUMNS),
             axis: "block",
             element: () => element,
-            accepts: (draggable) => control.accepts(draggable, "time"),
+            accepts: (draggable) => calendar.accepts(draggable, "time"),
             measure: () => {
                 bounds = element?.getBoundingClientRect();
             },
@@ -1064,9 +1065,9 @@ export function EventCalendarColumn(properties: EventCalendarPartProperties): JS
                 const at = target.kind === "time" ? target.at : scale().start;
                 const next =
                     step === "block-end"
-                        ? at + control.snap
+                        ? at + calendar.snap
                         : step === "block-start"
-                          ? at - control.snap
+                          ? at - calendar.snap
                           : undefined;
 
                 return next === undefined || next < scale().start || next >= scale().end
@@ -1083,7 +1084,7 @@ export function EventCalendarColumn(properties: EventCalendarPartProperties): JS
                 if (from.kind !== "time") {
                     throw new TypeError(`calendar column entered from a ${from.kind} target`);
                 }
-                const zone = control.timeZone();
+                const zone = calendar.timeZone();
 
                 return {
                     kind: "time",
@@ -1101,14 +1102,14 @@ export function EventCalendarColumn(properties: EventCalendarPartProperties): JS
                     weekday: "long",
                     hour: "numeric",
                     minute: "2-digit",
-                    timeZone: control.timeZone(),
+                    timeZone: calendar.timeZone(),
                 });
 
                 return { kind: "label", label };
             },
-            drop: (operation) => control.drop(operation),
+            drop: (operation) => calendar.drop(operation),
         },
-        control.manager,
+        calendar.manager,
     );
 
     return (
@@ -1140,14 +1141,14 @@ export function EventCalendarColumn(properties: EventCalendarPartProperties): JS
                         {
                             ref: (created: HTMLDivElement) => (element = created),
                             onPointerMove: (event: PointerEvent) =>
-                                control.setHovered(
+                                calendar.setHovered(
                                     snap(
                                         pointerAt(event.clientY, element?.getBoundingClientRect()),
                                         scale().start,
                                         MINUTE,
                                     ),
                                 ),
-                            onPointerLeave: () => control.setHovered(undefined),
+                            onPointerLeave: () => calendar.setHovered(undefined),
                         },
                         sweep.attributes(),
                     ),
@@ -1159,11 +1160,11 @@ export function EventCalendarColumn(properties: EventCalendarPartProperties): JS
 
 /** Render a line at each slot of a column's day, the hours' lines stronger. */
 export function EventCalendarHourGrid(): JSX.Element {
-    const control = useEventCalendar();
+    const calendar = useEventCalendar();
     const column = useEventCalendarColumn();
 
     return (
-        <For each={control.gridLines(column.scale())} keyed={(line) => line.at}>
+        <For each={calendar.gridLines(column.scale())} keyed={(line) => line.at}>
             {(line) => (
                 <div
                     aria-hidden="true"
@@ -1173,7 +1174,7 @@ export function EventCalendarHourGrid(): JSX.Element {
                     {...style.attrs(
                         styles.line,
                         !line().isHour && styles.slotLine,
-                        places.at(control.wallShare(column.day, line().at)),
+                        places.at(calendar.wallShare(column.day, line().at)),
                     )}
                 />
             )}
@@ -1184,10 +1185,10 @@ export function EventCalendarHourGrid(): JSX.Element {
 /** Render the time outside the working hours across a column's day as shading. */
 export function EventCalendarNonWorking(properties: EventCalendarPartProperties): JSX.Element {
     // shade each span of the day the working hours leave out
-    const control = useEventCalendar();
+    const calendar = useEventCalendar();
     const column = useEventCalendarColumn();
     const rest = omit(properties, "children");
-    const spans = createMemo(() => control.calendar().nonWorking(column.scale()));
+    const spans = createMemo(() => calendar.calendar().nonWorking(column.scale()));
 
     return (
         <For each={spans()} keyed={(span) => span.start}>
@@ -1211,17 +1212,17 @@ export function EventCalendarNonWorking(properties: EventCalendarPartProperties)
 /** Render a column's timed events packed side by side, and its shading events behind them. */
 export function EventCalendarColumnContent(): JSX.Element {
     // read the day's timed events, cut to the day and packed side by side
-    const control = useEventCalendar();
+    const calendar = useEventCalendar();
     const column = useEventCalendarColumn();
     const scale = () => column.scale();
     const spans = (background: boolean): TimeSpan[] =>
-        control
+        calendar
             .timedOn(column.day, column.resource)
             .filter((event) => CalendarEvent.isBackground(event) === background)
             .map((event) => ({ key: event.key, start: event.start, end: event.end }));
     const segments = createMemo(() =>
         Segment.pack(
-            spans(false).map((span) => ({ key: span.key, ...control.wallSpan(column.day, span) })),
+            spans(false).map((span) => ({ key: span.key, ...calendar.wallSpan(column.day, span) })),
             0,
             DAY_MILLISECONDS,
         ),
@@ -1243,7 +1244,7 @@ export function EventCalendarColumnContent(): JSX.Element {
 
                     return (
                         <EventCalendarBackground
-                            event={control.eventOf(span.key)}
+                            event={calendar.eventOf(span.key)}
                             xstyle={[styles.shade, places.box(box().top, box().height, 0, 1)]}
                         />
                     );
@@ -1251,10 +1252,10 @@ export function EventCalendarColumnContent(): JSX.Element {
             </For>
 
             {/* Events */}
-            <For each={segments()} keyed={(segment) => control.segmentKey(segment)}>
+            <For each={segments()} keyed={(segment) => calendar.segmentKey(segment)}>
                 {(segment) => (
                     <TimedEvent
-                        event={control.timedOf(segment().key)}
+                        event={calendar.timedOf(segment().key)}
                         segment={segment()}
                         day={column.day}
                         column={column.id}
@@ -1269,12 +1270,12 @@ export function EventCalendarColumnContent(): JSX.Element {
 /** Render the time marked free across a column's day, each span taken back by its button. */
 export function EventCalendarAvailability(properties: EventCalendarPartProperties): JSX.Element {
     // cut each free span to the day, writing its times
-    const control = useEventCalendar();
+    const calendar = useEventCalendar();
     const locale = useLocale();
     const column = useEventCalendarColumn();
     const rest = omit(properties, "children");
     const spans = createMemo(() =>
-        control.availability
+        calendar.availability
             .spans()
             .filter(
                 (span) =>
@@ -1295,7 +1296,7 @@ export function EventCalendarAvailability(properties: EventCalendarPartPropertie
                     locale().dateRange(span().start, span().end, {
                         hour: "numeric",
                         minute: "2-digit",
-                        timeZone: control.timeZone(),
+                        timeZone: calendar.timeZone(),
                     });
 
                 return renderElement(
@@ -1317,7 +1318,7 @@ export function EventCalendarAvailability(properties: EventCalendarPartPropertie
                                         type="button"
                                         data-slot="event-calendar-availability-remove"
                                         aria-label={locale().render(t`Take back ${times()}`)}
-                                        onClick={() => control.availability.unmark(span())}
+                                        onClick={() => calendar.availability.unmark(span())}
                                         {...style.attrs(state.hover, styles.remove)}
                                     >
                                         ×
@@ -1335,7 +1336,7 @@ export function EventCalendarAvailability(properties: EventCalendarPartPropertie
 /** Render the new event swept out over a column, with the times it spans. */
 export function EventCalendarSweep(properties: EventCalendarPartProperties): JSX.Element {
     // read the column's sweep, written as its local times
-    const control = useEventCalendar();
+    const calendar = useEventCalendar();
     const locale = useLocale();
     const column = useEventCalendarColumn();
     const rest = omit(properties, "children");
@@ -1358,7 +1359,7 @@ export function EventCalendarSweep(properties: EventCalendarPartProperties): JSX
                                 locale().dateRange(swept().start, swept().end, {
                                     hour: "numeric",
                                     minute: "2-digit",
-                                    timeZone: control.timeZone(),
+                                    timeZone: calendar.timeZone(),
                                 }),
                             );
                         },
@@ -1412,18 +1413,18 @@ export function EventCalendarLanding(properties: EventCalendarPartProperties): J
 /** Render the time now across today's column, with a dot at its start. */
 export function EventCalendarNow(properties: EventCalendarPartProperties): JSX.Element {
     // show the line on today's column alone
-    const control = useEventCalendar();
+    const calendar = useEventCalendar();
     const column = useEventCalendarColumn();
     const rest = omit(properties, "children");
 
     return (
-        <Show when={PlainDate.equals(column.day, control.today()) ? control.now() : undefined}>
+        <Show when={PlainDate.equals(column.day, calendar.today()) ? calendar.now() : undefined}>
             {(now) =>
                 renderElement(
                     "div",
                     "event-calendar-now",
                     rest,
-                    () => [styles.now, places.at(control.wallShare(column.day, now()))],
+                    () => [styles.now, places.at(calendar.wallShare(column.day, now()))],
                     { "aria-hidden": "true" as const },
                 )
             }
@@ -1445,7 +1446,7 @@ function TimedEvent(properties: {
     readonly resource: string | undefined;
 }): JSX.Element {
     // drag the event's start, or its end from the handle at its foot
-    const control = useEventCalendar();
+    const calendar = useEventCalendar();
     const Render = useContext(EventCalendarEventContext) ?? EventCalendarEvent;
     const locale = useLocale();
     const key = untrack(() => properties.event.key);
@@ -1454,7 +1455,7 @@ function TimedEvent(properties: {
     let startHandle: HTMLElement | undefined;
     const body = new Draggable(
         {
-            id: control.dragId(JSON.stringify([key, untrack(() => properties.segment.start)])),
+            id: calendar.dragId(JSON.stringify([key, untrack(() => properties.segment.start)])),
             item: key,
             type: EVENT_TYPE,
             kind: "move",
@@ -1463,20 +1464,20 @@ function TimedEvent(properties: {
             home: () => ({
                 kind: "time",
                 droppable: properties.column,
-                at: Math.max(properties.event.start, control.dayScale(properties.day).start),
+                at: Math.max(properties.event.start, calendar.dayScale(properties.day).start),
                 ...(properties.resource === undefined ? {} : { resource: properties.resource }),
             }),
         },
-        control.manager,
+        calendar.manager,
     );
-    const isBusy = untrack(() => control.isBusy(properties.event));
+    const isBusy = untrack(() => calendar.isBusy(properties.event));
     const move = isBusy ? {} : body.attributes([" "]);
 
     // move the event's start from the part that shows it, and its end from the part with it
     const edge = (kind: "resize-start" | "resize-end", target: () => HTMLElement | undefined) =>
         new Draggable(
             {
-                id: control.dragId(JSON.stringify([key, kind])),
+                id: calendar.dragId(JSON.stringify([key, kind])),
                 item: key,
                 type: EVENT_TYPE,
                 kind,
@@ -1489,7 +1490,7 @@ function TimedEvent(properties: {
                     ...(properties.resource === undefined ? {} : { resource: properties.resource }),
                 }),
             },
-            control.manager,
+            calendar.manager,
         );
     const start =
         !isBusy && untrack(() => properties.segment.isStart)
@@ -1499,7 +1500,7 @@ function TimedEvent(properties: {
         !isBusy && untrack(() => properties.segment.isEnd)
             ? edge("resize-end", () => handle)
             : undefined;
-    const box = () => control.wallBox(properties.segment);
+    const box = () => calendar.wallBox(properties.segment);
 
     // forward the drag and the element to the event the caller renders
     const eventAttributes = mergeProperties(
@@ -1510,10 +1511,10 @@ function TimedEvent(properties: {
     return (
         <div
             data-slot="event-calendar-timed"
-            data-dragging={control.manager.isDragging(key) ? "" : undefined}
+            data-dragging={calendar.manager.isDragging(key) ? "" : undefined}
             {...style.attrs(
                 styles.event,
-                control.manager.isDragging(key) && placement.dragging,
+                calendar.manager.isDragging(key) && placement.dragging,
                 places.box(
                     box().top,
                     box().height,
@@ -1581,13 +1582,13 @@ function AllDayEvent(properties: {
     readonly resource: string | undefined;
 }): JSX.Element {
     // drag the event from this part's first day to another of the row
-    const control = useEventCalendar();
+    const calendar = useEventCalendar();
     const Render = useContext(EventCalendarEventContext) ?? EventCalendarEvent;
-    const event = () => control.eventOf(properties.segment.key);
+    const event = () => calendar.eventOf(properties.segment.key);
     let element: HTMLElement | undefined;
     const lifted = new Draggable(
         {
-            id: control.dragId(
+            id: calendar.dragId(
                 untrack(() => JSON.stringify([properties.segment.key, properties.segment.start])),
             ),
             item: untrack(() => properties.segment.key),
@@ -1597,14 +1598,14 @@ function AllDayEvent(properties: {
             element: () => element,
             home: () => ({
                 kind: "cell",
-                droppable: control.dragId(DAYS),
+                droppable: calendar.dragId(DAYS),
                 key: properties.segment.start,
                 ...(properties.resource === undefined ? {} : { resource: properties.resource }),
             }),
         },
-        control.manager,
+        calendar.manager,
     );
-    const draggable = untrack(() => control.isBusy(event())) ? {} : lifted.attributes([" "]);
+    const draggable = untrack(() => calendar.isBusy(event())) ? {} : lifted.attributes([" "]);
     const columns = () => Segment.columns(properties.segment, properties.days);
 
     // forward the drag and the element to the event the caller renders
@@ -1626,7 +1627,7 @@ function AllDayEvent(properties: {
                     columns().span,
                     properties.segment.position + 1,
                 ),
-                control.manager.isDragging(properties.segment.key) && placement.dragging,
+                calendar.manager.isDragging(properties.segment.key) && placement.dragging,
             ]}
         />
     );

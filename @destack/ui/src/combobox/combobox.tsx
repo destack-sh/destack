@@ -24,7 +24,7 @@ import {
     useEnvironment,
     useLocale,
 } from "@destack/view";
-import { AutocompleteContext, AutocompleteControl } from "../autocomplete/index.ts";
+import { AutocompleteContext, AutocompleteState } from "../autocomplete/index.ts";
 import { Badge } from "../badge/index.ts";
 import { CollectionBuilder } from "../collection/index.ts";
 import type { InputProperties } from "../input/index.ts";
@@ -33,7 +33,7 @@ import { OpenChange, type OpenProperties, OpenState, Overlay, TopLayer } from ".
 import {
     ListBox,
     ListBoxContext,
-    ListBoxControl,
+    ListBoxState,
     ListBoxEmpty,
     ListBoxItem,
     type ListBoxItemAttributes,
@@ -44,7 +44,7 @@ import {
 } from "../list-box/index.ts";
 import { Position } from "../position/index.ts";
 import { Selection, type SelectionProperties } from "../selection/index.ts";
-import { useFieldValue, readChoices } from "../field/control.ts";
+import { useFieldValue, readChoices } from "../field/state.ts";
 import {
     type ComponentProperties,
     defineComponent,
@@ -52,7 +52,7 @@ import {
 } from "@destack/view/declare";
 
 /** The combobox of the nearest combobox root, null outside one. */
-const ComboboxContext = createContext<ComboboxControl | null>(null);
+const ComboboxContext = createContext<ComboboxState | null>(null);
 
 /** The styles of a combobox's input and list. */
 const styles = style.create({
@@ -89,11 +89,11 @@ const styles = style.create({
 });
 
 /** The chosen values and open state of a combobox. */
-export class ComboboxControl {
+export class ComboboxState {
     /** The search typed into the input, which filters the list box. */
-    readonly autocomplete: AutocompleteControl;
+    readonly autocomplete: AutocompleteState;
     /** The list box of options. */
-    readonly list: ListBoxControl;
+    readonly list: ListBoxState;
     /** The chosen values, controlled or the combobox's own: one for a single combobox. */
     readonly selection: Selection;
     /** Whether the list is open. */
@@ -131,7 +131,7 @@ export class ComboboxControl {
         this.#typed = typed;
         this.#setTyped = setTyped;
         const shown = (): string => this.#shown();
-        this.autocomplete = new AutocompleteControl({
+        this.autocomplete = new AutocompleteState({
             get filter() {
                 return typed() === undefined && properties.inputValue === undefined
                     ? null
@@ -144,7 +144,7 @@ export class ComboboxControl {
         });
 
         // choose an option's value with its text from the list box
-        this.list = new ListBoxControl({
+        this.list = new ListBoxState({
             autocomplete: this.autocomplete,
             onAction: (option) => this.choose(option.value(), option.text()),
         });
@@ -316,13 +316,13 @@ export type ComboboxProperties = {
     SelectionProperties;
 
 /** Read the combobox of the nearest combobox root, refusing elements outside one. */
-export function useCombobox(): ComboboxControl {
-    const control = useContext(ComboboxContext);
-    if (control === null) {
+export function useCombobox(): ComboboxState {
+    const combobox = useContext(ComboboxContext);
+    if (combobox === null) {
         throw new TypeError("combobox elements need a combobox root around them");
     }
 
-    return control;
+    return combobox;
 }
 
 /** The properties of an element of a combobox, the native element's attributes included. */
@@ -343,12 +343,12 @@ export function Combobox(given: ComboboxProperties): JSX.Element {
         settles: true,
     });
 
-    const control = new ComboboxControl(properties);
+    const combobox = new ComboboxState(properties);
 
     return (
-        <ComboboxContext value={control}>
-            <AutocompleteContext value={control.autocomplete}>
-                <ListBoxContext value={control.list}>{properties.children}</ListBoxContext>
+        <ComboboxContext value={combobox}>
+            <AutocompleteContext value={combobox.autocomplete}>
+                <ListBoxContext value={combobox.list}>{properties.children}</ListBoxContext>
             </AutocompleteContext>
         </ComboboxContext>
     );
@@ -361,46 +361,46 @@ export function ComboboxInput(
     >,
 ): JSX.Element {
     // read the combobox and the reader's direction
-    const control = useCombobox();
+    const combobox = useCombobox();
     const locale = useLocale();
     const rest = omit(properties, "xstyle", "style");
 
     return (
         <InputGroup
-            ref={(element) => control.setAnchor(element)}
+            ref={(element) => combobox.setAnchor(element)}
             xstyle={properties.xstyle}
             style={properties.style}
         >
             <InputGroupInput
                 data-slot="combobox-input"
                 role="combobox"
-                aria-expanded={control.isOpen() ? "true" : "false"}
-                aria-controls={control.list.id}
+                aria-expanded={combobox.isOpen() ? "true" : "false"}
+                aria-controls={combobox.list.id}
                 aria-autocomplete="list"
                 aria-activedescendant={
-                    control.isOpen() ? control.list.focus.descendant() : undefined
+                    combobox.isOpen() ? combobox.list.focus.descendant() : undefined
                 }
                 autocomplete="off"
                 {...rest}
-                ref={(element: HTMLInputElement) => control.setInput(element)}
-                value={control.autocomplete.value()}
+                ref={(element: HTMLInputElement) => combobox.setInput(element)}
+                value={combobox.autocomplete.value()}
                 onInput={(event) => {
                     // filter by the typed text and show the matches
-                    control.autocomplete.type(event.currentTarget.value);
-                    control.open(true, new OpenChange("input", event));
+                    combobox.autocomplete.type(event.currentTarget.value);
+                    combobox.open(true, new OpenChange("input", event));
                 }}
-                onKeyDown={(event) => steer(event, control, locale().direction)}
+                onKeyDown={(event) => steer(event, combobox, locale().direction)}
                 onClick={(event) => {
                     // show every option, the text of the chosen one ready to be typed over
                     const { currentTarget } = event;
-                    if (!control.isOpen() && !currentTarget.readOnly) {
-                        control.open(true, new OpenChange("trigger-press", event));
+                    if (!combobox.isOpen() && !currentTarget.readOnly) {
+                        combobox.open(true, new OpenChange("trigger-press", event));
                         currentTarget.select();
                     }
                 }}
                 onBlur={(event) => {
-                    control.open(false, new OpenChange("focus-out", event));
-                    control.leave();
+                    combobox.open(false, new OpenChange("focus-out", event));
+                    combobox.leave();
                 }}
             />
             <InputGroupAddon align="inline-end">
@@ -412,7 +412,7 @@ export function ComboboxInput(
 
 /** Render the button that shows or hides every option, leaving the focus in the input. */
 function ComboboxTrigger(properties: { readonly disabled: boolean }): JSX.Element {
-    const control = useCombobox();
+    const combobox = useCombobox();
     const locale = useLocale();
 
     return (
@@ -421,13 +421,13 @@ function ComboboxTrigger(properties: { readonly disabled: boolean }): JSX.Elemen
             tabindex={-1}
             disabled={properties.disabled}
             aria-label={locale().render(t.context("action")`Show options`)}
-            aria-expanded={control.isOpen() ? "true" : "false"}
-            aria-controls={control.list.id}
+            aria-expanded={combobox.isOpen() ? "true" : "false"}
+            aria-controls={combobox.list.id}
             data-slot="combobox-trigger"
             onPointerDown={(event) => {
                 // open from the input, which takes the focus and the keys
                 event.preventDefault();
-                control.toggle(event);
+                combobox.toggle(event);
             }}
             {...style.attrs(state.touch, styles.trigger)}
         >
@@ -443,14 +443,14 @@ export function ComboboxContent(
     >,
 ): JSX.Element {
     // show and hide the list as the combobox opens and closes
-    const control = useCombobox();
+    const combobox = useCombobox();
     const { scheduler } = useEnvironment();
-    createEffect(control.isOpen, (isOpen) => untrack(() => control.sync(isOpen)));
+    createEffect(combobox.isOpen, (isOpen) => untrack(() => combobox.sync(isOpen)));
 
     return (
         <Overlay>
             <ListBox
-                control={control.list}
+                state={combobox.list}
                 popover="manual"
                 data-slot="combobox-content"
                 data-side="bottom"
@@ -458,7 +458,7 @@ export function ComboboxContent(
                 {...properties}
                 ref={(element) => {
                     TopLayer.of(element).watch(element, scheduler);
-                    control.setContent(element);
+                    combobox.setContent(element);
                 }}
                 xstyle={[
                     text.sm,
@@ -480,13 +480,13 @@ export const ComboboxItem = defineComponent({
         properties: RenderProperties<ListBoxItemAttributes, typeof ListBoxItem.properties>,
     ): JSX.Element {
         // join the combobox's items under the item's value
-        const control = useCombobox();
+        const combobox = useCombobox();
         const value = untrack(() => properties.value);
         if (value !== undefined) {
-            control.items.add(value);
+            combobox.items.add(value);
         }
         const isChosen = (): boolean =>
-            properties.value !== undefined && control.selection.isSelected(properties.value);
+            properties.value !== undefined && combobox.selection.isSelected(properties.value);
 
         return (
             <ComboboxItemContext value={isChosen}>
@@ -564,33 +564,33 @@ export function ComboboxLoading(
 }
 
 /** Open, move through, choose from and close the list from the keyboard. */
-function steer(event: KeyboardEvent, control: ComboboxControl, direction: Direction): void {
+function steer(event: KeyboardEvent, combobox: ComboboxState, direction: Direction): void {
     // open with the down or up arrow key, else move the focus or choose with Enter
     const isVertical = event.key === "ArrowDown" || event.key === "ArrowUp";
-    if (isVertical && !control.isOpen()) {
+    if (isVertical && !combobox.isOpen()) {
         event.preventDefault();
-        control.open(true, new OpenChange("trigger-press", event));
-    } else if ((isVertical || event.key === "Enter") && control.isOpen()) {
-        control.autocomplete.steer(event, direction);
+        combobox.open(true, new OpenChange("trigger-press", event));
+    } else if ((isVertical || event.key === "Enter") && combobox.isOpen()) {
+        combobox.autocomplete.steer(event, direction);
     }
     // close the list, or clear the input when it is closed
     else if (event.key === "Escape") {
         event.preventDefault();
-        if (control.isOpen()) {
-            control.open(false, new OpenChange("escape-key", event));
+        if (combobox.isOpen()) {
+            combobox.open(false, new OpenChange("escape-key", event));
         } else {
-            control.autocomplete.type("");
+            combobox.autocomplete.type("");
         }
     }
     // drop the last chip of a multiple combobox from an empty input
     else if (
         event.key === "Backspace" &&
-        control.properties.multiple === true &&
-        control.autocomplete.value() === ""
+        combobox.properties.multiple === true &&
+        combobox.autocomplete.value() === ""
     ) {
-        const last = control.selection.values().at(-1);
+        const last = combobox.selection.values().at(-1);
         if (last !== undefined) {
-            control.selection.toggle(last);
+            combobox.selection.toggle(last);
         }
     }
 }
@@ -599,13 +599,13 @@ function steer(event: KeyboardEvent, control: ComboboxControl, direction: Direct
 export function ComboboxChips(
     properties: ComboboxElementProperties<JSX.HTMLAttributes<HTMLDivElement>>,
 ): JSX.Element {
-    const control = useCombobox();
+    const combobox = useCombobox();
     const rest = omit(properties, "children");
 
     return renderElement("div", "combobox-chips", rest, styles.chips, {
         get children() {
             return contentOr(properties, () => (
-                <For each={control.selection.values()}>
+                <For each={combobox.selection.values()}>
                     {(value) => <ComboboxChip value={value} />}
                 </For>
             ));
@@ -625,7 +625,7 @@ export interface ComboboxChipProperties extends ComboboxElementProperties<
 const ComboboxChipContext = createContext<string | null>(null);
 /** Render one chosen value of a multiple combobox as a chip. */
 export function ComboboxChip(properties: ComboboxChipProperties): JSX.Element {
-    const control = useCombobox();
+    const combobox = useCombobox();
     const rest = omit(properties, "value", "children");
 
     return (
@@ -639,7 +639,7 @@ export function ComboboxChip(properties: ComboboxChipProperties): JSX.Element {
                     get children() {
                         return contentOr(properties, () => (
                             <>
-                                {control.labelOf(properties.value)}
+                                {combobox.labelOf(properties.value)}
                                 <ComboboxChipRemove />
                             </>
                         ));
@@ -657,7 +657,7 @@ export function ComboboxChipRemove(
     >,
 ): JSX.Element {
     // read the chip's value and label the button by its text
-    const control = useCombobox();
+    const combobox = useCombobox();
     const locale = useLocale();
     const value = useContext(ComboboxChipContext);
     if (value === null) {
@@ -669,9 +669,9 @@ export function ComboboxChipRemove(
         type: "button" as const,
         tabindex: -1,
         get "aria-label"() {
-            return locale().render(t`Remove ${control.labelOf(value)}`);
+            return locale().render(t`Remove ${combobox.labelOf(value)}`);
         },
-        onClick: () => control.selection.toggle(value),
+        onClick: () => combobox.selection.toggle(value),
         get children() {
             return contentOr(properties, () => <Icon icon="x" size="0.75em" />);
         },
@@ -684,18 +684,18 @@ export function ComboboxCreate(properties: {
     readonly children?: (text: string) => JSX.Element;
 }): JSX.Element {
     // offer the option while the typed text matches no item
-    const control = useCombobox();
+    const combobox = useCombobox();
     const locale = useLocale();
-    const typed = (): string => control.autocomplete.value().trim();
+    const typed = (): string => combobox.autocomplete.value().trim();
 
     return (
-        <Show when={control.isNew(typed())}>
+        <Show when={combobox.isNew(typed())}>
             <ListBoxItem
                 data-slot="combobox-create"
                 value={typed()}
                 textValue={typed()}
                 keywords={[typed()]}
-                onSelect={(created) => control.properties.onCreate?.(created)}
+                onSelect={(created) => combobox.properties.onCreate?.(created)}
             >
                 {properties.children?.(typed()) ?? locale().render(t`Create "${typed()}"`)}
             </ListBoxItem>

@@ -44,7 +44,7 @@ const TOGGLE_ICONS: Readonly<Record<PanelRegion, IconName>> = {
 };
 
 /** The shell around a part, null outside one. */
-const ShellContext = createContext<ShellControl | null>(null);
+const ShellContext = createContext<ShellState | null>(null);
 
 /** The styles of a shell: its rail, its regions around its content, over its status bar. */
 const styles = style.create({
@@ -164,7 +164,7 @@ export type ShellProperties = ShellElementProperties<HTMLDivElement> & {
 };
 
 /** A shell's arrangement as its parts read and change it. */
-export class ShellControl {
+export class ShellState {
     /** How the person arranged the regions. */
     readonly layout: Accessor<ShellLayout>;
     /** Handle the person arranging the regions. */
@@ -193,7 +193,7 @@ export class ShellControl {
 }
 
 /** Read the shell around a part, refusing a part outside one. */
-export function useShell(): ShellControl {
+export function useShell(): ShellState {
     const shell = useContext(ShellContext);
     if (shell === null) {
         throw new TypeError("a shell's parts need a shell around them");
@@ -204,7 +204,7 @@ export function useShell(): ShellControl {
 
 /** Render an app's frame: a rail, its regions around its content, and a status bar under them. */
 export function Shell(properties: ShellProperties): JSX.Element {
-    const shell = new ShellControl(properties);
+    const shell = new ShellState(properties);
 
     return (
         <ShellContext value={shell}>

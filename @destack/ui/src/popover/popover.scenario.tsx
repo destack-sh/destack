@@ -12,7 +12,7 @@ import {
     Popover,
     PopoverClose,
     PopoverContent,
-    PopoverControl,
+    PopoverState,
     PopoverDescription,
     PopoverHeader,
     PopoverTitle,
@@ -139,7 +139,7 @@ export const popoverPeople = defineScenario({
     name: "people",
     description: t`The people of a list, who share one popover that glides from one to the next.`,
     render: () => {
-        const card = new PopoverControl<(typeof PEOPLE)[number]>();
+        const card = new PopoverState<(typeof PEOPLE)[number]>();
 
         return (
             <>
@@ -147,7 +147,7 @@ export const popoverPeople = defineScenario({
                     <For each={PEOPLE}>
                         {(person) => (
                             <PopoverTrigger
-                                control={card}
+                                state={card}
                                 payload={person}
                                 render={(attributes) => (
                                     <Button {...attributes} variant="ghost">
@@ -158,7 +158,7 @@ export const popoverPeople = defineScenario({
                         )}
                     </For>
                 </Stack>
-                <Popover control={card}>
+                <Popover state={card}>
                     {(person) => (
                         <PopoverContent side="right" align="start">
                             <PopoverViewport>

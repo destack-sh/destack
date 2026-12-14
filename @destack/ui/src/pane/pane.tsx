@@ -27,19 +27,19 @@ import {
 } from "../render/index.ts";
 import { Sortable } from "../sortable/index.ts";
 import { Overflow, OverflowMenu } from "../overflow/index.ts";
-import { Tabs, TabsControl, tabsListVariants } from "../tabs/index.ts";
+import { Tabs, TabsState, tabsListVariants } from "../tabs/index.ts";
 import {
     LEAST,
     PaneContext,
-    type PaneControl,
+    type PaneState,
     type PaneEntry,
     PaneGroupContext,
-    PaneGroupControl,
+    PaneGroupState,
     type PaneGroupOptions,
     type PaneInset,
     usePane,
     usePaneGroup,
-} from "./control.ts";
+} from "./state.ts";
 import {
     type PaneBox,
     type PaneEdge,
@@ -200,7 +200,7 @@ export type PaneGroupProperties = PaneGroupOptions &
 export function PaneGroup(properties: PaneGroupProperties): JSX.Element {
     // share one set of drags with its tabs and panes
     const drags = useDragManager();
-    const control = new PaneGroupControl(properties, drags.manager);
+    const state = new PaneGroupState(properties, drags.manager);
     const locale = useLocale();
     const rest = omit(
         properties,
@@ -213,22 +213,22 @@ export function PaneGroup(properties: PaneGroupProperties): JSX.Element {
         "href",
         "children",
     );
-    const panes = createMemo(() => PaneLayout.panes(control.layout()));
+    const panes = createMemo(() => PaneLayout.panes(state.layout()));
 
     return (
-        <PaneGroupContext value={control}>
-            <TransitionContext value={(update) => control.animate(update)}>
+        <PaneGroupContext value={state}>
+            <TransitionContext value={(update) => state.animate(update)}>
                 <DragContext value={drags.manager}>
                     {renderElement("div", "pane-group", rest, styles.group, {
                         role: "group",
-                        ref: [(element) => control.attach(element), ...control.handlers(locale())],
-                        onKeyDown: (event) => moveFocus(event, control),
+                        ref: [(element) => state.attach(element), ...state.handlers(locale())],
+                        onKeyDown: (event) => moveFocus(event, state),
                         get children() {
                             return (
                                 <Sortable
                                     indicator="gap"
                                     xstyle={styles.sortable}
-                                    onMove={(move) => control.moveTab(move)}
+                                    onMove={(move) => state.moveTab(move)}
                                 >
                                     <For each={panes()} keyed={(pane) => pane.id}>
                                         {(pane) =>
@@ -245,9 +245,9 @@ export function PaneGroup(properties: PaneGroupProperties): JSX.Element {
                                     </For>
                                     <For
                                         each={
-                                            control.layout().maximized === undefined &&
-                                            !control.isSingle()
-                                                ? control.layout().floats
+                                            state.layout().maximized === undefined &&
+                                            !state.isSingle()
+                                                ? state.layout().floats
                                                 : []
                                         }
                                         keyed={(float) => float.id}
@@ -255,11 +255,11 @@ export function PaneGroup(properties: PaneGroupProperties): JSX.Element {
                                         {(float) => (
                                             <PaneFrame
                                                 float={float()}
-                                                height={heightOf(control.layout(), float().id)}
+                                                height={heightOf(state.layout(), float().id)}
                                             />
                                         )}
                                     </For>
-                                    <For each={control.drawn()}>
+                                    <For each={state.drawn()}>
                                         {(item) => (
                                             <PaneHost item={item}>
                                                 {(each) => properties.content?.(each)}
@@ -267,7 +267,7 @@ export function PaneGroup(properties: PaneGroupProperties): JSX.Element {
                                         )}
                                     </For>
                                     <For
-                                        each={control.edges()}
+                                        each={state.edges()}
                                         keyed={(edge) =>
                                             [edge.float ?? "", ...edge.path, edge.index].join(".")
                                         }
@@ -304,7 +304,7 @@ function PaneProvider(properties: {
     let body: HTMLElement | undefined;
 
     // select, close and move its tabs in the layout
-    const tabs = new TabsControl({
+    const tabs = new TabsState({
         get value() {
             return PaneLayout.selected(pane())?.id ?? "";
         },
@@ -326,7 +326,7 @@ function PaneProvider(properties: {
         orientation: "horizontal",
         activationMode: "automatic",
     });
-    const control: PaneControl = {
+    const state: PaneState = {
         pane,
         group,
         setBody: (element) => {
@@ -336,7 +336,7 @@ function PaneProvider(properties: {
         tabs,
     };
 
-    return <PaneContext value={control}>{properties.children}</PaneContext>;
+    return <PaneContext value={state}>{properties.children}</PaneContext>;
 }
 
 /** The properties of a pane, the native element's attributes included. */
@@ -351,18 +351,18 @@ export type PaneProperties = Omit<JSX.HTMLAttributes<HTMLDivElement>, "class" | 
 /** Render a pane where the layout has it, its tabs over its content by default. */
 export function Pane(properties: PaneProperties): JSX.Element {
     // join the group, taking drops
-    const control = usePane();
-    const { group } = control;
+    const state = usePane();
+    const { group } = state;
     const locale = useLocale();
-    const id = untrack(() => control.pane().id);
+    const id = untrack(() => state.pane().id);
     let element: HTMLElement | undefined;
     const entry: PaneEntry = {
         id,
         element: () => element,
-        body: control.body,
+        body: state.body,
         least: (axis) => properties.minSize ?? LEAST[axis],
         accepts: () => properties.accepts,
-        tabs: control.tabs,
+        tabs: state.tabs,
     };
     group.add(entry);
     const rest = omit(properties, "accepts", "minSize");
@@ -409,7 +409,7 @@ export function Pane(properties: PaneProperties): JSX.Element {
                     },
                     get "aria-owns"() {
                         // have its contents read with it
-                        const selected = PaneLayout.selected(control.pane());
+                        const selected = PaneLayout.selected(state.pane());
 
                         return selected !== undefined && group.drawn().includes(selected.id)
                             ? group.contentId(selected.id)
@@ -510,7 +510,7 @@ export function PaneTabs(properties: PaneTabsProperties): JSX.Element {
     const { tabs } = usePane();
 
     return (
-        <Tabs control={tabs} xstyle={styles.tabs}>
+        <Tabs state={tabs} xstyle={styles.tabs}>
             <PaneHeader
                 render={(bar) => (
                     <Overflow
@@ -609,7 +609,7 @@ function PaneHost(properties: {
     };
     const isShown = (): boolean =>
         placement() !== undefined && group.insets().has(pane()?.id ?? "");
-    const tabs = (): TabsControl | undefined => group.entry(pane()?.id ?? "")?.tabs;
+    const tabs = (): TabsState | undefined => group.entry(pane()?.id ?? "")?.tabs;
     const hasTabs = (): boolean => (tabs()?.items.items().length ?? 0) > 0;
     let element: HTMLElement | undefined;
     const isEmbedding = (): boolean => element?.querySelector("iframe") != null;
@@ -624,7 +624,7 @@ function PaneHost(properties: {
         id: group.contentId(id),
         ref: [
             (created: HTMLElement) => (element = created),
-            ...TabsControl.handlers(
+            ...TabsState.handlers(
                 tabs,
                 () => locale().direction,
                 (item) => group.options.reference?.(item),
@@ -920,7 +920,7 @@ function partOf(
 
 /** List the lines across a line that meet it at a point. */
 function crossing(
-    group: PaneGroupControl,
+    group: PaneGroupState,
     edge: PaneEdge,
     x: number,
     y: number,
@@ -967,7 +967,7 @@ function isOnControl(target: EventTarget | null): boolean {
 /** Move the focus on Tab in the order the panes are read, each with its contents. */
 function moveFocus(
     event: KeyboardEvent & { readonly currentTarget: HTMLElement },
-    group: PaneGroupControl,
+    group: PaneGroupState,
 ): void {
     // leave other keys, and Tab where something took it
     if (event.key !== "Tab" || event.defaultPrevented) {

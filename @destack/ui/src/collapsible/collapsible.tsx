@@ -27,20 +27,20 @@ import {
 } from "@destack/view/declare";
 
 /** The nearest collapsible, null outside one. */
-const CollapsibleContext = createContext<CollapsibleControl | null>(null);
+const CollapsibleContext = createContext<CollapsibleState | null>(null);
 
 /** Read the nearest collapsible, refusing a part outside one. */
-export function useCollapsible(): CollapsibleControl {
-    const control = useContext(CollapsibleContext);
-    if (control === null) {
+export function useCollapsible(): CollapsibleState {
+    const state = useContext(CollapsibleContext);
+    if (state === null) {
         throw new TypeError("a collapsible part needs a collapsible around it");
     }
 
-    return control;
+    return state;
 }
 
 /** The open state and availability of a collapsible, which its trigger and content read. */
-export interface CollapsibleControl {
+export interface CollapsibleState {
     /** Whether the content shows. */
     readonly isOpen: Accessor<boolean>;
     /** Whether the trigger ignores the person. */
@@ -134,12 +134,12 @@ export function CollapsibleTrigger(
     properties: CollapsibleElementProperties<Omit<JSX.HTMLAttributes<HTMLElement>, "ref">>,
 ): JSX.Element {
     // read the collapsible's state and availability
-    const control = useCollapsible();
-    const isDisabled = (): boolean => control.isDisabled();
+    const state = useCollapsible();
+    const isDisabled = (): boolean => state.isDisabled();
 
     return renderElement("summary", "collapsible-trigger", properties, styles.trigger, {
         get "data-panel-open"() {
-            return control.isOpen() ? "" : undefined;
+            return state.isOpen() ? "" : undefined;
         },
         get "data-disabled"() {
             return isDisabled() ? "" : undefined;
@@ -156,14 +156,14 @@ export function CollapsibleIndicator(
     properties: CollapsibleElementProperties<JSX.HTMLAttributes<HTMLSpanElement>>,
 ): JSX.Element {
     // turn down from the reading direction
-    const control = useCollapsible();
+    const state = useCollapsible();
     const rest = omit(properties, "children");
 
     return renderElement(
         "span",
         "collapsible-indicator",
         rest,
-        () => [indicator.base, control.isOpen() && indicator.open],
+        () => [indicator.base, state.isOpen() && indicator.open],
         {
             "aria-hidden": "true" as const,
             get children() {
@@ -204,18 +204,18 @@ export const CollapsibleContent = defineComponent({
         >,
     ): JSX.Element {
         // lay it out along a line when asked
-        const control = useCollapsible();
+        const state = useCollapsible();
         const rest = omit(properties, "variant");
         const layout = (): style.Styles => (properties.variant === "line" ? styles.line : null);
 
         return (
-            <DisclosurePanel isOpen={() => control.isOpen()}>
+            <DisclosurePanel isOpen={() => state.isOpen()}>
                 {renderElement("div", "collapsible-content", rest, layout, {
                     get "data-open"() {
-                        return control.isOpen() ? "" : undefined;
+                        return state.isOpen() ? "" : undefined;
                     },
                     get "data-closed"() {
-                        return control.isOpen() ? undefined : "";
+                        return state.isOpen() ? undefined : "";
                     },
                 })}
             </DisclosurePanel>

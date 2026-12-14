@@ -46,7 +46,7 @@ import {
     previousChange,
     rejectChange,
 } from "./actions.ts";
-import { DiffControl, type DiffOptions, type DiffPlace, REVEALED_LINES } from "./control.ts";
+import { DiffState, type DiffOptions, type DiffPlace, REVEALED_LINES } from "./state.ts";
 import { DiffCode } from "./lines.tsx";
 import type { DiffFold, DiffLine, DiffPair, DiffRow, DiffSide } from "./model.ts";
 import {
@@ -364,7 +364,7 @@ export interface DiffAttributes
 /** A diff as its parts read it. */
 interface DiffValue {
     /** What it shows. */
-    readonly control: DiffControl;
+    readonly state: DiffState;
     /** Its properties. */
     readonly properties: RenderProperties<DiffAttributes, typeof DIFF_PROPERTIES>;
     /** How its texts are laid out. */
@@ -397,7 +397,7 @@ export const Diff = defineComponent({
     render(properties: RenderProperties<DiffAttributes, typeof DIFF_PROPERTIES>): JSX.Element {
         // follow what it shows, and go between its changes
         const isNarrow = createMediaQuery(NARROW);
-        const control = new DiffControl(properties, isNarrow);
+        const review = new DiffState(properties, isNarrow);
         const locale = useLocale();
         let root: HTMLElement | undefined;
         const rest = omit(
@@ -429,10 +429,10 @@ export const Diff = defineComponent({
         );
         const value: DiffValue = {
             annotations,
-            control,
+            state: review,
             properties,
-            isSplit: () => control.isSplit(),
-            isWrapped: () => control.isSplit() || properties.overflow === "wrap",
+            isSplit: () => review.isSplit(),
+            isWrapped: () => review.isSplit() || properties.overflow === "wrap",
             canSelect: () =>
                 properties.onSelectionChange !== undefined || properties.onComment !== undefined,
         };
@@ -442,12 +442,12 @@ export const Diff = defineComponent({
 
             return place === null || place === undefined
                 ? undefined
-                : control.model().difference.changes[Number(place)];
+                : review.model().difference.changes[Number(place)];
         };
         const go = (place: number): void => {
             // render the change's lines, and focus the first
-            control.setCollapsed(false);
-            control.showChange(place);
+            review.setCollapsed(false);
+            review.showChange(place);
             flush();
             const stop = root?.querySelector<HTMLElement>(
                 `[data-change-start][data-change="${String(place)}"]`,
@@ -457,7 +457,7 @@ export const Diff = defineComponent({
         };
         const step = (element: Element | null, by: 1 | -1): void => {
             // take the change after or before the one the person is at
-            const { changes } = control.model().difference;
+            const { changes } = review.model().difference;
             const current = changeOf(element);
             const at =
                 current === undefined ? (by === 1 ? -1 : changes.length) : changes.indexOf(current);
@@ -471,15 +471,15 @@ export const Diff = defineComponent({
         ): Promise<void> => {
             // settle the change, leaving the focus to the change in its place or the one after
             const change = changeOf(element);
-            const { changes } = control.model().difference;
+            const { changes } = review.model().difference;
             if (change === undefined) {
                 return;
             }
             const place = changes.indexOf(change);
-            control.setActive(undefined);
+            review.setActive(undefined);
             await settle?.(change);
             flush();
-            const left = control.model().difference.changes.length;
+            const left = review.model().difference.changes.length;
             const next = left < changes.length ? place : place + 1;
             if (next < left) {
                 go(next);
@@ -491,7 +491,7 @@ export const Diff = defineComponent({
             element: Element | null,
         ): { side: DiffSide; line: number } | undefined => {
             // take the last selected line, or the last line of the change
-            const selection = control.selection();
+            const selection = review.selection();
             if (selection !== undefined) {
                 return { side: selection.side, line: selection.end - 1 };
             }
@@ -540,7 +540,7 @@ export const Diff = defineComponent({
                         );
                     },
                     get "data-layout"() {
-                        return control.isSplit() ? "split" : "unified";
+                        return review.isSplit() ? "split" : "unified";
                     },
                     get children() {
                         return (
@@ -548,7 +548,7 @@ export const Diff = defineComponent({
                                 <Show when={path()}>
                                     {(shown) => <DiffHeader path={shown()} />}
                                 </Show>
-                                <Show when={!control.isCollapsed()}>
+                                <Show when={!review.isCollapsed()}>
                                     <DiffContent />
                                 </Show>
                             </>
@@ -569,11 +569,11 @@ function DiffHeader(properties: {
     readonly path: string;
 }): JSX.Element {
     // split the path at its file, and count the lines
-    const { control, properties: diff } = useDiff();
+    const { state: review, properties: diff } = useDiff();
     const locale = useLocale();
     const cut = (): number => properties.path.lastIndexOf("/") + 1;
-    const added = (): number => control.model().difference.added;
-    const removed = (): number => control.model().difference.removed;
+    const added = (): number => review.model().difference.added;
+    const removed = (): number => review.model().difference.removed;
     const previous = (): string | undefined =>
         diff.previousPath ?? (diff.patch?.status === "renamed" ? diff.patch.before : undefined);
     const status = () => {
@@ -613,19 +613,19 @@ function DiffHeader(properties: {
     return (
         <header
             data-slot="diff-header"
-            {...style.attrs(styles.header, !control.isCollapsed() && styles.divided)}
+            {...style.attrs(styles.header, !review.isCollapsed() && styles.divided)}
         >
             <Button
                 isIconOnly
                 variant="ghost"
                 size="sm"
-                aria-expanded={control.isCollapsed() ? "false" : "true"}
+                aria-expanded={review.isCollapsed() ? "false" : "true"}
                 aria-label={locale().render(
-                    control.isCollapsed() ? t`Show the changes` : t`Hide the changes`,
+                    review.isCollapsed() ? t`Show the changes` : t`Hide the changes`,
                 )}
-                onClick={() => control.setCollapsed((is) => !is)}
+                onClick={() => review.setCollapsed((is) => !is)}
             >
-                <Icon icon={control.isCollapsed() ? "chevron-right" : "chevron-down"} />
+                <Icon icon={review.isCollapsed() ? "chevron-right" : "chevron-down"} />
             </Button>
             <span title={properties.path} {...style.attrs(text.xs, styles.path)}>
                 <bdi>
@@ -681,11 +681,11 @@ function DiffHeader(properties: {
 /** Render the lines of a diff, block by block as they come near the screen. */
 function DiffContent(): JSX.Element {
     // say so where nothing changed
-    const { control, properties: diff, isSplit, isWrapped, canSelect } = useDiff();
+    const { state: review, properties: diff, isSplit, isWrapped, canSelect } = useDiff();
     const locale = useLocale();
     const digits = (): number => {
         // leave room for two digits at least, so short files look alike
-        const { model } = control;
+        const { model } = review;
         const lines = Math.max(model().before.lines, model().after.lines);
 
         return Math.max(2, String(lines).length);
@@ -697,7 +697,7 @@ function DiffContent(): JSX.Element {
             target instanceof HTMLTableRowElement ? target.querySelector("td[data-line]") : null;
         const place = placeOf(first ?? target);
         if (place !== undefined) {
-            control.setActive(place);
+            review.setActive(place);
         }
 
         return place;
@@ -712,7 +712,7 @@ function DiffContent(): JSX.Element {
               ? t`Moved without changes`
               : t.context("option")`Nothing changed`;
     };
-    const isEmpty = (): boolean => control.model().difference.changes.length === 0;
+    const isEmpty = (): boolean => review.model().difference.changes.length === 0;
 
     return (
         <Show
@@ -729,7 +729,7 @@ function DiffContent(): JSX.Element {
                         event.target instanceof Element &&
                         event.target.closest("[data-line-number]") !== null;
                     if (isDragging && event.buttons === 1 && isNumber && place !== undefined) {
-                        control.extend(place.side, place.line);
+                        review.extend(place.side, place.line);
                     }
                 }}
                 onPointerDown={(event) => {
@@ -746,16 +746,16 @@ function DiffContent(): JSX.Element {
                     isDragging = true;
                     const { side, line } = place;
                     if (event.shiftKey) {
-                        control.extend(side, line);
+                        review.extend(side, line);
                     } else {
-                        control.start(side, line);
+                        review.start(side, line);
                     }
                 }}
                 onPointerLeave={(event) => {
                     // stay where the focus is
                     const focused = event.currentTarget.querySelector("tr:focus-within");
                     if (focused === null && event.pointerType === "mouse") {
-                        control.setActive(undefined);
+                        review.setActive(undefined);
                     }
                 }}
                 {...style.attrs(styles.frame)}
@@ -766,14 +766,14 @@ function DiffContent(): JSX.Element {
                     aria-label={locale().render(t.context("title")`Lines`)}
                     data-slot="diff-content"
                     onScroll={() => {
-                        control.setActive(undefined);
+                        review.setActive(undefined);
                     }}
                     onKeyDown={(event) => {
                         // leave the selected lines
-                        const isSelected = canSelect() && control.selection() !== undefined;
+                        const isSelected = canSelect() && review.selection() !== undefined;
                         if (event.key === "Escape" && isSelected) {
                             event.stopPropagation();
-                            control.select(undefined);
+                            review.select(undefined);
                         }
                     }}
                     {...style.attrs(state.focusInset, styles.body)}
@@ -795,7 +795,7 @@ function DiffContent(): JSX.Element {
                                 <col />
                             </colgroup>
                         </Show>
-                        <For each={control.blocks()} keyed={false}>
+                        <For each={review.blocks()} keyed={false}>
                             {(block, place) => <DiffBlock rows={block()} place={place} />}
                         </For>
                     </table>
@@ -814,18 +814,18 @@ function DiffBlock(properties: {
     readonly place: number;
 }): JSX.Element {
     // render it once it comes near, and leave it there
-    const { control, isSplit } = useDiff();
+    const { state: review, isSplit } = useDiff();
     const place = untrack(() => properties.place);
     let body: HTMLTableSectionElement | undefined;
     onNear(
         () => body,
-        () => control.show(place),
+        () => review.show(place),
     );
 
     return (
         <tbody ref={(element) => (body = element)} data-slot="diff-block">
             <Show
-                when={control.isShown(place)}
+                when={review.isShown(place)}
                 fallback={
                     <tr>
                         <td
@@ -858,7 +858,7 @@ function DiffLineRow(properties: {
     /** The line. */
     readonly line: DiffLine;
 }): JSX.Element {
-    const { control, isWrapped } = useDiff();
+    const { state: review, isWrapped } = useDiff();
     const line = untrack(() => properties.line);
 
     return (
@@ -871,7 +871,7 @@ function DiffLineRow(properties: {
                     {...style.attrs(styles.code, toneOf(line), isWrapped() && styles.wrapped)}
                 >
                     <DiffKind line={line} />
-                    <DiffCode control={control} line={line} />
+                    <DiffCode state={review} line={line} />
                 </td>
             </tr>
             <DiffAnnotations line={line} columns={3} />
@@ -915,7 +915,7 @@ function DiffHalf(properties: {
     /** Whether it is the first of both. */
     readonly isFirst: boolean;
 }): JSX.Element {
-    const { control } = useDiff();
+    const { state: review } = useDiff();
 
     return (
         <Show
@@ -946,7 +946,7 @@ function DiffHalf(properties: {
                         {...style.attrs(styles.code, toneOf(line()), styles.wrapped)}
                     >
                         <DiffKind line={line()} />
-                        <DiffCode control={control} line={line()} />
+                        <DiffCode state={review} line={line()} />
                     </td>
                 </>
             )}
@@ -966,7 +966,7 @@ function DiffNumber(properties: {
     readonly isHalf?: boolean;
 }): JSX.Element {
     // read what never changes of it once
-    const { control, canSelect } = useDiff();
+    const { state: review, canSelect } = useDiff();
     const { line, side, hasBar, isHalf } = untrack(() => ({ ...properties }));
     const place = line[side];
     const number = place === undefined ? "" : String(place + 1);
@@ -976,7 +976,7 @@ function DiffNumber(properties: {
             : line.kind === "removed"
               ? styles.removedNumber
               : null;
-    const isSelected = (): boolean => control.isSelected(line, side);
+    const isSelected = (): boolean => review.isSelected(line, side);
 
     return (
         <td
@@ -1037,10 +1037,10 @@ function DiffKind(properties: {
 /** Render what a person does with the line and the change they are at. */
 function DiffTools(): JSX.Element {
     // place them at the line, and at the first line of its change
-    const { control, properties: diff } = useDiff();
+    const { state: review, properties: diff } = useDiff();
     const locale = useLocale();
     const change = (): HTMLElement | undefined => {
-        const row = control.active()?.row;
+        const row = review.active()?.row;
         const place = row?.dataset["change"];
 
         return place === undefined
@@ -1053,7 +1053,7 @@ function DiffTools(): JSX.Element {
 
     return (
         <>
-            <Show when={diff.onComment !== undefined ? control.active() : undefined}>
+            <Show when={diff.onComment !== undefined ? review.active() : undefined}>
                 {(place) => (
                     <button
                         type="button"
@@ -1152,7 +1152,7 @@ function DiffFoldRow(properties: {
     readonly fold: DiffFold;
 }): JSX.Element {
     // offer some lines of a long fold
-    const { control, isSplit } = useDiff();
+    const { state: review, isSplit } = useDiff();
     const locale = useLocale();
     const fold = untrack(() => properties.fold);
     const count = fold.before.end - fold.before.start;
@@ -1171,7 +1171,7 @@ function DiffFoldRow(properties: {
                                 aria-label={locale().render(
                                     t`Show 20 lines below the change above`,
                                 )}
-                                onClick={() => control.reveal(fold, "above")}
+                                onClick={() => review.reveal(fold, "above")}
                             >
                                 <Icon icon="arrow-down-to-line" />
                             </Button>
@@ -1182,7 +1182,7 @@ function DiffFoldRow(properties: {
                                 variant="ghost"
                                 size="sm"
                                 aria-label={locale().render(t`Show 20 lines above the next change`)}
-                                onClick={() => control.reveal(fold, "below")}
+                                onClick={() => review.reveal(fold, "below")}
                             >
                                 <Icon icon="arrow-up-to-line" />
                             </Button>
@@ -1192,7 +1192,7 @@ function DiffFoldRow(properties: {
                             variant="ghost"
                             size="sm"
                             aria-label={locale().render(t`Show every line`)}
-                            onClick={() => control.reveal(fold, "all")}
+                            onClick={() => review.reveal(fold, "all")}
                         >
                             <Icon icon="unfold-vertical" />
                         </Button>

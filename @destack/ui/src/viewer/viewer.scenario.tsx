@@ -8,7 +8,7 @@ import { FileItem } from "../file-item/index.ts";
 import { Gallery, galleryContentStyle, GalleryItem, GridLayout } from "../gallery/index.ts";
 import { Icon } from "../icon/index.ts";
 import { AudioPlayer, VideoPlayer } from "../player/index.ts";
-import { ViewerControl } from "./control.ts";
+import { ViewerState } from "./state.ts";
 import {
     Viewer,
     ViewerActions,
@@ -74,7 +74,7 @@ export const viewerTrip = defineScenario({
     description: t`A trip's files, opened large over the page.`,
     layout: "padded",
     render: () => {
-        const viewer = new ViewerControl({
+        const viewer = new ViewerState({
             items: () => FILES,
             key: (file) => file.name,
         });
@@ -107,7 +107,7 @@ export const viewerTrip = defineScenario({
                         </GalleryItem>
                     )}
                 </Gallery>
-                <Viewer control={viewer}>
+                <Viewer state={viewer}>
                     {(file) => (
                         <>
                             <ViewerHeader>
@@ -119,7 +119,7 @@ export const viewerTrip = defineScenario({
                                     <ViewerClose />
                                 </ViewerActions>
                             </ViewerHeader>
-                            <ViewerStage control={viewer}>
+                            <ViewerStage state={viewer}>
                                 {(shown) => (
                                     <Switch
                                         fallback={<FileItem file={{ ...shown(), size: 1200 }} />}
@@ -150,7 +150,7 @@ export const viewerTrip = defineScenario({
                                     </Switch>
                                 )}
                             </ViewerStage>
-                            <ViewerStrip control={viewer} label={(each) => each.name}>
+                            <ViewerStrip state={viewer} label={(each) => each.name}>
                                 {(each) => (
                                     <Show
                                         when={each().type.startsWith("image/")}

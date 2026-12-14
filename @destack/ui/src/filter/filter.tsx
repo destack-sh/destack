@@ -60,13 +60,13 @@ import { ValueIcon, ValueInput } from "../value-field/index.ts";
 import { addFilter, clearFilter } from "./actions.ts";
 import {
     FilterContext,
-    FilterControl,
+    FilterState,
     type FilterEntry,
     type FilterOptions,
     type FilterRule,
     type FilterSet,
     useFilter,
-} from "./control.ts";
+} from "./state.ts";
 import {
     type ComponentProperties,
     defineComponent,
@@ -208,21 +208,21 @@ export function Filter(properties: FilterProperties): JSX.Element {
     // share the conditions with the parts, finding objects through the page
     const actions = useActions();
     const locale = useLocale();
-    const control = new FilterControl(properties, (value, typed) =>
+    const state = new FilterState(properties, (value, typed) =>
         actions.search(value, typed, undefined, untrack(locale)),
     );
 
     // clear the conditions while any are set
     onCleanup(
         actions.handle(clearFilter, {
-            isEnabled: () => control.root().items.length > 0,
-            run: () => control.clear(),
+            isEnabled: () => state.root().items.length > 0,
+            run: () => state.clear(),
         }),
     );
 
     // give composed parts the filter alone, as they lay themselves out where the caller puts them
     if ("children" in properties) {
-        return <FilterContext value={control}>{properties.children}</FilterContext>;
+        return <FilterContext value={state}>{properties.children}</FilterContext>;
     }
 
     // else draw the usual parts in a row, as a group
@@ -237,7 +237,7 @@ export function Filter(properties: FilterProperties): JSX.Element {
     );
 
     return (
-        <FilterContext value={control}>
+        <FilterContext value={state}>
             {renderElement("div", "filter", rest, styles.filter, {
                 role: "group" as const,
                 "aria-label": locale().render(t.context("title")`Filter`),
@@ -275,8 +275,8 @@ export const FilterList = defineComponent({
         properties: RenderProperties<FilterListAttributes, typeof FILTER_LIST_PROPERTIES>,
     ): JSX.Element {
         // follow each condition by its id as it changes
-        const control = useFilter();
-        const set = useContext(SetContext) ?? (() => control.root());
+        const state = useFilter();
+        const set = useContext(SetContext) ?? (() => state.root());
         const ids = createMemo(() => set().items.map(({ id }) => id));
         const isVertical = (): boolean => properties.orientation === "vertical";
 
@@ -337,16 +337,14 @@ export type FilterElementProperties = Omit<JSX.HTMLAttributes<HTMLDivElement>, "
 /** Render one condition joined into one control: its parts, or the usual ones. */
 export function FilterItem(properties: FilterElementProperties): JSX.Element {
     // call the group as the field it is on
-    const control = useFilter();
+    const state = useFilter();
     const locale = useLocale();
     const item = useFilterItem();
     const rest = omit(properties, "children", "xstyle");
     const label = (): string | undefined => {
         const entry = item();
 
-        return entry.kind === "rule"
-            ? control.filter(entry.field)?.input.title(locale())
-            : undefined;
+        return entry.kind === "rule" ? state.filter(entry.field)?.input.title(locale()) : undefined;
     };
 
     return (
@@ -372,13 +370,13 @@ export function FilterItem(properties: FilterElementProperties): JSX.Element {
 /** Render the field of the nearest condition. */
 export function FilterField(properties: FilterElementProperties): JSX.Element {
     // read the condition's field
-    const control = useFilter();
+    const state = useFilter();
     const locale = useLocale();
     const item = useFilterItem();
     const field = (): ObjectFilter | undefined => {
         const entry = item();
 
-        return entry.kind === "rule" ? control.filter(entry.field) : undefined;
+        return entry.kind === "rule" ? state.filter(entry.field) : undefined;
     };
 
     return (
@@ -407,13 +405,13 @@ export function FilterField(properties: FilterElementProperties): JSX.Element {
 /** Render how the nearest condition compares, which a menu changes. */
 export function FilterOperator(properties: ButtonProperties): JSX.Element {
     // list how the field compares
-    const control = useFilter();
+    const state = useFilter();
     const locale = useLocale();
     const item = useFilterItem();
     const rule = (): FilterRule | undefined => ruleOf(item());
     const title = (comparison: Comparison, count: number): string =>
         comparison.title(locale(), count);
-    const comparisons = (): readonly Comparison[] => control.comparisons(rule()?.field ?? "");
+    const comparisons = (): readonly Comparison[] => state.comparisons(rule()?.field ?? "");
 
     return (
         <Show when={rule()}>
@@ -432,7 +430,7 @@ export function FilterOperator(properties: ButtonProperties): JSX.Element {
                         data-slot="filter-operator"
                     >
                         {title(
-                            control.comparison(each()) ?? present(comparisons()),
+                            state.comparison(each()) ?? present(comparisons()),
                             each().values.length,
                         )}
                     </DropdownMenuTrigger>
@@ -442,7 +440,7 @@ export function FilterOperator(properties: ButtonProperties): JSX.Element {
                             onValueChange={(name) => {
                                 const chosen = comparisons().find((other) => other.name === name);
                                 if (chosen !== undefined) {
-                                    control.compare(each(), chosen);
+                                    state.compare(each(), chosen);
                                 }
                             }}
                         >
@@ -480,20 +478,18 @@ export function FilterValue(properties: {
     readonly children?: JSX.Element;
 }): JSX.Element {
     // read the condition, where it compares with something
-    const control = useFilter();
+    const state = useFilter();
     const item = useFilterItem();
     const rule = (): FilterRule | undefined => {
         const found = ruleOf(item());
 
-        return found !== undefined && control.comparison(found)?.arity !== "none"
-            ? found
-            : undefined;
+        return found !== undefined && state.comparison(found)?.arity !== "none" ? found : undefined;
     };
 
     // find the objects its values name, which a search has not listed
     createEffect(
         () => ({ field: rule()?.field ?? "", values: rule()?.values }),
-        ({ field, values }) => (values === undefined ? undefined : control.resolve(field, values)),
+        ({ field, values }) => (values === undefined ? undefined : state.resolve(field, values)),
     );
 
     return (
@@ -546,12 +542,12 @@ export function FilterValueTrigger(properties: ButtonProperties): JSX.Element {
 /** Render the icons of the objects and options a value names. */
 export function FilterValueIcons(): JSX.Element {
     // read the choices of the value's field
-    const control = useFilter();
+    const state = useFilter();
     const locale = useLocale();
     const rule = useFilterValue();
 
     return (
-        <For each={listed(rule(), control.choices(rule().field, locale()))}>
+        <For each={listed(rule(), state.choices(rule().field, locale()))}>
             {(choice) => <ChoiceIcon choice={choice} />}
         </For>
     );
@@ -562,14 +558,14 @@ export function FilterValueWords(
     properties: Omit<JSX.HTMLAttributes<HTMLSpanElement>, "class"> & ElementProperties,
 ): JSX.Element {
     // write the value with the choices of its field
-    const control = useFilter();
+    const state = useFilter();
     const locale = useLocale();
     const rule = useFilterValue();
 
     return renderElement("span", "filter-value-words", properties, styles.words, {
         get children() {
             return contentOr(properties, () =>
-                wordsOf(rule(), control.choices(rule().field, locale()), control, locale()),
+                wordsOf(rule(), state.choices(rule().field, locale()), state, locale()),
             );
         },
     });
@@ -594,11 +590,11 @@ export function FilterEditor(properties: {
     readonly rule: FilterRule;
 }): JSX.Element {
     // read what the field has, and how it compares
-    const control = useFilter();
+    const state = useFilter();
     const popover = usePopover();
     const locale = useLocale();
-    const field = (): ObjectFilter | undefined => control.filter(properties.rule.field);
-    const arity = (): Comparison["arity"] | undefined => control.comparison(properties.rule)?.arity;
+    const field = (): ObjectFilter | undefined => state.filter(properties.rule.field);
+    const arity = (): Comparison["arity"] | undefined => state.comparison(properties.rule)?.arity;
     const name = createMemo(() => properties.rule.field);
     const title = (): string | undefined => field()?.input.title(locale());
     const spans = createMemo(() =>
@@ -609,8 +605,8 @@ export function FilterEditor(properties: {
     );
 
     // find the objects of an object filter as it opens, before the person types
-    untrack(() => control.search(name(), ""));
-    const listing = createMemo(() => control.choices(name(), locale()));
+    untrack(() => state.search(name(), ""));
+    const listing = createMemo(() => state.choices(name(), locale()));
     const entered = (): ActionType | undefined => {
         // type what is not chosen from a list
         const type = field()?.input.type;
@@ -629,7 +625,7 @@ export function FilterEditor(properties: {
               ? locale().render(t`${label}, from`)
               : locale().render(t`${label}, to`);
     const tally = (value: JsonValue): string => {
-        const count = control.count(name(), value);
+        const count = state.count(name(), value);
 
         return count === undefined ? "" : locale().number(count);
     };
@@ -637,7 +633,7 @@ export function FilterEditor(properties: {
         // add or drop one of several, else take it alone
         const { rule } = properties;
         const isOn = rule.values.includes(value);
-        control.set(
+        state.set(
             rule,
             arity() !== "many"
                 ? [value]
@@ -654,7 +650,7 @@ export function FilterEditor(properties: {
         const ends = [0, 1].map((each) =>
             each === place ? (value ?? null) : (properties.rule.values[each] ?? null),
         );
-        control.set(properties.rule, arity() === "range" ? ends : [ends[0] ?? null]);
+        state.set(properties.rule, arity() === "range" ? ends : [ends[0] ?? null]);
     };
 
     return (
@@ -689,10 +685,10 @@ export function FilterEditor(properties: {
                 </div>
             }
         >
-            <Command aria-label={title()} shouldFilter={!control.isSearched(name())}>
+            <Command aria-label={title()} shouldFilter={!state.isSearched(name())}>
                 <CommandInput
                     placeholder={title()}
-                    onValueChange={(typed) => control.search(name(), typed)}
+                    onValueChange={(typed) => state.search(name(), typed)}
                 />
                 <CommandList>
                     <CommandEmpty>{locale().render(t.context("title")`No results.`)}</CommandEmpty>
@@ -733,7 +729,7 @@ export function FilterEditor(properties: {
 /** Render the button that removes the nearest condition, the focus left on the next. */
 export function FilterRemove(properties: ButtonProperties): JSX.Element {
     // remove the condition or the set
-    const control = useFilter();
+    const state = useFilter();
     const locale = useLocale();
     const item = useFilterItem();
     const remove = ({ currentTarget }: { readonly currentTarget: HTMLElement }): void => {
@@ -743,7 +739,7 @@ export function FilterRemove(properties: ButtonProperties): JSX.Element {
             ...(root?.querySelectorAll<HTMLElement>("[data-slot=filter-remove]") ?? []),
         ];
         const place = buttons().indexOf(currentTarget);
-        control.remove(item().id);
+        state.remove(item().id);
         flush();
 
         // focus the next condition's button, else the one before, else the menu
@@ -777,13 +773,13 @@ export type FilterAddProperties = ButtonProperties & {
 /** Render the button that adds a condition to the nearest set, its fields and values searched. */
 export function FilterAdd(properties: FilterAddProperties): JSX.Element {
     // open by its key where it adds to the filter itself
-    const control = useFilter();
+    const state = useFilter();
     const locale = useLocale();
     const set = useContext(SetContext);
     const [isOpen, setOpen] = createSignal(false, { ownedWrite: true });
     const [typed, setTyped] = createSignal("", { ownedWrite: true });
     const rest = omit(properties, "groups", "children");
-    const filters = createMemo(() => control.filters());
+    const filters = createMemo(() => state.filters());
     const label = (): string => locale().render(t.context("action")`Filter`);
     let trigger: HTMLElement | undefined;
     if (set === null) {
@@ -795,7 +791,7 @@ export function FilterAdd(properties: FilterAddProperties): JSX.Element {
     const add = (create: (set: number) => number, isAsked: boolean): void => {
         // close the menu and add it
         setOpen(false);
-        const id = create((set ?? (() => control.root()))().id);
+        const id = create((set ?? (() => state.root()))().id);
         flush();
 
         // focus what it compares with
@@ -840,7 +836,7 @@ export function FilterAdd(properties: FilterAddProperties): JSX.Element {
                                         value={input.name}
                                         keywords={[input.title(locale())]}
                                         onSelect={() =>
-                                            add((id) => control.add(input.name, [], id), true)
+                                            add((id) => state.add(input.name, [], id), true)
                                         }
                                     >
                                         <ValueIcon type={input.type} icon={input.icon} />
@@ -853,7 +849,7 @@ export function FilterAdd(properties: FilterAddProperties): JSX.Element {
                             <CommandGroup>
                                 <For each={filters()}>
                                     {({ input }) => (
-                                        <For each={control.suggestions(input.name, locale())}>
+                                        <For each={state.suggestions(input.name, locale())}>
                                             {(choice) => (
                                                 <CommandItem
                                                     value={`${input.name} ${JSON.stringify(choice.value)}`}
@@ -861,7 +857,7 @@ export function FilterAdd(properties: FilterAddProperties): JSX.Element {
                                                     onSelect={() =>
                                                         add(
                                                             (id) =>
-                                                                control.add(
+                                                                state.add(
                                                                     input.name,
                                                                     [choice.value],
                                                                     id,
@@ -892,7 +888,7 @@ export function FilterAdd(properties: FilterAddProperties): JSX.Element {
                                 <CommandItem
                                     value="group"
                                     keywords={[locale().render(t.context("title")`Filter group`)]}
-                                    onSelect={() => add((id) => control.addSet(id), true)}
+                                    onSelect={() => add((id) => state.addSet(id), true)}
                                 >
                                     <Icon icon="list-plus" />
                                     {locale().render(t.context("title")`Filter group`)}
@@ -909,9 +905,9 @@ export function FilterAdd(properties: FilterAddProperties): JSX.Element {
 /** Render the button that shows every condition in a panel, counting them. */
 export function FilterMenu(properties: ButtonProperties): JSX.Element {
     // count the conditions
-    const control = useFilter();
+    const state = useFilter();
     const locale = useLocale();
-    const count = createMemo(() => countOf(control.root()));
+    const count = createMemo(() => countOf(state.root()));
     const rest = omit(properties, "children");
 
     return (
@@ -987,10 +983,10 @@ export function FilterSummary(properties: FilterElementProperties): JSX.Element 
 
 /** Render the conditions in a row under a header, nothing without any. */
 export function FilterBar(properties: FilterElementProperties): JSX.Element {
-    const control = useFilter();
+    const state = useFilter();
 
     return (
-        <Show when={control.root().items.length > 0}>
+        <Show when={state.root().items.length > 0}>
             {renderElement("div", "filter-bar", properties, styles.bar)}
         </Show>
     );
@@ -998,16 +994,16 @@ export function FilterBar(properties: FilterElementProperties): JSX.Element {
 
 /** Render the button that removes every condition, nothing without any. */
 export function FilterClear(properties: ButtonProperties): JSX.Element {
-    const control = useFilter();
+    const state = useFilter();
     const locale = useLocale();
 
     return (
-        <Show when={control.root().items.length > 0}>
+        <Show when={state.root().items.length > 0}>
             <Button
                 data-slot="filter-clear"
                 variant="ghost"
                 size="sm"
-                {...mergeProperties({ onClick: () => control.clear() }, properties)}
+                {...mergeProperties({ onClick: () => state.clear() }, properties)}
             >
                 {contentOr(properties, () => locale().render(t.context("action")`Clear filters`))}
             </Button>
@@ -1024,12 +1020,12 @@ export type FilterGroupProperties = FilterElementProperties & {
 /** Render a set of conditions below each other: the nearest set's, or every one. */
 export function FilterGroup(properties: FilterGroupProperties): JSX.Element {
     // let the parts inside add to the set
-    const control = useFilter();
+    const state = useFilter();
     const item = useContext(ItemContext);
     const set = (): FilterSet => {
         const entry = item?.();
 
-        return entry?.kind === "set" ? entry : control.root();
+        return entry?.kind === "set" ? entry : state.root();
     };
     const isNested = untrack(() => item !== null && properties.removable !== false);
     const rest = omit(properties, "children", "removable");
@@ -1059,9 +1055,9 @@ export function FilterGroup(properties: FilterGroupProperties): JSX.Element {
 /** Render how the nearest set's conditions combine, which a press changes, nothing for one. */
 export function FilterMatch(properties: ButtonProperties): JSX.Element {
     // switch between all and any
-    const control = useFilter();
+    const state = useFilter();
     const locale = useLocale();
-    const set = useContext(SetContext) ?? (() => control.root());
+    const set = useContext(SetContext) ?? (() => state.root());
     const index = useContext(IndexContext);
     const isAll = (): boolean => set().match === "AND";
     const word = (): string =>
@@ -1094,7 +1090,7 @@ export function FilterMatch(properties: ButtonProperties): JSX.Element {
                     variant={index === null ? "ghost" : "secondary"}
                     size="sm"
                     {...mergeProperties(
-                        { onClick: () => control.match(set(), isAll() ? "OR" : "AND") },
+                        { onClick: () => state.match(set(), isAll() ? "OR" : "AND") },
                         properties,
                     )}
                     xstyle={[
@@ -1156,12 +1152,12 @@ function listed(rule: FilterRule, choices: readonly Choice[]): readonly Choice[]
 function wordsOf(
     rule: FilterRule,
     choices: readonly Choice[],
-    control: FilterControl,
+    state: FilterState,
     locale: Localization,
 ): string {
     // write each value as its field's kind is read, and count many
-    const held = control.filter(rule.field)?.input.type;
-    const arity = control.comparison(rule)?.arity;
+    const held = state.filter(rule.field)?.input.type;
+    const arity = state.comparison(rule)?.arity;
     const words = rule.values
         .filter((value) => value !== null)
         .map((each) => wordOf(each, choices, held, arity, locale));

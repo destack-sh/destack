@@ -9,7 +9,7 @@ import {
     TextEditorContent,
     type TextEditorContentProperties,
     TextEditorRoot,
-    TextEditorControl,
+    TextEditorState,
     useTextEditor,
     useTextEditorGroup,
 } from "../text-editor/index.ts";
@@ -54,14 +54,14 @@ export function CodeEditor(properties: {
     readonly children: JSX.Element;
 }): JSX.Element {
     // join the surrounding group, if any
-    const control = new TextEditorControl(
+    const editor = new TextEditorState(
         untrack(() => properties.text),
         { kinds: [], marks: [] },
         "code",
     );
-    useTextEditorGroup()?.add(control);
+    useTextEditorGroup()?.add(editor);
 
-    return <TextEditorRoot control={control}>{properties.children}</TextEditorRoot>;
+    return <TextEditorRoot state={editor}>{properties.children}</TextEditorRoot>;
 }
 
 /** Render editable code with numbered rows, colored by a grammar. */
@@ -72,11 +72,11 @@ export function CodeEditorContent(
     },
 ): JSX.Element {
     // count the rows and render the line as code
-    const control = useTextEditor();
+    const editor = useTextEditor();
     const rows = createMemo(() => {
-        const length = control.rope().length;
+        const length = editor.rope().length;
 
-        return control.state.characters(0, length).split("\n").length;
+        return editor.state.characters(0, length).split("\n").length;
     });
     const numbers = () => Array.from({ length: rows() }, (_, index) => String(index + 1));
     const code = (block: TextBlockProperties) => (

@@ -2,10 +2,10 @@ import { type Direction, t } from "@destack/locale";
 import * as style from "@destack/style";
 import { size, space } from "@destack/theme/tokens.stylex";
 import { type Accessor, createSignal, type JSX, untrack, useLocale } from "@destack/view";
-import { AutocompleteContext, AutocompleteControl } from "../autocomplete/index.ts";
+import { AutocompleteContext, AutocompleteState } from "../autocomplete/index.ts";
 import { Popover, PopoverContent } from "../popover/index.ts";
 import type { Align, Anchor, Side } from "../position/index.ts";
-import { ListBox, ListBoxControl, ListBoxEmpty } from "./list-box.tsx";
+import { ListBox, ListBoxState, ListBoxEmpty } from "./list-box.tsx";
 
 /** The styles of a typeahead's list. */
 const styles = style.create({
@@ -17,11 +17,11 @@ const styles = style.create({
 });
 
 /** A search a trigger character starts in a text, such as a slash or an at sign, and its list. */
-export class TypeaheadControl {
+export class TypeaheadState {
     /** The search, which drives the list. */
-    readonly autocomplete: AutocompleteControl;
+    readonly autocomplete: AutocompleteState;
     /** The list of choices. */
-    readonly list: ListBoxControl;
+    readonly list: ListBoxState;
     /** The search after the trigger before the caret, undefined while none asks. */
     readonly search: Accessor<string | undefined>;
     /** Set the search. */
@@ -43,13 +43,13 @@ export class TypeaheadControl {
         });
         this.search = search;
         this.#setSearch = (next) => void setSearch(() => next);
-        this.autocomplete = new AutocompleteControl({
+        this.autocomplete = new AutocompleteState({
             get value() {
                 return search() ?? "";
             },
             ...(onSearch === null ? {} : { filter: null }),
         });
-        this.list = new ListBoxControl({ autocomplete: this.autocomplete });
+        this.list = new ListBoxState({ autocomplete: this.autocomplete });
 
         // find the trigger at a word's start, then a search without another trigger or a space
         const escaped = RegExp.escape(trigger);
@@ -131,7 +131,7 @@ export class TypeaheadControl {
 /** The properties of a typeahead's list. */
 export interface TypeaheadProperties {
     /** The typeahead. */
-    readonly control: TypeaheadControl;
+    readonly state: TypeaheadState;
     /** What the list stands beside, such as the trigger's box or the text field. */
     readonly anchor: Anchor | undefined;
     /** The side of the anchor it stands on. */
@@ -151,7 +151,7 @@ export function Typeahead(properties: TypeaheadProperties): JSX.Element {
     const locale = useLocale();
 
     return (
-        <Popover open={properties.control.search() !== undefined}>
+        <Popover open={properties.state.search() !== undefined}>
             <PopoverContent
                 popover="manual"
                 anchor={properties.anchor}
@@ -162,11 +162,8 @@ export function Typeahead(properties: TypeaheadProperties): JSX.Element {
                 aria-label={properties["aria-label"]}
                 xstyle={styles.content}
             >
-                <AutocompleteContext value={properties.control.autocomplete}>
-                    <ListBox
-                        control={properties.control.list}
-                        aria-label={properties["aria-label"]}
-                    >
+                <AutocompleteContext value={properties.state.autocomplete}>
+                    <ListBox state={properties.state.list} aria-label={properties["aria-label"]}>
                         {properties.children}
                         <ListBoxEmpty>
                             {locale().render(t.context("title")`No results.`)}

@@ -1,2 +1,2 @@
-export { SortControl, type SortKey, type SortOptions, useSort } from "./control.ts";
+export { SortState, type SortKey, type SortOptions, useSort } from "./state.ts";
 export * from "./sort.tsx";

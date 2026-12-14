@@ -24,7 +24,7 @@ export {
     type CalendarTimeZone,
     type EventCalendarMode,
     EVENT_CALENDAR_VIEWS,
-    EventCalendarControl,
+    EventCalendarState,
     type EventCalendarEventRender,
     type EventCalendarOptions,
     type CalendarDay,
@@ -34,7 +34,7 @@ export {
     type EventCalendarView,
     useEventCalendar,
     useEventCalendarDay,
-} from "./control.ts";
+} from "./state.ts";
 export {
     EventCalendarBackground,
     type EventCalendarBackgroundProperties,
@@ -47,7 +47,7 @@ export {
     EventCalendarDate,
     EventCalendarDayContent,
     EventCalendarMonth,
-    EventCalendarMonthControl,
+    EventCalendarMonthState,
     EventCalendarMonthDay,
     EventCalendarMore,
     type CalendarWeek,
@@ -62,7 +62,7 @@ export {
     EventCalendarAllDay,
     EventCalendarAvailability,
     EventCalendarColumn,
-    EventCalendarColumnControl,
+    EventCalendarColumnState,
     EventCalendarColumnContent,
     EventCalendarDayColumnList,
     EventCalendarDayHeading,

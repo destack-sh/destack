@@ -112,7 +112,7 @@ const thumbs = style.create({
 });
 
 /** A scroll area as its bars read it. */
-interface ScrollAreaControl {
+interface ScrollAreaState {
     /** Read the element that scrolls. */
     readonly viewport: () => HTMLElement | undefined;
     /** Take the element that scrolls. */
@@ -128,20 +128,20 @@ interface ScrollAreaControl {
 }
 
 /** The scroll area around a bar, null outside one. */
-const ScrollAreaContext = createContext<ScrollAreaControl | null>(null);
+const ScrollAreaContext = createContext<ScrollAreaState | null>(null);
 
 /** Read the scroll area around a part. */
-function useScrollArea(): ScrollAreaControl {
-    const control = useContext(ScrollAreaContext);
-    if (control === null) {
+function useScrollArea(): ScrollAreaState {
+    const area = useContext(ScrollAreaContext);
+    if (area === null) {
         throw new TypeError("a scroll area part needs a scroll area root around it");
     }
 
-    return control;
+    return area;
 }
 
 /** A bar as its thumb reads it. */
-interface BarControl {
+interface BarState {
     /** The axis it scrolls along. */
     readonly axis: Axis;
     /** Take the thumb's element. */
@@ -149,7 +149,7 @@ interface BarControl {
 }
 
 /** The bar around a thumb, null outside one. */
-const BarContext = createContext<BarControl | null>(null);
+const BarContext = createContext<BarState | null>(null);
 
 /** The properties people change in a scroll area's controls and inspector. */
 const SCROLL_AREA_PROPERTIES = {
@@ -213,7 +213,7 @@ export function ScrollAreaRoot(properties: ScrollAreaRootProperties): JSX.Elemen
     });
     const [isScrolling, setScrolling] = createSignal(false, { ownedWrite: true });
     const linger = new Timeout();
-    const control: ScrollAreaControl = {
+    const area: ScrollAreaState = {
         viewport,
         setViewport: (element) => void setViewport(element),
         isScrolling,
@@ -229,7 +229,7 @@ export function ScrollAreaRoot(properties: ScrollAreaRootProperties): JSX.Elemen
     );
 
     return (
-        <ScrollAreaContext value={control}>
+        <ScrollAreaContext value={area}>
             {renderElement(
                 "div",
                 "scroll-area",
@@ -249,7 +249,7 @@ export function ScrollAreaRoot(properties: ScrollAreaRootProperties): JSX.Elemen
 export function ScrollAreaViewport(
     properties: Omit<JSX.HTMLAttributes<HTMLDivElement>, "class"> & ElementProperties,
 ): JSX.Element {
-    const control = useScrollArea();
+    const area = useScrollArea();
 
     return renderElement(
         "div",
@@ -258,13 +258,13 @@ export function ScrollAreaViewport(
         () => [
             state.focusInset,
             styles.viewport,
-            orientations[control.orientation()],
-            control.isFaded() && scrollFade.sides,
+            orientations[area.orientation()],
+            area.isFaded() && scrollFade.sides,
         ],
         {
             tabindex: 0,
-            ref: (element: HTMLElement) => control.setViewport(element),
-            onScroll: () => control.scroll(),
+            ref: (element: HTMLElement) => area.setViewport(element),
+            onScroll: () => area.scroll(),
         },
     );
 }

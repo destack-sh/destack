@@ -26,7 +26,7 @@ import { ActionButton, ActionSelect } from "../action/index.ts";
 import { MenuActionInput, MenuLabel, MenuSeparator } from "../menu/index.ts";
 import { colorBackground, colorText, linkText, turnBlock } from "./actions.ts";
 import { TextEditorSwatch } from "./color.tsx";
-import { type TextEditorControl, useTextEditor } from "./control.ts";
+import { type TextEditorState, useTextEditor } from "./state.ts";
 
 /** The value of a link mark. */
 const Link = schema.looseObject({ href: schema.string() });
@@ -39,9 +39,9 @@ const styles = style.create({
 });
 
 /** The bubble over an editor's selection. */
-export class TextEditorBubbleControl {
+export class TextEditorBubbleState {
     /** The editor. */
-    readonly editor: TextEditorControl;
+    readonly editor: TextEditorState;
     /** The selection's box in the viewport, undefined while hidden. */
     readonly box: Accessor<AnchorBox | undefined>;
     /** Whether it asks for a link address. */
@@ -56,7 +56,7 @@ export class TextEditorBubbleControl {
     #content: HTMLElement | undefined;
 
     /** Place a bubble over an editor's selection. */
-    constructor(editor: TextEditorControl) {
+    constructor(editor: TextEditorState) {
         // track the box and the link request
         const [box, setBox] = createSignal<AnchorBox | undefined>(undefined, { ownedWrite: true });
         const [isLinking, setLinking] = createSignal(false, { ownedWrite: true });
@@ -129,10 +129,10 @@ export class TextEditorBubbleControl {
 }
 
 /** The bubble's context. */
-const TextEditorBubbleContext = createContext<TextEditorBubbleControl | null>(null);
+const TextEditorBubbleContext = createContext<TextEditorBubbleState | null>(null);
 
 /** Read the bubble's context, or fail outside a bubble. */
-function useTextEditorBubble(): TextEditorBubbleControl {
+function useTextEditorBubble(): TextEditorBubbleState {
     const bubble = useContext(TextEditorBubbleContext);
     if (bubble === null) {
         throw new TypeError("a text editor's bubble parts need a bubble around them");
@@ -152,11 +152,11 @@ export function TextEditorBubble(properties: TextEditorBubbleProperties): JSX.El
     // measure again when the text, selection or focus changes
     const editor = useTextEditor();
     const locale = useLocale();
-    const control = new TextEditorBubbleControl(editor);
-    editor.bubble(control);
+    const bubble = new TextEditorBubbleState(editor);
+    editor.bubble(bubble);
     createEffect(
         () => [editor.content(), editor.lines(), editor.selection()],
-        () => control.update(),
+        () => bubble.update(),
     );
 
     // track presses, blur and scroll
@@ -167,36 +167,36 @@ export function TextEditorBubble(properties: TextEditorBubbleProperties): JSX.El
         const window = element.ownerDocument.defaultView;
         const stopping = new AbortController();
         const { signal } = stopping;
-        element.addEventListener("pointerdown", () => control.press(true), { signal });
-        window?.addEventListener("pointerup", () => control.press(false), { signal });
-        element.addEventListener("focusin", () => control.update(), { signal });
-        element.addEventListener("focusout", () => queueMicrotask(() => control.update()), {
+        element.addEventListener("pointerdown", () => bubble.press(true), { signal });
+        window?.addEventListener("pointerup", () => bubble.press(false), { signal });
+        element.addEventListener("focusin", () => bubble.update(), { signal });
+        element.addEventListener("focusout", () => queueMicrotask(() => bubble.update()), {
             signal,
         });
-        window?.addEventListener("scroll", () => control.update(), {
+        window?.addEventListener("scroll", () => bubble.update(), {
             signal,
             capture: true,
             passive: true,
         });
-        window?.addEventListener("resize", () => control.update(), { signal, passive: true });
+        window?.addEventListener("resize", () => bubble.update(), { signal, passive: true });
 
         return () => stopping.abort();
     });
 
     return (
-        <TextEditorBubbleContext value={control}>
+        <TextEditorBubbleContext value={bubble}>
             {/* Bubble over the selection, which leaves the focus in the text */}
-            <Popover open={control.box() !== undefined}>
+            <Popover open={bubble.box() !== undefined}>
                 <PopoverContent
                     popover="manual"
-                    anchor={control.box()}
+                    anchor={bubble.box()}
                     side="top"
                     align="center"
                     width="fit"
                     data-slot="text-editor-bubble"
                     aria-label={locale().render(t.context("label")`Format`)}
-                    ref={(element: HTMLElement) => control.attach(element)}
-                    onFocusOut={() => queueMicrotask(() => control.update())}
+                    ref={(element: HTMLElement) => bubble.attach(element)}
+                    onFocusOut={() => queueMicrotask(() => bubble.update())}
                     onPointerDown={(event) => {
                         // keep the selection, except to type an address
                         if (!(event.target instanceof HTMLInputElement)) {
@@ -205,7 +205,7 @@ export function TextEditorBubble(properties: TextEditorBubbleProperties): JSX.El
                     }}
                 >
                     <Show
-                        when={control.isLinking()}
+                        when={bubble.isLinking()}
                         fallback={
                             <Toolbar aria-label={locale().render(t.context("label")`Format`)}>
                                 {properties.children}

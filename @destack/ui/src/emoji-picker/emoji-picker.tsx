@@ -25,7 +25,7 @@ import {
 import type { Network } from "@destack/environment";
 import {
     AutocompleteContext,
-    AutocompleteControl,
+    AutocompleteState,
     AutocompleteInput,
     type AutocompleteInputProperties,
     type AutocompleteValueProperties,
@@ -36,7 +36,7 @@ import {
     GridList,
     GridListCell,
     type GridListCellProperties,
-    GridListControl,
+    GridListState,
     ColumnFit,
     type GridListElementProperties,
     GridListEmpty,
@@ -169,19 +169,19 @@ type EmojiData = schema.Infer<typeof emojiData>;
 type PickableEmoji = EmojiData & { readonly group: number; readonly order: number };
 
 /** The skin tone and grid an emoji picker's parts share. */
-export interface EmojiPickerControl {
+export interface EmojiPickerState {
     /** The chosen skin tone. */
     readonly skinTone: Accessor<SkinTone>;
     /** Choose a skin tone. */
     readonly setSkinTone: (skinTone: SkinTone) => void;
     /** The grid of the emoji the search finds. */
-    readonly grid: GridListControl<EmojiEntry>;
+    readonly grid: GridListState<EmojiEntry>;
     /** Render a cell of the grid. */
     readonly cell: (properties: GridListCellProperties<EmojiEntry>) => JSX.Element;
 }
 
 /** The nearest emoji picker's skin tone, null outside one. */
-const EmojiPickerContext = createContext<EmojiPickerControl | null>(null);
+const EmojiPickerContext = createContext<EmojiPickerState | null>(null);
 
 /** The styles of an emoji picker's own parts. */
 const styles = style.create({
@@ -301,7 +301,7 @@ export const EmojiPicker = defineComponent({
         });
 
         // load the emoji once and lay out the ones the search finds in the chosen tone
-        const autocomplete = new AutocompleteControl({});
+        const autocomplete = new AutocompleteState({});
         const { network } = useEnvironment();
         const emoji = createMemo(
             async () =>
@@ -311,7 +311,7 @@ export const EmojiPicker = defineComponent({
                 ),
         );
         const fit = new ColumnFit(() => properties.columns);
-        const grid = new GridListControl<EmojiEntry>({
+        const grid = new GridListState<EmojiEntry>({
             sections: () =>
                 layOutEmoji(
                     emoji(),
@@ -325,7 +325,7 @@ export const EmojiPicker = defineComponent({
             autocomplete,
             onAction: (entry) => properties.onEmojiSelect(entry),
         });
-        const control: EmojiPickerControl = {
+        const picker: EmojiPickerState = {
             skinTone,
             setSkinTone,
             grid,
@@ -333,9 +333,9 @@ export const EmojiPicker = defineComponent({
         };
 
         return (
-            <EmojiPickerContext value={control}>
+            <EmojiPickerContext value={picker}>
                 <AutocompleteContext value={autocomplete}>
-                    <GridListProvider control={grid}>
+                    <GridListProvider state={grid}>
                         {renderElement(
                             "div",
                             "emoji-picker",
@@ -405,7 +405,7 @@ export function EmojiPickerContent(
                 {locale().render(t`No emoji found`)}
             </GridListEmpty>
             <GridList
-                control={picker.grid}
+                state={picker.grid}
                 aria-label={locale().render(t.context("title")`Emoji`)}
                 data-slot="emoji-picker-list"
                 label={(entry) => entry.label}
@@ -564,7 +564,7 @@ function ActiveEmoji(properties: {
 }
 
 /** Read the nearest emoji picker, refusing a part outside one. */
-export function useEmojiPicker(): EmojiPickerControl {
+export function useEmojiPicker(): EmojiPickerState {
     const picker = useContext(EmojiPickerContext);
     if (picker === null) {
         throw new TypeError("an emoji picker part needs an emoji picker around it");

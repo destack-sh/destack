@@ -27,10 +27,10 @@ import {
 } from "@destack/view/declare";
 
 /** The open items of the nearest accordion, null outside one. */
-const AccordionContext = createContext<AccordionControl | null>(null);
+const AccordionContext = createContext<AccordionState | null>(null);
 
 /** Read the nearest accordion, refusing a part outside one. */
-export function useAccordion(): AccordionControl {
+export function useAccordion(): AccordionState {
     const accordion = useContext(AccordionContext);
     if (accordion === null) {
         throw new TypeError("an accordion part needs an accordion around it");
@@ -40,10 +40,10 @@ export function useAccordion(): AccordionControl {
 }
 
 /** The item of the nearest accordion item, null outside one. */
-const AccordionItemContext = createContext<AccordionItemControl | null>(null);
+const AccordionItemContext = createContext<AccordionItemState | null>(null);
 
 /** Read the nearest accordion item, refusing a part outside one. */
-export function useAccordionItem(): AccordionItemControl {
+export function useAccordionItem(): AccordionItemState {
     const item = useContext(AccordionItemContext);
     if (item === null) {
         throw new TypeError("an accordion part needs an accordion item around it");
@@ -139,7 +139,7 @@ export type AccordionElementProperties<Attributes> = Omit<Attributes, "class"> &
 };
 
 /** The open items of an accordion and its triggers, which its items share. */
-export class AccordionControl {
+export class AccordionState {
     /** The properties of the accordion root, read for its controlled state. */
     readonly properties: RenderProperties<AccordionAttributes, typeof ACCORDION_PROPERTIES>;
     /** The name a single accordion's items share, so the platform has one open at a time. */
@@ -187,7 +187,7 @@ export class AccordionControl {
 }
 
 /** The value and availability of an accordion item, which its trigger reads. */
-export interface AccordionItemControl {
+export interface AccordionItemState {
     /** The value the item stands for. */
     readonly value: string;
     /** Whether the item's trigger ignores the person. */
@@ -204,12 +204,12 @@ export const Accordion = defineComponent({
         properties: RenderProperties<AccordionAttributes, typeof ACCORDION_PROPERTIES>,
     ): JSX.Element {
         // share the open items with the items and read the text direction for the arrow keys
-        const control = new AccordionControl(properties);
+        const accordion = new AccordionState(properties);
         const locale = useLocale();
         const rest = omit(properties, ...SELECTION_OPTIONS, "orientation", "disabled");
 
         return (
-            <AccordionContext value={control}>
+            <AccordionContext value={accordion}>
                 {renderElement("div", "accordion", rest, null, {
                     get "data-orientation"() {
                         return properties.orientation;
@@ -220,10 +220,10 @@ export const Accordion = defineComponent({
                             event.target instanceof HTMLElement &&
                             event.target.dataset["slot"] === "accordion-trigger"
                         ) {
-                            control.list.focus.move(event, locale().direction);
+                            accordion.list.focus.move(event, locale().direction);
                         }
                     },
-                    onFocusOut: (event) => control.list.focus.focusOut(event),
+                    onFocusOut: (event) => accordion.list.focus.focusOut(event),
                 })}
             </AccordionContext>
         );

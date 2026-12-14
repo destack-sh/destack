@@ -2,19 +2,19 @@ export * from "./actions.ts";
 export {
     type TimelineColumnHeader,
     TimelineContext,
-    TimelineControl,
+    TimelineState,
     type TimelineOptions,
     type TimelinePartProperties,
     TimelineBarContext,
     TimelineTrackContext,
-    type TimelineBarControl,
+    type TimelineBarState,
     TimelineRowContext,
-    type TimelineRowControl,
+    type TimelineRowState,
     type TimelineRowPoint,
     useTimeline,
     useTimelineBar,
     useTimelineRow,
-} from "./control.ts";
+} from "./state.ts";
 export {
     type TimelineBarVariant,
     type TimelineDepths,

@@ -19,7 +19,7 @@ import {
     splitDown,
     splitRight,
 } from "./actions.ts";
-import type { PaneGroupControl, PaneWindow } from "./control.ts";
+import type { PaneGroupState, PaneWindow } from "./state.ts";
 import { PANE_TYPE, TAB_TYPE } from "./drag.ts";
 import {
     type PaneBox,
@@ -43,7 +43,7 @@ const FLOAT_COUNT = 6;
 
 /** List what handles the actions on panes, for their group's `ref`. */
 export function handlePanes(
-    group: PaneGroupControl,
+    group: PaneGroupState,
     locale: Localization,
 ): ((element: Element) => void)[] {
     // handle an action on the pane a person is in

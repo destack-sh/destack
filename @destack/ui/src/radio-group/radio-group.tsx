@@ -20,7 +20,7 @@ import { ToggleInput, isSubmitted } from "../toggle-state/index.ts";
 import { ListState } from "../focus/index.ts";
 import { Selection, type SingleSelection, valuesOf } from "../selection/index.ts";
 import { contentOr, type Render, renderElement } from "../render/index.ts";
-import { useFieldValue, readChoice } from "../field/control.ts";
+import { useFieldValue, readChoice } from "../field/state.ts";
 import {
     type ComponentProperties,
     defineComponent,
@@ -28,10 +28,10 @@ import {
 } from "@destack/view/declare";
 
 /** The checked value of the nearest radio group, null outside a group. */
-const RadioGroupContext = createContext<RadioGroupControl | null>(null);
+const RadioGroupContext = createContext<RadioGroupState | null>(null);
 
 /** Read the nearest radio group, refusing a radio outside one. */
-export function useRadioGroup(): RadioGroupControl {
+export function useRadioGroup(): RadioGroupState {
     const group = useContext(RadioGroupContext);
     if (group === null) {
         throw new TypeError("a radio group item needs a radio group around it");
@@ -41,7 +41,7 @@ export function useRadioGroup(): RadioGroupControl {
 }
 
 /** The checked state of the nearest radio, null outside one. */
-const RadioGroupItemContext = createContext<RadioGroupItemControl | null>(null);
+const RadioGroupItemContext = createContext<RadioGroupItemState | null>(null);
 
 /** A control beside a label with its help, whose first line it sits on. */
 const BESIDE_CONTENT = ":is([data-slot=field]:has(> [data-slot=field-content]) > *)";
@@ -158,7 +158,7 @@ export type RadioGroupIndicatorProperties = Omit<JSX.HTMLAttributes<HTMLSpanElem
 };
 
 /** The checked value and radios of a radio group, which its radios share. */
-export class RadioGroupControl {
+export class RadioGroupState {
     /** The group's properties, read for its availability and form. */
     readonly properties: RenderProperties<RadioGroupAttributes, typeof RADIO_GROUP_PROPERTIES>;
     /** The name the hidden native radios share, the group's or a generated one. */
@@ -222,7 +222,7 @@ export class RadioGroupControl {
 }
 
 /** The checked state and availability of a radio, which its indicator reads. */
-interface RadioGroupItemControl {
+interface RadioGroupItemState {
     /** Whether the radio is checked. */
     readonly isChecked: Accessor<boolean>;
     /** Whether the radio ignores the person. */
@@ -250,7 +250,7 @@ export const RadioGroup = defineComponent({
         });
 
         // share the group with its radios and read the text direction for the arrow keys
-        const control = new RadioGroupControl(properties);
+        const group = new RadioGroupState(properties);
         const locale = useLocale();
         const rest = omit(
             properties,
@@ -266,7 +266,7 @@ export const RadioGroup = defineComponent({
         );
 
         return (
-            <RadioGroupContext value={control}>
+            <RadioGroupContext value={group}>
                 {renderElement(
                     "div",
                     "radio-group",
@@ -300,12 +300,12 @@ export const RadioGroup = defineComponent({
                         },
                         onKeyDown: (event) => {
                             // move to the next or previous radio and check it
-                            const target = control.list.focus.move(event, locale().direction);
+                            const target = group.list.focus.move(event, locale().direction);
                             if (target !== undefined) {
-                                control.choose(target);
+                                group.choose(target);
                             }
                         },
-                        onFocusOut: (event) => control.list.focus.focusOut(event),
+                        onFocusOut: (event) => group.list.focus.focusOut(event),
                     },
                 )}
             </RadioGroupContext>

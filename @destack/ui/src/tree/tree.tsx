@@ -30,7 +30,7 @@ import { Selection, type SingleSelection } from "../selection/index.ts";
 import { rowMarker } from "./marker.stylex.ts";
 
 /** The tree of the nearest tree, null outside one. */
-const TreeContext = createContext<TreeControl | null>(null);
+const TreeContext = createContext<TreeState | null>(null);
 
 /** The nesting depth of the items around, 1 for the top level. */
 const TreeLevelContext = createContext(1);
@@ -124,7 +124,7 @@ const styles = style.create({
 });
 
 /** The items, selection and focused item of a tree, which its items share. */
-export class TreeControl {
+export class TreeState {
     /** The selected value, one at most, controlled or the tree's own. */
     readonly selection: Selection;
     /** The items in the order of their elements. */
@@ -293,33 +293,33 @@ export interface TreeItemProperties extends Omit<
 }
 
 /** Read the tree of the nearest tree, refusing items outside one. */
-export function useTree(): TreeControl {
-    const control = useContext(TreeContext);
-    if (control === null) {
+export function useTree(): TreeState {
+    const tree = useContext(TreeContext);
+    if (tree === null) {
         throw new TypeError("tree items need a tree around them");
     }
 
-    return control;
+    return tree;
 }
 
 /** Render a tree of items that arrow keys, Home, End and typed letters move through and expand. */
 export function Tree(properties: TreeProperties): JSX.Element {
     // share one tree with its items and read the reading direction
-    const control = new TreeControl(properties);
+    const tree = new TreeState(properties);
     const locale = useLocale();
     const actions = useActions();
     const rest = omit(properties, "value", "defaultValue", "onValueChange", "reference");
 
     return (
-        <TreeContext value={control}>
+        <TreeContext value={tree}>
             {renderElement("ul", "tree", rest, [text.sm, styles.tree], {
                 role: "tree" as const,
                 ref: placeItems({
-                    targets: (element) => control.targets(element),
+                    targets: (element) => tree.targets(element),
                     reference: (value) => properties.reference?.(value),
                 }),
-                onKeyDown: (event) => navigate(event, control, locale().direction, actions),
-                onFocusOut: (event) => control.focus.focusOut(event),
+                onKeyDown: (event) => navigate(event, tree, locale().direction, actions),
+                onFocusOut: (event) => tree.focus.focusOut(event),
             })}
         </TreeContext>
     );
@@ -328,7 +328,7 @@ export function Tree(properties: TreeProperties): JSX.Element {
 /** Render an item of a tree, a parent with an expandable group when it has children. */
 export function TreeItem(properties: TreeItemProperties): JSX.Element {
     // read the tree, the item's depth, its value for its lifetime and whether it is a parent
-    const control = useTree();
+    const tree = useTree();
     const locale = useLocale();
     const level = useContext(TreeLevelContext);
     const parent = useContext(TreeParentContext);
@@ -349,37 +349,37 @@ export function TreeItem(properties: TreeItemProperties): JSX.Element {
     });
     const groups = new CollectionBuilder<() => HTMLElement | undefined>((group) => group());
     const isParent = (): boolean => groups.items().length > 0;
-    const isSelected = (): boolean => control.selection.isSelected(value);
+    const isSelected = (): boolean => tree.selection.isSelected(value);
     const activate = (): void => {
         // select the item and toggle a parent
-        control.select(value);
+        tree.select(value);
         if (isParent()) {
             setExpanded(!isExpanded());
         }
     };
     let element: HTMLLIElement | undefined;
-    control.nodes.add({
+    tree.nodes.add({
         value,
         parent,
         isExpanded,
         element: () => element,
         activate,
     });
-    control.focus.bind(
+    tree.focus.bind(
         () => value,
         () => element,
     );
 
     // share the item with its row and group, which labels it and which makes it a parent
     const titleId = createUniqueId();
-    const item: TreeItemControl = {
+    const item: TreeItemState = {
         value,
         titleId,
         level,
         isParent,
         isExpanded,
         isSelected,
-        isFocused: () => control.focus.isFocused() && control.focus.isActive(value),
+        isFocused: () => tree.focus.isFocused() && tree.focus.isActive(value),
         addGroup: (group) => void groups.add(group),
     };
 
@@ -394,7 +394,7 @@ export function TreeItem(properties: TreeItemProperties): JSX.Element {
             return isSelected() ? "true" : "false";
         },
         get tabindex() {
-            return control.focus.isActive(value) ? 0 : -1;
+            return tree.focus.isActive(value) ? 0 : -1;
         },
         get "data-open"() {
             return isParent() && isExpanded() ? "" : undefined;
@@ -418,20 +418,13 @@ export function TreeItem(properties: TreeItemProperties): JSX.Element {
         onFocus: (event) => {
             // follow the focus onto the item's own element
             if (event.target === event.currentTarget) {
-                control.focus.focusIn(value);
+                tree.focus.focusIn(value);
             }
         },
         onKeyDown: (event) => {
             // expand, enter and collapse with the arrow keys along the reading direction
             if (event.target === event.currentTarget && isParent()) {
-                expandOrCollapse(
-                    event,
-                    control,
-                    value,
-                    isExpanded(),
-                    setExpanded,
-                    locale().direction,
-                );
+                expandOrCollapse(event, tree, value, isExpanded(), setExpanded, locale().direction);
             }
         },
         get children() {
@@ -441,7 +434,7 @@ export function TreeItem(properties: TreeItemProperties): JSX.Element {
 }
 
 /** An item of a tree as its parts read it. */
-export interface TreeItemControl {
+export interface TreeItemState {
     /** The value the item stands for. */
     readonly value: string;
     /** The id of its title, which names it. */
@@ -461,10 +454,10 @@ export interface TreeItemControl {
 }
 
 /** The nearest item of a tree, null outside one. */
-const TreeItemContext = createContext<TreeItemControl | null>(null);
+const TreeItemContext = createContext<TreeItemState | null>(null);
 
 /** Read the nearest item of a tree, refusing a part outside one. */
-export function useTreeItem(): TreeItemControl {
+export function useTreeItem(): TreeItemState {
     const item = useContext(TreeItemContext);
     if (item === null) {
         throw new TypeError("a tree item part needs a tree item around it");
@@ -633,7 +626,7 @@ export function TreeItemGuide(properties: TreeItemElementProperties): JSX.Elemen
 /** Expand or enter a parent, or collapse an open one. */
 function expandOrCollapse(
     event: KeyboardEvent,
-    control: TreeControl,
+    tree: TreeState,
     value: string,
     isExpanded: boolean,
     setExpanded: (isExpanded: boolean) => void,
@@ -642,7 +635,7 @@ function expandOrCollapse(
     // read the key that opens and the key that closes
     const opens = direction === "rtl" ? "ArrowLeft" : "ArrowRight";
     const closes = direction === "rtl" ? "ArrowRight" : "ArrowLeft";
-    const child = control.delegate.after(value);
+    const child = tree.delegate.after(value);
 
     // expand, enter or collapse, leaving other cases to the tree
     if (event.key === opens && !isExpanded) {
@@ -652,7 +645,7 @@ function expandOrCollapse(
     } else if (event.key === opens && isExpanded && child !== undefined) {
         event.preventDefault();
         event.stopPropagation();
-        control.focus.focus(child);
+        tree.focus.focus(child);
     } else if (event.key === closes && isExpanded) {
         event.preventDefault();
         event.stopPropagation();
@@ -663,13 +656,13 @@ function expandOrCollapse(
 /** Move the focus among a tree's visible items, or to a parent. */
 function navigate(
     event: KeyboardEvent,
-    control: TreeControl,
+    tree: TreeState,
     direction: Direction,
     actions: ActionRegistry,
 ): void {
     // read the focused item and the key that closes toward its parent
-    const active = control.focus.current();
-    const node = active === undefined ? undefined : control.node(active);
+    const active = tree.focus.current();
+    const node = active === undefined ? undefined : tree.node(active);
     const closes = direction === "rtl" ? "ArrowRight" : "ArrowLeft";
 
     // choose the focused item, step out to its parent, run an action, or move along the visible items
@@ -680,8 +673,8 @@ function navigate(
         node.activate();
     } else if (event.key === closes && node?.parent !== undefined && node.parent !== null) {
         event.preventDefault();
-        control.focus.focus(node.parent);
+        tree.focus.focus(node.parent);
     } else if (!actions.press(event)) {
-        control.focus.move(event, direction);
+        tree.focus.move(event, direction);
     }
 }

@@ -10,7 +10,7 @@ import {
     Droppable,
 } from "../drag/index.ts";
 import type { Selection } from "../selection/index.ts";
-import type { TimelineOptions, TimelineRowPoint } from "./control.ts";
+import type { TimelineOptions, TimelineRowPoint } from "./state.ts";
 import { INDENT } from "../disclosure/index.ts";
 import { TimelineItem, type TimelineTree } from "./tree.ts";
 import type { TimelineWindow } from "./window.ts";

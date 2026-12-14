@@ -46,13 +46,13 @@ export class OverflowEntry {
     /** What sets it apart. */
     readonly #options: OverflowEntryOptions;
     /** The overflow it stands in. */
-    readonly #control: OverflowControl;
+    readonly #overflow: OverflowState;
 
     /** Create an entry of an overflow. */
-    constructor(control: OverflowControl, options: OverflowEntryOptions) {
+    constructor(overflow: OverflowState, options: OverflowEntryOptions) {
         this.kind = options.kind;
         this.#options = options;
-        this.#control = control;
+        this.#overflow = overflow;
     }
 
     /** Read its element, none before it mounts. */
@@ -67,7 +67,7 @@ export class OverflowEntry {
 
     /** Report whether it does not fit. */
     isHidden(): boolean {
-        return this.#control.hidden().includes(this);
+        return this.#overflow.hidden().includes(this);
     }
 
     /** Read what a person presses in it, none where it only shows something. */
@@ -120,7 +120,7 @@ export class OverflowEntry {
     press(): void {
         const target = this.target();
         if (target?.matches("[aria-haspopup], [role=tab]") === true) {
-            this.#control.show(this);
+            this.#overflow.show(this);
             target.focus();
         }
         target?.click();
@@ -128,31 +128,31 @@ export class OverflowEntry {
 }
 
 /** The overflow around an element, none outside one. */
-export const OverflowContext = createContext<OverflowControl | null>(null);
+export const OverflowContext = createContext<OverflowState | null>(null);
 
 /** The entry around an element, whose own parts then join no more. */
 export const OverflowEntryContext = createContext<OverflowEntry | null>(null);
 
 /** Read the nearest overflow, refusing elements outside one. */
-export function useOverflow(): OverflowControl {
-    const control = useContext(OverflowContext);
-    if (control === null) {
+export function useOverflow(): OverflowState {
+    const overflow = useContext(OverflowContext);
+    if (overflow === null) {
         throw new TypeError("overflow elements need an overflow around them");
     }
 
-    return control;
+    return overflow;
 }
 
 /** Join the overflow around an element until it unmounts, none outside one or in an entry. */
 export function useOverflowEntry(options: OverflowEntryOptions): OverflowEntry | undefined {
-    const control = useContext(OverflowContext);
+    const overflow = useContext(OverflowContext);
     const around = useContext(OverflowEntryContext);
 
-    return control === null || around !== null ? undefined : control.add(options);
+    return overflow === null || around !== null ? undefined : overflow.add(options);
 }
 
 /** What fits along an axis, and what hides. */
-export class OverflowControl {
+export class OverflowState {
     /** The entries that do not fit, in the order of their elements. */
     readonly hidden: Accessor<readonly OverflowEntry[]>;
     /** The entries in the order of their elements. */

@@ -44,7 +44,7 @@ import {
     selectAll,
     toggleSelection,
 } from "../action/action.ts";
-import type { AutocompleteControl } from "../autocomplete/index.ts";
+import type { AutocompleteState } from "../autocomplete/index.ts";
 import {
     Collection,
     CollectionBuilder,
@@ -79,7 +79,7 @@ const UNMEASURED_ROWS = 24;
 
 /** The grid list of the nearest grid list as its parts read it, null outside one. */
 const GridListContext = createContext<Pick<
-    GridListControl<never>,
+    GridListState<never>,
     "focus" | "observe" | "sections" | "enterSection" | "isEmpty" | "isFitted" | "isFocusedOnHover"
 > | null>(null);
 
@@ -193,7 +193,7 @@ const styles = style.create({
 });
 
 /** The items, layout, focus and window of a grid list. */
-export class GridListControl<Item> {
+export class GridListState<Item> {
     /** The id of the grid element. */
     readonly id: string;
     /** The items by section. */
@@ -938,7 +938,7 @@ export interface GridListOptions<Item> extends CollectionOptions<Item> {
     /** The height a row is estimated at before it is measured, in pixels, 36 by default. */
     readonly rowHeight?: number;
     /** The search field that drives the focus, which the items take themselves without one. */
-    readonly autocomplete?: AutocompleteControl | undefined;
+    readonly autocomplete?: AutocompleteState | undefined;
     /** The selection, absent on a grid list that selects nothing. */
     readonly selection?: SelectionProperties | undefined;
     /** Read the object an item stands for, which actions on its type take, absent for none. */
@@ -996,7 +996,7 @@ export interface GridListProperties<Item> extends GridListElementProperties<
     Omit<JSX.HTMLAttributes<HTMLDivElement>, "children">
 > {
     /** The grid list state its owner created. */
-    readonly control: GridListControl<Item>;
+    readonly state: GridListState<Item>;
     /** Label an item as assistive technology reads it. */
     readonly label: (item: Item) => string;
     /** Render a section's heading, the grid list's default when absent. */
@@ -1027,74 +1027,74 @@ interface GridListHeadingAttributes extends Pick<JSX.HTMLAttributes<HTMLDivEleme
 
 /** Read the grid list of the nearest grid list, refusing parts outside one. */
 export function useGridList(): Pick<
-    GridListControl<never>,
+    GridListState<never>,
     "focus" | "observe" | "sections" | "enterSection" | "isEmpty" | "isFitted" | "isFocusedOnHover"
 > {
-    const control = useContext(GridListContext);
-    if (control === null) {
+    const grid = useContext(GridListContext);
+    if (grid === null) {
         throw new TypeError("a grid list part needs a grid list around it");
     }
 
-    return control;
+    return grid;
 }
 
 /** Provide a grid list's state to its parts, such as its viewport and notes. */
 export function GridListProvider<Item>(properties: {
-    readonly control: GridListControl<Item>;
+    readonly state: GridListState<Item>;
     readonly children?: JSX.Element;
 }): JSX.Element {
-    return <GridListContext value={properties.control}>{properties.children}</GridListContext>;
+    return <GridListContext value={properties.state}>{properties.children}</GridListContext>;
 }
 
 /** Render a grid of items by section, and render only the rows in view. */
 export function GridList<Item>(properties: GridListProperties<Item>): JSX.Element {
     // read the grid list and the parts to render with
-    const control = properties.control;
+    const grid = properties.state;
     const locale = useLocale();
     const actions = useActions();
-    const isVirtual = control.focus.mode === "virtual";
-    const rest = omit(properties, "control", "label", "groupHeader", "children");
+    const isVirtual = grid.focus.mode === "virtual";
+    const rest = omit(properties, "state", "label", "groupHeader", "children");
     const attributes = {
-        id: control.id,
+        id: grid.id,
         role: "grid" as const,
         get tabindex() {
             return isVirtual ? 0 : undefined;
         },
         get "aria-rowcount"() {
-            return control.delegate.rows().length;
+            return grid.delegate.rows().length;
         },
         get "aria-colcount"() {
-            return control.columnCount();
+            return grid.columnCount();
         },
         get "aria-activedescendant"() {
-            return isVirtual ? control.focus.descendant() : undefined;
+            return isVirtual ? grid.focus.descendant() : undefined;
         },
         get "aria-multiselectable"() {
-            return control.selection?.isMultiple() === true ? ("true" as const) : undefined;
+            return grid.selection?.isMultiple() === true ? ("true" as const) : undefined;
         },
-        ref: [(element: HTMLElement) => control.attach(element), ...control.handlers()],
-        onKeyDown: (event: KeyboardEvent) => control.keyDown(event, locale().direction, actions),
+        ref: [(element: HTMLElement) => grid.attach(element), ...grid.handlers()],
+        onKeyDown: (event: KeyboardEvent) => grid.keyDown(event, locale().direction, actions),
         onFocusOut: (event: FocusEvent & { readonly currentTarget: Element }) =>
-            control.focus.focusOut(event),
+            grid.focus.focusOut(event),
     };
 
     // keep the focus on a row a change moves
     createEffect(
-        () => control.order(),
-        () => untrack(() => control.keepFocus()),
+        () => grid.order(),
+        () => untrack(() => grid.keepFocus()),
     );
 
     // render the rows in a list a drag moves them in, or as they stand
-    if (control.isMoving()) {
+    if (grid.isMoving()) {
         return (
-            <GridListContext value={control}>
+            <GridListContext value={grid}>
                 <Sortable
                     data-slot="grid-list"
-                    onMove={(move) => control.drop(move)}
+                    onMove={(move) => grid.drop(move)}
                     {...mergeProperties(attributes, rest)}
                     xstyle={[styles.list, rest.xstyle]}
                 >
-                    <SortableContainer id={control.id} accepts={[control.id]}>
+                    <SortableContainer id={grid.id} accepts={[grid.id]}>
                         <GridListRows {...properties} />
                     </SortableContainer>
                 </Sortable>
@@ -1106,7 +1106,7 @@ export function GridList<Item>(properties: GridListProperties<Item>): JSX.Elemen
     const rows = {
         get children() {
             return (
-                <GridListContext value={control}>
+                <GridListContext value={grid}>
                     <GridListRows {...properties} />
                 </GridListContext>
             );
@@ -1127,14 +1127,14 @@ export type GridListViewportProperties = GridListElementProperties<
 /** Render the element that scrolls the nearest grid list, or that a page around it scrolls. */
 export function GridListViewport(properties: GridListViewportProperties): JSX.Element {
     // measure the viewport once it mounts so the list renders the rows in view
-    const control = useGridList();
+    const grid = useGridList();
     const scroll = properties.scroll ?? "self";
     const scroller = useContext(ScrollerContext);
     if (scroll === "page" && scroller === null) {
         throw new TypeError("a grid list a page scrolls needs a scroller around it");
     }
     let element: HTMLDivElement | undefined;
-    control.observe(() => element, scroll === "page" ? scroller : null);
+    grid.observe(() => element, scroll === "page" ? scroller : null);
 
     return renderElement(
         "div",
@@ -1169,8 +1169,8 @@ export function GridListRow(properties: GridListRowProperties): JSX.Element {
 /** Render a cell's element of a grid list, marked while focused. */
 export function GridListCell(properties: GridListCellFrameProperties): JSX.Element {
     // fill the active cell unless its focus ring shows it
-    const control = useGridList();
-    const { isFitted, focus } = control;
+    const grid = useGridList();
+    const { isFitted, focus } = grid;
     const isFilled = !isFitted || focus.mode === "virtual";
     const rest = omit(properties, "isActive", "isSelected");
 
@@ -1182,10 +1182,7 @@ export function GridListCell(properties: GridListCellFrameProperties): JSX.Eleme
             cellMarker,
             styles.cell,
             isFitted ? [state.focusInset, styles.fitted] : styles.square,
-            control.isFocusedOnHover() &&
-                focus.isFocused() &&
-                properties.isActive &&
-                styles.pointed,
+            grid.isFocusedOnHover() && focus.isFocused() && properties.isActive && styles.pointed,
             properties.isActive && isFilled && state.selected,
             properties.isSelected && state.selected,
             properties.isSelected && styles.selected,
@@ -1216,10 +1213,10 @@ export function GridListLoading(
 export function GridListEmpty(
     properties: GridListElementProperties<JSX.HTMLAttributes<HTMLDivElement>>,
 ): JSX.Element {
-    const control = useGridList();
+    const grid = useGridList();
 
     return (
-        <Show when={control.isEmpty()}>
+        <Show when={grid.isEmpty()}>
             {renderElement("div", "grid-list-empty", properties, styles.note)}
         </Show>
     );
@@ -1233,9 +1230,9 @@ export function GridListSections(
     },
 ): JSX.Element {
     // list the sections with a heading
-    const control = useGridList();
+    const grid = useGridList();
     const sections = createMemo(() =>
-        control.sections().filter((section) => section.label !== undefined),
+        grid.sections().filter((section) => section.label !== undefined),
     );
     const rest = omit(properties, "children");
 
@@ -1253,7 +1250,7 @@ export function GridListSections(
                                     title={section.label}
                                     aria-label={section.label}
                                     {...style.attrs(state.hover, styles.section)}
-                                    onClick={() => control.enterSection(section.key)}
+                                    onClick={() => grid.enterSection(section.key)}
                                 >
                                     {properties.children(section.key)}
                                 </button>
@@ -1269,20 +1266,20 @@ export function GridListSections(
 /** Render the rows of a grid list in view, with room for those out of view around them. */
 function GridListRows<Item>(properties: GridListProperties<Item>): JSX.Element {
     // hand the rows to the list a drag moves them in
-    const control = properties.control;
+    const grid = properties.state;
     const host = useContext(VirtualHostContext);
-    if (host !== null && control.isMoving()) {
-        control.join(host);
+    if (host !== null && grid.isMoving()) {
+        grid.join(host);
     }
 
     // key the rows to render, each at the place it has now
     const shown = () => {
-        const rows = control.delegate.rows();
+        const rows = grid.delegate.rows();
 
-        return control.shown().flatMap((index) => {
+        return grid.shown().flatMap((index) => {
             const row = rows[index];
 
-            return row === undefined ? [] : [{ key: control.rowKey(row), index }];
+            return row === undefined ? [] : [{ key: grid.rowKey(row), index }];
         });
     };
 
@@ -1291,10 +1288,10 @@ function GridListRows<Item>(properties: GridListProperties<Item>): JSX.Element {
             <For each={shown()} keyed={(entry) => entry.key}>
                 {(entry) => <GridListRowView properties={properties} index={() => entry().index} />}
             </For>
-            <Show when={control.spacers().after > 0}>
+            <Show when={grid.spacers().after > 0}>
                 <div
                     aria-hidden="true"
-                    {...style.attrs(styles.spacer(`${String(control.spacers().after)}px`))}
+                    {...style.attrs(styles.spacer(`${String(grid.spacers().after)}px`))}
                 />
             </Show>
         </>
@@ -1310,22 +1307,22 @@ function GridListRowView<Item>(view: {
 }): JSX.Element {
     // read the row, the last one it had while it leaves
     const { properties, index } = view;
-    const control = properties.control;
+    const grid = properties.state;
     const row = createMemo<GridRow>(
-        (before) => control.delegate.rows()[index()] ?? present(before, "a grid list's row"),
+        (before) => grid.delegate.rows()[index()] ?? present(before, "a grid list's row"),
     );
 
     // size each cell of a row a layout broke, else share the row
-    const look = (): style.Styles => [fit(), roomBefore(control, index())];
+    const look = (): style.Styles => [fit(), roomBefore(grid, index())];
     const fit = (): style.Styles => {
         const current = row();
         if (current.kind === "cells" && current.size !== undefined) {
             const columns = current.size.widths.map((each) => `${String(each)}px`).join(" ");
 
-            return styles.sized(columns, `${String(current.size.height)}px`, control.gap);
+            return styles.sized(columns, `${String(current.size.height)}px`, grid.gap);
         }
 
-        return control.isFitted && styles.fit(control.columns(), control.gap);
+        return grid.isFitted && styles.fit(grid.columns(), grid.gap);
     };
 
     // render a heading
@@ -1335,7 +1332,7 @@ function GridListRowView<Item>(view: {
     }
 
     // else a row of cells, which a drag lifts
-    const attributes = rowAttributes(control, index);
+    const attributes = rowAttributes(grid, index);
     const keys = (): readonly string[] => {
         const current = row();
 
@@ -1347,7 +1344,7 @@ function GridListRowView<Item>(view: {
 
     return (
         <Show
-            when={control.isMoving()}
+            when={grid.isMoving()}
             fallback={
                 <GridListRow {...attributes} xstyle={look()}>
                     {cells()}
@@ -1355,8 +1352,8 @@ function GridListRowView<Item>(view: {
             }
         >
             <SortableItem
-                id={control.rowKey(first)}
-                type={control.id}
+                id={grid.rowKey(first)}
+                type={grid.id}
                 activator="item"
                 sensors={["pointer"]}
                 data-slot="grid-list-row"
@@ -1370,17 +1367,17 @@ function GridListRowView<Item>(view: {
 }
 
 /** Leave the room of the rows out of view before the first in view. */
-function roomBefore<Item>(control: GridListControl<Item>, index: number): style.Styles {
-    const { before } = control.spacers();
+function roomBefore<Item>(grid: GridListState<Item>, index: number): style.Styles {
+    const { before } = grid.spacers();
 
-    return index === control.start() && before > 0 && styles.after(`${String(before)}px`);
+    return index === grid.start() && before > 0 && styles.after(`${String(before)}px`);
 }
 
 /** Number a row from 1 for assistive technology and from 0 for its measuring. */
-function rowAttributes<Item>(control: GridListControl<Item>, index: Accessor<number>) {
+function rowAttributes<Item>(grid: GridListState<Item>, index: Accessor<number>) {
     // measure the row's element once it is in the document
     let element: Element | undefined;
-    control.measure(() => element);
+    grid.measure(() => element);
 
     return {
         role: "row" as const,
@@ -1405,16 +1402,16 @@ function GridListHeading<Item>(view: {
 }): JSX.Element {
     // let a drag land beside it, apart from where it sticks over other rows
     const { properties, row, index } = view;
-    const control = properties.control;
-    const shared = rowAttributes(control, index);
-    const sortable = control.isMoving() ? useSortable() : undefined;
-    const key = control.rowKey(untrack(row));
+    const grid = properties.state;
+    const shared = rowAttributes(grid, index);
+    const sortable = grid.isMoving() ? useSortable() : undefined;
+    const key = grid.rowKey(untrack(row));
     let element: HTMLElement | undefined;
     sortable?.addItem({
         id: key,
-        container: control.id,
+        container: grid.id,
         element: () =>
-            control.isSticky() && untrack(() => control.isPast(index())) ? undefined : element,
+            grid.isSticky() && untrack(() => grid.isPast(index())) ? undefined : element,
     });
     const heading: GridListHeadingAttributes = merge(shared, {
         get label() {
@@ -1425,12 +1422,12 @@ function GridListHeading<Item>(view: {
         get section() {
             return row().key;
         },
-        isSticky: control.isSticky(),
+        isSticky: grid.isSticky(),
         get xstyle(): style.Styles {
             return [
-                control.isSticky() && styles.sticky,
+                grid.isSticky() && styles.sticky,
                 dropStyle(sortable?.dropOf(key), true),
-                roomBefore(control, index()),
+                roomBefore(grid, index()),
             ];
         },
         ref: (created: HTMLElement) => {
@@ -1449,22 +1446,22 @@ function renderCell<Item>(
     column: Accessor<number>,
 ): JSX.Element {
     // read the cell's item, the last one it had while it leaves, refusing a key of none
-    const control = properties.control;
+    const grid = properties.state;
     const item = createMemo<Item>((before) => {
-        const found = control.collection.item(key) ?? before;
+        const found = grid.collection.item(key) ?? before;
         if (found === undefined) {
             throw new TypeError(`a grid list has no item '${key}'`);
         }
 
         return found;
     });
-    const isVirtual = control.focus.mode === "virtual";
+    const isVirtual = grid.focus.mode === "virtual";
     const isSelected = () =>
-        control.selection === undefined
-            ? isVirtual && control.focus.isActive(key)
-            : control.selection.isSelected(key);
+        grid.selection === undefined
+            ? isVirtual && grid.focus.isActive(key)
+            : grid.selection.isSelected(key);
     const shared = {
-        id: control.focus.id(key),
+        id: grid.focus.id(key),
         role: "gridcell" as const,
         "data-item": key,
         get "aria-colindex"() {
@@ -1472,7 +1469,7 @@ function renderCell<Item>(
         },
         get "aria-selected"() {
             // say nothing about selection on a grid list that selects nothing
-            if (control.selection === undefined && !isVirtual) {
+            if (grid.selection === undefined && !isVirtual) {
                 return undefined;
             }
 
@@ -1482,26 +1479,26 @@ function renderCell<Item>(
             return properties.label(item());
         },
         get "aria-disabled"() {
-            return control.collection.isDisabled(key) ? ("true" as const) : undefined;
+            return grid.collection.isDisabled(key) ? ("true" as const) : undefined;
         },
         get isActive() {
-            return control.focus.isActive(key);
+            return grid.focus.isActive(key);
         },
         get isSelected() {
-            return control.selection?.isSelected(key) === true;
+            return grid.selection?.isSelected(key) === true;
         },
     };
 
     // focus a cell under a search field as the pointer moves onto it, and open it on a click
     if (isVirtual) {
-        const hover = new Hover({ onHoverStart: () => control.focus.focus(key) }).attributes();
+        const hover = new Hover({ onHoverStart: () => grid.focus.focus(key) }).attributes();
         const pointed = {
             get "data-hovered"() {
                 return hover["data-hovered"];
             },
             onPointerEnter: hover.onPointerEnter,
             onPointerLeave: hover.onPointerLeave,
-            onClick: () => control.act(key),
+            onClick: () => grid.act(key),
         };
 
         return renderItem(properties, merge(shared, pointed), item);
@@ -1509,27 +1506,27 @@ function renderCell<Item>(
 
     // give a cell without a search field a tab stop, and open or select it on a press
     let element: HTMLElement | undefined;
-    control.focus.bind(
+    grid.focus.bind(
         () => key,
         () => element,
     );
     const press = new Press({
         onPressStart: (event) => {
             // let a drag lift the row around the cell
-            if (control.isMoving()) {
+            if (grid.isMoving()) {
                 event.continuePropagation();
             }
         },
-        onPress: (event) => control.press(key, event),
+        onPress: (event) => grid.press(key, event),
         keys: ["Enter"],
-        isDisabled: () => control.collection.isDisabled(key),
-        shouldCancelOnMove: control.isMoving(),
+        isDisabled: () => grid.collection.isDisabled(key),
+        shouldCancelOnMove: grid.isMoving(),
     });
     const focused = {
         get tabindex() {
-            return control.focus.isActive(key) ? 0 : -1;
+            return grid.focus.isActive(key) ? 0 : -1;
         },
-        onFocus: () => control.focus.focusIn(key),
+        onFocus: () => grid.focus.focusIn(key),
         onPointerMove: (event: PointerEvent & { readonly currentTarget: Element }) => {
             // take the focus as a mouse moves onto it, but from a field or an overlay it is not in
             const held = document.activeElement;
@@ -1538,7 +1535,7 @@ function renderCell<Item>(
             const isCovered = overlay !== null && !overlay.contains(event.currentTarget);
             const isFree = !isTextField(held) && !isCovered;
             const isHovering = event.pointerType === "mouse" && event.buttons === 0;
-            if (control.isFocusedOnHover() && isHovering && isFree && !isOwn) {
+            if (grid.isFocusedOnHover() && isHovering && isFree && !isOwn) {
                 element?.focus({ preventScroll: true });
             }
         },

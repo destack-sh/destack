@@ -16,7 +16,7 @@ import { EventCalendarPreviewCard } from "./chip.tsx";
 import { Label } from "../label/index.ts";
 import { Switch } from "../switch/index.ts";
 import { media } from "@destack/style/media.stylex";
-import type { EventCalendarProperties, EventCalendarView } from "./control.ts";
+import type { EventCalendarProperties, EventCalendarView } from "./state.ts";
 import type { CalendarEvent } from "./event.ts";
 import type { CalendarRepeatChange } from "./repeat.ts";
 import { viewInteraction } from "@destack/view/scenario";

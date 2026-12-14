@@ -119,11 +119,8 @@ const fills = style.create({
     arc: (share: number) => ({ strokeDashoffset: `calc(1 - ${String(share)})` }),
 });
 
-/** The state of a progress bar: running without a known value, running, or done. */
-export type ProgressState = "indeterminate" | "loading" | "complete";
-
 /** The value and maximum of the nearest progress bar, which its range reads. */
-interface ProgressControl {
+interface ProgressState {
     /** The value, undefined while indeterminate. */
     readonly value: Accessor<number | undefined>;
     /** The maximum. */
@@ -134,12 +131,12 @@ interface ProgressControl {
     readonly written: Accessor<string | undefined>;
     /** Label the bar by an element until it unmounts. */
     readonly addLabel: (id: string) => void;
-    /** The state. */
-    readonly state: Accessor<ProgressState>;
+    /** Whether the bar runs without a known value, runs, or is done. */
+    readonly status: Accessor<"indeterminate" | "loading" | "complete">;
 }
 
 /** The nearest progress bar, null outside one. */
-const ProgressContext = createContext<ProgressControl | null>(null);
+const ProgressContext = createContext<ProgressState | null>(null);
 
 /** The properties of a progress bar, the native element's attributes included. */
 export interface ProgressProperties extends Omit<JSX.HTMLAttributes<HTMLDivElement>, "class"> {
@@ -165,7 +162,7 @@ export type ProgressRangeProperties = Omit<JSX.HTMLAttributes<HTMLDivElement>, "
 
 /** Render progress as a bar, with the label and the value composed in it. */
 export function Progress(properties: ProgressProperties): JSX.Element {
-    // clamp the value to the range and read the state it puts the bar in
+    // clamp the value to the range and read the status it puts the bar in
     const locale = useLocale();
     const rest = omit(properties, "value", "min", "max", "format", "getValueLabel", "children");
     const labels = new CollectionBuilder<string>();
@@ -180,7 +177,7 @@ export function Progress(properties: ProgressProperties): JSX.Element {
 
         return current === undefined ? undefined : (current - min()) / (max() - min());
     };
-    const state = (): ProgressState => {
+    const status: ProgressState["status"] = () => {
         const current = value();
 
         return current === undefined ? "indeterminate" : current === max() ? "complete" : "loading";
@@ -207,7 +204,7 @@ export function Progress(properties: ProgressProperties): JSX.Element {
 
     return (
         <ProgressContext
-            value={{ value, max, share, written, state, addLabel: (id) => void labels.add(id) }}
+            value={{ value, max, share, written, status, addLabel: (id) => void labels.add(id) }}
         >
             {renderElement("div", "progress", rest, styles.progress, {
                 role: "progressbar" as const,
@@ -227,13 +224,13 @@ export function Progress(properties: ProgressProperties): JSX.Element {
                     return labels.items().at(-1);
                 },
                 get "data-indeterminate"() {
-                    return state() === "indeterminate" ? "" : undefined;
+                    return status() === "indeterminate" ? "" : undefined;
                 },
                 get "data-progressing"() {
-                    return state() === "loading" ? "" : undefined;
+                    return status() === "loading" ? "" : undefined;
                 },
                 get "data-complete"() {
-                    return state() === "complete" ? "" : undefined;
+                    return status() === "complete" ? "" : undefined;
                 },
                 get "data-value"() {
                     return value();
@@ -250,7 +247,7 @@ export function Progress(properties: ProgressProperties): JSX.Element {
 }
 
 /** Read the nearest progress bar, refusing a part outside one. */
-function useProgress(): ProgressControl {
+function useProgress(): ProgressState {
     const progress = useContext(ProgressContext);
     if (progress === null) {
         throw new TypeError("a progress part needs a progress bar around it");
@@ -300,13 +297,13 @@ export function ProgressRange(properties: ProgressRangeProperties): JSX.Element 
         ],
         {
             get "data-indeterminate"() {
-                return progress.state() === "indeterminate" ? "" : undefined;
+                return progress.status() === "indeterminate" ? "" : undefined;
             },
             get "data-progressing"() {
-                return progress.state() === "loading" ? "" : undefined;
+                return progress.status() === "loading" ? "" : undefined;
             },
             get "data-complete"() {
-                return progress.state() === "complete" ? "" : undefined;
+                return progress.status() === "complete" ? "" : undefined;
             },
             get "data-value"() {
                 return progress.value();
@@ -334,7 +331,7 @@ export function ProgressCircle(properties: ProgressCircleProperties<"svg">): JSX
         "svg",
         "progress-circle",
         rest,
-        () => [styles.circle, progress.state() === "indeterminate" && styles.turning],
+        () => [styles.circle, progress.status() === "indeterminate" && styles.turning],
         {
             viewBox: "0 0 20 20",
             "aria-hidden": "true" as const,

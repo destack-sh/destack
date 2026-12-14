@@ -41,7 +41,7 @@ import {
     GridList,
     GridListCell,
     type GridListCellFrameProperties,
-    GridListControl,
+    GridListState,
     type GridListCellProperties,
     type GridListMove,
     GridListProvider,
@@ -188,11 +188,11 @@ export interface ObjectListOptions<Row extends ObjectRow> {
 }
 
 /** A list of objects: its groups, how deep each object nests, what is folded and selected. */
-export class ObjectListControl<Row extends ObjectRow> {
+export class ObjectListState<Row extends ObjectRow> {
     /** The type of the objects. */
     readonly object: ObjectType;
     /** The grid the rows and headings are laid out in. */
-    readonly grid: GridListControl<Row>;
+    readonly grid: GridListState<Row>;
     /** What it lists. */
     readonly #options: ObjectListOptions<Row>;
     /** How deep each object nests under others of its group, by identifier. */
@@ -256,7 +256,7 @@ export class ObjectListControl<Row extends ObjectRow> {
         const isHidden = (group: ObjectGroup<Row>): boolean =>
             group.outer !== undefined &&
             (this.isCollapsed(group.outer.key) || isHidden(group.outer));
-        this.grid = new GridListControl<Row>({
+        this.grid = new GridListState<Row>({
             sections: () =>
                 groups()
                     .filter((group) => !isHidden(group))
@@ -396,7 +396,7 @@ export type ObjectListElementProperties<Element extends HTMLElement = HTMLElemen
 export type ObjectListProperties<Row extends ObjectRow> =
     ObjectListElementProperties<HTMLDivElement> & {
         /** The list. */
-        readonly control: ObjectListControl<Row>;
+        readonly state: ObjectListState<Row>;
     };
 
 /** Render a list of objects: the place that creates them, and its parts. */
@@ -405,7 +405,7 @@ export function ObjectList<Row extends ObjectRow>(
 ): JSX.Element {
     // move into the list with j and k from anywhere on the page, while it has rows
     const actions = useActions();
-    const grid = properties.control.grid;
+    const grid = properties.state.grid;
     createEffect(
         () => grid.collection.size() > 0,
         (isFilled) => {
@@ -429,15 +429,15 @@ export function ObjectList<Row extends ObjectRow>(
     //  and from the page where no part nearer starts any
     const context = useActionContext();
     const starting = () => {
-        const { object, view } = properties.control;
+        const { object, view } = properties.state;
 
         return new Place().with(creating(object), object.defaults(view, context()));
     };
     onCleanup(actions.place(starting));
 
     return (
-        <GridListProvider control={properties.control.grid}>
-            {renderElement("div", "object-list", omit(properties, "control"), styles.list, {
+        <GridListProvider state={properties.state.grid}>
+            {renderElement("div", "object-list", omit(properties, "state"), styles.list, {
                 ref: place(starting),
             })}
         </GridListProvider>
@@ -485,7 +485,7 @@ export type ObjectListGroupHeaderCell<Row extends ObjectRow> = GridListGroupHead
 /** The properties of the rows of a list of objects. */
 export interface ObjectListRowsProperties<Row extends ObjectRow> {
     /** The list. */
-    readonly control: ObjectListControl<Row>;
+    readonly state: ObjectListState<Row>;
     /** Draw a group's heading. */
     readonly heading: (section: ObjectListGroupHeaderCell<Row>) => JSX.Element;
     /** Draw an object. */
@@ -498,19 +498,19 @@ export function ObjectListRows<Row extends ObjectRow>(
 ): JSX.Element {
     // label the rows by the objects' titles, and the grid by the view's
     const locale = useLocale();
-    const appearance = useAppearance(properties.control.object);
-    const control = () => properties.control;
+    const appearance = useAppearance(properties.state.object);
+    const state = () => properties.state;
 
     return (
         <GridList
-            control={control().grid}
-            aria-label={locale().render(control().view.title)}
+            state={state().grid}
+            aria-label={locale().render(state().view.title)}
             label={(row) => appearance(row).title}
             groupHeader={(heading) =>
                 properties.heading(
                     merge(heading, {
                         get group() {
-                            return control().group(heading.section);
+                            return state().group(heading.section);
                         },
                     }),
                 )
@@ -519,12 +519,12 @@ export function ObjectListRows<Row extends ObjectRow>(
             {(cell) => {
                 const item = merge(cell, {
                     get depth() {
-                        return control().depth(cell.item.id);
+                        return state().depth(cell.item.id);
                     },
                     get label() {
                         return appearance(cell.item).title;
                     },
-                    onPick: (isRange: boolean) => control().pick(cell.item.id, isRange),
+                    onPick: (isRange: boolean) => state().pick(cell.item.id, isRange),
                 });
 
                 return <ItemContext value={item}>{properties.children(item)}</ItemContext>;
@@ -536,7 +536,7 @@ export function ObjectListRows<Row extends ObjectRow>(
 /** The properties of the bar acting on a list's selected objects. */
 export interface ObjectListActionBarProperties<Row extends ObjectRow> {
     /** The list. */
-    readonly control: ObjectListControl<Row>;
+    readonly state: ObjectListState<Row>;
     /** The actions it offers, such as setters. */
     readonly children: JSX.Element;
 }
@@ -545,12 +545,12 @@ export interface ObjectListActionBarProperties<Row extends ObjectRow> {
 export function ObjectListActionBar<Row extends ObjectRow>(
     properties: ObjectListActionBarProperties<Row>,
 ): JSX.Element {
-    const grid = () => properties.control.grid;
+    const grid = () => properties.state.grid;
 
     return (
         <ActionBar
             items={grid().selection?.values() ?? []}
-            reference={(id) => properties.control.reference(id)}
+            reference={(id) => properties.state.reference(id)}
             onClear={() => grid().selection?.clear()}
         >
             {properties.children}
@@ -632,8 +632,8 @@ export function ObjectListItemCheck(): JSX.Element {
 /** A group's heading the parts inside it read: its list and its group. */
 interface ObjectListGroupHeaderValue {
     /** The list, as its heading reads it. */
-    readonly control: Pick<
-        ObjectListControl<ObjectRow>,
+    readonly state: Pick<
+        ObjectListState<ObjectRow>,
         "object" | "view" | "isCollapsed" | "toggle" | "picked" | "pickGroup"
     >;
     /** The group. */
@@ -649,7 +649,7 @@ const HeadingContext = createContext<ObjectListGroupHeaderValue | null>(null);
 export type ObjectListGroupHeaderProperties<Row extends ObjectRow> =
     ObjectListGroupHeaderCell<Row> & {
         /** The list. */
-        readonly control: ObjectListControl<Row>;
+        readonly state: ObjectListState<Row>;
         /** The parts inside the heading's band, such as its fold, title and count. */
         readonly children: JSX.Element;
     };
@@ -658,7 +658,7 @@ export type ObjectListGroupHeaderProperties<Row extends ObjectRow> =
 export function ObjectListGroupHeader<Row extends ObjectRow>(
     properties: ObjectListGroupHeaderProperties<Row>,
 ): JSX.Element {
-    const rest = omit(properties, "control", "group", "children", "xstyle");
+    const rest = omit(properties, "state", "group", "children", "xstyle");
 
     return (
         <HeadingContext value={properties}>
@@ -681,7 +681,7 @@ export function ObjectListGroupHeader<Row extends ObjectRow>(
 /** Render the button that hides a group's objects or shows them. */
 export function ObjectListGroupFold(): JSX.Element {
     const heading = useHeading();
-    const isCollapsed = () => heading.control.isCollapsed(heading.group.key);
+    const isCollapsed = () => heading.state.isCollapsed(heading.group.key);
 
     return (
         <Button
@@ -690,7 +690,7 @@ export function ObjectListGroupFold(): JSX.Element {
             variant="ghost"
             aria-label={heading.label}
             aria-expanded={isCollapsed() ? "false" : "true"}
-            onClick={() => heading.control.toggle(heading.group.key)}
+            onClick={() => heading.state.toggle(heading.group.key)}
         >
             <Icon icon="chevron-down" xstyle={[styles.caret, isCollapsed() && styles.folded]} />
         </Button>
@@ -702,7 +702,7 @@ export function ObjectListGroupCheck(): JSX.Element {
     // check it where all are selected, and mark it where some are
     const locale = useLocale();
     const heading = useHeading();
-    const picked = () => heading.control.picked(heading.group.key);
+    const picked = () => heading.state.picked(heading.group.key);
 
     return (
         <span
@@ -720,7 +720,7 @@ export function ObjectListGroupCheck(): JSX.Element {
                 })}
                 checked={picked() === "all"}
                 indeterminate={picked() === "some"}
-                onCheckedChange={() => heading.control.pickGroup(heading.group.key)}
+                onCheckedChange={() => heading.state.pickGroup(heading.group.key)}
             />
         </span>
     );
@@ -771,12 +771,12 @@ export function ObjectListGroupCreate(properties: {
     const context = useActionContext();
     const heading = useHeading();
     const defaults = () =>
-        heading.control.object.defaults(heading.control.view, context(), heading.group);
+        heading.state.object.defaults(heading.state.view, context(), heading.group);
 
     return (
         <span
             {...style.attrs(styles.create)}
-            ref={place(() => new Place().with(creating(heading.control.object), defaults()))}
+            ref={place(() => new Place().with(creating(heading.state.object), defaults()))}
         >
             <ActionButton
                 action={properties.action}

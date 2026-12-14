@@ -67,7 +67,7 @@ const TOP_OFFSET = 26;
 const PIXELS = /^(\d+(?:\.\d+)?)px$/u;
 
 /** The drawer of the nearest drawer root, null outside one. */
-const DrawerContext = createContext<DrawerControl | null>(null);
+const DrawerContext = createContext<DrawerState | null>(null);
 
 /** The styles of a drawer and its handle. */
 const styles = style.create({
@@ -148,7 +148,7 @@ export interface DrawerProperties<Payload = unknown>
     extends DialogProperties<Payload>, DrawerOptions {}
 
 /** The snap points of a drawer, which its content reads. */
-export class DrawerControl {
+export class DrawerState {
     /** The lengths a drag settles the drawer at, from the smallest to the largest. */
     readonly snapPoints: Accessor<readonly DrawerSnapPoint[]>;
     /** The snap point the drawer rests at, undefined without snap points. */
@@ -218,7 +218,7 @@ export class DrawerControl {
 }
 
 /** Read the drawer of the nearest drawer root, refusing elements outside one. */
-export function useDrawer(): DrawerControl {
+export function useDrawer(): DrawerState {
     const drawer = useContext(DrawerContext);
     if (drawer === null) {
         throw new TypeError("drawer elements need a drawer root around them");
@@ -238,7 +238,7 @@ export function Drawer<Payload = unknown>(properties: DrawerProperties<Payload>)
     );
 
     return (
-        <DrawerContext value={new DrawerControl(properties)}>
+        <DrawerContext value={new DrawerState(properties)}>
             <Sheet {...rest} />
         </DrawerContext>
     );
@@ -364,7 +364,7 @@ export function DrawerDescription(
 
 /** Return the StyleX styles that size a drawer to its active snap point or a running drag. */
 function extentStyle(
-    drawer: DrawerControl,
+    drawer: DrawerState,
     swipe: Swipe,
     content: HTMLElement | undefined,
     side: Side,

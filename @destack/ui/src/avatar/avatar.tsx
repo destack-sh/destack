@@ -125,22 +125,22 @@ const sizes = style.create({
 });
 
 /** Whether an avatar sits in a group, overlapping the one before it. */
-const AvatarGroupContext = createContext<AvatarGroupControl | null>(null);
+const AvatarGroupContext = createContext<AvatarGroupState | null>(null);
 
 /** The size a group gives the avatars in it and its count. */
-export interface AvatarGroupControl {
+export interface AvatarGroupState {
     /** The size of the group's avatars and count. */
     readonly size: AvatarSize;
 }
 
 /** The loading state of the nearest avatar's image, null outside an avatar. */
-const AvatarContext = createContext<AvatarControl | null>(null);
+const AvatarContext = createContext<AvatarState | null>(null);
 
 /** Whether an avatar's image is loading, shown, or failed and replaced by the fallback. */
 export type AvatarImageStatus = "loading" | "loaded" | "error";
 
 /** The loading state an avatar's image reports and its fallback reads. */
-export interface AvatarControl {
+export interface AvatarState {
     /** The status of the image. */
     readonly status: Accessor<AvatarImageStatus>;
     /** Replace the status of the image. */
@@ -375,7 +375,7 @@ export function AvatarGroupCount(
 }
 
 /** Read the nearest avatar group, refusing a part outside one. */
-export function useAvatarGroup(): AvatarGroupControl {
+export function useAvatarGroup(): AvatarGroupState {
     const group = useContext(AvatarGroupContext);
     if (group === null) {
         throw new TypeError("an avatar group count needs an avatar group around it");
@@ -385,7 +385,7 @@ export function useAvatarGroup(): AvatarGroupControl {
 }
 
 /** Read the nearest avatar, refusing a part outside one. */
-export function useAvatar(): AvatarControl {
+export function useAvatar(): AvatarState {
     const avatar = useContext(AvatarContext);
     if (avatar === null) {
         throw new TypeError("avatar elements need an avatar around them");

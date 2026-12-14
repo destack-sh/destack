@@ -5,17 +5,17 @@ import { LocalTextBuffer } from "@destack/object";
 import { createRoot } from "@destack/view";
 import { present } from "@destack/schema";
 import { TEXT_EDITOR_BLOCKS, type TextEditorBlock } from "./block.tsx";
-import { TextEditorControl } from "./control.ts";
+import { TextEditorState } from "./state.ts";
 import { TEXT_EDITOR_MARKS } from "./mark.tsx";
 
 /** The kit's block kinds and marks. */
 const KIT = { kinds: TEXT_EDITOR_BLOCKS, marks: TEXT_EDITOR_MARKS };
 
 /** Edit an empty rich text with the kit's blocks and marks, disposed after the test. */
-function edit(): TextEditorControl {
+function edit(): TextEditorState {
     return createRoot((dispose) => {
         onTestFinished(dispose);
-        return new TextEditorControl(new LocalTextBuffer(TextSchema.of(...RICH_TEXT)), KIT);
+        return new TextEditorState(new LocalTextBuffer(TextSchema.of(...RICH_TEXT)), KIT);
     });
 }
 
@@ -31,15 +31,15 @@ function clipboard(formats: Readonly<Record<string, string>> = {}) {
 }
 
 /** Read an editor's lines as types, values and text, then its selection. */
-function read(control: TextEditorControl) {
-    const lines = control.state.current().map(({ type, value, depth, spans }) => ({
+function read(editor: TextEditorState) {
+    const lines = editor.state.current().map(({ type, value, depth, spans }) => ({
         type,
         value,
         depth,
         text: spans.map((span) => ("text" in span ? span.text : `[${span.node.type}]`)).join(""),
     }));
 
-    return { lines, selection: control.state.selected() };
+    return { lines, selection: editor.state.selected() };
 }
 
 /** Find one of the kit's kinds of blocks by its identifier. */
@@ -51,20 +51,20 @@ function kind(id: string): TextEditorBlock {
 }
 
 /** Read an editor's lines as types, depths and text. */
-function outline(control: TextEditorControl): string[] {
-    return read(control).lines.map(
+function outline(editor: TextEditorState): string[] {
+    return read(editor).lines.map(
         ({ type, depth, text }) => `${"  ".repeat(depth)}${type}${text === "" ? "" : ` ${text}`}`,
     );
 }
 
 test("paste lines as lines", () => {
     // paste three lines into the middle of one
-    const control = edit();
-    control.state.write("AD");
-    control.state.select(1);
-    control.paste(clipboard({ "text/plain": "B\r\nC1\nC2" }));
+    const editor = edit();
+    editor.state.write("AD");
+    editor.state.select(1);
+    editor.paste(clipboard({ "text/plain": "B\r\nC1\nC2" }));
 
-    expect(read(control)).toEqual({
+    expect(read(editor)).toEqual({
         lines: [
             { type: "paragraph", value: null, depth: 0, text: "AB" },
             { type: "paragraph", value: null, depth: 0, text: "C1" },
@@ -76,15 +76,15 @@ test("paste lines as lines", () => {
 
 test("link pasted addresses", () => {
     // paste an address over a word, then one at the caret
-    const control = edit();
-    control.state.write("Read the plan ");
-    control.state.select(9, 13);
-    control.paste(clipboard({ "text/plain": "https://destack.sh/plan" }));
-    control.state.select(14);
-    control.paste(clipboard({ "text/plain": " https://destack.sh " }));
-    control.state.write("!");
+    const editor = edit();
+    editor.state.write("Read the plan ");
+    editor.state.select(9, 13);
+    editor.paste(clipboard({ "text/plain": "https://destack.sh/plan" }));
+    editor.state.select(14);
+    editor.paste(clipboard({ "text/plain": " https://destack.sh " }));
+    editor.state.write("!");
 
-    expect(control.state.current()[0]?.spans).toEqual([
+    expect(editor.state.current()[0]?.spans).toEqual([
         { text: "Read the " },
         { text: "plan", marks: { link: { href: "https://destack.sh/plan" } } },
         { text: " " },
@@ -95,12 +95,12 @@ test("link pasted addresses", () => {
 
 test("paste Markdown lines as blocks", () => {
     // paste a heading, a nested list and a quote into the middle of a line
-    const control = edit();
-    control.state.write("AD");
-    control.state.select(1);
-    control.paste(clipboard({ "text/plain": "B\n\n## Plan\n- one\n  - **two**\n> C" }));
+    const editor = edit();
+    editor.state.write("AD");
+    editor.state.select(1);
+    editor.paste(clipboard({ "text/plain": "B\n\n## Plan\n- one\n  - **two**\n> C" }));
 
-    expect(read(control)).toEqual({
+    expect(read(editor)).toEqual({
         lines: [
             { type: "paragraph", value: null, depth: 0, text: "AB" },
             { type: "heading", value: { level: 2, isToggle: false }, depth: 0, text: "Plan" },
@@ -114,30 +114,30 @@ test("paste Markdown lines as blocks", () => {
 
 test("copy and paste lines with nodes and marks", () => {
     // copy from inside a todo into the todo after, then paste into the empty line Enter leaves
-    const control = edit();
-    control.state.write("Plan");
-    control.state.turn({ type: "todo", value: { isChecked: true } });
-    control.state.split();
-    control.state.write("Ship it");
-    control.state.select(
-        control.state.start(control.state.lineAt(8)),
-        control.state.start(control.state.lineAt(8)) + 4,
+    const editor = edit();
+    editor.state.write("Plan");
+    editor.state.turn({ type: "todo", value: { isChecked: true } });
+    editor.state.split();
+    editor.state.write("Ship it");
+    editor.state.select(
+        editor.state.start(editor.state.lineAt(8)),
+        editor.state.start(editor.state.lineAt(8)) + 4,
     );
-    control.state.toggle(TextType.bold);
+    editor.state.toggle(TextType.bold);
     const copied = clipboard();
-    control.state.select(3, control.state.start(control.state.lineAt(8)) + 2);
-    const isCopied = control.copy(copied);
-    control.state.select(control.state.length());
-    control.state.split();
-    control.state.split();
-    control.paste(copied);
+    editor.state.select(3, editor.state.start(editor.state.lineAt(8)) + 2);
+    const isCopied = editor.copy(copied);
+    editor.state.select(editor.state.length());
+    editor.state.split();
+    editor.state.split();
+    editor.paste(copied);
 
     expect([
         isCopied,
         [...copied.data.keys()],
         copied.getData("text/html"),
         copied.getData("text/plain"),
-        control.state.current().map((line) => [line.type, line.spans]),
+        editor.state.current().map((line) => [line.type, line.spans]),
     ]).toEqual([
         true,
         ["application/x-destack-text", "text/html", "text/plain"],
@@ -157,12 +157,12 @@ test("copy and paste lines with nodes and marks", () => {
 
 test("copy part of a line as text", () => {
     // copy half a heading, which pastes as text without its node
-    const control = edit();
-    control.state.write("Launch plan");
-    control.state.turn({ type: "heading", value: { level: 1, isToggle: false } });
+    const editor = edit();
+    editor.state.write("Launch plan");
+    editor.state.turn({ type: "heading", value: { level: 1, isToggle: false } });
     const copied = clipboard();
-    control.state.select(4, 10);
-    control.copy(copied);
+    editor.state.select(4, 10);
+    editor.copy(copied);
 
     expect([copied.getData("text/plain"), copied.getData("text/html")]).toEqual([
         "nch pl",
@@ -172,22 +172,22 @@ test("copy part of a line as text", () => {
 
 test("copy, turn and duplicate selected blocks", () => {
     // write two lines, select both as blocks, and act on them
-    const control = edit();
-    control.state.write("Plan");
-    control.state.split();
-    control.state.write("Ship");
-    control.state.selectBlocks(1, 0);
-    const blocks = control.state.selected();
+    const editor = edit();
+    editor.state.write("Plan");
+    editor.state.split();
+    editor.state.write("Ship");
+    editor.state.selectBlocks(1, 0);
+    const blocks = editor.state.selected();
     const copied = clipboard();
-    control.copy(copied);
-    control.state.turn({ type: "quote", value: null });
-    control.state.duplicate();
+    editor.copy(copied);
+    editor.state.turn({ type: "quote", value: null });
+    editor.state.duplicate();
 
     expect([
         blocks,
         copied.getData("text/plain"),
-        control.state.selected(),
-        read(control).lines,
+        editor.state.selected(),
+        read(editor).lines,
     ]).toEqual([
         { anchor: 10, head: 1, kind: "blocks" },
         "Plan\n\nShip",
@@ -203,25 +203,25 @@ test("copy, turn and duplicate selected blocks", () => {
 
 test("copy, paint and clear selected cells", () => {
     // fill a table from a pasted grid, then select from the first cell to the middle one
-    const control = edit();
-    control.apply(kind("table"));
-    control.paste(clipboard({ "text/plain": "a\tb\tc\nd\te\tf" }));
-    const table = present(control.state.table(), "a table");
+    const editor = edit();
+    editor.apply(kind("table"));
+    editor.paste(clipboard({ "text/plain": "a\tb\tc\nd\te\tf" }));
+    const table = present(editor.state.table(), "a table");
     const cell = (row: number, column: number) =>
-        present(control.state.current()[present(table.cell(row, column), "a cell")], "a line");
-    control.state.select(control.state.start(cell(0, 0)), control.state.start(cell(1, 1)) + 1);
-    const selection = control.state.selected();
+        present(editor.state.current()[present(table.cell(row, column), "a cell")], "a line");
+    editor.state.select(editor.state.start(cell(0, 0)), editor.state.start(cell(1, 1)) + 1);
+    const selection = editor.state.selected();
     const copied = clipboard();
-    control.copy(copied);
-    control.state.table()?.paint("red", control.state);
+    editor.copy(copied);
+    editor.state.table()?.paint("red", editor.state);
     const painted = [cell(0, 0).value, cell(1, 1).value, cell(1, 2).value];
-    control.state.erase("backward");
+    editor.state.erase("backward");
 
     expect([
         selection.kind,
         copied.getData("text/plain"),
         painted,
-        outline(control).filter((line) => line.includes("tableCell ")),
+        outline(editor).filter((line) => line.includes("tableCell ")),
     ]).toEqual([
         "cells",
         "a\tb\nd\te",
@@ -250,17 +250,17 @@ class CountedText extends LocalTextBuffer {
 test("write each verb as one transaction", () => {
     // count the transactions while pasting lines, which writes nodes, text and marks
     const text = new CountedText(TextSchema.of(...RICH_TEXT));
-    const control = createRoot((dispose) => {
+    const editor = createRoot((dispose) => {
         onTestFinished(dispose);
 
-        return new TextEditorControl(text, KIT);
+        return new TextEditorState(text, KIT);
     });
-    control.paste(clipboard({ "text/plain": "# Plan\n- **one**\n- two" }));
-    control.state.select(control.state.length());
-    control.state.split();
-    control.state.split();
+    editor.paste(clipboard({ "text/plain": "# Plan\n- **one**\n- two" }));
+    editor.state.select(editor.state.length());
+    editor.state.split();
+    editor.state.split();
 
-    expect([outline(control), text.transactions]).toEqual([
+    expect([outline(editor), text.transactions]).toEqual([
         ["heading Plan", "list one", "list two", "paragraph"],
         3,
     ]);
@@ -268,18 +268,18 @@ test("write each verb as one transaction", () => {
 
 test("offer the blocks and marks a schema allows", () => {
     // read which kit blocks and marks a text of paragraphs, headings, lists and bold allows
-    const control = createRoot((dispose) => {
+    const editor = createRoot((dispose) => {
         onTestFinished(dispose);
 
-        return new TextEditorControl(
+        return new TextEditorState(
             new LocalTextBuffer(
                 TextSchema.of(TextType.paragraph, TextType.heading, TextType.list, TextType.bold),
             ),
             KIT,
         );
     });
-    const blocks = control.kinds.map(({ id }) => id);
-    const marks = control.marks.map(({ type }) => type);
+    const blocks = editor.kinds.map(({ id }) => id);
+    const marks = editor.marks.map(({ type }) => type);
 
     expect([blocks, marks]).toEqual([
         [

@@ -24,10 +24,10 @@ import {
 } from "@destack/view";
 import type { TextEditorBlock } from "./block.tsx";
 import type { TextEditorMark } from "./mark.tsx";
-import type { TextEditorBubbleControl } from "./bubble.tsx";
+import type { TextEditorBubbleState } from "./bubble.tsx";
 import type { AnchorBox } from "../position/index.ts";
 import { Html } from "./html.ts";
-import type { TypeaheadControl } from "../list-box/index.ts";
+import type { TypeaheadState } from "../list-box/index.ts";
 
 /** No line keys, for a text selection. */
 const NO_KEYS: ReadonlySet<string> = new Set();
@@ -42,7 +42,7 @@ const Blocks = schema.array(TextBlock);
 const ADDRESS = /^https?:\/\/\S+$/u;
 
 /** A text in an editor: its lines, blocks and selection, and the verbs on them. */
-export class TextEditorControl {
+export class TextEditorState {
     /** The text it edits. */
     readonly text: TextBuffer;
     /** The text, after each change and at once after each local edit. */
@@ -76,10 +76,10 @@ export class TextEditorControl {
     /** The open toggles, updated before the signal. */
     #opened: ReadonlySet<string>;
     /** The bubble, undefined without one. */
-    #bubble: TextEditorBubbleControl | undefined;
+    #bubble: TextEditorBubbleState | undefined;
     /** The menus, such as blocks after a slash and mentions after an at sign. */
     readonly #menus: Set<{
-        readonly control: TypeaheadControl;
+        readonly state: TypeaheadState;
         readonly direction: () => Direction;
     }>;
 
@@ -224,17 +224,17 @@ export class TextEditorControl {
     }
 
     /** Show a menu until it unmounts. */
-    menu(control: TypeaheadControl, direction: () => Direction): void {
-        const menu = { control, direction };
+    menu(typeahead: TypeaheadState, direction: () => Direction): void {
+        const menu = { state: typeahead, direction };
         this.#menus.add(menu);
         onCleanup(() => this.#menus.delete(menu));
     }
 
     /** Show a bubble until it unmounts. */
-    bubble(control: TextEditorBubbleControl): void {
-        this.#bubble = control;
+    bubble(editor: TextEditorBubbleState): void {
+        this.#bubble = editor;
         onCleanup(() => {
-            if (this.#bubble === control) {
+            if (this.#bubble === editor) {
                 this.#bubble = undefined;
             }
         });
@@ -300,16 +300,16 @@ export class TextEditorControl {
 
     /** Close the menus. */
     close(): void {
-        for (const { control } of this.#menus) {
-            control.close();
+        for (const { state } of this.#menus) {
+            state.close();
         }
     }
 
     /** Handle a key in an open menu or on selected blocks or cells, and report whether it did. */
     press(event: KeyboardEvent): boolean {
         // steer an open menu first
-        const isMenu = [...this.#menus].some(({ control, direction }) =>
-            control.press(event, direction()),
+        const isMenu = [...this.#menus].some(({ state, direction }) =>
+            state.press(event, direction()),
         );
         if (isMenu || event.isComposing) {
             return isMenu;
@@ -641,16 +641,16 @@ export class TextEditorControl {
 }
 
 /** The editor's context. */
-export const TextEditorContext = createContext<TextEditorControl | null>(null);
+export const TextEditorContext = createContext<TextEditorState | null>(null);
 
 /** Read the editor's context, or fail outside an editor. */
-export function useTextEditor(): TextEditorControl {
-    const control = useContext(TextEditorContext);
-    if (control === null) {
+export function useTextEditor(): TextEditorState {
+    const editor = useContext(TextEditorContext);
+    if (editor === null) {
         throw new TypeError("a text editor's parts need a text editor around them");
     }
 
-    return control;
+    return editor;
 }
 
 /** Find the line element at a DOM point, or the line before it. */

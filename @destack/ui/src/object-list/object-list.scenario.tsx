@@ -23,7 +23,7 @@ import { objectList } from "./object-list.stylex.ts";
 import {
     ObjectList,
     ObjectListActionBar,
-    ObjectListControl,
+    ObjectListState,
     ObjectListGroupCount,
     ObjectListGroupCreate,
     ObjectListGroupFold,
@@ -198,7 +198,7 @@ function Notes(): JSX.Element {
     };
 
     // list the notes by the view
-    const list = new ObjectListControl({
+    const list = new ObjectListState({
         object: note,
         view,
         groups,
@@ -209,12 +209,12 @@ function Notes(): JSX.Element {
 
     return (
         <div {...style.attrs(styles.frame)}>
-            <ObjectList control={list}>
+            <ObjectList state={list}>
                 <ObjectListViewport>
                     <ObjectListRows
-                        control={list}
+                        state={list}
                         heading={(section) => (
-                            <ObjectListGroupHeader control={list} {...section}>
+                            <ObjectListGroupHeader state={list} {...section}>
                                 <ObjectListGroupFold />
                                 <ObjectGroupIcon
                                     object={note}
@@ -239,7 +239,7 @@ function Notes(): JSX.Element {
                         )}
                     </ObjectListRows>
                 </ObjectListViewport>
-                <ObjectListActionBar control={list}>
+                <ObjectListActionBar state={list}>
                     <ActionBarCount />
                     <ActionBarClear />
                 </ObjectListActionBar>

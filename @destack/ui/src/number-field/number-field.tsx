@@ -13,7 +13,7 @@ import {
     useLocale,
 } from "@destack/view";
 import { type ButtonProperties } from "../button/index.ts";
-import { useFieldControl, useFieldValue } from "../field/control.ts";
+import { useFieldState, useFieldValue } from "../field/state.ts";
 import { FormInput, isFormControl } from "../form-input/index.ts";
 import { Icon } from "../icon/index.ts";
 import {
@@ -33,11 +33,11 @@ import {
 } from "../render/index.ts";
 import {
     NumberFieldContext,
-    NumberFieldControl,
+    NumberFieldState,
     type NumberFieldOptions,
     type NumberFieldStep,
     useNumberField,
-} from "./control.ts";
+} from "./state.ts";
 import { field } from "@destack/object";
 import {
     type ComponentProperties,
@@ -166,16 +166,16 @@ export const NumberField = defineComponent({
         });
 
         // share the number with the parts
-        const control = new NumberFieldControl(properties, useFieldControl(), useLocale());
+        const state = new NumberFieldState(properties, useFieldState(), useLocale());
         let element: HTMLElement | undefined;
         const rest = omit(properties, ...OPTIONS, ...ATTRIBUTES, "children");
 
         return (
-            <NumberFieldContext value={control}>
+            <NumberFieldContext value={state}>
                 {renderElement("div", "number-field", rest, styles.field, {
                     ref: (created: HTMLElement) => (element = created),
                     get "data-disabled"() {
-                        return control.isDisabled() ? "" : undefined;
+                        return state.isDisabled() ? "" : undefined;
                     },
                     get children() {
                         return (
@@ -183,14 +183,14 @@ export const NumberField = defineComponent({
                                 {contentOr(properties, () => (
                                     <NumberFieldParts />
                                 ))}
-                                <Show when={isFormControl(properties) || control.refusal() !== ""}>
+                                <Show when={isFormControl(properties) || state.refusal() !== ""}>
                                     <FormInput
                                         name={properties.name}
                                         form={properties.form}
-                                        disabled={control.isDisabled()}
-                                        value={String(control.value() ?? "")}
-                                        error={control.refusal()}
-                                        onReset={() => control.reset()}
+                                        disabled={state.isDisabled()}
+                                        value={String(state.value() ?? "")}
+                                        error={state.refusal()}
+                                        onReset={() => state.reset()}
                                         onFocus={() => element?.querySelector("input")?.focus()}
                                     />
                                 </Show>
@@ -230,9 +230,9 @@ export function NumberFieldInput(
     properties: Omit<InputProperties, "value" | "type" | "name" | "form">,
 ): JSX.Element {
     // step by keys, and by the wheel where it may
-    const control = useNumberField();
+    const state = useNumberField();
     const locale = useLocale();
-    const options = control.options;
+    const options = state.options;
     const attributes = merge(() => attributesOf(options));
     const keys = (event: KeyboardEvent): void => {
         // step, or settle by Enter and leave the form its submit
@@ -240,20 +240,20 @@ export function NumberFieldInput(
         if (event.isComposing) {
             return;
         } else if (event.key === "Enter") {
-            control.commit();
+            state.commit();
         } else if (direction !== undefined && !event.ctrlKey && !event.metaKey) {
             event.preventDefault();
-            control.step(direction, sizeOf(event));
+            state.step(direction, sizeOf(event));
             flush();
-            control.finish();
+            state.finish();
         }
         // move to a limit, which leaves the caret where the field has none
         else if (event.key === "Home" && options.min !== undefined) {
             event.preventDefault();
-            control.toLimit("min");
+            state.toLimit("min");
         } else if (event.key === "End" && options.max !== undefined) {
             event.preventDefault();
-            control.toLimit("max");
+            state.toLimit("max");
         }
     };
     const wheel = (event: WheelEvent): void => {
@@ -261,9 +261,9 @@ export function NumberFieldInput(
         const isFocused = event.currentTarget === document.activeElement;
         if (options.allowWheelScrub === true && isFocused && event.deltaY !== 0) {
             event.preventDefault();
-            control.step(event.deltaY < 0 ? 1 : -1, sizeOf(event));
+            state.step(event.deltaY < 0 ? 1 : -1, sizeOf(event));
             flush();
-            control.finish();
+            state.finish();
         }
     };
 
@@ -273,7 +273,7 @@ export function NumberFieldInput(
                 {
                     type: "text",
                     get inputmode() {
-                        return control.keyboard();
+                        return state.keyboard();
                     },
                     autocomplete: "off",
                     spellcheck: "false" as const,
@@ -281,17 +281,17 @@ export function NumberFieldInput(
                     onKeyDown: keys,
                     onWheel: wheel,
                     onInput: (event: InputEvent & { readonly currentTarget: HTMLInputElement }) =>
-                        control.type(event.currentTarget.value),
-                    onBlur: () => control.commit(),
+                        state.type(event.currentTarget.value),
+                    onBlur: () => state.commit(),
                 },
                 merge(
-                    () => (control.refusal() === "" ? {} : { "aria-invalid": "true" as const }),
+                    () => (state.refusal() === "" ? {} : { "aria-invalid": "true" as const }),
                     attributes,
                     omit(properties, "xstyle"),
                 ),
             )}
-            value={control.shown()}
-            disabled={control.isDisabled()}
+            value={state.shown()}
+            disabled={state.isDisabled()}
             readonly={options.readOnly}
             required={options.required}
             {...(options.form === undefined ? {} : { form: options.form })}
@@ -336,7 +336,7 @@ function NumberFieldStepButton(
     },
 ): JSX.Element {
     // step as it is pressed, then again after a while
-    const control = useNumberField();
+    const state = useNumberField();
     const { clock } = useEnvironment();
     let timer: number | undefined;
     let isPressed = false;
@@ -345,15 +345,15 @@ function NumberFieldStepButton(
         clock.clearTimeout(timer);
         if (isPressed) {
             isPressed = false;
-            control.finish();
+            state.finish();
         }
     };
     const repeat = (amount: NumberFieldStep, delay: number): void => {
         timer = clock.setTimeout(() => {
             // stop at the limit, where the button takes no more events
-            control.step(properties.direction, amount);
+            state.step(properties.direction, amount);
             flush();
-            if (control.canStep(properties.direction)) {
+            if (state.canStep(properties.direction)) {
                 repeat(amount, REPEAT_INTERVAL);
             } else {
                 stop();
@@ -367,7 +367,7 @@ function NumberFieldStepButton(
             event.preventDefault();
             stop();
             isPressed = true;
-            control.step(properties.direction, sizeOf(event));
+            state.step(properties.direction, sizeOf(event));
             flush();
             repeat(sizeOf(event), REPEAT_DELAY);
         }
@@ -380,7 +380,7 @@ function NumberFieldStepButton(
             }
             tabindex={-1}
             aria-label={properties.label}
-            disabled={!control.canStep(properties.direction)}
+            disabled={!state.canStep(properties.direction)}
             onPointerDown={start}
             onPointerUp={stop}
             onPointerLeave={stop}
@@ -388,9 +388,9 @@ function NumberFieldStepButton(
             onClick={(event) => {
                 // step by what presses without a pointer, such as a screen reader
                 if (event.detail === 0) {
-                    control.step(properties.direction);
+                    state.step(properties.direction);
                     flush();
-                    control.finish();
+                    state.finish();
                 }
             }}
             {...omit(properties, "direction", "label")}
@@ -403,7 +403,7 @@ export function NumberFieldScrubArea(
     properties: Omit<JSX.HTMLAttributes<HTMLSpanElement>, "class"> & ElementProperties,
 ): JSX.Element {
     // step for each few pixels
-    const control = useNumberField();
+    const state = useNumberField();
     const { clock } = useEnvironment();
     let left = 0;
     const move = new Move(
@@ -412,14 +412,14 @@ export function NumberFieldScrubArea(
             keys: [],
             distance: SCRUB_DISTANCE,
             onMoveStart: () => (left = 0),
-            onMoveEnd: () => control.finish(),
+            onMoveEnd: () => state.finish(),
             onMove: (event) => {
                 left += event.deltaX;
                 const steps = Math.trunc(left / SCRUB_DISTANCE);
                 if (steps !== 0) {
                     left -= steps * SCRUB_DISTANCE;
                     const amount = event.shiftKey ? "large" : event.altKey ? "small" : "step";
-                    control.step(steps > 0 ? 1 : -1, amount, Math.abs(steps));
+                    state.step(steps > 0 ? 1 : -1, amount, Math.abs(steps));
                     flush();
                 }
             },
@@ -479,7 +479,7 @@ export function NumberFieldPrefix(properties: {
     /** The mark, such as `W` or an icon. */
     readonly children: JSX.Element;
 }): JSX.Element {
-    const control = useNumberField();
+    const state = useNumberField();
 
     return (
         <InputGroupAddon align="inline-start">
@@ -491,7 +491,7 @@ export function NumberFieldPrefix(properties: {
                         </NumberFieldScrubArea>
                     )}
                 />
-                <TooltipContent>{properties.label ?? control.options["aria-label"]}</TooltipContent>
+                <TooltipContent>{properties.label ?? state.options["aria-label"]}</TooltipContent>
             </Tooltip>
         </InputGroupAddon>
     );

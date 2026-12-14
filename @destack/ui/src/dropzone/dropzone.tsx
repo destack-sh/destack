@@ -30,7 +30,7 @@ import {
 import { createDropzone } from "@destack/view/primitives/upload";
 import { contentOr, type ElementProperties, renderElement } from "../render/index.ts";
 import { attachFiles } from "../action/index.ts";
-import { useFieldControl } from "../field/control.ts";
+import { useFieldState } from "../field/state.ts";
 import {
     describeLimits,
     describeRefusal,
@@ -40,11 +40,11 @@ import {
 import { visuallyHiddenStyle } from "../visually-hidden/index.ts";
 import {
     DropzoneContext,
-    DropzoneControl,
+    DropzoneState,
     type DropzoneOptions,
     fileOf,
     useDropzone,
-} from "./control.ts";
+} from "./state.ts";
 import {
     type ComponentProperties,
     defineComponent,
@@ -257,7 +257,7 @@ export const Dropzone = defineComponent({
         properties: RenderProperties<DropzoneAttributes, typeof DROPZONE_PROPERTIES>,
     ): JSX.Element {
         // take every file, one at a time, unless it sets otherwise
-        const formField = useFieldControl();
+        const formField = useFieldState();
         const given = merge(DEFAULTS, properties);
         const zone = merge(given, {
             get disabled() {
@@ -287,19 +287,19 @@ export const Dropzone = defineComponent({
         );
         const dropzone = createDropzone({
             isReadingFolders: () => zone.directory === true,
-            onDrop: (dropped) => control.take(dropped),
+            onDrop: (dropped) => drop.take(dropped),
             onError: (error) => zone.onError?.(error),
         });
-        const control = new DropzoneControl(zone, dropzone.isDragging, dropzone.offered);
+        const drop = new DropzoneState(zone, dropzone.isDragging, dropzone.offered);
         const paste = (event: ClipboardEvent): void => {
             // leave what a zone or a field inside took
             const pasted = [...(event.clipboardData?.files ?? [])];
             if (pasted.length > 0 && !event.defaultPrevented) {
                 event.preventDefault();
-                control.take(pasted.map((file) => fileOf(file)));
+                drop.take(pasted.map((file) => fileOf(file)));
             }
         };
-        const reset = (): void => control.reset();
+        const reset = (): void => drop.reset();
         const isOutline = (): boolean => zone.variant === "outline";
         const isPage = (): boolean => zone.target === "page";
 
@@ -316,8 +316,8 @@ export const Dropzone = defineComponent({
 
         // submit the files there are, and forget them as the form resets
         createEffect(
-            () => ({ files: control.files, name: zone.name }),
-            ({ files, name }) => (name === undefined ? undefined : control.submit(files)),
+            () => ({ files: drop.files, name: zone.name }),
+            ({ files, name }) => (name === undefined ? undefined : drop.submit(files)),
         );
         createEffect(
             () => ({ name: zone.name, form: zone.form }),
@@ -333,9 +333,9 @@ export const Dropzone = defineComponent({
         // tell the files added and removed
         const locale = useLocale();
         const [announcement, setAnnouncement] = createSignal("", { ownedWrite: true });
-        let known = untrack(() => control.files);
+        let known = untrack(() => drop.files);
         createEffect(
-            () => control.files,
+            () => drop.files,
             (files) => {
                 // compare with the files before, in the current language
                 setAnnouncement(changeOf(files, known, untrack(locale)));
@@ -354,8 +354,8 @@ export const Dropzone = defineComponent({
                 isOutline() && styles.outline,
                 isOutline() && (zone.size === "sm" ? styles.row : styles.tall),
                 isOutline() && !zone.disabled && styles.opens,
-                isOutline() && control.isDragging && styles.dragging,
-                isOutline() && control.drag === "reject" && styles.rejecting,
+                isOutline() && drop.isDragging && styles.dragging,
+                isOutline() && drop.drag === "reject" && styles.rejecting,
                 zone.disabled && styles.disabled,
             ],
             {
@@ -363,7 +363,7 @@ export const Dropzone = defineComponent({
                     (element: HTMLElement) => (isPage() ? undefined : dropzone.ref(element)),
                     handle(attachFiles, {
                         isEnabled: () => !zone.disabled,
-                        run: () => control.choose(),
+                        run: () => drop.choose(),
                     }),
                 ],
                 get "data-variant"() {
@@ -373,10 +373,10 @@ export const Dropzone = defineComponent({
                     return zone.size;
                 },
                 get "data-dragging"() {
-                    return control.isDragging ? "" : undefined;
+                    return drop.isDragging ? "" : undefined;
                 },
                 get "data-drag"() {
-                    return control.drag;
+                    return drop.drag;
                 },
                 onPaste: (event: ClipboardEvent) => (isPage() ? undefined : paste(event)),
                 get children() {
@@ -385,13 +385,13 @@ export const Dropzone = defineComponent({
                             <input
                                 ref={(element) => {
                                     input = element;
-                                    control.attach(element);
+                                    drop.attach(element);
                                 }}
                                 type="file"
                                 tabindex={-1}
                                 aria-hidden={zone.required === true ? undefined : "true"}
                                 aria-label={
-                                    zone.required === true ? titleOf(control, locale()) : undefined
+                                    zone.required === true ? titleOf(drop, locale()) : undefined
                                 }
                                 accept={zone.limits.accept?.join(",") ?? ""}
                                 multiple={zone.multiple}
@@ -401,13 +401,13 @@ export const Dropzone = defineComponent({
                                 disabled={zone.disabled}
                                 capture={zone.capture}
                                 webkitdirectory={zone.directory === true}
-                                onChange={() => control.read()}
+                                onChange={() => drop.read()}
                                 {...style.attrs(visuallyHiddenStyle())}
                             />
                             <span role="status" {...style.attrs(visuallyHiddenStyle())}>
                                 {announcement()}
                             </span>
-                            <DropzoneContext value={control}>
+                            <DropzoneContext value={drop}>
                                 {contentOr(properties, () => (
                                     <>
                                         <DropzoneOpen />
@@ -438,7 +438,7 @@ export function DropzoneOpen(
     // label it by what the zone asks for and takes
     const zone = useDropzone();
     const locale = useLocale();
-    const formField = useFieldControl();
+    const formField = useFieldState();
 
     return renderElement("button", "dropzone-open", properties, [state.focus, styles.open], {
         type: "button",
@@ -622,7 +622,7 @@ function changeOf(files: readonly File[], before: readonly File[], locale: Local
 }
 
 /** Write what a zone asks for. */
-function titleOf(zone: DropzoneControl, locale: Localization): string {
+function titleOf(zone: DropzoneState, locale: Localization): string {
     return locale.render(
         zone.isMultiple ? t`Drop files here, or choose` : t`Drop a file here, or choose`,
     );

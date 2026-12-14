@@ -42,7 +42,7 @@ export interface PlayerCaption {
 }
 
 /** A film or a sound that plays, as its parts read and steer it. */
-export class PlayerControl {
+export class PlayerState {
     /** Whether it is paused. */
     readonly isPaused: Accessor<boolean>;
     /** Whether it waits for bytes while it plays. */
@@ -498,10 +498,10 @@ function isWhole(frame: HTMLElement): boolean {
 }
 
 /** The nearest film or sound, null outside one. */
-export const PlayerContext = createContext<PlayerControl | null>(null);
+export const PlayerContext = createContext<PlayerState | null>(null);
 
 /** Read the nearest film or sound, refusing a part outside one. */
-export function usePlayer(): PlayerControl {
+export function usePlayer(): PlayerState {
     const media = useContext(PlayerContext);
     if (media === null) {
         throw new TypeError("a part of a player needs a player around it");

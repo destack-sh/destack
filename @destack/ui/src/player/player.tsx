@@ -61,13 +61,7 @@ import {
     volumeDown,
     volumeUp,
 } from "./actions.ts";
-import {
-    PlayerContext,
-    PlayerControl,
-    type PlayerSessionOptions,
-    SKIP,
-    usePlayer,
-} from "./control.ts";
+import { PlayerContext, PlayerState, type PlayerSessionOptions, SKIP, usePlayer } from "./state.ts";
 
 /** How long the bar stays over a film once the pointer stands still, in milliseconds. */
 const IDLE = 2500;
@@ -365,40 +359,40 @@ export type PlayerButtonProperties = Omit<
 >;
 
 /** Offer what a person does with a film or a sound as actions. */
-function handlersOf(control: PlayerControl): ((element: Element) => void)[] {
-    const isFilm = (): boolean => control.element() instanceof HTMLVideoElement;
+function handlersOf(state: PlayerState): ((element: Element) => void)[] {
+    const isFilm = (): boolean => state.element() instanceof HTMLVideoElement;
 
     return [
-        handle(togglePlay, { isOn: () => !control.isPaused(), run: () => control.toggle() }),
-        handle(skipBack, { run: () => control.skip(-SKIP) }),
-        handle(skipForward, { run: () => control.skip(SKIP) }),
-        handle(toggleMute, { isOn: control.isMuted, run: () => control.toggleMute() }),
-        handle(volumeUp, { isEnabled: isFilm, run: () => control.turn(1) }),
-        handle(volumeDown, { isEnabled: isFilm, run: () => control.turn(-1) }),
-        handle(seekTo, { run: ({ values }) => control.seek(values.time) }),
+        handle(togglePlay, { isOn: () => !state.isPaused(), run: () => state.toggle() }),
+        handle(skipBack, { run: () => state.skip(-SKIP) }),
+        handle(skipForward, { run: () => state.skip(SKIP) }),
+        handle(toggleMute, { isOn: state.isMuted, run: () => state.toggleMute() }),
+        handle(volumeUp, { isEnabled: isFilm, run: () => state.turn(1) }),
+        handle(volumeDown, { isEnabled: isFilm, run: () => state.turn(-1) }),
+        handle(seekTo, { run: ({ values }) => state.seek(values.time) }),
         handle(toggleCaptions, {
-            isEnabled: () => control.captions().length > 0,
-            isOn: () => control.captions().some(({ isShown }) => isShown),
-            run: () => control.toggleCaptions(),
+            isEnabled: () => state.captions().length > 0,
+            isOn: () => state.captions().some(({ isShown }) => isShown),
+            run: () => state.toggleCaptions(),
         }),
         handle(toggleFullscreen, {
-            isEnabled: () => isFilm() && control.canFullscreen(),
-            isOn: control.isFullscreen,
-            run: () => control.toggleFullscreen(),
+            isEnabled: () => isFilm() && state.canFullscreen(),
+            isOn: state.isFullscreen,
+            run: () => state.toggleFullscreen(),
         }),
         handle(togglePictureInPicture, {
-            isEnabled: () => control.canPictureInPicture(),
-            isOn: control.isPictureInPicture,
-            run: () => control.togglePictureInPicture(),
+            isEnabled: () => state.canPictureInPicture(),
+            isOn: state.isPictureInPicture,
+            run: () => state.togglePictureInPicture(),
         }),
     ];
 }
 
 /** Render the button that plays a film or a sound, or pauses it. */
 export function PlayerPlayButton(properties: PlayerButtonProperties): JSX.Element {
-    const control = usePlayer();
+    const state = usePlayer();
     const icon = () =>
-        control.isEnded() ? "rotate-ccw" : control.isPaused() ? "fill/play" : "fill/pause";
+        state.isEnded() ? "rotate-ccw" : state.isPaused() ? "fill/play" : "fill/pause";
 
     return (
         <ActionButton
@@ -416,10 +410,10 @@ export function PlayerPlayButton(properties: PlayerButtonProperties): JSX.Elemen
 /** Render where a film or a sound is, as a slider that moves it. */
 export function PlayerSeekBar(properties: PlayerElementProperties): JSX.Element {
     // show the time under the pointer
-    const control = usePlayer();
+    const state = usePlayer();
     const locale = useLocale();
     const [preview, setPreview] = createSignal<number | undefined>(undefined, { ownedWrite: true });
-    const length = (): number => control.length() ?? 0;
+    const length = (): number => state.length() ?? 0;
     const share = (time: number): string =>
         `${String(length() === 0 ? 0 : Math.min(time / length(), 1) * 100)}%`;
     const move = (event: PointerEvent & { readonly currentTarget: HTMLElement }): void => {
@@ -438,18 +432,18 @@ export function PlayerSeekBar(properties: PlayerElementProperties): JSX.Element 
                 <>
                     <Slider
                         aria-label={locale().render(t.context("label")`Position`)}
-                        value={[Math.min(control.time(), length())]}
+                        value={[Math.min(state.time(), length())]}
                         max={length() === 0 ? 1 : length()}
                         step={SEEK_GRAIN}
-                        disabled={control.length() === undefined}
-                        onValueChange={([time = 0]) => control.seek(time)}
+                        disabled={state.length() === undefined}
+                        onValueChange={([time = 0]) => state.seek(time)}
                     >
                         <SliderTrack>
-                            <span {...style.attrs(styles.loaded(share(control.loaded())))} />
+                            <span {...style.attrs(styles.loaded(share(state.loaded())))} />
                             <SliderIndicator />
                         </SliderTrack>
                         <SliderThumb
-                            aria-valuetext={spokenTime(control.time(), locale())}
+                            aria-valuetext={spokenTime(state.time(), locale())}
                             onKeyDown={(event: KeyboardEvent) => {
                                 // move by some seconds rather than the finest step
                                 const steps: Readonly<Record<string, number>> = {
@@ -461,15 +455,15 @@ export function PlayerSeekBar(properties: PlayerElementProperties): JSX.Element 
                                 const step = steps[event.key];
                                 if (step !== undefined) {
                                     event.preventDefault();
-                                    control.skip(step);
+                                    state.skip(step);
                                 } else if (event.key === " ") {
                                     event.preventDefault();
-                                    control.toggle();
+                                    state.toggle();
                                 }
                             }}
                         />
                     </Slider>
-                    <Show when={control.length() === undefined ? undefined : preview()}>
+                    <Show when={state.length() === undefined ? undefined : preview()}>
                         {(time) => (
                             <span
                                 aria-hidden="true"
@@ -487,7 +481,7 @@ export function PlayerSeekBar(properties: PlayerElementProperties): JSX.Element 
 
 /** Render where a film or a sound is and how long it is. */
 export function PlayerTime(properties: PlayerElementProperties): JSX.Element {
-    const control = usePlayer();
+    const state = usePlayer();
     const locale = useLocale();
 
     return renderElement("div", "player-time", properties, [text.xs, styles.time], {
@@ -495,8 +489,8 @@ export function PlayerTime(properties: PlayerElementProperties): JSX.Element {
         get children() {
             return (
                 <>
-                    {clockTime(control.time(), locale())}
-                    <Show when={control.length()}>
+                    {clockTime(state.time(), locale())}
+                    <Show when={state.length()}>
                         {(length) => (
                             <span {...style.attrs(styles.muted)}>
                                 {" / "}
@@ -513,9 +507,9 @@ export function PlayerTime(properties: PlayerElementProperties): JSX.Element {
 /** Render the button that mutes a sound, and how loud it is where a pointer sets it. */
 export function PlayerVolume(properties: PlayerElementProperties): JSX.Element {
     // show how loud it is
-    const control = usePlayer();
+    const state = usePlayer();
     const locale = useLocale();
-    const volume = (): number => (control.isMuted() ? 0 : control.volume());
+    const volume = (): number => (state.isMuted() ? 0 : state.volume());
     const icon = () => (volume() === 0 ? "volume-x" : volume() < 0.5 ? "volume-1" : "volume-2");
 
     return renderElement("div", "player-volume", properties, styles.volume, {
@@ -535,7 +529,7 @@ export function PlayerVolume(properties: PlayerElementProperties): JSX.Element {
                         aria-label={locale().render(t.context("label")`Volume`)}
                         value={[Math.round(volume() * 100)]}
                         step={5}
-                        onValueChange={([level = 0]) => control.setVolume(level / 100)}
+                        onValueChange={([level = 0]) => state.setVolume(level / 100)}
                         xstyle={styles.level}
                     />
                 </>
@@ -547,7 +541,7 @@ export function PlayerVolume(properties: PlayerElementProperties): JSX.Element {
 /** Render the menu of how fast a film or a sound plays. */
 export function PlayerSpeed(properties: ButtonProperties): JSX.Element {
     // write a speed as a factor
-    const control = usePlayer();
+    const state = usePlayer();
     const locale = useLocale();
     const factor = (rate: number): string => `${locale().number(rate)}×`;
 
@@ -559,19 +553,19 @@ export function PlayerSpeed(properties: ButtonProperties): JSX.Element {
                         {...attributes}
                         data-slot="player-speed"
                         variant="ghost"
-                        aria-label={`${locale().render(t.context("label")`Speed`)} ${factor(control.rate())}`}
+                        aria-label={`${locale().render(t.context("label")`Speed`)} ${factor(state.rate())}`}
                         {...omit(properties, "xstyle", "children")}
                         xstyle={[styles.icon, text.xs, styles.speed, properties.xstyle]}
                     />
                 )}
             >
-                {factor(control.rate())}
+                {factor(state.rate())}
             </DropdownMenuTrigger>
             <DropdownMenuContent>
                 <DropdownMenuRadioGroup
                     aria-label={locale().render(t.context("label")`Speed`)}
-                    value={String(control.rate())}
-                    onValueChange={(rate) => control.setRate(Number(rate))}
+                    value={String(state.rate())}
+                    onValueChange={(rate) => state.setRate(Number(rate))}
                 >
                     <For each={RATES}>
                         {(rate) => (
@@ -589,15 +583,15 @@ export function PlayerSpeed(properties: ButtonProperties): JSX.Element {
 /** Render what shows a film's captions: a button, or a menu of several, nothing without any. */
 export function PlayerCaptionsButton(properties: PlayerButtonProperties): JSX.Element {
     // choose among several
-    const control = usePlayer();
+    const state = usePlayer();
     const locale = useLocale();
-    const shown = (): number => control.captions().findIndex(({ isShown }) => isShown);
+    const shown = (): number => state.captions().findIndex(({ isShown }) => isShown);
     const drawn = () => (shown() === -1 ? "captions" : "fill/captions");
 
     return (
-        <Show when={control.captions().length > 0}>
+        <Show when={state.captions().length > 0}>
             <Show
-                when={control.captions().length > 1}
+                when={state.captions().length > 1}
                 fallback={
                     <ActionButton
                         data-slot="player-captions-button"
@@ -631,13 +625,13 @@ export function PlayerCaptionsButton(properties: PlayerButtonProperties): JSX.El
                             aria-label={locale().render(t.context("label")`Captions`)}
                             value={String(shown())}
                             onValueChange={(place) =>
-                                control.showCaptions(place === "-1" ? undefined : Number(place))
+                                state.showCaptions(place === "-1" ? undefined : Number(place))
                             }
                         >
                             <DropdownMenuRadioItem value="-1">
                                 {locale().render(t.context("option")`Off`)}
                             </DropdownMenuRadioItem>
-                            <For each={control.captions()}>
+                            <For each={state.captions()}>
                                 {(caption, place) => (
                                     <DropdownMenuRadioItem value={String(place())}>
                                         <span lang={caption.language}>{caption.label}</span>
@@ -654,10 +648,10 @@ export function PlayerCaptionsButton(properties: PlayerButtonProperties): JSX.El
 
 /** Render the button that shows a film in a window over others, nothing where there is none. */
 export function PlayerPictureInPictureButton(properties: PlayerButtonProperties): JSX.Element {
-    const control = usePlayer();
+    const state = usePlayer();
 
     return (
-        <Show when={control.canPictureInPicture()}>
+        <Show when={state.canPictureInPicture()}>
             <ActionButton
                 data-slot="player-picture-in-picture-button"
                 variant="ghost"
@@ -673,15 +667,15 @@ export function PlayerPictureInPictureButton(properties: PlayerButtonProperties)
 
 /** Render the button that shows a film over the whole screen, nothing where a browser cannot. */
 export function PlayerFullscreenButton(properties: PlayerButtonProperties): JSX.Element {
-    const control = usePlayer();
+    const state = usePlayer();
 
     return (
-        <Show when={control.element() !== undefined && control.canFullscreen()}>
+        <Show when={state.element() !== undefined && state.canFullscreen()}>
             <ActionButton
                 data-slot="player-fullscreen-button"
                 variant="ghost"
                 isIconOnly
-                icon={control.isFullscreen() ? "minimize" : "maximize"}
+                icon={state.isFullscreen() ? "minimize" : "maximize"}
                 {...omit(properties, "xstyle")}
                 action={toggleFullscreen}
                 xstyle={[styles.icon, properties.xstyle]}
@@ -728,8 +722,8 @@ export interface PlayerOptions {
     readonly onTime?: (seconds: number) => void;
     /** Handle its end. */
     readonly onEnded?: () => void;
-    /** What steers it elsewhere, a control of its own by default. */
-    readonly control?: PlayerControl;
+    /** What steers it elsewhere, a state of its own by default. */
+    readonly state?: PlayerState;
 }
 
 /** The properties of what plays, with its element's attributes. */
@@ -750,7 +744,7 @@ const OPTIONS = [
     "onNext",
     "onTime",
     "onEnded",
-    "control",
+    "state",
 ] as const;
 
 /** What plays in the nearest player, null outside one. */
@@ -771,12 +765,12 @@ const HiddenContext = createContext<Accessor<boolean>>(() => false);
 
 /** Play a film or a sound through the parts inside, offering what a person does as actions. */
 export function Player(properties: PlayerProperties): JSX.Element {
-    // steer it from elsewhere, or by a control of its own
-    const control = untrack(() => properties.control ?? new PlayerControl(properties.length));
+    // steer it from elsewhere, or by a state of its own
+    const state = untrack(() => properties.state ?? new PlayerState(properties.length));
     const locale = useLocale();
     const rest = omit(properties, ...OPTIONS);
     const handlers = [
-        ...handlersOf(control),
+        ...handlersOf(state),
         handle(previousTrack, {
             isEnabled: () => properties.onPrevious !== undefined,
             run: () => properties.onPrevious?.(),
@@ -788,7 +782,7 @@ export function Player(properties: PlayerProperties): JSX.Element {
     ];
 
     return (
-        <PlayerContext value={control}>
+        <PlayerContext value={state}>
             <OptionsContext value={properties}>
                 {renderElement(
                     "div",
@@ -829,7 +823,7 @@ export type PlayerAudioProperties = Omit<
 >;
 
 /** Make what the element of a player takes. */
-function sourceOf(control: PlayerControl, options: PlayerOptions): object {
+function sourceOf(state: PlayerState, options: PlayerOptions): object {
     // attach it until it goes
     const leaving = new AbortController();
     onCleanup(() => leaving.abort());
@@ -847,7 +841,7 @@ function sourceOf(control: PlayerControl, options: PlayerOptions): object {
         () => options.source,
         (_source, before) => {
             if (before !== undefined && wasPlaying) {
-                control.play();
+                state.play();
             }
         },
     );
@@ -857,16 +851,16 @@ function sourceOf(control: PlayerControl, options: PlayerOptions): object {
             preload: "metadata",
             playsinline: true,
             ref: (target: HTMLMediaElement) => {
-                untrack(() => control.attach(target, leaving.signal));
-                untrack(() => control.offer(() => untrack(session), leaving.signal));
+                untrack(() => state.attach(target, leaving.signal));
+                untrack(() => state.offer(() => untrack(session), leaving.signal));
             },
             onLoadedMetadata: (event: Event & { readonly currentTarget: HTMLMediaElement }) => {
                 const start = untrack(() => options.start);
                 if (start !== undefined && event.currentTarget.currentTime === 0) {
-                    control.seek(start);
+                    state.seek(start);
                 }
             },
-            onTimeUpdate: () => options.onTime?.(untrack(control.time)),
+            onTimeUpdate: () => options.onTime?.(untrack(state.time)),
             onPlay: () => (wasPlaying = true),
             onPause: (event: Event & { readonly currentTarget: HTMLMediaElement }) => {
                 wasPlaying = event.currentTarget.ended;
@@ -890,9 +884,9 @@ function sourceOf(control: PlayerControl, options: PlayerOptions): object {
 /** Render the film of a player, with its captions. */
 export function PlayerVideo(properties: PlayerVideoProperties): JSX.Element {
     // play it by the element
-    const control = usePlayer();
+    const state = usePlayer();
     const options = useOptions();
-    const source = sourceOf(control, options);
+    const source = sourceOf(state, options);
 
     return (
         <video
@@ -919,8 +913,8 @@ export function PlayerVideo(properties: PlayerVideoProperties): JSX.Element {
 
 /** Render the sound of a player, which shows nothing itself. */
 export function PlayerAudio(properties: PlayerAudioProperties): JSX.Element {
-    const control = usePlayer();
-    const source = sourceOf(control, useOptions());
+    const state = usePlayer();
+    const source = sourceOf(state, useOptions());
 
     return <audio data-slot="player-audio" {...properties} {...source} />;
 }
@@ -934,15 +928,15 @@ export type PlayerFrameProperties = PlayerElementProperties & {
 /** Frame a film, whose bar leaves while it plays and the pointer stands still. */
 export function PlayerFrame(properties: PlayerFrameProperties): JSX.Element {
     // follow whether the pointer stands still
-    const control = usePlayer();
+    const state = usePlayer();
     const idle = createIdleTimer({ events: [], idleTimeout: IDLE, startManually: true });
-    const isAlone = (): boolean => idle.isIdle() && !control.isPaused();
-    const isHidden = (): boolean => isAlone() || !isStarted(control);
+    const isAlone = (): boolean => idle.isIdle() && !state.isPaused();
+    const isHidden = (): boolean => isAlone() || !isStarted(state);
     let frame: HTMLElement | undefined;
 
     // show its bar for a while as it starts, and take the focus of the start button, which goes
     createEffect(
-        () => isStarted(control),
+        () => isStarted(state),
         (hasStarted, hadStarted) => {
             if (hasStarted && hadStarted !== true) {
                 idle.start();
@@ -965,8 +959,8 @@ export function PlayerFrame(properties: PlayerFrameProperties): JSX.Element {
 
         // tell a tap from a click
         if (pointer !== "touch") {
-            control.toggle();
-        } else if (isAlone() || control.isPaused()) {
+            state.toggle();
+        } else if (isAlone() || state.isPaused()) {
             idle.start();
         } else {
             idle.triggerIdle();
@@ -981,7 +975,7 @@ export function PlayerFrame(properties: PlayerFrameProperties): JSX.Element {
         () => [
             styles.frame,
             styles.ratio(properties.ratio ?? 16 / 9),
-            control.isFullscreen() && styles.whole,
+            state.isFullscreen() && styles.whole,
             isAlone() && styles.alone,
         ],
         mergeProperties(
@@ -1007,8 +1001,8 @@ export function PlayerFrame(properties: PlayerFrameProperties): JSX.Element {
                 onClick: click,
                 onDblClick: (event: MouseEvent) => {
                     const isFilm = event.target instanceof HTMLVideoElement;
-                    if (isFilm && pointer !== "touch" && control.canFullscreen()) {
-                        control.toggleFullscreen().catch(reportError);
+                    if (isFilm && pointer !== "touch" && state.canFullscreen()) {
+                        state.toggleFullscreen().catch(reportError);
                     }
                 },
                 get children() {
@@ -1018,7 +1012,7 @@ export function PlayerFrame(properties: PlayerFrameProperties): JSX.Element {
             {
                 ref: (target: HTMLElement) => {
                     frame = target;
-                    control.setFrame(target);
+                    state.setFrame(target);
                 },
             },
         ),
@@ -1026,8 +1020,8 @@ export function PlayerFrame(properties: PlayerFrameProperties): JSX.Element {
 }
 
 /** Report whether a film has started. */
-function isStarted(control: PlayerControl): boolean {
-    return control.time() > 0 || !control.isPaused();
+function isStarted(state: PlayerState): boolean {
+    return state.time() > 0 || !state.isPaused();
 }
 
 /** Render the row of a film's parts, which leaves as its frame says. */
@@ -1045,7 +1039,7 @@ export function PlayerBar(properties: PlayerElementProperties): JSX.Element {
 
 /** Render what a film's captions say, above its bar. */
 export function PlayerCaptions(properties: PlayerElementProperties): JSX.Element {
-    const control = usePlayer();
+    const state = usePlayer();
     const isHidden = useContext(HiddenContext);
 
     return renderElement(
@@ -1056,7 +1050,7 @@ export function PlayerCaptions(properties: PlayerElementProperties): JSX.Element
         {
             get children() {
                 return (
-                    <For each={control.lines()}>
+                    <For each={state.lines()}>
                         {(line) => (
                             <span dir="auto" {...style.attrs(styles.caption)}>
                                 {line}
@@ -1071,9 +1065,9 @@ export function PlayerCaptions(properties: PlayerElementProperties): JSX.Element
 
 /** Render the large button that starts a film, nothing once it has started. */
 export function PlayerStartButton(properties: PlayerButtonProperties): JSX.Element {
-    const control = usePlayer();
+    const state = usePlayer();
     const isShown = (): boolean =>
-        !isStarted(control) && !control.isWaiting() && control.failure() === undefined;
+        !isStarted(state) && !state.isWaiting() && state.failure() === undefined;
 
     return (
         <Show when={isShown()}>
@@ -1095,10 +1089,10 @@ export function PlayerStartButton(properties: PlayerButtonProperties): JSX.Eleme
 
 /** Render that a film waits for bytes, nothing while it does not. */
 export function PlayerSpinner(): JSX.Element {
-    const control = usePlayer();
+    const state = usePlayer();
 
     return (
-        <Show when={control.isWaiting() && control.failure() === undefined}>
+        <Show when={state.isWaiting() && state.failure() === undefined}>
             <div data-slot="player-spinner" {...style.attrs(styles.over)}>
                 <Spinner />
             </div>
@@ -1109,18 +1103,18 @@ export function PlayerSpinner(): JSX.Element {
 /** Render that a film or a sound could not be played, nothing while it can. */
 export function PlayerError(properties: PlayerElementProperties): JSX.Element {
     // say so, and offer to try again
-    const control = usePlayer();
+    const state = usePlayer();
     const locale = useLocale();
 
     return (
-        <Show when={control.failure()}>
+        <Show when={state.failure()}>
             {renderElement("div", "player-error", properties, [text.sm, styles.failure], {
                 role: "alert",
                 get children() {
                     return contentOr(properties, () => (
                         <>
                             {locale().render(t`This could not be played.`)}
-                            <Button variant="secondary" size="sm" onClick={() => control.retry()}>
+                            <Button variant="secondary" size="sm" onClick={() => state.retry()}>
                                 {locale().render(t.context("action")`Try again`)}
                             </Button>
                         </>
@@ -1292,7 +1286,7 @@ export function AudioPlayer(properties: AudioPlayerProperties): JSX.Element {
 
 /** Render the usual parts of a sound. */
 function AudioPlayerParts(): JSX.Element {
-    const control = usePlayer();
+    const state = usePlayer();
 
     return (
         <>
@@ -1305,7 +1299,7 @@ function AudioPlayerParts(): JSX.Element {
             <div {...style.attrs(styles.words)}>
                 <PlayerTitle />
                 <PlayerError />
-                <Show when={control.failure() === undefined}>
+                <Show when={state.failure() === undefined}>
                     <div dir="ltr" {...style.attrs(styles.row)}>
                         <PlayerSeekBar />
                         <PlayerTime />

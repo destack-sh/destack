@@ -50,7 +50,7 @@ const DELAY = 200;
 const TIMEOUT = 300;
 
 /** The navigation menu around an element, null outside one. */
-const NavigationMenuContext = createContext<NavigationMenuControl | null>(null);
+const NavigationMenuContext = createContext<NavigationMenuState | null>(null);
 
 /** Whether the elements around render inside a navigation menu's content. */
 const NavigationMenuContentContext = createContext(false);
@@ -158,7 +158,7 @@ const styles = style.create({
 });
 
 /** The open item, hover timing and viewport of a navigation menu. */
-export class NavigationMenuControl {
+export class NavigationMenuState {
     /** The value of the open item, undefined when every item is closed. */
     readonly open: Accessor<string | undefined>;
     /** The element open panels render into, undefined without a viewport. */
@@ -314,13 +314,13 @@ export function navigationMenuTriggerStyle(): style.Styles {
 }
 
 /** Read the navigation menu around an element, refusing elements outside one. */
-export function useNavigationMenu(): NavigationMenuControl {
-    const control = useContext(NavigationMenuContext);
-    if (control === null) {
+export function useNavigationMenu(): NavigationMenuState {
+    const menu = useContext(NavigationMenuContext);
+    if (menu === null) {
         throw new TypeError("navigation menu elements need a navigation menu around them");
     }
 
-    return control;
+    return menu;
 }
 
 /** Read the item around an element, refusing elements outside one. */
@@ -336,7 +336,7 @@ export function useNavigationMenuItem(): string {
 /** Render a site's navigation, whose items disclose panels of links. */
 export function NavigationMenu(properties: NavigationMenuProperties): JSX.Element {
     // close the open panel as the pointer leaves the navigation
-    const control = new NavigationMenuControl(properties);
+    const menu = new NavigationMenuState(properties);
     const rest = omit(
         properties,
         "value",
@@ -348,17 +348,17 @@ export function NavigationMenu(properties: NavigationMenuProperties): JSX.Elemen
         "children",
     );
     const hover: Hover = new Hover({
-        onHoverStart: () => control.polygon.stop(),
+        onHoverStart: () => menu.polygon.stop(),
         onHoverEnd: () => {
-            control.polygon.defer(
+            menu.polygon.defer(
                 () => !hover.isHovered(),
-                () => control.hide(),
+                () => menu.hide(),
             );
         },
     });
 
     return (
-        <NavigationMenuContext value={control}>
+        <NavigationMenuContext value={menu}>
             {renderElement(
                 "nav",
                 "navigation-menu",
@@ -374,16 +374,16 @@ export function NavigationMenu(properties: NavigationMenuProperties): JSX.Elemen
                             !(event.relatedTarget instanceof Node) ||
                             !event.currentTarget.contains(event.relatedTarget)
                         ) {
-                            control.hide();
+                            menu.hide();
                         }
                     },
                     onKeyDown: (event: KeyboardEvent & { readonly currentTarget: HTMLElement }) => {
                         // close on Escape and return the focus to the open item's trigger
-                        const item = control.open();
+                        const item = menu.open();
                         if (event.key === "Escape" && item !== undefined) {
-                            control.hide();
+                            menu.hide();
                             event.currentTarget.ownerDocument
-                                .getElementById(control.triggerId(item))
+                                .getElementById(menu.triggerId(item))
                                 ?.focus();
                         }
                     },
@@ -410,17 +410,17 @@ export function NavigationMenuList(
     >,
 ): JSX.Element {
     // move between the top-level entries in the reading direction
-    const control = useNavigationMenu();
+    const menu = useNavigationMenu();
     const locale = useLocale();
 
     return renderElement("ul", "navigation-menu-list", properties, styles.list, {
         onKeyDown: (event) => {
             // move between the top-level links and triggers
             if (event.target instanceof Element && event.target.matches(TOP)) {
-                control.list.focus.move(event, locale().direction);
+                menu.list.focus.move(event, locale().direction);
             }
         },
-        onFocusOut: (event) => control.list.focus.focusOut(event),
+        onFocusOut: (event) => menu.list.focus.focusOut(event),
     });
 }
 
@@ -454,19 +454,19 @@ export function NavigationMenuTrigger(
     >,
 ): JSX.Element {
     // read the menu and the item the trigger opens
-    const control = useNavigationMenu();
+    const menu = useNavigationMenu();
     const item = useNavigationMenuItem();
     const rest = omit(properties, "children");
-    const isOpen = (): boolean => control.open() === item;
+    const isOpen = (): boolean => menu.open() === item;
     let element: HTMLButtonElement | undefined;
-    control.join(item, () => element);
+    menu.join(item, () => element);
     const hover: Hover = new Hover({
         onHoverStart: () =>
-            control.polygon.defer(
+            menu.polygon.defer(
                 () => hover.isHovered(),
-                () => control.enter(item),
+                () => menu.enter(item),
             ),
-        onHoverEnd: (event) => control.leave(item, event),
+        onHoverEnd: (event) => menu.leave(item, event),
     });
 
     return renderElement(
@@ -483,25 +483,25 @@ export function NavigationMenuTrigger(
         mergeProperties(hover.attributes(), {
             type: "button" as const,
             get id() {
-                return control.triggerId(item);
+                return menu.triggerId(item);
             },
             get "aria-expanded"() {
                 return isOpen() ? "true" : "false";
             },
             get "aria-controls"() {
-                return control.contentId(item);
+                return menu.contentId(item);
             },
             "data-navigation-top": "" as const,
             get "data-popup-open"() {
                 return isOpen() ? "" : undefined;
             },
             ref: (button: HTMLButtonElement) => (element = button),
-            onFocus: () => control.list.focus.focusIn(item),
-            onClick: () => (isOpen() ? control.hide() : control.show(item)),
+            onFocus: () => menu.list.focus.focusIn(item),
+            onClick: () => (isOpen() ? menu.hide() : menu.show(item)),
             onKeyDown: (event: KeyboardEvent & { readonly currentTarget: HTMLElement }) => {
                 // move Tab from an open trigger into its panel, wherever the panel renders
                 const panel = event.currentTarget.ownerDocument.getElementById(
-                    control.contentId(item),
+                    menu.contentId(item),
                 );
                 const first = panel === null ? undefined : tabbablesIn(panel)[0];
                 if (
@@ -536,7 +536,7 @@ export function NavigationMenuContent(
     >,
 ): JSX.Element {
     // read the menu and the item the panel belongs to
-    const control = useNavigationMenu();
+    const menu = useNavigationMenu();
     const item = useNavigationMenuItem();
     const rest = omit(properties, "children");
 
@@ -549,12 +549,12 @@ export function NavigationMenuContent(
             () => [isFramed && [surface.overlay, styles.surface], styles.content],
             {
                 get id() {
-                    return control.contentId(item);
+                    return menu.contentId(item);
                 },
                 get hidden() {
-                    return control.open() !== item;
+                    return menu.open() !== item;
                 },
-                onKeyDown: (event) => leavePanel(event, control, item),
+                onKeyDown: (event) => leavePanel(event, menu, item),
                 get children() {
                     return (
                         <NavigationMenuContentContext value={true}>
@@ -566,7 +566,7 @@ export function NavigationMenuContent(
         );
 
     return (
-        <Show when={control.viewport()} fallback={panel(true)}>
+        <Show when={menu.viewport()} fallback={panel(true)}>
             {(viewport) => <Portal mount={viewport()}>{panel(false)}</Portal>}
         </Show>
     );
@@ -576,7 +576,7 @@ export function NavigationMenuContent(
 export function NavigationMenuViewport(
     properties: NavigationMenuElementProperties<Omit<JSX.HTMLAttributes<HTMLDivElement>, "ref">>,
 ): JSX.Element {
-    const control = useNavigationMenu();
+    const menu = useNavigationMenu();
 
     return renderElement(
         "div",
@@ -585,9 +585,9 @@ export function NavigationMenuViewport(
         [surface.overlay, styles.surface],
         {
             get hidden() {
-                return control.open() === undefined;
+                return menu.open() === undefined;
             },
-            ref: (element) => control.setViewport(element),
+            ref: (element) => menu.setViewport(element),
         },
     );
 }
@@ -596,12 +596,12 @@ export function NavigationMenuViewport(
 export function NavigationMenuIndicator(
     properties: NavigationMenuElementProperties<JSX.HTMLAttributes<HTMLDivElement>>,
 ): JSX.Element {
-    const control = useNavigationMenu();
+    const menu = useNavigationMenu();
 
     return renderElement("div", "navigation-menu-indicator", properties, styles.indicator, {
         "aria-hidden": "true",
         get hidden() {
-            return control.open() === undefined;
+            return menu.open() === undefined;
         },
     });
 }
@@ -676,12 +676,12 @@ export type NavigationMenuLinkProperties = ComponentProperties<typeof Navigation
 /** Move Tab past a panel's ends to its trigger and to the next top-level entry. */
 function leavePanel(
     event: KeyboardEvent & { readonly currentTarget: HTMLDivElement },
-    control: NavigationMenuControl,
+    menu: NavigationMenuState,
     item: string,
 ): void {
     // read the panel's ends and the trigger it belongs to
     const tabbable = tabbablesIn(event.currentTarget);
-    const trigger = event.currentTarget.ownerDocument.getElementById(control.triggerId(item));
+    const trigger = event.currentTarget.ownerDocument.getElementById(menu.triggerId(item));
     if (event.key !== "Tab" || trigger === null) {
         return;
     }
@@ -691,7 +691,7 @@ function leavePanel(
         event.preventDefault();
         trigger.focus();
     } else if (!event.shiftKey && document.activeElement === tabbable.at(-1)) {
-        if (control.enterAfter(item)) {
+        if (menu.enterAfter(item)) {
             event.preventDefault();
         }
     }

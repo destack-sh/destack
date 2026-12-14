@@ -10,7 +10,7 @@ import {
     useEnvironment,
 } from "@destack/view";
 import type { PaletteUse } from "@destack/view/setting";
-import type { CommandControl } from "../command/index.ts";
+import type { CommandState } from "../command/index.ts";
 
 /** The recent entries the root page lists while the search is empty. */
 const RECENT_SHOWN = 5;
@@ -133,9 +133,9 @@ export interface PaletteResults {
 }
 
 /** A palette's pages, ranking, remembered uses and actions panel, over its command's search. */
-export class PaletteControl {
+export class PaletteState {
     /** The command whose search and page stack the palette steers. */
-    readonly command: CommandControl;
+    readonly command: CommandState;
     /** The entry whose actions panel is open, none while it is closed. */
     readonly acting: Accessor<PaletteItem | undefined>;
     /** The remembered uses of the entries. */
@@ -157,7 +157,7 @@ export class PaletteControl {
 
     /** Create a palette over a command, its root page and the uses its owner keeps. */
     constructor(options: {
-        readonly command: CommandControl;
+        readonly command: CommandState;
         readonly root: () => PalettePage;
         readonly uses: Accessor<Uses>;
         readonly onUsesChange: (uses: Uses) => void;

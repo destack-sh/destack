@@ -16,7 +16,7 @@ import {
     useLocale,
 } from "@destack/view";
 import { openItem, openMenu } from "./action.ts";
-import { Autocomplete, AutocompleteContext, AutocompleteControl } from "../autocomplete/index.ts";
+import { Autocomplete, AutocompleteContext, AutocompleteState } from "../autocomplete/index.ts";
 import { Button, type ButtonProperties } from "../button/index.ts";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "../dropdown-menu/index.ts";
 import { focusableAround } from "../focus/index.ts";
@@ -27,7 +27,7 @@ import {
     Menu,
     MenuAction,
     MenuContent,
-    MenuControl,
+    MenuState,
     MenuEmpty,
     type MenuFocus,
     MenuSearch,
@@ -40,19 +40,19 @@ import {
 export function MenuActionList(): JSX.Element {
     // list those running as the menu opens, then as the rows of the objects it is on allow
     const actions = useActions();
-    const control = useMenu();
+    const state = useMenu();
     const locale = useLocale();
     const [read, setRead] = createSignal<readonly Action[] | undefined>(undefined, {
         ownedWrite: true,
     });
     const listed = createMemo<readonly Action[]>((last) => {
-        const isOpen = control.root().isOpen();
+        const isOpen = state.root().isOpen();
         const rows = read();
 
-        return isOpen ? (rows ?? actions.actionsOn(control.origin())) : (last ?? []);
+        return isOpen ? (rows ?? actions.actionsOn(state.origin())) : (last ?? []);
     });
     createEffect(
-        () => ({ isOpen: control.root().isOpen(), element: control.origin() }),
+        () => ({ isOpen: state.root().isOpen(), element: state.origin() }),
         ({ isOpen, element }) => {
             // read the rows each time it opens
             setRead(undefined);
@@ -65,7 +65,7 @@ export function MenuActionList(): JSX.Element {
     // group them, each group in the order its actions were declared
     const groups = createMemo(() => {
         // leave out the one that opens this menu
-        const element = control.origin();
+        const element = state.origin();
         const shown = listed().filter((action) => action !== openMenu);
         const byGroup = Map.groupBy(shown, (action) => groupOf(actions, action, element));
 
@@ -75,7 +75,7 @@ export function MenuActionList(): JSX.Element {
     return (
         <>
             {/* Search */}
-            <Show when={control.search}>
+            <Show when={state.search}>
                 <MenuSearch
                     aria-label={locale().render(t.context("label")`Search actions`)}
                     placeholder={locale().render(t.context("label")`Search actions…`)}
@@ -152,8 +152,8 @@ export function ActionMenuButton(properties: ButtonProperties): JSX.Element {
 export function ActionMenu(): JSX.Element {
     // open at a point, on the nearest thing around
     const actions = useActions();
-    const search = new AutocompleteControl({});
-    const control = new MenuControl(null, {}, search);
+    const search = new AutocompleteState({});
+    const state = new MenuState(null, {}, search);
     let content: HTMLElement | undefined;
     const open = (target: Element, point: Point, focus: MenuFocus): boolean => {
         // leave the browser's menu where no action acts on anything but the page
@@ -162,7 +162,7 @@ export function ActionMenu(): JSX.Element {
         }
         const element = focusableAround(target, target.ownerDocument.documentElement);
         const change = new OpenChange("trigger-press", undefined, { element, payload: undefined });
-        control.open(focus, change, point);
+        state.open(focus, change, point);
 
         return true;
     };
@@ -181,7 +181,7 @@ export function ActionMenu(): JSX.Element {
 
     // mark what it is on while it is open
     createEffect(
-        () => (control.isOpen() ? control.origin() : null),
+        () => (state.isOpen() ? state.origin() : null),
         (origin) => {
             origin?.toggleAttribute("data-menu-open", true);
 
@@ -209,7 +209,7 @@ export function ActionMenu(): JSX.Element {
         // take it from the browser, waiting for a pointer still down
         event.preventDefault();
         if (event.buttons !== 0) {
-            control.release.await(event);
+            state.release.await(event);
         }
     };
     onSettled(() => {
@@ -222,7 +222,7 @@ export function ActionMenu(): JSX.Element {
 
     return (
         <AutocompleteContext value={search}>
-            <Menu control={control}>
+            <Menu state={state}>
                 <MenuContent ref={(element) => (content = element)} data-slot="action-menu">
                     <MenuActionList />
                 </MenuContent>

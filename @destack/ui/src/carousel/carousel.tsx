@@ -36,7 +36,7 @@ import {
 } from "@destack/view/declare";
 
 /** The carousel of the nearest carousel, null outside one. */
-const CarouselContext = createContext<CarouselControl | null>(null);
+const CarouselContext = createContext<CarouselState | null>(null);
 
 /** The styles of a carousel and its elements. */
 const styles = style.create({
@@ -125,7 +125,7 @@ export interface CarouselApi {
 }
 
 /** The slide shown and the slides of a carousel, which its viewport, slides and buttons share. */
-export class CarouselControl {
+export class CarouselState {
     /** The direction the slides line up in. */
     readonly orientation: () => Axis;
     /** The number of slides. */
@@ -300,13 +300,13 @@ export interface CarouselAttributes extends Omit<JSX.HTMLAttributes<HTMLDivEleme
 export type CarouselElementProperties<Attributes> = Omit<Attributes, "class"> & ElementProperties;
 
 /** Read the carousel around an element, refusing elements outside one. */
-export function useCarousel(): CarouselControl {
-    const control = useContext(CarouselContext);
-    if (control === null) {
+export function useCarousel(): CarouselState {
+    const carousel = useContext(CarouselContext);
+    if (carousel === null) {
         throw new TypeError("carousel elements need a carousel around them");
     }
 
-    return control;
+    return carousel;
 }
 
 /** Render a region of slides that scroll and snap. */
@@ -317,7 +317,7 @@ export const Carousel = defineComponent({
         properties: RenderProperties<CarouselAttributes, typeof CAROUSEL_PROPERTIES>,
     ): JSX.Element {
         // share one carousel with its slides and buttons
-        const control = new CarouselControl(properties, () => properties.orientation);
+        const carousel = new CarouselState(properties, () => properties.orientation);
         const locale = useLocale();
         const rest = omit(
             properties,
@@ -338,23 +338,23 @@ export const Carousel = defineComponent({
                 if (delay === undefined) {
                     return undefined;
                 }
-                const timer = clock.setInterval(() => control.tick(), delay);
+                const timer = clock.setInterval(() => carousel.tick(), delay);
 
                 return () => clock.clearInterval(timer);
             },
         );
         createEffect(
-            () => ({ index: control.index(), axis: control.orientation() }),
-            ({ index, axis }) => control.scroll(index, axis),
+            () => ({ index: carousel.index(), axis: carousel.orientation() }),
+            ({ index, axis }) => carousel.scroll(index, axis),
         );
-        properties.setApi?.(control.api());
+        properties.setApi?.(carousel.api());
         const hover = new Hover({
-            onHoverStart: () => control.rest(true),
-            onHoverEnd: () => control.rest(false),
+            onHoverStart: () => carousel.rest(true),
+            onHoverEnd: () => carousel.rest(false),
         });
 
         return (
-            <CarouselContext value={control}>
+            <CarouselContext value={carousel}>
                 {renderElement(
                     "div",
                     "carousel",
@@ -368,8 +368,8 @@ export const Carousel = defineComponent({
                         get "data-orientation"() {
                             return properties.orientation;
                         },
-                        onFocusIn: () => control.rest(true),
-                        onFocusOut: () => control.rest(false),
+                        onFocusIn: () => carousel.rest(true),
+                        onFocusOut: () => carousel.rest(false),
                         onKeyDown: (
                             event: KeyboardEvent & { readonly currentTarget: HTMLElement },
                         ) => {
@@ -381,7 +381,7 @@ export const Carousel = defineComponent({
                             );
                             if (step !== 0) {
                                 event.preventDefault();
-                                control.go(control.index() + step);
+                                carousel.go(carousel.index() + step);
                             }
                         },
                     }),
@@ -400,20 +400,20 @@ export function CarouselContent(
         Omit<JSX.HTMLAttributes<HTMLDivElement>, "ref" | "onScroll">
     >,
 ): JSX.Element {
-    const control = useCarousel();
+    const carousel = useCarousel();
 
     return renderElement(
         "div",
         "carousel-content",
         properties,
-        () => [state.focusInset, styles.viewport, viewports[control.orientation()]],
+        () => [state.focusInset, styles.viewport, viewports[carousel.orientation()]],
         {
             tabindex: 0,
             get "aria-live"() {
-                return control.isPlaying() ? "off" : "polite";
+                return carousel.isPlaying() ? "off" : "polite";
             },
-            ref: (element) => control.setViewport(element),
-            onScroll: (event) => control.follow(event.currentTarget),
+            ref: (element) => carousel.setViewport(element),
+            onScroll: (event) => carousel.follow(event.currentTarget),
         },
     );
 }
@@ -423,10 +423,10 @@ export function CarouselItem(
     properties: CarouselElementProperties<JSX.HTMLAttributes<HTMLDivElement>>,
 ): JSX.Element {
     // read the carousel, the locale and the reading direction
-    const control = useCarousel();
+    const carousel = useCarousel();
     const locale = useLocale();
     let element: HTMLElement | undefined;
-    const index = control.addSlide(() => element);
+    const index = carousel.addSlide(() => element);
 
     return renderElement("div", "carousel-item", properties, styles.item, {
         role: "group",
@@ -435,7 +435,7 @@ export function CarouselItem(
             return locale().render(t.context("title")`slide`);
         },
         get "aria-label"() {
-            return locale().render(t`${index() + 1} of ${control.count()}`);
+            return locale().render(t`${index() + 1} of ${carousel.count()}`);
         },
     });
 }
@@ -445,10 +445,10 @@ export function CarouselPrevious(
     properties: Omit<ButtonProperties, "onClick" | "children">,
 ): JSX.Element {
     // read the carousel, the locale and the reading direction
-    const control = useCarousel();
+    const carousel = useCarousel();
     const locale = useLocale();
     const rest = omit(properties, "xstyle", "style");
-    const isVertical = (): boolean => control.orientation() === "vertical";
+    const isVertical = (): boolean => carousel.orientation() === "vertical";
     const isRightToLeft = (): boolean => locale().direction === "rtl";
 
     return (
@@ -457,11 +457,11 @@ export function CarouselPrevious(
             variant="outline"
 
             aria-label={locale().render(t.context("action")`Previous slide`)}
-            disabled={!control.isLooping() && control.index() === 0}
+            disabled={!carousel.isLooping() && carousel.index() === 0}
             data-slot="carousel-previous"
             {...rest}
-            onClick={() => control.go(control.index() - 1)}
-            xstyle={[styles.previous, previouses[control.orientation()], properties.xstyle]}
+            onClick={() => carousel.go(carousel.index() - 1)}
+            xstyle={[styles.previous, previouses[carousel.orientation()], properties.xstyle]}
         >
             <Icon
                 icon={isVertical() ? "arrow-up" : isRightToLeft() ? "arrow-right" : "arrow-left"}
@@ -475,10 +475,10 @@ export function CarouselNext(
     properties: Omit<ButtonProperties, "onClick" | "children">,
 ): JSX.Element {
     // read the carousel, the locale and the reading direction
-    const control = useCarousel();
+    const carousel = useCarousel();
     const locale = useLocale();
     const rest = omit(properties, "xstyle", "style");
-    const isVertical = (): boolean => control.orientation() === "vertical";
+    const isVertical = (): boolean => carousel.orientation() === "vertical";
     const isRightToLeft = (): boolean => locale().direction === "rtl";
 
     return (
@@ -487,11 +487,11 @@ export function CarouselNext(
             variant="outline"
 
             aria-label={locale().render(t.context("action")`Next slide`)}
-            disabled={!control.isLooping() && control.index() >= control.count() - 1}
+            disabled={!carousel.isLooping() && carousel.index() >= carousel.count() - 1}
             data-slot="carousel-next"
             {...rest}
-            onClick={() => control.go(control.index() + 1)}
-            xstyle={[styles.next, nexts[control.orientation()], properties.xstyle]}
+            onClick={() => carousel.go(carousel.index() + 1)}
+            xstyle={[styles.next, nexts[carousel.orientation()], properties.xstyle]}
         >
             <Icon
                 icon={isVertical() ? "arrow-down" : isRightToLeft() ? "arrow-left" : "arrow-right"}
@@ -504,7 +504,7 @@ export function CarouselNext(
 export function CarouselPlay(
     properties: Omit<ButtonProperties, "onClick" | "children">,
 ): JSX.Element {
-    const control = useCarousel();
+    const carousel = useCarousel();
     const locale = useLocale();
 
     return (
@@ -513,15 +513,15 @@ export function CarouselPlay(
             variant="outline"
 
             aria-label={locale().render(
-                control.isPlaying() ? t`Stop slide rotation` : t`Start slide rotation`,
+                carousel.isPlaying() ? t`Stop slide rotation` : t`Start slide rotation`,
             )}
             data-slot="carousel-play"
-            data-playing={control.isPlaying() ? "" : undefined}
-            data-paused={control.isPlaying() ? undefined : ""}
+            data-playing={carousel.isPlaying() ? "" : undefined}
+            data-paused={carousel.isPlaying() ? undefined : ""}
             {...properties}
-            onClick={() => control.play(!control.isPlaying())}
+            onClick={() => carousel.play(!carousel.isPlaying())}
         >
-            <Icon icon={control.isPlaying() ? "pause" : "play"} />
+            <Icon icon={carousel.isPlaying() ? "pause" : "play"} />
         </Button>
     );
 }
@@ -531,7 +531,7 @@ export function CarouselDots(
     properties: CarouselElementProperties<JSX.HTMLAttributes<HTMLDivElement>>,
 ): JSX.Element {
     // read the slides and the one shown
-    const control = useCarousel();
+    const carousel = useCarousel();
     const locale = useLocale();
 
     return renderElement("div", "carousel-dots", properties, styles.dots, {
@@ -542,18 +542,18 @@ export function CarouselDots(
         get children() {
             return (
                 <>
-                    <For each={Array.from({ length: control.count() }, (_, index) => index)}>
+                    <For each={Array.from({ length: carousel.count() }, (_, index) => index)}>
                         {(index) => (
                             <button
                                 type="button"
                                 aria-label={locale().render(t`Go to slide ${index + 1}`)}
-                                aria-current={control.index() === index ? "true" : undefined}
+                                aria-current={carousel.index() === index ? "true" : undefined}
                                 data-slot="carousel-dot"
-                                onClick={() => control.go(index)}
+                                onClick={() => carousel.go(index)}
                                 {...style.attrs(
                                     state.touch,
                                     styles.dot,
-                                    control.index() === index && styles.current,
+                                    carousel.index() === index && styles.current,
                                 )}
                             />
                         )}

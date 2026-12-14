@@ -4,7 +4,7 @@ import { type JSX, omit, onCleanup, untrack } from "@destack/view";
 import { Timeout } from "@destack/view/primitives/timer";
 import { MenuActionList } from "../action/action-menu.tsx";
 import { focusableAround } from "../focus/index.ts";
-import { controlOf, OpenChange, type TriggerProperties } from "../layer/index.ts";
+import { stateOf, OpenChange, type TriggerProperties } from "../layer/index.ts";
 import {
     Menu,
     MenuCheckboxItem,
@@ -22,7 +22,7 @@ import {
     MenuField,
     MenuFieldLabel,
     type MenuShortcutProperties,
-    MenuControl,
+    MenuState,
     MenuSubTrigger,
     useMenu,
     useMenuSearch,
@@ -58,14 +58,14 @@ export function ContextMenu<Payload = unknown>(
     properties: MenuRootProperties<Payload>,
 ): JSX.Element {
     const search = useMenuSearch(null);
-    const control = controlOf(properties, () => new MenuControl<Payload>(null, properties, search));
+    const state = stateOf(properties, () => new MenuState<Payload>(null, properties, search));
 
-    return <Menu control={control}>{properties.children}</Menu>;
+    return <Menu state={state}>{properties.children}</Menu>;
 }
 
 /** Render the area whose context menu event opens the menu at the pointer. */
 export function ContextMenuTrigger<Payload = unknown>(
-    properties: TriggerProperties<Payload, MenuControl<Payload>> &
+    properties: TriggerProperties<Payload, MenuState<Payload>> &
         Omit<
             MenuElementProperties<HTMLDivElement>,
             | "ref"
@@ -77,9 +77,9 @@ export function ContextMenuTrigger<Payload = unknown>(
         >,
 ): JSX.Element {
     // open its root's menu, or the one it is given from elsewhere
-    const given = untrack(() => properties.control);
-    const control = given ?? useMenu();
-    const rest = omit(properties, "control", "payload");
+    const given = untrack(() => properties.state);
+    const state = given ?? useMenu();
+    const rest = omit(properties, "state", "payload");
     const timer = new Timeout();
     let element: HTMLElement | undefined;
     onCleanup(() => given?.drop(element));
@@ -93,16 +93,16 @@ export function ContextMenuTrigger<Payload = unknown>(
         ref: (target) => {
             element = target;
             if (given === undefined) {
-                control.setTrigger(target);
+                state.setTrigger(target);
             }
         },
         onContextMenu: (event) => {
             // open at the pointer, wait for one still down, and focus the first item
             event.preventDefault();
             const point = { x: event.clientX, y: event.clientY };
-            control.open("first", change(event), point);
+            state.open("first", change(event), point);
             if (event.buttons !== 0) {
-                control.release.await(event);
+                state.release.await(event);
             }
         },
         onPointerDown: (event) => {
@@ -111,8 +111,8 @@ export function ContextMenuTrigger<Payload = unknown>(
                 const point = { x: event.clientX, y: event.clientY };
                 const pressed = change(event);
                 timer.set(() => {
-                    control.open("first", pressed, point);
-                    control.release.await(event);
+                    state.open("first", pressed, point);
+                    state.release.await(event);
                 }, LONG_PRESS);
             }
         },

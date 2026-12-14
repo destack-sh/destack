@@ -7,7 +7,7 @@ import {
     untrack,
     useContext,
 } from "@destack/view";
-import { DialogControl } from "../dialog/index.ts";
+import { DialogState } from "../dialog/index.ts";
 import { tabbablesIn } from "../focus/index.ts";
 import { OpenChange } from "../layer/index.ts";
 import { Scale } from "./scale.ts";
@@ -33,9 +33,9 @@ export interface ViewerPane<Item> {
 }
 
 /** The items of a viewer and the one it shows. */
-export class ViewerControl<Item> {
+export class ViewerState<Item> {
     /** The dialog it shows them in. */
-    readonly dialog: DialogControl<string>;
+    readonly dialog: DialogState<string>;
     /** How the picture shown is scaled. */
     readonly scale: Scale;
     /** Whether the buttons and the strip are hidden, so the item stands alone. */
@@ -54,7 +54,7 @@ export class ViewerControl<Item> {
     /** Create a viewer that shows nothing yet. */
     constructor(options: ViewerOptions<Item>) {
         // show nothing in a dialog of its own
-        this.dialog = new DialogControl<string>();
+        this.dialog = new DialogState<string>();
         this.scale = new Scale();
         const [isAlone, setAlone] = createSignal(false, { ownedWrite: true });
         const [pull, setPull] = createSignal(0, { ownedWrite: true });
@@ -208,8 +208,8 @@ export class ViewerControl<Item> {
 }
 
 /** A viewer as its parts read it, whatever it shows. */
-export type ViewerState = Pick<
-    ViewerControl<never>,
+export type ViewerContextValue = Pick<
+    ViewerState<never>,
     | "dialog"
     | "scale"
     | "isAlone"
@@ -227,10 +227,10 @@ export type ViewerState = Pick<
 >;
 
 /** The nearest viewer, null outside one. */
-export const ViewerContext = createContext<ViewerState | null>(null);
+export const ViewerContext = createContext<ViewerContextValue | null>(null);
 
 /** Read the nearest viewer, refusing a part outside one. */
-export function useViewer(): ViewerState {
+export function useViewer(): ViewerContextValue {
     const viewer = useContext(ViewerContext);
     if (viewer === null) {
         throw new TypeError("a part of a viewer needs a viewer around it");

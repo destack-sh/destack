@@ -24,7 +24,7 @@ import {
 } from "@destack/view";
 import {
     AutocompleteContext,
-    AutocompleteControl,
+    AutocompleteState,
     type AutocompleteProperties,
     type AutocompleteValueProperties,
 } from "../autocomplete/index.ts";
@@ -38,7 +38,7 @@ import {
 import {
     ListBox,
     ListBoxContext,
-    ListBoxControl,
+    ListBoxState,
     ListBoxEmpty,
     ListBoxItem,
     ListBoxItemDescription,
@@ -298,16 +298,16 @@ export interface CommandPageEntry {
 }
 
 /** The search of a command and the pages it has opened over its root, after cmdk's pages. */
-export class CommandControl {
+export class CommandState {
     /** The search that filters the options. */
-    readonly search: AutocompleteControl;
+    readonly search: AutocompleteState;
     /** The pages opened over the root, the shown one last. */
     readonly pages: Accessor<readonly CommandPageEntry[]>;
     /** Replace the pages. */
     readonly #setPages: Setter<readonly CommandPageEntry[]>;
 
     /** Create the pages of a command over its search. */
-    constructor(search: AutocompleteControl) {
+    constructor(search: AutocompleteState) {
         // start on the root
         const [pages, setPages] = createSignal<readonly CommandPageEntry[]>([], {
             ownedWrite: true,
@@ -358,7 +358,7 @@ export class CommandControl {
 }
 
 /** The command around an element, null outside one. */
-const CommandContext = createContext<CommandControl | null>(null);
+const CommandContext = createContext<CommandState | null>(null);
 
 /** The properties of a command: its search, filtering and highlight. */
 export interface CommandProperties
@@ -427,7 +427,7 @@ export interface CommandGroupProperties extends CommandElementProperties<
 }
 
 /** Read the nearest command, refusing elements outside one. */
-export function useCommand(): CommandControl {
+export function useCommand(): CommandState {
     const command = useContext(CommandContext);
     if (command === null) {
         throw new TypeError("command parts need a command around them");
@@ -439,12 +439,12 @@ export function useCommand(): CommandControl {
 /** Render a searchable list of commands. */
 export function Command(properties: CommandProperties): JSX.Element {
     // steer one list box of options from the search, with the pages over it
-    const autocomplete = new AutocompleteControl({
+    const autocomplete = new AutocompleteState({
         get filter() {
             return properties.shouldFilter === false ? null : properties.filter;
         },
     });
-    const command = new CommandControl(autocomplete);
+    const command = new CommandState(autocomplete);
     const isOpen = useContext(OpenContext);
     createEffect(isOpen, (isShown, wasShown) => {
         // start over each time the overlay around opens again
@@ -453,7 +453,7 @@ export function Command(properties: CommandProperties): JSX.Element {
         }
     });
     const isDialog = useContext(CommandDialogContext);
-    const list = new ListBoxControl({
+    const list = new ListBoxState({
         autocomplete,
         get activeValue() {
             return properties.value;
@@ -565,7 +565,7 @@ export function CommandList(
 
     return (
         <ListBox
-            control={useListBox()}
+            state={useListBox()}
             data-slot="command-list"
             {...properties}
             xstyle={[styles.list, isDialog && dialogStyles.list, properties.xstyle]}

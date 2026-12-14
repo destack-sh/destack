@@ -104,7 +104,7 @@ export interface TimelineOptions {
 }
 
 /** A timeline as its parts read it: its window, rows, drags, focus, selection and links. */
-export class TimelineControl {
+export class TimelineState {
     /** The timeline's options. */
     readonly options: TimelineOptions;
     /** The time shown and how it maps onto the track. */
@@ -420,10 +420,10 @@ export interface TimelineRowPoint {
 }
 
 /** The nearest timeline, null outside one. */
-export const TimelineContext = createContext<TimelineControl | null>(null);
+export const TimelineContext = createContext<TimelineState | null>(null);
 
 /** A row as its parts read it: its item and its place among the visible rows. */
-export interface TimelineRowControl {
+export interface TimelineRowState {
     /** The row, which follows its item's changes. */
     readonly node: Accessor<TimelineNode>;
     /** The row's place among the visible rows. */
@@ -431,10 +431,10 @@ export interface TimelineRowControl {
 }
 
 /** The nearest row of a timeline, null outside one. */
-export const TimelineRowContext = createContext<TimelineRowControl | null>(null);
+export const TimelineRowContext = createContext<TimelineRowState | null>(null);
 
 /** A bar as its parts read it: its item, its place, and what drags it. */
-export interface TimelineBarControl {
+export interface TimelineBarState {
     /** The item's key. */
     readonly key: string;
     /** The item, as a drag previews it. */
@@ -478,10 +478,10 @@ export function leave(event: Event): void {
 export const TimelineTrackContext = createContext(false);
 
 /** The nearest bar of a timeline, null outside one. */
-export const TimelineBarContext = createContext<TimelineBarControl | null>(null);
+export const TimelineBarContext = createContext<TimelineBarState | null>(null);
 
 /** Read the nearest bar of a timeline, refusing a part outside one. */
-export function useTimelineBar(): TimelineBarControl {
+export function useTimelineBar(): TimelineBarState {
     const bar = useContext(TimelineBarContext);
     if (bar === null) {
         throw new TypeError("timeline bar part is invalid: renders outside a timeline's track");
@@ -491,17 +491,17 @@ export function useTimelineBar(): TimelineBarControl {
 }
 
 /** Read the nearest timeline, refusing a part outside one. */
-export function useTimeline(): TimelineControl {
-    const control = useContext(TimelineContext);
-    if (control === null) {
+export function useTimeline(): TimelineState {
+    const state = useContext(TimelineContext);
+    if (state === null) {
         throw new TypeError("timeline part is invalid: renders outside a timeline");
     }
 
-    return control;
+    return state;
 }
 
 /** Read the nearest row of a timeline and its place, refusing a part outside one. */
-export function useTimelineRow(): TimelineRowControl {
+export function useTimelineRow(): TimelineRowState {
     const row = useContext(TimelineRowContext);
     if (row === null) {
         throw new TypeError("timeline row part is invalid: renders outside a timeline's row");

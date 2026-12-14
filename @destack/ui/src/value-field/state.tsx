@@ -5,7 +5,7 @@ import * as style from "@destack/style";
 import { color, space } from "@destack/theme/tokens.stylex";
 import { type Accessor, createContext, type JSX, Show, useContext, useLocale } from "@destack/view";
 import { Button } from "../button/index.ts";
-import { useFieldControl } from "../field/control.ts";
+import { useFieldState } from "../field/state.ts";
 import { FieldLabel } from "../field/field.tsx";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../tooltip/index.ts";
 
@@ -130,7 +130,7 @@ export function ValueMixed(properties: {
 }): JSX.Element {
     // take the field's id, so its label names the mark as it names the input after it
     const locale = useLocale();
-    const field = useFieldControl();
+    const field = useFieldState();
 
     return (
         <Button

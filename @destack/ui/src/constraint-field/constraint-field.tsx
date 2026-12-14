@@ -10,7 +10,7 @@ import {
     defineComponent,
     type RenderProperties,
 } from "@destack/view/declare";
-import { useFieldControl } from "../field/control.ts";
+import { useFieldState } from "../field/state.ts";
 import { type ElementProperties, renderElement } from "../render/index.ts";
 
 /** How a box follows its container across and down. */
@@ -162,7 +162,7 @@ export const ConstraintField = defineComponent({
     ): JSX.Element {
         // follow the controlled constraints, else the field's own
         const locale = useLocale();
-        const fieldControl = useFieldControl();
+        const fieldState = useFieldState();
         const [value, setValue] = createControllableSignal<Constraints>({
             isControlled: () => "value" in properties,
             value: () => properties.value ?? START,
@@ -212,10 +212,10 @@ export const ConstraintField = defineComponent({
             {
                 role: "group" as const,
                 get id() {
-                    return fieldControl?.groupAttributes().id;
+                    return fieldState?.groupAttributes().id;
                 },
                 get "aria-labelledby"() {
-                    return fieldControl?.groupAttributes()["aria-labelledby"];
+                    return fieldState?.groupAttributes()["aria-labelledby"];
                 },
                 get children() {
                     return (

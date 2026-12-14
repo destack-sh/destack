@@ -20,7 +20,7 @@ import { Hover } from "../interaction/index.ts";
 import { HoverPopover } from "../popover/index.ts";
 import { type Anchor, Position, PositionAnchor, ANCHOR_PROPERTIES } from "../position/index.ts";
 import {
-    controlOf,
+    stateOf,
     OpenChange,
     type OpenChildren,
     type OpenProperties,
@@ -47,7 +47,7 @@ const HOVER_CARD_CONTENT_PROPERTIES = {
 };
 
 /** The hover card of the nearest hover card root, null outside one. */
-const HoverCardContext = createContext<HoverCardControl | null>(null);
+const HoverCardContext = createContext<HoverCardState | null>(null);
 
 /** The styles of a hover card. */
 const styles = style.create({
@@ -70,7 +70,7 @@ export interface HoverCardOptions extends OpenProperties {
 }
 
 /** A hover card: a popover a resting pointer opens, for one trigger or many. */
-export class HoverCardControl<Payload = unknown> extends HoverPopover<Payload> {
+export class HoverCardState<Payload = unknown> extends HoverPopover<Payload> {
     /** Create the state of a hover card, open when its options ask for it. */
     constructor(options: HoverCardOptions = {}) {
         super(
@@ -84,7 +84,7 @@ export class HoverCardControl<Payload = unknown> extends HoverPopover<Payload> {
 /** The properties of a hover card root, its open state included. */
 export interface HoverCardProperties<Payload = unknown> extends HoverCardOptions {
     /** The card that triggers elsewhere open, which holds the open state in the root's place. */
-    readonly control?: HoverCardControl<Payload>;
+    readonly state?: HoverCardState<Payload>;
     /** The trigger and content, or what it shows for the trigger it opened from. */
     readonly children?: OpenChildren<Payload>;
 }
@@ -92,7 +92,7 @@ export interface HoverCardProperties<Payload = unknown> extends HoverCardOptions
 /** The properties of a hover card's trigger, the native link's attributes included. */
 export type HoverCardTriggerProperties<Payload = unknown> = ElementProperties &
     Omit<JSX.AnchorHTMLAttributes<HTMLAnchorElement>, "class" | "style"> &
-    TriggerProperties<Payload, HoverCardControl<Payload>>;
+    TriggerProperties<Payload, HoverCardState<Payload>>;
 
 /** The properties of a hover card's content besides its declared ones: its anchor and gap. */
 export interface HoverCardContentAttributes extends Omit<
@@ -110,7 +110,7 @@ export interface HoverCardContentAttributes extends Omit<
 }
 
 /** Read the hover card of the nearest hover card root, refusing elements outside one. */
-export function useHoverCard(): HoverCardControl {
+export function useHoverCard(): HoverCardState {
     const card = useContext(HoverCardContext);
     if (card === null) {
         throw new TypeError("hover card elements need a hover card root around them");
@@ -124,7 +124,7 @@ export function HoverCard<Payload = unknown>(
     properties: HoverCardProperties<Payload>,
 ): JSX.Element {
     // take the caller's card, else one of its own
-    const card = controlOf(properties, () => new HoverCardControl<Payload>(properties));
+    const card = stateOf(properties, () => new HoverCardState<Payload>(properties));
 
     return (
         <HoverCardContext value={card}>{card.state.render(properties.children)}</HoverCardContext>
@@ -136,9 +136,9 @@ export function HoverCardTrigger<Payload = unknown>(
     properties: HoverCardTriggerProperties<Payload>,
 ): JSX.Element {
     // open its root's card, or the one it is given from elsewhere
-    const given = untrack(() => properties.control);
+    const given = untrack(() => properties.state);
     const card = given ?? useHoverCard();
-    const rest = omit(properties, "control", "payload");
+    const rest = omit(properties, "state", "payload");
     let element: HTMLElement | undefined;
     const change = (reason: OpenReason, target: HTMLElement, event?: Event) =>
         new OpenChange(reason, event, { element: target, payload: properties.payload });

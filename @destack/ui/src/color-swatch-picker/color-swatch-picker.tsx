@@ -15,9 +15,9 @@ import {
     type ListBoxItemAttributes,
     useListBox,
 } from "../list-box/index.ts";
-import { ColorPickerContext } from "../color-picker/control.ts";
+import { ColorPickerContext } from "../color-picker/state.ts";
 import { HUE_NAMES, nameOf } from "../color-picker/name.ts";
-import { useFieldValue, readChoice } from "../field/control.ts";
+import { useFieldValue, readChoice } from "../field/state.ts";
 import {
     type ComponentProperties,
     defineComponent,

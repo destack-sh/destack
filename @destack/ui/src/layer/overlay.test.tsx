@@ -1,6 +1,6 @@
 import { expect, test } from "@destack/test";
 import { render } from "@destack/view/test";
-import { FieldContext, FieldControl, useFieldControl } from "../field/control.ts";
+import { FieldContext, FieldState, useFieldState } from "../field/state.ts";
 import { JoinContext, useJoin } from "../join/index.ts";
 import { OpenChange, Overlay } from "./index.ts";
 
@@ -8,14 +8,14 @@ test("render apart from the trigger's group", () => {
     // read the field and the joining styles beside the trigger and inside the top layer
     const read: Record<string, readonly [boolean, unknown]> = {};
     const Probe = (properties: { readonly name: string }) => {
-        read[properties.name] = [useFieldControl() !== null, useJoin()()];
+        read[properties.name] = [useFieldState() !== null, useJoin()()];
 
         return undefined;
     };
     render(() => (
         <FieldContext
             value={
-                new FieldControl(
+                new FieldState(
                     () => false,
                     () => false,
                 )

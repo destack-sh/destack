@@ -240,7 +240,7 @@ export const MESSAGE_ALIGNS = {
 export type MessageAlign = keyof typeof MESSAGE_ALIGNS;
 
 /** The side of the nearest message and its actions, which its parts share. */
-class MessageControl {
+class MessageState {
     /** Read the side it stands at. */
     readonly align: () => MessageAlign;
     /** Whether a finger's long press shows its actions. */
@@ -413,7 +413,7 @@ class MessageControl {
 }
 
 /** The nearest message, null outside one. */
-const MessageContext = createContext<MessageControl | null>(null);
+const MessageContext = createContext<MessageState | null>(null);
 
 /** The properties of an element of a message, the native element's attributes included. */
 export type MessageElementProperties<Target extends HTMLElement = HTMLDivElement> = Omit<
@@ -447,17 +447,17 @@ export const Message = defineComponent({
         // show its actions on a long press by a finger, until a press elsewhere
         const rest = omit(properties, "align", "onSwipe");
         const locale = useLocale();
-        const control = new MessageControl(
+        const state = new MessageState(
             () => properties.align,
             () => properties.onSwipe,
             () => locale().direction,
             useEnvironment().clock,
         );
         const distance = (): string =>
-            `${String(locale().direction === "rtl" ? -control.pull() : control.pull())}px`;
+            `${String(locale().direction === "rtl" ? -state.pull() : state.pull())}px`;
 
         return (
-            <MessageContext value={control}>
+            <MessageContext value={state}>
                 {renderElement(
                     "div",
                     "message",
@@ -467,19 +467,19 @@ export const Message = defineComponent({
                         text.sm,
                         styles.message,
                         properties.align === "end" && styles.end,
-                        control.hasActions() && styles.actionable,
+                        state.hasActions() && styles.actionable,
                         properties.onSwipe !== undefined && styles.swipeable,
-                        control.pull() > 0 && styles.pulled(distance()),
+                        state.pull() > 0 && styles.pulled(distance()),
                     ],
-                    mergeProperties(control.attributes(), {
+                    mergeProperties(state.attributes(), {
                         get "data-align"() {
                             return properties.align;
                         },
                         get "data-active"() {
-                            return control.isActive() ? "" : undefined;
+                            return state.isActive() ? "" : undefined;
                         },
                         get "data-swiping"() {
-                            return control.pull() > 0 ? "" : undefined;
+                            return state.pull() > 0 ? "" : undefined;
                         },
                     }),
                 )}
@@ -614,9 +614,9 @@ export type MessageToolbarProperties = ComponentProperties<typeof MessageToolbar
 
 /** Read the side of the nearest message, the start outside one. */
 export function useMessageAlign(): () => MessageAlign {
-    const control = useContext(MessageContext);
+    const state = useContext(MessageContext);
 
-    return () => control?.align() ?? Message.defaults.align;
+    return () => state?.align() ?? Message.defaults.align;
 }
 
 /** Render the messages of one person in a row. */

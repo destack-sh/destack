@@ -6,7 +6,7 @@ import {
     AudioPlayer,
     Player,
     PlayerAudio,
-    PlayerControl,
+    PlayerState,
     PlayerTitle,
     seekTo,
     usePlayer,
@@ -138,13 +138,13 @@ test("offer what comes before and after", () => {
 test("seek by action", async () => {
     stubPopovers();
     const actions = new ActionRegistry();
-    const control = new PlayerControl();
-    const { container } = render(() => <AudioPlayer source="/one.mp3" control={control} />, {
+    const state = new PlayerState();
+    const { container } = render(() => <AudioPlayer source="/one.mp3" state={state} />, {
         actions,
     });
     await actions.run(seekTo, container.querySelector("[data-slot=audio-player]"), { time: 80 });
 
-    expect(control.time()).toBe(80);
+    expect(state.time()).toBe(80);
 });
 
 /** Tell how much of a sound is left. */

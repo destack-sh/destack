@@ -10,7 +10,7 @@ import { Icon } from "../icon/index.ts";
 import type { InputProperties } from "../input/index.ts";
 import { ListBox, ListBoxItem } from "../list-box/index.ts";
 import { Popover, PopoverAnchor, PopoverContent } from "../popover/index.ts";
-import { useFilter } from "./control.ts";
+import { useFilter } from "./state.ts";
 import { FilterText, type FilterToken } from "./text.ts";
 
 /** The width of an idle field: its icon, a gap and the placeholder, at the end of a bar. */
@@ -99,9 +99,9 @@ export type FilterInputProperties = Omit<
 /** Render the nearest filter as text a person writes, such as `status:todo -priority:low`. */
 export function FilterInput(properties: FilterInputProperties): JSX.Element {
     // read the filter's text, the person's own while they write
-    const control = useFilter();
+    const state = useFilter();
     const locale = useLocale();
-    const form = createMemo(() => new FilterText(control, locale()));
+    const form = createMemo(() => new FilterText(state, locale()));
     const label = () => properties["aria-label"] ?? locale().render(t.context("label")`Search`);
     const [draft, setDraft] = createSignal<string | undefined>(undefined, { ownedWrite: true });
     const written = () => draft() ?? form().print();
@@ -118,7 +118,7 @@ export function FilterInput(properties: FilterInputProperties): JSX.Element {
     // take what the person writes as the filter
     const type = (next: string) => {
         setDraft(next);
-        control.edit(form().read(next).root);
+        state.edit(form().read(next).root);
     };
 
     // write a chosen completion in place of its word, a space after a whole value

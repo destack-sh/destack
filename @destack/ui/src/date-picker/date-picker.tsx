@@ -25,7 +25,7 @@ import {
     type DateRange,
 } from "../calendar/index.ts";
 import { DateField } from "../date-field/index.ts";
-import { FieldContext, useFieldControl } from "../field/control.ts";
+import { FieldContext, useFieldState } from "../field/state.ts";
 import type { OpenProperties } from "../layer/index.ts";
 import { Popover, PopoverContent, PopoverTrigger, usePopover } from "../popover/index.ts";
 import { bareDateSegmentStyle, dateSegmentBoxStyle } from "../date-segment/index.ts";
@@ -208,7 +208,7 @@ function DatePickerFields(properties: {
 }): JSX.Element {
     // label the group by its field's label, else by the picker's name
     const locale = useLocale();
-    const field = useFieldControl();
+    const field = useFieldState();
     const picker = properties.properties;
     const isDisabled = (): boolean => picker.disabled === true || field?.isDisabled() === true;
     const range = (): DateRange | undefined =>
@@ -302,7 +302,7 @@ function DatePickerTrigger(properties: {
 }): JSX.Element {
     // read the locale and the ids naming the button
     const locale = useLocale();
-    const field = useFieldControl();
+    const field = useFieldState();
     const picker = properties.properties;
     const labelId = createUniqueId();
     const valueId = createUniqueId();

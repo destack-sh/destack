@@ -7,7 +7,7 @@ import { createSignal, flush } from "@destack/view";
 import { render, stubPopovers } from "@destack/view/test";
 import {
     Filter,
-    FilterControl,
+    FilterState,
     type FilterSet,
     matchesFilter,
     FilterGroup,
@@ -53,7 +53,7 @@ const ENGLISH = Localization.of(Locale.parse("en"), [], { timeZone: "UTC" });
 
 /** Read a condition's rules: each field, its operator and its values, sets as lists. */
 function read(where: JsonCondition): unknown {
-    const root = new FilterControl({ filters: FILTERS, value: where }).root();
+    const root = new FilterState({ filters: FILTERS, value: where }).root();
 
     return root.match === "OR" ? { OR: rulesOf(root) } : rulesOf(root);
 }
@@ -100,7 +100,7 @@ test("read written conditions", () => {
 test("write edited conditions", () => {
     const given: JsonCondition[] = [];
     const [where, setWhere] = createSignal<JsonCondition>({ author: { name: "Ada" } });
-    const control = new FilterControl({
+    const filter = new FilterState({
         filters: FILTERS,
         get value() {
             return where();
@@ -112,23 +112,23 @@ test("write edited conditions", () => {
     });
     const rule = () => {
         flush();
-        const last = present(control.root().items.at(-1), "the last condition");
+        const last = present(filter.root().items.at(-1), "the last condition");
         if (last.kind !== "rule") {
             throw new TypeError("the last condition is not of one field");
         }
 
         return last;
     };
-    const added = control.add("state");
+    const added = filter.add("state");
     const unfinished = [given.length, rule().values, rule().id === added];
-    control.set(rule(), ["open"]);
-    control.set(rule(), ["open", "done"]);
-    const comparisons = control.comparisons("state");
-    control.compare(rule(), present(comparisons[1], "is not"));
-    control.compare(rule(), present(comparisons[2], "is empty"));
-    control.remove(rule().id);
+    filter.set(rule(), ["open"]);
+    filter.set(rule(), ["open", "done"]);
+    const comparisons = filter.comparisons("state");
+    filter.compare(rule(), present(comparisons[1], "is not"));
+    filter.compare(rule(), present(comparisons[2], "is empty"));
+    filter.remove(rule().id);
     flush();
-    control.clear();
+    filter.clear();
 
     expect([unfinished, given]).toEqual([
         [0, [], true],
@@ -157,9 +157,9 @@ test("read back every comparison it writes", () => {
         isPinned: [true],
     };
     const lost = FILTERS.map(({ input }) => input.name).flatMap((field) => {
-        const control = new FilterControl({ filters: FILTERS });
+        const filter = new FilterState({ filters: FILTERS });
 
-        return control.comparisons(field).flatMap((comparison) => {
+        return filter.comparisons(field).flatMap((comparison) => {
             const given = field === "due" && comparison.arity === "one" ? [5] : values[field];
             const count = { none: 0, one: 1, span: 1, range: 2, many: 2 }[comparison.arity];
             const wanted =
@@ -180,8 +180,8 @@ test("read back every comparison it writes", () => {
 
 test("match rows like the engine", () => {
     const moment = { now: Date.UTC(2026, 10, 25, 12), timeZone: "UTC" };
-    const control = new FilterControl({ filters: FILTERS });
-    const within = present(control.comparisons("due")[0], "within");
+    const filter = new FilterState({ filters: FILTERS });
+    const within = present(filter.comparisons("due")[0], "within");
     const due = (span: string): JsonCondition => ({ due: present(within.write([span]), span) });
     const row = { title: "Book", state: "open", due: Date.UTC(2026, 10, 26, 8) };
 
@@ -265,7 +265,7 @@ test("pick one value of a field as a facet", () => {
     const [where, setWhere] = createSignal<JsonCondition>({
         AND: [{ estimate: 2 }, { state: { in: ["open", "done"] } }],
     });
-    const control = new FilterControl({
+    const filter = new FilterState({
         filters: FILTERS,
         get value() {
             return where();
@@ -279,15 +279,15 @@ test("pick one value of a field as a facet", () => {
         pick();
         flush();
 
-        return [control.picked("state"), control.without("state")];
+        return [filter.picked("state"), filter.without("state")];
     };
 
     // several values pick none, and each pick replaces the field's own rule alone
     expect([
-        [control.picked("state"), control.without("state")],
-        step(() => control.pick("state", "done")),
-        step(() => control.pick("state", null)),
-        step(() => control.pick("state", undefined)),
+        [filter.picked("state"), filter.without("state")],
+        step(() => filter.pick("state", "done")),
+        step(() => filter.pick("state", null)),
+        step(() => filter.pick("state", undefined)),
         given,
     ]).toEqual([
         [undefined, { estimate: 2 }],
@@ -303,16 +303,16 @@ test("pick one value of a field as a facet", () => {
 });
 
 test("read only what a pick writes as picked", () => {
-    const control = new FilterControl({
+    const filter = new FilterState({
         filters: FILTERS,
         defaultValue: { state: { OR: [{ ne: "done" }, { isNull: true }] } },
     });
-    const excluded = control.picked("state");
-    control.pick("state", "open");
+    const excluded = filter.picked("state");
+    filter.pick("state", "open");
     flush();
 
     // read a rule excluding a value as no pick, which a pick replaces
-    expect([excluded, control.picked("state"), rulesOf(control.root())]).toEqual([
+    expect([excluded, filter.picked("state"), rulesOf(filter.root())]).toEqual([
         undefined,
         "open",
         [["state", "is", "open"]],
@@ -320,15 +320,15 @@ test("read only what a pick writes as picked", () => {
 });
 
 test("pick a value beside conditions of which any holds", () => {
-    const control = new FilterControl({
+    const filter = new FilterState({
         filters: FILTERS,
         defaultValue: { OR: [{ state: "open" }, { estimate: 2 }] },
     });
-    control.pick("state", "done");
+    filter.pick("state", "done");
     flush();
 
     // leave the alternatives whole, the pick beside them
-    expect([control.picked("state"), rulesOf(control.root()), control.without("state")]).toEqual([
+    expect([filter.picked("state"), rulesOf(filter.root()), filter.without("state")]).toEqual([
         "done",
         [
             {
@@ -344,20 +344,20 @@ test("pick a value beside conditions of which any holds", () => {
 });
 
 test("offer spans and choices", () => {
-    const control = new FilterControl({ filters: FILTERS });
-    const id = control.add("state", ["done"]);
+    const filter = new FilterState({ filters: FILTERS });
+    const id = filter.add("state", ["done"]);
     flush();
-    const set = control.addSet();
+    const set = filter.addSet();
     flush();
-    control.add("estimate", [2], set);
+    filter.add("estimate", [2], set);
     flush();
 
     expect([
-        control.suggestions("state", ENGLISH).map(({ title }) => title),
-        control.suggestions("due", ENGLISH).length,
-        control.suggestions("title", ENGLISH),
-        rulesOf(control.root()),
-        control.root().items[0]?.id === id,
+        filter.suggestions("state", ENGLISH).map(({ title }) => title),
+        filter.suggestions("due", ENGLISH).length,
+        filter.suggestions("title", ENGLISH),
+        rulesOf(filter.root()),
+        filter.root().items[0]?.id === id,
     ]).toEqual([
         ["Open", "Done"],
         10,
@@ -384,7 +384,7 @@ test("resolve the objects a condition names", async () => {
         within: undefined,
         under: undefined,
     });
-    const control = new FilterControl(
+    const filter = new FilterState(
         { filters: [person], defaultValue: { owner: { id: "ada" } } },
         async (value) => {
             searched.push(value.where);
@@ -392,13 +392,13 @@ test("resolve the objects a condition names", async () => {
             return [{ value: ada, title: "Ada" }];
         },
     );
-    control.resolve("owner", ["ada"]);
+    filter.resolve("owner", ["ada"]);
     await Promise.resolve();
     flush();
 
     // name the person by identifier once found, and find no one twice
-    control.resolve("owner", ["ada"]);
-    expect([control.choices("owner", ENGLISH), searched]).toEqual([
+    filter.resolve("owner", ["ada"]);
+    expect([filter.choices("owner", ENGLISH), searched]).toEqual([
         [{ value: "ada", title: "Ada" }],
         [{ id: { in: ["ada"] } }],
     ]);

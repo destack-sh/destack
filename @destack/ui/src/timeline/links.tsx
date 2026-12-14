@@ -4,7 +4,7 @@ import { t } from "@destack/locale";
 import * as style from "@destack/style";
 import { color, swatch } from "@destack/theme/tokens.stylex";
 import { createMemo, createUniqueId, For, type JSX, Show, untrack, useLocale } from "@destack/view";
-import { useTimeline } from "./control.ts";
+import { useTimeline } from "./state.ts";
 import { TimelineItem } from "./tree.ts";
 import { places } from "./places.ts";
 import { LINK_BEND, MILESTONE_PIXELS } from "./bar.tsx";
@@ -64,11 +64,11 @@ export function TimelineLinkLayer(properties: {
     readonly xstyle?: style.Styles;
 }): JSX.Element {
     // place each link whose two items are visible rows, from its source edge to its target edge
-    const control = useTimeline();
+    const state = useTimeline();
     const locale = useLocale();
     const arrow = createUniqueId();
     const indexOf = createMemo(
-        () => new Map(control.tree.rows().map((row, index) => [row.item.key, index])),
+        () => new Map(state.tree.rows().map((row, index) => [row.item.key, index])),
     );
     const sign = () => (locale().direction === "rtl" ? -1 : 1);
     const pathOf = (
@@ -76,11 +76,11 @@ export function TimelineLinkLayer(properties: {
         to: { readonly key: string; readonly edge: ScheduleEdge },
     ): string | undefined => {
         // find both bars' rows and lanes, leaving out items gone or undated and rows a fold hides
-        const width = control.window.width();
-        const ends = [from, to].map((end) => control.tree.items().get(end.key));
+        const width = state.window.width();
+        const ends = [from, to].map((end) => state.tree.items().get(end.key));
         const isDrawn = ends.every((item) => item !== undefined && TimelineItem.isDated(item));
         const [source, target] = isDrawn
-            ? [control.tree.where(from.key), control.tree.where(to.key)]
+            ? [state.tree.where(from.key), state.tree.where(to.key)]
             : [undefined, undefined];
         const fromIndex = source === undefined ? undefined : indexOf().get(source.row);
         const toIndex = target === undefined ? undefined : indexOf().get(target.row);
@@ -96,22 +96,22 @@ export function TimelineLinkLayer(properties: {
 
         // read an edge's place along the track, mirrored right to left
         const xOf = (key: string, edge: ScheduleEdge) => {
-            const drawn = control.tree.drawn(control.drag.preview(key));
-            const x = control.window.share(edge === "start" ? drawn.start : drawn.end) * width;
+            const drawn = state.tree.drawn(state.drag.preview(key));
+            const x = state.window.share(edge === "start" ? drawn.start : drawn.end) * width;
 
             return sign() === 1 ? x : width - x;
         };
 
         // stop short of a milestone's diamond by half its diagonal
-        const dropped = control.drag.preview(to.key);
+        const dropped = state.drag.preview(to.key);
         const isMilestone = dropped.start !== undefined && dropped.start === dropped.end;
         const short = isMilestone ? (MILESTONE_PIXELS / 2) * Math.SQRT2 : 0;
         const startX = xOf(from.key, from.edge);
         const endX = xOf(to.key, to.edge) + sign() * (to.edge === "start" ? -short : short);
-        const heightOf = (index: number) => control.rowHeight(nth(control.tree.rows(), index));
+        const heightOf = (index: number) => state.rowHeight(nth(state.tree.rows(), index));
         const targetHeight = heightOf(toIndex);
-        const targetTop = control.rowTop(toIndex) + target.lane * targetHeight;
-        const startY = control.rowTop(fromIndex) + (source.lane + 0.5) * heightOf(fromIndex);
+        const targetTop = state.rowTop(toIndex) + target.lane * targetHeight;
+        const startY = state.rowTop(fromIndex) + (source.lane + 0.5) * heightOf(fromIndex);
         const endY = targetTop + targetHeight / 2;
 
         // run out of the source edge and into the target's edge from outside
@@ -133,7 +133,7 @@ export function TimelineLinkLayer(properties: {
 
     // draw each link whose items are drawn, keyed by its two items
     const links = createMemo(() =>
-        (control.options.links ?? []).flatMap((link) => {
+        (state.options.links ?? []).flatMap((link) => {
             const edges = ScheduleLink.edges(link.type);
             const path = pathOf(
                 { key: link.from, edge: edges.from },
@@ -146,7 +146,7 @@ export function TimelineLinkLayer(properties: {
 
     // draw a link being drawn from its edge to the edge it aims at
     const drawing = () => {
-        const operation = control.drag.manager.operation();
+        const operation = state.drag.manager.operation();
         const target = operation?.target;
 
         return operation?.kind === "link" &&
@@ -156,8 +156,8 @@ export function TimelineLinkLayer(properties: {
             ? pathOf(operation.from, target)
             : undefined;
     };
-    const isDeletable = untrack(() => control.options.onLinkDelete !== undefined);
-    const isOpenable = untrack(() => control.options.onLinkAction !== undefined);
+    const isDeletable = untrack(() => state.options.onLinkDelete !== undefined);
+    const isOpenable = untrack(() => state.options.onLinkAction !== undefined);
     const isFocusable = isDeletable || isOpenable;
     const shortcuts = [
         ...(isDeletable ? ["Delete", "Backspace"] : []),
@@ -165,7 +165,7 @@ export function TimelineLinkLayer(properties: {
     ];
     const highlighted = `${arrow}-highlighted`;
     const isHighlighted = (link: ScheduleLink): boolean => {
-        const current = control.highlight();
+        const current = state.highlight();
 
         return current !== undefined && ScheduleLink.equals(current, link);
     };
@@ -173,8 +173,8 @@ export function TimelineLinkLayer(properties: {
     return (
         <svg
             data-slot="timeline-link-layer"
-            height={control.rowTop(control.tree.rows().length)}
-            {...style.attrs(styles.links, places.track(control.labelArea()), properties.xstyle)}
+            height={state.rowTop(state.tree.rows().length)}
+            {...style.attrs(styles.links, places.track(state.labelArea()), properties.xstyle)}
         >
             <defs>
                 <marker
@@ -211,7 +211,7 @@ export function TimelineLinkLayer(properties: {
                         aria-keyshortcuts={isFocusable ? shortcuts.join(" ") : undefined}
                         tabindex={isFocusable ? 0 : undefined}
                         aria-label={locale().render(
-                            t`${control.tree.item(entry().link.from).label} to ${control.tree.item(entry().link.to).label}`,
+                            t`${state.tree.item(entry().link.from).label} to ${state.tree.item(entry().link.to).label}`,
                         )}
                         aria-hidden={isFocusable ? undefined : "true"}
                         data-highlighted={isHighlighted(entry().link) ? "" : undefined}
@@ -219,17 +219,17 @@ export function TimelineLinkLayer(properties: {
                             // remove the link with Delete or Backspace, or open it with Enter
                             if (event.key === "Delete" || event.key === "Backspace") {
                                 event.preventDefault();
-                                control.options.onLinkDelete?.(entry().link);
+                                state.options.onLinkDelete?.(entry().link);
                             } else if (event.key === "Enter") {
                                 event.preventDefault();
-                                control.options.onLinkAction?.(entry().link);
+                                state.options.onLinkAction?.(entry().link);
                             }
                         }}
-                        onDblClick={() => control.options.onLinkAction?.(entry().link)}
-                        onPointerEnter={() => control.setHighlight(entry().link)}
-                        onPointerLeave={() => control.setHighlight(undefined)}
-                        onFocus={() => control.setHighlight(entry().link)}
-                        onBlur={() => control.setHighlight(undefined)}
+                        onDblClick={() => state.options.onLinkAction?.(entry().link)}
+                        onPointerEnter={() => state.setHighlight(entry().link)}
+                        onPointerLeave={() => state.setHighlight(undefined)}
+                        onFocus={() => state.setHighlight(entry().link)}
+                        onBlur={() => state.setHighlight(undefined)}
                         {...style.attrs(isFocusable && styles.linkTarget)}
                     >
                         <path d={entry().path} {...style.attrs(styles.linkHit)} />

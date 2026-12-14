@@ -588,7 +588,7 @@ export interface BoardItemProperties extends SortableElementProperties<
 }
 
 /** The cards of a board by cell, the one focused card, the selection and composers. */
-export class BoardControl {
+export class BoardState {
     /** The cards of cells without a virtual list, in document order. */
     readonly cards: CollectionBuilder<BoardCard>;
     /** The mounted cards of cells with a virtual list, which their elements come from. */
@@ -1495,27 +1495,27 @@ export class BoardControl {
 /** The keys that move the focus on a board: along a cell, across columns, and across lanes. */
 class BoardDelegate implements KeyboardDelegate<string> {
     /** The board, whose shown cells the keys follow. */
-    readonly #control: BoardControl;
+    readonly #board: BoardState;
     /** The shown cards' keys by lane and column, read once per change to the cards. */
     readonly #grid: Accessor<readonly (readonly (readonly string[])[])[]>;
 
     /** Follow a board's shown cells. */
-    constructor(control: BoardControl) {
+    constructor(board: BoardState) {
         // lay the shown cells out lane by lane, column by column
-        this.#control = control;
+        this.#board = board;
         this.#grid = createMemo(() => {
             // read the shown lanes, one row without lanes, and the shown columns
-            const lanes = control.lanes.items().map((lane) => lane.key);
+            const lanes = board.lanes.items().map((lane) => lane.key);
             const rows: (string | undefined)[] =
                 lanes.length === 0
                     ? [undefined]
-                    : lanes.filter((lane) => !control.isLaneCollapsed(lane));
-            const columns = control.columns
+                    : lanes.filter((lane) => !board.isLaneCollapsed(lane));
+            const columns = board.columns
                 .items()
                 .map((column) => column.key)
-                .filter((column) => !control.isHidden(column));
+                .filter((column) => !board.isHidden(column));
 
-            return rows.map((lane) => columns.map((column) => control.keysIn({ column, lane })));
+            return rows.map((lane) => columns.map((column) => board.keysIn({ column, lane })));
         });
     }
 
@@ -1573,12 +1573,12 @@ class BoardDelegate implements KeyboardDelegate<string> {
 
     /** Report whether a card shows and takes the focus. */
     has(key: string): boolean {
-        return this.#control.isShown(key);
+        return this.#board.isShown(key);
     }
 }
 
 /** The nearest board, null outside one. */
-const BoardContext = createContext<BoardControl | null>(null);
+const BoardContext = createContext<BoardState | null>(null);
 
 /** The nearest column, which its header and cards read. */
 const BoardColumnContext = createContext<BoardColumnTrack | null>(null);
@@ -1593,12 +1593,12 @@ const BoardCellContext = createContext<BoardCell | null>(null);
 export function Board(properties: BoardProperties): JSX.Element {
     // move one focus across the cards and run the board's keys, after the keys a drag takes
     const locale = useLocale();
-    const control = new BoardControl(properties, locale, useActions());
-    const handlers = control.handleActions(() => locale().direction);
+    const board = new BoardState(properties, locale, useActions());
+    const handlers = board.handleActions(() => locale().direction);
 
     // refuse a second hidden list once one replacing another has settled
     createEffect(
-        () => control.hiddenListCount(),
+        () => board.hiddenListCount(),
         (count) => {
             if (count > 1) {
                 throw new TypeError("a board has one BoardHiddenList, and this board has two");
@@ -1608,7 +1608,7 @@ export function Board(properties: BoardProperties): JSX.Element {
 
     // refuse columns that hide with no list to hide into, as menus mount and columns hide
     createEffect(
-        () => control.isMissingHiddenList(),
+        () => board.isMissingHiddenList(),
         (isMissing) => {
             if (isMissing) {
                 throw new TypeError(
@@ -1618,14 +1618,14 @@ export function Board(properties: BoardProperties): JSX.Element {
         },
     );
     const keys = {
-        onKeyDown: (event: KeyboardEvent) => control.keyDown(event, locale().direction),
+        onKeyDown: (event: KeyboardEvent) => board.keyDown(event, locale().direction),
         onFocusOut: (event: FocusEvent & { readonly currentTarget: Element }) =>
-            control.focus.focusOut(event),
+            board.focus.focusOut(event),
         onFocusIn: (event: FocusEvent) => {
             // follow the focus off the cards onto another control inside the board
             const target = event.target instanceof Element ? event.target : null;
             if (target?.closest("[data-slot=board-item]") === null) {
-                control.focus.focusAway();
+                board.focus.focusAway();
             }
         },
     };
@@ -1655,11 +1655,11 @@ export function Board(properties: BoardProperties): JSX.Element {
     );
 
     return (
-        <BoardContext value={control}>
+        <BoardContext value={board}>
             <Sortable
-                ref={[(element: HTMLElement) => control.setRoot(element), ...handlers]}
+                ref={[(element: HTMLElement) => board.setRoot(element), ...handlers]}
                 data-slot="board"
-                onMove={(move) => control.drop(move)}
+                onMove={(move) => board.drop(move)}
                 {...mergeProperties(keys, rest)}
                 xstyle={[styles.board, properties.xstyle]}
             >
@@ -1680,16 +1680,16 @@ export function BoardLoading(
 export function BoardColumnList(
     properties: SortableElementProperties<JSX.HTMLAttributes<HTMLDivElement>>,
 ): JSX.Element {
-    const control = useBoard();
+    const board = useBoard();
     const rest = omit(properties, "id", "xstyle");
 
     return (
         <SortableContainer
-            id={control.columnsId()}
+            id={board.columnsId()}
             data-slot="board-column-list"
             orientation="horizontal"
-            accepts={[control.columnType]}
-            {...(control.properties.label === undefined ? {} : { label: control.properties.label })}
+            accepts={[board.columnType]}
+            {...(board.properties.label === undefined ? {} : { label: board.properties.label })}
             {...rest}
             xstyle={[styles.columns, properties.xstyle]}
         />
@@ -1701,17 +1701,17 @@ export function BoardHiddenList(
     properties: SortableElementProperties<JSX.HTMLAttributes<HTMLDivElement>>,
 ): JSX.Element {
     // list the hidden columns in the board's order, the list a place columns hide into
-    const control = useBoard();
-    control.addHiddenList();
+    const board = useBoard();
+    board.addHiddenList();
     const rest = omit(properties, "children");
     const locale = useLocale();
     const { manager } = useSortable();
-    const hidden = () => control.columns.items().filter((column) => control.isHidden(column.key));
+    const hidden = () => board.columns.items().filter((column) => board.isHidden(column.key));
 
     // mark the row a drag aims at
     const isAimed = (column: string) => {
         const target = manager.operation()?.target;
-        const cell = target === undefined ? undefined : control.cellOfId(target.droppable);
+        const cell = target === undefined ? undefined : board.cellOfId(target.droppable);
 
         return cell?.column === column;
     };
@@ -1738,7 +1738,7 @@ export function BoardHiddenList(
                                             ownedWrite: true,
                                         },
                                     );
-                                    control.addHiddenRow(column.key, row);
+                                    board.addHiddenRow(column.key, row);
 
                                     return (
                                         <div
@@ -1756,7 +1756,7 @@ export function BoardHiddenList(
                                             </span>
                                             <span {...style.attrs(styles.count)}>
                                                 {locale().number(
-                                                    control.count({ column: column.key }),
+                                                    board.count({ column: column.key }),
                                                 )}
                                             </span>
                                             <button
@@ -1765,7 +1765,7 @@ export function BoardHiddenList(
                                                 aria-label={locale().render(
                                                     t`Show ${column.label()}`,
                                                 )}
-                                                onClick={() => control.toggleHidden(column.key)}
+                                                onClick={() => board.toggleHidden(column.key)}
                                                 {...style.attrs(
                                                     state.hover,
                                                     styles.toggle,
@@ -1789,7 +1789,7 @@ export function BoardHiddenList(
 /** Render a column of the nearest board: its header, and its cards on a board without lanes. */
 export function BoardColumn(properties: BoardColumnProperties): JSX.Element {
     // add the column to the board's order of columns
-    const control = useBoard();
+    const board = useBoard();
     const rest = omit(properties, "id", "label", "limit", "xstyle", "children");
     let element: HTMLElement | undefined;
     const column: BoardColumnTrack = {
@@ -1798,13 +1798,13 @@ export function BoardColumn(properties: BoardColumnProperties): JSX.Element {
         limit: () => properties.limit,
         element: () => element,
     };
-    control.addColumn(column);
+    board.addColumn(column);
     const id = column.key;
 
     // hide the column where a column menu offers it
     const hiding = handle(hideColumn, {
-        isEnabled: () => control.hasColumnMenu(),
-        run: () => control.toggleHidden(id),
+        isEnabled: () => board.hasColumnMenu(),
+        run: () => board.toggleHidden(id),
     });
 
     return (
@@ -1812,12 +1812,12 @@ export function BoardColumn(properties: BoardColumnProperties): JSX.Element {
             <BoardCellContext value={{ column: id, lane: undefined }}>
                 <SortableItem
                     id={id}
-                    type={control.columnType}
-                    disabled={control.properties.onColumnMove === undefined}
+                    type={board.columnType}
+                    disabled={board.properties.onColumnMove === undefined}
                     label={properties.label}
                     data-slot="board-column"
-                    data-hidden={control.isHidden(id) ? "" : undefined}
-                    data-over={control.isOver(id) ? "" : undefined}
+                    data-hidden={board.isHidden(id) ? "" : undefined}
+                    data-over={board.isOver(id) ? "" : undefined}
                     {...mergeProperties(
                         {
                             ref: (created: HTMLDivElement) => {
@@ -1829,9 +1829,9 @@ export function BoardColumn(properties: BoardColumnProperties): JSX.Element {
                     )}
                     xstyle={[
                         styles.column,
-                        control.lanes.size() > 0 && styles.columnBare,
-                        control.isHidden(id) && styles.hidden,
-                        control.isOver(id) && styles.over,
+                        board.lanes.size() > 0 && styles.columnBare,
+                        board.isHidden(id) && styles.hidden,
+                        board.isOver(id) && styles.over,
                         properties.xstyle,
                     ]}
                 >
@@ -1856,12 +1856,12 @@ export function BoardColumnCount(
     properties: SortableElementProperties<JSX.HTMLAttributes<HTMLSpanElement>>,
 ): JSX.Element {
     // write the count, and the limit it should stay within
-    const control = useBoard();
+    const board = useBoard();
     const column = useBoardColumn();
     const locale = useLocale();
     const rest = omit(properties, "children");
     const count = () => {
-        const cards = locale().number(control.count({ column: column.key }));
+        const cards = locale().number(board.count({ column: column.key }));
         const limit = column.limit();
 
         return limit === undefined
@@ -1873,13 +1873,13 @@ export function BoardColumnCount(
         "span",
         "board-column-count",
         rest,
-        () => [styles.count, control.isOver(column.key) && styles.countOver],
+        () => [styles.count, board.isOver(column.key) && styles.countOver],
         {
             get "data-over"() {
-                return control.isOver(column.key) ? "" : undefined;
+                return board.isOver(column.key) ? "" : undefined;
             },
             get "aria-label"() {
-                return control.isOver(column.key)
+                return board.isOver(column.key)
                     ? locale().render(t`${count()}, over the limit`)
                     : undefined;
             },
@@ -1899,10 +1899,10 @@ export interface BoardColumnMenuProperties {
 /** Render the nearest column's menu behind a button that shows on hover: Hide, and the owner's. */
 export function BoardColumnMenu(properties: BoardColumnMenuProperties): JSX.Element {
     // hide the column from its menu, which the owner adds its own items to
-    const control = useBoard();
+    const board = useBoard();
     const column = useBoardColumn();
     const locale = useLocale();
-    control.addColumnMenu();
+    board.addColumnMenu();
 
     return (
         <DropdownMenu>
@@ -1932,11 +1932,11 @@ export function BoardColumnAdd(
     properties: SortableElementProperties<JSX.ButtonHTMLAttributes<HTMLButtonElement>>,
 ): JSX.Element {
     // open the column's top composer, else its end one, where the column has one
-    const control = useBoard();
+    const board = useBoard();
     const column = useBoardColumn();
     const locale = useLocale();
     const rest = omit(properties, "children");
-    const composer = () => control.newComposerIn(column.key);
+    const composer = () => board.newComposerIn(column.key);
     let element: HTMLButtonElement | undefined;
 
     return (
@@ -1960,7 +1960,7 @@ export function BoardColumnAdd(
                         {
                             ref: (created: HTMLButtonElement) => (element = created),
                             onClick: () =>
-                                control.setComposing({
+                                board.setComposing({
                                     composer: id(),
                                     opener: {
                                         kind: "button",
@@ -1989,7 +1989,7 @@ export function BoardColumnHandle(properties: SortableHandleProperties): JSX.Ele
 /** Render a lane of the nearest board: its header, then a cell per column. */
 export function BoardLane(properties: BoardLaneProperties): JSX.Element {
     // add the lane to the board's order of lanes
-    const control = useBoard();
+    const board = useBoard();
     const rest = omit(properties, "id", "label");
     let element: HTMLElement | undefined;
     const lane: BoardTrack = {
@@ -1997,7 +1997,7 @@ export function BoardLane(properties: BoardLaneProperties): JSX.Element {
         label: () => properties.label,
         element: () => element,
     };
-    control.addLane(lane);
+    board.addLane(lane);
 
     return (
         <BoardLaneContext value={lane}>
@@ -2013,7 +2013,7 @@ export function BoardLane(properties: BoardLaneProperties): JSX.Element {
                             return properties.label;
                         },
                         get "data-collapsed"() {
-                            return control.isLaneCollapsed(lane.key) ? "" : undefined;
+                            return board.isLaneCollapsed(lane.key) ? "" : undefined;
                         },
                     },
                     { ref: (created: HTMLDivElement) => (element = created) },
@@ -2037,14 +2037,14 @@ export function BoardLaneCount(
     properties: SortableElementProperties<JSX.HTMLAttributes<HTMLSpanElement>>,
 ): JSX.Element {
     // count the cards in each of the lane's cells
-    const control = useBoard();
+    const board = useBoard();
     const lane = useBoardLane();
     const locale = useLocale();
     const rest = omit(properties, "children");
 
     return renderElement("span", "board-lane-count", rest, styles.count, {
         get children() {
-            return locale().number(control.count({ lane: lane.key }));
+            return locale().number(board.count({ lane: lane.key }));
         },
     });
 }
@@ -2054,11 +2054,11 @@ export function BoardLaneCollapse(
     properties: SortableElementProperties<JSX.ButtonHTMLAttributes<HTMLButtonElement>>,
 ): JSX.Element {
     // toggle the nearest lane, labelled by its name
-    const control = useBoard();
+    const board = useBoard();
     const lane = useBoardLane();
     const locale = useLocale();
     const rest = omit(properties, "children");
-    const isCollapsed = () => control.isLaneCollapsed(lane.key);
+    const isCollapsed = () => board.isLaneCollapsed(lane.key);
     const label = () => (isCollapsed() ? t`Expand ${lane.label()}` : t`Collapse ${lane.label()}`);
 
     return renderElement(
@@ -2081,7 +2081,7 @@ export function BoardLaneCollapse(
                     ));
                 },
             },
-            { onClick: () => control.toggleLane(lane.key) },
+            { onClick: () => board.toggleLane(lane.key) },
         ),
     );
 }
@@ -2091,20 +2091,20 @@ export function BoardLaneRow(
     properties: SortableElementProperties<JSX.HTMLAttributes<HTMLDivElement>>,
 ): JSX.Element {
     // hide the cells while the nearest lane is collapsed
-    const control = useBoard();
+    const board = useBoard();
     const lane = useBoardLane();
     const rest = properties;
 
     return renderElement("div", "board-lane-row", rest, () => [
         styles.laneCells,
-        control.isLaneCollapsed(lane.key) && styles.hidden,
+        board.isLaneCollapsed(lane.key) && styles.hidden,
     ]);
 }
 
 /** Render a lane's cell under a column, around its cards and composer. */
 export function BoardLaneCell(properties: BoardLaneCellProperties): JSX.Element {
     // read the cell under the column in the nearest lane, gone while the column is hidden
-    const control = useBoard();
+    const board = useBoard();
     const lane = useBoardLane();
     const cell: BoardCell = { column: untrack(() => properties.column), lane: lane.key };
     const rest = omit(properties, "column");
@@ -2115,10 +2115,10 @@ export function BoardLaneCell(properties: BoardLaneCellProperties): JSX.Element 
                 "div",
                 "board-lane-cell",
                 rest,
-                () => [styles.cell, control.isHidden(cell.column) && styles.hidden],
+                () => [styles.cell, board.isHidden(cell.column) && styles.hidden],
                 {
                     get "data-hidden"() {
-                        return control.isHidden(cell.column) ? "" : undefined;
+                        return board.isHidden(cell.column) ? "" : undefined;
                     },
                 },
             )}
@@ -2131,7 +2131,7 @@ export function BoardColumnContent<Item>(
     properties: BoardColumnContentProperties<Item>,
 ): JSX.Element {
     // read the nearest cell, its column's or its lane's
-    const control = useBoard();
+    const board = useBoard();
     const cell = useBoardCell();
 
     // take a virtual list's window inside, with its cards' text from the owner
@@ -2146,23 +2146,23 @@ export function BoardColumnContent<Item>(
                         : `board column '${column}' in lane '${cell.lane}' is invalid: its virtual list needs textOf`,
                 );
             }
-            control.addWindow(cell, window, textOf);
+            board.addWindow(cell, window, textOf);
         },
-        persisted: () => control.persistedIn(cell),
+        persisted: () => board.persistedIn(cell),
     };
 
     // take cards the board allows into the column, and the types of other views it receives
-    const isLaneCollapsed = () => cell.lane !== undefined && control.isLaneCollapsed(cell.lane);
+    const isLaneCollapsed = () => cell.lane !== undefined && board.isLaneCollapsed(cell.lane);
     const accepts = () =>
         isLaneCollapsed()
             ? []
             : [
-                  control.cardType,
-                  ...(control.properties.onReceive === undefined
+                  board.cardType,
+                  ...(board.properties.onReceive === undefined
                       ? []
-                      : (control.properties.dropTypes ?? [])),
+                      : (board.properties.dropTypes ?? [])),
               ];
-    const isHidden = () => control.isHidden(cell.column);
+    const isHidden = () => board.isHidden(cell.column);
     const rest = omit(
         properties,
         "id",
@@ -2177,13 +2177,13 @@ export function BoardColumnContent<Item>(
     return (
         <VirtualHostContext value={host}>
             <SortableContainer
-                id={control.cellId(cell)}
-                label={control.labelOf(cell)}
+                id={board.cellId(cell)}
+                label={board.labelOf(cell)}
                 accepts={accepts()}
-                group={control.laneGroup(cell.lane)}
+                group={board.laneGroup(cell.lane)}
                 isEndOnly={isHidden()}
-                allows={(item) => control.takes(cell, item)}
-                target={(element) => control.targetOf(cell, element)}
+                allows={(item) => board.takes(cell, item)}
+                target={(element) => board.targetOf(cell, element)}
                 data-slot="board-column-content"
                 data-hidden={isHidden() ? "" : undefined}
                 {...rest}
@@ -2192,7 +2192,7 @@ export function BoardColumnContent<Item>(
                 {/* The cards, gone in a hidden column, whose row in the hidden list takes drops */}
                 <div
                     role="listbox"
-                    aria-label={control.labelOf(cell)}
+                    aria-label={board.labelOf(cell)}
                     aria-multiselectable="true"
                     data-slot="board-cards"
                     {...style.attrs(isHidden() ? styles.hidden : styles.cards)}
@@ -2201,7 +2201,7 @@ export function BoardColumnContent<Item>(
                         <BoardCards
                             items={properties}
                             isVirtual={cell.lane === undefined}
-                            scroll={control.properties.scroll ?? "self"}
+                            scroll={board.properties.scroll ?? "self"}
                         />
                     ) : (
                         properties.children
@@ -2256,16 +2256,16 @@ function hasItems<Item>(
 /** Render a cell's composer: a button that opens a field for a new card, beside the cards. */
 export function BoardComposer(properties: BoardComposerProperties): JSX.Element {
     // open the composer by the button or c, one composer at a time
-    const control = useBoard();
+    const board = useBoard();
     const locale = useLocale();
     const cell = useBoardCell();
     const position = untrack(() => properties.position ?? "end");
-    const id = control.composerId(cell, position);
-    if (control.properties.onCreate === undefined) {
+    const id = board.composerId(cell, position);
+    if (board.properties.onCreate === undefined) {
         throw new TypeError("a board composer needs the board's onCreate");
     }
-    control.addComposer(cell, position);
-    const isOpen = () => control.composing()?.composer === id;
+    board.addComposer(cell, position);
+    const isOpen = () => board.composing()?.composer === id;
     const rest = omit(properties, "position", "children");
     let button: HTMLButtonElement | undefined;
 
@@ -2273,7 +2273,7 @@ export function BoardComposer(properties: BoardComposerProperties): JSX.Element 
     const submit = (field: HTMLTextAreaElement) => {
         const title = field.value.trim();
         if (title !== "") {
-            control.create(cell, title, position);
+            board.create(cell, title, position);
         }
         field.value = "";
     };
@@ -2288,12 +2288,12 @@ export function BoardComposer(properties: BoardComposerProperties): JSX.Element 
         // close the composer, and give the focus back to what opened it
         else if (event.key === "Escape") {
             event.preventDefault();
-            const { opener } = present(control.composing(), `the open composer '${id}'`);
-            control.setComposing(undefined);
+            const { opener } = present(board.composing(), `the open composer '${id}'`);
+            board.setComposing(undefined);
 
             // focus the card that opened it, else the nearest card left
             if (opener.kind === "card") {
-                control.refocusOpener(opener.key, opener.nearest);
+                board.refocusOpener(opener.key, opener.nearest);
             }
             // else focus the button once the close renders
             else {
@@ -2307,9 +2307,9 @@ export function BoardComposer(properties: BoardComposerProperties): JSX.Element 
 
     return (
         <Show
-            when={!control.isHidden(cell.column) && isOpen()}
+            when={!board.isHidden(cell.column) && isOpen()}
             fallback={
-                <Show when={!control.isHidden(cell.column) && position === "end"}>
+                <Show when={!board.isHidden(cell.column) && position === "end"}>
                     {renderElement(
                         "button",
                         "board-composer-open",
@@ -2330,7 +2330,7 @@ export function BoardComposer(properties: BoardComposerProperties): JSX.Element 
                             {
                                 ref: (created: HTMLButtonElement) => (button = created),
                                 onClick: () => {
-                                    control.setComposing({
+                                    board.setComposing({
                                         composer: id,
                                         opener: {
                                             kind: "button",
@@ -2346,12 +2346,12 @@ export function BoardComposer(properties: BoardComposerProperties): JSX.Element 
         >
             <textarea
                 data-slot="board-composer"
-                aria-label={locale().render(t`New card in ${control.labelOf(cell)}`)}
+                aria-label={locale().render(t`New card in ${board.labelOf(cell)}`)}
                 placeholder={locale().render(t`Type a title…`)}
                 rows={1}
                 ref={(created: HTMLTextAreaElement) => queueMicrotask(() => created.focus())}
                 onKeyDown={onKeyDown}
-                onBlur={() => (isOpen() ? control.setComposing(undefined) : undefined)}
+                onBlur={() => (isOpen() ? board.setComposing(undefined) : undefined)}
                 {...style.attrs(text.sm, styles.composer)}
             />
         </Show>
@@ -2361,15 +2361,15 @@ export function BoardComposer(properties: BoardComposerProperties): JSX.Element 
 /** Render a card of the nearest cell: opened, selected, focused, lifted and given a menu. */
 export function BoardItem(properties: BoardItemProperties): JSX.Element {
     // add the card to the board's focus and selection
-    const control = useBoard();
+    const board = useBoard();
     const cell = useBoardCell();
     const key = untrack(() => properties.id);
     const rest = omit(properties, "activator", "disabled", "xstyle");
     let element: HTMLElement | undefined;
-    control.addCard({
+    board.addCard({
         key,
         cell,
-        cellId: control.cellId(cell),
+        cellId: board.cellId(cell),
         text: () => {
             // read the label
             if (properties.label !== undefined) {
@@ -2389,38 +2389,38 @@ export function BoardItem(properties: BoardItemProperties): JSX.Element {
 
     // open or select the card on a press, and run its keys while it has the focus
     const press = new Press({
-        onPress: (event) => control.press(key, event),
+        onPress: (event) => board.press(key, event),
         keys: ["Enter"],
         shouldCancelOnMove: true,
     });
-    const isSelected = (): boolean => control.selection.isSelected(key);
+    const isSelected = (): boolean => board.selection.isSelected(key);
     const card = {
         role: "option" as const,
         get tabindex() {
-            return control.focus.isActive(key) ? 0 : -1;
+            return board.focus.isActive(key) ? 0 : -1;
         },
         get "aria-selected"() {
             return isSelected() ? "true" : "false";
         },
         get "aria-posinset"() {
-            const place = control.placeOf(key);
+            const place = board.placeOf(key);
 
             return place === undefined ? undefined : place.index + 1;
         },
         get "aria-setsize"() {
-            return control.placeOf(key)?.size;
+            return board.placeOf(key)?.size;
         },
         get "data-selected"() {
             return isSelected() ? "" : undefined;
         },
-        onFocus: () => control.focus.focusIn(key),
+        onFocus: () => board.focus.focusIn(key),
         ref: (created: HTMLDivElement) => (element = created),
     };
 
     return (
         <SortableItem
-            type={control.cardType}
-            disabled={properties.disabled === true || control.properties.onItemMove === undefined}
+            type={board.cardType}
+            disabled={properties.disabled === true || board.properties.onItemMove === undefined}
             activator={properties.activator ?? "item"}
             data-slot="board-item"
             data-item={key}
@@ -2444,13 +2444,13 @@ export function BoardItemHandle(properties: SortableHandleProperties): JSX.Eleme
 }
 
 /** Read the nearest board, refusing a part outside one. */
-export function useBoard(): BoardControl {
-    const control = useContext(BoardContext);
-    if (control === null) {
+export function useBoard(): BoardState {
+    const board = useContext(BoardContext);
+    if (board === null) {
         throw new TypeError("a board part needs a board around it");
     }
 
-    return control;
+    return board;
 }
 
 /** Read the nearest column, refusing a part outside one. */

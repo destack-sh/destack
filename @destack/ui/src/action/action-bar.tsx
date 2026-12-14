@@ -52,7 +52,7 @@ const styles = style.create({
 });
 
 /** What an action bar's parts read. */
-interface ActionBarControl {
+interface ActionBarState {
     /** Read how many items are selected. */
     readonly count: () => number;
     /** Read what clears the selection, absent where nothing does. */
@@ -60,7 +60,7 @@ interface ActionBarControl {
 }
 
 /** The action bar of the nearest action bar, null outside one. */
-const ActionBarContext = createContext<ActionBarControl | null>(null);
+const ActionBarContext = createContext<ActionBarState | null>(null);
 
 /** Where an action bar stands: over the end of what is around it, or in the flow. */
 export type ActionBarPlacement = "floating" | "inline";
@@ -205,11 +205,11 @@ export function ActionBarClear(properties: ButtonProperties): JSX.Element {
 }
 
 /** Read the nearest action bar, refusing parts outside one. */
-export function useActionBar(): ActionBarControl {
-    const control = useContext(ActionBarContext);
-    if (control === null) {
+export function useActionBar(): ActionBarState {
+    const state = useContext(ActionBarContext);
+    if (state === null) {
         throw new TypeError("an action bar part needs an action bar around it");
     }
 
-    return control;
+    return state;
 }

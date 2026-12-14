@@ -34,12 +34,12 @@ import {
     EventCalendarContext,
     type EventCalendarProperties,
     type EventCalendarView,
-    EventCalendarControl,
+    EventCalendarState,
     useEventCalendar,
     EventCalendarEventContext,
     type EventCalendarEventRender,
     type EventCalendarPartProperties,
-} from "./control.ts";
+} from "./state.ts";
 
 /** The height of a calendar that sets none: about ten hours of a day at the default hour height. */
 const DEFAULT_HEIGHT = "40rem";
@@ -100,7 +100,7 @@ const styles = style.create({
 export function EventCalendar(properties: EventCalendarProperties): JSX.Element {
     // share the view, date and drags with the parts
     const drags = useDragManager();
-    const control = new EventCalendarControl(
+    const state = new EventCalendarState(
         properties,
         drags.manager,
         useLocale(),
@@ -110,7 +110,7 @@ export function EventCalendar(properties: EventCalendarProperties): JSX.Element 
     // handle the calendar's actions, running their keys before those of the page
     const actions = useActions();
     let root: HTMLElement | undefined;
-    const handlers = control.handleActions();
+    const handlers = state.handleActions();
     const keys = {
         ref: (element: HTMLElement) => {
             root = element;
@@ -166,7 +166,7 @@ export function EventCalendar(properties: EventCalendarProperties): JSX.Element 
     );
 
     return (
-        <EventCalendarContext value={control}>
+        <EventCalendarContext value={state}>
             {renderElement(
                 "div",
                 "event-calendar",
@@ -175,7 +175,7 @@ export function EventCalendar(properties: EventCalendarProperties): JSX.Element 
                 mergeProperties(
                     {
                         get "data-view"() {
-                            return control.view();
+                            return state.view();
                         },
                         get "data-mode"() {
                             return properties.mode ?? "events";
@@ -183,11 +183,9 @@ export function EventCalendar(properties: EventCalendarProperties): JSX.Element 
                         get children() {
                             return (
                                 <>
-                                    <HoverCard control={control.card}>
-                                        {properties.children}
-                                    </HoverCard>
+                                    <HoverCard state={state.card}>{properties.children}</HoverCard>
                                     <Show when={!drags.isShared}>
-                                        <DragAnnouncer manager={control.manager} />
+                                        <DragAnnouncer manager={state.manager} />
                                     </Show>
                                 </>
                             );
@@ -222,7 +220,7 @@ export function EventCalendarHeader(properties: EventCalendarPartProperties): JS
 
 /** Render the button that moves a view back. */
 export function EventCalendarPrevious(properties: Omit<ButtonProperties, "onClick">): JSX.Element {
-    const control = useEventCalendar();
+    const state = useEventCalendar();
     const locale = useLocale();
 
     return (
@@ -233,7 +231,7 @@ export function EventCalendarPrevious(properties: Omit<ButtonProperties, "onClic
             data-slot="event-calendar-previous"
             aria-label={locale().render(t.context("action")`Previous`)}
             {...properties}
-            onClick={() => control.step(-1)}
+            onClick={() => state.step(-1)}
         >
             <Icon icon={locale().direction === "rtl" ? "chevron-right" : "chevron-left"} />
         </Button>
@@ -242,7 +240,7 @@ export function EventCalendarPrevious(properties: Omit<ButtonProperties, "onClic
 
 /** Render the button that moves to today. */
 export function EventCalendarToday(properties: Omit<ButtonProperties, "onClick">): JSX.Element {
-    const control = useEventCalendar();
+    const state = useEventCalendar();
     const locale = useLocale();
 
     return (
@@ -251,7 +249,7 @@ export function EventCalendarToday(properties: Omit<ButtonProperties, "onClick">
             data-slot="event-calendar-today"
             {...properties}
             xstyle={[styles.tight, properties.xstyle]}
-            onClick={() => control.showToday()}
+            onClick={() => state.showToday()}
         >
             {contentOr(properties, () => locale().render(t.context("action")`Today`))}
         </Button>
@@ -260,7 +258,7 @@ export function EventCalendarToday(properties: Omit<ButtonProperties, "onClick">
 
 /** Render the button that moves a view forward. */
 export function EventCalendarNext(properties: Omit<ButtonProperties, "onClick">): JSX.Element {
-    const control = useEventCalendar();
+    const state = useEventCalendar();
     const locale = useLocale();
 
     return (
@@ -271,7 +269,7 @@ export function EventCalendarNext(properties: Omit<ButtonProperties, "onClick">)
             data-slot="event-calendar-next"
             aria-label={locale().render(t.context("action")`Next`)}
             {...properties}
-            onClick={() => control.step(1)}
+            onClick={() => state.step(1)}
         >
             <Icon icon={locale().direction === "rtl" ? "chevron-left" : "chevron-right"} />
         </Button>
@@ -281,12 +279,12 @@ export function EventCalendarNext(properties: Omit<ButtonProperties, "onClick">)
 /** Render the shown range as a title in the reader's locale. */
 export function EventCalendarTitle(properties: EventCalendarPartProperties): JSX.Element {
     // title the shown range by the view
-    const control = useEventCalendar();
+    const state = useEventCalendar();
     const locale = useLocale();
     const title = (): string => {
         // title a year by its number, a month by its name and a day in full
-        const date = control.date();
-        const view = control.view();
+        const date = state.date();
+        const view = state.view();
         if (view === "year") {
             return locale().plainDate(date, { year: "numeric" });
         } else if (view === "month") {
@@ -296,7 +294,7 @@ export function EventCalendarTitle(properties: EventCalendarPartProperties): JSX
         }
         // title the other views by their first and last shown days
         else {
-            const days = control.days();
+            const days = state.days();
 
             return locale().plainDateRange(nth(days, 0), nth(days, -1), {
                 month: "short",
@@ -308,12 +306,12 @@ export function EventCalendarTitle(properties: EventCalendarPartProperties): JSX
 
     // title a phone by the months shown, as its days say the rest
     const shortTitle = (): string => {
-        if (control.view() === "year") {
+        if (state.view() === "year") {
             return title();
         }
-        const range = control.range();
-        const date = control.date();
-        const isMonth = control.view() === "month";
+        const range = state.range();
+        const date = state.date();
+        const isMonth = state.view() === "month";
 
         return locale().plainDateRange(isMonth ? date : range.from, isMonth ? date : range.to, {
             month: "short",
@@ -339,7 +337,7 @@ export function EventCalendarTitle(properties: EventCalendarPartProperties): JSX
 
 /** Render the choice among the views the calendar's view parts offer. */
 export function EventCalendarViewSwitcher(): JSX.Element {
-    const control = useEventCalendar();
+    const state = useEventCalendar();
     const locale = useLocale();
 
     return (
@@ -348,20 +346,20 @@ export function EventCalendarViewSwitcher(): JSX.Element {
             data-slot="event-calendar-view-switcher"
             behavior="replace"
             disallowEmptySelection
-            value={control.view()}
+            value={state.view()}
             onValueChange={(view) => {
                 // take the view the pressed item stands for, which a replacing group always has
                 const chosen = EVENT_CALENDAR_VIEWS.find((each) => each === view);
                 if (chosen === undefined) {
                     throw new TypeError(`calendar view switched to an unknown view: '${view}'`);
                 }
-                control.setView(chosen);
+                state.setView(chosen);
             }}
         >
-            <For each={control.views()}>
+            <For each={state.views()}>
                 {(view) => (
                     <ToggleGroupItem value={view}>
-                        {locale().render(control.viewTitle(view))}
+                        {locale().render(state.viewTitle(view))}
                     </ToggleGroupItem>
                 )}
             </For>
@@ -372,9 +370,9 @@ export function EventCalendarViewSwitcher(): JSX.Element {
 /** Render the menu of the views the calendar's view parts offer, on a phone in their place. */
 export function EventCalendarViewMenu(properties: ButtonProperties): JSX.Element {
     // write the view shown
-    const control = useEventCalendar();
+    const state = useEventCalendar();
     const locale = useLocale();
-    const title = (view: EventCalendarView): string => locale().render(control.viewTitle(view));
+    const title = (view: EventCalendarView): string => locale().render(state.viewTitle(view));
 
     return (
         <DropdownMenu>
@@ -389,19 +387,19 @@ export function EventCalendarViewMenu(properties: ButtonProperties): JSX.Element
                 )}
                 data-slot="event-calendar-view-menu"
             >
-                {contentOr(properties, () => title(control.view()))}
+                {contentOr(properties, () => title(state.view()))}
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
                 <DropdownMenuRadioGroup
-                    value={control.view()}
+                    value={state.view()}
                     onValueChange={(view) => {
                         const chosen = EVENT_CALENDAR_VIEWS.find((each) => each === view);
                         if (chosen !== undefined) {
-                            control.setView(chosen);
+                            state.setView(chosen);
                         }
                     }}
                 >
-                    <For each={control.views()}>
+                    <For each={state.views()}>
                         {(view) => (
                             <DropdownMenuRadioItem value={view}>
                                 {title(view)}
@@ -422,11 +420,11 @@ export function EventCalendarBody(properties: {
     readonly render?: EventCalendarEventRender;
 }): JSX.Element {
     // refuse a chosen view that no mounted view part offers, checked as the view changes
-    const control = useEventCalendar();
+    const state = useEventCalendar();
     createEffect(
-        () => control.view(),
+        () => state.view(),
         (view) => {
-            if (!untrack(control.views).includes(view)) {
+            if (!untrack(state.views).includes(view)) {
                 throw new TypeError(`calendar view '${view}' has no view part`);
             }
         },

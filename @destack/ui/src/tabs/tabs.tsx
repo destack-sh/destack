@@ -41,12 +41,12 @@ import {
 import { Scroll, scrollFade, ORIENTATION } from "../position/index.ts";
 import {
     TabsContext,
-    TabsControl,
+    TabsState,
     TabsItemContext,
-    type TabsItemControl,
+    type TabsItemState,
     type TabsActivationMode,
     useTabs,
-} from "./control.ts";
+} from "./state.ts";
 import { icons } from "../icon/icons.stylex.ts";
 import { itemMarker } from "./tabs.stylex.ts";
 import {
@@ -518,7 +518,7 @@ export interface TabsAttributes extends Omit<
     /** Whether focusing a tab selects it or Enter and Space do, automatic by default. */
     readonly activationMode?: TabsActivationMode;
     /** The state the parts share, one of the root's own from these properties by default. */
-    readonly control?: TabsControl;
+    readonly state?: TabsState;
     /** The StyleX styles applied after the root's styles. */
     readonly xstyle?: style.Styles;
     /** Render another element with its attributes, its own by default. */
@@ -561,25 +561,25 @@ export const Tabs = defineComponent({
             "idPrefix",
             "orientation",
             "activationMode",
-            "control",
+            "state",
         );
-        const control = untrack(() => properties.control) ?? new TabsControl(tabs);
+        const strip = untrack(() => properties.state) ?? new TabsState(tabs);
 
         return (
-            <TabsContext value={control}>
+            <TabsContext value={strip}>
                 {renderElement(
                     "div",
                     "tabs",
                     rest,
-                    () => [styles.tabs, orientations[control.properties.orientation]],
+                    () => [styles.tabs, orientations[strip.properties.orientation]],
                     {
                         get "data-orientation"() {
-                            return control.properties.orientation;
+                            return strip.properties.orientation;
                         },
-                        ref: TabsControl.handlers(
-                            () => control,
+                        ref: TabsState.handlers(
+                            () => strip,
                             () => locale().direction,
-                            (value) => control.properties.reference?.(value),
+                            (value) => strip.properties.reference?.(value),
                         ),
                     },
                 )}
@@ -643,7 +643,7 @@ export const TabsList = defineComponent({
         properties: RenderProperties<TabsListAttributes, typeof TABS_LIST_PROPERTIES>,
     ): JSX.Element {
         // move the focus among the list's tabs, selecting them when activation is automatic
-        const control = useTabs();
+        const strip = useTabs();
         const locale = useLocale();
         let element: HTMLElement | undefined;
         const move = (event: KeyboardEvent) => {
@@ -651,18 +651,18 @@ export const TabsList = defineComponent({
             if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {
                 return;
             }
-            const target = control.list.focus.move(event, locale().direction);
-            if (target !== undefined && control.properties.activationMode === "automatic") {
-                control.select(target);
+            const target = strip.list.focus.move(event, locale().direction);
+            if (target !== undefined && strip.properties.activationMode === "automatic") {
+                strip.select(target);
             }
         };
 
         // bring the selected tab into view
         createEffect(
             () => {
-                const value = control.value();
+                const value = strip.value();
 
-                return value === undefined ? undefined : control.element(value);
+                return value === undefined ? undefined : strip.element(value);
             },
             (selected) => {
                 if (selected !== undefined && element !== undefined) {
@@ -674,7 +674,7 @@ export const TabsList = defineComponent({
         // show every tab in an overflow, else mark the sides it scrolls to
         const isWhole = useContext(OverflowContext) !== null;
         createEffect(
-            () => control.list.items.items().length,
+            () => strip.list.items.items().length,
             () => (element === undefined || isWhole ? undefined : Scroll.follow(element)),
         );
 
@@ -694,7 +694,7 @@ export const TabsList = defineComponent({
                     () => [
                         styles.list,
                         !isBare() && groundOf(variant()),
-                        lists[control.properties.orientation],
+                        lists[strip.properties.orientation],
                         isWhole && styles.whole,
                         sizing() !== "fit" && styles.narrow,
                         sizing() === "fixed" && styles.sharing,
@@ -707,13 +707,13 @@ export const TabsList = defineComponent({
                                     role="presentation"
                                     ref={(created) => {
                                         element = created;
-                                        control.setElement(created);
+                                        strip.setElement(created);
                                     }}
                                     {...style.attributes([
                                         styles.content,
                                         contents[variant()],
                                         !isWhole && [
-                                            scrolls[control.properties.orientation],
+                                            scrolls[strip.properties.orientation],
                                             scrollFade.sides,
                                         ],
                                     ])}
@@ -726,10 +726,10 @@ export const TabsList = defineComponent({
                             return variant();
                         },
                         get "data-orientation"() {
-                            return control.properties.orientation;
+                            return strip.properties.orientation;
                         },
                         get "aria-orientation"() {
-                            return control.properties.orientation;
+                            return strip.properties.orientation;
                         },
                         onKeyDown: move,
                         onFocusIn: (event) => {
@@ -737,7 +737,7 @@ export const TabsList = defineComponent({
                                 Scroll.reveal(element, event.target);
                             }
                         },
-                        onFocusOut: (event) => control.list.focus.focusOut(event),
+                        onFocusOut: (event) => strip.list.focus.focusOut(event),
                     },
                 )}
             </TabsListContext>
@@ -761,22 +761,22 @@ export type TabsItemProperties = TabsValueProperties<JSX.HTMLAttributes<HTMLDivE
 /** Render a tab and what is beside it, such as its close button. */
 export function TabsItem(properties: TabsItemProperties): JSX.Element {
     // wrap one tab
-    const control = useTabs();
+    const strip = useTabs();
     const { variant, sizing } = useContext(TabsListContext);
     const value = untrack(() => properties.value);
     const closes = new CollectionBuilder<symbol>();
     let element: HTMLElement | undefined;
     const around = useContext(OverflowEntryContext);
     const entry = useOverflowEntry({ kind: "item", element: () => element }) ?? around;
-    const item: TabsItemControl = {
+    const item: TabsItemState = {
         value,
         element: () => element,
         isClosable: () => closes.size() > 0,
         addClose: () => void closes.add(Symbol("close")),
         isHidden: () => entry?.isHidden() === true,
     };
-    control.items.add(item);
-    const isSelected = (): boolean => control.value() === value;
+    strip.items.add(item);
+    const isSelected = (): boolean => strip.value() === value;
 
     return (
         <TabsItemContext value={item}>
@@ -790,13 +790,13 @@ export function TabsItem(properties: TabsItemProperties): JSX.Element {
                         styles.item,
                         looks[variant()],
                         sizing() !== "fit" && [
-                            control.properties.orientation === "vertical"
+                            strip.properties.orientation === "vertical"
                                 ? styles.stretch
                                 : [styles.shrink, sizing() === "fixed" && styles.fixed],
                         ],
                         isSelected() && [
                             styles.selected,
-                            control.place() === undefined && markOf(variant()),
+                            strip.place() === undefined && markOf(variant()),
                         ],
                     ],
                     {
@@ -806,7 +806,7 @@ export function TabsItem(properties: TabsItemProperties): JSX.Element {
                             return isSelected() ? "" : undefined;
                         },
                         get "data-orientation"() {
-                            return control.properties.orientation;
+                            return strip.properties.orientation;
                         },
                         ref: (created) => {
                             element = created;
@@ -819,7 +819,7 @@ export function TabsItem(properties: TabsItemProperties): JSX.Element {
                         },
                         onAuxClick: (event) => {
                             if (event.button === 1) {
-                                control.close(value);
+                                strip.close(value);
                             }
                         },
                     },
@@ -834,7 +834,7 @@ export function TabsClose(
     properties: TabsElementProperties<JSX.ButtonHTMLAttributes<HTMLButtonElement>>,
 ): JSX.Element {
     // close the tab around it
-    const control = useTabs();
+    const strip = useTabs();
     const locale = useLocale();
     const item = useContext(TabsItemContext);
     if (item === null) {
@@ -855,9 +855,9 @@ export function TabsClose(
                 return locale().render(t.context("action")`Close`);
             },
             get "aria-describedby"() {
-                return control.tabId(item.value);
+                return strip.tabId(item.value);
             },
-            onClick: () => control.close(item.value),
+            onClick: () => strip.close(item.value),
             get children() {
                 // show the cross in place of what is there at rest
                 return "children" in properties ? (
@@ -884,13 +884,13 @@ export function TabsIndicator(
     properties: TabsElementProperties<JSX.HTMLAttributes<HTMLSpanElement>>,
 ): JSX.Element {
     // follow the selected tab, its list and its size
-    const control = useTabs();
+    const strip = useTabs();
     const { variant } = useContext(TabsListContext);
     createEffect(
         () => {
-            const value = control.value();
+            const value = strip.value();
 
-            return value === undefined ? undefined : control.element(value);
+            return value === undefined ? undefined : strip.element(value);
         },
         (element) => {
             // hide without a selected tab
@@ -898,7 +898,7 @@ export function TabsIndicator(
                 return undefined;
             }
             const measure = (): void =>
-                control.setPlace({
+                strip.setPlace({
                     left: element.offsetLeft,
                     top: element.offsetTop,
                     width: element.offsetWidth,
@@ -915,7 +915,7 @@ export function TabsIndicator(
 
             return () => {
                 resizes.disconnect();
-                control.setPlace(undefined);
+                strip.setPlace(undefined);
             };
         },
     );
@@ -925,7 +925,7 @@ export function TabsIndicator(
         "tabs-indicator",
         properties,
         () => {
-            const place = control.place();
+            const place = strip.place();
 
             return [
                 styles.indicator,
@@ -942,10 +942,10 @@ export function TabsIndicator(
         {
             "aria-hidden": "true",
             get "data-orientation"() {
-                return control.properties.orientation;
+                return strip.properties.orientation;
             },
             get hidden() {
-                return control.place() === undefined;
+                return strip.place() === undefined;
             },
         },
     );
@@ -968,7 +968,7 @@ export const TabsTrigger = defineComponent({
         properties: RenderProperties<TabsTriggerAttributes, typeof TABS_TRIGGER_PROPERTIES>,
     ): JSX.Element {
         // take its own value, or its item's
-        const control = useTabs();
+        const strip = useTabs();
         const { variant, sizing } = useContext(TabsListContext);
         const item = useContext(TabsItemContext);
         const value = untrack(() => properties.value) ?? item?.value;
@@ -979,7 +979,7 @@ export const TabsTrigger = defineComponent({
         // join the tabs and read whether this one is selected
         let element: HTMLElement | undefined;
         const entry = useOverflowEntry({ kind: "item", element: () => element });
-        control.list.add({
+        strip.list.add({
             key: value,
             text: () => value,
             isDisabled: () =>
@@ -987,7 +987,7 @@ export const TabsTrigger = defineComponent({
             element: () => element,
         });
         const rest = omit(properties, "value");
-        const isSelected = (): boolean => control.value() === value;
+        const isSelected = (): boolean => strip.value() === value;
         const isCut = (): boolean => sizing() !== "fit";
 
         return (
@@ -1001,33 +1001,33 @@ export const TabsTrigger = defineComponent({
                         state.focusInset,
                         state.disabled,
                         styles.trigger,
-                        triggers[control.properties.orientation],
+                        triggers[strip.properties.orientation],
                         item === null ? looks[variant()] : styles.inside,
                         words[variant()],
                         item?.isClosable() === true && styles.beside,
                         item === null &&
                             isCut() &&
-                            control.properties.orientation === "horizontal" && [
+                            strip.properties.orientation === "horizontal" && [
                                 styles.alone,
                                 sizing() === "fixed" && styles.fixed,
                             ],
                         isCut() &&
-                            (control.properties.orientation === "vertical" || sizing() === "fixed"
+                            (strip.properties.orientation === "vertical" || sizing() === "fixed"
                                 ? [styles.cut, styles.icon]
                                 : styles.cut),
                         isSelected() && [
                             item === null && styles.selected,
-                            item === null && control.place() === undefined && markOf(variant()),
+                            item === null && strip.place() === undefined && markOf(variant()),
                         ],
                     ],
                     {
                         type: "button" as const,
                         role: "tab" as const,
                         get id() {
-                            return control.tabId(value);
+                            return strip.tabId(value);
                         },
                         get "aria-controls"() {
-                            return control.panelId(value);
+                            return strip.panelId(value);
                         },
                         get "aria-selected"() {
                             return isSelected() ? "true" : "false";
@@ -1036,7 +1036,7 @@ export const TabsTrigger = defineComponent({
                             return item?.isClosable() === true ? "Delete" : undefined;
                         },
                         get tabindex() {
-                            return control.list.focus.isActive(value) ? 0 : -1;
+                            return strip.list.focus.isActive(value) ? 0 : -1;
                         },
                         ref: (target: HTMLElement) => {
                             element = target;
@@ -1048,13 +1048,13 @@ export const TabsTrigger = defineComponent({
                             return value;
                         },
                         get "data-orientation"() {
-                            return control.properties.orientation;
+                            return strip.properties.orientation;
                         },
-                        onClick: () => control.select(value),
-                        onFocus: () => control.list.focus.focusIn(value),
+                        onClick: () => strip.select(value),
+                        onFocus: () => strip.list.focus.focusIn(value),
                         onKeyDown: (event: RenderEvent<KeyboardEvent>) => {
                             if (event.key === "Delete") {
-                                control.close(value);
+                                strip.close(value);
                             }
                         },
                     },
@@ -1086,17 +1086,17 @@ export function TabsContent(
     properties: TabsValueProperties<JSX.HTMLAttributes<HTMLDivElement>>,
 ): JSX.Element {
     // read whether its tab is selected
-    const control = useTabs();
+    const strip = useTabs();
     const rest = omit(properties, "value", "children");
-    const isSelected = () => control.value() === properties.value;
+    const isSelected = () => strip.value() === properties.value;
 
     return renderElement("div", "tabs-content", rest, [state.focus, styles.panel], {
         role: "tabpanel" as const,
         get id() {
-            return control.panelId(properties.value);
+            return strip.panelId(properties.value);
         },
         get "aria-labelledby"() {
-            return control.tabId(properties.value);
+            return strip.tabId(properties.value);
         },
         tabindex: 0,
         get hidden() {
@@ -1110,7 +1110,7 @@ export function TabsContent(
             return <Show when={isSelected()}>{properties.children}</Show>;
         },
         get "data-orientation"() {
-            return control.properties.orientation;
+            return strip.properties.orientation;
         },
     });
 }

@@ -51,7 +51,7 @@ import {
     mergeProperties,
     renderElement,
 } from "../render/index.ts";
-import { useViewer, ViewerContext, type ViewerControl, type ViewerState } from "./control.ts";
+import { useViewer, ViewerContext, type ViewerContextValue, type ViewerState } from "./state.ts";
 import { FIT, type Frame, type Place, type Point } from "./scale.ts";
 
 /** The share of the stage a finger moves the item past to leave it. */
@@ -305,15 +305,15 @@ const styles = style.create({
 /** The properties of a viewer. */
 export interface ViewerProperties<Item> {
     /** The items and the one it shows. */
-    readonly control: ViewerControl<Item>;
+    readonly state: ViewerState<Item>;
     /** Render the item it shows. */
     readonly children: (item: Accessor<Item>) => JSX.Element;
 }
 
 /** Render a viewer over the page, showing one item at a time. */
 export function Viewer<Item>(properties: ViewerProperties<Item>): JSX.Element {
-    // read the control once
-    const control = untrack(() => properties.control);
+    // read the state once
+    const viewer = untrack(() => properties.state);
     const locale = useLocale();
     let element: HTMLElement | undefined;
 
@@ -322,10 +322,10 @@ export function Viewer<Item>(properties: ViewerProperties<Item>): JSX.Element {
         events: [],
         idleTimeout: IDLE,
         startManually: true,
-        onIdle: () => control.setAlone(true),
+        onIdle: () => viewer.setAlone(true),
     });
     const wake = (): void => {
-        control.setAlone(false);
+        viewer.setAlone(false);
         idle.start();
     };
 
@@ -340,16 +340,16 @@ export function Viewer<Item>(properties: ViewerProperties<Item>): JSX.Element {
         const isOwn = event.target instanceof Element && event.target.matches(OWN_KEYS);
         const isPlain = !event.altKey && !event.ctrlKey && !event.metaKey;
         if (!event.defaultPrevented && !isOwn && isPlain) {
-            steer(event, control, locale().direction);
+            steer(event, viewer, locale().direction);
         }
     };
 
     // offer what a person does as actions
-    const { scale } = control;
+    const { scale } = viewer;
     const isCloser = () => scale.isScalable() && scale.isCloser();
     const handlers = [
-        handle(nextItem, { isEnabled: () => control.has(1), run: () => control.step(1) }),
-        handle(previousItem, { isEnabled: () => control.has(-1), run: () => control.step(-1) }),
+        handle(nextItem, { isEnabled: () => viewer.has(1), run: () => viewer.step(1) }),
+        handle(previousItem, { isEnabled: () => viewer.has(-1), run: () => viewer.step(-1) }),
         handle(zoomIn, { isEnabled: scale.isScalable, run: () => scale.zoom(KEY_SCALE) }),
         handle(zoomOut, { isEnabled: isCloser, run: () => scale.zoom(1 / KEY_SCALE) }),
         handle(toggleZoom, {
@@ -366,47 +366,47 @@ export function Viewer<Item>(properties: ViewerProperties<Item>): JSX.Element {
             wake();
         }
     };
-    createEffect(control.dialog.isOpen, (isOpen) => {
+    createEffect(viewer.dialog.isOpen, (isOpen) => {
         if (!isOpen) {
             return undefined;
         }
-        control.setAlone(false);
+        viewer.setAlone(false);
 
         return () => idle.stop();
     });
 
     // grow from what stands for the item on the page, and shrink back to it
-    createEffect(control.dialog.isOpen, (isOpen, wasOpen) => {
+    createEffect(viewer.dialog.isOpen, (isOpen, wasOpen) => {
         if (isOpen && element !== undefined) {
-            grow(element, control.shown()).catch(reportError);
+            grow(element, viewer.shown()).catch(reportError);
         } else if (!isOpen && wasOpen === true) {
-            shrink(element, control.shown());
-            queueMicrotask(() => control.restore());
+            shrink(element, viewer.shown());
+            queueMicrotask(() => viewer.restore());
         }
     });
 
     // close once the item is gone
     createEffect(
-        () => control.dialog.isOpen() && control.index() === -1,
-        (isGone) => (isGone ? control.dialog.close() : undefined),
+        () => viewer.dialog.isOpen() && viewer.index() === -1,
+        (isGone) => (isGone ? viewer.dialog.close() : undefined),
     );
 
     return (
-        <ViewerContext value={control}>
-            <Dialog control={control.dialog}>
+        <ViewerContext value={viewer}>
+            <Dialog state={viewer.dialog}>
                 <DialogContent
                     data-slot="viewer"
                     showCloseButton={false}
                     xstyle={[
                         styles.dialog,
-                        control.pull() > 0 && styles.pulled(String(1 - control.pull())),
+                        viewer.pull() > 0 && styles.pulled(String(1 - viewer.pull())),
                     ]}
                     ref={handlers}
                     onKeyDown={press}
                     onPointerMove={move}
                 >
                     <div ref={(created) => (element = created)} {...style.attrs(styles.items)}>
-                        <Show when={control.item()}>{(item) => properties.children(item)}</Show>
+                        <Show when={viewer.item()}>{(item) => properties.children(item)}</Show>
                     </div>
                 </DialogContent>
             </Dialog>
@@ -610,7 +610,7 @@ export type ViewerElementProperties = Omit<JSX.HTMLAttributes<HTMLDivElement>, "
 /** The properties of a viewer's stage, with its element's attributes. */
 export type ViewerStageProperties<Item> = Omit<ViewerElementProperties, "children"> & {
     /** The viewer. */
-    readonly control: ViewerControl<Item>;
+    readonly state: ViewerState<Item>;
     /** Render an item: the one shown, and those beside it. */
     readonly children: (item: Accessor<Item>) => JSX.Element;
 };
@@ -621,7 +621,7 @@ const PaneContext = createContext<Accessor<boolean>>(() => true);
 /** Render where a viewer's items stand, which a finger moves beside each other or down to close. */
 export function ViewerStage<Item>(properties: ViewerStageProperties<Item>): JSX.Element {
     // follow a finger, or move a picture that is closer
-    const viewer = untrack(() => properties.control);
+    const viewer = untrack(() => properties.state);
     const locale = useLocale();
     const { clock } = useEnvironment();
     const [offset, setOffset] = createSignal<Point>({ x: 0, y: 0 }, { ownedWrite: true });
@@ -713,7 +713,7 @@ export function ViewerStage<Item>(properties: ViewerStageProperties<Item>): JSX.
             tap = { time: event.timeStamp, at, timer };
         }
     };
-    const rest = omit(properties, "control", "children");
+    const rest = omit(properties, "state", "children");
 
     // slide between items while it stays open, standing at once on the one it opens with
     const [isSliding, setSliding] = createSignal(false, { ownedWrite: true });
@@ -861,7 +861,7 @@ export function ViewerZoom(properties: ViewerZoomProperties): JSX.Element {
 /** The properties of a viewer's strip, with its element's attributes. */
 export type ViewerStripProperties<Item> = Omit<ViewerElementProperties, "children"> & {
     /** The viewer. */
-    readonly control: ViewerControl<Item>;
+    readonly state: ViewerState<Item>;
     /** Read what an item is called. */
     readonly label: (item: Item) => string;
     /** Render an item's thumbnail. */
@@ -871,7 +871,7 @@ export type ViewerStripProperties<Item> = Omit<ViewerElementProperties, "childre
 /** Render a viewer's items as a strip of thumbnails, nothing for a lone item. */
 export function ViewerStrip<Item>(properties: ViewerStripProperties<Item>): JSX.Element {
     return (
-        <Show when={properties.control.count() > 1}>
+        <Show when={properties.state.count() > 1}>
             <Thumbnails {...properties} />
         </Show>
     );
@@ -880,8 +880,8 @@ export function ViewerStrip<Item>(properties: ViewerStripProperties<Item>): JSX.
 /** Render a viewer's thumbnails, that of the item shown in the middle. */
 function Thumbnails<Item>(properties: ViewerStripProperties<Item>): JSX.Element {
     // keep it in the middle, at once as the viewer opens
-    const viewer = untrack(() => properties.control);
-    const rest = omit(properties, "control", "label", "children");
+    const viewer = untrack(() => properties.state);
+    const rest = omit(properties, "state", "label", "children");
     let strip: HTMLElement | undefined;
     createEffect(
         () => ({ isOpen: viewer.dialog.isOpen(), key: viewer.key() }),
@@ -936,7 +936,7 @@ function Thumbnails<Item>(properties: ViewerStripProperties<Item>): JSX.Element 
 }
 
 /** Report whether what floats over the item is hidden, as while a finger takes it down. */
-function isBare(viewer: ViewerState): boolean {
+function isBare(viewer: ViewerContextValue): boolean {
     return viewer.isAlone() || viewer.pull() > 0;
 }
 
@@ -953,7 +953,7 @@ function center(strip: HTMLElement, isInstant: boolean): void {
 }
 
 /** Move between items by the arrow keys, Home and End, or leave the key alone. */
-function steer(event: KeyboardEvent, viewer: ViewerState, direction: "ltr" | "rtl"): void {
+function steer(event: KeyboardEvent, viewer: ViewerContextValue, direction: "ltr" | "rtl"): void {
     // read the step or the end the key asks for, mirrored in right-to-left text
     const forward = direction === "ltr" ? "ArrowRight" : "ArrowLeft";
     const backward = direction === "ltr" ? "ArrowLeft" : "ArrowRight";

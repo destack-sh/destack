@@ -18,7 +18,7 @@ import {
     useLocale,
 } from "@destack/view";
 import { Button, type ButtonProperties } from "../button/index.ts";
-import { readText, useFieldValue, useFieldControl } from "../field/control.ts";
+import { readText, useFieldValue, useFieldState } from "../field/state.ts";
 import { Icon } from "../icon/index.ts";
 import { InputGroup, InputGroupInput } from "../input-group/index.ts";
 import { Input, type InputProperties } from "../input/index.ts";
@@ -37,10 +37,10 @@ import { Slider, type SliderProperties, SliderThumb, SliderTrack } from "../slid
 import {
     CHANNEL_NAMES,
     ColorPickerContext,
-    ColorPickerControl,
+    ColorPickerState,
     type ColorPickerOptions,
     useColorPicker,
-} from "./control.ts";
+} from "./state.ts";
 import { nameOf } from "./name.ts";
 import {
     type ComponentProperties,
@@ -48,7 +48,7 @@ import {
     type RenderProperties,
 } from "@destack/view/declare";
 
-export { type ColorPickerOptions, useColorPicker } from "./control.ts";
+export { type ColorPickerOptions, useColorPicker } from "./state.ts";
 
 /** The spaces of a lightness, a chroma and a hue, whose area lays out chroma and lightness. */
 const POLAR: ReadonlySet<ColorSpace> = new Set(["lch", "oklch"]);
@@ -266,7 +266,7 @@ export const ColorPicker = defineComponent({
             change: "onValueChange",
             read: (value) => readText(value) || undefined,
         });
-        const control = new ColorPickerControl(properties, useFieldControl());
+        const state = new ColorPickerState(properties, useFieldState());
         const rest = omit(
             properties,
             "value",
@@ -281,11 +281,11 @@ export const ColorPicker = defineComponent({
         );
 
         return (
-            <ColorPickerContext value={control}>
+            <ColorPickerContext value={state}>
                 {renderElement("div", "color-picker", rest, styles.picker, {
                     role: "group" as const,
                     get "data-disabled"() {
-                        return control.isDisabled() ? "" : undefined;
+                        return state.isDisabled() ? "" : undefined;
                     },
                     get children() {
                         return (
@@ -302,7 +302,7 @@ export const ColorPicker = defineComponent({
                                         type="hidden"
                                         name={properties.name}
                                         form={properties.form}
-                                        value={control.value()}
+                                        value={state.value()}
                                     />
                                 </Show>
                             </>

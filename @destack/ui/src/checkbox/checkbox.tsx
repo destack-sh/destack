@@ -13,7 +13,7 @@ import {
     useContext,
 } from "@destack/view";
 import { CheckboxGroupContext } from "./group.tsx";
-import { useFieldControl, useFieldValue } from "../field/control.ts";
+import { useFieldState, useFieldValue } from "../field/state.ts";
 import { contentOr, type Render, renderElement } from "../render/index.ts";
 import {
     ToggleInput,
@@ -73,19 +73,16 @@ const styles = style.create({
     },
 });
 
-/** The state of a checkbox, which its indicator reads. */
-type CheckboxState = "checked" | "unchecked" | "indeterminate";
-
 /** The state and availability of the nearest checkbox, which its indicator reads. */
-interface CheckboxControl {
+interface CheckboxState {
     /** Whether the box is checked, unchecked or neither. */
-    readonly state: Accessor<CheckboxState>;
+    readonly value: Accessor<"checked" | "unchecked" | "indeterminate">;
     /** Whether the box ignores the person. */
     readonly isDisabled: Accessor<boolean>;
 }
 
 /** The nearest checkbox, null outside one. */
-const CheckboxContext = createContext<CheckboxControl | null>(null);
+const CheckboxContext = createContext<CheckboxState | null>(null);
 
 /** The properties of a checkbox, the native button's attributes included. */
 export interface CheckboxAttributes
@@ -162,8 +159,8 @@ export const Checkbox = defineComponent({
         const properties = group === null ? useCheckboxField(given) : group.checkbox(given);
 
         // take the id and state of the nearest field
-        const nearest = useFieldControl();
-        const fieldControl = group === null ? nearest : null;
+        const nearest = useFieldState();
+        const fieldState = group === null ? nearest : null;
         const toggle = new ToggleState(properties);
         const rest = omit(
             properties,
@@ -182,10 +179,10 @@ export const Checkbox = defineComponent({
             "children",
         );
         const isDisabled = (): boolean =>
-            properties.disabled === true || fieldControl?.isDisabled() === true;
+            properties.disabled === true || fieldState?.isDisabled() === true;
         const isInvalid = (): boolean =>
-            fieldControl?.isInvalid() === true || properties["aria-invalid"] === "true";
-        const value = (): CheckboxState =>
+            fieldState?.isInvalid() === true || properties["aria-invalid"] === "true";
+        const value: CheckboxState["value"] = () =>
             properties.indeterminate
                 ? "indeterminate"
                 : toggle.isChecked()
@@ -194,7 +191,7 @@ export const Checkbox = defineComponent({
 
         // mark the part, report its state and check it on a click or Space but not Enter
         return (
-            <CheckboxContext value={{ state: value, isDisabled }}>
+            <CheckboxContext value={{ value, isDisabled }}>
                 {renderElement(
                     "button",
                     "checkbox",
@@ -249,7 +246,7 @@ export const Checkbox = defineComponent({
                                 return contentOr(properties, () => <CheckboxIndicator />);
                             },
                         },
-                        fieldControl?.attributes() ?? {},
+                        fieldState?.attributes() ?? {},
                         {
                             get disabled() {
                                 return isDisabled() ? true : undefined;
@@ -278,27 +275,27 @@ export const Checkbox = defineComponent({
 /** Render the mark of the nearest checkbox. */
 export function CheckboxIndicator(properties: CheckboxIndicatorProperties): JSX.Element {
     // read the checkbox, refusing an indicator outside one
-    const control = useContext(CheckboxContext);
-    if (control === null) {
+    const checkbox = useContext(CheckboxContext);
+    if (checkbox === null) {
         throw new TypeError("a checkbox indicator needs a checkbox around it");
     }
     const rest = omit(properties, "keepMounted", "children");
 
     return (
-        <Show when={properties.keepMounted === true || control.state() !== "unchecked"}>
+        <Show when={properties.keepMounted === true || checkbox.value() !== "unchecked"}>
             {renderElement("span", "checkbox-indicator", rest, styles.indicator, {
                 get "data-checked"() {
-                    return control.state() === "checked" ? "" : undefined;
+                    return checkbox.value() === "checked" ? "" : undefined;
                 },
                 get "data-indeterminate"() {
-                    return control.state() === "indeterminate" ? "" : undefined;
+                    return checkbox.value() === "indeterminate" ? "" : undefined;
                 },
                 get "data-disabled"() {
-                    return control.isDisabled() ? "" : undefined;
+                    return checkbox.isDisabled() ? "" : undefined;
                 },
                 get children() {
                     return contentOr(properties, () =>
-                        control.state() === "indeterminate" ? (
+                        checkbox.value() === "indeterminate" ? (
                             <Icon icon="minus" />
                         ) : (
                             <Icon icon="check" />

@@ -16,11 +16,11 @@ import {
 import { Slider, type SliderProperties } from "../slider/index.ts";
 import {
     CropperContext,
-    CropperControl,
+    CropperState,
     type CropperOptions,
     type CropPosition,
     useCropper,
-} from "./control.ts";
+} from "./state.ts";
 import {
     type ComponentProperties,
     defineComponent,
@@ -196,7 +196,7 @@ export type CropperProperties = CropperElementProperties & CropperOptions;
 
 /** Share the part of an image a person crops with its parts. */
 export function Cropper(properties: CropperProperties): JSX.Element {
-    const control = new CropperControl(properties);
+    const state = new CropperState(properties);
     const rest = omit(
         properties,
         "value",
@@ -219,7 +219,7 @@ export function Cropper(properties: CropperProperties): JSX.Element {
     );
 
     return (
-        <CropperContext value={control}>
+        <CropperContext value={state}>
             {renderElement("div", "cropper", rest, styles.cropper, {
                 role: "group" as const,
                 get "data-disabled"() {
@@ -233,7 +233,7 @@ export function Cropper(properties: CropperProperties): JSX.Element {
 /** Render the view of the image, which a drag moves and a wheel or two fingers zoom. */
 export function CropperViewport(properties: CropperElementProperties): JSX.Element {
     // follow the size of the view
-    const control = useCropper();
+    const state = useCropper();
     let element: HTMLElement | undefined;
     onSettled(() => {
         if (element === undefined) {
@@ -241,14 +241,14 @@ export function CropperViewport(properties: CropperElementProperties): JSX.Eleme
         }
         const view = element;
         const measure = (): void =>
-            control.resize({ width: view.clientWidth, height: view.clientHeight });
+            state.resize({ width: view.clientWidth, height: view.clientHeight });
         measure();
         const resizes = new ResizeObserver(measure);
         resizes.observe(view);
 
         // zoom by the wheel in place of the page's scrolling
         const listening = new AbortController();
-        view.addEventListener("wheel", (event) => zoomBy(event, control, view), {
+        view.addEventListener("wheel", (event) => zoomBy(event, state, view), {
             passive: false,
             signal: listening.signal,
         });
@@ -263,19 +263,19 @@ export function CropperViewport(properties: CropperElementProperties): JSX.Eleme
         "div",
         "cropper-viewport",
         properties,
-        () => [styles.viewport, control.options.fixedCropArea === true && styles.grab],
+        () => [styles.viewport, state.options.fixedCropArea === true && styles.grab],
         {
             ref: (created: HTMLElement) => (element = created),
             get "data-dragging"() {
-                return control.isMoving() ? "" : undefined;
+                return state.isMoving() ? "" : undefined;
             },
             get "data-disabled"() {
-                return control.options.disabled === true ? "" : undefined;
+                return state.options.disabled === true ? "" : undefined;
             },
             onPointerDown: (event: PointerEvent & { readonly currentTarget: HTMLElement }) => {
                 // move the image below a frame that stays, by one finger or two
-                if (control.options.fixedCropArea === true) {
-                    pan(event, control);
+                if (state.options.fixedCropArea === true) {
+                    pan(event, state);
                 }
             },
         },
@@ -296,27 +296,27 @@ export type CropperImageProperties = Omit<
 /** Render the image as it stands, turned, mirrored and zoomed. */
 export function CropperImage(properties: CropperImageProperties): JSX.Element {
     // put its middle where the turned one's is
-    const control = useCropper();
+    const state = useCropper();
     const placed = () => {
         // place it by its middle
-        const image = control.image() ?? { width: 0, height: 0 };
-        const turned = control.turned();
-        const scale = control.scale();
-        const origin = control.origin();
+        const image = state.image() ?? { width: 0, height: 0 };
+        const turned = state.turned();
+        const scale = state.scale();
+        const origin = state.origin();
 
         return styles.imageAt(
             `${String(origin.x + (turned.width * scale) / 2)}px`,
             `${String(origin.y + (turned.height * scale) / 2)}px`,
             `${String(image.width * scale)}px`,
             `${String(image.height * scale)}px`,
-            `translate(-50%, -50%) scale(${control.mirror().horizontal ? "-1" : "1"}, ${control.mirror().vertical ? "-1" : "1"}) rotate(${String(control.rotation())}deg)`,
+            `translate(-50%, -50%) scale(${state.mirror().horizontal ? "-1" : "1"}, ${state.mirror().vertical ? "-1" : "1"}) rotate(${String(state.rotation())}deg)`,
         );
     };
 
     // leave one without a size of its own, such as some drawings
     const load = (element: HTMLImageElement): void => {
         if (element.naturalWidth > 0 && element.naturalHeight > 0) {
-            control.load(element);
+            state.load(element);
         }
     };
 
@@ -324,7 +324,7 @@ export function CropperImage(properties: CropperImageProperties): JSX.Element {
         "img",
         "cropper-image",
         properties,
-        () => [styles.image, control.image() === undefined ? styles.waiting : placed()],
+        () => [styles.image, state.image() === undefined ? styles.waiting : placed()],
         {
             alt: "",
             draggable: false,
@@ -355,12 +355,12 @@ export const CropperSelection = defineComponent({
         properties: RenderProperties<CropperElementProperties, typeof CROPPER_SELECTION_PROPERTIES>,
     ): JSX.Element {
         // move the part by a drag or the keys
-        const control = useCropper();
+        const state = useCropper();
         const locale = useLocale();
         const rest = omit(properties, "cropShape", "children");
-        const isFixed = (): boolean => control.options.fixedCropArea === true;
+        const isFixed = (): boolean => state.options.fixedCropArea === true;
         const placed = () => {
-            const frame = control.frame();
+            const frame = state.frame();
 
             return styles.at(
                 `${String(frame.x)}px`,
@@ -370,7 +370,7 @@ export const CropperSelection = defineComponent({
             );
         };
         const words = (): string => {
-            const { width, height } = control.area();
+            const { width, height } = state.area();
 
             return locale().render(
                 t`${locale().number(Math.round(width))} by ${locale().number(Math.round(height))} pixels`,
@@ -378,7 +378,7 @@ export const CropperSelection = defineComponent({
         };
 
         return (
-            <Show when={control.image()}>
+            <Show when={state.image()}>
                 {renderElement(
                     "div",
                     "cropper-selection",
@@ -393,7 +393,7 @@ export const CropperSelection = defineComponent({
                     {
                         role: "group" as const,
                         get tabindex() {
-                            return control.options.disabled === true ? undefined : 0;
+                            return state.options.disabled === true ? undefined : 0;
                         },
                         get "aria-label"() {
                             return locale().render(t.context("title")`Crop area`);
@@ -406,10 +406,10 @@ export const CropperSelection = defineComponent({
                         ) => {
                             // move the part, the image where the frame stays
                             if (!isFixed()) {
-                                drag(event, control, (x, y, from) => control.moveBy(x, y, from));
+                                drag(event, state, (x, y, from) => state.moveBy(x, y, from));
                             }
                         },
-                        onKeyDown: (event: KeyboardEvent) => press(event, control),
+                        onKeyDown: (event: KeyboardEvent) => press(event, state),
                         get children() {
                             return contentOr(properties, () => (
                                 <>
@@ -448,13 +448,13 @@ export const CropperGrid = defineComponent({
     render(
         properties: RenderProperties<CropperElementProperties, typeof CROPPER_GRID_PROPERTIES>,
     ): JSX.Element {
-        const control = useCropper();
+        const state = useCropper();
         const rest = omit(properties, "keepShown");
 
         return renderElement("div", "cropper-grid", rest, styles.grid, {
             "aria-hidden": "true" as const,
             get "data-shown"() {
-                return control.isMoving() || properties.keepShown ? "" : undefined;
+                return state.isMoving() || properties.keepShown ? "" : undefined;
             },
         });
     },
@@ -471,7 +471,7 @@ export type CropperHandleProperties = CropperElementProperties & {
 
 /** Render a handle that moves a side or a corner of the frame. */
 export function CropperHandle(properties: CropperHandleProperties): JSX.Element {
-    const control = useCropper();
+    const state = useCropper();
     const rest = omit(properties, "position");
 
     return renderElement(
@@ -486,9 +486,7 @@ export function CropperHandle(properties: CropperHandleProperties): JSX.Element 
             },
             onPointerDown: (event: PointerEvent & { readonly currentTarget: HTMLElement }) => {
                 event.stopPropagation();
-                drag(event, control, (x, y, from) =>
-                    control.resizeBy(properties.position, x, y, from),
-                );
+                drag(event, state, (x, y, from) => state.resizeBy(properties.position, x, y, from));
             },
         },
     );
@@ -498,7 +496,7 @@ export function CropperHandle(properties: CropperHandleProperties): JSX.Element 
 export function CropperZoom(
     properties: Omit<SliderProperties, "value" | "min" | "max" | "onValueChange">,
 ): JSX.Element {
-    const control = useCropper();
+    const state = useCropper();
     const locale = useLocale();
 
     return (
@@ -508,16 +506,16 @@ export function CropperZoom(
             format={{ style: "percent" }}
             {...properties}
             data-slot="cropper-zoom"
-            disabled={properties.disabled === true || control.options.disabled === true}
+            disabled={properties.disabled === true || state.options.disabled === true}
             min={1}
-            max={control.maxZoom()}
-            value={[Math.min(control.zoom(), control.maxZoom())]}
+            max={state.maxZoom()}
+            value={[Math.min(state.zoom(), state.maxZoom())]}
             onValueChange={([zoom]) => {
                 if (zoom !== undefined) {
-                    control.zoomTo(zoom);
+                    state.zoomTo(zoom);
                 }
             }}
-            onValueCommitted={() => control.commit()}
+            onValueCommitted={() => state.commit()}
             xstyle={[styles.zoom, properties.xstyle]}
         />
     );
@@ -531,7 +529,7 @@ export function CropperRotate(
     },
 ): JSX.Element {
     // turn it the way the owner says
-    const control = useCropper();
+    const state = useCropper();
     const locale = useLocale();
     const rest = omit(properties, "direction");
 
@@ -546,8 +544,8 @@ export function CropperRotate(
                     ? t.context("action")`Rotate left`
                     : t.context("action")`Rotate right`,
             )}
-            disabled={control.options.disabled === true}
-            {...mergeProperties({ onClick: () => control.rotate(properties.direction) }, rest)}
+            disabled={state.options.disabled === true}
+            {...mergeProperties({ onClick: () => state.rotate(properties.direction) }, rest)}
         >
             {contentOr(properties, () => (
                 <Icon icon={properties.direction === -1 ? "rotate-ccw" : "rotate-cw"} />
@@ -564,7 +562,7 @@ export function CropperFlip(
     },
 ): JSX.Element {
     // mirror it the way the owner says
-    const control = useCropper();
+    const state = useCropper();
     const locale = useLocale();
     const rest = omit(properties, "axis");
     const isVertical = (): boolean => properties.axis === "vertical";
@@ -580,8 +578,8 @@ export function CropperFlip(
                     ? t.context("action")`Flip vertically`
                     : t.context("action")`Flip horizontally`,
             )}
-            disabled={control.options.disabled === true}
-            {...mergeProperties({ onClick: () => control.flip(properties.axis) }, rest)}
+            disabled={state.options.disabled === true}
+            {...mergeProperties({ onClick: () => state.flip(properties.axis) }, rest)}
         >
             {contentOr(properties, () => (
                 <Icon icon={isVertical() ? "flip-vertical" : "flip-horizontal"} />
@@ -593,25 +591,25 @@ export function CropperFlip(
 /** Follow a pointer that drags something, in pixels of the image. */
 function drag(
     event: PointerEvent & { readonly currentTarget: HTMLElement },
-    control: CropperControl,
-    follow: (x: number, y: number, from: ReturnType<CropperControl["area"]>) => void,
+    state: CropperState,
+    follow: (x: number, y: number, from: ReturnType<CropperState["area"]>) => void,
 ): void {
     // leave other buttons, and follow until the pointer lets go
-    if (event.button !== 0 || control.options.disabled === true) {
+    if (event.button !== 0 || state.options.disabled === true) {
         return;
     }
     const { clientX, clientY, pointerId } = event;
     const target: HTMLElement = event.currentTarget;
     event.preventDefault();
     target.setPointerCapture(pointerId);
-    const from = control.area();
-    const scale = control.scale();
-    control.setMoving(true);
+    const from = state.area();
+    const scale = state.scale();
+    state.setMoving(true);
     const listening = new AbortController();
     const { signal } = listening;
     const end = (): void => {
         listening.abort();
-        control.setMoving(false);
+        state.setMoving(false);
     };
     target.addEventListener(
         "pointermove",
@@ -632,15 +630,15 @@ function drag(
 /** Move the image by a finger or a mouse, and zoom it by two fingers. */
 function pan(
     event: PointerEvent & { readonly currentTarget: HTMLElement },
-    control: CropperControl,
+    state: CropperState,
 ): void {
     // leave other buttons, and fingers while some are followed
     const view: HTMLElement = event.currentTarget;
-    if (event.button !== 0 || control.options.disabled === true || control.isMoving()) {
+    if (event.button !== 0 || state.options.disabled === true || state.isMoving()) {
         return;
     }
     event.preventDefault();
-    control.setMoving(true);
+    state.setMoving(true);
     const points = new Map([[event.pointerId, { x: event.clientX, y: event.clientY }]]);
     view.setPointerCapture(event.pointerId);
     const middle = () => {
@@ -661,7 +659,7 @@ function pan(
         last = middle();
         if (points.size === 0) {
             listening.abort();
-            control.setMoving(false);
+            state.setMoving(false);
         }
     };
     view.addEventListener(
@@ -686,15 +684,12 @@ function pan(
             points.set(step.pointerId, { x: step.clientX, y: step.clientY });
             const next = middle();
             if (last.spread > 0 && next.spread > 0) {
-                control.zoomTo(
-                    (control.zoom() * next.spread) / last.spread,
-                    pointOf(next, control, view),
+                state.zoomTo(
+                    (state.zoom() * next.spread) / last.spread,
+                    pointOf(next, state, view),
                 );
             }
-            control.moveBy(
-                (last.x - next.x) / control.scale(),
-                (last.y - next.y) / control.scale(),
-            );
+            state.moveBy((last.x - next.x) / state.scale(), (last.y - next.y) / state.scale());
             last = next;
         },
         { signal },
@@ -704,31 +699,31 @@ function pan(
 }
 
 /** Zoom by a wheel about the pointer. */
-function zoomBy(event: WheelEvent, control: CropperControl, view: HTMLElement): void {
-    if (control.options.fixedCropArea === true && control.options.disabled !== true) {
+function zoomBy(event: WheelEvent, state: CropperState, view: HTMLElement): void {
+    if (state.options.fixedCropArea === true && state.options.disabled !== true) {
         event.preventDefault();
-        const point = pointOf({ x: event.clientX, y: event.clientY }, control, view);
-        control.zoomTo(control.zoom() * (1 - event.deltaY * WHEEL_ZOOM), point);
+        const point = pointOf({ x: event.clientX, y: event.clientY }, state, view);
+        state.zoomTo(state.zoom() * (1 - event.deltaY * WHEEL_ZOOM), point);
     }
 }
 
 /** Read the point of the image below a point of the screen. */
 function pointOf(
     point: { readonly x: number; readonly y: number },
-    control: CropperControl,
+    state: CropperState,
     view: HTMLElement,
 ) {
     const box = view.getBoundingClientRect();
-    const origin = control.origin();
+    const origin = state.origin();
 
     return {
-        x: (point.x - box.left - origin.x) / control.scale(),
-        y: (point.y - box.top - origin.y) / control.scale(),
+        x: (point.x - box.left - origin.x) / state.scale(),
+        y: (point.y - box.top - origin.y) / state.scale(),
     };
 }
 
 /** Move, resize or zoom the part by a key. */
-function press(event: KeyboardEvent, control: CropperControl): void {
+function press(event: KeyboardEvent, state: CropperState): void {
     // read the way an arrow goes, and how far
     const ways: Readonly<Record<string, readonly [number, number]>> = {
         ArrowLeft: [-1, 0],
@@ -737,7 +732,7 @@ function press(event: KeyboardEvent, control: CropperControl): void {
         ArrowDown: [0, 1],
     };
     const way = ways[event.key];
-    const turned = control.turned();
+    const turned = state.turned();
     const distance = STEP * Math.min(turned.width, turned.height);
     const zoom = event.key === "+" || event.key === "=" ? 1 : event.key === "-" ? -1 : 0;
     if (
@@ -754,11 +749,11 @@ function press(event: KeyboardEvent, control: CropperControl): void {
     const steps = event.shiftKey && way !== undefined ? LARGE_STEP : 1;
     const [x, y] = [(way?.[0] ?? 0) * steps * distance, (way?.[1] ?? 0) * steps * distance];
     if (zoom !== 0) {
-        control.zoomTo(control.zoom() + zoom * ZOOM_STEP);
-    } else if (event.altKey && control.options.fixedCropArea !== true) {
-        control.resizeBy(x === 0 ? "bottom" : "right", x, y);
+        state.zoomTo(state.zoom() + zoom * ZOOM_STEP);
+    } else if (event.altKey && state.options.fixedCropArea !== true) {
+        state.resizeBy(x === 0 ? "bottom" : "right", x, y);
     } else {
-        control.moveBy(x, y);
+        state.moveBy(x, y);
     }
-    control.commit();
+    state.commit();
 }

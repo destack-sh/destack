@@ -76,7 +76,7 @@ const levels = style.create({
 export type MeterLevel = "optimum" | "suboptimum" | "critical";
 
 /** The value of the nearest meter, which its parts read. */
-interface MeterControl {
+interface MeterState {
     /** The value. */
     readonly value: Accessor<number>;
     /** The share of the range, between 0 and 1. */
@@ -90,7 +90,7 @@ interface MeterControl {
 }
 
 /** The nearest meter, null outside one. */
-const MeterContext = createContext<MeterControl | null>(null);
+const MeterContext = createContext<MeterState | null>(null);
 
 /** The properties of a meter, the native element's attributes included. */
 export type MeterProperties = Omit<JSX.HTMLAttributes<HTMLDivElement>, "class"> &
@@ -239,7 +239,7 @@ export function MeterIndicator(properties: MeterElementProperties<HTMLDivElement
 }
 
 /** Read the nearest meter, refusing a part outside one. */
-function useMeter(): MeterControl {
+function useMeter(): MeterState {
     const meter = useContext(MeterContext);
     if (meter === null) {
         throw new TypeError("a meter part needs a meter around it");

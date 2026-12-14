@@ -1037,10 +1037,10 @@ test("page the days view", () => {
 
 /** Read the days a view shows from a Wednesday in some room, and the first of those after. */
 function daysIn(view: EventCalendarView, room: number, resources: readonly string[]): unknown[] {
-    // draw a calendar and hand out its control
-    let control: ReturnType<typeof useEventCalendar> | undefined;
+    // draw a calendar and hand out its state
+    let state: ReturnType<typeof useEventCalendar> | undefined;
     const Probe = () => {
-        control = useEventCalendar();
+        state = useEventCalendar();
 
         return undefined;
     };
@@ -1055,7 +1055,7 @@ function daysIn(view: EventCalendarView, room: number, resources: readonly strin
             <Probe />
         </EventCalendar>
     ));
-    const calendar = present(control, "the calendar");
+    const calendar = present(state, "the calendar");
     calendar.setRoom(room);
     flush();
     const days = calendar.days();

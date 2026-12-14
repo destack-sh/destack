@@ -21,7 +21,7 @@ import {
 } from "@destack/view";
 import { Badge } from "../badge/index.ts";
 import { Button, type ButtonProperties } from "../button/index.ts";
-import { type FieldControl, useFieldControl, useFieldValue } from "../field/control.ts";
+import { type FieldState, useFieldState, useFieldValue } from "../field/state.ts";
 import { Icon } from "../icon/index.ts";
 import {
     contentOr,
@@ -209,7 +209,7 @@ export type TagFieldAttributes = TagFieldElementProperties & {
 };
 
 /** The tags of a field and the text of the next one. */
-export class TagFieldControl {
+export class TagFieldState {
     /** The tags. */
     readonly values: Accessor<readonly string[]>;
     /** The text typed so far. */
@@ -223,7 +223,7 @@ export class TagFieldControl {
         { readonly kind: "added" | "removed"; readonly tag: string } | undefined
     >;
     /** The field around it, null outside one. */
-    readonly field: FieldControl | null;
+    readonly field: FieldState | null;
     /** The properties. */
     readonly properties: RenderProperties<TagFieldAttributes, typeof TAG_FIELD_PROPERTIES>;
     /** The element of the field. */
@@ -242,7 +242,7 @@ export class TagFieldControl {
     /** Follow a field's tags. */
     constructor(
         properties: RenderProperties<TagFieldAttributes, typeof TAG_FIELD_PROPERTIES>,
-        fieldControl: FieldControl | null,
+        fieldState: FieldState | null,
     ) {
         // follow the controlled tags and text, or the field's own
         const [values, setValues] = createControllableSignal<readonly string[]>({
@@ -260,7 +260,7 @@ export class TagFieldControl {
         this.values = values;
         this.typed = typed;
         this.properties = properties;
-        this.field = fieldControl;
+        this.field = fieldState;
         this.#setValues = setValues;
         this.#setTyped = setTyped;
 
@@ -436,19 +436,19 @@ export class TagFieldControl {
 }
 
 /** The nearest tags field, null outside one. */
-const TagFieldContext = createContext<TagFieldControl | null>(null);
+const TagFieldContext = createContext<TagFieldState | null>(null);
 
 /** The place of the nearest tag, null outside one. */
 const TagContext = createContext<Accessor<number> | null>(null);
 
 /** Read the nearest tags field, refusing a part outside one. */
-export function useTagField(): TagFieldControl {
-    const control = useContext(TagFieldContext);
-    if (control === null) {
+export function useTagField(): TagFieldState {
+    const tags = useContext(TagFieldContext);
+    if (tags === null) {
         throw new TypeError("a tags field part needs a tags field around it");
     }
 
-    return control;
+    return tags;
 }
 
 /** Render tags a person types, removes and changes in one field. */
@@ -464,7 +464,7 @@ export const TagField = defineComponent({
                 Array.isArray(value) ? value.filter((each) => typeof each === "string") : [],
             settles: true,
         });
-        const control = new TagFieldControl(properties, useFieldControl());
+        const tags = new TagFieldState(properties, useFieldState());
         const locale = useLocale();
         const rest = omit(
             properties,
@@ -492,7 +492,7 @@ export const TagField = defineComponent({
         );
         const news = (): string => {
             // tell of the last tag that came or went
-            const last = control.news();
+            const last = tags.news();
             if (last === undefined) {
                 return "";
             }
@@ -503,7 +503,7 @@ export const TagField = defineComponent({
         };
 
         return (
-            <TagFieldContext value={control}>
+            <TagFieldContext value={tags}>
                 {renderElement(
                     "div",
                     "tag-field",
@@ -511,9 +511,9 @@ export const TagField = defineComponent({
                     [styles.field, properties.variant === "plain" && styles.plain],
                     {
                         role: "group" as const,
-                        ref: (element: HTMLElement) => (control.element = element),
+                        ref: (element: HTMLElement) => (tags.element = element),
                         get "data-disabled"() {
-                            return control.isDisabled() ? "" : undefined;
+                            return tags.isDisabled() ? "" : undefined;
                         },
                         get "data-readonly"() {
                             return properties.readOnly ? "" : undefined;
@@ -522,7 +522,7 @@ export const TagField = defineComponent({
                             // type by a press between the tags
                             if (event.target === event.currentTarget) {
                                 event.preventDefault();
-                                control.focus(control.values().length);
+                                tags.focus(tags.values().length);
                             }
                         },
                         get children() {
@@ -536,7 +536,7 @@ export const TagField = defineComponent({
                                     ))}
                                     <VisuallyHidden role="status">{news()}</VisuallyHidden>
                                     <Show when={properties.name}>
-                                        <For each={control.values()}>
+                                        <For each={tags.values()}>
                                             {(value) => (
                                                 <input
                                                     type="hidden"
@@ -568,20 +568,20 @@ export function TagFieldList(
     },
 ): JSX.Element {
     // name the list by the tags it has
-    const control = useTagField();
+    const tags = useTagField();
     const locale = useLocale();
     const rest = omit(properties, "children");
 
     return renderElement("div", "tag-field-list", rest, styles.list, {
         get role() {
-            return control.values().length === 0 ? undefined : ("list" as const);
+            return tags.values().length === 0 ? undefined : ("list" as const);
         },
         get "aria-label"() {
             return locale().render(t.context("title")`Tags`);
         },
         get children() {
             return (
-                <For each={control.values()}>
+                <For each={tags.values()}>
                     {(tag, place) =>
                         properties.children?.(tag, place) ?? (
                             <TagFieldItem value={tag} place={place()} />
@@ -604,10 +604,10 @@ export type TagFieldItemProperties = TagFieldElementProperties<HTMLSpanElement> 
 /** Render one tag of the nearest field, which the keys move between, change and remove. */
 export function TagFieldItem(properties: TagFieldItemProperties): JSX.Element {
     // let the keys reach it from the text
-    const control = useTagField();
+    const tags = useTagField();
     const locale = useLocale();
     const rest = omit(properties, "value", "place", "children");
-    const isEdited = (): boolean => control.edited() === properties.place;
+    const isEdited = (): boolean => tags.edited() === properties.place;
     const press = (event: KeyboardEvent): void => {
         // leave keys inside it, such as the text changed in place
         if (event.target !== event.currentTarget) {
@@ -624,18 +624,18 @@ export function TagFieldItem(properties: TagFieldItemProperties): JSX.Element {
         // move, change or remove it
         event.preventDefault();
         if (event.key === forward) {
-            control.focus(place + 1);
+            tags.focus(place + 1);
         } else if (event.key === backward) {
-            control.focus(place - 1);
+            tags.focus(place - 1);
         } else if (event.key === "Home") {
-            control.focus(0);
+            tags.focus(0);
         } else if (event.key === "End") {
-            control.focus(control.values().length);
+            tags.focus(tags.values().length);
         } else if (event.key === "Enter" || event.key === "F2") {
-            control.edit(place);
+            tags.edit(place);
         } else {
-            control.remove(place);
-            control.focus(event.key === "Delete" ? place : place - 1);
+            tags.remove(place);
+            tags.focus(event.key === "Delete" ? place : place - 1);
         }
     };
 
@@ -653,7 +653,7 @@ export function TagFieldItem(properties: TagFieldItemProperties): JSX.Element {
                         return isEdited() ? "" : undefined;
                     },
                     onKeyDown: press,
-                    onDblClick: () => control.edit(properties.place),
+                    onDblClick: () => tags.edit(properties.place),
                     get children() {
                         return (
                             <Show
@@ -680,7 +680,7 @@ export function TagFieldItem(properties: TagFieldItemProperties): JSX.Element {
 /** Render the text of a tag a person changes in place. */
 function TagEdit(properties: { readonly value: string; readonly place: number }): JSX.Element {
     // take the change by Enter or leaving, and leave it by Escape
-    const control = useTagField();
+    const tags = useTagField();
     const locale = useLocale();
     let isDone = false;
     const finish = (words: string, isFocused: boolean): void => {
@@ -688,9 +688,9 @@ function TagEdit(properties: { readonly value: string; readonly place: number })
         if (!isDone) {
             isDone = true;
             const { place } = properties;
-            control.replace(place, words);
+            tags.replace(place, words);
             if (isFocused) {
-                control.focus(place);
+                tags.focus(place);
             }
         }
     };
@@ -728,7 +728,7 @@ export function TagFieldRemove(
     properties: Omit<JSX.ButtonHTMLAttributes<HTMLButtonElement>, "class"> & ElementProperties,
 ): JSX.Element {
     // say which tag it removes, and go on typing
-    const control = useTagField();
+    const tags = useTagField();
     const locale = useLocale();
     const place = useContext(TagContext);
     if (place === null) {
@@ -736,19 +736,19 @@ export function TagFieldRemove(
     }
 
     return (
-        <Show when={!control.properties.readOnly}>
+        <Show when={!tags.properties.readOnly}>
             {renderElement("button", "tag-field-remove", properties, [state.touch, styles.remove], {
                 type: "button" as const,
                 tabindex: -1,
                 get disabled() {
-                    return control.isDisabled();
+                    return tags.isDisabled();
                 },
                 get "aria-label"() {
-                    return locale().render(t`Remove ${control.values()[place()] ?? ""}`);
+                    return locale().render(t`Remove ${tags.values()[place()] ?? ""}`);
                 },
                 onClick: () => {
-                    control.remove(place());
-                    control.focus(control.values().length);
+                    tags.remove(place());
+                    tags.focus(tags.values().length);
                 },
                 get children() {
                     return contentOr(properties, () => <Icon icon="x" size="0.75em" />);
@@ -764,7 +764,7 @@ export function TagFieldInput(
         ElementProperties,
 ): JSX.Element {
     // add by Enter and a delimiter, and go to the tags by the keys before them
-    const control = useTagField();
+    const tags = useTagField();
     const locale = useLocale();
     const press = (event: KeyboardEvent & { readonly currentTarget: HTMLInputElement }): void => {
         // leave keys while a word is composed
@@ -774,66 +774,64 @@ export function TagFieldInput(
         if (event.isComposing) {
             return;
         }
-        if (event.key === "Enter" && control.submit()) {
+        if (event.key === "Enter" && tags.submit()) {
             event.preventDefault();
         } else if ((event.key === backward || event.key === "Backspace") && isStart) {
             event.preventDefault();
-            control.focus(control.values().length - 1);
-        } else if (event.key === "Escape" && control.typed() !== "") {
+            tags.focus(tags.values().length - 1);
+        } else if (event.key === "Escape" && tags.typed() !== "") {
             event.preventDefault();
-            control.clearText();
+            tags.clearText();
         }
     };
     const leave = (): void => {
         // keep what is typed as a tag, unless the owner says otherwise
-        const { blurBehavior = "add" } = control.properties;
+        const { blurBehavior = "add" } = tags.properties;
         if (blurBehavior === "add") {
-            control.submit();
+            tags.submit();
         } else if (blurBehavior === "clear") {
-            control.clearText();
+            tags.clearText();
         }
     };
 
     return (
-        <Show when={!control.properties.readOnly}>
+        <Show when={!tags.properties.readOnly}>
             {renderElement(
                 "input",
                 "tag-field-input",
                 properties,
                 [state.typed, text.sm, styles.input],
-                mergeProperties(control.field?.attributes() ?? {}, {
+                mergeProperties(tags.field?.attributes() ?? {}, {
                     autocomplete: "off" as const,
                     get "aria-label"() {
-                        return control.field === null
+                        return tags.field === null
                             ? locale().render(t.context("label")`Add tag`)
                             : undefined;
                     },
                     enterkeyhint: "done" as const,
                     get "aria-invalid"() {
-                        const isInvalid = control.field?.isInvalid() === true;
+                        const isInvalid = tags.field?.isInvalid() === true;
 
-                        return control.refusal() !== undefined ||
-                            control.isOverflowing() ||
-                            isInvalid
+                        return tags.refusal() !== undefined || tags.isOverflowing() || isInvalid
                             ? ("true" as const)
                             : undefined;
                     },
                     get disabled() {
-                        return control.isDisabled();
+                        return tags.isDisabled();
                     },
                     get value() {
-                        return control.typed();
+                        return tags.typed();
                     },
                     onInput: (event: InputEvent & { readonly currentTarget: HTMLInputElement }) => {
-                        control.type(event.currentTarget.value);
-                        event.currentTarget.value = control.typed();
+                        tags.type(event.currentTarget.value);
+                        event.currentTarget.value = tags.typed();
                     },
                     onPaste: (event: ClipboardEvent) => {
                         // add what a list has, whose line breaks an input leaves out
                         const pasted = event.clipboardData?.getData("text/plain") ?? "";
                         if (pasted.includes("\n")) {
                             event.preventDefault();
-                            control.type(`${control.typed()}${pasted}\n`);
+                            tags.type(`${tags.typed()}${pasted}\n`);
                         }
                     },
                     onKeyDown: press,
@@ -846,11 +844,11 @@ export function TagFieldInput(
 
 /** Render the button that removes every tag of the nearest field, while there are any. */
 export function TagFieldClear(properties: ButtonProperties): JSX.Element {
-    const control = useTagField();
+    const tags = useTagField();
     const locale = useLocale();
 
     return (
-        <Show when={control.values().length > 0 && control.isEditable()}>
+        <Show when={tags.values().length > 0 && tags.isEditable()}>
             <Button
                 isIconOnly
                 data-slot="tag-field-clear"
@@ -861,9 +859,9 @@ export function TagFieldClear(properties: ButtonProperties): JSX.Element {
                 {...mergeProperties(
                     {
                         onClick: () => {
-                            control.clear();
+                            tags.clear();
                             flush();
-                            control.focus(0);
+                            tags.focus(0);
                         },
                     },
                     properties,

@@ -2,12 +2,12 @@ import { Search } from "@destack/db";
 import { expect, test } from "@destack/test";
 import { flush } from "@destack/view";
 import { markup, render } from "@destack/view/test";
-import { AutocompleteContext, AutocompleteControl } from "../autocomplete/index.ts";
+import { AutocompleteContext, AutocompleteState } from "../autocomplete/index.ts";
 import { Highlight } from "./index.ts";
 
 test("mark matches", () => {
     // mark by each, then as the list's search changes
-    const list = new AutocompleteControl({});
+    const list = new AutocompleteState({});
     const { container } = render(() => (
         <>
             <Highlight text="Change status" search={Search.of("sta cha")} />

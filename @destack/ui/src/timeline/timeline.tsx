@@ -29,11 +29,11 @@ import { Move, Zoom } from "../interaction/index.ts";
 import { contentOr, mergeProperties, renderElement } from "../render/index.ts";
 import {
     type TimelineOptions,
-    TimelineControl,
+    TimelineState,
     TimelineContext,
     useTimeline,
     type TimelinePartProperties,
-} from "./control.ts";
+} from "./state.ts";
 import { linkItem, panLeft, panRight } from "./actions.ts";
 import { TimelineHeader } from "./header.tsx";
 import { TimelineLinkLayer } from "./links.tsx";
@@ -104,7 +104,7 @@ export function Timeline(properties: TimelineProperties): JSX.Element {
     const locale = useLocale();
     const drags = useDragManager();
     const environment = useEnvironment();
-    const control = new TimelineControl(
+    const state = new TimelineState(
         properties,
         drags.manager,
         locale,
@@ -143,20 +143,20 @@ export function Timeline(properties: TimelineProperties): JSX.Element {
     const isLinkable = untrack(() => properties.onLinkCreate !== undefined);
     const pan = (sign: 1 | -1): void => {
         // pan the way the arrow points, mirrored in right-to-left text
-        control.window.pan((locale().direction === "rtl" ? -sign : sign) * PAN_STEP);
+        state.window.pan((locale().direction === "rtl" ? -sign : sign) * PAN_STEP);
     };
     const rowAt = (element: Element | null): string | undefined => {
         // find the row the person is on, none while a drag takes the keys
         const row = element?.closest<HTMLElement>(ROW_SLOT);
 
-        return control.drag.manager.operation() === undefined ? row?.dataset["key"] : undefined;
+        return state.drag.manager.operation() === undefined ? row?.dataset["key"] : undefined;
     };
     const onRow = (action: Action, isEnabled: () => boolean, run: (key: string) => void) =>
         handle(action, {
             isEnabled: (element) => rowAt(element) !== undefined && isEnabled(),
             run: ({ element }) => run(present(rowAt(element), "the row an action runs on")),
         });
-    const isMovable = (): boolean => control.options.onRowMove !== undefined;
+    const isMovable = (): boolean => state.options.onRowMove !== undefined;
     const handlers = [
         // give the rows to the actions on them
         placeItems({
@@ -164,50 +164,49 @@ export function Timeline(properties: TimelineProperties): JSX.Element {
                 const key = rowAt(element);
 
                 return key === undefined
-                    ? control.selection.values()
-                    : control.selection.targets(key, control.tree.collection);
+                    ? state.selection.values()
+                    : state.selection.targets(key, state.tree.collection);
             },
-            reference: (key) => control.options.reference?.(key),
+            reference: (key) => state.options.reference?.(key),
         }),
 
         // select rows
         onRow(
             toggleSelection,
             () => true,
-            (key) => control.selection.toggle(key),
+            (key) => state.selection.toggle(key),
         ),
-        handle(selectAll, { run: () => control.selection.selectAll(control.tree.collection) }),
+        handle(selectAll, { run: () => state.selection.selectAll(state.tree.collection) }),
         handle(clearSelection, {
             isEnabled: () =>
-                control.drag.manager.operation() === undefined &&
-                control.selection.values().length > 0,
-            run: () => control.selection.clear(),
+                state.drag.manager.operation() === undefined && state.selection.values().length > 0,
+            run: () => state.selection.clear(),
         }),
 
         // open, move and link a row
         onRow(
             openItem,
-            () => control.options.onAction !== undefined,
-            (key) => control.open(key),
+            () => state.options.onAction !== undefined,
+            (key) => state.open(key),
         ),
         handle(moveItems, {
             isEnabled: (element) => rowAt(element) !== undefined && isMovable(),
             accepts: ({ direction }) => direction !== "left" && direction !== "right",
             run: ({ element, values }) => {
                 const key = present(rowAt(element), "the row it moves");
-                control.stepRow(key, values.direction === "up" ? -1 : 1);
+                state.stepRow(key, values.direction === "up" ? -1 : 1);
             },
         }),
         onRow(
             linkItem,
             () => isLinkable,
-            (key) => control.drag.lift(key, "link-end"),
+            (key) => state.drag.lift(key, "link-end"),
         ),
 
         // zoom and pan the window
-        handle(zoomIn, { run: () => control.window.zoom(ZOOM_STEP, 0.5) }),
-        handle(zoomOut, { run: () => control.window.zoom(1 / ZOOM_STEP, 0.5) }),
-        handle(zoomToFit, { run: () => control.window.fit() }),
+        handle(zoomIn, { run: () => state.window.zoom(ZOOM_STEP, 0.5) }),
+        handle(zoomOut, { run: () => state.window.zoom(1 / ZOOM_STEP, 0.5) }),
+        handle(zoomToFit, { run: () => state.window.fit() }),
         handle(panLeft, { run: () => pan(-1) }),
         handle(panRight, { run: () => pan(1) }),
     ];
@@ -215,10 +214,10 @@ export function Timeline(properties: TimelineProperties): JSX.Element {
         ref: handlers,
         onKeyDown: (event: KeyboardEvent) => {
             // take keys on the rows alone, leaving the toolbar's and the links' keys to them
-            const focused = control.focus.current();
+            const focused = state.focus.current();
             const isOnRow =
                 event.target instanceof Element && event.target.closest(ROW_SLOT) !== null;
-            if (event.defaultPrevented || !isOnRow || control.drag.manager.key(event)) {
+            if (event.defaultPrevented || !isOnRow || state.drag.manager.key(event)) {
                 return;
             }
 
@@ -231,35 +230,35 @@ export function Timeline(properties: TimelineProperties): JSX.Element {
             // unfold the focused row's siblings with an asterisk, as a tree does
             if (focused !== undefined && event.key === "*") {
                 event.preventDefault();
-                control.tree.expandSiblings(focused);
+                state.tree.expandSiblings(focused);
             }
             // lift the focused row's bar with Space or place an undated item there
             else if (focused !== undefined && isChangeable && event.key === " ") {
                 event.preventDefault();
-                if (TimelineItem.isDated(control.tree.item(focused))) {
-                    control.drag.lift(focused, event.shiftKey ? "end" : "body");
+                if (TimelineItem.isDated(state.tree.item(focused))) {
+                    state.drag.lift(focused, event.shiftKey ? "end" : "body");
                 } else {
-                    control.schedule(focused);
+                    state.schedule(focused);
                 }
             }
             // fold or unfold the focused row on the inline arrows
-            else if (control.fold(event, locale().direction)) {
+            else if (state.fold(event, locale().direction)) {
                 event.preventDefault();
             }
             // move the focus, extending the selection with Shift
             else {
-                const target = control.focus.move(event, locale().direction);
+                const target = state.focus.move(event, locale().direction);
                 if (target !== undefined && focused !== undefined && event.shiftKey) {
-                    control.selection.extendFrom(focused, target, control.tree.collection);
+                    state.selection.extendFrom(focused, target, state.tree.collection);
                 }
             }
         },
         onFocusOut: (event: FocusEvent & { readonly currentTarget: Element }) =>
-            control.focus.focusOut(event),
+            state.focus.focusOut(event),
     };
 
     return (
-        <TimelineContext value={control}>
+        <TimelineContext value={state}>
             {renderElement(
                 "div",
                 "timeline",
@@ -268,9 +267,7 @@ export function Timeline(properties: TimelineProperties): JSX.Element {
                 mergeProperties(
                     {
                         get "data-linking"() {
-                            return control.drag.manager.operation()?.kind === "link"
-                                ? ""
-                                : undefined;
+                            return state.drag.manager.operation()?.kind === "link" ? "" : undefined;
                         },
                         get children() {
                             return (
@@ -281,7 +278,7 @@ export function Timeline(properties: TimelineProperties): JSX.Element {
                                             <TimelineBody />
                                         </>
                                     ))}
-                                    {control.rowLength.render()}
+                                    {state.rowLength.render()}
                                 </>
                             );
                         },
@@ -290,7 +287,7 @@ export function Timeline(properties: TimelineProperties): JSX.Element {
                 ),
             )}
             <Show when={!drags.isShared}>
-                <DragAnnouncer manager={control.drag.manager} />
+                <DragAnnouncer manager={state.drag.manager} />
             </Show>
         </TimelineContext>
     );
@@ -299,7 +296,7 @@ export function Timeline(properties: TimelineProperties): JSX.Element {
 /** Render the scroller of the rows, which pans and zooms. */
 export function TimelineBody(properties: TimelinePartProperties): JSX.Element {
     // zoom by pinches and trackpads around the pointer
-    const control = useTimeline();
+    const state = useTimeline();
     const locale = useLocale();
     const mirror = (share: number) => (locale().direction === "rtl" ? -share : share);
     const rest = omit(properties, "children");
@@ -310,7 +307,7 @@ export function TimelineBody(properties: TimelinePartProperties): JSX.Element {
             if (bounds !== undefined && bounds.width > 0) {
                 const along = (event.clientX - bounds.left) / bounds.width;
                 const around = locale().direction === "rtl" ? 1 - along : along;
-                control.window.zoom(event.scale, around, mirror(-event.panX / bounds.width));
+                state.window.zoom(event.scale, around, mirror(-event.panX / bounds.width));
             }
         },
     });
@@ -320,7 +317,7 @@ export function TimelineBody(properties: TimelinePartProperties): JSX.Element {
         onWheel: (event: WheelEvent) => {
             // read the wheel's travel along the axis, mirrored right to left
             const delta = event.shiftKey ? event.deltaY : mirror(event.deltaX);
-            const width = control.window.width();
+            const width = state.window.width();
             const isPanning =
                 !event.ctrlKey &&
                 delta !== 0 &&
@@ -328,7 +325,7 @@ export function TimelineBody(properties: TimelinePartProperties): JSX.Element {
                 Math.abs(event.deltaY) <= Math.abs(delta);
             if (isPanning) {
                 event.preventDefault();
-                control.window.pan(delta / width);
+                state.window.pan(delta / width);
             }
         },
     };
@@ -340,10 +337,10 @@ export function TimelineBody(properties: TimelinePartProperties): JSX.Element {
             canStart: (event) =>
                 event.target instanceof Element && event.target.matches(EMPTY_TRACK),
             onMove: (event) => {
-                const width = control.window.width();
+                const width = state.window.width();
                 const travel = locale().direction === "rtl" ? event.deltaX : -event.deltaX;
                 if (width !== undefined && width > 0) {
-                    control.window.pan(travel / width);
+                    state.window.pan(travel / width);
                 }
             },
         },
@@ -358,7 +355,7 @@ export function TimelineBody(properties: TimelinePartProperties): JSX.Element {
         mergeProperties(
             mergeProperties(
                 mergeProperties(mergeProperties(zoom.attributes(), pan), drag.attributes()),
-                { ref: (created: HTMLDivElement) => control.attachScroller(created) },
+                { ref: (created: HTMLDivElement) => state.attachScroller(created) },
             ),
             {
                 role: "treegrid" as const,
@@ -366,7 +363,7 @@ export function TimelineBody(properties: TimelinePartProperties): JSX.Element {
                     return locale().render(t.context("title")`Timeline`);
                 },
                 get "aria-rowcount"() {
-                    return control.tree.rows().length;
+                    return state.tree.rows().length;
                 },
                 "aria-multiselectable": "true" as const,
                 get children() {
@@ -374,18 +371,18 @@ export function TimelineBody(properties: TimelinePartProperties): JSX.Element {
                         <div
                             {...style.attrs(
                                 styles.rows,
-                                places.height(control.virtualizer.totalSize()),
+                                places.height(state.virtualizer.totalSize()),
                             )}
                         >
                             {/* Track width probe */}
                             <div
                                 aria-hidden="true"
-                                {...style.attrs(styles.probe, places.columns(control.template()))}
+                                {...style.attrs(styles.probe, places.columns(state.template()))}
                             >
                                 <div
                                     ref={(created) => {
                                         track = created;
-                                        control.window.attachTrack(created);
+                                        state.window.attachTrack(created);
                                     }}
                                     {...style.attrs(styles.probeTrack)}
                                 />

@@ -27,13 +27,13 @@ import {
     TooltipTrigger,
 } from "../tooltip/index.ts";
 import {
-    type TimelineBarControl,
+    type TimelineBarState,
     TimelineBarContext,
     type TimelineElementProperties,
     useTimeline,
     useTimelineBar,
     useTimelineRow,
-} from "./control.ts";
+} from "./state.ts";
 import { TimelineBarHandle } from "./handle.tsx";
 import { rowMarker } from "./marker.stylex.ts";
 import { places } from "./places.ts";
@@ -270,13 +270,13 @@ export type TimelineBarProperties = Omit<JSX.HTMLAttributes<HTMLDivElement>, "cl
 /** Render the bar of a track's item, or a milestone's diamond. */
 export function TimelineBar(properties: TimelineBarProperties): JSX.Element {
     // color the bar by its item, a parent's as a summary unless the caller colors it
-    const control = useTimeline();
+    const timeline = useTimeline();
     const locale = useLocale();
     const { node } = useTimelineRow();
     const outer = useTimelineBar();
     const { key, item, from, to, isMilestone, isMoving, open } = outer;
     const cards = new CollectionBuilder<symbol>(() => undefined);
-    const bar: TimelineBarControl = {
+    const bar: TimelineBarState = {
         ...outer,
         addCard: () => void cards.add(Symbol("card")),
         hue: () => properties.color ?? outer.hue(),
@@ -284,8 +284,10 @@ export function TimelineBar(properties: TimelineBarProperties): JSX.Element {
     };
     const isLine = (): boolean => bar.variant() === "line" && !isMilestone();
     const isSummary = (): boolean =>
-        node().item.key === key && properties.color === undefined && control.tree.isSummary(item());
-    const isMovable = untrack(() => control.options.onItemsChange !== undefined);
+        node().item.key === key &&
+        properties.color === undefined &&
+        timeline.tree.isSummary(item());
+    const isMovable = untrack(() => timeline.options.onItemsChange !== undefined);
     const isLate = (): boolean => TimelineItem.isLate(item());
     const rest = omit(properties, "color", "variant", "children");
 
@@ -306,7 +308,7 @@ export function TimelineBar(properties: TimelineBarProperties): JSX.Element {
 
     // open the item on a press
     const press = new Press({
-        onPress: (event) => control.press(key, event),
+        onPress: (event) => timeline.press(key, event),
         keys: ["Enter"],
         shouldCancelOnMove: true,
     });
@@ -339,7 +341,7 @@ export function TimelineBar(properties: TimelineBarProperties): JSX.Element {
                                 isLine() && styles.line,
                                 isMovable && styles.movable,
                                 isMoving() && styles.lifted,
-                                control.isLinked(key) && styles.linked,
+                                timeline.isLinked(key) && styles.linked,
                                 isLate() && styles.late,
                             ],
                             mergeProperties(
@@ -371,7 +373,7 @@ export function TimelineBar(properties: TimelineBarProperties): JSX.Element {
                                         return isMoving() ? "" : undefined;
                                     },
                                     get "data-linked"() {
-                                        return control.isLinked(key) ? "" : undefined;
+                                        return timeline.isLinked(key) ? "" : undefined;
                                     },
                                     get "data-late"() {
                                         return isLate() ? "" : undefined;
@@ -430,13 +432,13 @@ function BarParts(): JSX.Element {
 /** Render the label of a bar over how much is done, or beside a bar too short for it. */
 export function TimelineBarLabel(properties: TimelineElementProperties): JSX.Element {
     // measure whether the label fits
-    const control = useTimeline();
+    const timeline = useTimeline();
     const { item, isMilestone, to } = useTimelineBar();
     const [isClipped, setClipped] = createSignal(false, { ownedWrite: true });
     const [element, setElement] = createSignal<HTMLElement | undefined>(undefined, {
         ownedWrite: true,
     });
-    control.observeClip(element, setClipped);
+    timeline.observeClip(element, setClipped);
     const measured = untrack(() => item().label);
     createEffect(
         () => item().label,
@@ -504,7 +506,7 @@ export function TimelineBarProgress(properties: TimelineElementProperties): JSX.
 /** Render the card a bar shows on hover, and the dates it lands on while it moves. */
 export function TimelineBarCard(properties: TooltipContentProperties): JSX.Element {
     // show the dates it lands on while it moves
-    const control = useTimeline();
+    const timeline = useTimeline();
     const { item, isMoving, addCard } = useTimelineBar();
     addCard();
 
@@ -517,7 +519,7 @@ export function TimelineBarCard(properties: TooltipContentProperties): JSX.Eleme
                     aria-hidden="true"
                     {...style.attrs(text.xs, styles.dates)}
                 >
-                    {control.window.rangeLabel(item())}
+                    {timeline.window.rangeLabel(item())}
                 </span>
             }
         >
@@ -538,29 +540,29 @@ export function TimelineBarCard(properties: TooltipContentProperties): JSX.Eleme
 /** Render the label, dates and duration of a bar's item, and when it was planned and is due. */
 function BarDates(): JSX.Element {
     // write the dates at the precision of the axis, and how long they are
-    const control = useTimeline();
+    const timeline = useTimeline();
     const locale = useLocale();
     const { item, isMilestone, open } = useTimelineBar();
     const length = (): string | undefined => {
-        const { start, end } = control.tree.drawn(item());
+        const { start, end } = timeline.tree.drawn(item());
 
         return isMilestone() || open() !== undefined
             ? undefined
-            : control.window.durationLabel(end - start);
+            : timeline.window.durationLabel(end - start);
     };
 
     return (
         <>
             <span {...style.attrs(styles.cardLabel)}>{item().label}</span>
             <span {...style.attrs(styles.cardDetail)}>
-                {control.window.rangeLabel(item())}
+                {timeline.window.rangeLabel(item())}
                 <Show when={length()}>{(written) => <>{` · ${written()}`}</>}</Show>
             </span>
             <Show when={item().baseline}>
                 {(planned) => (
                     <span {...style.attrs(styles.cardDetail)}>
                         {locale().render(
-                            t`Planned ${control.window.rangeLabel({ ...item(), ...planned() })}`,
+                            t`Planned ${timeline.window.rangeLabel({ ...item(), ...planned() })}`,
                         )}
                     </span>
                 )}
@@ -569,7 +571,7 @@ function BarDates(): JSX.Element {
                 {(deadline) => (
                     <span {...style.attrs(styles.cardDetail)}>
                         {locale().render(
-                            t`Due ${control.window.rangeLabel({ ...item(), start: deadline(), end: deadline() })}`,
+                            t`Due ${timeline.window.rangeLabel({ ...item(), start: deadline(), end: deadline() })}`,
                         )}
                     </span>
                 )}
@@ -624,23 +626,23 @@ export type TimelineBarAddonProperties = ComponentProperties<typeof TimelineBarA
 /** Render a chip at the edge a bar lies past, which brings it into view. */
 function Outside(): JSX.Element {
     // read the bars that overlap this one, which stand in start order
-    const control = useTimeline();
+    const timeline = useTimeline();
     const locale = useLocale();
     const { node } = useTimelineRow();
     const { key, item, lane, from, to } = useTimelineBar();
     const outside = (): "start" | "end" | undefined => {
         // find the bars beside it
-        const bars = control.tree.lanes(node().item.key)[lane()] ?? [];
+        const bars = timeline.tree.lanes(node().item.key)[lane()] ?? [];
         const index = bars.findIndex((each) => each.key === key);
         const later = bars[index + 1];
         const earlier = bars[index - 1];
 
         // take the side the bar lies past, where no neighbour lies past it too
         const isNearestBefore =
-            later === undefined || control.tree.drawn(later).end >= control.window.range().start;
+            later === undefined || timeline.tree.drawn(later).end >= timeline.window.range().start;
         const isNearestAfter =
             earlier === undefined ||
-            control.tree.drawn(earlier).start <= control.window.range().end;
+            timeline.tree.drawn(earlier).start <= timeline.window.range().end;
         if (to() < 0 && isNearestBefore) {
             return "start";
         } else if (from() > 1 && isNearestAfter) {
@@ -652,8 +654,8 @@ function Outside(): JSX.Element {
         }
     };
     const reveal = (): void => {
-        const drawn = control.tree.drawn(item());
-        control.window.reveal((drawn.start + drawn.end) / 2);
+        const drawn = timeline.tree.drawn(item());
+        timeline.window.reveal((drawn.start + drawn.end) / 2);
     };
 
     return (

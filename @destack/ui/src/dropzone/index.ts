@@ -1,8 +1,8 @@
 export {
-    DropzoneControl,
+    DropzoneState,
     type DropzoneDrag,
     type DropzoneFile,
     type DropzoneOptions,
     useDropzone,
-} from "./control.ts";
+} from "./state.ts";
 export * from "./dropzone.tsx";

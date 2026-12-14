@@ -217,7 +217,7 @@ export type CalendarAttributes = Omit<
 } & CalendarSelection;
 
 /** The selection, focused day and months shown of a calendar, which its months and grids share. */
-export class CalendarControl {
+export class CalendarState {
     /** The calendar's properties, read for its mode, limits and change handler. */
     readonly properties: RenderProperties<CalendarAttributes, typeof CALENDAR_PROPERTIES>;
     /** The selection. */
@@ -449,7 +449,7 @@ function CalendarMonths(properties: {
         calendar.weekStartsOn === undefined
             ? locale().week
             : { ...locale().week, firstDay: calendar.weekStartsOn };
-    const control = new CalendarControl(
+    const dates = new CalendarState(
         calendar,
         week,
         untrack(() => properties.month),
@@ -459,7 +459,7 @@ function CalendarMonths(properties: {
     // focus the focused day once mounted when asked
     onSettled(() => {
         if (calendar.autoFocus === true) {
-            control.focus.enter(control.focused());
+            dates.focus.enter(dates.focused());
         }
     });
 
@@ -469,16 +469,16 @@ function CalendarMonths(properties: {
         omit(calendar, ...CALENDAR_OPTIONS),
         [text.xs, styles.calendar],
         {
-            onFocusOut: (event) => control.focus.focusOut(event),
+            onFocusOut: (event) => dates.focus.focusOut(event),
             get children() {
                 return (
                     <>
                         <CalendarHeader
                             direction={locale().direction}
-                            canMove={(step) => control.canShift(step)}
-                            onMove={(step) => control.shift(step)}
+                            canMove={(step) => dates.canShift(step)}
+                            onMove={(step) => dates.shift(step)}
                         />
-                        <For each={control.shown()}>
+                        <For each={dates.shown()}>
                             {(month) => (
                                 <CalendarMonth
                                     month={month}
@@ -486,8 +486,8 @@ function CalendarMonths(properties: {
                                     min={calendar.min}
                                     max={calendar.max}
                                     onPick={(picked) =>
-                                        control.moveTo(
-                                            PlainDate.add(control.focused(), {
+                                        dates.moveTo(
+                                            PlainDate.add(dates.focused(), {
                                                 months: monthsBetween(month, picked),
                                             }),
                                         )
@@ -499,16 +499,14 @@ function CalendarMonths(properties: {
                                             weeks={MonthGrid.of(month, week(), "fit").weeks}
                                             week={week()}
                                             month={month}
-                                            focus={control.focus}
-                                            stateOf={(day) =>
-                                                stateOf(calendar, control.value(), day)
-                                            }
+                                            focus={dates.focus}
+                                            stateOf={(day) => stateOf(calendar, dates.value(), day)}
                                             today={today()}
                                             weekNumbers={calendar.showWeekNumber}
                                             outsideDays={calendar.showOutsideDays !== false}
-                                            isDisabled={(day) => control.isUnavailable(day)}
+                                            isDisabled={(day) => dates.isUnavailable(day)}
                                             isAutoFocused={calendar.autoFocus === true}
-                                            onSelect={(day) => control.select(day)}
+                                            onSelect={(day) => dates.select(day)}
                                         />
                                     )}
                                 </CalendarMonth>

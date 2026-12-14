@@ -14,10 +14,10 @@ import {
     TimelineRowContext,
     useTimeline,
     useTimelineRow,
-    type TimelineControl,
+    type TimelineState,
     type TimelineElementProperties,
     type TimelinePartProperties,
-} from "./control.ts";
+} from "./state.ts";
 import type { TimelineNode } from "./tree.ts";
 import { ROW_TYPE, ROWS } from "./drag.ts";
 import { places } from "./places.ts";
@@ -112,12 +112,12 @@ export interface TimelineRowListProperties {
 
 /** Render the rows in view, each from the function given or as a label and a track. */
 export function TimelineRowList(properties: TimelineRowListProperties): JSX.Element {
-    const control = useTimeline();
+    const timeline = useTimeline();
 
     return (
         <>
             {/* The gap a dragged row lands in */}
-            <Show when={control.drag.rowGap()}>
+            <Show when={timeline.drag.rowGap()}>
                 {(gap) => (
                     <div
                         data-slot="timeline-row-drop"
@@ -125,16 +125,16 @@ export function TimelineRowList(properties: TimelineRowListProperties): JSX.Elem
                         aria-hidden="true"
                         {...style.attrs(
                             styles.rowDrop,
-                            places.top(control.rowTop(gap().index)),
+                            places.top(timeline.rowTop(gap().index)),
                             places.inset(space[4], gap().depth),
                         )}
                     />
                 )}
             </Show>
-            <For each={control.virtualizer.items()} keyed={(virtual) => virtual.key}>
+            <For each={timeline.virtualizer.items()} keyed={(virtual) => virtual.key}>
                 {(virtual) => {
                     // read the row the virtual item stands for, which the virtualizer counts
-                    const node = () => nth(control.tree.rows(), virtual().index);
+                    const node = () => nth(timeline.tree.rows(), virtual().index);
 
                     return (
                         <TimelineRowContext value={{ node, index: () => virtual().index }}>
@@ -154,19 +154,19 @@ export function TimelineRowList(properties: TimelineRowListProperties): JSX.Elem
 /** Render a row at its place: its label and its track by default. */
 export function TimelineRow(properties: TimelinePartProperties): JSX.Element {
     // focus the row as the timeline's tab stop
-    const control = useTimeline();
+    const timeline = useTimeline();
     const row = useTimelineRow();
     const key = untrack(() => row.node().item.key);
     const rest = omit(properties, "children");
     let element: HTMLElement | undefined;
-    control.focus.bind(
+    timeline.focus.bind(
         () => key,
         () => element,
     );
-    const isFolded = () => control.tree.folded().has(key);
+    const isFolded = () => timeline.tree.folded().has(key);
     const attributes = {
         ref: (created: HTMLDivElement) => (element = created),
-        onFocus: () => control.focus.focusIn(key),
+        onFocus: () => timeline.focus.focusIn(key),
     };
 
     return renderElement(
@@ -179,12 +179,12 @@ export function TimelineRow(properties: TimelinePartProperties): JSX.Element {
             state.focusInset,
             state.hover,
             styles.row,
-            places.columns(control.template()),
+            places.columns(timeline.template()),
             places.row(
-                control.rowTop(row.index()),
-                control.rowTop(row.index() + 1) - control.rowTop(row.index()),
+                timeline.rowTop(row.index()),
+                timeline.rowTop(row.index() + 1) - timeline.rowTop(row.index()),
             ),
-            control.selection.isSelected(key) && state.selected,
+            timeline.selection.isSelected(key) && state.selected,
         ],
         mergeProperties(
             {
@@ -194,7 +194,7 @@ export function TimelineRow(properties: TimelinePartProperties): JSX.Element {
                     return row.index() + 1;
                 },
                 get "aria-selected"() {
-                    return control.selection.isSelected(key) ? "true" : "false";
+                    return timeline.selection.isSelected(key) ? "true" : "false";
                 },
                 get "aria-level"() {
                     return row.node().depth + 1;
@@ -203,7 +203,7 @@ export function TimelineRow(properties: TimelinePartProperties): JSX.Element {
                     return row.node().hasChildren ? (isFolded() ? "false" : "true") : undefined;
                 },
                 get tabindex() {
-                    return control.focus.isActive(key) ? 0 : -1;
+                    return timeline.focus.isActive(key) ? 0 : -1;
                 },
                 get children() {
                     return contentOr(properties, () => (
@@ -222,9 +222,9 @@ export function TimelineRow(properties: TimelinePartProperties): JSX.Element {
 /** Render a row's label, indented by its depth: its grip, guide, toggle and words by default. */
 export function TimelineRowLabel(properties: TimelinePartProperties): JSX.Element {
     // leave room for the grip of rows that move
-    const control = useTimeline();
+    const timeline = useTimeline();
     const { node } = useTimelineRow();
-    const gutter = untrack(() => gutterOf(control));
+    const gutter = untrack(() => gutterOf(timeline));
     const rest = omit(properties, "children");
 
     // select or open the item on a press beside the buttons in the label
@@ -232,7 +232,7 @@ export function TimelineRowLabel(properties: TimelinePartProperties): JSX.Elemen
         onPress: (event) => {
             const { target } = event;
             if (target instanceof Element && target.closest(CONTROLS) === null) {
-                control.press(
+                timeline.press(
                     untrack(() => node().item.key),
                     event,
                 );
@@ -267,19 +267,19 @@ export function TimelineRowLabel(properties: TimelinePartProperties): JSX.Elemen
 }
 
 /** Read the room before a timeline's labels, which a grip stands in. */
-function gutterOf(control: TimelineControl): string {
-    return control.options.onRowMove === undefined ? space[2] : space[4];
+function gutterOf(timeline: TimelineState): string {
+    return timeline.options.onRowMove === undefined ? space[2] : space[4];
 }
 
 /** Render the grip a row moves by, where its timeline takes moved rows. */
 export function TimelineRowGrip(properties: TimelineElementProperties): JSX.Element {
     // move the row with its label
-    const control = useTimeline();
+    const timeline = useTimeline();
     const locale = useLocale();
     const { node } = useTimelineRow();
     const key = untrack(() => node().item.key);
     let element: HTMLElement | undefined;
-    if (untrack(() => control.options.onRowMove === undefined)) {
+    if (untrack(() => timeline.options.onRowMove === undefined)) {
         return null;
     }
     const grip = new Draggable(
@@ -293,11 +293,11 @@ export function TimelineRowGrip(properties: TimelineElementProperties): JSX.Elem
             home: () => ({
                 kind: "list",
                 droppable: ROWS,
-                index: control.tree.rows().findIndex((row) => row.item.key === key),
+                index: timeline.tree.rows().findIndex((row) => row.item.key === key),
                 depth: node().depth,
             }),
         },
-        control.drag.manager,
+        timeline.drag.manager,
     ).attributes([" "]);
 
     return renderElement(
@@ -323,9 +323,9 @@ export function TimelineRowGrip(properties: TimelineElementProperties): JSX.Elem
 /** Render the lines of the rows a row is under. */
 export function TimelineRowGuide(properties: TimelineElementProperties): JSX.Element {
     // start under the toggle of the outermost row
-    const control = useTimeline();
+    const timeline = useTimeline();
     const { node } = useTimelineRow();
-    const gutter = untrack(() => gutterOf(control));
+    const gutter = untrack(() => gutterOf(timeline));
 
     return (
         <Show when={node().depth > 0}>
@@ -345,14 +345,14 @@ export function TimelineRowToggle(
     properties: TimelineElementProperties<HTMLButtonElement>,
 ): JSX.Element {
     // turn with the row's fold
-    const control = useTimeline();
+    const timeline = useTimeline();
     const locale = useLocale();
     const { node } = useTimelineRow();
     const key = untrack(() => node().item.key);
-    const isFolded = (): boolean => control.tree.folded().has(key);
+    const isFolded = (): boolean => timeline.tree.folded().has(key);
 
     return (
-        <Show when={control.tree.isNested()}>
+        <Show when={timeline.tree.isNested()}>
             <Show when={node().hasChildren} fallback={<span {...style.attrs(styles.toggle)} />}>
                 {renderElement(
                     "button",
@@ -362,7 +362,7 @@ export function TimelineRowToggle(
                     {
                         type: "button" as const,
                         tabindex: -1,
-                        onClick: () => control.tree.toggle(key),
+                        onClick: () => timeline.tree.toggle(key),
                         get "aria-label"() {
                             return locale().render(
                                 isFolded()

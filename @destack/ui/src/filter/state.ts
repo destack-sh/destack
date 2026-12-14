@@ -87,7 +87,7 @@ export interface FilterOptions {
 }
 
 /** The conditions of a filter, which its parts edit. */
-export class FilterControl {
+export class FilterState {
     /** The conditions, those a person has not finished included. */
     readonly root: Accessor<FilterSet>;
     /** The options. */
@@ -209,7 +209,7 @@ export class FilterControl {
         const where = type.where === undefined ? named : { AND: [type.where, named] };
         this.#search?.({ ...type, where }, "")
             .then((choices) => {
-                this.#setResolved(name, FilterControl.#identified(choices));
+                this.#setResolved(name, FilterState.#identified(choices));
             })
             .catch(reportError);
     }
@@ -256,7 +256,7 @@ export class FilterControl {
         this.#search?.(type, text)
             .then((choices) => {
                 if (this.#searches.get(name) === search) {
-                    this.#setFound(name, FilterControl.#identified(choices));
+                    this.#setFound(name, FilterState.#identified(choices));
                 }
             })
             .catch(reportError);
@@ -354,7 +354,7 @@ export class FilterControl {
         const root = this.root();
         const others: FilterSet =
             root.match === "AND"
-                ? { ...root, items: root.items.filter((item) => !FilterControl.#isOn(item, name)) }
+                ? { ...root, items: root.items.filter((item) => !FilterState.#isOn(item, name)) }
                 : { id: this.next(), kind: "set", match: "AND", items: [root] };
         if (value === undefined) {
             this.edit(others);
@@ -382,7 +382,7 @@ export class FilterControl {
         const root = this.root();
         const others =
             root.match === "AND"
-                ? { ...root, items: root.items.filter((item) => !FilterControl.#isOn(item, name)) }
+                ? { ...root, items: root.items.filter((item) => !FilterState.#isOn(item, name)) }
                 : root;
 
         return this.#write(others) ?? {};
@@ -393,7 +393,7 @@ export class FilterControl {
         const root = this.root();
 
         return root.match === "AND"
-            ? root.items.find((item): item is FilterRule => FilterControl.#isOn(item, name))
+            ? root.items.find((item): item is FilterRule => FilterState.#isOn(item, name))
             : undefined;
     }
 
@@ -588,14 +588,14 @@ export function matchesFilter(
 }
 
 /** The filter of the nearest root, null outside one. */
-export const FilterContext = createContext<FilterControl | null>(null);
+export const FilterContext = createContext<FilterState | null>(null);
 
 /** Read the filter of the nearest root, refusing a part outside one. */
-export function useFilter(): FilterControl {
-    const control = useContext(FilterContext);
-    if (control === null) {
+export function useFilter(): FilterState {
+    const state = useContext(FilterContext);
+    if (state === null) {
         throw new TypeError("a part of a filter needs a filter around it");
     }
 
-    return control;
+    return state;
 }

@@ -7,7 +7,7 @@ import { text } from "@destack/theme/text";
 import { createSignal, omit } from "@destack/view";
 import {
     AutocompleteContext,
-    AutocompleteControl,
+    AutocompleteState,
     AutocompleteInput,
 } from "../autocomplete/index.ts";
 import type { CollectionSection } from "../collection/index.ts";
@@ -15,7 +15,7 @@ import { Stack } from "../stack/index.ts";
 import {
     GridList,
     GridListCell,
-    GridListControl,
+    GridListState,
     GridListEmpty,
     GridListProvider,
     GridListGroupHeader,
@@ -62,7 +62,7 @@ function SymbolGrid(properties: {
 }) {
     // lay the symbols out three to a row, reporting the one picked
     const [picked, setPicked] = createSignal("");
-    const grid = new GridListControl<MathSymbol>({
+    const grid = new GridListState<MathSymbol>({
         sections: () => properties.sections,
         key: (entry) => entry.symbol,
         text: (entry) => entry.name,
@@ -72,10 +72,10 @@ function SymbolGrid(properties: {
     });
 
     return (
-        <GridListProvider control={grid}>
+        <GridListProvider state={grid}>
             <GridListViewport>
                 <GridListEmpty>No symbols</GridListEmpty>
-                <GridList control={grid} aria-label="Symbols" label={(entry) => entry.name}>
+                <GridList state={grid} aria-label="Symbols" label={(entry) => entry.name}>
                     {(cell) => (
                         <GridListCell {...omit(cell, "item")}>{cell.item.symbol}</GridListCell>
                     )}
@@ -188,7 +188,7 @@ export const gridListGallery = defineScenario({
     render: () => {
         // fit cards at least 220 pixels wide, select several, and report the one opened
         const [opened, setOpened] = createSignal("");
-        const grid = new GridListControl<Asset>({
+        const grid = new GridListState<Asset>({
             sections: () => [{ key: "assets", items: ASSETS }],
             key: (asset) => asset.id,
             text: (asset) => asset.title,
@@ -200,9 +200,9 @@ export const gridListGallery = defineScenario({
         });
 
         return (
-            <GridListProvider control={grid}>
+            <GridListProvider state={grid}>
                 <GridListViewport xstyle={cards.gallery}>
-                    <GridList control={grid} aria-label="Press kit" label={(asset) => asset.title}>
+                    <GridList state={grid} aria-label="Press kit" label={(asset) => asset.title}>
                         {(cell) => (
                             <GridListCell {...omit(cell, "item")} xstyle={cards.card}>
                                 <div aria-hidden="true" {...style.attrs(cards.cover)}>
@@ -255,8 +255,8 @@ export const gridListPeople = defineScenario({
     render: () => {
         // filter by the search, one person to a row, and report the one picked
         const [picked, setPicked] = createSignal("");
-        const autocomplete = new AutocompleteControl({});
-        const grid = new GridListControl<string>({
+        const autocomplete = new AutocompleteState({});
+        const grid = new GridListState<string>({
             sections: () => {
                 // read the search once, then list the people it is part of
                 const search = autocomplete.value().toLowerCase();
@@ -274,10 +274,10 @@ export const gridListPeople = defineScenario({
             <AutocompleteContext value={autocomplete}>
                 <Stack space="2">
                     <AutocompleteInput aria-label="Find a person" placeholder="Find a person" />
-                    <GridListProvider control={grid}>
+                    <GridListProvider state={grid}>
                         <GridListViewport xstyle={people.list}>
                             <GridListEmpty>Nobody by that name</GridListEmpty>
-                            <GridList control={grid} aria-label="People" label={(person) => person}>
+                            <GridList state={grid} aria-label="People" label={(person) => person}>
                                 {(cell) => (
                                     <GridListCell
                                         {...omit(cell, "item")}
@@ -347,7 +347,7 @@ export const gridListReading = defineScenario({
         // keep the books in the order and sections a person moves them to
         const [books, setBooks] = createSignal<readonly Book[]>(BOOKS);
         const [opened, setOpened] = createSignal("");
-        const grid = new GridListControl<Book>({
+        const grid = new GridListState<Book>({
             sections: () =>
                 Object.entries(SHELVES).map(([key, label]) => ({
                     key,
@@ -375,10 +375,10 @@ export const gridListReading = defineScenario({
         });
 
         return (
-            <GridListProvider control={grid}>
+            <GridListProvider state={grid}>
                 <GridListViewport xstyle={reading.list}>
                     <GridList
-                        control={grid}
+                        state={grid}
                         aria-label="Reading list"
                         label={({ title }) => title}
                         groupHeader={(heading) => (
@@ -434,7 +434,7 @@ export const gridListPhotos = defineScenario({
     render: () => {
         // break the photos of each trip into rows, and report the one opened
         const [opened, setOpened] = createSignal("");
-        const grid = new GridListControl<(typeof PHOTOS)[number]>({
+        const grid = new GridListState<(typeof PHOTOS)[number]>({
             sections: () =>
                 Array.from({ length: 10 }, (_, i) => ({
                     key: String(i),
@@ -450,9 +450,9 @@ export const gridListPhotos = defineScenario({
         });
 
         return (
-            <GridListProvider control={grid}>
+            <GridListProvider state={grid}>
                 <GridListViewport xstyle={library.list}>
-                    <GridList control={grid} aria-label="Photos" label={(photo) => photo.title}>
+                    <GridList state={grid} aria-label="Photos" label={(photo) => photo.title}>
                         {(cell) => (
                             <GridListCell {...omit(cell, "item")} xstyle={library.photo}>
                                 <div {...style.attrs(library.picture(cell.item.color))} />

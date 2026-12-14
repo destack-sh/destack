@@ -28,7 +28,7 @@ import {
     isSubmitted,
     ToggleState,
 } from "../toggle-state/index.ts";
-import { useFieldControl, useFieldValue } from "../field/control.ts";
+import { useFieldState, useFieldValue } from "../field/state.ts";
 import { contentOr, type ElementProperties, type Render, renderElement } from "../render/index.ts";
 import {
     type ComponentProperties,
@@ -137,7 +137,7 @@ const styles = style.create({
 });
 
 /** The checked state and availability of the nearest switch, which its thumb reads. */
-interface SwitchControl {
+interface SwitchState {
     /** Whether the switch is on. */
     readonly isChecked: Accessor<boolean>;
     /** Whether the switch ignores the person. */
@@ -147,7 +147,7 @@ interface SwitchControl {
 }
 
 /** The nearest switch, null outside one. */
-const SwitchContext = createContext<SwitchControl | null>(null);
+const SwitchContext = createContext<SwitchState | null>(null);
 
 /** The properties of a switch besides its declared ones: the native button's attributes. */
 export interface SwitchAttributes
@@ -182,7 +182,7 @@ export const Switch = defineComponent({
         });
 
         // take the id and state of the nearest field
-        const fieldControl = useFieldControl();
+        const fieldState = useFieldState();
         const toggle = new ToggleState(properties);
         const rest = omit(
             properties,
@@ -200,7 +200,7 @@ export const Switch = defineComponent({
             "children",
         );
         const isDisabled = (): boolean =>
-            properties.disabled === true || fieldControl?.isDisabled() === true;
+            properties.disabled === true || fieldState?.isDisabled() === true;
 
         // mark the part, report its state and flip it on activation
         return (
@@ -253,7 +253,7 @@ export const Switch = defineComponent({
                                 return contentOr(properties, () => <SwitchThumb />);
                             },
                         },
-                        fieldControl?.attributes() ?? {},
+                        fieldState?.attributes() ?? {},
                         {
                             get disabled() {
                                 return isDisabled() ? true : undefined;
@@ -285,8 +285,8 @@ export type SwitchProperties = ComponentProperties<typeof Switch>;
 /** Render the thumb of the nearest switch, which slides to the far end while the switch is on. */
 export function SwitchThumb(properties: SwitchThumbProperties): JSX.Element {
     // read the switch and the text direction the thumb slides along
-    const control = useContext(SwitchContext);
-    if (control === null) {
+    const toggle = useContext(SwitchContext);
+    if (toggle === null) {
         throw new TypeError("a switch thumb needs a switch around it");
     }
     const locale = useLocale();
@@ -297,24 +297,24 @@ export function SwitchThumb(properties: SwitchThumbProperties): JSX.Element {
         properties,
         () => [
             styles.thumb,
-            control.isSmall() && styles.smallThumb,
-            control.isChecked() &&
+            toggle.isSmall() && styles.smallThumb,
+            toggle.isChecked() &&
                 (locale().direction === "rtl" ? styles.thumbCheckedReversed : styles.thumbChecked),
-            control.isChecked() &&
-                control.isSmall() &&
+            toggle.isChecked() &&
+                toggle.isSmall() &&
                 (locale().direction === "rtl"
                     ? styles.smallThumbCheckedReversed
                     : styles.smallThumbChecked),
         ],
         {
             get "data-checked"() {
-                return control.isChecked() ? "" : undefined;
+                return toggle.isChecked() ? "" : undefined;
             },
             get "data-unchecked"() {
-                return control.isChecked() ? undefined : "";
+                return toggle.isChecked() ? undefined : "";
             },
             get "data-disabled"() {
-                return control.isDisabled() ? "" : undefined;
+                return toggle.isDisabled() ? "" : undefined;
             },
         },
     );

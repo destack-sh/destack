@@ -18,11 +18,11 @@ import {
     defineComponent,
 } from "@destack/view/declare";
 import { t } from "@destack/locale";
-import { readChoices, useFieldControl, useFieldValue } from "../field/control.ts";
+import { readChoices, useFieldState, useFieldValue } from "../field/state.ts";
 import { ORIENTATION } from "../position/index.ts";
 
 /** The group of the nearest toggle group, null outside one. */
-const ToggleGroupContext = createContext<ToggleGroupControl | null>(null);
+const ToggleGroupContext = createContext<ToggleGroupState | null>(null);
 
 /** The layout of a toggle group in each orientation. */
 const orientations = style.create({
@@ -39,7 +39,7 @@ const variants = style.create({
 });
 
 /** The pressed values and focus of a toggle group, which its items share. */
-export class ToggleGroupControl {
+export class ToggleGroupState {
     /** The properties of the group root, read for its controlled state and look. */
     readonly properties: RenderProperties<ToggleGroupAttributes, typeof TOGGLE_GROUP_PROPERTIES>;
     /** The pressed values, controlled or the group's own. */
@@ -89,13 +89,13 @@ export interface ToggleGroupItemProperties extends Omit<
 }
 
 /** Read the nearest toggle group, refusing a part outside one. */
-export function useToggleGroup(): ToggleGroupControl {
-    const control = useContext(ToggleGroupContext);
-    if (control === null) {
+export function useToggleGroup(): ToggleGroupState {
+    const group = useContext(ToggleGroupContext);
+    if (group === null) {
         throw new TypeError("a toggle group item needs a toggle group around it");
     }
 
-    return control;
+    return group;
 }
 
 /** The properties people change in a toggle group's controls and inspector. */
@@ -122,11 +122,11 @@ export const ToggleGroup = defineComponent({
         });
 
         // label the group by the nearest field's label, as a field labels a group of controls
-        const fieldControl = useFieldControl();
-        fieldControl?.group();
+        const fieldState = useFieldState();
+        fieldState?.group();
 
         // share one group with the items and read the text direction for the arrow keys
-        const control = new ToggleGroupControl(properties);
+        const group = new ToggleGroupState(properties);
         const locale = useLocale();
         const rest = omit(
             properties,
@@ -138,7 +138,7 @@ export const ToggleGroup = defineComponent({
         );
 
         return (
-            <ToggleGroupContext value={control}>
+            <ToggleGroupContext value={group}>
                 {renderElement(
                     "div",
                     "toggle-group",
@@ -149,13 +149,13 @@ export const ToggleGroup = defineComponent({
                     ],
                     {
                         get id() {
-                            return fieldControl?.groupAttributes().id;
+                            return fieldState?.groupAttributes().id;
                         },
                         get "aria-labelledby"() {
-                            return fieldControl?.groupAttributes()["aria-labelledby"];
+                            return fieldState?.groupAttributes()["aria-labelledby"];
                         },
                         get "aria-describedby"() {
-                            return fieldControl?.groupAttributes()["aria-describedby"];
+                            return fieldState?.groupAttributes()["aria-describedby"];
                         },
                         get role() {
                             return properties.multiple === true ? "group" : "radiogroup";
@@ -169,8 +169,8 @@ export const ToggleGroup = defineComponent({
                         get "data-disabled"() {
                             return properties.disabled ? "" : undefined;
                         },
-                        onKeyDown: (event) => control.list.focus.move(event, locale().direction),
-                        onFocusOut: (event) => control.list.focus.focusOut(event),
+                        onKeyDown: (event) => group.list.focus.move(event, locale().direction),
+                        onFocusOut: (event) => group.list.focus.focusOut(event),
                     },
                 )}
             </ToggleGroupContext>
@@ -181,10 +181,10 @@ export const ToggleGroup = defineComponent({
 /** Render a toggle of the nearest toggle group, exposed as a radio in a single group. */
 export function ToggleGroupItem(properties: ToggleGroupItemProperties): JSX.Element {
     // join the group
-    const control = useToggleGroup();
+    const group = useToggleGroup();
     let element: HTMLElement | undefined;
-    const isDisabled = (): boolean => properties.disabled === true || control.properties.disabled;
-    control.list.add({
+    const isDisabled = (): boolean => properties.disabled === true || group.properties.disabled;
+    group.list.add({
         key: untrack(() => properties.value),
         text: () => properties.value,
         isDisabled,
@@ -193,8 +193,8 @@ export function ToggleGroupItem(properties: ToggleGroupItemProperties): JSX.Elem
 
     // report the state as a radio in a single group and as a pressed button otherwise
     const rest = omit(properties, "value", "disabled", "isIconOnly");
-    const isPressed = (): boolean => control.selection.isSelected(properties.value);
-    const isSingle = (): boolean => control.properties.multiple !== true;
+    const isPressed = (): boolean => group.selection.isSelected(properties.value);
+    const isSingle = (): boolean => group.properties.multiple !== true;
     const state = (): "true" | "false" => (isPressed() ? "true" : "false");
 
     // render the item, an icon with its label in a hint
@@ -205,8 +205,8 @@ export function ToggleGroupItem(properties: ToggleGroupItemProperties): JSX.Elem
             mergeProperties(attributes, rest),
             () =>
                 Toggle.styles({
-                    variant: control.properties.variant,
-                    size: control.properties.size,
+                    variant: group.properties.variant,
+                    size: group.properties.size,
                     isIconOnly: properties.isIconOnly === true,
                     pressed: isPressed(),
                 }),
@@ -228,7 +228,7 @@ export function ToggleGroupItem(properties: ToggleGroupItemProperties): JSX.Elem
                     return properties.value;
                 },
                 get tabindex() {
-                    return control.list.focus.isActive(properties.value) ? 0 : -1;
+                    return group.list.focus.isActive(properties.value) ? 0 : -1;
                 },
                 get disabled() {
                     return isDisabled() ? true : undefined;
@@ -236,8 +236,8 @@ export function ToggleGroupItem(properties: ToggleGroupItemProperties): JSX.Elem
                 ref: (target: HTMLElement) => {
                     element = target;
                 },
-                onClick: () => control.selection.toggle(properties.value),
-                onFocus: () => control.list.focus.focusIn(properties.value),
+                onClick: () => group.selection.toggle(properties.value),
+                onFocus: () => group.list.focus.focusIn(properties.value),
             },
         );
 

@@ -29,7 +29,7 @@ import {
     useContext,
     useLocale,
 } from "@destack/view";
-import { type FieldControl, useFieldControl, useFieldValue } from "../field/control.ts";
+import { type FieldState, useFieldState, useFieldValue } from "../field/state.ts";
 import {
     contentOr,
     type ElementProperties,
@@ -229,11 +229,11 @@ const styles = style.create({
 });
 
 /** The values, range and thumbs of a slider, which its track, range and thumbs share. */
-export class SliderControl {
+export class SliderState {
     /** The slider's properties, read for its range, step, form and handlers. */
     readonly properties: RenderProperties<SliderAttributes, typeof SLIDER_PROPERTIES>;
     /** The field the slider's first thumb belongs to, null outside one. */
-    readonly field: FieldControl | null;
+    readonly field: FieldState | null;
     /** The values of the thumbs. */
     readonly values: Accessor<readonly number[]>;
     /** The thumb a pointer drags, undefined without one. */
@@ -250,7 +250,7 @@ export class SliderControl {
     /** Create the state of a slider from its root's properties. */
     constructor(
         properties: RenderProperties<SliderAttributes, typeof SLIDER_PROPERTIES>,
-        fieldControl: FieldControl | null,
+        fieldState: FieldState | null,
         locale: Accessor<Localization>,
     ) {
         // follow the controlled values or the slider's own, the middle of the range by default
@@ -264,7 +264,7 @@ export class SliderControl {
             onChange: (next) => properties.onValueChange?.(next),
         });
         this.properties = properties;
-        this.field = fieldControl;
+        this.field = fieldState;
         this.values = values;
         this.#thumbs = new CollectionBuilder((element) => element());
         this.#setValues = setValues;
@@ -474,7 +474,7 @@ function decimalsOf(value: number): number {
 }
 
 /** The nearest slider, null outside one. */
-const SliderContext = createContext<SliderControl | null>(null);
+const SliderContext = createContext<SliderState | null>(null);
 
 /** The properties of a slider besides its declared ones: its values, range and form. */
 export interface SliderAttributes extends Omit<
@@ -543,7 +543,7 @@ export const Slider = defineComponent({
         });
 
         // share the values with the parts
-        const control = new SliderControl(properties, useFieldControl(), useLocale());
+        const state = new SliderState(properties, useFieldState(), useLocale());
         const rest = omit(
             properties,
             "value",
@@ -566,12 +566,12 @@ export const Slider = defineComponent({
         );
 
         return (
-            <SliderContext value={control}>
+            <SliderContext value={state}>
                 {renderElement(
                     "div",
                     "slider",
                     rest,
-                    () => [styles.slider, control.isVertical() && styles.vertical],
+                    () => [styles.slider, state.isVertical() && styles.vertical],
                     mergeProperties(
                         {
                             role: "group" as const,
@@ -579,13 +579,13 @@ export const Slider = defineComponent({
                                 return properties.orientation;
                             },
                             get "data-disabled"() {
-                                return control.isDisabled() ? "" : undefined;
+                                return state.isDisabled() ? "" : undefined;
                             },
                             get "data-readonly"() {
                                 return properties.readOnly ? "" : undefined;
                             },
                             get "data-dragging"() {
-                                return control.dragged() === undefined ? undefined : "";
+                                return state.dragged() === undefined ? undefined : "";
                             },
                             get children() {
                                 return contentOr(properties, () => (
@@ -594,7 +594,7 @@ export const Slider = defineComponent({
                                             <SliderIndicator />
                                         </SliderTrack>
                                         <SliderMarks />
-                                        <Repeat count={control.values().length}>
+                                        <Repeat count={state.values().length}>
                                             {(index) => <SliderThumb index={index} />}
                                         </Repeat>
                                     </>
@@ -604,7 +604,7 @@ export const Slider = defineComponent({
                         {
                             onPointerDown: (
                                 event: PointerEvent & { readonly currentTarget: HTMLElement },
-                            ) => control.drag(event),
+                            ) => state.drag(event),
                         },
                     ),
                 )}
@@ -624,14 +624,14 @@ export function SliderValue(
     },
 ): JSX.Element {
     // write each value
-    const control = useSlider();
-    const written = (): string[] => control.values().map((value) => control.write(value));
+    const state = useSlider();
+    const written = (): string[] => state.values().map((value) => state.write(value));
     const rest = omit(properties, "children");
 
     return renderElement("output", "slider-value", rest, [text.sm, styles.value], {
         "aria-live": "off" as const,
         get children() {
-            return properties.children?.(written(), control.values()) ?? written().join(" – ");
+            return properties.children?.(written(), state.values()) ?? written().join(" – ");
         },
     });
 }
@@ -646,11 +646,11 @@ export function SliderMarks(
         readonly children?: (mark: number) => JSX.Element;
     },
 ): JSX.Element {
-    const control = useSlider();
+    const state = useSlider();
     const rest = omit(properties, "children");
 
     return (
-        <Show when={control.properties.marks}>
+        <Show when={state.properties.marks}>
             {(marks) =>
                 renderElement("div", "slider-marks", rest, styles.marks, {
                     get children() {
@@ -661,12 +661,9 @@ export function SliderMarks(
                                         data-slot="slider-mark"
                                         {...style.attrs(
                                             styles.mark,
-                                            control.isVertical()
-                                                ? styles.markAt("50%", control.offset(mark, "end"))
-                                                : styles.markAt(
-                                                      control.offset(mark, "start"),
-                                                      "50%",
-                                                  ),
+                                            state.isVertical()
+                                                ? styles.markAt("50%", state.offset(mark, "end"))
+                                                : styles.markAt(state.offset(mark, "start"), "50%"),
                                         )}
                                     >
                                         <Show when={properties.children?.(mark)}>
@@ -675,8 +672,7 @@ export function SliderMarks(
                                                     {...style.attrs(
                                                         text.xs,
                                                         styles.label,
-                                                        control.isVertical() &&
-                                                            styles.verticalLabel,
+                                                        state.isVertical() && styles.verticalLabel,
                                                     )}
                                                 >
                                                     {label()}
@@ -698,19 +694,19 @@ export function SliderMarks(
 export function SliderTrack(
     properties: SliderElementProperties<JSX.HTMLAttributes<HTMLDivElement>>,
 ): JSX.Element {
-    const control = useSlider();
+    const state = useSlider();
 
     return renderElement(
         "div",
         "slider-track",
         properties,
-        () => [styles.track, control.isVertical() && styles.verticalTrack],
+        () => [styles.track, state.isVertical() && styles.verticalTrack],
         {
             get "data-orientation"() {
-                return control.properties.orientation;
+                return state.properties.orientation;
             },
             get "data-disabled"() {
-                return control.isDisabled() ? "" : undefined;
+                return state.isDisabled() ? "" : undefined;
             },
         },
     );
@@ -721,13 +717,13 @@ export function SliderIndicator(
     properties: SliderElementProperties<JSX.HTMLAttributes<HTMLDivElement>>,
 ): JSX.Element {
     // span from the lower thumb or the start up to the highest thumb
-    const control = useSlider();
+    const state = useSlider();
     const from = (): string => {
-        const values = control.values();
+        const values = state.values();
 
-        return values.length > 1 ? control.offset(values[0] ?? control.min(), "start") : "0%";
+        return values.length > 1 ? state.offset(values[0] ?? state.min(), "start") : "0%";
     };
-    const to = (): string => control.offset(control.values().at(-1) ?? control.min(), "end");
+    const to = (): string => state.offset(state.values().at(-1) ?? state.min(), "end");
 
     return renderElement(
         "div",
@@ -735,14 +731,14 @@ export function SliderIndicator(
         properties,
         () => [
             styles.range,
-            control.isVertical() ? styles.verticalSpan(from(), to()) : styles.span(from(), to()),
+            state.isVertical() ? styles.verticalSpan(from(), to()) : styles.span(from(), to()),
         ],
         {
             get "data-orientation"() {
-                return control.properties.orientation;
+                return state.properties.orientation;
             },
             get "data-disabled"() {
-                return control.isDisabled() ? "" : undefined;
+                return state.isDisabled() ? "" : undefined;
             },
         },
     );
@@ -751,55 +747,55 @@ export function SliderIndicator(
 /** Render a thumb of the nearest slider as a native range input, between its neighbours. */
 export function SliderThumb(properties: SliderThumbProperties): JSX.Element {
     // take the thumb's place, label a range's thumbs by the end they set and one thumb as its slider
-    const control = useSlider();
+    const state = useSlider();
     const locale = useLocale();
     let element: HTMLInputElement | undefined;
-    const place = control.addThumb(() => element);
+    const place = state.addThumb(() => element);
     const index = (): number => properties.index ?? place();
     const rest = omit(properties, "index", "xstyle", "style");
-    const isRange = () => control.values().length === 2;
+    const isRange = () => state.values().length === 2;
 
     return (
         <input
             type="range"
             data-slot="slider-thumb"
-            data-orientation={control.properties.orientation}
-            data-disabled={control.isDisabled() ? "" : undefined}
-            data-dragging={control.dragged() === index() ? "" : undefined}
-            min={control.min()}
-            max={control.max()}
-            step={control.properties.step}
-            name={control.properties.name}
-            form={control.properties.form}
-            disabled={control.isDisabled()}
+            data-orientation={state.properties.orientation}
+            data-disabled={state.isDisabled() ? "" : undefined}
+            data-dragging={state.dragged() === index() ? "" : undefined}
+            min={state.min()}
+            max={state.max()}
+            step={state.properties.step}
+            name={state.properties.name}
+            form={state.properties.form}
+            disabled={state.isDisabled()}
             aria-label={
                 isRange()
                     ? locale().render(
                           index() === 0 ? t.context("label")`Minimum` : t.context("label")`Maximum`,
                       )
-                    : control.properties["aria-label"]
+                    : state.properties["aria-label"]
             }
-            aria-labelledby={isRange() ? undefined : control.properties["aria-labelledby"]}
-            aria-orientation={control.properties.orientation}
+            aria-labelledby={isRange() ? undefined : state.properties["aria-labelledby"]}
+            aria-orientation={state.properties.orientation}
             aria-valuetext={
-                control.properties.format === undefined
+                state.properties.format === undefined
                     ? undefined
-                    : control.write(control.valueAt(index()))
+                    : state.write(state.valueAt(index()))
             }
-            aria-readonly={control.properties.readOnly ? "true" : undefined}
-            {...(index() === 0 ? control.field?.attributes() : undefined)}
+            aria-readonly={state.properties.readOnly ? "true" : undefined}
+            {...(index() === 0 ? state.field?.attributes() : undefined)}
             {...mergeProperties(
                 {
                     ref: (created: HTMLInputElement) => (element = created),
-                    onKeyDown: (event: KeyboardEvent) => control.press(index(), event),
+                    onKeyDown: (event: KeyboardEvent) => state.press(index(), event),
                 },
                 rest,
             )}
-            value={control.valueAt(index())}
-            onInput={(event) => control.move(index(), event.currentTarget)}
-            onChange={() => control.commit()}
+            value={state.valueAt(index())}
+            onInput={(event) => state.move(index(), event.currentTarget)}
+            onChange={() => state.commit()}
             {...style.attributes(
-                [styles.thumb, control.isVertical() && styles.verticalThumb, properties.xstyle],
+                [styles.thumb, state.isVertical() && styles.verticalThumb, properties.xstyle],
                 properties.style,
             )}
         />
@@ -807,11 +803,11 @@ export function SliderThumb(properties: SliderThumbProperties): JSX.Element {
 }
 
 /** Read the nearest slider, refusing a part outside one. */
-export function useSlider(): SliderControl {
-    const control = useContext(SliderContext);
-    if (control === null) {
+export function useSlider(): SliderState {
+    const state = useContext(SliderContext);
+    if (state === null) {
         throw new TypeError("a slider part needs a slider around it");
     }
 
-    return control;
+    return state;
 }

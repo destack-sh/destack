@@ -56,7 +56,7 @@ import { entryMarker } from "./marker.stylex.ts";
 import { Sheet, SheetContent, SheetTitle } from "../sheet/index.ts";
 import { Skeleton } from "../skeleton/index.ts";
 import { OpenChange, type OpenReason } from "../layer/index.ts";
-import { Tooltip, TooltipContent, TooltipControl } from "../tooltip/index.ts";
+import { Tooltip, TooltipContent, TooltipState } from "../tooltip/index.ts";
 import { visuallyHiddenStyle } from "../visually-hidden/index.ts";
 import {
     type ComponentProperties,
@@ -86,10 +86,10 @@ const widths = style.create({
 });
 
 /** The sidebar state of the nearest provider, null outside one. */
-const SidebarContext = createContext<SidebarControl | null>(null);
+const SidebarContext = createContext<SidebarState | null>(null);
 
 /** The group that a group label labels. */
-interface SidebarGroupControl {
+interface SidebarGroupState {
     /** The id of its label. */
     readonly label: string;
     /** Its rendered labels. */
@@ -97,7 +97,7 @@ interface SidebarGroupControl {
 }
 
 /** The group around a group label, or undefined outside a group. */
-const SidebarGroupContext = createContext<SidebarGroupControl | null>(null);
+const SidebarGroupContext = createContext<SidebarGroupState | null>(null);
 
 /** The height of the app: its host's size container, else the small viewport. */
 const VIEWPORT_HEIGHT = "100cqh";
@@ -363,7 +363,7 @@ export type SidebarVariant = keyof typeof SIDEBAR_VARIANTS;
 export type SidebarCollapsible = keyof typeof SIDEBAR_COLLAPSES;
 
 /** The open state of a sidebar on wide and on narrow screens, which its elements share. */
-export class SidebarControl {
+export class SidebarState {
     /** The id of the sidebar element. */
     readonly id: string;
     /** Whether the sidebar is open on wide screens, controlled or the provider's own. */
@@ -375,7 +375,7 @@ export class SidebarControl {
     /** The properties of the provider, read for its controlled state and change handler. */
     readonly #properties: SidebarProviderProperties;
     /** The tooltip of every entry, which tells its text while the sidebar shows icons alone. */
-    readonly tooltip: TooltipControl<JSX.Element>;
+    readonly tooltip: TooltipState<JSX.Element>;
     /** Where it stands: the navigation, or the inspector of what the person is at. */
     readonly placement: "navigation" | "inspector";
     /** The action that shows or hides it, by its placement. */
@@ -435,7 +435,7 @@ export class SidebarControl {
         this.id = createUniqueId();
         this.isInstant = isInstant;
         this.#setInstant = setInstant;
-        this.tooltip = new TooltipControl({ delay: 0 });
+        this.tooltip = new TooltipState({ delay: 0 });
         this.isOpen = isOpen;
         this.isMobile = isMobile;
         this.isMobileOpen = isMobileOpen;
@@ -676,19 +676,19 @@ export type SidebarMenuSubButtonAttributes = SidebarElementProperties<
 };
 
 /** Read the sidebar state of the nearest provider, refusing elements outside one. */
-export function useSidebar(): SidebarControl {
-    const control = useContext(SidebarContext);
-    if (control === null) {
+export function useSidebar(): SidebarState {
+    const panel = useContext(SidebarContext);
+    if (panel === null) {
         throw new TypeError("sidebar elements need a sidebar provider around them");
     }
 
-    return control;
+    return panel;
 }
 
 /** Keep the open state of a page's sidebar. */
 export function SidebarProvider(properties: SidebarProviderProperties): JSX.Element {
     // share one state with the sidebar
-    const control = new SidebarControl(properties);
+    const panel = new SidebarState(properties);
     const rest = omit(
         properties,
         "open",
@@ -703,17 +703,17 @@ export function SidebarProvider(properties: SidebarProviderProperties): JSX.Elem
     );
 
     // follow the viewport's width once mounted, and the person's keys for its placement
-    onSettled(() => control.follow());
+    onSettled(() => panel.follow());
     const actions = useActions();
-    onCleanup(actions.handle(control.toggleAction, { run: () => control.toggle(true) }));
+    onCleanup(actions.handle(panel.toggleAction, { run: () => panel.toggle(true) }));
 
     return (
-        <SidebarContext value={control}>
+        <SidebarContext value={panel}>
             {renderElement("div", "sidebar-wrapper", rest, () => [
                 styles.wrapper,
                 properties.scroll === "inset" && styles.contained,
             ])}
-            <Tooltip control={control.tooltip}>
+            <Tooltip state={panel.tooltip}>
                 {(hint) => <TooltipContent side="right">{hint()}</TooltipContent>}
             </Tooltip>
         </SidebarContext>
@@ -728,13 +728,13 @@ export const Sidebar = defineComponent({
         properties: RenderProperties<SidebarAttributes, typeof SIDEBAR_PROPERTIES>,
     ): JSX.Element {
         // read the state and the look
-        const control = useSidebar();
+        const panel = useSidebar();
         const locale = useLocale();
         const rest = omit(properties, "side", "variant", "collapsible", "children");
         const dragged = () => {
-            const pixels = control.width();
+            const pixels = panel.width();
 
-            return pixels === undefined ? widths[control.placement] : styles.sized(pixels);
+            return pixels === undefined ? widths[panel.placement] : styles.sized(pixels);
         };
         const sizing = () => {
             // fill the container
@@ -742,7 +742,7 @@ export const Sidebar = defineComponent({
                 return styles.fill;
             }
             // follow the drag or the theme while open
-            else if (control.isOpen()) {
+            else if (panel.isOpen()) {
                 return dragged();
             }
             // collapse to icons or away
@@ -767,18 +767,18 @@ export const Sidebar = defineComponent({
                         properties.variant === "floating" && styles.floating,
                         properties.variant === "inset" && styles.flush,
                         sizing(),
-                        (control.isResizing() || control.isInstant()) && styles.resizing,
+                        (panel.isResizing() || panel.isInstant()) && styles.resizing,
                     ],
                     {
-                        id: control.id,
+                        id: panel.id,
                         get "data-open"() {
-                            return control.isOpen() ? "" : undefined;
+                            return panel.isOpen() ? "" : undefined;
                         },
                         get "data-closed"() {
-                            return control.isOpen() ? undefined : "";
+                            return panel.isOpen() ? undefined : "";
                         },
                         get "data-collapsible"() {
-                            return control.isOpen() ? undefined : properties.collapsible;
+                            return panel.isOpen() ? undefined : properties.collapsible;
                         },
                         get "data-variant"() {
                             return properties.variant;
@@ -787,7 +787,7 @@ export const Sidebar = defineComponent({
                             return properties.side;
                         },
                         get inert() {
-                            return !control.isOpen() && properties.collapsible === "offcanvas";
+                            return !panel.isOpen() && properties.collapsible === "offcanvas";
                         },
                         get children() {
                             return (
@@ -806,25 +806,25 @@ export const Sidebar = defineComponent({
                 )}
 
                 {/* The sheet it opens as on narrow screens, closed until its trigger opens it */}
-                <Show when={control.isMobile() && properties.collapsible !== "none"}>
+                <Show when={panel.isMobile() && properties.collapsible !== "none"}>
                     <Sheet
-                        open={control.isMobileOpen()}
-                        onOpenChange={(isOpen) => control.setMobileOpen(isOpen)}
+                        open={panel.isMobileOpen()}
+                        onOpenChange={(isOpen) => panel.setMobileOpen(isOpen)}
                     >
                         <SheetContent
                             side={properties.side}
                             data-slot="sidebar"
                             data-mobile="true"
-                            xstyle={[styles.sheet, widths[control.placement]]}
+                            xstyle={[styles.sheet, widths[panel.placement]]}
                         >
                             <SheetTitle xstyle={visuallyHiddenStyle()}>
                                 {locale().render(
-                                    control.placement === "inspector"
+                                    panel.placement === "inspector"
                                         ? t.context("title")`Inspector`
                                         : t.context("title")`Sidebar`,
                                 )}
                             </SheetTitle>
-                            <div {...style.attrs(styles.inner, widths[control.placement])}>
+                            <div {...style.attrs(styles.inner, widths[panel.placement])}>
                                 {properties.children}
                             </div>
                         </SheetContent>
@@ -840,23 +840,23 @@ export type SidebarProperties = ComponentProperties<typeof Sidebar>;
 
 /** Render the button that opens and closes the sidebar. */
 export function SidebarTrigger(properties: Omit<ButtonProperties, "onClick">): JSX.Element {
-    const control = useSidebar();
+    const panel = useSidebar();
     const locale = useLocale();
 
     return (
         <Button
             isIconOnly
             variant="ghost"
-            aria-label={locale().render(control.toggleAction.title)}
-            aria-controls={control.id}
+            aria-label={locale().render(panel.toggleAction.title)}
+            aria-controls={panel.id}
             aria-expanded={
-                (control.isMobile() ? control.isMobileOpen() : control.isOpen()) ? "true" : "false"
+                (panel.isMobile() ? panel.isMobileOpen() : panel.isOpen()) ? "true" : "false"
             }
             data-slot="sidebar-trigger"
             {...mergeProperties(
                 {
                     onClick: (event: MouseEvent) =>
-                        control.toggle(new OpenChange("trigger-press", event).isByKeyboard),
+                        panel.toggle(new OpenChange("trigger-press", event).isByKeyboard),
                 },
                 properties,
             )}
@@ -873,7 +873,7 @@ export function SidebarRail(
     >,
 ): JSX.Element {
     // read the sidebar and the locale
-    const control = useSidebar();
+    const panel = useSidebar();
     const locale = useLocale();
 
     // resize the sidebar by the pointer's travel from the width it had, mirrored at the end
@@ -893,10 +893,10 @@ export function SidebarRail(
                     (sidebar.dataset["side"] === "right") !== (locale().direction === "rtl");
                 sign = isRight ? -1 : 1;
                 isDragged = true;
-                control.setResizing(true);
+                panel.setResizing(true);
             },
-            onMove: (event) => control.resize(start + sign * event.offsetX),
-            onMoveEnd: () => control.setResizing(false),
+            onMove: (event) => panel.resize(start + sign * event.offsetX),
+            onMoveEnd: () => panel.setResizing(false),
         },
         useEnvironment().clock,
     );
@@ -910,7 +910,7 @@ export function SidebarRail(
             if (isDragged) {
                 isDragged = false;
             } else {
-                control.toggle();
+                panel.toggle();
             }
         },
     };
@@ -1013,7 +1013,7 @@ export function SidebarGroup(
     properties: SidebarElementProperties<JSX.HTMLAttributes<HTMLDivElement>>,
 ): JSX.Element {
     // label the group by its rendered label
-    const group: SidebarGroupControl = {
+    const group: SidebarGroupState = {
         label: createUniqueId(),
         labels: new CollectionBuilder<string>(),
     };
@@ -1035,7 +1035,7 @@ export function SidebarGroupLabel(
     properties: SidebarElementProperties<JSX.HTMLAttributes<HTMLDivElement>>,
 ): JSX.Element {
     // label the group around it while it renders
-    const control = useSidebar();
+    const panel = useSidebar();
     const group = useContext(SidebarGroupContext);
     group?.labels.add(group.label);
 
@@ -1046,8 +1046,8 @@ export function SidebarGroupLabel(
         () => [
             text.xs,
             styles.groupLabel,
-            !control.isOpen() && !control.isMobile() && styles.fade,
-            control.isInstant() && styles.resizing,
+            !panel.isOpen() && !panel.isMobile() && styles.fade,
+            panel.isInstant() && styles.resizing,
         ],
         { id: group?.label },
     );
@@ -1101,10 +1101,10 @@ export const SidebarMenuButton = defineComponent({
         >,
     ): JSX.Element {
         // show the entry's text in the sidebar's tooltip, which only a collapsed sidebar does
-        const control = useSidebar();
-        const { tooltip } = control;
+        const panel = useSidebar();
+        const { tooltip } = panel;
         const isHinting = (): boolean =>
-            properties.tooltip !== undefined && !control.isOpen() && !control.isMobile();
+            properties.tooltip !== undefined && !panel.isOpen() && !panel.isMobile();
         const rest = omit(properties, "tooltip", "active", "size");
         let element: HTMLElement | undefined;
         const hint = (reason: OpenReason, target: HTMLElement) => {

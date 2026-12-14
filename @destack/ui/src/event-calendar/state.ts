@@ -54,7 +54,7 @@ import {
 } from "./actions.ts";
 import { writeClipboard } from "@destack/view/primitives/clipboard";
 import type { DragManager, DragOperation, DragSource, DragTarget } from "../drag/index.ts";
-import { HoverCardControl } from "../hover-card/index.ts";
+import { HoverCardState } from "../hover-card/index.ts";
 import type { InteractionEvent } from "../interaction/index.ts";
 import { type MultipleSelection, Selection } from "../selection/index.ts";
 import type { EventCalendarEventProperties } from "./chip.tsx";
@@ -289,7 +289,7 @@ export type EventCalendarEventRender = (properties: EventCalendarEventProperties
 export const EventCalendarEventContext = createContext<EventCalendarEventRender | null>(null);
 
 /** The view, date, events and drags of a calendar, which its parts share. */
-export class EventCalendarControl {
+export class EventCalendarState {
     /** The view shown. */
     readonly view: Accessor<EventCalendarView>;
     /** Show another view. */
@@ -311,7 +311,7 @@ export class EventCalendarControl {
     /** The time marked free to share. */
     readonly availability: CalendarAvailability;
     /** The card that previews the event a pointer rests on, by its key. */
-    readonly card: HoverCardControl<string>;
+    readonly card: HoverCardState<string>;
     /** The instant under the pointer in the day views, which every zone's hours mark. */
     readonly hovered: Accessor<number | undefined>;
     /** Set the instant under the pointer, none once it leaves. */
@@ -386,7 +386,7 @@ export class EventCalendarControl {
             defaultValue: untrack(() => options.defaultView ?? "month"),
             onChange: (view) => options.onViewChange?.(view),
         });
-        this.card = new HoverCardControl<string>();
+        this.card = new HoverCardState<string>();
         const [hovered, setHovered] = createSignal<number | undefined>(undefined);
         this.hovered = hovered;
         this.setHovered = setHovered;
@@ -1422,29 +1422,29 @@ export class EventCalendarControl {
 /** The days a calendar's keys move through: a day along a week, a week across, a month by page. */
 class DayDelegate implements KeyboardDelegate<string> {
     /** The calendar, whose weeks, date and hidden days the keys follow. */
-    readonly #control: EventCalendarControl;
+    readonly #state: EventCalendarState;
 
     /** Move through a calendar's shown days. */
-    constructor(control: EventCalendarControl) {
-        this.#control = control;
+    constructor(state: EventCalendarState) {
+        this.#state = state;
     }
 
     /** Read the day a key moves the focus to, left and right mirrored in right-to-left text. */
     target(event: KeyboardEvent, from: string, direction: "ltr" | "rtl"): string | undefined {
         // step along the reading direction, across weeks, or to the week's ends
-        const control = this.#control;
-        const start = Week.startOf(control.week, from);
+        const state = this.#state;
+        const start = Week.startOf(state.week, from);
         if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
             const isForward = (event.key === "ArrowRight") !== (direction === "rtl");
             const step = isForward ? 1 : -1;
 
-            return control.skipHidden(PlainDate.add(from, { days: step }), step);
+            return state.skipHidden(PlainDate.add(from, { days: step }), step);
         } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
             return PlainDate.add(from, { weeks: event.key === "ArrowDown" ? 1 : -1 });
         } else if (event.key === "Home") {
-            return control.skipHidden(start, 1);
+            return state.skipHidden(start, 1);
         } else if (event.key === "End") {
-            return control.skipHidden(PlainDate.add(start, { days: WEEK_DAYS - 1 }), -1);
+            return state.skipHidden(PlainDate.add(start, { days: WEEK_DAYS - 1 }), -1);
         }
         // page by months, or by years with shift
         else if (event.key === "PageDown" || event.key === "PageUp") {
@@ -1454,7 +1454,7 @@ class DayDelegate implements KeyboardDelegate<string> {
                 event.shiftKey ? { years: steps } : { months: steps },
             );
 
-            return control.skipHidden(paged, steps);
+            return state.skipHidden(paged, steps);
         }
 
         return undefined;
@@ -1462,28 +1462,28 @@ class DayDelegate implements KeyboardDelegate<string> {
 
     /** Read the day the focus starts on: the calendar's date. */
     first(): string {
-        return this.#control.date();
+        return this.#state.date();
     }
 
     /** Report whether a key is a day the calendar shows. */
     has(key: string): boolean {
         const parsed = PlainDate.safeParse(key);
 
-        return parsed.success && !this.#control.isHidden(parsed.data);
+        return parsed.success && !this.#state.isHidden(parsed.data);
     }
 }
 
 /** The nearest calendar, null outside one. */
-export const EventCalendarContext = createContext<EventCalendarControl | null>(null);
+export const EventCalendarContext = createContext<EventCalendarState | null>(null);
 
 /** Read the nearest calendar, refusing a part outside one. */
-export function useEventCalendar(): EventCalendarControl {
-    const control = useContext(EventCalendarContext);
-    if (control === null) {
+export function useEventCalendar(): EventCalendarState {
+    const state = useContext(EventCalendarContext);
+    if (state === null) {
         throw new TypeError("an event calendar part needs an event calendar around it");
     }
 
-    return control;
+    return state;
 }
 
 /** The occurrences of a calendar's events in a range, by event and by key. */

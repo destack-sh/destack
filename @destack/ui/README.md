@@ -107,7 +107,7 @@ Parts take their names from one vocabulary:
 | Suffix  | What it is                                 | Example                           |
 | ------- | ------------------------------------------ | --------------------------------- |
 | Root    | the element a block's parts share          | `ScrollAreaRoot`                  |
-| Control | the headless state the parts share         | `GridListControl`                 |
+| State   | the headless state the parts share         | `GridListState`                   |
 | Header  | the top of a region                        | `DialogHeader`                    |
 | Title   | the name of a region                       | `PopoverTitle`                    |
 | Group   | a subset of items under a label            | `DropdownMenuGroup`               |
@@ -762,10 +762,10 @@ import {
     Player,
     PlayerAudio,
     PlayerBar,
-    PlayerControl,
     PlayerCaptions,
     PlayerPlayButton,
     PlayerSeekBar,
+    PlayerState,
     PlayerTitle,
     usePlayer,
     VideoPlayer,
@@ -773,7 +773,7 @@ import {
 
 /** Show a film with fewer parts over it, which a button outside moves. */
 export function Film(properties: { readonly source: string; readonly captions: string }) {
-    const control = new PlayerControl();
+    const player = new PlayerState();
 
     return (
         <>
@@ -781,7 +781,7 @@ export function Film(properties: { readonly source: string; readonly captions: s
                 source={properties.source}
                 title="The pass"
                 captions={[{ source: properties.captions, language: "en", label: "English" }]}
-                control={control}
+                state={player}
             >
                 <PlayerCaptions />
                 <PlayerBar>
@@ -789,7 +789,7 @@ export function Film(properties: { readonly source: string; readonly captions: s
                     <PlayerPlayButton />
                 </PlayerBar>
             </VideoPlayer>
-            <button type="button" onClick={() => control.seek(80)}>
+            <button type="button" onClick={() => player.seek(80)}>
                 Go to 1:20
             </button>
         </>

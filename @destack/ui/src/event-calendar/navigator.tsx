@@ -1,7 +1,7 @@
 import { PlainDate } from "@destack/schema";
 import { type JSX, Show } from "@destack/view";
 import { Calendar, type CalendarProperties } from "../calendar/index.ts";
-import { useEventCalendar } from "./control.ts";
+import { useEventCalendar } from "./state.ts";
 
 /** The properties of a calendar's navigator: a month's look, its date the calendar's. */
 export type EventCalendarNavigatorProperties = Omit<
@@ -12,20 +12,20 @@ export type EventCalendarNavigatorProperties = Omit<
 /** Render a month that moves the calendar to the day pressed. */
 export function EventCalendarNavigator(properties: EventCalendarNavigatorProperties): JSX.Element {
     // show the month of the calendar's date, again whenever the date leaves it
-    const control = useEventCalendar();
-    const month = () => PlainDate.with(control.date(), { day: 1 });
+    const state = useEventCalendar();
+    const month = () => PlainDate.with(state.date(), { day: 1 });
 
     return (
         <Show when={month()} keyed>
             {(shown) => (
                 <Calendar
                     data-slot="event-calendar-navigator"
-                    showWeekNumber={control.options.weekNumbers === true}
+                    showWeekNumber={state.options.weekNumbers === true}
                     {...properties}
                     defaultMonth={shown}
-                    selected={control.date()}
-                    onSelect={(day) => control.setDate(day)}
-                    {...todayOf(control.today())}
+                    selected={state.date()}
+                    onSelect={(day) => state.setDate(day)}
+                    {...todayOf(state.today())}
                 />
             )}
         </Show>

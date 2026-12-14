@@ -74,7 +74,7 @@ export function AlertDialogDescription(
 
 /** Render the button that confirms the action and closes its alert dialog. */
 export function AlertDialogAction(properties: ButtonProperties): JSX.Element {
-    const control = useDialog();
+    const state = useDialog();
 
     return (
         <Button
@@ -82,7 +82,7 @@ export function AlertDialogAction(properties: ButtonProperties): JSX.Element {
             {...mergeProperties(
                 {
                     onClick: (event: MouseEvent) =>
-                        control.close(new OpenChange("close-press", event)),
+                        state.close(new OpenChange("close-press", event)),
                 },
                 properties,
             )}
@@ -92,7 +92,7 @@ export function AlertDialogAction(properties: ButtonProperties): JSX.Element {
 
 /** Render the button that cancels the action, focused when the alert dialog opens. */
 export function AlertDialogCancel(properties: ButtonProperties): JSX.Element {
-    const control = useDialog();
+    const state = useDialog();
 
     return (
         <Button
@@ -102,7 +102,7 @@ export function AlertDialogCancel(properties: ButtonProperties): JSX.Element {
             {...mergeProperties(
                 {
                     onClick: (event: MouseEvent) =>
-                        control.close(new OpenChange("close-press", event)),
+                        state.close(new OpenChange("close-press", event)),
                 },
                 properties,
             )}

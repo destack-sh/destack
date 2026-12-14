@@ -12,11 +12,11 @@ import {
 } from "@destack/view";
 import { CollectionBuilder } from "../collection/index.ts";
 
-/** The control of the nearest field, null outside a field. */
-export const FieldContext = createContext<FieldControl | null>(null);
+/** The state of the nearest field, null outside a field. */
+export const FieldContext = createContext<FieldState | null>(null);
 
 /** The control a field labels, describes and validates. */
-export class FieldControl {
+export class FieldState {
     /** The id of the control element. */
     readonly id: string;
     /** The id of the field's label, which names a group of controls. */
@@ -193,8 +193,8 @@ export interface FieldGroupAttributes {
     readonly "aria-disabled": "true" | undefined;
 }
 
-/** Read the control of the nearest field, null outside a field. */
-export function useFieldControl(): FieldControl | null {
+/** Read the state of the nearest field, null outside a field. */
+export function useFieldState(): FieldState | null {
     return useContext(FieldContext);
 }
 
@@ -218,7 +218,7 @@ export function useFieldValue<Properties extends object>(
     options: FieldValueOptions,
 ): Properties {
     // leave a control outside a form, and one its caller controls
-    const value = useFieldControl()?.value;
+    const value = useFieldState()?.value;
     const { take, read, change } = options;
     if (value === undefined || untrack(() => options.value in properties)) {
         return properties;

@@ -10,7 +10,7 @@ import { ChoiceIcon } from "../choice-icon/index.ts";
 import { Item, ItemContent, ItemGroup, ItemMedia, ItemTitle } from "../item/index.ts";
 import { ObjectFieldLabel } from "../object-properties/index.ts";
 import { Section, SectionHeader, SectionTitle } from "../section/index.ts";
-import { useFilter } from "./control.ts";
+import { useFilter } from "./state.ts";
 
 /** The styles of a facet: its rows, icons, counts and the value it picks. */
 const styles = style.create({
@@ -41,18 +41,18 @@ export interface FilterFacetProperties {
 /** Render a field's values with how many objects have each, each picking itself in the filter. */
 export function FilterFacet(properties: FilterFacetProperties): JSX.Element {
     // read the value the filter picks on the field, none for every value
-    const control = useFilter();
+    const state = useFilter();
     const locale = useLocale();
     const name = () => properties.facet.name;
     const picked = () => {
-        const value = control.picked(name());
+        const value = state.picked(name());
 
         return value === undefined ? undefined : canonicalize(value);
     };
 
     // pick a value, or every value again by picking the one picked
     const pick = (value: JsonValue) =>
-        control.pick(name(), canonicalize(value) === picked() ? undefined : value);
+        state.pick(name(), canonicalize(value) === picked() ? undefined : value);
 
     return (
         <Section>
@@ -68,7 +68,7 @@ export function FilterFacet(properties: FilterFacetProperties): JSX.Element {
                 <FacetItem
                     count={locale().number(properties.facet.total)}
                     isPicked={picked() === undefined}
-                    onPick={() => control.pick(name(), undefined)}
+                    onPick={() => state.pick(name(), undefined)}
                 >
                     <ItemMedia xstyle={styles.media} />
                     <ItemContent>

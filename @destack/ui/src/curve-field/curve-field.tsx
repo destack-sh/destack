@@ -11,7 +11,7 @@ import {
     defineComponent,
     type RenderProperties,
 } from "@destack/view/declare";
-import { useFieldControl } from "../field/control.ts";
+import { useFieldState } from "../field/state.ts";
 import { type ElementProperties, renderElement } from "../render/index.ts";
 
 /** The room the plot shows around the curve's square on every side, for a curve that overshoots. */
@@ -153,7 +153,7 @@ function CurvePlot(
 ): JSX.Element {
     // follow the controlled curve, else the field's own, CSS's ease at first
     const locale = useLocale();
-    const fieldControl = useFieldControl();
+    const fieldState = useFieldState();
     const [value, setValue] = createControllableSignal<CubicBezier>({
         isControlled: () => "value" in properties,
         value: () => properties.value ?? EASE,
@@ -209,10 +209,10 @@ function CurvePlot(
         {
             role: "group" as const,
             get id() {
-                return fieldControl?.groupAttributes().id;
+                return fieldState?.groupAttributes().id;
             },
             get "aria-labelledby"() {
-                return fieldControl?.groupAttributes()["aria-labelledby"];
+                return fieldState?.groupAttributes()["aria-labelledby"];
             },
             get "aria-disabled"() {
                 return properties.disabled ? ("true" as const) : undefined;

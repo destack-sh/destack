@@ -16,7 +16,7 @@ export const READING: TextEditing = {
 };
 
 /** The context outside a text: the kit's components, no images and no grammars. */
-const PLAIN_TEXT: TextControl = {
+const PLAIN_TEXT: TextState = {
     components: () => ({}),
     allowsImage: () => false,
     grammars: () => ({}),
@@ -30,7 +30,7 @@ const PLAIN_TEXT: TextControl = {
 };
 
 /** The context of the text around a block. */
-export const TextContext = createContext<TextControl>(PLAIN_TEXT);
+export const TextContext = createContext<TextState>(PLAIN_TEXT);
 
 /** The properties of a block component. */
 export interface TextBlockProperties {
@@ -81,7 +81,7 @@ export interface TextEditing {
 }
 
 /** A text's context: its components, reveal, editing and toggles. */
-export interface TextControl {
+export interface TextState {
     /** The components. */
     readonly components: () => TextComponents;
     /** Report whether an image address may load. */

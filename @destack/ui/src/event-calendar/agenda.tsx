@@ -4,7 +4,7 @@ import * as style from "@destack/style";
 import { color, radius, space, stroke, weight, swatch } from "@destack/theme/tokens.stylex";
 import { text } from "@destack/theme/text";
 import { createMemo, For, type JSX, Show, useContext, useLocale } from "@destack/view";
-import { EventCalendarEventContext, useEventCalendar, type EventCalendarView } from "./control.ts";
+import { EventCalendarEventContext, useEventCalendar, type EventCalendarView } from "./state.ts";
 import { OfferedView } from "./view.tsx";
 import { CalendarEvent } from "./event.ts";
 import { EventCalendarEvent } from "./chip.tsx";
@@ -77,18 +77,18 @@ export function EventCalendarAgenda(): JSX.Element {
 /** Render the agenda view while it shows. */
 function AgendaView(): JSX.Element {
     // list each shown day that has events, all-day ones first, then by start
-    const control = useEventCalendar();
+    const state = useEventCalendar();
     const locale = useLocale();
     const Render = useContext(EventCalendarEventContext) ?? EventCalendarEvent;
     const spans = createMemo(() =>
-        control
+        state
             .events()
             .filter((event) => !CalendarEvent.isBackground(event))
             .toSorted((left, right) => startOf(left) - startOf(right))
-            .map((event) => ({ event, span: CalendarEvent.span(event, control.timeZone()) })),
+            .map((event) => ({ event, span: CalendarEvent.span(event, state.timeZone()) })),
     );
     const days = createMemo(() =>
-        control
+        state
             .days()
             .map((day) => ({
                 day,
@@ -120,7 +120,7 @@ function AgendaView(): JSX.Element {
                                 {...style.attrs(
                                     text.sm,
                                     styles.date,
-                                    PlainDate.equals(entry().day, control.today()) && styles.today,
+                                    PlainDate.equals(entry().day, state.today()) && styles.today,
                                 )}
                             >
                                 {locale().plainDate(entry().day, {

@@ -3,7 +3,7 @@ import { createSignal, Errored, flush, For, type JSX } from "@destack/view";
 import { markup, render } from "@destack/view/test";
 import { tabsTriggerDisabled } from "./tabs.scenario.tsx";
 import { Tabs, TabsClose, TabsIndicator, TabsItem, TabsList, TabsTrigger } from "./tabs.tsx";
-import { type TabsControl, useTabs } from "./index.ts";
+import { type TabsState, useTabs } from "./index.ts";
 
 test("show only the selected panel", () => {
     const frame = render(tabsTriggerDisabled).container.querySelector("[data-slot=scenario]");
@@ -139,9 +139,9 @@ test("refuse invalid tabs", () => {
 });
 
 test("close and step by control", () => {
-    let control: TabsControl | undefined;
+    let state: TabsState | undefined;
     const Probe = (): JSX.Element => {
-        control = useTabs();
+        state = useTabs();
 
         return null;
     };
@@ -163,15 +163,15 @@ test("close and step by control", () => {
     ));
     flush();
     const closable = (["all", "others", "after"] as const).map((place) =>
-        control?.closable(place, "b"),
+        state?.closable(place, "b"),
     );
-    control?.step(-2);
+    state?.step(-2);
     flush();
 
     expect({
         closable,
-        stepped: control?.value(),
-        moves: [control?.canMove("a", -1), control?.canMove("a", 1), control?.canMove("d", 1)],
+        stepped: state?.value(),
+        moves: [state?.canMove("a", -1), state?.canMove("a", 1), state?.canMove("d", 1)],
         closed,
     }).toEqual({
         closable: [

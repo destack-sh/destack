@@ -18,7 +18,7 @@ import {
     useContext,
     untrack,
 } from "@destack/view";
-import { readText, useFieldControl, useFieldValue } from "../field/control.ts";
+import { readText, useFieldState, useFieldValue } from "../field/state.ts";
 import {
     type ElementProperties,
     renderElement,
@@ -108,10 +108,10 @@ const styles = style.create({
 });
 
 /** The code input of the nearest one-time code root, null outside one. */
-const OtpFieldContext = createContext<OtpFieldControl | null>(null);
+const OtpFieldContext = createContext<OtpFieldState | null>(null);
 
 /** The typed code, focus and selection of a one-time code input, which its slots show. */
-export class OtpFieldControl {
+export class OtpFieldState {
     /** The code as typed so far. */
     readonly value: Accessor<string>;
     /** Whether the input has the focus. */
@@ -247,7 +247,7 @@ export function OtpField(given: OtpFieldProperties): JSX.Element {
     });
 
     // take the id, state and descriptions of the nearest field
-    const field = useFieldControl();
+    const field = useFieldState();
     const code = merge(DEFAULTS, properties);
     const rest = omit(
         code,
@@ -261,13 +261,13 @@ export function OtpField(given: OtpFieldProperties): JSX.Element {
         "xstyle",
         "style",
     );
-    const control = new OtpFieldControl(
+    const otp = new OtpFieldState(
         code,
         () => field?.isInvalid() === true || properties["aria-invalid"] === "true",
     );
 
     return (
-        <OtpFieldContext value={control}>
+        <OtpFieldContext value={otp}>
             <div
                 data-slot="otp-field"
                 {...style.attributes([styles.root, code.xstyle], code.style)}
@@ -290,13 +290,13 @@ export function OtpField(given: OtpFieldProperties): JSX.Element {
                             return code.maxLength;
                         },
                         get value() {
-                            return control.value();
+                            return otp.value();
                         },
-                        onInput: (event: FieldEvent) => control.input(event.currentTarget),
-                        onSelect: (event: FieldEvent) => control.select(event.currentTarget),
-                        onKeyUp: (event: FieldEvent) => control.select(event.currentTarget),
-                        onFocus: (event: FieldEvent) => control.focus(event.currentTarget, true),
-                        onBlur: (event: FieldEvent) => control.focus(event.currentTarget, false),
+                        onInput: (event: FieldEvent) => otp.input(event.currentTarget),
+                        onSelect: (event: FieldEvent) => otp.select(event.currentTarget),
+                        onKeyUp: (event: FieldEvent) => otp.select(event.currentTarget),
+                        onFocus: (event: FieldEvent) => otp.focus(event.currentTarget, true),
+                        onBlur: (event: FieldEvent) => otp.focus(event.currentTarget, false),
                     }),
                 )}
             </div>
@@ -311,7 +311,7 @@ export function OtpFieldGroup(properties: OtpFieldElementProperties): JSX.Elemen
 
 /** Render one character of the code, with a blinking caret while it waits for it. */
 export function OtpFieldSlot(properties: OtpFieldSlotProperties): JSX.Element {
-    const control = useOtpField();
+    const otp = useOtpField();
     const rest = omit(properties, "index", "children");
 
     return renderElement(
@@ -321,22 +321,22 @@ export function OtpFieldSlot(properties: OtpFieldSlotProperties): JSX.Element {
         () => [
             text.base,
             styles.slot,
-            control.isActive(properties.index) && styles.active,
-            control.isInvalid() && state.invalid,
+            otp.isActive(properties.index) && styles.active,
+            otp.isInvalid() && state.invalid,
         ],
         {
             get "data-active"() {
-                return control.isActive(properties.index) ? "" : undefined;
+                return otp.isActive(properties.index) ? "" : undefined;
             },
             "aria-hidden": "true" as const,
             get children() {
                 return (
                     <>
-                        {control.charAt(properties.index)}
+                        {otp.charAt(properties.index)}
                         <Show
                             when={
-                                control.isActive(properties.index) &&
-                                control.charAt(properties.index) === ""
+                                otp.isActive(properties.index) &&
+                                otp.charAt(properties.index) === ""
                             }
                         >
                             <div {...style.attrs(styles.caret)} />
@@ -358,12 +358,12 @@ export function OtpFieldSeparator(properties: OtpFieldElementProperties): JSX.El
     });
 }
 
-/** Read the control of the nearest one-time code input. */
-export function useOtpField(): OtpFieldControl {
-    const control = useContext(OtpFieldContext);
-    if (control === null) {
+/** Read the state of the nearest one-time code input. */
+export function useOtpField(): OtpFieldState {
+    const otp = useContext(OtpFieldContext);
+    if (otp === null) {
         throw new TypeError("one-time code slots need a one-time code input around them");
     }
 
-    return control;
+    return otp;
 }

@@ -33,10 +33,10 @@ import type { RenderProperties } from "@destack/view/declare";
 import type { Tabs, TabsAttributes } from "./tabs.tsx";
 
 /** The tabs of the nearest tabs root, null outside one. */
-export const TabsContext = createContext<TabsControl | null>(null);
+export const TabsContext = createContext<TabsState | null>(null);
 
 /** The item around a tab, null for a tab by itself. */
-export const TabsItemContext = createContext<TabsItemControl | null>(null);
+export const TabsItemContext = createContext<TabsItemState | null>(null);
 
 /** Whether moving the focus to a tab selects it, or Enter and Space do. */
 export type TabsActivationMode = "automatic" | "manual";
@@ -54,7 +54,7 @@ export interface TabsPlace {
 }
 
 /** A tab with what is beside it. */
-export interface TabsItemControl {
+export interface TabsItemState {
     /** The value the tab and its panel stand for. */
     readonly value: string;
     /** Read its element, none before it mounts. */
@@ -68,7 +68,7 @@ export interface TabsItemControl {
 }
 
 /** The selected tab, ids and keyboard model of a set of tabs. */
-export class TabsControl {
+export class TabsState {
     /** The properties of the tabs root, read for its controlled state and keyboard model. */
     readonly properties: RenderProperties<TabsAttributes, typeof Tabs.properties> &
         Required<Pick<TabsAttributes, "activationMode">>;
@@ -79,7 +79,7 @@ export class TabsControl {
     /** Replace where the indicator is. */
     readonly setPlace: (place: TabsPlace | undefined) => void;
     /** The items around tabs. */
-    readonly items: CollectionBuilder<TabsItemControl>;
+    readonly items: CollectionBuilder<TabsItemState>;
     /** The tabs in document order and the one with the tab stop. */
     readonly list: ListState;
     /** The prefix of every id of the tabs and panels. */
@@ -152,30 +152,28 @@ export class TabsControl {
 
     /** List what handles the actions on tabs, read as they run, for an element's `ref`. */
     static handlers(
-        tabs: () => TabsControl | undefined,
+        tabs: () => TabsState | undefined,
         direction: () => Direction,
         reference: (value: string) => ObjectReference | undefined,
     ): ((element: Element) => void)[] {
         // handle an action on the tab a person is on, or the selected one
         const onTab = (
             action: Action,
-            isEnabled: (control: TabsControl, value: string) => boolean,
-            run: (control: TabsControl, value: string) => void,
+            isEnabled: (state: TabsState, value: string) => boolean,
+            run: (state: TabsState, value: string) => void,
         ) =>
             handle(action, {
                 isEnabled: (element) => {
-                    const control = tabs();
-                    const value = control?.valueAt(element);
+                    const state = tabs();
+                    const value = state?.valueAt(element);
 
-                    return (
-                        control !== undefined && value !== undefined && isEnabled(control, value)
-                    );
+                    return state !== undefined && value !== undefined && isEnabled(state, value);
                 },
                 run: ({ element }) => {
-                    const control = untrack(tabs);
-                    const value = untrack(() => control?.valueAt(element));
-                    if (control !== undefined && value !== undefined) {
-                        untrack(() => run(control, value));
+                    const state = untrack(tabs);
+                    const value = untrack(() => state?.valueAt(element));
+                    if (state !== undefined && value !== undefined) {
+                        untrack(() => run(state, value));
                     }
                 },
             });
@@ -189,10 +187,10 @@ export class TabsControl {
         const onClose = (action: Action, place: "all" | "others" | "after", least: number) =>
             onTab(
                 action,
-                (control, value) => control.closable(place, value).length >= least,
-                (control, value) => {
-                    for (const each of control.closable(place, value)) {
-                        control.close(each);
+                (state, value) => state.closable(place, value).length >= least,
+                (state, value) => {
+                    for (const each of state.closable(place, value)) {
+                        state.close(each);
                     }
                 },
             );
@@ -212,8 +210,8 @@ export class TabsControl {
             // close, go to and move tabs
             onTab(
                 closeTab,
-                (control, value) => control.isClosable(value),
-                (control, value) => control.close(value),
+                (state, value) => state.isClosable(value),
+                (state, value) => state.close(value),
             ),
             onClose(closeOtherTabs, "others", 1),
             onClose(closeTabsAfter, "after", 1),
@@ -224,13 +222,13 @@ export class TabsControl {
             }),
             onTab(
                 nextTab,
-                (control) => control.values().length > 1,
-                (control) => control.step(1),
+                (state) => state.values().length > 1,
+                (state) => state.step(1),
             ),
             onTab(
                 previousTab,
-                (control) => control.values().length > 1,
-                (control) => control.step(-1),
+                (state) => state.values().length > 1,
+                (state) => state.step(-1),
             ),
             handle(goToTab, {
                 isEnabled: () => (tabs()?.values().length ?? 0) > 1,
@@ -245,32 +243,32 @@ export class TabsControl {
             }),
             handle(moveItems, {
                 isEnabled: (element) => {
-                    const control = tabs();
-                    const value = control?.valueAt(element);
+                    const state = tabs();
+                    const value = state?.valueAt(element);
 
-                    return control !== undefined && value !== undefined;
+                    return state !== undefined && value !== undefined;
                 },
                 accepts: ({ direction: side }, element) => {
                     // take a side the tab moves to from where it is
-                    const control = tabs();
-                    const value = control?.valueAt(element);
+                    const state = tabs();
+                    const value = state?.valueAt(element);
                     const by = side === undefined ? undefined : sideways(side);
 
                     return (
                         by !== undefined &&
                         value !== undefined &&
-                        control?.canMove(value, by) === true
+                        state?.canMove(value, by) === true
                     );
                 },
                 run: ({ element, values }) => {
                     // move the tab a place to the side
-                    const control = present(untrack(tabs), "the tabs");
+                    const state = present(untrack(tabs), "the tabs");
                     const value = present(
-                        untrack(() => control.valueAt(element)),
+                        untrack(() => state.valueAt(element)),
                         "the tab",
                     );
                     const by = present(sideways(values.direction), "a side a tab moves to");
-                    untrack(() => control.move(value, by));
+                    untrack(() => state.move(value, by));
                 },
             }),
         ];
@@ -397,11 +395,11 @@ export class TabsControl {
 }
 
 /** Read the tabs of the nearest tabs root, refusing elements outside one. */
-export function useTabs(): TabsControl {
-    const control = useContext(TabsContext);
-    if (control === null) {
+export function useTabs(): TabsState {
+    const state = useContext(TabsContext);
+    if (state === null) {
         throw new TypeError("tab elements need a tabs root around them");
     }
 
-    return control;
+    return state;
 }

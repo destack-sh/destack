@@ -9,7 +9,7 @@ import {
     PaneGroup,
     PaneLayout,
     type PaneChange,
-    type PaneGroupControl,
+    type PaneGroupState,
     type PaneMove,
     PaneTabsList,
     usePane,
@@ -133,7 +133,7 @@ test("show empty pane text", () => {
         <PaneGroup layout={kept}>
             {() => (
                 <Pane>
-                    <Tabs control={usePane().tabs}>
+                    <Tabs state={usePane().tabs}>
                         <PaneHeader render={(bar) => <Overflow {...bar} />}>
                             <PaneTabsList />
                             <OverflowMenu />
@@ -210,9 +210,9 @@ test("edit layout by keys", () => {
 test("apply same-moment changes in order", () => {
     const layout = PaneLayout.of(["a", "b", "c"]);
     const given: PaneChange[] = [];
-    let control: PaneGroupControl | undefined;
+    let state: PaneGroupState | undefined;
     const Probe = (): JSX.Element => {
-        control = usePaneGroup();
+        state = usePaneGroup();
 
         return null;
     };
@@ -225,8 +225,8 @@ test("apply same-moment changes in order", () => {
             )}
         </PaneGroup>
     ));
-    control?.close("b");
-    control?.close("c");
+    state?.close("b");
+    state?.close("c");
 
     // give the owner each change, which composes in order
     expect(given).toEqual([
@@ -239,10 +239,10 @@ test("apply same-moment changes in order", () => {
 });
 
 test("open a closed pane's tabs again", () => {
-    let control: PaneGroupControl | undefined;
+    let state: PaneGroupState | undefined;
     const [layout, setLayout] = createSignal(PaneLayout.of(["a"], ["b", "c"]));
     const Probe = (): JSX.Element => {
-        control = usePaneGroup();
+        state = usePaneGroup();
 
         return null;
     };
@@ -258,11 +258,11 @@ test("open a closed pane's tabs again", () => {
             )}
         </PaneGroup>
     ));
-    control?.remove("pane-2");
+    state?.remove("pane-2");
     flush();
-    control?.reopen();
+    state?.reopen();
     flush();
-    control?.reopen();
+    state?.reopen();
     flush();
 
     expect(openIn(layout())).toEqual(["a c b"]);
@@ -272,10 +272,10 @@ test("pop a tab into a window", () => {
     stubPopovers();
     const opened: unknown[] = [];
     let isRefused = true;
-    let control: PaneGroupControl | undefined;
+    let state: PaneGroupState | undefined;
     const [layout, setLayout] = createSignal(PaneLayout.of(["a", "b"]));
     const Probe = (): JSX.Element => {
-        control = usePaneGroup();
+        state = usePaneGroup();
 
         return null;
     };
@@ -288,7 +288,7 @@ test("pop a tab into a window", () => {
             {() => (
                 <Pane>
                     <Probe />
-                    <Tabs control={usePane().tabs}>
+                    <Tabs state={usePane().tabs}>
                         <PaneHeader render={(bar) => <Overflow {...bar} />}>
                             <PaneTabsList />
                             <OverflowMenu />
@@ -310,7 +310,7 @@ test("pop a tab into a window", () => {
     const states = [openIn(layout())];
     for (const refused of [true, false]) {
         isRefused = refused;
-        void control?.move({ ...move, place: { kind: "window" } });
+        void state?.move({ ...move, place: { kind: "window" } });
         flush();
         states.push(openIn(layout()));
     }

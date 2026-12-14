@@ -12,11 +12,11 @@ import { type ElementProperties, mergeProperties, renderElement } from "../rende
 import {
     MESSAGE_ID,
     MessageScrollerContext,
-    MessageScrollerControl,
+    MessageScrollerState,
     type MessageScrollerOptions,
     SCROLL_ANCHOR,
     useMessageScroller,
-} from "./control.ts";
+} from "./state.ts";
 import {
     type ComponentProperties,
     defineComponent,
@@ -138,9 +138,9 @@ export interface MessageScrollerProviderProperties extends MessageScrollerOption
 export function MessageScrollerProvider(
     properties: MessageScrollerProviderProperties,
 ): JSX.Element {
-    const control = new MessageScrollerControl(properties);
+    const scroller = new MessageScrollerState(properties);
 
-    return <MessageScrollerContext value={control}>{properties.children}</MessageScrollerContext>;
+    return <MessageScrollerContext value={scroller}>{properties.children}</MessageScrollerContext>;
 }
 
 /** The properties of an element of a conversation, the native element's attributes included. */
@@ -154,7 +154,7 @@ export type MessageScrollerProperties = MessageScrollerElementProperties & Messa
 export function MessageScroller(properties: MessageScrollerProperties): JSX.Element {
     // share a conversation of its own where no provider does
     const provided = useContext(MessageScrollerContext);
-    const control = provided ?? new MessageScrollerControl(properties);
+    const scroller = provided ?? new MessageScrollerState(properties);
     const rest = omit(
         properties,
         "autoScroll",
@@ -165,8 +165,8 @@ export function MessageScroller(properties: MessageScrollerProperties): JSX.Elem
     );
 
     return (
-        <MessageScrollerContext value={control}>
-            {renderElement("div", "message-scroller", rest, styles.frame, attributesOf(control))}
+        <MessageScrollerContext value={scroller}>
+            {renderElement("div", "message-scroller", rest, styles.frame, attributesOf(scroller))}
         </MessageScrollerContext>
     );
 }
@@ -174,15 +174,19 @@ export function MessageScroller(properties: MessageScrollerProperties): JSX.Elem
 /** Render the part of a conversation that scrolls, around its content. */
 export function MessageScrollerViewport(properties: MessageScrollerElementProperties): JSX.Element {
     // say it scrolls, and which way it still does
-    const control = useMessageScroller();
+    const scroller = useMessageScroller();
     const locale = useLocale();
 
     return renderElement(
         "div",
         "message-scroller-viewport",
         properties,
-        () => [state.focusInset, styles.viewport, control.isPending() && pending[control.position]],
-        mergeProperties(attributesOf(control), {
+        () => [
+            state.focusInset,
+            styles.viewport,
+            scroller.isPending() && pending[scroller.position],
+        ],
+        mergeProperties(attributesOf(scroller), {
             role: "region" as const,
             tabindex: 0,
             get "aria-label"() {
@@ -195,7 +199,7 @@ export function MessageScrollerViewport(properties: MessageScrollerElementProper
 /** Render the rows of a conversation as a log, each any element, with the room below them. */
 export function MessageScrollerContent(properties: MessageScrollerElementProperties): JSX.Element {
     // follow the reader and the rows
-    const control = useMessageScroller();
+    const scroller = useMessageScroller();
     let content: HTMLElement | undefined;
     let spacer: HTMLElement | undefined;
     onSettled(() => {
@@ -204,7 +208,7 @@ export function MessageScrollerContent(properties: MessageScrollerElementPropert
             throw new TypeError("the content of a message scroller needs a viewport around it");
         }
 
-        return control.observe(viewport, content, spacer);
+        return scroller.observe(viewport, content, spacer);
     });
 
     return (
@@ -218,7 +222,7 @@ export function MessageScrollerContent(properties: MessageScrollerElementPropert
                     {
                         role: "log" as const,
                         "aria-relevant": "additions" as const,
-                        onKeyDown: (event: KeyboardEvent) => step(event, control),
+                        onKeyDown: (event: KeyboardEvent) => step(event, scroller),
                     },
                     { ref: (element: HTMLElement) => (content = element) },
                 ),
@@ -294,12 +298,12 @@ export const MessageScrollerButton = defineComponent({
         >,
     ): JSX.Element {
         // say how many messages came meanwhile
-        const control = useMessageScroller();
+        const scroller = useMessageScroller();
         const locale = useLocale();
         const isStart = (): boolean => properties.direction === "start";
         const isIdle = (): boolean =>
-            isStart() ? !control.scrollable().start : !control.scrollable().end;
-        const unseen = (): number => (isStart() ? 0 : control.unseen());
+            isStart() ? !scroller.scrollable().start : !scroller.scrollable().end;
+        const unseen = (): number => (isStart() ? 0 : scroller.unseen());
         const label = (): string => {
             // count what came while the reader was elsewhere
             if (isStart()) {
@@ -331,9 +335,9 @@ export const MessageScrollerButton = defineComponent({
                             // go to the end it stands for
                             const { behavior = "smooth" } = properties;
                             if (isStart()) {
-                                control.scrollToStart({ behavior });
+                                scroller.scrollToStart({ behavior });
                             } else {
-                                control.scrollToEnd({ behavior });
+                                scroller.scrollToEnd({ behavior });
                             }
                         },
                     },
@@ -361,28 +365,28 @@ export const MessageScrollerButton = defineComponent({
 export type MessageScrollerButtonProperties = ComponentProperties<typeof MessageScrollerButton>;
 
 /** Read the state of a conversation its frame and its viewport are styled by. */
-function attributesOf(control: MessageScrollerControl) {
+function attributesOf(scroller: MessageScrollerState) {
     return {
         get "data-scrollable"() {
             // list the ends it scrolls toward
             const edges = [
-                ...(control.scrollable().start ? ["start"] : []),
-                ...(control.scrollable().end ? ["end"] : []),
+                ...(scroller.scrollable().start ? ["start"] : []),
+                ...(scroller.scrollable().end ? ["end"] : []),
             ];
 
             return edges.length === 0 ? undefined : edges.join(" ");
         },
         get "data-autoscrolling"() {
-            return control.isAutoScrolling() ? "" : undefined;
+            return scroller.isAutoScrolling() ? "" : undefined;
         },
         get "data-pending-scroll"() {
-            return control.isPending() ? "" : undefined;
+            return scroller.isPending() ? "" : undefined;
         },
     };
 }
 
 /** Move between rows by the arrow keys while a row has the focus. */
-function step(event: KeyboardEvent, control: MessageScrollerControl): void {
+function step(event: KeyboardEvent, scroller: MessageScrollerState): void {
     // leave keys inside a row to what takes them there
     const { target } = event;
     const row = target instanceof HTMLElement && target.hasAttribute(MESSAGE_ID) ? target : null;
@@ -404,8 +408,8 @@ function step(event: KeyboardEvent, control: MessageScrollerControl): void {
     const isEnd = event.key === "Home" || event.key === "End";
     next.focus({ preventScroll: isEnd });
     if (event.key === "Home") {
-        control.scrollToStart();
+        scroller.scrollToStart();
     } else if (event.key === "End") {
-        control.scrollToEnd();
+        scroller.scrollToEnd();
     }
 }

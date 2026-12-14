@@ -7,7 +7,7 @@ import { color, space, weight } from "@destack/theme/tokens.stylex";
 import { createSignal } from "@destack/view";
 import { Button } from "../button/index.ts";
 import { CommandDetailField, CommandDetailMetadata } from "../command/index.ts";
-import type { PaletteItem, PalettePage } from "./control.ts";
+import type { PaletteItem, PalettePage } from "./state.ts";
 import { CommandPalette } from "./palette.tsx";
 import { viewInteraction } from "@destack/view/scenario";
 

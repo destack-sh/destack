@@ -147,9 +147,9 @@ test("jump to each end", async () => {
 test("keep place on new turns", async () => {
     // open at the start of ten rows
     const [ids, setIds] = createSignal(rows(10));
-    let control: ReturnType<typeof useMessageScroller> | undefined;
+    let state: ReturnType<typeof useMessageScroller> | undefined;
     const Probe = (): null => {
-        control = useMessageScroller();
+        state = useMessageScroller();
 
         return null;
     };
@@ -173,7 +173,7 @@ test("keep place on new turns", async () => {
     await layout.change();
     const read = (): readonly unknown[] => [
         layout.top(),
-        control?.unseen(),
+        state?.unseen(),
         container.querySelector("[data-slot=message-scroller]")?.getAttribute("data-scrollable"),
     ];
 
@@ -188,7 +188,7 @@ test("keep place on new turns", async () => {
     const above = read();
 
     // follow from the end, then start a turn
-    control?.scrollToEnd();
+    state?.scrollToEnd();
     await layout.change();
     const end = read();
     setIds((all) => [...all, "another"]);
@@ -200,9 +200,9 @@ test("keep place on new turns", async () => {
     const turn = read();
 
     // jump to a row, and to one the app adds after it is asked for
-    control?.scrollToMessage("row-2");
+    state?.scrollToMessage("row-2");
     const jumped = layout.top();
-    control?.scrollToMessage("later");
+    state?.scrollToMessage("later");
     setIds((all) => ["later", ...all]);
     await layout.change();
 

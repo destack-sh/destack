@@ -162,7 +162,7 @@ class MessageScrollerLayout {
 }
 
 /** Where a reader is in a conversation, and how it moves: never against what they do. */
-export class MessageScrollerControl {
+export class MessageScrollerState {
     /** The ends the view scrolls toward. */
     readonly scrollable: Accessor<MessageScrollable>;
     /** The element that scrolls, such as for a virtualizer of the rows. */
@@ -701,14 +701,14 @@ export class MessageScrollerControl {
 }
 
 /** The conversation of the nearest provider, null outside one. */
-export const MessageScrollerContext = createContext<MessageScrollerControl | null>(null);
+export const MessageScrollerContext = createContext<MessageScrollerState | null>(null);
 
 /** Read the nearest conversation, refusing a part outside one. */
-export function useMessageScroller(): MessageScrollerControl {
-    const control = useContext(MessageScrollerContext);
-    if (control === null) {
+export function useMessageScroller(): MessageScrollerState {
+    const state = useContext(MessageScrollerContext);
+    if (state === null) {
         throw new TypeError("a message scroller part needs a message scroller around it");
     }
 
-    return control;
+    return state;
 }

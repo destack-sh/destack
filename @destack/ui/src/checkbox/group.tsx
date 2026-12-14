@@ -9,7 +9,7 @@ import {
     untrack,
 } from "@destack/view";
 import { CollectionBuilder } from "../collection/index.ts";
-import { useFieldValue } from "../field/control.ts";
+import { useFieldValue } from "../field/state.ts";
 import { type ElementProperties, renderElement } from "../render/index.ts";
 import type { Checkbox, CheckboxAttributes } from "./checkbox.tsx";
 import {
@@ -46,7 +46,7 @@ export type CheckboxGroupAttributes = Omit<JSX.HTMLAttributes<HTMLDivElement>, "
     };
 
 /** The checked values of a group of checkboxes, which its boxes share. */
-export class CheckboxGroupControl {
+export class CheckboxGroupState {
     /** The group's properties. */
     readonly #properties: RenderProperties<
         CheckboxGroupAttributes,
@@ -161,7 +161,7 @@ export class CheckboxGroupControl {
 }
 
 /** The group of checkboxes around, null outside one. */
-export const CheckboxGroupContext = createContext<CheckboxGroupControl | null>(null);
+export const CheckboxGroupContext = createContext<CheckboxGroupState | null>(null);
 
 /** The properties people change in a checkbox group's controls and inspector. */
 const CHECKBOX_GROUP_PROPERTIES = {
@@ -191,7 +191,7 @@ export const CheckboxGroup = defineComponent({
             read: (value) => (Array.isArray(value) ? value.map(String) : []),
             settles: true,
         });
-        const control = new CheckboxGroupControl(properties);
+        const state = new CheckboxGroupState(properties);
         const rest = omit(
             properties,
             "value",
@@ -204,7 +204,7 @@ export const CheckboxGroup = defineComponent({
         );
 
         return (
-            <CheckboxGroupContext value={control}>
+            <CheckboxGroupContext value={state}>
                 {renderElement("div", "checkbox-group", rest, styles.group, {
                     role: "group" as const,
                     get "data-disabled"() {

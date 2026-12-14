@@ -10,7 +10,7 @@ import {
     READING,
     type TextComponents,
     TextContext,
-    type TextControl,
+    type TextState,
     type TextEditing,
 } from "./context.ts";
 import { Chunk, createGroups, TextChunk } from "./flow.tsx";
@@ -41,7 +41,7 @@ export type TextProperties = Omit<JSX.HTMLAttributes<HTMLDivElement>, "class" | 
     };
 
 /** Track open toggles by key, all closed at first. */
-function createToggles(): Pick<TextControl, "isOpen" | "open"> {
+function createToggles(): Pick<TextState, "isOpen" | "open"> {
     const [opened, setOpened] = createSignal<ReadonlySet<string>>(new Set(), { ownedWrite: true });
 
     return {
@@ -89,7 +89,7 @@ export function Text(properties: TextProperties): JSX.Element {
         properties.onOpenChange === undefined
             ? toggles.open(block, isShown)
             : properties.onOpenChange(block, isShown);
-    const control: TextControl = {
+    const state: TextState = {
         components: () => ({
             ...properties.components,
             blocks: { ...TEXT_BLOCKS, ...properties.components?.blocks },
@@ -106,11 +106,11 @@ export function Text(properties: TextProperties): JSX.Element {
     };
 
     // group the blocks, then cut the groups into chunks, reusing unchanged ones
-    const groups = createGroups(() => reveal.blocks(), control.editing);
+    const groups = createGroups(() => reveal.blocks(), state.editing);
     const chunks = createMemo((before: readonly Chunk[] = []) => Chunk.cut(groups(), before));
 
     return (
-        <TextContext value={control}>
+        <TextContext value={state}>
             <Prose
                 {...rest}
                 aria-busy={properties.isStreaming === true ? "true" : undefined}

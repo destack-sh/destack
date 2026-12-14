@@ -7,8 +7,8 @@ import { Subject } from "@destack/sync";
 import { color, space } from "@destack/theme/tokens.stylex";
 import { For, type JSX, Show, useLocale } from "@destack/view";
 import { ChoiceIcon } from "../choice-icon/index.ts";
-import { ListBoxItem, Typeahead, TypeaheadControl } from "../list-box/index.ts";
-import { type ComposerControl, useComposer } from "./composer.tsx";
+import { ListBoxItem, Typeahead, TypeaheadState } from "../list-box/index.ts";
+import { type ComposerState, useComposer } from "./composer.tsx";
 
 /** The styles of a composer's mention list. */
 const styles = style.create({
@@ -37,17 +37,17 @@ export interface ComposerMentionProperties {
 }
 
 /** The @ typeahead of a composer's text, which finds people and objects to mention. */
-export class ComposerMentionControl {
+export class ComposerMentionState {
     /** The @, its search and the list. */
-    readonly typeahead: TypeaheadControl;
+    readonly typeahead: TypeaheadState;
     /** The properties of the mention list. */
     readonly #properties: ComposerMentionProperties;
     /** The composer whose text it reads. */
-    readonly #composer: ComposerControl;
+    readonly #composer: ComposerState;
 
     /** Follow the @ searches of a composer's text, leaving the owner to find their choices. */
-    constructor(properties: ComposerMentionProperties, composer: ComposerControl) {
-        this.typeahead = new TypeaheadControl("@", (search) => properties.onSearch(search));
+    constructor(properties: ComposerMentionProperties, composer: ComposerState) {
+        this.typeahead = new TypeaheadState("@", (search) => properties.onSearch(search));
         this.#properties = properties;
         this.#composer = composer;
     }
@@ -80,12 +80,12 @@ export function ComposerMention(properties: ComposerMentionProperties): JSX.Elem
     // follow the composer's text and show the list while an @ asks
     const composer = useComposer();
     const locale = useLocale();
-    const control = new ComposerMentionControl(properties, composer);
-    composer.mention(control, () => locale().direction);
+    const state = new ComposerMentionState(properties, composer);
+    composer.mention(state, () => locale().direction);
 
     return (
         <Typeahead
-            control={control.typeahead}
+            state={state.typeahead}
             anchor={composer.input}
             side="top"
             align="start"
@@ -97,7 +97,7 @@ export function ComposerMention(properties: ComposerMentionProperties): JSX.Elem
                     <ListBoxItem
                         value={String(index())}
                         textValue={choice.title}
-                        onSelect={() => control.insert(choice)}
+                        onSelect={() => state.insert(choice)}
                         xstyle={styles.item}
                     >
                         <ChoiceIcon choice={choice} />

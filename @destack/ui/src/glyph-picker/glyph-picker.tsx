@@ -134,7 +134,7 @@ const triggerSizes = style.create({
 });
 
 /** A glyph and its color as a glyph picker edits them, and how its parts color them. */
-class GlyphPickerControl {
+class GlyphPickerState {
     /** The picker's properties. */
     readonly #properties: GlyphPickerProperties;
 
@@ -194,7 +194,7 @@ class GlyphPickerControl {
 }
 
 /** The nearest glyph picker, null outside one. */
-const GlyphPickerContext = createContext<GlyphPickerControl | null>(null);
+const GlyphPickerContext = createContext<GlyphPickerState | null>(null);
 
 /** The properties of a glyph picker. */
 export interface GlyphPickerProperties {
@@ -215,7 +215,7 @@ export interface GlyphPickerProperties {
 /** Share a glyph and its color with the parts inside that show and change them. */
 export function GlyphPicker(properties: GlyphPickerProperties): JSX.Element {
     return (
-        <GlyphPickerContext value={new GlyphPickerControl(properties)}>
+        <GlyphPickerContext value={new GlyphPickerState(properties)}>
             {properties.children}
         </GlyphPickerContext>
     );
@@ -514,7 +514,7 @@ interface SentImage {
 }
 
 /** Read the nearest glyph picker, refusing a part outside one. */
-function useGlyphPicker(): GlyphPickerControl {
+function useGlyphPicker(): GlyphPickerState {
     const picker = useContext(GlyphPickerContext);
     if (picker === null) {
         throw new TypeError("glyph picker parts need a glyph picker around them");

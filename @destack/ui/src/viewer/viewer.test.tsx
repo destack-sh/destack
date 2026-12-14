@@ -6,7 +6,7 @@ import { OpenChange } from "../layer/index.ts";
 import {
     Viewer,
     ViewerClose,
-    ViewerControl,
+    ViewerState,
     ViewerCount,
     ViewerDownload,
     ViewerHeader,
@@ -23,11 +23,11 @@ const ISOLATES = /[\u2066-\u2069]/gu;
 /** Open a viewer of named items on the second. */
 function draw(isLooping = false) {
     const [names, setNames] = createSignal(["Lake", "Pass", "Tram"]);
-    const controls: ViewerControl<string>[] = [];
+    const controls: ViewerState<string>[] = [];
     const actions = new ActionRegistry();
     const { container } = render(
         () => {
-            const viewer = new ViewerControl<string>({
+            const viewer = new ViewerState<string>({
                 items: names,
                 key: (name) => name,
                 isLooping,
@@ -39,7 +39,7 @@ function draw(isLooping = false) {
                     <div id="thumbnail" ref={viewer.thumbnail("Tram")}>
                         <button type="button">Tram</button>
                     </div>
-                    <Viewer control={viewer}>
+                    <Viewer state={viewer}>
                         {(name) => (
                             <>
                                 <ViewerHeader>
@@ -48,10 +48,10 @@ function draw(isLooping = false) {
                                     <ViewerDownload href={`/${name()}`} />
                                     <ViewerClose />
                                 </ViewerHeader>
-                                <ViewerStage control={viewer}>
+                                <ViewerStage state={viewer}>
                                     {(shown) => <p>{shown()}</p>}
                                 </ViewerStage>
-                                <ViewerStrip control={viewer} label={(each) => each}>
+                                <ViewerStrip state={viewer} label={(each) => each}>
                                     {(each) => <b>{each()}</b>}
                                 </ViewerStrip>
                                 <ViewerPrevious />
@@ -249,20 +249,18 @@ test("wait for pointer or Tab", () => {
 
 test("pause the previous item", async () => {
     // make the viewer inside the render, which disposes it
-    let made: ViewerControl<string> | undefined;
+    let made: ViewerState<string> | undefined;
     const { container } = render(() => {
-        const control = new ViewerControl<string>({
+        const state = new ViewerState<string>({
             items: () => ["Film", "Lake"],
             key: (name) => name,
         });
-        made = control;
+        made = state;
 
         return (
-            <Viewer control={control}>
+            <Viewer state={state}>
                 {() => (
-                    <ViewerStage control={control}>
-                        {(name) => <video title={name()} />}
-                    </ViewerStage>
+                    <ViewerStage state={state}>{(name) => <video title={name()} />}</ViewerStage>
                 )}
             </Viewer>
         );

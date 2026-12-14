@@ -48,7 +48,7 @@
         "10gr5e3fn7e3y": {
             "source": "Highest first",
             "context": "option",
-            "locations": ["src/sort/control.ts"],
+            "locations": ["src/sort/state.ts"],
             "translation": "Maior primeiro"
         },
         "10gs5l1xuzg7o": {
@@ -760,7 +760,7 @@
         "1acdhydrrl282": {
             "source": "Month",
             "context": "option",
-            "locations": ["src/event-calendar/control.ts", "src/timeline/header.tsx"],
+            "locations": ["src/event-calendar/state.ts", "src/timeline/header.tsx"],
             "translation": "Mês"
         },
         "1ad64rdiae6bd": {
@@ -884,25 +884,19 @@
         "1c0cm6t466nzb": {
             "source": "Z",
             "context": "label",
-            "locations": ["src/color-picker/control.ts"],
+            "locations": ["src/color-picker/state.ts"],
             "translation": "Z"
         },
         "1c0cmku830pzu": {
             "source": "Y",
             "context": "label",
-            "locations": [
-                "src/color-picker/control.ts",
-                "src/value-field/value-field.scenario.tsx"
-            ],
+            "locations": ["src/color-picker/state.ts", "src/value-field/value-field.scenario.tsx"],
             "translation": "Y"
         },
         "1c0cmyvbzus0d": {
             "source": "X",
             "context": "label",
-            "locations": [
-                "src/color-picker/control.ts",
-                "src/value-field/value-field.scenario.tsx"
-            ],
+            "locations": ["src/color-picker/state.ts", "src/value-field/value-field.scenario.tsx"],
             "translation": "X"
         },
         "1c2c7z1mmtw9t": {
@@ -988,7 +982,7 @@
         },
         "1d8nno1ee0mgf": {
             "source": "Z to A",
-            "locations": ["src/sort/control.ts"],
+            "locations": ["src/sort/state.ts"],
             "translation": "De Z a A"
         },
         "1da6jltgwy68n": {
@@ -1436,7 +1430,7 @@
         "1hyi4231hck9a": {
             "source": "Red",
             "context": "label",
-            "locations": ["src/color-picker/control.ts"],
+            "locations": ["src/color-picker/state.ts"],
             "translation": "Vermelho"
         },
         "1i0trzd03oc0p": {
@@ -1462,7 +1456,7 @@
         "1iac21z2lhc05": {
             "source": "Chroma",
             "context": "label",
-            "locations": ["src/color-picker/control.ts"],
+            "locations": ["src/color-picker/state.ts"],
             "translation": "Croma"
         },
         "1idmg522i46c1": {
@@ -1734,7 +1728,7 @@
         "1li84t3avx9y6": {
             "source": "Descending",
             "context": "option",
-            "locations": ["src/object-display/object-display.tsx", "src/sort/control.ts"],
+            "locations": ["src/object-display/object-display.tsx", "src/sort/state.ts"],
             "translation": "Descendente"
         },
         "1lludxugxoks": {
@@ -2094,7 +2088,7 @@
         "1ppjo4pz0uo4l": {
             "source": "Blackness",
             "context": "label",
-            "locations": ["src/color-picker/control.ts"],
+            "locations": ["src/color-picker/state.ts"],
             "translation": "Negrura"
         },
         "1pq9612agldg": {
@@ -2414,7 +2408,7 @@
         "1tbbsfu4q524": {
             "source": "Brightness",
             "context": "label",
-            "locations": ["src/color-picker/control.ts"],
+            "locations": ["src/color-picker/state.ts"],
             "translation": "Brilho"
         },
         "1td5h7vfek577": {
@@ -2655,7 +2649,7 @@
         "1wr7vvhr1bwt7": {
             "source": "Whiteness",
             "context": "label",
-            "locations": ["src/color-picker/control.ts"],
+            "locations": ["src/color-picker/state.ts"],
             "translation": "Brancura"
         },
         "1wryqygiq9ovn": {
@@ -2959,7 +2953,7 @@
         "204s2az0kx7bx": {
             "source": "Year",
             "context": "option",
-            "locations": ["src/event-calendar/control.ts"],
+            "locations": ["src/event-calendar/state.ts"],
             "translation": "Ano"
         },
         "2072gu84l6pcq": {
@@ -3322,7 +3316,7 @@
         "24kuvud08099y": {
             "source": "Lightness",
             "context": "label",
-            "locations": ["src/color-picker/control.ts"],
+            "locations": ["src/color-picker/state.ts"],
             "translation": "Luminosidade"
         },
         "24ogwdhpovut4": {
@@ -3334,7 +3328,7 @@
         "24otyhyyzhglw": {
             "source": "Green to red",
             "context": "label",
-            "locations": ["src/color-picker/control.ts"],
+            "locations": ["src/color-picker/state.ts"],
             "translation": "Verde a vermelho"
         },
         "24sylz9u8vyyi": {
@@ -3479,7 +3473,7 @@
         },
         "26npfcdhqx228": {
             "source": "Choose {$p0} or less.",
-            "locations": ["src/number-field/control.ts"],
+            "locations": ["src/number-field/state.ts"],
             "translation": "Escolha {$p0} ou menos."
         },
         "26o9btzdo9mix": {
@@ -3714,7 +3708,7 @@
         "28r7m6xyzvhit": {
             "source": "Oldest first",
             "context": "option",
-            "locations": ["src/sort/control.ts"],
+            "locations": ["src/sort/state.ts"],
             "translation": "Mais antigo primeiro"
         },
         "28re16t2jpc0x": {
@@ -3792,7 +3786,7 @@
         "29uik54dnvtcr": {
             "source": "no",
             "context": "option",
-            "locations": ["src/filter/control.ts"],
+            "locations": ["src/filter/state.ts"],
             "translation": "não"
         },
         "29wsbmr7oqksc": {
@@ -4342,7 +4336,7 @@
         "2f4223vgugthf": {
             "source": "Saturation",
             "context": "label",
-            "locations": ["src/color-picker/control.ts"],
+            "locations": ["src/color-picker/state.ts"],
             "translation": "Saturação"
         },
         "2f4oxyiddelo7": {
@@ -4422,7 +4416,7 @@
         "2fxyw67s0obg6": {
             "source": "Day",
             "context": "option",
-            "locations": ["src/event-calendar/control.ts", "src/relative-time/relative-time.tsx"],
+            "locations": ["src/event-calendar/state.ts", "src/relative-time/relative-time.tsx"],
             "translation": "Dia"
         },
         "2fz38xsgi6xwe": {
@@ -4940,7 +4934,7 @@
         },
         "2mrupd410pjq9": {
             "source": "Enter a number",
-            "locations": ["src/number-field/control.ts"],
+            "locations": ["src/number-field/state.ts"],
             "translation": "Introduza um número"
         },
         "2mt8xc5py04it": {
@@ -5816,7 +5810,7 @@
         },
         "2yfkssadswp5": {
             "source": "A to Z",
-            "locations": ["src/sort/control.ts"],
+            "locations": ["src/sort/state.ts"],
             "translation": "De A a Z"
         },
         "2ygnjsnfxs5cu": {
@@ -6318,7 +6312,7 @@
         "35d8kbcyv47er": {
             "source": "Blue",
             "context": "label",
-            "locations": ["src/color-picker/control.ts"],
+            "locations": ["src/color-picker/state.ts"],
             "translation": "Azul"
         },
         "35g43hflijqh1": {
@@ -6468,7 +6462,7 @@
         "378uz5a7apvjw": {
             "source": "Newest first",
             "context": "option",
-            "locations": ["src/sort/control.ts"],
+            "locations": ["src/sort/state.ts"],
             "translation": "Mais recente primeiro"
         },
         "379hb8hm15399": {
@@ -6938,7 +6932,7 @@
                 "one {{{$p0} day}}",
                 "* {{{$p0} days}}"
             ],
-            "locations": ["src/event-calendar/control.ts"],
+            "locations": ["src/event-calendar/state.ts"],
             "translation": ".input {$p0 :number} .match $p0 one {{{$p0} dia}} * {{{$p0} dias}}"
         },
         "3ccixbvqlnxyo": {
@@ -7517,7 +7511,7 @@
         "3iyox7qbvvrc8": {
             "source": "Lowest first",
             "context": "option",
-            "locations": ["src/sort/control.ts"],
+            "locations": ["src/sort/state.ts"],
             "translation": "Menor primeiro"
         },
         "3j1mg625p225l": {
@@ -7540,7 +7534,7 @@
         "3ja4lqzmuc7d3": {
             "source": "yes",
             "context": "option",
-            "locations": ["src/filter/control.ts"],
+            "locations": ["src/filter/state.ts"],
             "translation": "sim"
         },
         "3jja4pe46yas9": {
@@ -7574,7 +7568,7 @@
         "3kd6p42hustow": {
             "source": "Blue to yellow",
             "context": "label",
-            "locations": ["src/color-picker/control.ts"],
+            "locations": ["src/color-picker/state.ts"],
             "translation": "Azul a amarelo"
         },
         "3kekcym8yf8h6": {
@@ -9051,7 +9045,7 @@
         },
         "b4lmuk5e02o": {
             "source": "Choose {$p0} or more.",
-            "locations": ["src/number-field/control.ts"],
+            "locations": ["src/number-field/state.ts"],
             "translation": "Escolha {$p0} ou mais."
         },
         "b5hcj0a8pw76": {
@@ -9096,7 +9090,7 @@
         "buj5ahftatg4": {
             "source": "Opacity",
             "context": "label",
-            "locations": ["src/color-picker/control.ts", "src/value-field/design.scenario.tsx"],
+            "locations": ["src/color-picker/state.ts", "src/value-field/design.scenario.tsx"],
             "translation": "Opacidade"
         },
         "c0gw1soa7xj": {
@@ -9761,7 +9755,7 @@
         "jygzjac33gfg": {
             "source": "Agenda",
             "context": "option",
-            "locations": ["src/event-calendar/control.ts"],
+            "locations": ["src/event-calendar/state.ts"],
             "translation": "Agenda"
         },
         "k44z5mw2clrt": {
@@ -10175,7 +10169,7 @@
         },
         "oncg1n0yuyau": {
             "source": "W{$p0}",
-            "locations": ["src/event-calendar/control.ts"],
+            "locations": ["src/event-calendar/state.ts"],
             "translation": "S{$p0}"
         },
         "oocdugyd48tw": {
@@ -10318,7 +10312,7 @@
         "qbj4h7fbgcxz": {
             "source": "Hue",
             "context": "label",
-            "locations": ["src/color-picker/control.ts"],
+            "locations": ["src/color-picker/state.ts"],
             "translation": "Matiz"
         },
         "qhdm0ccvskev": {
@@ -10497,7 +10491,7 @@
         "sjjp13y22q6o": {
             "source": "Week",
             "context": "option",
-            "locations": ["src/event-calendar/control.ts", "src/timeline/header.tsx"],
+            "locations": ["src/event-calendar/state.ts", "src/timeline/header.tsx"],
             "translation": "Semana"
         },
         "slzs42svgvak": {
@@ -10667,7 +10661,7 @@
         "v1c540v5s69q": {
             "source": "Green",
             "context": "label",
-            "locations": ["src/color-picker/control.ts"],
+            "locations": ["src/color-picker/state.ts"],
             "translation": "Verde"
         },
         "v79e46lgs6bo": {
@@ -11013,7 +11007,7 @@
         "zfxec2oyh366": {
             "source": "Ascending",
             "context": "option",
-            "locations": ["src/object-display/object-display.tsx", "src/sort/control.ts"],
+            "locations": ["src/object-display/object-display.tsx", "src/sort/state.ts"],
             "translation": "Ascendente"
         },
         "zgc93so2nbxq": {

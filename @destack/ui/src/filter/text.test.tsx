@@ -3,7 +3,7 @@ import { Locale, Localization, type Message, t } from "@destack/locale";
 import { ActionInput, type ActionType, Comparison, ObjectFilter } from "@destack/object";
 import { expect, test } from "@destack/test";
 import { flush } from "@destack/view";
-import { FilterControl } from "./control.ts";
+import { FilterState } from "./state.ts";
 import { FilterText } from "./text.ts";
 
 /** The states of a task. */
@@ -39,14 +39,14 @@ const ENGLISH = Localization.of(Locale.parse("en"), [], { timeZone: "UTC" });
 /** Read text as the condition it writes, and print that condition back as text. */
 function written(text: string): { readonly where: JsonCondition; readonly printed: string } {
     let where: JsonCondition = {};
-    const control = new FilterControl({
+    const filter = new FilterState({
         filters: FILTERS,
         onValueChange: (value) => {
             where = value;
         },
     });
-    const form = new FilterText(control, ENGLISH);
-    control.edit(form.read(text).root);
+    const form = new FilterText(filter, ENGLISH);
+    filter.edit(form.read(text).root);
     flush();
 
     return { where, printed: form.print() };
@@ -79,8 +79,8 @@ test("read and print filter text", () => {
 
 test("mark keys, operators, values and words that read as no condition", () => {
     // read an unknown key and a value the field does not offer
-    const control = new FilterControl({ filters: FILTERS });
-    const reading = new FilterText(control, ENGLISH).read(
+    const filter = new FilterState({ filters: FILTERS });
+    const reading = new FilterText(filter, ENGLISH).read(
         "colour:red state:lost estimate:3 estimate:>2 state:",
     );
 
@@ -102,8 +102,8 @@ test("mark keys, operators, values and words that read as no condition", () => {
 
 test("complete keys and values", () => {
     // complete a key, then a state after one already written
-    const control = new FilterControl({ filters: FILTERS });
-    const form = new FilterText(control, ENGLISH);
+    const filter = new FilterState({ filters: FILTERS });
+    const form = new FilterText(filter, ENGLISH);
     const keys = form.complete("st", 2);
     const values = form.complete("state:open,d", 12);
 

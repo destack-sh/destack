@@ -5,7 +5,7 @@ import * as style from "@destack/style";
 import { color, radius, size, space, stroke, swatch } from "@destack/theme/tokens.stylex";
 import { For, type JSX, omit, Show, useEnvironment, useLocale } from "@destack/view";
 import { Move } from "../interaction/index.ts";
-import { useTimeline, type TimelinePartProperties } from "./control.ts";
+import { useTimeline, type TimelinePartProperties } from "./state.ts";
 import { TimelineItem } from "./tree.ts";
 import { places } from "./places.ts";
 
@@ -72,17 +72,16 @@ const MINIMAP_GRIP = "[data-slot=timeline-minimap-grip]";
 /** Render every item over the whole span, and the window as a lens the pointer drags to pan. */
 export function TimelineMinimap(properties: TimelinePartProperties): JSX.Element {
     // place each item as a line, and the window as a lens over the span
-    const control = useTimeline();
+    const state = useTimeline();
     const locale = useLocale();
     const rest = omit(properties, "children");
     let element: HTMLElement | undefined;
-    const span = () => control.tree.span();
-    const dated = () => control.options.items.filter((item) => TimelineItem.isDated(item));
+    const span = () => state.tree.span();
+    const dated = () => state.options.items.filter((item) => TimelineItem.isDated(item));
     const lens = () => ({
-        left: TimeScale.at(span(), control.window.range().start),
+        left: TimeScale.at(span(), state.window.range().start),
         width:
-            (control.window.range().end - control.window.range().start) /
-            (span().end - span().start),
+            (state.window.range().end - state.window.range().start) / (span().end - span().start),
     });
     const { clock } = useEnvironment();
 
@@ -104,8 +103,8 @@ export function TimelineMinimap(properties: TimelinePartProperties): JSX.Element
             canStart: (event) =>
                 !(event.target instanceof Element && event.target.matches(MINIMAP_GRIP)),
             onMove: (event) => {
-                const window = control.window.range();
-                control.window.pan(timeOf(event.deltaX) / (window.end - window.start));
+                const window = state.window.range();
+                state.window.pan(timeOf(event.deltaX) / (window.end - window.start));
             },
         },
         clock,
@@ -119,10 +118,10 @@ export function TimelineMinimap(properties: TimelinePartProperties): JSX.Element
                 orientation: "horizontal",
                 onMove: (event) => {
                     // move the edge by the travel, the other edge a least share away
-                    const window = control.window.range();
+                    const window = state.window.range();
                     const least = (span().end - span().start) * MIN_LENS_SHARE;
                     const moved = window[edge] + timeOf(event.deltaX);
-                    control.window.show(
+                    state.window.show(
                         edge === "start"
                             ? { ...window, start: Math.min(moved, window.end - least) }
                             : { ...window, end: Math.max(moved, window.start + least) },
@@ -144,12 +143,12 @@ export function TimelineMinimap(properties: TimelinePartProperties): JSX.Element
                                 {...style.attrs(
                                     styles.trace,
                                     places.trace(
-                                        TimeScale.at(span(), control.tree.drawn(item).start),
-                                        (control.tree.drawn(item).end -
-                                            control.tree.drawn(item).start) /
+                                        TimeScale.at(span(), state.tree.drawn(item).start),
+                                        (state.tree.drawn(item).end -
+                                            state.tree.drawn(item).start) /
                                             (span().end - span().start),
                                         (index() + 0.5) / dated().length,
-                                        control.tree.isSummary(item)
+                                        state.tree.isSummary(item)
                                             ? color.mutedForeground
                                             : swatches[TimelineItem.hue(item)].mark,
                                     ),

@@ -20,7 +20,7 @@ import {
     useContext,
     useLocale,
 } from "@destack/view";
-import { AutocompleteContext, type AutocompleteControl } from "../autocomplete/index.ts";
+import { AutocompleteContext, type AutocompleteState } from "../autocomplete/index.ts";
 import { Collection, CollectionBuilder, type CollectionSection } from "../collection/index.ts";
 import { Focus, GridDelegate, ListDelegate, type Orientation } from "../focus/index.ts";
 import { Selection, type SelectionProperties } from "../selection/index.ts";
@@ -35,10 +35,10 @@ import {
 const UNSECTIONED = "";
 
 /** The list box of the nearest list box, null outside one. */
-export const ListBoxContext = createContext<ListBoxControl | null>(null);
+export const ListBoxContext = createContext<ListBoxState | null>(null);
 
 /** The section of the nearest list box section, null outside one. */
-const ListBoxGroupContext = createContext<ListBoxGroupControl | null>(null);
+const ListBoxGroupContext = createContext<ListBoxGroupState | null>(null);
 
 /** Describe the nearest option by an element's id, null outside one. */
 const ListBoxItemContext = createContext<((id: string) => void) | null>(null);
@@ -121,7 +121,7 @@ export interface ListBoxOption {
 /** The options a list box is created with. */
 export interface ListBoxOptions {
     /** The search field that drives the list box. */
-    readonly autocomplete?: AutocompleteControl | undefined;
+    readonly autocomplete?: AutocompleteState | undefined;
     /** The selected values, none without one. */
     readonly selection?: Selection | undefined;
     /** Whether choosing toggles an option's value or the focus moving selects it. */
@@ -145,7 +145,7 @@ export interface ListBoxOptions {
 }
 
 /** The options, focus and selection of a list box, which its options and sections share. */
-export class ListBoxControl {
+export class ListBoxState {
     /** The id of the list box element. */
     readonly id: string;
     /** The options in document order. */
@@ -293,7 +293,7 @@ export class ListBoxControl {
 }
 
 /** The id and heading of a list box section, which its options and heading read. */
-interface ListBoxGroupControl {
+interface ListBoxGroupState {
     /** The key of the section, the id of its element. */
     readonly key: string;
     /** Whether a heading labels the section. */
@@ -330,7 +330,7 @@ const LIST_BOX_PROPERTIES = {
 export type ListBoxAttributes = ListBoxElementProperties<JSX.HTMLAttributes<HTMLDivElement>> &
     Omit<ListBoxOptions, "selection" | "autocomplete" | "layout"> & {
         /** The list box state a composite created. */
-        readonly control?: ListBoxControl;
+        readonly state?: ListBoxState;
         /** The selected values, none for a list box of actions. */
         readonly selection?: SelectionProperties;
     };
@@ -369,13 +369,13 @@ export interface ListBoxGroupProperties extends ListBoxElementProperties<
 }
 
 /** Read the list box of the nearest list box, refusing parts outside one. */
-export function useListBox(): ListBoxControl {
-    const control = useContext(ListBoxContext);
-    if (control === null) {
+export function useListBox(): ListBoxState {
+    const list = useContext(ListBoxContext);
+    if (list === null) {
         throw new TypeError("a list box part needs a list box around it");
     }
 
-    return control;
+    return list;
 }
 
 /** Render a list box of options, or a composite's list box state. */
@@ -388,10 +388,10 @@ export const ListBox = defineComponent({
         // take a composite's state, else the list box's selection and focus under any search around it
         const locale = useLocale();
         const autocomplete = useContext(AutocompleteContext) ?? undefined;
-        const control = untrack(
+        const list = untrack(
             () =>
-                properties.control ??
-                new ListBoxControl({
+                properties.state ??
+                new ListBoxState({
                     ...ownOptions(properties),
                     autocomplete,
                     selection:
@@ -402,7 +402,7 @@ export const ListBox = defineComponent({
         );
         const rest = omit(
             properties,
-            "control",
+            "state",
             "selection",
             "selectionBehavior",
             "layout",
@@ -417,17 +417,17 @@ export const ListBox = defineComponent({
         const isGrid = (): boolean => properties.layout === "grid";
 
         return (
-            <ListBoxContext value={control}>
+            <ListBoxContext value={list}>
                 {renderElement(
                     "div",
                     "list-box",
                     rest,
                     () => [styles.listBox, isGrid() && styles.grid(properties.columns ?? 1)],
                     {
-                        id: control.id,
+                        id: list.id,
                         role: "listbox" as const,
                         get "aria-multiselectable"() {
-                            return control.selection?.isMultiple() === true ? "true" : undefined;
+                            return list.selection?.isMultiple() === true ? "true" : undefined;
                         },
                         get "aria-orientation"() {
                             return isGrid() || properties.orientation === "both"
@@ -437,8 +437,8 @@ export const ListBox = defineComponent({
                         get "data-layout"() {
                             return properties.layout;
                         },
-                        onKeyDown: (event) => steer(event, control, locale().direction),
-                        onFocusOut: (event) => control.focus.focusOut(event),
+                        onKeyDown: (event) => steer(event, list, locale().direction),
+                        onFocusOut: (event) => list.focus.focusOut(event),
                     },
                 )}
             </ListBoxContext>
@@ -452,9 +452,9 @@ export type ListBoxProperties = ComponentProperties<typeof ListBox>;
 /** Render a section of options under a heading, hidden while the search shows none of them. */
 export function ListBoxGroup(properties: ListBoxGroupProperties): JSX.Element {
     // label the section by its heading and hide it once none of its options show
-    const control = useListBox();
+    const list = useListBox();
     const headings = new CollectionBuilder<string>();
-    const section: ListBoxGroupControl = {
+    const section: ListBoxGroupState = {
         key: createUniqueId(),
         isLabelled: () => headings.size() > 0,
         label: (id) => {
@@ -471,7 +471,7 @@ export function ListBoxGroup(properties: ListBoxGroupProperties): JSX.Element {
                     return section.isLabelled() ? `${section.key}-heading` : undefined;
                 },
                 get hidden() {
-                    return properties.forceMount !== true && !control.isSectionShown(section.key);
+                    return properties.forceMount !== true && !list.isSectionShown(section.key);
                 },
             })}
         </ListBoxGroupContext>
@@ -505,7 +505,7 @@ export const ListBoxItem = defineComponent({
         properties: RenderProperties<ListBoxItemAttributes, typeof LIST_BOX_ITEM_PROPERTIES>,
     ): JSX.Element {
         // join the list box with the option's value, its text unless one is passed
-        const control = useListBox();
+        const list = useListBox();
         const rest = omit(
             properties,
             "value",
@@ -533,15 +533,15 @@ export const ListBoxItem = defineComponent({
             act: () => properties.onSelect?.(option.value()),
             element: () => element,
         };
-        control.options.add(option);
-        control.focus.bind(() => option.key, option.element);
-        const isActive = (): boolean => control.focus.isActive(option.key);
-        const isVirtual = control.focus.mode === "virtual";
+        list.options.add(option);
+        list.focus.bind(() => option.key, option.element);
+        const isActive = (): boolean => list.focus.isActive(option.key);
+        const isVirtual = list.focus.mode === "virtual";
 
         // mark a chosen option: filled where the choice follows the focus or in a grid, else by a check
         const isChosen = (): boolean =>
-            control.selection !== undefined && !isVirtual && control.isSelected(option);
-        const isFilled = control.isGrid || control.isFollowing;
+            list.selection !== undefined && !isVirtual && list.isSelected(option);
+        const isFilled = list.isGrid || list.isFollowing;
 
         return renderElement(
             "div",
@@ -556,11 +556,11 @@ export const ListBoxItem = defineComponent({
             ],
             {
                 get id() {
-                    return control.focus.id(option.key);
+                    return list.focus.id(option.key);
                 },
                 role: "option" as const,
                 get "aria-selected"() {
-                    return control.isSelected(option) ? "true" : "false";
+                    return list.isSelected(option) ? "true" : "false";
                 },
                 get "aria-disabled"() {
                     return properties.disabled ? "true" : undefined;
@@ -572,7 +572,7 @@ export const ListBoxItem = defineComponent({
                     return isVirtual ? undefined : isActive() ? 0 : -1;
                 },
                 get hidden() {
-                    return !control.isShown(option.key);
+                    return !list.isShown(option.key);
                 },
                 get "data-highlighted"() {
                     return isActive() ? "" : undefined;
@@ -593,11 +593,11 @@ export const ListBoxItem = defineComponent({
                 onPointerMove: () => {
                     // focus an available option under the pointer behind a search field
                     if (isVirtual && !option.isDisabled()) {
-                        control.focus.focus(option.key);
+                        list.focus.focus(option.key);
                     }
                 },
-                onFocus: () => control.focus.focusIn(option.key),
-                onClick: () => control.choose(option.key),
+                onFocus: () => list.focus.focusIn(option.key),
+                onClick: () => list.choose(option.key),
                 get children() {
                     return (
                         <ListBoxItemContext value={(id) => void descriptions.add(id)}>
@@ -639,10 +639,10 @@ export function ListBoxItemDescription(
 export function ListBoxEmpty(
     properties: ListBoxElementProperties<JSX.HTMLAttributes<HTMLDivElement>>,
 ): JSX.Element {
-    const control = useListBox();
+    const list = useListBox();
 
     return (
-        <Show when={control.collection.size() === 0}>
+        <Show when={list.collection.size() === 0}>
             {renderElement("div", "list-box-empty", properties, styles.note, NOTE)}
         </Show>
     );
@@ -662,10 +662,10 @@ export function ListBoxLoading(
 export function ListBoxSeparator(
     properties: ListBoxElementProperties<JSX.HTMLAttributes<HTMLDivElement>>,
 ): JSX.Element {
-    const control = useListBox();
+    const list = useListBox();
 
     return (
-        <Show when={!control.isSearching()}>
+        <Show when={!list.isSearching()}>
             {renderElement("div", "list-box-separator", properties, styles.separator, {
                 role: "presentation",
             })}
@@ -711,7 +711,7 @@ function ownOptions(
 /** Group the options a search shows by section. */
 function sectioned(
     options: readonly ListBoxOption[],
-    autocomplete: AutocompleteControl | undefined,
+    autocomplete: AutocompleteState | undefined,
 ): CollectionSection<ListBoxOption>[] {
     const sections = new Map<string, ListBoxOption[]>();
     for (const option of options) {
@@ -735,17 +735,17 @@ function sectioned(
 }
 
 /** Move the focus of a roving list box, and choose its focused option with Enter or Space. */
-function steer(event: KeyboardEvent, control: ListBoxControl, direction: Direction): void {
+function steer(event: KeyboardEvent, list: ListBoxState, direction: Direction): void {
     // leave keys to the search field of a virtual list box
-    if (control.focus.mode === "virtual" || control.focus.move(event, direction) !== undefined) {
+    if (list.focus.mode === "virtual" || list.focus.move(event, direction) !== undefined) {
         return;
     }
 
     // choose the focused option
-    const active = control.focus.current();
+    const active = list.focus.current();
     if ((event.key === "Enter" || event.key === " ") && active !== undefined) {
         event.preventDefault();
-        control.choose(active);
+        list.choose(active);
     }
 }
 

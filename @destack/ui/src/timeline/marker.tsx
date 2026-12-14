@@ -20,12 +20,7 @@ import {
 } from "@destack/view";
 import { Move } from "../interaction/index.ts";
 import { mergeProperties, renderElement } from "../render/index.ts";
-import {
-    leave,
-    TimelineTrackContext,
-    useTimeline,
-    type TimelinePartProperties,
-} from "./control.ts";
+import { leave, TimelineTrackContext, useTimeline, type TimelinePartProperties } from "./state.ts";
 import { places } from "./places.ts";
 
 /** The styles of a timeline's grid and markers. */
@@ -99,8 +94,8 @@ const styles = style.create({
 /** Render a line down the track at each of the axis's marks, the non-working days shaded. */
 export function TimelineGrid(properties: TimelinePartProperties): JSX.Element {
     // shade the days off and line the marks, on a layer over the rows
-    const control = useTimeline();
-    const share = (at: number) => control.window.share(at);
+    const timeline = useTimeline();
+    const share = (at: number) => timeline.window.share(at);
     const rest = omit(properties, "children");
 
     return renderElement("div", "timeline-grid", rest, styles.grid, {
@@ -108,7 +103,7 @@ export function TimelineGrid(properties: TimelinePartProperties): JSX.Element {
         get children() {
             return (
                 <>
-                    <For each={control.window.nonWorking()} keyed={(span) => span.start}>
+                    <For each={timeline.window.nonWorking()} keyed={(span) => span.start}>
                         {(span) => (
                             <span
                                 data-slot="timeline-non-working"
@@ -116,7 +111,7 @@ export function TimelineGrid(properties: TimelinePartProperties): JSX.Element {
                                 {...style.attrs(
                                     styles.shade,
                                     places.markSpan(
-                                        control.labelArea(),
+                                        timeline.labelArea(),
                                         share(span().start),
                                         share(span().end) - share(span().start),
                                     ),
@@ -124,14 +119,14 @@ export function TimelineGrid(properties: TimelinePartProperties): JSX.Element {
                             />
                         )}
                     </For>
-                    <For each={control.window.ticks()} keyed={(tick) => tick.at}>
+                    <For each={timeline.window.ticks()} keyed={(tick) => tick.at}>
                         {(tick) => (
                             <span
                                 data-slot="timeline-grid-line"
                                 aria-hidden="true"
                                 {...style.attrs(
                                     styles.line,
-                                    places.mark(control.labelArea(), share(tick().at)),
+                                    places.mark(timeline.labelArea(), share(tick().at)),
                                 )}
                             />
                         )}
@@ -197,7 +192,7 @@ function useSlide(
     onSlide: (moved: readonly number[]) => void,
 ): Slide {
     // follow the pointer by its share of the track, and step by the keys
-    const control = useTimeline();
+    const timeline = useTimeline();
     const locale = useLocale();
     let from: readonly number[] = [];
     const mirror = (): 1 | -1 => (locale().direction === "rtl" ? -1 : 1);
@@ -218,14 +213,14 @@ function useSlide(
                 const current = untrack(stands);
                 if (event.pointerType === "keyboard") {
                     const direction = event.deltaX * mirror() > 0 ? 1 : -1;
-                    slideTo(current, control.window.step(current[0] ?? 0, direction, "start"));
+                    slideTo(current, timeline.window.step(current[0] ?? 0, direction, "start"));
                 }
                 // move from where they stood, landing the first where things land
                 else {
-                    const travel = (event.offsetX * mirror()) / control.window.measured();
-                    const share = control.window.share(from[0] ?? 0);
-                    const moved = control.window.instant(share + travel);
-                    slideTo(from, control.window.snap(moved, "start"));
+                    const travel = (event.offsetX * mirror()) / timeline.window.measured();
+                    const share = timeline.window.share(from[0] ?? 0);
+                    const moved = timeline.window.instant(share + travel);
+                    slideTo(from, timeline.window.snap(moved, "start"));
                 }
             },
         },
@@ -243,7 +238,7 @@ function useSlide(
             },
             onKeyDown: (event: KeyboardEvent) => {
                 // go to either end of the window, leaving other keys to the move
-                const { start, end } = untrack(() => control.window.range());
+                const { start, end } = untrack(() => timeline.window.range());
                 if (event.target === event.currentTarget && event.key === "Home") {
                     event.preventDefault();
                     slideTo(untrack(stands), start);
@@ -274,12 +269,12 @@ export interface TimelineMarkerProperties extends Omit<
 /** Render a line at a time, down every row or on the track it is in, while the window shows it. */
 export function TimelineMarker(properties: TimelineMarkerProperties): JSX.Element {
     // show the marker while the window spans its time, placed by its share of the window
-    const control = useTimeline();
+    const timeline = useTimeline();
     const isInTrack = useContext(TimelineTrackContext);
-    const share = () => control.window.share(properties.at);
+    const share = () => timeline.window.share(properties.at);
     const isShown = (): boolean =>
-        properties.at >= control.window.range().start &&
-        properties.at <= control.window.range().end;
+        properties.at >= timeline.window.range().start &&
+        properties.at <= timeline.window.range().end;
     const rest = omit(properties, "at", "onAtChange", "children");
 
     // slide it where the caller takes its place
@@ -303,7 +298,7 @@ export function TimelineMarker(properties: TimelineMarkerProperties): JSX.Elemen
                         drags.movable,
                         drags.within(`${String(-share() * 100)}%`, `${String(share() * 100)}%`),
                     ],
-                    isInTrack ? places.at(share()) : places.mark(control.labelArea(), share()),
+                    isInTrack ? places.at(share()) : places.mark(timeline.labelArea(), share()),
                 ],
                 mergeProperties(
                     slide === undefined
@@ -312,16 +307,16 @@ export function TimelineMarker(properties: TimelineMarkerProperties): JSX.Elemen
                               role: "slider" as const,
                               tabindex: 0,
                               get "aria-valuemin"() {
-                                  return control.window.range().start;
+                                  return timeline.window.range().start;
                               },
                               get "aria-valuemax"() {
-                                  return control.window.range().end;
+                                  return timeline.window.range().end;
                               },
                               get "aria-valuenow"() {
                                   return properties.at;
                               },
                               get "aria-valuetext"() {
-                                  return control.window.instantLabel(properties.at);
+                                  return timeline.window.instantLabel(properties.at);
                               },
                           }),
                     {
@@ -345,11 +340,11 @@ export function TimelineMarker(properties: TimelineMarkerProperties): JSX.Elemen
 export function TimelineNow(
     properties: Omit<TimelineMarkerProperties, "at" | "onAtChange">,
 ): JSX.Element {
-    const control = useTimeline();
+    const timeline = useTimeline();
     const rest = omit(properties, "xstyle");
 
     return (
-        <Show when={control.window.now()}>
+        <Show when={timeline.window.now()}>
             {(now) => (
                 <TimelineMarker
                     data-slot="timeline-now"
@@ -382,9 +377,9 @@ export interface TimelineRangeProperties extends Omit<
 /** Render a span of time, down every row or along the track it is in, such as a cycle. */
 export function TimelineRange(properties: TimelineRangeProperties): JSX.Element {
     // cut the span to the window and tint it, showing it while any of it is in view
-    const control = useTimeline();
+    const timeline = useTimeline();
     const isInTrack = useContext(TimelineTrackContext);
-    const share = (at: number) => control.window.share(at);
+    const share = (at: number) => timeline.window.share(at);
     const from = () => Math.max(0, share(properties.start));
     const to = () => Math.min(1, share(properties.end));
     const isShown = (at: number): boolean => share(at) >= 0 && share(at) <= 1;
@@ -410,7 +405,7 @@ export function TimelineRange(properties: TimelineRangeProperties): JSX.Element 
                     isMovable && drags.body,
                     isInTrack
                         ? places.span(from(), to() - from())
-                        : places.markSpan(control.labelArea(), from(), to() - from()),
+                        : places.markSpan(timeline.labelArea(), from(), to() - from()),
                     properties.color === undefined
                         ? styles.tint(color.muted, color.mutedForeground)
                         : styles.tint(
@@ -473,7 +468,7 @@ function RangeEdge(properties: {
     readonly onSlide: (at: number) => void;
 }): JSX.Element {
     // slide the edge, keeping its presses from the range
-    const control = useTimeline();
+    const timeline = useTimeline();
     const locale = useLocale();
     const slide = useSlide(
         () => [properties.at],
@@ -489,10 +484,10 @@ function RangeEdge(properties: {
             aria-label={locale().render(
                 properties.edge === "start" ? t.context("option")`Start` : t.context("option")`End`,
             )}
-            aria-valuemin={control.window.range().start}
-            aria-valuemax={control.window.range().end}
+            aria-valuemin={timeline.window.range().start}
+            aria-valuemax={timeline.window.range().end}
             aria-valuenow={properties.at}
-            aria-valuetext={control.window.instantLabel(properties.at)}
+            aria-valuetext={timeline.window.instantLabel(properties.at)}
             {...slide.attributes}
             {...style.attrs(
                 state.focus,

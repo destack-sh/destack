@@ -12,7 +12,7 @@ import {
 } from "@destack/theme/tokens.stylex";
 import { text } from "@destack/theme/text";
 import { type JSX, merge, omit, onSettled, untrack } from "@destack/view";
-import { readText, takeText, useFieldControl, useFieldValue } from "../field/control.ts";
+import { readText, takeText, useFieldState, useFieldValue } from "../field/state.ts";
 import { useJoin } from "../join/index.ts";
 import { type ElementProperties, renderElement } from "../render/index.ts";
 import {
@@ -148,10 +148,10 @@ export const Input = defineComponent({
         });
 
         // take the id, descriptions and state of the nearest field
-        const fieldControl = useFieldControl();
+        const fieldState = useFieldState();
         const join = useJoin();
         const isInvalid = (): boolean =>
-            fieldControl?.isInvalid() === true || properties["aria-invalid"] === "true";
+            fieldState?.isInvalid() === true || properties["aria-invalid"] === "true";
 
         // focus an autofocused input once mounted, as the platform does only on load or opening
         let element: HTMLElement | undefined;
@@ -170,7 +170,7 @@ export const Input = defineComponent({
                 styles.input,
                 join(),
             ],
-            merge(fieldControl?.attributes() ?? {}, {
+            merge(fieldState?.attributes() ?? {}, {
                 ref: (created: HTMLElement) => {
                     element = created;
                 },

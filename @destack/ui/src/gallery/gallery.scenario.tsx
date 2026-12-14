@@ -5,7 +5,7 @@ import {
     Viewer,
     ViewerActions,
     ViewerClose,
-    ViewerControl,
+    ViewerState,
     ViewerCount,
     ViewerHeader,
     ViewerNext,
@@ -56,7 +56,7 @@ function Photos(properties: {
     readonly count: number;
 }) {
     const photos = () => PHOTOS.slice(0, properties.count);
-    const viewer = new ViewerControl({ items: photos, key: (photo) => photo.title });
+    const viewer = new ViewerState({ items: photos, key: (photo) => photo.title });
 
     return (
         <>
@@ -80,7 +80,7 @@ function Photos(properties: {
                     </GalleryItem>
                 )}
             </Gallery>
-            <Viewer control={viewer}>
+            <Viewer state={viewer}>
                 {(photo) => (
                     <>
                         <ViewerHeader>
@@ -91,7 +91,7 @@ function Photos(properties: {
                                 <ViewerClose />
                             </ViewerActions>
                         </ViewerHeader>
-                        <ViewerStage control={viewer}>
+                        <ViewerStage state={viewer}>
                             {(shown) => (
                                 <ViewerZoom ratio={shown().ratio}>
                                     <img
@@ -102,7 +102,7 @@ function Photos(properties: {
                                 </ViewerZoom>
                             )}
                         </ViewerStage>
-                        <ViewerStrip control={viewer} label={(each) => each.title}>
+                        <ViewerStrip state={viewer} label={(each) => each.title}>
                             {(each) => (
                                 <img
                                     alt=""
