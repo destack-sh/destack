@@ -11,7 +11,7 @@ import { ObjectStore } from "../server/index.ts";
 import { serversOf, testEvents, testSimulation } from "../test/index.ts";
 import { selection } from "./selection.ts";
 
-test("replace a tab's selection, apart from other tabs and devices", async () => {
+test("replace an entry's selection, apart from other entries and devices", async () => {
     // run in a world of its own
     const world = testSimulation().environment("test");
 
@@ -59,14 +59,14 @@ test("replace a tab's selection, apart from other tabs and devices", async () =>
         scope: "space",
         id,
     });
-    const select = (caller: AccessContext, tab: string, items: readonly string[]) =>
+    const select = (caller: AccessContext, entry: string, items: readonly string[]) =>
         refusal(
             store.mutate(caller, {
                 id: RequestId.create(world),
                 calls: [
                     selection.call("set", {
                         deviceId: laptop.id,
-                        tab,
+                        entry,
                         items: items.map((id) => shape(id)),
                     }),
                 ],
@@ -74,20 +74,20 @@ test("replace a tab's selection, apart from other tabs and devices", async () =>
         );
     const list = (caller: AccessContext) =>
         store.query(caller, selection.call("list", { deviceId: laptop.id })).then(
-            (page) => page.items.map((row) => [row.tab, row.items.map((item) => item.id)]),
+            (page) => page.items.map((row) => [row.entry, row.items.map((item) => item.id)]),
             (error: unknown) => refusal(Promise.reject(error)),
         );
 
-    // expect one selection per tab, the second set replacing the first, the desk seeing none
+    // expect one selection per entry, the second set replacing the first, the desk seeing none
     expect({
-        first: await select(callers.laptop, "tab-1", ["draft", "review"]),
-        second: await select(callers.laptop, "tab-2", ["ship"]),
-        again: await select(callers.laptop, "tab-1", ["fix"]),
+        first: await select(callers.laptop, "entry-1", ["draft", "review"]),
+        second: await select(callers.laptop, "entry-2", ["ship"]),
+        again: await select(callers.laptop, "entry-1", ["fix"]),
         atOnce: await Promise.all([
-            select(callers.laptop, "tab-4", ["draft"]),
-            select(callers.laptop, "tab-4", ["ship"]),
+            select(callers.laptop, "entry-4", ["draft"]),
+            select(callers.laptop, "entry-4", ["ship"]),
         ]),
-        desk: await select(callers.desk, "tab-3", ["draft"]),
+        desk: await select(callers.desk, "entry-3", ["draft"]),
         laptopLists: await list(callers.laptop),
         deskLists: await list(callers.desk),
     }).toEqual({
@@ -97,9 +97,9 @@ test("replace a tab's selection, apart from other tabs and devices", async () =>
         atOnce: ["done", "done"],
         desk: ["NOT_FOUND", "NOT_FOUND", "selection not found"],
         laptopLists: [
-            ["tab-1", ["fix"]],
-            ["tab-2", ["ship"]],
-            ["tab-4", ["ship"]],
+            ["entry-1", ["fix"]],
+            ["entry-2", ["ship"]],
+            ["entry-4", ["ship"]],
         ],
         deskLists: ["NOT_FOUND", "SCOPE_NOT_FOUND", `scope '${laptop.id}' not found`],
     });

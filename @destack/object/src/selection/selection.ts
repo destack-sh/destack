@@ -6,13 +6,13 @@ import { field } from "../field/field.ts";
 import { defineObject } from "../object/object.ts";
 import { device } from "../object/device.ts";
 
-/** The longest tab key, a shell's tab identifier with room to spare. */
-const TAB_LENGTH = 200;
+/** The longest entry key: a UUID, as browsers key their entries, with room to spare. */
+const ENTRY_LENGTH = 200;
 
 /** The most objects one selection takes: a large canvas whole, about 1 MB of references. */
 const SELECTION_LENGTH = 10_000;
 
-/** The objects a person selects in a tab of this device, which the tab's panels read. */
+/** The objects a person selects in a history entry of this device, which its tab's panels read. */
 export const selection = defineObject(
     {
         name: "selection",
@@ -21,13 +21,13 @@ export const selection = defineObject(
         scope: device,
         storage: "local",
         fields: {
-            /** The tab, as its shell keys it. */
-            tab: field.string(schema.string().min(1).max(TAB_LENGTH)).immutable(),
+            /** The history entry, by its key, as the Navigation API keys it. */
+            entry: field.string(schema.string().min(1).max(ENTRY_LENGTH)).immutable(),
             /** The objects selected in it, in the order the person selected them. */
             items: field.json(schema.array(ObjectReference).max(SELECTION_LENGTH)),
         },
         constraints: {
-            tab: { kind: "index", on: ["scope", "tab"], unique: true },
+            entry: { kind: "index", on: ["scope", "entry"], unique: true },
         },
         access: {
             permissions: {
@@ -39,12 +39,12 @@ export const selection = defineObject(
         },
     },
     (method) => ({
-        /** Select objects in a tab, replacing what it selected before. */
+        /** Select objects in an entry, replacing what it selected before. */
         set: method.create({
-            onConflict: { key: "tab", update: ["items"] },
+            onConflict: { key: "entry", update: ["items"] },
             isUndoable: false,
         }),
-        /** Forget a tab's selection. */
+        /** Forget an entry's selection. */
         delete: method.delete({ isUndoable: false }),
     }),
 );
