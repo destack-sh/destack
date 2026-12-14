@@ -51,7 +51,6 @@ export const AccountError = defineErrorFamily({
         PROOF_INVALID: {},
         REGION_INVALID: {},
         SCOPE_UNUSABLE_INVALID: {},
-        SELF_SUSPENSION_INVALID: {},
         SIGN_UP_INVALID: { description: t`Check your name, handle and region, then try again.` },
         SUBJECT_INVALID: {},
         TIME_ZONE_INVALID: {},

@@ -130,8 +130,16 @@ test("sign in by device code", async () => {
         aud: registered.clientId,
     });
 
-    // refuse further tokens once the platform's operator suspends the user
+    // refuse the platform's operator suspending themselves, which would leave none to resume them
     const operator = await fixture.elevate(await fixture.signIn(OPERATOR_EMAIL));
+    await expect(
+        operator.client(accountPackage).user.suspend({ id: operator.id }),
+    ).rejects.toMatchObject({
+        code: "BAD_REQUEST",
+        message: `suspension of user '${operator.id}' is invalid: a caller cannot suspend itself`,
+    });
+
+    // refuse further tokens once the operator suspends the user
     await operator.client(accountPackage).user.suspend({
         id: owner.id,
     });

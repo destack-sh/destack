@@ -1,4 +1,3 @@
-import { Subject } from "@destack/sync";
 import { nth, present, TimeZone, zip } from "@destack/schema";
 import { type MethodCallOf, type NextOf, type ResultOf, Claim, claimTable } from "@destack/object";
 import { Account, account } from "../object/account.ts";
@@ -18,18 +17,6 @@ export function implementUser(): typeof user {
     return user.implement({
         methods: {
             update,
-            suspend: (call) => {
-                // refuse an operator suspending themselves, which could leave none to resume them
-                if (Subject.same(call.caller.subject, call.reference())) {
-                    throw AccountError.of(
-                        "SELF_SUSPENSION_INVALID",
-                        "suspension is invalid: an operator cannot suspend themselves",
-                    );
-                }
-
-                return call.update({ suspendedAt: call.now });
-            },
-            resume: (call) => call.update({ suspendedAt: null }),
             suggestHandle,
             checkHandle,
             invited,

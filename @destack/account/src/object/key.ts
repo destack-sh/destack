@@ -14,6 +14,7 @@ import {
     proof,
     CallError,
     nested,
+    suspendable,
 } from "@destack/object";
 import { Digest, schema } from "@destack/schema";
 import { CompactProof, IdentityError, type Proof, PublicKey } from "@destack/identity";
@@ -54,8 +55,6 @@ export const key = defineObject(
             expiresAt: field.time(),
             /** The time the key was withdrawn. */
             revokedAt: field.time().optional(),
-            /** The time the key was suspended because its machine was disabled. */
-            suspendedAt: field.time().optional(),
         },
         constraints: {
             thumbprint: { kind: "unique", on: ["thumbprint"] },
@@ -78,7 +77,10 @@ export const key = defineObject(
             },
             reserved: ["rotate"],
         },
-        traits: [nested({ in: "any", add: "rotate" })],
+        traits: [
+            nested({ in: "any", add: "rotate" }),
+            suspendable({ by: "manage", visibility: "package" }),
+        ],
     },
     (method) => ({
         list: method.list(),
@@ -89,22 +91,10 @@ export const key = defineObject(
             isPredicted: false,
         }),
         enroll: method.create({ visibility: "package" }),
-        suspend: method.mutation({
-            title: t.context("action")`Suspend`,
-            permission: "manage",
-            visibility: "package",
-        }),
-        resume: method.mutation({
-            title: t.context("action")`Resume`,
-            permission: "manage",
-            visibility: "package",
-        }),
         revoke: method.mutation({ title: t.context("action")`Revoke`, permission: "revoke" }),
     }),
 ).implement({
     methods: {
-        suspend: (call) => call.update({ suspendedAt: call.now }),
-        resume: (call) => call.update({ suspendedAt: null }),
         revoke: (call) => {
             // withdraw the target now, refusing one withdrawn before
             Revocation.requireUnrevoked(call.target, call.object.name);

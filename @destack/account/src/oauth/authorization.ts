@@ -697,7 +697,8 @@ export class AuthorizationEndpoint {
                       .read(authorizationRequest.table)
                       .findFirst({ where: { id: id.data } })
                 : undefined;
-        if (row === undefined || row.expiresAt <= this.#options.environment.clock.now()) {
+        const now = this.#options.environment.clock.now();
+        if (row === undefined || authorizationRequest.lifecycle.phase(row, now) === "expired") {
             throw OAuthError.of(
                 "REQUEST_URI_INVALID",
                 "request_uri is invalid: the authorization request lapsed",

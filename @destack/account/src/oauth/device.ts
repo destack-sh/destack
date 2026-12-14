@@ -152,7 +152,8 @@ export class DeviceAuthorizationEndpoint {
             .limit(1);
         const row =
             found === undefined ? undefined : Table.record(deviceAuthorization.table, found);
-        if (row === undefined || row.expiresAt <= environment.clock.now()) {
+        const now = environment.clock.now();
+        if (row === undefined || deviceAuthorization.lifecycle.phase(row, now) === "expired") {
             throw AccountError.of(
                 "DEVICE_CODE_NOT_FOUND",
                 "device code not found: the code is wrong or expired",
@@ -323,7 +324,7 @@ export function deviceGrant(options: Omit<DeviceOptions, "verification" | "sessi
             );
         }
         // refuse lapsed codes
-        else if (row.expiresAt <= now) {
+        else if (deviceAuthorization.lifecycle.phase(row, now) === "expired") {
             throw OAuthError.of("TOKEN_INVALID", "device code is invalid: expired");
         }
 

@@ -1,7 +1,7 @@
 import { anyone, Contact, none, principal, relation, union, Invitation } from "@destack/access";
 import { and, eq, isNull, type SQL, type SelectRecord } from "@destack/db";
 import type { DatabaseConnection } from "@destack/db/database";
-import { defineObject, field, trashable, shareable } from "@destack/object";
+import { defineObject, field, trashable, shareable, suspendable } from "@destack/object";
 import { argument, LocaleTag, plural, t } from "@destack/locale";
 import { type Identifier, schema, TimeZone } from "@destack/schema";
 import { Subject } from "@destack/sync";
@@ -36,9 +36,6 @@ export const user = defineObject(
             timeZone: field.string(TimeZone),
             /** The language and region the user reads, public. */
             locale: field.string(LocaleTag),
-            /** Whether sign-in requires a second factor. */
-            /** When the platform suspended the user, in UTC epoch milliseconds. */
-            suspendedAt: field.time().optional().guard({ read: "act" }),
             /** The home space of the person's personal account, acting for them. */
             home: field.reference(principal.space).local(),
         },
@@ -69,25 +66,17 @@ export const user = defineObject(
             reserved: ["manage"],
             elevated: { delegate: sudo, impersonate: sudo, delete: sudo, manage: sudo },
         },
-        traits: [trashable({ within: { days: 30 }, by: "delete" }), shareable({ by: "delegate" })],
+        traits: [
+            trashable({ within: { days: 30 }, by: "delete" }),
+            shareable({ by: "delegate" }),
+            suspendable({ by: "manage", read: "act" }),
+        ],
     },
     (method) => ({
         update: method.update({
             fields: ["name", "image", "timeZone", "locale"],
         }),
 
-        /** Refuse the person's sign-ins and tokens until resumed. */
-        suspend: method.mutation({
-            title: t.context("action")`Suspend`,
-            permission: "manage",
-            isPredicted: false,
-        }),
-        /** Let a suspended person sign in again. */
-        resume: method.mutation({
-            title: t.context("action")`Resume`,
-            permission: "manage",
-            isPredicted: false,
-        }),
         suggestHandle: method.query({
             title: t.context("action")`Suggest handle`,
             permission: "read",
