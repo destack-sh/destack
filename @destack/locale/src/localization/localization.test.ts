@@ -83,17 +83,10 @@ test("render untranslated source", () => {
 });
 
 test("render a person's text as written", () => {
-    // show text a person wrote in every locale, asking for no catalog
-    const requested: string[] = [];
-    const german = Localization.of("de", [GERMAN], {
-        timeZone: "UTC",
-        request: (packageId) => requested.push(packageId),
-    });
+    // show text a person wrote in every locale
+    const german = Localization.of("de", [GERMAN], { timeZone: "UTC" });
 
-    expect({ rendered: german.render("Kundin {name}"), requested }).toEqual({
-        rendered: "Kundin {name}",
-        requested: [],
-    });
+    expect(german.render("Kundin {name}")).toBe("Kundin {name}");
 });
 
 test("translate per package", () => {
@@ -127,19 +120,12 @@ test("render nested messages", () => {
     ).toBe(`${OPEN}Priorität${CLOSE} ändern`);
 });
 
-test("request missing catalogs", () => {
+test("render a package without a catalog in the source language", () => {
     // render a notes message with its catalogs, and a mail message without any
-    const requested: string[] = [];
-    const german = Localization.of("de", [GERMAN], {
-        timeZone: "UTC",
-        request: (packageId) => requested.push(packageId),
-    });
+    const german = Localization.of("de", [GERMAN], { timeZone: "UTC" });
     const rendered = [german.render(archived(1)), german.render(t.withModule(MAIL)`Close`)];
 
-    expect({ rendered, requested }).toEqual({
-        rendered: [`1 Notiz in ${OPEN}Trips${CLOSE} archiviert`, "Close"],
-        requested: [MAIL.package.id],
-    });
+    expect(rendered).toEqual([`1 Notiz in ${OPEN}Trips${CLOSE} archiviert`, "Close"]);
 });
 
 test("select variants", () => {
