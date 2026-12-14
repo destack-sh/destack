@@ -24,7 +24,8 @@ import { Identifier, schema } from "@destack/schema";
 import { type Call, RequestId, Scope, Subject } from "@destack/sync";
 import { Table } from "@destack/db";
 import { onTestFinished } from "@destack/test";
-import { implementWorkflow, type Step } from "../../src/server/index.ts";
+import { implementJob, implementWorkflow, type Step } from "../../src/server/index.ts";
+import workflowPackage from "../../src/package.ts";
 import type {
     RunContext,
     WaitOf,
@@ -219,6 +220,7 @@ export async function openServed<Input, Output>(
         publisher: () => publisher,
         packages: [
             implementPackage(objectPackage, { shapes: [grants] }),
+            implementPackage(workflowPackage, { objects: [implementJob()] }),
             {
                 kind: "installation",
                 implementation: implementPackage(handle, {

@@ -20,6 +20,7 @@ import type { RunContext } from "../step/step.ts";
 import { Step, Suspension } from "./step.ts";
 import { recorded, type RunType, type WaitOf, type Workflow } from "../workflow/workflow.ts";
 import { WorkflowError } from "../error/index.ts";
+import { job } from "../job/object.ts";
 import { TelemetryScope } from "@destack/telemetry";
 import { type EndedState, LIVE_STATES, ENDED_STATES } from "../run/run.ts";
 
@@ -206,23 +207,28 @@ export class Run<Input = unknown, Output = unknown, Waits extends ObjectType = O
             where: { parent: { id: this.row.id } },
         });
 
-        // cancel each step still open on its runner, which stops the runner's work
-        const placed = steps.flatMap((each) =>
-            each.function !== null && each.completedAt === null
-                ? [
-                      stepType.call("update", {
-                          ...stepType.target({ scope: this.row.scope, id: each.id }),
-                          failure: Failure.of(
-                              WorkflowError.of(
-                                  "RUN_CANCELLED",
-                                  `step '${each.name}' was cancelled`,
-                              ),
-                          ),
-                          completedAt: context.now,
-                      }),
-                  ]
-                : [],
-        );
+        // cancel each step still open on its runner, and cancel its open job
+        const placed: Call[] = [];
+        for (const each of steps) {
+            if (each.jobId === null || each.completedAt !== null) {
+                continue;
+            }
+            placed.push(
+                stepType.call("update", {
+                    ...stepType.target({ scope: this.row.scope, id: each.id }),
+                    failure: Failure.of(
+                        WorkflowError.of("RUN_CANCELLED", `step '${each.name}' was cancelled`),
+                    ),
+                    completedAt: context.now,
+                }),
+            );
+            const open = await context.read(job.table).findFirst({
+                where: { id: schema.identifier(job.name).parse(each.jobId) },
+            });
+            if (open !== undefined && open.completedAt === null) {
+                placed.push(job.call("cancel", { ...job.in(this.row.scope), id: open.id }));
+            }
+        }
 
         // read the children of the run's invoke steps that end with it
         const children = steps.flatMap((step) =>

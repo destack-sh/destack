@@ -1,5 +1,5 @@
-import { none, relation, through, union } from "@destack/access";
-import { machine, space } from "@destack/account/object";
+import { none, relation, through } from "@destack/access";
+import { space } from "@destack/account/object";
 import { Condition } from "@destack/db";
 import { defineObject, field, Limits, method, ObjectType } from "@destack/object";
 import { DeclarationName, ModuleMetadata } from "@destack/package";
@@ -9,6 +9,7 @@ import { canonicalize, Duration, type JsonValue, schema } from "@destack/schema"
 import { Call, Subject } from "@destack/sync";
 import { Failure } from "@destack/error";
 import { grantRequest } from "@destack/object";
+import { job } from "../job/object.ts";
 import type { RunContext } from "../step/step.ts";
 import type { Step } from "../server/step.ts";
 import { ENDED_STATES, LIVE_STATES, RUN_STATES } from "../run/run.ts";
@@ -36,8 +37,8 @@ export type WorkflowRun<Name extends string = string> = RunType & {
     readonly [WORKFLOW]?: Name;
 };
 
-/** The object types a workflow's runs wait for: its own, grant requests and its steps. */
-export type WaitOf<Waits extends ObjectType> = Waits | typeof grantRequest | StepType;
+/** The object types a workflow's runs wait for: its own, grant requests, jobs and its steps. */
+export type WaitOf<Waits extends ObjectType> = Waits | typeof grantRequest | typeof job | StepType;
 
 /** A durable function of a package, run step by step as objects of the scope it runs in. */
 export interface Workflow<
@@ -175,11 +176,14 @@ export function defineWorkflow<
     const step = declareStep(name, run, module);
     const trigger = declareTrigger(name, module);
 
-    // wait for grant requests and the run's steps
+    // wait for grant requests, jobs and the run's steps
     const waits = [
         grantRequest,
+        job,
         step,
-        ...(definition.waits ?? []).filter((type: ObjectType) => type !== grantRequest),
+        ...(definition.waits ?? []).filter(
+            (type: ObjectType) => type !== grantRequest && type !== job,
+        ),
     ];
 
     // build the workflow
@@ -405,48 +409,23 @@ function declareStep(name: string, run: RunType, module: ModuleMetadata | undefi
                 wakeAt: field.time().optional(),
                 /** The grant request a call step waits on. */
                 grantRequestId: field.string().optional(),
+                /** The placed job a place step waits on. */
+                jobId: field.string().optional(),
                 /** When the step completed, absent while it waits. */
                 completedAt: field.time().optional(),
                 /** The run an invoke step started. */
                 child: field.reference().optional(),
                 /** Whether an invoke step's run is cancelled with this run or runs on. */
                 onParentClose: field.enum(["cancel", "abandon"]).optional(),
-
-                /** The registered function a placed step runs, by name. */
-                function: field.string().optional(),
-                /** The input of a placed step's function. */
-                input: field.json(schema.json()).optional(),
-                /** The machine a placed step runs on. */
-                runner: field.subject(machine).optional(),
             },
             constraints: {
                 name: { kind: "unique", on: ["parent", "name"] },
-                placed: {
-                    kind: "check",
-                    condition: {
-                        OR: [
-                            {
-                                function: { isNull: true },
-                                input: { isNull: true },
-                                runner: { isNull: true },
-                            },
-                            {
-                                function: { isNotNull: true },
-                                input: { isNotNull: true },
-                                runner: { isNotNull: true },
-                            },
-                        ],
-                    },
-                },
             },
             access: {
-                relations: { runner: { subjects: [machine] } },
                 permissions: {
-                    read: union(through("parent", "read"), relation("runner")),
+                    read: through("parent", "read"),
                     advance: none(),
-                    end: relation("runner"),
                 },
-                reserved: ["end"],
             },
             traits: [nested({ in: run, add: "advance", delete: "cascade" })],
         },
@@ -454,32 +433,10 @@ function declareStep(name: string, run: RunType, module: ModuleMetadata | undefi
             create: method.create({ permission: "advance", visibility: "package" }),
             update: method.update({
                 permission: "advance",
-                fields: ["output", "failure", "wakeAt", "grantRequestId", "completedAt"],
+                fields: ["output", "failure", "wakeAt", "grantRequestId", "jobId", "completedAt"],
                 visibility: "package",
             }),
             delete: method.delete({ permission: "advance", visibility: "package" }),
-            /** Forward a call as the run's actor for the step's runner, answering it unrecorded. */
-            forward: method.mutation({
-                title: t.context("action")`Forward`,
-                permission: "end",
-                input: schema.object({ call: Call }),
-                output: schema.json(),
-                prepared: schema.json(),
-            }),
-            /** Record a placed step's output, as its runner's function returned it. */
-            complete: method.mutation({
-                title: t.context("action")`Complete`,
-                permission: "end",
-                input: schema.object({ output: schema.json() }),
-                output: schema.object({}),
-            }),
-            /** Record a placed step's failure, as its runner's function threw it. */
-            fail: method.mutation({
-                title: t.context("action")`Fail`,
-                permission: "end",
-                input: schema.object({ failure: Failure }),
-                output: schema.object({}),
-            }),
         }),
         module,
     );

@@ -6,6 +6,7 @@ export const WorkflowError = defineErrorFamily({
         // not found
         CHANGES_NOT_FOUND: {},
         PATH_NOT_FOUND: {},
+        RUNNER_NOT_FOUND: {},
         STEP_NOT_FOUND: {},
 
         // invalid
@@ -22,6 +23,7 @@ export const WorkflowError = defineErrorFamily({
         GRANT_REQUEST_DENIED: {},
 
         // blocked
+        JOB_BLOCKED: {},
         RUN_BLOCKED: {},
 
         // exhausted

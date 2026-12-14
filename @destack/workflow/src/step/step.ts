@@ -1,7 +1,20 @@
+import type { MachineSelector } from "@destack/account/object";
 import { type JsonCondition, type SelectRecord } from "@destack/db";
 import { ObjectReference, Subject } from "@destack/sync";
 import { Duration } from "@destack/schema";
 import type { StepType } from "../workflow/workflow.ts";
+
+/** Options for placing a job on a runner machine from a workflow step. */
+export interface PlaceOptions<Input> {
+    /** The job's typed input. */
+    readonly input: Input;
+    /** The target runner machine: an explicit reference or a MachineSelector. */
+    readonly machine: ObjectReference | MachineSelector;
+    /** The installation whose package owns the job handler, absent for builtin jobs. */
+    readonly installation?: ObjectReference;
+    /** How long the step waits before cancelling the job, absent to wait indefinitely. */
+    readonly timeout?: Duration;
+}
 
 /** A step's row as its workflow's step type stores it. */
 export type StepRecord = SelectRecord<StepType["table"]>;

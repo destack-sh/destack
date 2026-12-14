@@ -3,8 +3,10 @@ import {
     AccessError,
     Caller,
     Grant,
+    principal,
     type PermissionReference,
 } from "@destack/access";
+import { Machine, machine, type MachineSelector } from "@destack/account/object";
 import { t } from "@destack/locale";
 import { Condition, eq, type JsonCondition, Namespace, TABLE } from "@destack/db";
 import type { Transaction } from "@destack/db/database";
@@ -23,14 +25,22 @@ import {
     ObjectError,
 } from "@destack/object";
 import type { ObjectStore } from "@destack/object/server";
-import { RequestId, ObjectReference, ObjectTypeReference, Subject } from "@destack/sync";
-import { Duration, type JsonValue, present, schema } from "@destack/schema";
+import { RequestId, ObjectReference, ObjectTypeReference, Scope, Subject } from "@destack/sync";
+import { Duration, type Identifier, type JsonValue, present, schema } from "@destack/schema";
 import { Failure } from "@destack/error";
 import type * as sync from "@destack/sync";
 import { recorded } from "../workflow/workflow.ts";
 import { WorkflowError } from "../error/index.ts";
 import { TelemetryScope } from "@destack/telemetry";
-import type { ApprovalRequest, InvokeOptions, StepRecord, Wait } from "../step/step.ts";
+import type {
+    ApprovalRequest,
+    InvokeOptions,
+    PlaceOptions,
+    StepRecord,
+    Wait,
+} from "../step/step.ts";
+import type { Job } from "../job/job.ts";
+import { job } from "../job/object.ts";
 import type { Workflow } from "../workflow/workflow.ts";
 import type { Run } from "./run.ts";
 
@@ -392,41 +402,184 @@ export class Step<Waits extends ObjectType = ObjectType> {
         });
     }
 
-    /** Run a registered function once on a runner machine, waiting for its output. */
-    place<Output>(
+    /** Place a declared job on a runner machine and wait for its output. */
+    place<Input, Output>(
         name: string,
-        output: schema.Schema<Output>,
-        work: { readonly function: string; readonly input: JsonValue },
-        runner: ObjectReference,
+        placed: Job<Input, Output>,
+        options: PlaceOptions<Input>,
     ): Promise<Output> {
         return this.#trace("place", name, async () => {
             // answer a recorded output again by its schema, its failure thrown again
             const recordedStep = this.#take(name);
             const completed = Step.#completed(recordedStep);
             if (completed !== undefined) {
-                return output.parse(this.#replay(completed));
+                return placed.output.parse(this.#replay(completed));
             }
 
-            // place it on the runner once, then wait until the runner ends it
-            if (recordedStep === undefined) {
-                await this.#record(
-                    this.#run.workflow.step.call("create", {
-                        ...this.#run.workflow.step.in(this.#run.row.scope),
-                        parent: { id: this.#run.row.id },
-                        name,
-                        position: this.#position(name),
-                        function: work.function,
-                        input: recorded(work.input),
-                        runner: Subject.object(runner),
-                    }),
-                );
+            // check an already placed job for completion or timeout
+            if (recordedStep?.jobId != null) {
+                return await this.#settleJob(name, placed, recordedStep.jobId, recordedStep.wakeAt);
             }
-            const step = this.#run.workflow.step;
-            throw new Suspension(
-                undefined,
-                this.#waitOn(step, { parent: { id: this.#run.row.id }, name }),
+
+            // resolve the target runner machine and create the job once
+            const runner = await this.#resolveRunner(options.machine, placed.runtime);
+            const now = this.#store.clock.now();
+            const at =
+                options.timeout === undefined
+                    ? undefined
+                    : now + Duration.milliseconds(options.timeout);
+            const existing = await this.#started(name);
+            const since = existing?.createdAt ?? now;
+            const requestId = await RequestId.derive(
+                since,
+                `${this.#run.row.id}:${name}:job`,
+                this.#store.environment.crypto,
             );
+            const actor = AccessContext.of(Caller.of(this.#run.row.actor), now);
+            const [created] = await this.#store.mutate(
+                actor,
+                {
+                    id: requestId,
+                    calls: [
+                        job.call("create", {
+                            ...job.in(this.#run.row.scope),
+                            runner: Subject.object(runner),
+                            ...(options.installation === undefined
+                                ? {}
+                                : { installation: options.installation }),
+                            function: placed.name,
+                            input: recorded(placed.input.parse(options.input)),
+                            actor: this.#run.row.actor,
+                        }),
+                    ],
+                },
+                { site: CallSite.store },
+            );
+
+            // record the step waiting on the job and suspend until it completes or times out
+            const values = {
+                jobId: created.id,
+                ...(at === undefined ? {} : { wakeAt: at }),
+            };
+            await this.#store.database.commit((transaction) =>
+                this.#record(
+                    existing === undefined
+                        ? this.#run.workflow.step.call("create", {
+                              ...this.#run.workflow.step.in(this.#run.row.scope),
+                              parent: { id: this.#run.row.id },
+                              name,
+                              position: this.#position(name),
+                              ...values,
+                          })
+                        : this.#run.workflow.step.call("update", {
+                              ...this.#run.workflow.step.target({
+                                  scope: this.#run.row.scope,
+                                  id: existing.id,
+                              }),
+                              ...values,
+                          }),
+                    transaction,
+                ),
+            );
+            throw new Suspension(at, this.#waitOn(job, { id: created.id }));
         });
+    }
+
+    /** Settle a placed job once it ends or passes its timeout, else keep waiting. */
+    async #settleJob<Input, Output>(
+        name: string,
+        placed: Job<Input, Output>,
+        jobId: string,
+        wakeAt: number | null,
+    ): Promise<Output> {
+        // read the job row and settle it once completed
+        const id = schema.identifier(job.name).parse(jobId);
+        const row = await this.#store.database
+            .snapshot()
+            .read(job.table)
+            .findFirst({ where: { id } });
+        if (row !== undefined && row.completedAt !== null) {
+            if (row.failure !== null) {
+                await this.#complete(name, { failure: row.failure });
+                const failed = Failure.error(row.failure);
+                this.#replayed.add(failed);
+                throw failed;
+            }
+
+            // record the step output and return it
+            const output = row.output ?? null;
+            await this.#complete(name, { output });
+
+            return placed.output.parse(output);
+        }
+
+        // cancel the job and fail the step once its timeout passes
+        if (wakeAt !== null && wakeAt <= this.#store.clock.now()) {
+            await this.#cancelJob(name, id);
+            const failure = Failure.http("GATEWAY_TIMEOUT", `job '${placed.name}' timed out`);
+            await this.#complete(name, { failure });
+            const failed = Failure.error(failure);
+            this.#replayed.add(failed);
+            throw failed;
+        }
+
+        // keep waiting until the job ends or the timeout passes
+        throw new Suspension(wakeAt ?? undefined, this.#waitOn(job, { id }));
+    }
+
+    /** Resolve an explicit machine reference or a MachineSelector against replicated machines. */
+    async #resolveRunner(
+        target: ObjectReference | MachineSelector,
+        runtime: Job["runtime"],
+    ): Promise<ObjectReference> {
+        // use an explicit machine reference directly
+        if ("id" in target && "packageId" in target) {
+            return target;
+        }
+
+        // select a matching runner machine from the space's replicated machine table
+        const machines = await this.#store.database.snapshot().read(machine.table).findMany();
+        const selector: MachineSelector = {
+            role: "runner",
+            ...(runtime === undefined ? {} : { runtime }),
+            ...target,
+        };
+        const [selected] = Machine.select(machines, selector);
+        if (selected === undefined) {
+            throw WorkflowError.of("RUNNER_NOT_FOUND", "runner machine not found");
+        }
+
+        // read the selected machine's identifier
+        const machineId = schema.identifier(machine.name).parse(selected.id);
+
+        return principal.machine.reference(Scope.universe.id, machineId);
+    }
+
+    /** Cancel an open job when its placing step times out. */
+    async #cancelJob(name: string, id: Identifier<"job">): Promise<void> {
+        // derive a deterministic request identifier and cancel the open job
+        const now = this.#store.clock.now();
+        const requestId = await RequestId.derive(
+            now,
+            `${this.#run.row.id}:${name}:cancel:${id}`,
+            this.#store.environment.crypto,
+        );
+        const actor = AccessContext.of(Caller.of(this.#run.row.actor), now);
+        try {
+            await this.#store.mutate(
+                actor,
+                {
+                    id: requestId,
+                    calls: [job.call("cancel", { ...job.in(this.#run.row.scope), id })],
+                },
+                { site: CallSite.store },
+            );
+        } catch (error) {
+            // ignore a job that already ended in the race with its timeout
+            if (!WorkflowError.is(error, "JOB_BLOCKED")) {
+                throw error;
+            }
+        }
     }
 
     /** Wait for a duration from the step's first advance. */

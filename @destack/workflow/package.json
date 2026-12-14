@@ -8,6 +8,7 @@
         ".": "./src/index.ts",
         "./destack.json": "./destack.json",
         "./inspect": "./src/inspect/index.ts",
+        "./package": "./src/package.ts",
         "./server": "./src/server/index.ts"
     },
     "dependencies": {

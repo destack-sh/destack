@@ -8,9 +8,10 @@ Run durable functions step by step as objects of the space they run in.
 You write a workflow as steps, and a run resumes where it stopped after a crash or a deploy.
 
 1. **Workflows**: declare a workflow with `defineWorkflow`, and implement it with `implementWorkflow`.
-2. **Steps**: call objects, place work on runners, start child runs and ask for approval, each step recorded once.
-3. **Triggers**: start runs per change, on a schedule, or per webhook delivery.
-4. **Limits**: limit, retry and bound runs.
+2. **Jobs**: declare placed work with `defineJob`, and run it on runner machines through `job`.
+3. **Steps**: call objects, place jobs on runners, start child runs and ask for approval, each step recorded once.
+4. **Triggers**: start runs per change, on a schedule, or per webhook delivery.
+5. **Limits**: limit, retry and bound runs.
 
 For example, this is how you declare a workflow, implement it, and start a run.
 
@@ -114,6 +115,25 @@ export interface RunStart {
 }
 ```
 
+### Jobs
+
+A package declares placed work with `defineJob`, and runner machines execute `job` rows through `implementJob`.
+
+```ts excerpt src/job/job.ts
+export interface JobDefinition<Input, Output> {
+    /** The job's name, unique among the package's declarations. */
+    readonly name: string;
+    /** The job's name as people read it. */
+    readonly title: Message;
+    /** The schema of a job's input. */
+    readonly input: schema.Schema<Input>;
+    /** The schema of a job's output. */
+    readonly output: schema.Schema<Output>;
+    /** The runtime required on the runner machine executing this job, absent for any. */
+    readonly runtime?: ServerRuntime;
+}
+```
+
 ### Steps
 
 Each verb of `Step` records its result under the name of the step, and a replay returns the recorded result.
@@ -131,12 +151,11 @@ export class Step<Waits extends ObjectType = ObjectType> {
         output: schema.Schema<Output>,
         work: () => Promise<Output>,
     ): Promise<Output>;
-    /** Run a registered function once on a runner machine, waiting for its output. */
-    place<Output>(
+    /** Place a declared job on a runner machine and wait for its output. */
+    place<Input, Output>(
         name: string,
-        output: schema.Schema<Output>,
-        work: { readonly function: string; readonly input: JsonValue },
-        runner: ObjectReference,
+        placed: Job<Input, Output>,
+        options: PlaceOptions<Input>,
     ): Promise<Output>;
     /** Wait for a duration from the step's first advance. */
     async sleep(name: string, duration: Duration): Promise<void>;
@@ -219,27 +238,34 @@ export const drafting = implementWorkflow(draft, {
 
 #### Step.place
 
-`step.place` runs a function that a runner machine registers by name, such as a render that needs a browser, and waits for its output.
+`step.place` creates a `job` for a job declared with `defineJob` on a runner machine (by explicit reference or `MachineSelector`), and waits for its output.
+When `timeout` passes before the runner ends the job, the step cancels the job and fails with a timeout.
 
 ```ts
-import { principal } from "@destack/access";
-import { Scope } from "@destack/sync";
-import { recorded } from "@destack/workflow";
+import { defineJob } from "@destack/workflow";
+
+const renderPage = defineJob({
+    name: "render-page",
+    title: t`Render page`,
+    input: schema.object({ page: schema.string() }),
+    output: schema.object({ bytes: schema.number() }),
+    runtime: "bun",
+});
 
 const render = defineWorkflow({
     name: "render",
     title: t`Render`,
-    input: schema.object({ machine: schema.identifier("machine"), page: schema.string() }),
+    input: schema.object({ page: schema.string() }),
     output: schema.object({ bytes: schema.number() }),
 });
 
 export const rendering = implementWorkflow(render, {
-    run: (step, input) => {
-        const runner = principal.machine.reference(Scope.universe.id, input.machine);
-        const work = { function: "render.page", input: recorded({ page: input.page }) };
-
-        return step.place("render", schema.object({ bytes: schema.number() }), work, runner);
-    },
+    run: (step, input) =>
+        step.place("render", renderPage, {
+            input: { page: input.page },
+            machine: { name: "mac-mini" },
+            timeout: { minutes: 5 },
+        }),
 });
 ```
 

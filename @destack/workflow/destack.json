@@ -5,6 +5,9 @@
     "language": "typescript",
     "runtimes": ["browser", "bun", "workerd"],
     "stamps": {
+        "defineJob": {
+            "module": 1
+        },
         "defineWorkflow": {
             "module": 1
         },
