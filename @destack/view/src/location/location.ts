@@ -25,7 +25,7 @@ export interface ViewLocation<State extends schema.Object> {
     readonly screen: Screen;
     /** The texts of the screen's parameters in the path. */
     readonly texts: Readonly<Record<string, string>>;
-    /** The objects from the history entry or the host, by parameter. */
+    /** The objects the history entry keeps, by parameter. */
     readonly objects: Readonly<Record<string, ObjectReference>>;
     /** The view's own state. */
     readonly state: schema.Output<State>;
@@ -116,11 +116,8 @@ export function useLocation<State extends schema.Object>(
         // take the texts and the entry's objects
         const texts = present(ViewScreen.match(screen, path), `the texts of '${path}'`);
 
-        return { path, screen, texts, objects: entryObjects(entry, first), state };
+        return { path, screen, texts, objects: entryObjects(entry), state };
     };
-
-    // take the objects the host resolved for the page's first address
-    const first = { url: navigation.currentEntry.url, objects: context()?.objects ?? {} };
 
     // follow each history entry in the browser, and the requested one on the server
     const [entry, setEntry] = createSignal(navigation.currentEntry, { ownedWrite: true });
@@ -207,21 +204,9 @@ function objectTexts(
     );
 }
 
-/** Read the objects an entry keeps, else those the host resolved for the page's first address. */
-function entryObjects(
-    entry: NavigationEntry,
-    first: { readonly url: string } & LocationState,
-): Readonly<Record<string, ObjectReference>> {
-    // read the entry's own state
-    if (entry.state !== undefined && entry.state !== null) {
-        return LocationState.parse(entry.state).objects;
-    }
-    // take the host's objects at the page's first address
-    else if (entry.url === first.url) {
-        return first.objects;
-    }
-    // leave every object to resolve
-    else {
-        return {};
-    }
+/** Read the objects an entry keeps, none without state. */
+function entryObjects(entry: NavigationEntry): Readonly<Record<string, ObjectReference>> {
+    return entry.state === undefined || entry.state === null
+        ? {}
+        : LocationState.parse(entry.state).objects;
 }

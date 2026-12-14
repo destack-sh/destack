@@ -160,7 +160,6 @@ test("edit a text field through the page's undo, a buffer per opening", async ()
                     account: "account-01996ab0-0000-7000-8000-000000000002",
                     address: "@example",
                     view: "notes",
-                    objects: {},
                     build: Digest.parse(
                         "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
                     ),

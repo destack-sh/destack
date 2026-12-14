@@ -3,7 +3,7 @@ import { SpaceAddress } from "@destack/account/address";
 import { DeclarationName } from "@destack/package";
 import { LocaleTag } from "@destack/locale";
 import { Digest, schema, TimeZone } from "@destack/schema";
-import { ObjectReference, Subject } from "@destack/sync";
+import { Subject } from "@destack/sync";
 import { ViewError } from "../error/error.ts";
 
 /** The identifier of the script element with the view's context. */
@@ -74,8 +74,6 @@ const viewContext = schema.object({
     timeZone: TimeZone,
     /** The computer's device whose local objects the page opens, absent for none. */
     device: schema.identifier("device").exactOptional(),
-    /** The objects the page's address opens, by the parameter of the screen showing them. */
-    objects: schema.record(schema.string(), ObjectReference),
     /** The universe's origin, whose pages keep the person's account. */
     universe: schema.url(),
     /** The catalogs the page's builds serve, by path below its base. */

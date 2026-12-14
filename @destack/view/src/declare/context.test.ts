@@ -14,7 +14,6 @@ const CONTEXT = ViewContext.parse({
     account: "account-01996ab0-0000-7000-8000-00000000f006",
     address: "@example",
     view: "tasks",
-    objects: {},
     build: Digest.parse("a".repeat(64)),
     base: "",
     user: principal.user.reference(Scope.universe.id, "user-01a0c80b-614e-739e-a21a-66fd749e17cb"),
