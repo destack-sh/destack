@@ -214,11 +214,21 @@ export const Order = {
 
     /** Compare two values with missing values lowest. */
     missingFirst(left: unknown, right: unknown): number {
-        // place missing values first
+        // fast-path equal values and place missing values first
+        if (left === right) {
+            return 0;
+        }
         const isLeftMissing = left === null || left === undefined;
         const isRightMissing = right === null || right === undefined;
         if (isLeftMissing || isRightMissing) {
             return Number(isRightMissing) - Number(isLeftMissing);
+        }
+
+        // order text and numbers directly before falling back to general value ordering
+        if (typeof left === "string" && typeof right === "string") {
+            return Order.codePoints(left, right);
+        } else if (typeof left === "number" && typeof right === "number") {
+            return left < right ? -1 : 1;
         }
 
         // order present values of one kind
