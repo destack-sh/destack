@@ -154,7 +154,7 @@ export function StatusBarButton(properties: StatusBarButtonProperties): JSX.Elem
         "button",
         "status-bar-button",
         omit(properties, "priority", "label"),
-        [styles.item, styles.button, state.hover, state.focusInset],
+        [styles.item, styles.button, state.hover, state.focusInset, state.disabled],
         {
             type: "button",
             ref: (created: HTMLElement) => {

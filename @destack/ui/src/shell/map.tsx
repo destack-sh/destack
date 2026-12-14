@@ -3,7 +3,12 @@ import * as style from "@destack/style";
 import { state } from "@destack/theme/state";
 import { color, radius, space, stroke } from "@destack/theme/tokens.stylex";
 import { type JSX, omit } from "@destack/view";
-import { mergeProperties, type RenderAttributes, renderElement } from "../render/index.ts";
+import {
+    type ElementProperties,
+    mergeProperties,
+    type RenderAttributes,
+    renderElement,
+} from "../render/index.ts";
 import { Hint } from "../tooltip/index.ts";
 import { ShellLayout } from "./layout.ts";
 import { type ShellElementProperties, useShell } from "./shell.tsx";
@@ -85,10 +90,11 @@ export function ShellMap(properties: ShellElementProperties<HTMLDivElement>): JS
 
 /** Render a region on a shell's map: a button that steps it on, pressed while shown. */
 export function ShellMapRegion(
-    properties: ShellElementProperties<HTMLButtonElement> & {
-        /** The region. */
-        readonly region: PanelRegion;
-    },
+    properties: Omit<JSX.ButtonHTMLAttributes<HTMLButtonElement>, "class"> &
+        ElementProperties & {
+            /** The region. */
+            readonly region: PanelRegion;
+        },
 ): JSX.Element {
     // read whether the region shows
     const shell = useShell();
@@ -104,6 +110,7 @@ export function ShellMapRegion(
             () => [
                 styles.tile,
                 styles.region,
+                state.disabled,
                 areas[properties.region],
                 isFolded() ? styles.folded : state.on,
             ],
