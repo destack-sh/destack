@@ -158,6 +158,14 @@ export type PostgresConnection =
     | { readonly pool: PostgresPool }
     | { readonly transaction: postgres.Sql; readonly depth: number };
 
+/** Match single DML or query statements PostgreSQL can prepare. */
+const PREPARABLE = /^\s*(?:SELECT|INSERT|UPDATE|DELETE|WITH)\b/iu;
+
+/** Report whether a SQL string is a single statement PostgreSQL can prepare. */
+function isPreparable(text: string): boolean {
+    return PREPARABLE.test(text) && !text.includes(";");
+}
+
 /** Statements over a PostgreSQL pool, or one of its transactions on a reserved connection. */
 export class PostgresSession implements Session {
     /** The SQL dialect. */
@@ -180,10 +188,11 @@ export class PostgresSession implements Session {
         this.#environment = environment;
     }
 
-    /** Read every row as an array of values, each text parsed and planned on every run. */
+    /** Read every row as an array of values, preparing reusable statements per connection. */
     async values(text: string, parameters: readonly DriverValue[]): Promise<unknown[][]> {
+        const prepare = isPreparable(text);
         const rows = await this.#statement((client) =>
-            client.unsafe(text, parameters.map(postgresParameter)).values().execute(),
+            client.unsafe(text, parameters.map(postgresParameter), { prepare }).values().execute(),
         );
 
         return [...rows].map(requireArray);
@@ -194,8 +203,9 @@ export class PostgresSession implements Session {
         text: string,
         parameters: readonly DriverValue[],
     ): Promise<Record<string, unknown>[]> {
+        const prepare = isPreparable(text);
         const rows = await this.#statement((client) =>
-            client.unsafe(text, parameters.map(postgresParameter)).execute(),
+            client.unsafe(text, parameters.map(postgresParameter), { prepare }).execute(),
         );
 
         return [...rows].map(requireRecord);
@@ -203,8 +213,9 @@ export class PostgresSession implements Session {
 
     /** Run a statement for its effect, answering how many rows it changed. */
     async run(text: string, parameters: readonly DriverValue[]): Promise<number> {
+        const prepare = isPreparable(text);
         const result = await this.#statement((client) =>
-            client.unsafe(text, parameters.map(postgresParameter)).execute(),
+            client.unsafe(text, parameters.map(postgresParameter), { prepare }).execute(),
         );
 
         return result.count;
