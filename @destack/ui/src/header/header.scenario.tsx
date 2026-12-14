@@ -2,7 +2,8 @@ import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import * as style from "@destack/style";
 import { Button } from "../button/index.ts";
-import { Header, HeaderActions, HeaderTitle } from "./header.tsx";
+import { Icon } from "../icon/index.ts";
+import { Header, HeaderActions, HeaderIcon, HeaderTitle } from "./header.tsx";
 
 /** The narrow pane a long title runs out of room in. */
 const styles = style.create({
@@ -23,6 +24,22 @@ export const headerPane = defineScenario({
                     New note
                 </Button>
             </HeaderActions>
+        </Header>
+    ),
+});
+
+/** A sidebar's header with the app's icon. */
+export const headerIcon = defineScenario({
+    of: Header,
+    name: "icon",
+    description: t`A sidebar's header with the app's icon lined up with the icons of its rows.`,
+    layout: "padded",
+    render: (properties) => (
+        <Header {...properties}>
+            <HeaderIcon>
+                <Icon icon="list-checks" />
+            </HeaderIcon>
+            <HeaderTitle>Tasks</HeaderTitle>
         </Header>
     ),
 });

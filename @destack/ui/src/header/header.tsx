@@ -1,9 +1,11 @@
 import * as style from "@destack/style";
 import { text } from "@destack/theme/text";
-import { color, size, space, stroke, weight } from "@destack/theme/tokens.stylex";
+import { color, icon, size, space, stroke, weight } from "@destack/theme/tokens.stylex";
 import type { JSX } from "@destack/view";
 import { type ElementProperties, renderElement } from "../render/index.ts";
 import { barMarker } from "../view-bar/marker.stylex.ts";
+import { icons } from "../icon/icons.stylex.ts";
+import { iconMarker } from "./marker.stylex.ts";
 
 /** The styles of a header and its parts. */
 const styles = style.create({
@@ -24,11 +26,22 @@ const styles = style.create({
             [style.when.siblingAfter(":is(*)", barMarker)]: 0,
         },
     },
+    // line the icon up with the icons of rows
+    icon: {
+        [icons.size]: icon.base,
+        display: "inline-flex",
+        flexShrink: 0,
+        marginInlineStart: space[2],
+    },
     // inset the text as a button insets its own, so it lines up with the glyphs of controls
     title: {
         minWidth: 0,
         margin: 0,
-        paddingInline: space[2],
+        paddingInlineEnd: space[2],
+        paddingInlineStart: {
+            default: space[2],
+            [style.when.siblingBefore(":is(*)", iconMarker)]: 0,
+        },
         overflow: "hidden",
         textOverflow: "ellipsis",
         whiteSpace: "nowrap",
@@ -53,6 +66,11 @@ export type HeaderElementProperties<Element extends HTMLElement = HTMLElement> =
 /** Render the bar atop a page or a pane: where the person is, then what they can do there. */
 export function Header(properties: HeaderElementProperties): JSX.Element {
     return renderElement("header", "header", properties, [text.sm, styles.header]);
+}
+
+/** Render the icon before a header's title. */
+export function HeaderIcon(properties: HeaderElementProperties<HTMLSpanElement>): JSX.Element {
+    return renderElement("span", "header-icon", properties, [iconMarker, styles.icon]);
 }
 
 /** Render a header's title, cut short where it runs out of room. */
