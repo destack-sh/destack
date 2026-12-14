@@ -8561,6 +8561,11 @@
             "locations": ["src/position/position.ts"],
             "translation": "El lado de su activador por el que se abre, donde cabe."
         },
+        "4jbso8jugxxq": {
+            "source": "Line up the checks of the stages' headings and their notes in one column.",
+            "locations": ["src/object-list/object-list.browser.scenario.tsx"],
+            "translation": "Alinear en una columna las casillas de los encabezados de las etapas y de sus notas."
+        },
         "4mrclktbj265": {
             "source": "Whether the radios lie in a column or a row.",
             "locations": ["src/radio-group/radio-group.tsx"],

@@ -60,15 +60,18 @@ import { cellMarker } from "../grid-list/marker.stylex.ts";
 
 /** The styles of a list of objects and its group headings. */
 const styles = style.create({
+    // set rows and group bands in by one inset and gap, so their leading parts share columns
+    inset: {
+        gap: space[2],
+        paddingInline: space[3],
+    },
     // lay an object's row out as its leading parts, its title, then its trailing values
     item: {
         display: "flex",
         alignItems: "center",
         justifyContent: "flex-start",
-        gap: space[2],
         width: "100%",
         height: objectList.rowHeight,
-        paddingInline: space[3],
         cursor: "default",
     },
     itemTitle: {
@@ -120,8 +123,6 @@ const styles = style.create({
         display: "flex",
         alignItems: "center",
         flexGrow: 1,
-        gap: space[2],
-        paddingInline: space[2],
         borderRadius: radius[4],
         backgroundColor: `color-mix(in oklab, ${color.muted}, ${color.background} 40%)`,
         color: color.foreground,
@@ -565,7 +566,10 @@ export type ObjectListItemCellProperties = GridListCellFrameProperties & {
 /** Render an object's row: its leading parts, its title, then its values at the end. */
 export function ObjectListItem(properties: ObjectListItemCellProperties): JSX.Element {
     return (
-        <GridListCell {...omit(properties, "xstyle")} xstyle={[styles.item, properties.xstyle]} />
+        <GridListCell
+            {...omit(properties, "xstyle")}
+            xstyle={[styles.item, styles.inset, properties.xstyle]}
+        />
     );
 }
 
@@ -665,6 +669,7 @@ export function ObjectListGroupHeader<Row extends ObjectRow>(
                     {...style.attrs(
                         bandMarker,
                         styles.band,
+                        styles.inset,
                         properties.group.outer !== undefined && styles.inner,
                     )}
                 >

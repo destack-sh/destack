@@ -8561,6 +8561,11 @@
             "locations": ["src/position/position.ts"],
             "translation": "De zijde van de trigger waar het opent, waar het past."
         },
+        "4jbso8jugxxq": {
+            "source": "Line up the checks of the stages' headings and their notes in one column.",
+            "locations": ["src/object-list/object-list.browser.scenario.tsx"],
+            "translation": "De vinkjes van de fasekoppen en hun notities in één kolom uitlijnen."
+        },
         "4mrclktbj265": {
             "source": "Whether the radios lie in a column or a row.",
             "locations": ["src/radio-group/radio-group.tsx"],

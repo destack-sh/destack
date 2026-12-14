@@ -8561,6 +8561,11 @@
             "locations": ["src/position/position.ts"],
             "translation": "Die Seite seines Auslösers, an der es sich öffnet, wo es passt."
         },
+        "4jbso8jugxxq": {
+            "source": "Line up the checks of the stages' headings and their notes in one column.",
+            "locations": ["src/object-list/object-list.browser.scenario.tsx"],
+            "translation": "Die Häkchen der Phasenüberschriften und ihrer Notizen in einer Spalte ausrichten."
+        },
         "4mrclktbj265": {
             "source": "Whether the radios lie in a column or a row.",
             "locations": ["src/radio-group/radio-group.tsx"],

@@ -8561,6 +8561,11 @@
             "locations": ["src/position/position.ts"],
             "translation": "Le côté de son déclencheur où il s'ouvre, là où il tient."
         },
+        "4jbso8jugxxq": {
+            "source": "Line up the checks of the stages' headings and their notes in one column.",
+            "locations": ["src/object-list/object-list.browser.scenario.tsx"],
+            "translation": "Aligner dans une colonne les cases des en-têtes d'étapes et de leurs notes."
+        },
         "4mrclktbj265": {
             "source": "Whether the radios lie in a column or a row.",
             "locations": ["src/radio-group/radio-group.tsx"],
