@@ -4,7 +4,8 @@ Attach comments, reactions, favorites, reviews and presence to any object, notif
 
 ## Overview
 
-`@destack/social` is Liveblocks' comments and presence as objects: comments, reactions, favorites, reviews and presence for any object type.
+`@destack/social` is the social layer of objects, like Liveblocks with each comment and reaction an object of the space.
+You add comments, reactions, favorites, reviews and presence to any object type, with the access of its host.
 
 1. **Attachments**: attach social types to an object type, each allowed by one of its permissions.
 2. **Comments**: start threads with mentions, reply, resolve, and react with emoji.
@@ -48,7 +49,7 @@ export const article = defineObject(
 
 ### Attachments
 
-`attach({ by })` attaches a social type to a host, granted by the host's permission `by`.
+A host object type lists the social types it takes in `attachments`, and `attach({ by })` sets the host's permission that allows each one.
 
 ```ts
 import { comment } from "@destack/social/object";
@@ -57,7 +58,7 @@ import { comment } from "@destack/social/object";
 export const comments = comment.attach({ by: "comment" });
 ```
 
-A host's `commentCount` field counts its comments, and a comment's `reactionCount` its reactions.
+Reading follows the access of the host, so a person who can read an article can read its comments.
 
 | Type       | Who may do what                                                                                        |
 | ---------- | ------------------------------------------------------------------------------------------------------ |
@@ -70,7 +71,8 @@ A host's `commentCount` field counts its comments, and a comment's `reactionCoun
 
 #### Threads
 
-A `comment` is a thread with replies, mentions and a resolution, and its `mention`, `thread` and `reply` notifications tell the people involved.
+A `comment` on a host starts a thread, which takes replies and a resolution.
+The `mention`, `thread` and `reply` notifications reach the people involved, under their notification settings.
 
 ```ts
 import type { ObjectClient, ObjectsOf } from "@destack/object/client";
@@ -100,14 +102,9 @@ export async function askAndResolve(
 
 #### Reactions
 
-A principal reacts once per emoji to a host or a comment, and each is counted on it.
+A principal reacts **once per emoji** to a host or a comment, and `reactionCount` counts the reactions of a comment.
 
 ```ts
-import type { ObjectClient, ObjectsOf } from "@destack/object/client";
-import type { Identifier } from "@destack/schema";
-import type socialPackage from "@destack/social/package";
-import type { ObjectReference, Subject } from "@destack/sync";
-
 /** Give an article a thumbs up. */
 export async function thumbsUp(
     client: ObjectClient<ObjectsOf<typeof socialPackage>>,
@@ -122,7 +119,7 @@ export async function thumbsUp(
 ### Favorites
 
 A `favorite` is a principal's star on a host, one per object, in their own order.
-Notification's `receipt` marks what a person read.
+Each person sees only their own favorites.
 
 ```ts
 import type { ObjectClient, ObjectsOf } from "@destack/object/client";
@@ -142,7 +139,8 @@ export async function star(
 
 ### Presence
 
-A presence is ephemeral, keyed by the writing client, which names itself, and says what the person does on a host and where.
+A `presence` shows what a person does on a host now, such as editing its body at a cursor.
+Presence lives in memory, one per client of the person, and `presence.set` replaces what the client showed before.
 
 ```ts
 import type { ObjectClient, ObjectsOf } from "@destack/object/client";
@@ -172,9 +170,19 @@ export async function showEditing(
 }
 ```
 
+`status` describes what the person does, and a canvas puts its cursors in `location`.
+
+| `status`  | The person                   |
+| --------- | ---------------------------- |
+| `viewing` | views it                     |
+| `editing` | edits it                     |
+| `typing`  | edits it with keystrokes now |
+| `idle`    | is inactive                  |
+
 ### Reviews
 
-A `review` is a principal's rating of any object, with an optional text, published while its object is.
+A `review` rates any object from one to five stars, once per principal, with an optional text.
+A review is public while its object is, such as an app in the marketplace.
 
 ```ts
 import type { ObjectClient, ObjectsOf } from "@destack/object/client";
@@ -197,13 +205,13 @@ export async function rate(
 ### Liveblocks
 
 Threads, replies, mentions, reactions, resolution and presence follow Liveblocks.
-Social rows are objects in the space's database, with their host's access.
+Each social row is an object in the space's database: it syncs, and follows its host's access.
 
-| Liveblocks                      | `@destack/social`            | Difference                                                          |
-| ------------------------------- | ---------------------------- | ------------------------------------------------------------------- |
-| `createThread`, `createComment` | `comment.create`, `reply`    | The same, on any object, with mentions as spans of plain text.      |
-| `markThreadAsResolved`          | `resolve`, `reopen`          | The same.                                                           |
-| `addReaction`                   | `reaction.create`            | The same, one row per emoji and principal.                          |
-| inbox notifications             | `mention`, `thread`, `reply` | Delivered by `@destack/notification`, under each person's settings. |
-| `useMyPresence`, `useOthers`    | `presence`                   | An in-memory object, read by the host's readers.                    |
-| none                            | `favorite`                   | A principal's own star, in their own order.                         |
+| Liveblocks                      | `@destack/social`            | Difference                      |
+| ------------------------------- | ---------------------------- | ------------------------------- |
+| `createThread`, `createComment` | `comment.create`, `reply`    | on any object                   |
+| `markThreadAsResolved`          | `resolve`, `reopen`          |                                 |
+| `addReaction`                   | `reaction.create`            | one per emoji and principal     |
+| inbox notifications             | `mention`, `thread`, `reply` | through `@destack/notification` |
+| `useMyPresence`, `useOthers`    | `presence`                   | an object in memory             |
+| none                            | `favorite`, `review`         |                                 |
