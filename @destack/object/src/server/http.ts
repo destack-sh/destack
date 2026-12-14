@@ -271,30 +271,28 @@ export class Server implements AsyncDisposable {
         }
     }
 
-    /** Take the connections' frames and closes from the host that keeps their sockets. */
-    get sockets(): SocketHandler {
-        return {
-            message: async (socket, message) => {
-                const connection = this.#connections.get(socket.id)?.connection;
-                // close a socket the server no longer serves, as after hibernation, for its client to resume
-                if (connection === undefined) {
-                    socket.close();
-                }
-                // refuse a binary frame
-                else if (typeof message !== "string") {
-                    throw ObjectError.of(
-                        "FRAME_INVALID",
-                        "frame is invalid: a connection takes JSON text frames",
-                    );
-                }
-                // start the frame's call
-                else {
-                    connection.message(message);
-                }
-            },
-            close: (socket) => this.#end(socket.id),
-        };
-    }
+    /** The handler taking the connections' frames and closes from the host. */
+    readonly sockets: SocketHandler = {
+        message: async (socket, message) => {
+            const connection = this.#connections.get(socket.id)?.connection;
+            // close a socket the server no longer serves, as after hibernation, for its client to resume
+            if (connection === undefined) {
+                socket.close();
+            }
+            // refuse a binary frame
+            else if (typeof message !== "string") {
+                throw ObjectError.of(
+                    "FRAME_INVALID",
+                    "frame is invalid: a connection takes JSON text frames",
+                );
+            }
+            // start the frame's call
+            else {
+                connection.message(message);
+            }
+        },
+        close: (socket) => this.#end(socket.id),
+    };
 
     /** End a connection once: close its socket, wait for its calls, then release its request. */
     async #end(id: string): Promise<void> {
@@ -352,7 +350,8 @@ export class Server implements AsyncDisposable {
         const format = Server.#format(upgrade);
 
         // refuse a connection confined to a scope outside its credential's, then serve its calls
-        Server.#confine(request, verified);
+        const confined = new URL(request.url).searchParams.get(CONNECTION_SCOPE_PARAMETER);
+        Server.#confine(confined, verified);
         const id = Uuid.v7(this.#options.environment);
         const attachment: ObjectConnectionAttachment = {
             connection: this.#options.package.id,
@@ -365,7 +364,7 @@ export class Server implements AsyncDisposable {
             this.#options.environment.telemetry,
             async (call) =>
                 // vouch for an in-process caller again at each call, and verify any other call's own credential
-                Server.#confine(request, await this.#authenticate(call, voucher)),
+                Server.#confine(confined, await this.#authenticate(call, voucher)),
         );
         this.#connections.set(id, { connection, controller });
 
@@ -382,9 +381,11 @@ export class Server implements AsyncDisposable {
     }
 
     /** Confine a connection to the scope its upgrade names, inside its credential's own scope. */
-    static #confine(upgrade: Request, verified: RequestContextOptions): RequestContextOptions {
+    static #confine(
+        confined: string | null,
+        verified: RequestContextOptions,
+    ): RequestContextOptions {
         // take the credential's scope without a named one
-        const confined = new URL(upgrade.url).searchParams.get(CONNECTION_SCOPE_PARAMETER);
         if (confined === null) {
             return verified;
         }

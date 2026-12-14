@@ -46,9 +46,6 @@ const NOT_FOUND: StandardResponse = {
     body: "procedure not found",
 };
 
-/** The origin a connection host addresses its sockets at, never leaving the process. */
-const CONNECTIONS_ORIGIN = "http://connections.local";
-
 /** The instance a process's connection host keeps every socket under. */
 const CONNECTIONS_INSTANCE = "connections";
 
@@ -56,8 +53,10 @@ const CONNECTIONS_INSTANCE = "connections";
 export class ObjectConnectionServer {
     /** The socket the host keeps for the server. */
     readonly socket: Socket;
-    /** The upgrade request, whose URL and headers every call reads beside its own. */
-    readonly #upgrade: Request;
+    /** The upgrade URL each call is read below. */
+    readonly #url: string;
+    /** The upgrade headers without credentials and trace, copied onto each call. */
+    readonly #baseHeaders: Headers;
     /** Verify a call's caller as the server verifies a request's. */
     readonly #authenticate: (request: Request) => Promise<RequestContextOptions>;
     /** Read the procedures the calls run, the server's current ones. */
@@ -79,9 +78,16 @@ export class ObjectConnectionServer {
         telemetry: Environment["telemetry"],
         authenticate: (request: Request) => Promise<RequestContextOptions>,
     ) {
+        // strip the upgrade's credentials and trace once for every call on this connection
+        const baseHeaders = new Headers(upgrade.headers);
+        for (const name of UPGRADE_HEADERS) {
+            baseHeaders.delete(name);
+        }
+
         // take the socket, the upgrade's verified caller and the procedures, decoding calls as a peer
         this.socket = socket;
-        this.#upgrade = upgrade;
+        this.#url = upgrade.url;
+        this.#baseHeaders = baseHeaders;
         this.#procedures = procedures;
         this.#telemetry = telemetry;
         this.#authenticate = authenticate;
@@ -121,12 +127,8 @@ export class ObjectConnectionServer {
 
     /** Answer one call in its own context: the upgrade's caller, the call's headers and abort. */
     async #answer(request: StandardRequest): Promise<StandardResponse> {
-        // read the call as a request beside the upgrade, without the upgrade's credentials and trace,
-        //  aborted as its client stops it or the socket closes
-        const headers = new Headers(this.#upgrade.headers);
-        for (const name of UPGRADE_HEADERS) {
-            headers.delete(name);
-        }
+        // read the call as a request beside the upgrade, aborted as its client stops it or the socket closes
+        const headers = new Headers(this.#baseHeaders);
         for (const [name, value] of Object.entries(request.headers)) {
             // join a repeated header, leaving out an absent one
             if (Array.isArray(value)) {
@@ -138,7 +140,7 @@ export class ObjectConnectionServer {
         const closed = this.#closed.signal;
         const signal =
             request.signal === undefined ? closed : AbortSignal.any([request.signal, closed]);
-        const called = new Request(this.#upgrade.url, { headers, signal });
+        const called = new Request(this.#url, { headers, signal });
 
         // run the procedure below the call's trace, its caller verified for this call
         const context = new RequestContext(called, await this.#authenticate(called));
@@ -171,21 +173,19 @@ export class ObjectConnectionHost {
     /** The host keeping the sockets. */
     readonly #host: HibernationHost;
     /** The servers taking the connections' frames, by package. */
-    readonly #servers = new Map<PackageId, Pick<Server, "sockets">>();
+    readonly #servers = new Map<string, Pick<Server, "sockets">>();
 
     /** Keep sockets in this process, capturing failed deliveries on a telemetry. */
     constructor(telemetry: Environment["telemetry"]) {
-        // deliver each connection's events to the server of its package
-        this.#host = new HibernationHost(async (_instance, path, request) => {
-            const delivered = new Request(`${CONNECTIONS_ORIGIN}${path}`, request);
-            await this.hibernation.receive(delivered, {
+        // deliver each connection's events directly to the server of its package
+        this.#host = new HibernationHost(
+            {
                 message: (socket, message) =>
                     this.#server(socket.attachment).message(socket, message),
                 close: (socket) => this.#server(socket.attachment).close(socket),
-            });
-
-            return new Response(null, { status: 204 });
-        }, telemetry);
+            },
+            telemetry,
+        );
 
         // send through the host directly as its one instance in this process
         this.hibernation = this.#host.instance(CONNECTIONS_INSTANCE);
@@ -218,8 +218,22 @@ export class ObjectConnectionHost {
 
     /** Read the server taking a connection's frames by the package it names. */
     #server(attachment: unknown): Pick<Server, "sockets">["sockets"] {
+        // look up the registered package directly when the attachment already carries its identifier
+        if (
+            typeof attachment === "object" &&
+            attachment !== null &&
+            "connection" in attachment &&
+            typeof attachment.connection === "string"
+        ) {
+            const served = this.#servers.get(attachment.connection);
+            if (served !== undefined) {
+                return served.sockets;
+            }
+        }
+
+        // validate the attachment and report the missing package otherwise
         const { connection } = ObjectConnectionAttachment.parse(attachment);
-        const served = this.#servers.get(PackageId.parse(connection));
+        const served = this.#servers.get(connection);
 
         return present(served, `the server of package '${connection}'`).sockets;
     }
