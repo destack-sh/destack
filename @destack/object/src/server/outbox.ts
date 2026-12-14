@@ -288,30 +288,47 @@ export class Outbox {
         // run both in a group, joined before the push ends
         const group = new TaskGroup(signal);
         group.run(async (running) => await this.#push(running));
-        group.run(async (running) => await this.#count(running));
-        group.run(async (running) => await this.#follow(running));
+        group.run(async (running) => await this.#observe(running));
         await group.join();
         signal.throwIfAborted();
     }
 
-    /** Count the mutations waiting for their homes at each change until aborted. */
-    async #count(signal: AbortSignal): Promise<void> {
-        for await (const waiting of this.prediction.waiting(this.#store.database, signal)) {
-            this.#instruments.log.debug("destack.outbox.counted", {
-                "destack.outbox.waiting": waiting,
-            });
-            this.waiting.setIfChanged(waiting);
-        }
-    }
+    /** Track pending counts and refused mutations in one pass per change until aborted. */
+    async #observe(signal: AbortSignal): Promise<void> {
+        // recount after writes to mutations or replica positions
+        const { database } = this.#store;
+        const watched = [sync.mutation, sync.replicaPosition];
+        const names = watched.map((table) => table[TABLE].sqlName);
+        const isWritten = async (tables: ReadonlySet<string>) =>
+            names.some((table) => tables.has(table));
 
-    /** Follow the mutations their homes refused at each change until aborted. */
-    async #follow(signal: AbortSignal): Promise<void> {
-        for await (const refusals of this.prediction.refusals(this.#store.database, signal)) {
-            this.#instruments.log.debug("destack.outbox.listed", {
-                "destack.outbox.refusals": refusals.length,
-            });
-            this.refusals.set(refusals);
+        // read pending and rejected counts together, reading rejected rows only when present
+        let countedWaiting: number | undefined;
+        let listedRefusals: string | undefined;
+        while (!signal.aborted) {
+            const { generation } = database.state.commits;
+            const { pending, rejected } = await this.prediction.inspect(database);
+            if (pending !== countedWaiting) {
+                countedWaiting = pending;
+                this.#instruments.log.debug("destack.outbox.counted", {
+                    "destack.outbox.waiting": pending,
+                });
+                this.waiting.setIfChanged(pending);
+            }
+            const refusals = rejected === 0 ? [] : await this.prediction.refused(database);
+            const listed = refusals.map((refusal) => refusal.id).join(" ");
+            if (listed !== listedRefusals) {
+                listedRefusals = listed;
+                this.#instruments.log.debug("destack.outbox.listed", {
+                    "destack.outbox.refusals": refusals.length,
+                });
+                this.refusals.set(refusals);
+            }
+
+            // wait for the next such commit
+            await database.log.waitUntil(isWritten, signal, { generation, tables: watched });
         }
+        signal.throwIfAborted();
     }
 
     /** Remove a refused mutation once its person dismisses it. */
