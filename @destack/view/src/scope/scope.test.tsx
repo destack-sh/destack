@@ -628,6 +628,51 @@ test("follow objects by reference", async () => {
     );
 });
 
+test("show an object its only reader waits for", async () => {
+    // refer to one card that no other reader holds, inside a boundary that waits for it
+    const { simulation, tab } = testWorld();
+    const client = await openClient(simulation.environment("view"));
+    const settings = await openOfflineReplica(
+        CONTEXT.user,
+        { ...settingReplica, objects: {} },
+        simulation.environment("view"),
+    );
+    const apples = await client.card.create({ title: "Apples" }).predicted;
+    const reference = { ...card.typeReference, scope: SPACE_ID, id: apples.id };
+    const element = document.createElement("main");
+    onTestFinished(
+        renderView(
+            () => (
+                <Loading fallback={<span>waiting;</span>}>
+                    <Referenced reference={reference} />
+                </Loading>
+            ),
+            element,
+            {
+                package: import.meta.destack.package,
+                actions: new ActionRegistry(),
+                theme: destackTheme,
+                sprite: new IconSprite(new IconLibrary([]), new IconSpriteDocument(document)),
+                mount: ViewMount.detached({
+                    context: CONTEXT,
+                    clients: () =>
+                        new Map<string, ObjectReplica>([
+                            [SPACE_ID, client],
+                            [CONTEXT.user.id, settings],
+                        ]),
+                    signal: new AbortController().signal,
+                    open: noSpace,
+                }),
+                localization: () => Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" }),
+                environment: tab,
+            },
+        ),
+    );
+
+    // show it once read, as its hold settles once per flush
+    await changed(element, () => element.textContent === "Apples;", RENDER_MILLISECONDS);
+});
+
 /** Show a referenced card's title, else that it is missing. */
 function Referenced(properties: { readonly reference: ObjectReference }) {
     const found = useObject(() => properties.reference);

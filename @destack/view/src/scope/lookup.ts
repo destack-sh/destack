@@ -1,4 +1,4 @@
-import { ObjectFile, type ObjectType, ScopePath } from "@destack/object";
+import { ObjectFile, type ObjectRow, type ObjectType, ScopePath } from "@destack/object";
 import { type ObjectReplica, Subscription } from "@destack/object/client";
 import { type JsonObject, present, schema } from "@destack/schema";
 import { type ObjectReference, ObjectTypeReference } from "@destack/sync";
@@ -13,6 +13,7 @@ import {
     createSignal,
     getOwner,
     onCleanup,
+    untrack,
     type Owner,
     runWithOwner,
     type Setter,
@@ -23,7 +24,7 @@ export interface LookupObject {
     /** The object's type. */
     readonly type: ObjectType;
     /** The object's row. */
-    readonly row: JsonObject;
+    readonly row: ObjectRow;
 }
 
 /** The objects a mounted view shows, read live in one query per type and scope. */
@@ -56,7 +57,7 @@ export class ObjectLookup {
         // read it once on the server, whose render waits for the read and sends the row on
         if (isServer) {
             const key = ObjectTypeReference.key(reference);
-            const read = createMemo(async (): Promise<JsonObject | undefined> => {
+            const read = createMemo(async (): Promise<ObjectRow | undefined> => {
                 // send the row alone, keeping its type for the rerender
                 const found = await readObject(this.mount, reference);
                 if (found !== undefined) {
@@ -155,8 +156,12 @@ export function useObject(
 class LookupGroup {
     /** How many readers hold each key. */
     readonly #holds = new Map<string, number>();
-    /** Set the held objects' identifiers. */
+    /** The queried objects' identifiers. */
+    readonly #ids: Accessor<readonly string[]>;
+    /** Set the queried objects' identifiers. */
     readonly #setIds: Setter<readonly string[]>;
+    /** Whether a query of the held objects waits for the flush to end. */
+    #isQuerying = false;
     /** The latest read of the held objects, pending until the first and throwing a failed one. */
     readonly #read: Accessor<LookupRead>;
 
@@ -164,6 +169,7 @@ class LookupGroup {
     constructor(mount: ViewMount, type: ObjectTypeReference & { readonly scope: string }) {
         // follow the held objects anew whenever they change, until the view ends
         const [ids, setIds] = createSignal<readonly string[]>([], { ownedWrite: true });
+        this.#ids = ids;
         this.#setIds = setIds;
         this.#read = createMemo(() => {
             // stop the read with the next one or the view
@@ -182,7 +188,7 @@ class LookupGroup {
         const count = this.#holds.get(id) ?? 0;
         this.#holds.set(id, count + 1);
         if (count === 0) {
-            this.#setIds([...this.#holds.keys()]);
+            this.#query();
         }
     }
 
@@ -193,8 +199,30 @@ class LookupGroup {
             this.#holds.set(id, count);
         } else {
             this.#holds.delete(id);
-            this.#setIds([...this.#holds.keys()]);
+            this.#query();
         }
+    }
+
+    /** Query the held objects once the flush ends, which may release and hold the same ones. */
+    #query(): void {
+        // query once per flush, and only for a change in the held objects
+        if (this.#isQuerying) {
+            return;
+        }
+        this.#isQuerying = true;
+        queueMicrotask(() => {
+            // compare the held objects with the queried ones
+            this.#isQuerying = false;
+            const held = [...this.#holds.keys()];
+            const queried = untrack(this.#ids);
+            const isSame =
+                held.length === queried.length && held.every((id, index) => id === queried[index]);
+
+            // query anew for a change
+            if (!isSame) {
+                this.#setIds(held);
+            }
+        });
     }
 
     /** Find a held object as its type presents it, undefined when missing to the reader. */
@@ -211,7 +239,7 @@ interface LookupRead {
     /** The type the replica holds, none where it holds no such type. */
     readonly type?: ObjectType;
     /** The objects found, by id. */
-    readonly rows: ReadonlyMap<string, JsonObject>;
+    readonly rows: ReadonlyMap<string, ObjectRow>;
 }
 
 /** Follow the objects of a type and scope by id until the signal aborts. */
@@ -233,8 +261,9 @@ async function* follow(
         const where = { id: { in: [...ids] } };
         const live = replica.$collection(type).findMany({ where, with: type.extended }).subscribe();
         try {
-            for await (const rows of Subscription.values(live, signal)) {
-                const byId = new Map(rows.map((row) => [schema.string().parse(row["id"]), row]));
+            for await (const found of Subscription.values(live, signal)) {
+                const rows = found.map((row) => objectRow(row));
+                const byId = new Map(rows.map((row) => [row.id, row]));
                 yield { type, rows: byId };
             }
         } finally {
@@ -260,7 +289,16 @@ async function readObject(
         .findMany({ where: { id: { in: [reference.id] } }, with: type.extended });
     const [row] = await readOnce(query, mount.context.view, mount.signal);
 
-    return row === undefined ? undefined : { type, row };
+    return row === undefined ? undefined : { type, row: objectRow(row) };
+}
+
+/** Read a stored row's id and scope, which every stored object has. */
+function objectRow(row: JsonObject): ObjectRow {
+    return {
+        ...row,
+        id: schema.string().parse(row["id"]),
+        scope: schema.string().parse(row["scope"]),
+    };
 }
 
 /** Take a scope's replica, opening it outside the view's context, and its type, none it lacks. */
