@@ -636,6 +636,10 @@ export class ObjectStore {
     #readiness: { readonly wait: Promise<void>; readonly signal: AbortSignal } | undefined;
     /** The health of each server waiting on the replicas gating readiness. */
     readonly #waiting = new Set<Health>();
+    /** The position and written scopes of the latest logged commit through this store. */
+    #lastCommit:
+        | { readonly position: LogPosition; readonly scopes: ReadonlySet<string> }
+        | undefined;
     /** Write a transaction's recorded calls at its commit. */
     readonly #calls: BatchWriter<() => JournalRecord> = async (items, committing) => {
         await this.journal.write(
@@ -3132,19 +3136,43 @@ export class ObjectStore {
                         }, "attribution");
                     }
 
-                    return results;
+                    // record scopes written to logged tables so watermark() can reuse the watched head
+                    const writtenScopes = new Set<string>();
+                    for (const change of transaction.changes.changes) {
+                        if (this.feed.tables.includes(change.table)) {
+                            const row = change.after ?? change.before;
+                            if (typeof row?.["scope"] === "string") {
+                                writtenScopes.add(row["scope"]);
+                            }
+                        }
+                    }
+
+                    return { results, writtenScopes };
                 });
+
+            // commit and record the watched position for scopes written to logged tables
+            const runCommit = async () => {
+                const { results, writtenScopes } = await commit();
+                if (writtenScopes.size > 0) {
+                    const position = await this.database.log.peek();
+                    if (position !== undefined) {
+                        this.#lastCommit = { position, scopes: writtenScopes };
+                    }
+                }
+
+                return results;
+            };
 
             // wait outside the transaction for stale access replicas, then commit again
             try {
-                return await commit();
+                return await runCommit();
             } catch (error) {
                 if (!ObjectStore.#isStale(error)) {
                     throw error;
                 }
                 await this.waitAccess(planned.scope, planned.caller.subject, signal);
 
-                return await commit();
+                return await runCommit();
             }
         } catch (error) {
             // answer the outcome an earlier or concurrent run recorded
@@ -4317,6 +4345,19 @@ export class ObjectStore {
 
     /** Read the position of the latest change in a scope's chain, which its readers see. */
     async watermark(scope: string): Promise<Watermark> {
+        // reuse the watched head when this store's last commit wrote to the scope and no commit followed
+        const last = this.#lastCommit;
+        if (last !== undefined && last.scopes.has(scope)) {
+            const head = await this.database.log.peek();
+            if (
+                head !== undefined &&
+                head.log === last.position.log &&
+                head.epoch === last.position.epoch &&
+                head.sequence === last.position.sequence
+            ) {
+                return { scope, ...last.position };
+            }
+        }
         const chain = await Scope.chain(this.database.snapshot(), scope);
         const scopes = chain.map((link) => link.object.id);
 
@@ -5338,7 +5379,10 @@ export class ObjectStore {
         }
         // answer a page's objects with the texts it includes
         else if (method.result === "page") {
-            const { items, ...page } = LISTED_PAGE.parse(executed);
+            const { items, ...page } =
+                method.kind === "list" && isListedPage(executed)
+                    ? executed
+                    : LISTED_PAGE.parse(executed);
             const redacted = await authorization.redact(object, items);
             if (redacted.isRevealing) {
                 await this.recordReveal({
@@ -5362,10 +5406,11 @@ export class ObjectStore {
         }
         // answer one object with its texts, and a read's rollups
         else {
-            const stored = table[TABLE].row(Row.parse(executed));
+            const read = Row.parse(executed);
+            const stored = table[TABLE].row(read);
             const redacted = await authorization.redact(object, [stored]);
             const row = nth(redacted.rows, 0);
-            const id = IDENTIFIER.parse(row["id"]);
+            const id = requireIdentifier(row["id"]);
             if (redacted.isRevealing) {
                 await this.recordReveal({
                     scope,
@@ -5379,7 +5424,6 @@ export class ObjectStore {
             const texts =
                 object.text.length === 0 ? undefined : await Chunk.texts(view, object, scope, [id]);
 
-            const read = Row.parse(executed);
             const rolled =
                 method.kind === "get"
                     ? Object.fromEntries(
@@ -5405,12 +5449,24 @@ export class ObjectStore {
         included: ListIncluded,
         role: "item" | "related",
     ): JsonObject {
-        // read the relations the row holds beside the object's own columns
+        // return plain rows without relations or rollups directly without copying entries
         const table = object.table[TABLE];
-        const id = IDENTIFIER.parse(row["id"]);
-        const relations = Object.entries(row).filter(
-            ([name]) => !Object.hasOwn(table.columns, name),
-        );
+        const id = requireIdentifier(row["id"]);
+        let relations: [string, unknown][] | undefined;
+        for (const name of Object.keys(row)) {
+            if (!Object.hasOwn(table.columns, name)) {
+                relations ??= [];
+                relations.push([name, row[name]]);
+            }
+        }
+        if (relations === undefined) {
+            const record = table.record(table.encode(row));
+            if (role === "related") {
+                included.records[id] = record;
+            }
+
+            return record;
+        }
 
         // read its texts and rollups, and each relation's identifiers, a reference to several types under the reference
         const texts: Record<string, JsonValue> = {};
@@ -5429,7 +5485,7 @@ export class ObjectStore {
             else {
                 const target = this.relations.related(object, name).object;
                 const gather = (each: unknown) =>
-                    IDENTIFIER.parse(
+                    requireIdentifier(
                         this.#read(target, Row.parse(each), included, "related")["id"],
                     );
                 const ids =
@@ -5444,9 +5500,15 @@ export class ObjectStore {
         }
 
         // read the object's own columns as its record, keeping a related record once
-        const own = Object.fromEntries(
-            Object.entries(row).filter(([name]) => Object.hasOwn(table.columns, name)),
-        );
+        const own: Record<string, Row[string]> = {};
+        for (const name of Object.keys(row)) {
+            if (Object.hasOwn(table.columns, name)) {
+                const value = row[name];
+                if (value !== undefined) {
+                    own[name] = value;
+                }
+            }
+        }
         const record = { ...table.record(table.encode(own)), ...texts, ...rolled };
         if (role === "related") {
             included.records[id] = record;
@@ -5991,4 +6053,25 @@ interface StoreView {
 /** Report whether a value is an async iterable. */
 function isAsyncIterable(value: unknown): value is AsyncIterable<unknown> {
     return typeof value === "object" && value !== null && Symbol.asyncIterator in value;
+}
+
+/** Report whether a built-in list result already carries an item array. */
+function isListedPage(
+    value: unknown,
+): value is { readonly items: Row[]; readonly [key: string]: unknown } {
+    return (
+        typeof value === "object" &&
+        value !== null &&
+        "items" in value &&
+        Array.isArray(value.items)
+    );
+}
+
+/** Require a non-empty string row identifier without running Zod parsing. */
+function requireIdentifier(value: unknown): string {
+    if (typeof value === "string" && value.length > 0) {
+        return value;
+    }
+
+    return IDENTIFIER.parse(value);
 }
