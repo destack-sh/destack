@@ -376,7 +376,10 @@ export class ChangeSet {
                     // write the records, such as migrations, only once the reads stand
                     await records(transaction);
                 },
-                { constraints: "deferred", isolationLevel: "read committed" },
+                {
+                    ...(this.changes.length > 1 ? { constraints: "deferred" as const } : {}),
+                    isolationLevel: "read committed",
+                },
             );
         } catch (error) {
             // refuse a failed write as a lost race once a commit since the base touched a read
