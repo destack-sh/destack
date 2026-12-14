@@ -46,7 +46,11 @@ test("hydrate a refused query's error in place", async () => {
         dispose();
         uninstall();
     });
-    await changed(document.body, () => document.body.querySelector("[role=alert]") !== null, SHOW_TIME);
+    await changed(
+        document.body,
+        () => document.body.querySelector("[role=alert]") !== null,
+        SHOW_TIME,
+    );
 
     // expect the served error view, hydrated in place
     const hydrated = document.body.querySelector("[role=alert]")?.outerHTML;
