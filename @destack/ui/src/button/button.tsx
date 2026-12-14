@@ -497,26 +497,25 @@ export const Button = Object.assign(
                     },
                 );
 
-            // read a compact button's words while it clips them to its icon
-            const clipped = (): string =>
-                element !== undefined && element.scrollWidth > element.clientWidth
-                    ? element.textContent.trim()
-                    : "";
+            // tell an icon by its label in a hint, and a compact button by the words it clips
+            const hint = (): JSX.HTMLAttributes<HTMLElement>["aria-label"] => {
+                // tell an icon by its label
+                if (properties.isIconOnly) {
+                    return properties["aria-label"];
+                }
+                // tell a compact button by its words while it clips them to its icon
+                else if (isCompact) {
+                    return element !== undefined && element.scrollWidth > element.clientWidth
+                        ? element.textContent.trim()
+                        : "";
+                }
+                // leave a button with its words in view without a hint
+                else {
+                    return undefined;
+                }
+            };
 
-            // tell an icon by its label in a hint, and a compact button by its clipped words
-            return (
-                <Hint
-                    text={
-                        properties.isIconOnly
-                            ? properties["aria-label"]
-                            : isCompact
-                              ? clipped()
-                              : undefined
-                    }
-                >
-                    {button}
-                </Hint>
-            );
+            return <Hint text={hint()}>{button}</Hint>;
         },
     }),
     {
