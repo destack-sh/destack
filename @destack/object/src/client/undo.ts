@@ -207,17 +207,22 @@ export class UndoStack {
         steps: readonly StoredStep[],
         composable: string | undefined,
     ): Promise<readonly StoredStep[] | undefined> {
-        // clear the redo stack
+        // read the latest entry first, clearing redo entries only when an undone entry sits on top
         const scoped = eq(undoEntry.scope, this.client.$scope);
-        await database.delete(undoEntry).where(and(scoped, eq(undoEntry.state, "undone")));
-
-        // take the latest entry, and close its group
-        const [latest] = await database
-            .select()
-            .from(undoEntry)
-            .where(scoped)
-            .orderBy(desc(undoEntry.sequence))
-            .limit(1);
+        const readLatest = async () =>
+            (
+                await database
+                    .select()
+                    .from(undoEntry)
+                    .where(scoped)
+                    .orderBy(desc(undoEntry.sequence))
+                    .limit(1)
+            )[0];
+        let latest = await readLatest();
+        if (latest?.state === "undone") {
+            await database.delete(undoEntry).where(and(scoped, eq(undoEntry.state, "undone")));
+            latest = await readLatest();
+        }
         const isOpen = latest !== undefined && latest.id === this.#open;
         this.#open = undefined;
 
@@ -239,7 +244,7 @@ export class UndoStack {
         // join the latest entry's group while open, within the delay, when every step composes into its steps
         const time = this.client.$environment.clock.now();
         const composed =
-            isOpen && time - latest.time < UNDO_DELAY
+            latest !== undefined && isOpen && time - latest.time < UNDO_DELAY
                 ? this.#composeStored(latest.steps, steps)
                 : undefined;
 
@@ -256,11 +261,12 @@ export class UndoStack {
 
         // push a new entry, in the latest group when joining
         const isJoining = latest !== undefined && composed !== undefined;
+        const sequence = (latest?.sequence ?? 0) + 1;
         await database.insert(undoEntry).values({
             id,
             scope: this.client.$scope,
-            sequence: (latest?.sequence ?? 0) + 1,
-            group: isJoining ? latest.group : id,
+            sequence,
+            group: latest !== undefined && isJoining ? latest.group : id,
             state: "done",
             steps: schema.json().parse(steps),
             mutationId: id,
@@ -268,8 +274,8 @@ export class UndoStack {
         });
         this.#open = id;
 
-        // drop the groups past the depth after starting one
-        if (!isJoining) {
+        // drop the groups past the depth only once enough entries exist to exceed it
+        if (!isJoining && sequence > UNDO_DEPTH) {
             await this.#trim(database);
         }
 
@@ -291,13 +297,22 @@ export class UndoStack {
             return;
         }
 
-        // fill missing results in call order
+        // fill missing results in call order, skipping the update when every step already has one
         const results: readonly unknown[] = value;
-        const steps = STORED_STEPS.parse(entry.steps).map((step, position) =>
-            step.result === undefined && results[position] !== undefined
-                ? { ...step, result: results[position] }
-                : step,
-        );
+        const parsed = STORED_STEPS.parse(entry.steps);
+        let isChanged = false;
+        const steps = parsed.map((step, position) => {
+            if (step.result === undefined && results[position] !== undefined) {
+                isChanged = true;
+
+                return { ...step, result: results[position] };
+            }
+
+            return step;
+        });
+        if (!isChanged) {
+            return;
+        }
         await transaction
             .update(undoEntry)
             .set({ steps: schema.json().parse(steps) })
