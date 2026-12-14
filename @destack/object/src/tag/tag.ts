@@ -35,7 +35,7 @@ export const tag = defineObject(
         ],
     },
     (method) => ({
-        create: method.create(),
+        create: method.create({ title: t.context("action")`New tag` }),
         update: method.update(),
         delete: method.delete(),
     }),

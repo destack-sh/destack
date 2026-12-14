@@ -341,6 +341,12 @@
             "locations": ["src/trait/controlled.ts"],
             "translation": "Osserva"
         },
+        "1u1lzam33y9k9": {
+            "source": "New tag",
+            "context": "action",
+            "locations": ["src/tag/tag.ts"],
+            "translation": "Nuova etichetta"
+        },
         "1ubqj6okv0nl3": {
             "source": "{$objects} archived",
             "locations": ["src/method/message.ts"],
