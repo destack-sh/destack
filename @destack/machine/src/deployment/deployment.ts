@@ -117,7 +117,7 @@ interface BoundResource {
     readonly reference: string | null;
     /** The provider of the resource once provisioned. */
     readonly provider: string | null;
-    /** Whether its provisioner decided its current generation true. */
+    /** Whether it serves: provisioned at its current generation, or supplied by a person. */
     readonly isApplied: boolean;
 }
 
@@ -819,8 +819,9 @@ class InstanceReconciler {
                 .from(object.table)
                 .where(object.withIds(bound.map((entry) => entry.target)));
 
-            // pair each binding with its resource
-            const kind = providers.kind(object).name;
+            // pair each binding with its resource, an external one applied once it exists
+            const kind = providers.kind(object);
+            const isExternal = kind.provisioned.management === "external";
             for (const entry of bound) {
                 const row = present(
                     rows.find((each) => each.id === entry.target),
@@ -831,11 +832,11 @@ class InstanceReconciler {
                     name: entry.name,
                     id: row.id,
                     scope: row.scope,
-                    kind,
+                    kind: kind.name,
                     spec: row.spec,
                     reference: row.reference,
                     provider: row.provider,
-                    isApplied: Provisioned.isSynced(row),
+                    isApplied: isExternal || Provisioned.isSynced(row),
                 });
             }
         }
