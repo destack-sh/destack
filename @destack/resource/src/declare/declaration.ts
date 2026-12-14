@@ -123,17 +123,17 @@ export class ResourceDeclaration<
         return this.#connectors;
     }
 
-    /** Describe the state the resource must hold, empty for resources that hold none. */
+    /** Describe the state the resource must have, empty for resources without state. */
     state(): ResourceState {
         return {};
     }
 
-    /** Describe the declaration as its kind's declarations are described: its name and spec. */
+    /** Describe the declaration by its kind: its name and spec. */
     describe(): ResourceDescription {
         return ResourceDescription.parse({ name: this.name, spec: this.spec });
     }
 
-    /** Describe the create input of a resource of this declaration, as a stack provisions it. */
+    /** Describe the create input a stack provisions a resource of this declaration with. */
     provision(options: ResourceProvisionOptions = {}) {
         return {
             definitionPackageId: this.package.id,

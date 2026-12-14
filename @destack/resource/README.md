@@ -4,7 +4,8 @@ Declare the resources a package uses, bind their clients in a workload, and plan
 
 ## Overview
 
-`@destack/resource` is infrastructure as packages declare it: resource declarations, clients bound per call, and providers that plan and apply changes.
+`@destack/resource` is infrastructure that packages declare, like Terraform providers with Kubernetes' custom resources.
+You declare the resources a package uses, call their clients, and plan and apply their changes.
 
 1. **Declarations**: declare a resource of a kind, such as a bucket or a database, with `ResourceDeclaration`.
 2. **Clients**: read a resource's client for the current call from a `ResourceContext`, and a credential from a `Secret`.
@@ -53,21 +54,38 @@ export function keepForAMonth(resource: ResourceDeclaration<unknown>) {
 
 `ResourceDeclaration.get` reads the client a host bound for the current call.
 
-| Verb                                                                  | What it does                                                                     |
-| --------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| `ResourceDeclaration.get(context)`                                    | reads the client bound to the current call                                       |
-| `ResourceDeclaration.provision(options)`                              | describes the resource a stack creates, with its placement, retention and labels |
-| `ResourceDeclaration.describe()`                                      | describes the declaration as its kind does: its name and spec                    |
-| `ResourceDeclaration.state()`                                         | describes the state the resource must hold                                       |
-| `ResourceDeclaration.toJSON()`, `ResourceDeclaration.fromJSON(value)` | writes and reads the declaration as JSON                                         |
+```ts excerpt src/declare/declaration.ts
+/** An inert declaration of what a package binds, with access to a host-bound client. */
+export class ResourceDeclaration<
+    Client,
+    Spec extends schema.Schema<JsonValue>,
+> extends ResourceHandle<Client> {
+    /** Describe the create input a stack provisions a resource of this declaration with. */
+    provision(options: ResourceProvisionOptions = {});
+    /** Describe the declaration by its kind: its name and spec. */
+    describe(): ResourceDescription;
+    /** Describe the state the resource must have, empty for resources without state. */
+    state(): ResourceState;
+    /** Describe the declaration as JSON: its declaring package, name, kind and spec. */
+    toJSON(): JsonObject;
+    /** Rebuild a declaration its JSON describes, without its connectors. */
+    static fromJSON(value: unknown): ResourceDeclaration<unknown>;
+}
+```
 
 `ResourceDeclaration.provision` takes these options.
 
-| Option      | What it is                                                                              |
-| ----------- | --------------------------------------------------------------------------------------- |
-| `placement` | `{ provider, location, machine }`, where the resource lives                             |
-| `retention` | `"delete"`, `"forever"` or `{ within: duration }`, what deleting it does to its content |
-| `labels`    | labels by name                                                                          |
+```ts excerpt src/declare/declaration.ts
+/** How a stack declares a resource: its placement, retention and labels. */
+export interface ResourceProvisionOptions {
+    /** The requested placement. */
+    readonly placement?: ResourcePlacement;
+    /** What deleting the resource does to its content. */
+    readonly retention?: ResourceRetention;
+    /** User-defined labels. */
+    readonly labels?: LabelMap;
+}
+```
 
 ### Clients
 
@@ -91,7 +109,7 @@ A `Secret` reads a credential's current version, and an `ExternalClient` calls a
 ```ts
 import { Secret, SecretReading } from "@destack/resource";
 
-// read a token from an operator's environment variable
+// read a token given in code
 const token = Secret.of("sk-test-123");
 export const text = SecretReading.text(await token.read());
 ```
@@ -109,7 +127,7 @@ export function needsReview(plan: Plan): boolean {
 }
 ```
 
-A step's `risk` says what it can do to readers and content.
+A step's `risk` describes what it can do to readers and content.
 
 | Risk                    | What the step can do                                 |
 | ----------------------- | ---------------------------------------------------- |
@@ -121,26 +139,51 @@ A step's `risk` says what it can do to readers and content.
 
 `Plan` reads and joins plans, and each step is one of eight actions, such as `create` or `grant`.
 
-| Verb                         | What it does                                                      |
-| ---------------------------- | ----------------------------------------------------------------- |
-| `Plan.classify(plan)`        | reads its highest risk, `safe` when empty                         |
-| `Plan.isAtLeast(plan, risk)` | reports whether its highest risk is at least a risk               |
-| `Plan.join(plans)`           | joins plans in order, collecting every problem                    |
-| `Plan.digest(plan, crypto)`  | digests its steps, so an apply runs exactly the plan a review saw |
+| Verb                         | What it does                                                   |
+| ---------------------------- | -------------------------------------------------------------- |
+| `Plan.classify(plan)`        | reads its highest risk, `safe` when empty                      |
+| `Plan.isAtLeast(plan, risk)` | reports whether its highest risk is at least a risk            |
+| `Plan.join(plans)`           | joins plans in order, collecting every problem                 |
+| `Plan.digest(plan, crypto)`  | digests its steps, for an apply of the exact plan a review saw |
 
 ### Providers
 
-A `Provider` manages one kind's resources on a host, and each member is optional.
+A `Provider` manages one kind's resources on a host, and needs only its `kind`, `code` and `object`.
 
-| Member         | What it does                                                         |
-| -------------- | -------------------------------------------------------------------- |
-| `kind`, `code` | the kind it manages, and its code on resources, such as `sqlite`     |
-| `reconcile`    | plans and applies the steps to a resource's desired state            |
-| `provision`    | creates and destroys the resources it hosts                          |
-| `open`         | opens a resource's content as a database                             |
-| `fence`        | refuses writes while a transfer copies the content                   |
-| `snapshot`     | copies the content at a point in time into a content-addressed store |
-| `rewrap`       | rewraps the rows bound to this host for another host                 |
+```ts excerpt src/provider/provider.ts
+/** A technology a host manages one kind's resources with. */
+export type Provider<
+    Provisioned extends Kind<schema.Schema, Provisioning> = Kind<schema.Schema, Provisioning>,
+    Object = unknown,
+    Handle = never,
+    Table = never,
+    Row extends object = never,
+    Controller = never,
+> = {
+    /** The resource kind managed. */
+    readonly kind: Provisioned;
+    /** The provider code recorded on resources and bindings, such as sqlite. */
+    readonly code: string;
+    /** The object type the kind's resources are in their space, such as a vault. */
+    readonly object: Object;
+    /** Reconcile resources toward their kind's desired state. */
+    readonly reconcile?: Reconciler<Provisioned>;
+    /** Create and remove the resources the provider hosts. */
+    readonly provision?: Provisioner<Provisioned>;
+    /** Open the resources' content as a database. */
+    readonly open?: Opener<Provisioned, Handle>;
+    /** Resolve a reference to where a workload on this host reaches the resource. */
+    readonly resolve?: (reference: string) => string;
+    /** Rewrap the rows the provider binds to its host for another host. */
+    readonly rewrap?: Rewrapper<Table, Row>;
+    /** Refuse writes into the resources' content while a transfer copies it. */
+    readonly fence?: Fence<Provisioned>;
+    /** Copy the resources' content at a point in time into a content-addressed store. */
+    readonly snapshot?: Snapshotter<Provisioned>;
+    /** The controllers the host runs beside the provider, such as a prune of resource content. */
+    readonly controllers?: readonly Controller[];
+};
+```
 
 ## Examples
 
@@ -224,7 +267,7 @@ export async function listCustomers(api: ExternalClient): Promise<unknown> {
 
 ### Review a plan
 
-`Plan.classify` reads a plan's risk, and `Plan.digest` names the exact steps an approval covers.
+`Plan.classify` reads a plan's risk, and `Plan.digest` identifies the exact steps an approval covers.
 
 ```ts
 import { Plan } from "@destack/resource";
@@ -257,12 +300,12 @@ const digest = await Plan.digest(plan, BunEnvironment.system.crypto);
 
 ### Terraform and Kubernetes
 
-Kinds follow Kubernetes' custom resources, and providers follow Terraform's.
+Kinds follow Kubernetes' custom resources, and providers follow Terraform.
 Every plan step has a risk, and risky plans wait for approval.
 
-| Prior art                  | `@destack/resource`           | Difference                                                         |
-| -------------------------- | ----------------------------- | ------------------------------------------------------------------ |
-| a CustomResourceDefinition | `defineKind({ provisioned })` | Declared by a package for the packages that use it.                |
-| a Terraform provider       | `Provider`                    | Also opens, fences and snapshots content for transfers.            |
-| `terraform plan`           | `Plan`                        | Each step has a risk, and the space approves a plan by its digest. |
-| a Worker's `env` bindings  | `ResourceContext`             | The same, bound per call.                                          |
+| Prior art                  | `@destack/resource`           | Difference                          |
+| -------------------------- | ----------------------------- | ----------------------------------- |
+| a CustomResourceDefinition | `defineKind({ provisioned })` | declared by a package               |
+| a Terraform provider       | `Provider`                    | also opens, fences and snapshots    |
+| `terraform plan`           | `Plan`                        | a risk per step, approved by digest |
+| a Worker's `env` bindings  | `ResourceContext`             | bound per call                      |
