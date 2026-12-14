@@ -196,10 +196,14 @@ Each kind is a function on `field`, such as `field.date()`.
 | `struct`          | named members, each in its own column                        |
 | `variant`         | one of several kinds of members, its kind in its own column  |
 
-A struct stores each member in its own column, and a variant also stores its kind, so `geo` of the box kind of `form` lands in `formBoxGeo`.
-Each member stores its JSON form, so a struct or variant does not take bytes or 64-bit numbers.
-A variant's kind is a choice, with a title and optionally an icon, description and color, like an enum's values.
-Kinds and members take camelCase keys, since their columns' names join them.
+Structs and variants store each member in its own column:
+
+- **Columns:** a column joins the field, kind and member, so `geo` of the box kind of `form` lands in `formBoxGeo`.
+- **Kinds:** a variant's kind is a choice in its own column, with a title and optionally an icon, description and color, like an enum's values.
+- **Values:** each member stores its JSON form, so a member does not take bytes or 64-bit numbers.
+- **Keys:** kinds and members take camelCase keys, since their columns' names join them.
+
+A shape stores its position as a struct and its form as a variant:
 
 ```ts
 import { t } from "@destack/locale";
