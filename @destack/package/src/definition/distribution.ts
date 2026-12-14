@@ -1,6 +1,5 @@
 import type { Host } from "@destack/environment";
-import { Digest, nth, present, schema } from "@destack/schema";
-import { PackageError } from "../error/index.ts";
+import { Digest, present, schema, Version } from "@destack/schema";
 import { CLOUD_RUNTIMES, COMPUTER_RUNTIMES, type Runtime } from "../runtime/index.ts";
 import { PackageRole } from "./definition.ts";
 import { type PackageId, type PackageRelease, PackageVersion } from "./package.ts";
@@ -114,16 +113,13 @@ export class Distribution {
         return this.releases.get(packageId);
     }
 
-    /** Read the engine version every release ships at, refusing none or several. */
-    version(): string {
-        const versions = new Set([...this.releases.values()].map((each) => each.package.version));
-        if (versions.size !== 1) {
-            throw PackageError.of(
-                "DEFINITION_INVALID",
-                `distribution is invalid: ships versions '${[...versions].join("', '")}', not one`,
-            );
-        }
-
-        return nth([...versions], 0);
+    /** Read the version each release ships at, by package name. */
+    versions(): Record<string, Version> {
+        return Object.fromEntries(
+            [...this.releases.values()].map((each) => [
+                each.package.name,
+                Version.parse(each.package.version),
+            ]),
+        );
     }
 }
