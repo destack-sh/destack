@@ -78,7 +78,12 @@ export function defineConfiguration(
                       }),
                 ...configuration.test,
                 ...(isBrowser
-                    ? { globalSetup: [configuration.test?.globalSetup ?? [], setup].flat() }
+                    ? {
+                          globalSetup: [configuration.test?.globalSetup ?? [], setup].flat(),
+                          // run one browser scenario file at a time so WASM workers do not starve on small runners
+                          fileParallelism: false,
+                          maxConcurrency: 4,
+                      }
                     : {}),
             },
         },
