@@ -172,19 +172,19 @@ function otherValue(
     current: unknown,
 ): JsonValue {
     // take another choice, the other truth, another color, or a number within the limits
-    const { value } = ActionInput.of(name, field);
-    if (value.kind === "choice") {
-        return value.choices.find((choice) => choice.value !== current)?.value ?? "";
-    } else if (value.kind === "boolean") {
+    const { type } = ActionInput.of(name, field);
+    if (type.kind === "choice") {
+        return type.choices.find((choice) => choice.value !== current)?.value ?? "";
+    } else if (type.kind === "boolean") {
         return current !== true;
-    } else if (value.kind === "json" && SchemaReference.root(value.schema) === "style.color") {
+    } else if (type.kind === "json" && SchemaReference.root(type.schema) === "style.color") {
         return CHANGED_COLOR;
-    } else if (value.kind === "json" && SchemaReference.root(value.schema) === "style.palette") {
+    } else if (type.kind === "json" && SchemaReference.root(type.schema) === "style.palette") {
         return [CHANGED_COLOR];
-    } else if (value.kind === "number") {
-        const low = value.minimum ?? 0;
-        const high = value.maximum ?? low + 1;
-        const middle = value.step === 1 ? Math.round((low + high) / 2) : (low + high) / 2;
+    } else if (type.kind === "number") {
+        const low = type.minimum ?? 0;
+        const high = type.maximum ?? low + 1;
+        const middle = type.step === 1 ? Math.round((low + high) / 2) : (low + high) / 2;
 
         return middle === current ? high : middle;
     }
