@@ -271,7 +271,7 @@ const styles = style.create({
         transitionTimingFunction: motion.easingStandard,
     },
     fade: { opacity: 0 },
-    groupAction: { position: "absolute", top: space[3], right: space[3] },
+    groupAction: { position: "absolute", insetBlockStart: space[3], insetInlineEnd: space[3] },
     menu: {
         display: "flex",
         flexDirection: "column",
@@ -296,7 +296,7 @@ const styles = style.create({
         whiteSpace: "nowrap",
         cursor: "pointer",
     },
-    menuAction: { position: "absolute", top: space[1], right: space[1] },
+    menuAction: { position: "absolute", insetBlockStart: space[1], insetInlineEnd: space[1] },
     menuBadge: {
         position: "absolute",
         display: "flex",
