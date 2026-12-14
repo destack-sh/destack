@@ -46,6 +46,7 @@ import {
     VERSION_HEADER,
 } from "@destack/object";
 import { PeerCall } from "./peer.ts";
+import { OriginView } from "./view.ts";
 import { ScopePrimary } from "./primary.ts";
 import accountPackage from "@destack/account/package";
 import type { IdentityKeystore } from "@destack/account/identity";
@@ -385,10 +386,26 @@ export class Gateway {
             "error.message": reported.message,
         });
 
-        // leave a page load's body empty, which the browser draws
-        refused.headers.delete("content-type");
+        // let the page's framers read it
+        const url = new URL(request.url);
+        const headers = new Headers(refused.headers);
+        headers.set("content-security-policy", `frame-ancestors ${OriginView.ancestors(url)}`);
 
-        return new Response(null, refused);
+        // tell a frame's host why the frame shows no app
+        if (ViewState.navigation(request) === "frame") {
+            headers.set("content-type", "text/html; charset=utf-8");
+
+            return new Response(OriginView.refused(url, reported), {
+                status: refused.status,
+                headers,
+            });
+        }
+        // leave a page's body empty, which the browser draws
+        else {
+            headers.delete("content-type");
+
+            return new Response(null, { status: refused.status, headers });
+        }
     }
 
     /** Serve a routed request by its rule: a response, its views, its mount or another site. */

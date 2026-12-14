@@ -3,8 +3,10 @@ import { copyRequest, Pipe } from "@destack/environment";
 import { OriginPath } from "@destack/package";
 import { MediaType, PackageFile } from "@destack/package/file";
 import { BuildManifest } from "@destack/package/manifest";
-import { type Digest, present } from "@destack/schema";
-import { type PageHead, ViewEntry } from "@destack/view/declare";
+import { InstallationOrigin } from "@destack/account/address";
+import type { Failure } from "@destack/error";
+import { type Digest, type JsonValue, present } from "@destack/schema";
+import { type FrameFailure, HOST_PARAMETER, type PageHead, ViewEntry } from "@destack/view/declare";
 import { MachineError } from "../error/index.ts";
 import type { GatewaySpace } from "./gateway.ts";
 import { Memo } from "./memo.ts";
@@ -146,6 +148,38 @@ export class OriginView {
             stylesheets: [],
             preloads: [],
         };
+    }
+
+    /** Read the origins that may frame a page: its own, and a host of its space that it names. */
+    static ancestors(url: URL): string {
+        const host = OriginView.#host(url);
+
+        return host === undefined ? "'self'" : `'self' ${host.origin}`;
+    }
+
+    /** Write the page of a refused frame load, which tells its host of the failure. */
+    static refused(url: URL, failure: Failure): string {
+        // post to the host the page names in its space, escaping the failure for a script
+        const host = OriginView.#host(url);
+        const message: FrameFailure = { destack: "frame.fail", failure };
+        const script =
+            host === undefined
+                ? ""
+                : `parent.postMessage(${OriginView.#scripted(message)}, ${OriginView.#scripted(host.origin)});`;
+
+        return `<!doctype html><script>${script}</script>`;
+    }
+
+    /** Read the host a page names, absent where it names none or one outside its space. */
+    static #host(url: URL): URL | undefined {
+        const host = URL.parse(url.searchParams.get(HOST_PARAMETER) ?? "");
+
+        return host !== null && InstallationOrigin.isSameSpace(url, host) ? host : undefined;
+    }
+
+    /** Write a value as JSON a script element keeps whole, as JSON may hold "</script>". */
+    static #scripted(value: JsonValue): string {
+        return JSON.stringify(value).replaceAll("<", "\\u003c");
     }
 
     /** Write a same-origin redirect location, collapsing leading slashes. */

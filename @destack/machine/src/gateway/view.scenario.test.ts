@@ -269,6 +269,24 @@ test("launch a view of the page's space for its person", async () => {
     );
     const granted = await page.session.granted(principal.installation.reference(spaceId, board.id));
 
+    // load a path no board screen reads, framed by notes and then by another space's origin
+    const missing = new URL(`${loaded.pathname}/nothing${loaded.search}`, local);
+    const stranger = new URL(missing);
+    stranger.searchParams.set("host", "http://elsewhere.space.localhost");
+    const [hosted, foreign] = await Promise.all(
+        [missing, stranger].map(async (url) => {
+            const response = await listener.fetch(
+                new Request(url.href, { headers: { cookie, ...framed } }),
+            );
+
+            return [
+                response.status,
+                response.headers.get("content-security-policy"),
+                await response.text(),
+            ];
+        }),
+    );
+
     expect({
         refused: [refused.status, (await Failure.read(refused)).reason],
         launched: [
@@ -281,6 +299,8 @@ test("launch a view of the page's space for its person", async () => {
         exchanged: [exchanged.status, loaded.pathname, [...loaded.searchParams.keys()]],
         document: [document.status, document.headers.get("content-security-policy")],
         granted: granted?.permissions,
+        hosted,
+        foreign,
     }).toEqual({
         // refuse the board before its person consents, then launch it for them
         refused: [403, "VIEW_GRANT_DENIED"],
@@ -294,6 +314,9 @@ test("launch a view of the page's space for its person", async () => {
             { permission: { packageId: tasks.id, type: "task", name: "read" }, scope: spaceId },
             { permission: { packageId: tasks.id, type: "task", name: "manage" }, scope: spaceId },
         ],
+        // tell notes of a missing screen, and tell another space's origin nothing
+        hosted: [404, `frame-ancestors 'self' ${page.origin}`, refusedPage(page.origin)],
+        foreign: [404, "frame-ancestors 'self'", "<!doctype html><script></script>"],
     });
 });
 test("serve a mounting page the view's context and module", async () => {
@@ -652,3 +675,16 @@ test("serve development scenario pages", async () => {
         ),
     });
 });
+
+/** Write the page a refused board frame answers, which tells its host the screen is missing. */
+function refusedPage(host: string): string {
+    const failure = {
+        code: "NOT_FOUND",
+        reason: "SCREEN_NOT_FOUND",
+        domain: "@destack/machine",
+        message: "screen of '/nothing' not found",
+    };
+    const message = JSON.stringify({ destack: "frame.fail", failure });
+
+    return `<!doctype html><script>parent.postMessage(${message}, ${JSON.stringify(host)});</script>`;
+}
