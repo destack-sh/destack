@@ -228,8 +228,7 @@ export class PlatformBuild implements AsyncDisposable {
                 return PlatformBuild.#image(store, packages, graph, released, kept);
             }
         }
-        // drop kept packages whose images differ from the released ones, as a dependency took the
-        //  new version, until every kept image is its released one
+        // drop kept packages whose image is not the released one
         else if (released !== undefined && versions !== undefined) {
             const exact = Object.entries(versions).filter(
                 ([name]) => images.get(name) === released.get(name)?.image,
