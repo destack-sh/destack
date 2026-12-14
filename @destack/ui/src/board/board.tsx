@@ -93,6 +93,12 @@ export const CARD_TYPE = "card";
 /** A card's edge inside its box, which no scrolling column clips, and its cast shadow below. */
 const CARD_SHADOW = `inset 0 0 0 ${stroke.border} ${shadow.edge}, 0 1px 2px ${shadow.cast}`;
 
+/** The room between a column's edge and its cards. */
+const GUTTER = space[2];
+
+/** The room between a card's edge and its text, where column headers start too. */
+const CARD_INSET = space[3];
+
 /** The height of a card until it is measured, in pixels, two lines in its padding. */
 const CARD_HEIGHT = 64;
 
@@ -144,7 +150,7 @@ const styles = style.create({
         gap: space[2],
         minHeight: size[3],
         paddingBlock: space[1],
-        paddingInlineStart: `calc(${space[2]} + ${space[3]})`,
+        paddingInlineStart: `calc(${GUTTER} + ${CARD_INSET})`,
         paddingInlineEnd: space[2],
         fontWeight: weight.medium,
     },
@@ -187,7 +193,7 @@ const styles = style.create({
     grip: {
         position: "absolute",
         insetInlineStart: 0,
-        width: `calc(${space[2]} + ${space[3]})`,
+        width: `calc(${GUTTER} + ${CARD_INSET})`,
         padding: 0,
         opacity: {
             default: 1,
@@ -201,7 +207,7 @@ const styles = style.create({
         gap: space[2],
         minHeight: space[8],
         overflowY: "auto",
-        paddingInline: space[2],
+        paddingInline: GUTTER,
         paddingBlockStart: `calc(${stroke.ring} + ${stroke.border})`,
         paddingBlockEnd: space[2],
     },
@@ -238,13 +244,13 @@ const styles = style.create({
         gap: space[1],
         width: width.column,
         paddingBlock: space[1],
-        paddingInline: space[2],
+        paddingInline: GUTTER,
     },
     hiddenTitle: {
         display: "flex",
         alignItems: "center",
         minHeight: size[1],
-        paddingInline: space[3],
+        paddingInline: CARD_INSET,
         color: color.mutedForeground,
         fontWeight: weight.medium,
     },
@@ -253,7 +259,7 @@ const styles = style.create({
         alignItems: "center",
         gap: space[2],
         minHeight: size[2],
-        paddingInlineStart: space[3],
+        paddingInlineStart: CARD_INSET,
         paddingInlineEnd: space[1],
         borderRadius: radius[3],
         backgroundColor: color.muted,
@@ -291,7 +297,7 @@ const styles = style.create({
         borderWidth: { default: null, [media.forcedColors]: "1px" },
         borderStyle: { default: null, [media.forcedColors]: "solid" },
         paddingBlock: space[2],
-        paddingInline: space[3],
+        paddingInline: CARD_INSET,
         borderRadius: radius[3],
         backgroundColor: color.card,
         boxShadow: CARD_SHADOW,
@@ -307,9 +313,9 @@ const styles = style.create({
         alignItems: "center",
         gap: space[1],
         paddingBlock: space[1],
-        marginInline: space[2],
+        marginInline: GUTTER,
         marginBlockEnd: space[2],
-        paddingInline: space[3],
+        paddingInline: CARD_INSET,
         borderWidth: 0,
         borderRadius: radius[3],
         backgroundColor: "transparent",
@@ -321,11 +327,11 @@ const styles = style.create({
     composer: {
         display: "block",
         alignSelf: "stretch",
-        marginInline: space[2],
+        marginInline: GUTTER,
         marginBlockEnd: space[2],
         fieldSizing: "content",
         paddingBlock: space[2],
-        paddingInline: space[3],
+        paddingInline: CARD_INSET,
         borderWidth: { default: 0, [media.forcedColors]: "1px" },
         borderRadius: radius[3],
         outlineStyle: "none",

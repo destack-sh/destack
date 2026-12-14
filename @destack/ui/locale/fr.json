@@ -8896,6 +8896,11 @@
             ],
             "translation": "Disposition"
         },
+        "94uevhynzicc": {
+            "source": "Start each column's header and its cards' text at one line.",
+            "locations": ["src/board/board.browser.scenario.tsx"],
+            "translation": "Commencer l'en-tête de chaque colonne et le texte de ses cartes sur une même ligne."
+        },
         "96oyu7ywszmt": {
             "source": "Refuses every part, so the value cannot change now.",
             "locations": ["src/paint-picker/paint-picker.tsx"],

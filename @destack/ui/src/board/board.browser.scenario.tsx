@@ -2,7 +2,7 @@ import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { Board } from "./board.tsx";
 import { viewInteraction } from "@destack/view/scenario";
-import { boardLongBacklog } from "./board.scenario.tsx";
+import { boardLaunch, boardLongBacklog } from "./board.scenario.tsx";
 
 /** The card counts of the columns, from left to right. */
 const counts = { css: "[data-slot=board-column-count]" };
@@ -30,6 +30,25 @@ export const boardWalkLongColumn = defineScenario({
             then: [
                 { focused: {}, is: "Ticket 500" },
                 { texts: counts, is: ["499", "1"] },
+            ],
+        },
+    ],
+});
+
+/** Start each column's header and its cards' text at one line. */
+export const boardAlignHeaders = defineScenario({
+    of: Board,
+    interaction: viewInteraction,
+    name: "alignHeaders",
+    description: t`Start each column's header and its cards' text at one line.`,
+    from: boardLaunch,
+    parameters: {},
+    when: [
+        {
+            wait: 0,
+            then: [
+                { starts: { css: "[data-slot=board-column-header]" }, is: [240, 524, 808] },
+                { starts: { css: "[data-slot=board-item]" }, is: [240, 240, 240, 524, 808] },
             ],
         },
     ],
