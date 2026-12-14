@@ -277,7 +277,9 @@ export function NumberFieldInput(
                     },
                     autocomplete: "off",
                     spellcheck: "false" as const,
-                    "aria-roledescription": locale().render(t.context("title")`Number field`),
+                    get "aria-roledescription"() {
+                        return locale().render(t.context("title")`Number field`);
+                    },
                     onKeyDown: keys,
                     onWheel: wheel,
                     onInput: (event: InputEvent & { readonly currentTarget: HTMLInputElement }) =>

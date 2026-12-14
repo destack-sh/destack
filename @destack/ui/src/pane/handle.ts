@@ -1,6 +1,6 @@
 import { type Direction, type Localization, t } from "@destack/locale";
 import type { Action } from "@destack/object";
-import { handle, placeAt, untrack } from "@destack/view";
+import { type Accessor, handle, placeAt, untrack } from "@destack/view";
 import { Place } from "@destack/object";
 import {
     closePane,
@@ -44,10 +44,10 @@ const FLOAT_COUNT = 6;
 /** List what handles the actions on panes, for their group's `ref`. */
 export function handlePanes(
     group: PaneGroupState,
-    locale: Localization,
+    locale: Accessor<Localization>,
 ): ((element: Element) => void)[] {
     // handle an action on the pane a person is in
-    const direction = (): Direction => locale.direction;
+    const direction = (): Direction => locale().direction;
     const onPane = (
         action: Action,
         isEnabled: (pane: string) => boolean,
@@ -122,13 +122,15 @@ export function handlePanes(
         const own = group.paneAt(element);
         const panes = PaneLayout.panes(group.layout());
         const titles: Record<PaneSide, string> = {
-            start: locale.render(t`A pane before this one`),
-            end: locale.render(t`A pane after this one`),
-            top: locale.render(t`A pane above this one`),
-            bottom: locale.render(t`A pane below this one`),
+            start: locale().render(t`A pane before this one`),
+            end: locale().render(t`A pane after this one`),
+            top: locale().render(t`A pane above this one`),
+            bottom: locale().render(t`A pane below this one`),
         };
         const others = panes.flatMap((pane, index) =>
-            pane.id === own ? [] : [{ value: pane.id, title: locale.render(t`Pane ${index + 1}`) }],
+            pane.id === own
+                ? []
+                : [{ value: pane.id, title: locale().render(t`Pane ${index + 1}`) }],
         );
         const count = PaneLayout.pane(group.layout(), own ?? "")?.items.length ?? 0;
 

@@ -240,7 +240,9 @@ export function Filter(properties: FilterProperties): JSX.Element {
         <FilterContext value={state}>
             {renderElement("div", "filter", rest, styles.filter, {
                 role: "group" as const,
-                "aria-label": locale().render(t.context("title")`Filter`),
+                get "aria-label"() {
+                    return locale().render(t.context("title")`Filter`);
+                },
                 children: (
                     <>
                         <FilterList />

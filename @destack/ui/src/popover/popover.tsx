@@ -919,7 +919,9 @@ export function PopoverClose(properties: PopoverTriggerProperties): JSX.Element 
 
     return renderElement("button", "popover-close", properties, isOwn ? styles.close : [], {
         type: "button",
-        "aria-label": isOwn ? locale().render(t.context("action")`Close`) : undefined,
+        get "aria-label"() {
+            return isOwn ? locale().render(t.context("action")`Close`) : undefined;
+        },
         onClick: (event: MouseEvent) => popover.close(new OpenChange("close-press", event)),
         get children() {
             return contentOr(properties, () => <Icon icon="x" />);

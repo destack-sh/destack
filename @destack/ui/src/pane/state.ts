@@ -302,7 +302,7 @@ export class PaneGroupState {
     }
 
     /** List what handles the actions on its panes, for its element's `ref`. */
-    handlers(locale: Localization): ((element: Element) => void)[] {
+    handlers(locale: Accessor<Localization>): ((element: Element) => void)[] {
         return handlePanes(this, locale);
     }
 
