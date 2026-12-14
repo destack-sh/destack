@@ -29,7 +29,7 @@ import {
 } from "@destack/installation/object";
 import { MethodCall } from "@destack/object";
 import type { CommitSource } from "../installation/build.ts";
-import type { RunnerContext } from "../machine/runner.ts";
+import type { JobContext } from "../machine/runner.ts";
 import { WorkingTree } from "./checkout/index.ts";
 import type { Machine } from "../machine/index.ts";
 import { MachineError } from "../error/index.ts";
@@ -79,7 +79,7 @@ export class Builder {
     /** Compile a build and push it to its space, answering its image. */
     async build(
         id: Identifier<"build">,
-        context: Pick<RunnerContext, "scope" | "call" | "consent" | "signal">,
+        context: Pick<JobContext, "scope" | "call" | "consent" | "signal">,
     ): Promise<CompileOutput> {
         // read the build as the run's actor
         const { scope, signal } = context;

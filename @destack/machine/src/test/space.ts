@@ -108,6 +108,8 @@ import installationPackage, { PUSH_PATH } from "@destack/installation/package";
 import { fixtureBuild, fixtureOutputs, FIXTURE_VERSIONS, imageBuild } from "./build.ts";
 import objectDefinition from "@destack/object/destack.json" with { type: "json" };
 import settingPackage from "@destack/setting/package";
+import workflowPackage from "@destack/workflow/package";
+import { job } from "@destack/workflow";
 import { FORGE, FORGE_HOME_OPTIONS, SOCIAL, VAULT } from "./home.ts";
 import { reference } from "@destack/registry/object";
 import registryPackage from "@destack/registry/package";
@@ -1841,8 +1843,9 @@ export class TestSpace implements AsyncDisposable, TestScope {
         );
         const stack = await MemoryBuild.of(PackageVersion.of(installationPackage), [], crypto);
 
-        // build the setting package's release
+        // build the setting and workflow packages' releases
         const setting = await testBuild(settingPackage, crypto);
+        const workflow = await testBuild(workflowPackage, crypto);
 
         // build the object package's release, which machines link, its kinds' exports loading in process
         const files = new Map([
@@ -1873,7 +1876,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
 
         return {
             home: await image(home),
-            bootstrap: await Promise.all([stack, objectRelease, setting].map(image)),
+            bootstrap: await Promise.all([stack, objectRelease, setting, workflow].map(image)),
             builtins: await Promise.all(builtins.map(image)),
         };
     }
@@ -2180,21 +2183,30 @@ export class TestSpace implements AsyncDisposable, TestScope {
 
     /** Wait for a build's open compile step, which its runner completes or fails. */
     async compileStep(buildId: Identifier<"build">) {
-        // read the build's compile run by its key, then the step it placed and left open
+        // read the build's compile run and its open placed job
         const open = async () => {
+            // read the build's compile run by its key
             const view = this.database.snapshot();
             const run = await view
                 .read(object.compile.run.table)
                 .findFirst({ where: { key: buildId } });
 
-            return run === undefined
+            // follow the step's job identifier to the open job row
+            const step =
+                run === undefined
+                    ? undefined
+                    : await view.read(object.compile.step.table).findFirst({
+                          where: {
+                              parent: { id: run.id },
+                              jobId: { isNotNull: true },
+                              completedAt: { isNull: true },
+                          },
+                      });
+
+            return step?.jobId == null
                 ? undefined
-                : await view.read(object.compile.step.table).findFirst({
-                      where: {
-                          parent: { id: run.id },
-                          function: { isNotNull: true },
-                          completedAt: { isNull: true },
-                      },
+                : await view.read(job.table).findFirst({
+                      where: { id: schema.identifier(job.name).parse(step.jobId) },
                   });
         };
 
@@ -2205,10 +2217,10 @@ export class TestSpace implements AsyncDisposable, TestScope {
             new AbortController().signal,
         );
 
-        return present(await open(), `the open compile step of build '${buildId}'`);
+        return present(await open(), `the open compile job of build '${buildId}'`);
     }
 
-    /** End a build's open compile step as its runner, answering the build once finished. */
+    /** End a build's open compile job as its runner, answering the build once finished. */
     async endCompile(
         runner: TestCaller,
         buildId: Identifier<"build">,
@@ -2216,8 +2228,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
             | { readonly method: "complete"; readonly output: JsonObject }
             | { readonly method: "fail"; readonly failure: Failure },
     ) {
-        // end the step as the runner
-        const { step } = object.compile;
+        // end the job as the runner
         const placed = await this.compileStep(buildId);
         const objects = present(this.#store, `the store of space '${this.id}'`);
         const caller = AccessContext.of(Caller.of(runner.subject), objects.clock.now());
@@ -2225,7 +2236,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
         await objects.mutate(caller, {
             id: RequestId.create(this.machine.environment),
             calls: [
-                step.call(method, { ...step.target({ scope: this.id, id: placed.id }), ...input }),
+                job.call(method, { ...job.target({ scope: this.id, id: placed.id }), ...input }),
             ],
         });
 

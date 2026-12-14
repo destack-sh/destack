@@ -28,6 +28,8 @@ import { settingServer } from "@destack/setting/server";
 import type { BootstrapPackageName } from "@destack/installation/declare";
 import objectPackage from "@destack/object/package";
 import installationPackage from "@destack/installation/package";
+import workflowPackage from "@destack/workflow/package";
+import { implementJob } from "@destack/workflow/server";
 import { implementRestore, implementSnapshot } from "../resource/snapshot.ts";
 import { Binder, ResourceBindingKind } from "../resource/binding.ts";
 import { implementDeployment, implementInstance } from "../deployment/deployment.ts";
@@ -172,6 +174,9 @@ export class SpaceStore {
             stack: this.#stackServer(providers, binder, transfers),
             object: implementPackage(objectPackage, {
                 objects: [implementRole(), implementRelationship()],
+            }),
+            workflow: implementPackage(workflowPackage, {
+                objects: [implementJob()],
             }),
         };
 

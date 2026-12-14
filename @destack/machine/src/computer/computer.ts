@@ -39,7 +39,8 @@ import { type Deriver, type Keychain, type Keyring, LocalKeyring } from "@destac
 import { BunKeychain, type KeychainStore } from "@destack/identity/bun";
 import { mailConnector } from "@destack/mail/transport";
 import { PrintTransport } from "@destack/mail/print";
-import { installation, job } from "@destack/installation/object";
+import { buildCompile, installation } from "@destack/installation/object";
+import { job } from "@destack/workflow";
 import { ResourceContext } from "@destack/resource/context";
 import { Identifier, present, schema } from "@destack/schema";
 import {
@@ -75,8 +76,7 @@ import { BunSpaceStorage } from "../bun/storage.ts";
 import { computer, type MachineEnrollment, signIn } from "./device/object/index.ts";
 import { ENDPOINT_FORMAT, MachineProcess, LOCK_FILE, MachineHome } from "./process/index.ts";
 import { Builder } from "./build.ts";
-import { type JobHandler, MachineRunner, type RunnerFunction } from "../machine/runner.ts";
-import { BUILD_COMPILE } from "../installation/compile.ts";
+import { type JobHandler, MachineRunner } from "../machine/runner.ts";
 import { computerServer, machineWorkload, deviceWorkload } from "./server/workload.ts";
 import { Environment, HostAddress, REQUEST_TIMEOUT_MILLISECONDS } from "@destack/environment";
 import { LineExporter } from "@destack/environment/line";
@@ -202,13 +202,8 @@ export class Computer implements AsyncDisposable {
             // index the machine's build store beside its objects
             tables: LOCAL_BUILD_STORE_TABLES,
         }),
-        // replicate the universe's directory, placed steps, jobs and installations selecting checkouts
-        replicated: [
-            BUILD_COMPILE.workflow.step.table,
-            job.table,
-            installation.table,
-            ...Machine.replicated,
-        ],
+        // replicate the universe's directory, placed jobs and installations selecting checkouts
+        replicated: [job.table, installation.table, ...Machine.replicated],
     });
 
     /** The machine serving its spaces while enrolled. */
@@ -494,28 +489,19 @@ export class Computer implements AsyncDisposable {
                 // build on this machine, in its spaces' repository trees
                 const builder = new Builder(machine, compilers, spaces, options.environment);
 
-                // run placed compiles and space jobs when this machine serves the runner role
-                const functions: Readonly<Record<string, RunnerFunction>> = machine.isRunner
-                    ? {
-                          [BUILD_COMPILE.name]: {
-                              workflow: BUILD_COMPILE.workflow,
-                              run: (input, context) =>
-                                  builder.build(
-                                      BUILD_COMPILE.workflow.input.parse(input).build,
-                                      context,
-                                  ),
-                          },
-                      }
-                    : {};
+                // run placed jobs (including build compiles) when this machine serves the runner role
                 const jobs: Readonly<Record<string, JobHandler>> = machine.isRunner
-                    ? (options.jobs ?? {})
+                    ? {
+                          [buildCompile.name]: (input, context) =>
+                              builder.build(buildCompile.input.parse(input).build, context),
+                          ...options.jobs,
+                      }
                     : {};
                 const runner = new MachineRunner(
                     machine,
-                    functions,
+                    jobs,
                     { builder, environment: options.environment },
                     join(options.directory, "runs"),
-                    jobs,
                 );
 
                 // clear the step directories an earlier process left

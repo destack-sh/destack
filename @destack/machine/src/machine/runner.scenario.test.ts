@@ -1,7 +1,9 @@
 import { principal } from "@destack/access";
 import { Failure } from "@destack/error";
-import installationPackage from "@destack/installation/package";
-import { job } from "@destack/installation/object";
+import { PackageMount, SpaceMount } from "@destack/object";
+import { ObjectCollection } from "@destack/object/client";
+import { job } from "@destack/workflow";
+import workflowPackage from "@destack/workflow/package";
 import { Scope, Subject } from "@destack/sync";
 import { expect, refusal, test } from "@destack/test";
 import { TestComputer } from "../computer/test/computer.ts";
@@ -14,9 +16,9 @@ const WAIT_MILLISECONDS = 15_000;
 test("complete, fail, and cancel jobs with runner permissions", async () => {
     // open a space with an owner and a runner machine
     const fixture = await TestSpace.open();
-    const owner = fixture.as(fixture.owner.subject).client(installationPackage);
+    const owner = fixture.as(fixture.owner.subject).client(workflowPackage);
     const runnerSubject = principal.machine.reference(Scope.universe.id, fixture.machine.id);
-    const runner = fixture.as(runnerSubject).client(installationPackage);
+    const runner = fixture.as(runnerSubject).client(workflowPackage);
     const runnerInput = Subject.object(runnerSubject);
 
     // create three jobs and verify only the assigned runner can complete them
@@ -89,7 +91,16 @@ test("dispatch placed jobs to a runner machine end to end", async () => {
     const { account: accountId } = computer.world.owner;
     await computer.enroll(login, accountId);
     const spaceId = await computer.space(login.id, accountId, "jobs");
-    const client = computer.stack(spaceId, await computer.token(login.id, spaceId));
+    const { credential } = await computer.device.session(login.id);
+    const token = await credential.token(workflowPackage.id, { partition: spaceId });
+    const client = ObjectCollection.http(
+        workflowPackage,
+        {
+            url: `${SpaceMount.url(computer.endpoint, spaceId)}${PackageMount.path(workflowPackage.id)}`,
+            headers: { authorization: `Bearer ${token}` },
+        },
+        computer.device.environment,
+    );
     const runner = Subject.object(
         principal.machine.reference(Scope.universe.id, computer.machine.id),
     );

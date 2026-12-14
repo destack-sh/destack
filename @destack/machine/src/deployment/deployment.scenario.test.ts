@@ -1,4 +1,4 @@
-import { installation, compile } from "@destack/installation/object";
+import { installation } from "@destack/installation/object";
 import { SpacePlacement } from "../space/placement.ts";
 import {
     SERVER_EXPORT,
@@ -39,6 +39,7 @@ import {
     PackageVersion,
     PackageId,
 } from "@destack/package";
+import { job } from "@destack/workflow";
 import settingPackage from "@destack/setting/package";
 import { testHost } from "@destack/test/host";
 import type { Crypto } from "@destack/environment";
@@ -2358,9 +2359,9 @@ test("assign a compile's machine", async () => {
         await database.transaction(
             async (transaction) =>
                 await transaction
-                    .update(compile.step.table)
-                    .set(Table.values(compile.step.table, { runner: subject }))
-                    .where(eq(compile.step.table.id, placed.id)),
+                    .update(job.table)
+                    .set(Table.values(job.table, { runner: subject }))
+                    .where(eq(job.table.id, placed.id)),
         );
 
         return created.id;

@@ -349,7 +349,7 @@ test("run builds on the runner", async () => {
         ownerEnd: [
             "FORBIDDEN",
             "PERMISSION_DENIED",
-            `permission 'compile-step.end' is forbidden: user '${fixture.owner.subject.scope}/${fixture.owner.subject.id}' cannot end compile-step '${ids.space}/${endedStep.id}'`,
+            `permission 'job.end' is forbidden: user '${fixture.owner.subject.scope}/${fixture.owner.subject.id}' cannot end job '${ids.space}/${endedStep.id}'`,
         ],
         unpushed: [
             "failed",

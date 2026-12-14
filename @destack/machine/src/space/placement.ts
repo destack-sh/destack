@@ -5,9 +5,9 @@ import {
     installation,
     installationRevision,
     Installation,
-    job,
     SPACE_PROVIDER,
 } from "@destack/installation/object";
+import { job } from "@destack/workflow";
 import { MAIN_DATABASE } from "@destack/installation/declare";
 import * as accountObject from "@destack/account/object";
 import {
@@ -44,7 +44,6 @@ import { ObjectRemote } from "@destack/object/client";
 import type { ObjectStore } from "@destack/object/server";
 import { AccessContext, Caller, principal, Authorization } from "@destack/access";
 import { Failure } from "@destack/error";
-import { BUILD_COMPILE } from "../installation/compile.ts";
 import { Scheduler } from "../machine/scheduler.ts";
 import type { TelemetryScope } from "@destack/telemetry";
 
@@ -337,12 +336,7 @@ export class SpacePlacement {
                     path: [ASSIGNMENT_PLACEMENT],
                     on: { id: "spaceId" },
                 },
-                // take the space of a placed compile, job, or deployment
-                {
-                    table: BUILD_COMPILE.workflow.step.table,
-                    fields: ["runnerId", "completedAt"],
-                    on: { id: "scope" },
-                },
+                // take the space of a placed job or deployment
                 {
                     table: job.table,
                     fields: ["runnerId", "completedAt"],
@@ -546,20 +540,9 @@ export class SpacePlacement {
         return rows.map((row) => row.machine.id);
     }
 
-    /** List machines actively running compiles, jobs, deployments or checkouts in a space. */
+    /** List machines actively running jobs, deployments or checkouts in a space. */
     async #working(scope: Identifier<"space">): Promise<Identifier<"machine">[]> {
-        const steps = BUILD_COMPILE.workflow.step.table;
-        const [runners, jobs, deployments, developers] = await Promise.all([
-            this.#database
-                .select({ runnerId: steps.runnerId })
-                .from(steps)
-                .where(
-                    and(
-                        eq(steps.scope, scope),
-                        isNotNull(steps.function),
-                        isNull(steps.completedAt),
-                    ),
-                ),
+        const [jobs, deployments, developers] = await Promise.all([
             this.#database
                 .select({ runnerId: job.table.runnerId })
                 .from(job.table)
@@ -586,8 +569,8 @@ export class SpacePlacement {
         ]);
 
         return [
-            ...[...runners, ...jobs].map((row) =>
-                schema.identifier("machine").parse(present(row.runnerId, "a placed step's runner")),
+            ...jobs.map((row) =>
+                schema.identifier("machine").parse(present(row.runnerId, "a placed job's runner")),
             ),
             ...[...deployments, ...developers].flatMap((row) =>
                 row.machineId === null ? [] : [row.machineId],

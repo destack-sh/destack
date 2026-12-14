@@ -84,13 +84,13 @@ test("refuse invalid DESTACK_DATABASE_URL, DESTACK_ENDPOINT, and DESTACK_ROLES",
     );
 });
 
-test("skip runner shapes when no steps or jobs are registered", () => {
+test("skip runner shapes when no jobs are registered", () => {
     // build shapes without and with space jobs
     const machineId = schema
         .identifier("machine")
         .parse("machine-01996ab0-0000-7000-8000-000000000011");
-    const empty = MachineRunner.shapes(machineId, [], false);
-    const withJobs = MachineRunner.shapes(machineId, [], true);
+    const empty = MachineRunner.shapes(machineId, false);
+    const withJobs = MachineRunner.shapes(machineId, true);
 
     expect([empty.length, withJobs.length]).toEqual([0, 2]);
 });

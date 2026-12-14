@@ -1,15 +1,11 @@
 import { principal } from "@destack/access";
 import { present, schema } from "@destack/schema";
-import { build, compile, CompileOutput } from "@destack/installation/object";
+import { build, buildCompile, compile } from "@destack/installation/object";
 import { InstallationError } from "@destack/installation/error";
 import { Scope, Subject } from "@destack/sync";
-import { recorded } from "@destack/workflow";
 import { implementWorkflow } from "@destack/workflow/server";
 import { Failure } from "@destack/error";
 import type { SpacePartition } from "../space/index.ts";
-
-/** The function a runner compiles a build with, which the compile workflow places. */
-export const BUILD_COMPILE = { name: "build.compile", workflow: compile } as const;
 
 /** Serve compiles: each run places its build's compile on a runner and records the outcome. */
 export function implementCompile(space: SpacePartition) {
@@ -42,12 +38,10 @@ export function implementCompile(space: SpacePartition) {
                         );
                     }
                 });
-                const compiled = await step.place(
-                    "compile",
-                    CompileOutput,
-                    { function: BUILD_COMPILE.name, input: recorded(input) },
-                    runner,
-                );
+                const compiled = await step.place("compile", buildCompile, {
+                    input,
+                    machine: runner,
+                });
                 const finished = await step.run("finished", schema.number(), async () =>
                     space.machine.clock.now(),
                 );
