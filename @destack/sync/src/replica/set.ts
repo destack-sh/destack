@@ -223,6 +223,9 @@ const INCLUDING_TABLES = [...FIND_TABLES, replicaKey[TABLE].sqlName];
 /** The SQL name of the replica scope table read by isReplicated. */
 const SCOPE_TABLES = [replicaScope[TABLE].sqlName];
 
+/** The SQL names of the replica metadata tables read by tables. */
+const TABLE_LIST_TABLES = [replicaScope[TABLE].sqlName, replicaSubscription[TABLE].sqlName];
+
 /** A versioned map of cached values valid at unchanged table commit versions. */
 interface VersionedMap<Value> {
     /** The commit versions of the tables when the map was populated. */
@@ -237,6 +240,10 @@ class ReplicaCache {
     #found: VersionedMap<ReplicaRecord | undefined> | undefined;
     /** Cached `including` results by joined scopes. */
     #included: VersionedMap<readonly ReplicaRecord[]> | undefined;
+    /** Cached `tables` listings by reader key. */
+    #tables:
+        | VersionedMap<readonly { readonly scope: string; readonly tables: readonly string[] }[]>
+        | undefined;
     /** Cached living scopes and `(scope, table)` pairs from `replicaScope`. */
     #scopes:
         | {
@@ -283,6 +290,26 @@ class ReplicaCache {
                 read,
             )),
         ];
+    }
+
+    /** Read or populate a `tables` listing when the watch versions its tables. */
+    tables(
+        database: DatabaseConnection,
+        key: string,
+        read: () => Promise<
+            readonly { readonly scope: string; readonly tables: readonly string[] }[]
+        >,
+    ): Promise<readonly { readonly scope: string; readonly tables: readonly string[] }[]> {
+        return this.#read(
+            database,
+            TABLE_LIST_TABLES,
+            () => this.#tables,
+            (next) => {
+                this.#tables = next;
+            },
+            key,
+            read,
+        );
     }
 
     /** Read or populate a keyed entry in a versioned cache map. */
@@ -531,25 +558,35 @@ export class ReplicaSet {
             return [];
         }
 
-        // read what every replica stores, or those a reader sees by their subscriptions
+        // reuse cached replica tables at unchanged commit versions
         const [target, caller] = reader;
-        const rows =
+        const cacheKey =
             target === undefined
-                ? await REPLICA_TABLES.every.select(database)
-                : await (
-                      caller === undefined ? REPLICA_TABLES.readers : REPLICA_TABLES.callers
-                  ).select(database, { target, ...ReplicaSet.#subject(caller) });
+                ? ""
+                : caller === undefined
+                  ? `\0${target}`
+                  : `\0${target}\0${caller.packageId}\0${caller.type}\0${caller.scope}\0${caller.id}`;
 
-        // list each replica's tables by the scopes their rows live in
-        const byReplica = new Map<string, { scope: string; tables: string[] }>();
-        for (const row of rows) {
-            const key = `${row.name} ${row.scope} ${row.living}`;
-            const entry = byReplica.get(key) ?? { scope: row.living, tables: [] };
-            entry.tables.push(row.table);
-            byReplica.set(key, entry);
-        }
+        return await ReplicaSet.#cache(database).tables(database, cacheKey, async () => {
+            // read what every replica stores, or those a reader sees by their subscriptions
+            const rows =
+                target === undefined
+                    ? await REPLICA_TABLES.every.select(database)
+                    : await (
+                          caller === undefined ? REPLICA_TABLES.readers : REPLICA_TABLES.callers
+                      ).select(database, { target, ...ReplicaSet.#subject(caller) });
 
-        return [...byReplica.values()];
+            // list each replica's tables by the scopes their rows live in
+            const byReplica = new Map<string, { scope: string; tables: string[] }>();
+            for (const row of rows) {
+                const key = `${row.name} ${row.scope} ${row.living}`;
+                const entry = byReplica.get(key) ?? { scope: row.living, tables: [] };
+                entry.tables.push(row.table);
+                byReplica.set(key, entry);
+            }
+
+            return [...byReplica.values()];
+        });
     }
 
     /** List the scopes whose rows of a table the replicas have, or those a reader sees. */
@@ -1024,11 +1061,16 @@ export class ReplicaSet {
         const pairs = schema
             .array(schema.tuple([schema.string(), schema.string()]))
             .parse(JSON.parse(stored));
-        const living: ReplicaLiving = {};
+        const living: Record<string, string[]> = {};
         for (const [table, scope] of pairs.toSorted(([, left], [, right]) =>
             left.localeCompare(right),
         )) {
-            living[table] = [...(living[table] ?? []), scope];
+            let scopes = living[table];
+            if (scopes === undefined) {
+                scopes = [];
+                living[table] = scopes;
+            }
+            scopes.push(scope);
         }
 
         return living;
