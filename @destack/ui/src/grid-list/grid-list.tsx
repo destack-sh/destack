@@ -313,40 +313,49 @@ export class GridListState<Item> {
             { equals: (previous, next) => previous.join() === next.join() },
         );
 
-        // change the estimate only when a kept row's size changes
-        const sizes = createMemo(
-            () => {
-                const { keys } = this.#rows();
+        // change the estimate only when a variable-height layout's kept row changes size
+        const estimateSize: Accessor<(index: number) => number> =
+            layout === undefined
+                ? () => () => rowHeight
+                : (() => {
+                      const sizes = createMemo(
+                          () => {
+                              const { keys } = this.#rows();
 
-                return new Map(
-                    this.delegate
-                        .rows()
-                        .flatMap((row, index) =>
-                            row.kind === "cells" && row.size !== undefined
-                                ? [[keys[index] ?? index, row.size.height] as const]
-                                : [],
-                        ),
-                );
-            },
-            {
-                equals: (previous, next) =>
-                    [...next].every(([key, height]) => (previous.get(key) ?? height) === height),
-            },
-        );
+                              return new Map(
+                                  this.delegate
+                                      .rows()
+                                      .flatMap((row, index) =>
+                                          row.kind === "cells" && row.size !== undefined
+                                              ? [[keys[index] ?? index, row.size.height] as const]
+                                              : [],
+                                      ),
+                              );
+                          },
+                          {
+                              equals: (previous, next) =>
+                                  [...next].every(
+                                      ([key, height]) => (previous.get(key) ?? height) === height,
+                                  ),
+                          },
+                      );
+
+                      return createMemo(() => {
+                          // take the height of a row of cells with a size, else the estimate
+                          sizes();
+
+                          return (index: number) => {
+                              const row = untrack(() => this.delegate.rows())[index];
+
+                              return row?.kind === "cells" && row.size !== undefined
+                                  ? row.size.height + gap
+                                  : rowHeight;
+                          };
+                      });
+                  })();
         this.#virtualizer = new Virtualizer({
             count: () => this.delegate.rows().length,
-            estimateSize: createMemo(() => {
-                // take the height of a row of cells with a size, else the estimate
-                sizes();
-
-                return (index: number) => {
-                    const row = untrack(() => this.delegate.rows())[index];
-
-                    return row?.kind === "cells" && row.size !== undefined
-                        ? row.size.height + gap
-                        : rowHeight;
-                };
-            }),
+            estimateSize,
             itemKey: () => {
                 const { keys } = this.#rows();
 

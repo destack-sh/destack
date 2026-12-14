@@ -85,7 +85,7 @@ export class GridDelegate<Item> implements KeyboardDelegate<string> {
             layOut(
                 collection.sections(),
                 collection,
-                breaks ?? ((keys) => linesOf(keys, Math.max(1, columns()))),
+                breaks ?? Math.max(1, columns()),
                 hasEmptySections,
             ),
         );
@@ -202,14 +202,6 @@ function columnBeside(line: GridLine, from: GridLine | undefined, column: number
     return found === -1 ? line.keys.length - 1 : found;
 }
 
-/** Break keys into rows of a count. */
-function linesOf(keys: readonly string[], count: number): readonly GridLine[] {
-    return Array.from({ length: Math.ceil(keys.length / count) }, (_line, i) => ({
-        keys: keys.slice(i * count, (i + 1) * count),
-        size: undefined,
-    }));
-}
-
 /** Read the move a key asks for in a grid. */
 export function gridMoveOf(event: KeyboardEvent, direction: Direction): GridMove | undefined {
     // step along a row in the reading direction, or across the rows
@@ -247,7 +239,7 @@ export function gridMoveOf(event: KeyboardEvent, direction: Direction): GridMove
 function layOut<Item>(
     sections: readonly CollectionSection<Item>[],
     collection: Collection<Item>,
-    breaks: GridBreaks,
+    breaks: number | GridBreaks,
     hasEmptySections: boolean,
 ): GridLayout {
     // lay out every section, placing each key in its row and column
@@ -255,16 +247,53 @@ function layOut<Item>(
     const places = new Map<string, GridPlace>();
     for (const section of sections) {
         // head a section that has items with its name, and one without where empty ones show
-        const keys = section.items.map((item) => collection.keyOf(item));
-        if (section.label !== undefined && (keys.length > 0 || hasEmptySections)) {
+        const items = section.items;
+        if (section.label !== undefined && (items.length > 0 || hasEmptySections)) {
             rows.push({ kind: "heading", key: section.key, label: section.label });
         }
 
-        // place each key in its row
+        // lay out fixed-column sections directly without intermediate line wrappers
+        if (typeof breaks === "number") {
+            const count = breaks;
+            let start = 0;
+            let rowKeys: string[] = [];
+            let rowIndex = rows.length;
+            for (const item of items) {
+                const key = collection.keyOf(item);
+                places.set(key, { row: rowIndex, column: rowKeys.length });
+                rowKeys.push(key);
+                if (rowKeys.length === count) {
+                    rows.push({
+                        kind: "cells",
+                        key: `${section.key}-${String(start)}`,
+                        keys: rowKeys,
+                        size: undefined,
+                    });
+                    start += count;
+                    rowKeys = [];
+                    rowIndex = rows.length;
+                }
+            }
+            if (rowKeys.length > 0) {
+                rows.push({
+                    kind: "cells",
+                    key: `${section.key}-${String(start)}`,
+                    keys: rowKeys,
+                    size: undefined,
+                });
+            }
+            continue;
+        }
+
+        // place each key in its custom-broken row
+        const keys = items.map((item) => collection.keyOf(item));
         let start = 0;
         for (const line of breaks(keys)) {
-            for (const [column, key] of line.keys.entries()) {
-                places.set(key, { row: rows.length, column });
+            const rowIndex = rows.length;
+            let column = 0;
+            for (const key of line.keys) {
+                places.set(key, { row: rowIndex, column });
+                column += 1;
             }
             rows.push({ kind: "cells", key: `${section.key}-${String(start)}`, ...line });
             start += line.keys.length;

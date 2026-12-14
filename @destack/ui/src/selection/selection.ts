@@ -115,16 +115,23 @@ export class Selection {
         [this.#extended, this.#setExtended] = createSignal<string | undefined>(undefined);
 
         // mark each selected value, so a change reruns only the items it flips
+        let previous: ReadonlySet<string> | undefined;
         this.#selected = createProjection<Record<string, boolean>>((draft) => {
+            // update only the values that entered or left since the previous selection
             const selected = new Set(values());
-            for (const name of Object.keys(draft)) {
-                if (!selected.has(name)) {
-                    delete draft[name];
+            if (previous !== undefined) {
+                for (const name of previous) {
+                    if (!selected.has(name)) {
+                        delete draft[name];
+                    }
                 }
             }
             for (const value of selected) {
-                draft[value] = true;
+                if (previous === undefined || !previous.has(value)) {
+                    draft[value] = true;
+                }
             }
+            previous = selected;
         }, {});
     }
 
@@ -147,9 +154,12 @@ export class Selection {
 
     /** List what an action on an item takes: the selection it is in, in order, else the item. */
     targets<Item>(value: string, collection: Collection<Item>): readonly string[] {
-        return this.isSelected(value)
-            ? collection.keys().filter((key) => this.isSelected(key))
-            : [value];
+        if (!this.isSelected(value)) {
+            return [value];
+        }
+        const selected = new Set(this.values());
+
+        return collection.keys().filter((key) => selected.has(key));
     }
 
     /** Report whether a press selects: with a modifier, or always where no press opens. */

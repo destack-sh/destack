@@ -231,6 +231,8 @@ export class ObjectListState<Row extends ObjectRow> {
     readonly #rows: Accessor<ReadonlyMap<string, Row>>;
     /** Every group, each before the groups inside it. */
     readonly #groups: Accessor<readonly ObjectGroup<Row>[]>;
+    /** The identifiers of each group's objects, by group key. */
+    readonly #members: Accessor<ReadonlyMap<string, ReadonlySet<string>>>;
 
     /** Create a list of objects. */
     constructor(options: ObjectListOptions<Row>) {
@@ -264,20 +266,38 @@ export class ObjectListState<Row extends ObjectRow> {
                     }),
                 ),
         );
-        this.#depths = createMemo(
-            () =>
-                new Map(
-                    [...nested().values()].flatMap((rows) =>
-                        rows.map((each) => [each.row.id, each.isLast.length]),
-                    ),
-                ),
-        );
-        this.#rows = createMemo(
-            () =>
-                new Map<string, Row>(
-                    options.groups().flatMap((group) => group.rows.map((row) => [row.id, row])),
-                ),
-        );
+        this.#depths = createMemo(() => {
+            const depths = new Map<string, number>();
+            for (const rows of nested().values()) {
+                for (const each of rows) {
+                    depths.set(each.row.id, each.isLast.length);
+                }
+            }
+
+            return depths;
+        });
+        this.#members = createMemo(() => {
+            const members = new Map<string, ReadonlySet<string>>();
+            for (const group of groups()) {
+                const ids = new Set<string>();
+                for (const row of group.rows) {
+                    ids.add(row.id);
+                }
+                members.set(group.key, ids);
+            }
+
+            return members;
+        });
+        this.#rows = createMemo(() => {
+            const rows = new Map<string, Row>();
+            for (const group of options.groups()) {
+                for (const row of group.rows) {
+                    rows.set(row.id, row);
+                }
+            }
+
+            return rows;
+        });
 
         // list each shown group's objects, none for a folded group or one with groups inside,
         //  heading each group only where the view groups
@@ -392,19 +412,19 @@ export class ObjectListState<Row extends ObjectRow> {
 
     /** Read how many of a group's objects are selected: none, some or all. */
     picked(key: string): "none" | "some" | "all" {
-        // count the group's selected objects
+        // count the selected objects in the group, reading the selection once and no row
         const selection = present(this.grid.selection, "the list's selection");
-        const rows = this.group(key).rows;
-        const count = rows.filter((row) => selection.isSelected(row.id)).length;
+        const members = present(this.#members().get(key), `the group '${key}'`);
+        const count = selection.values().filter((id) => members.has(id)).length;
 
-        return count === 0 ? "none" : count === rows.length ? "all" : "some";
+        return count === 0 ? "none" : count === members.size ? "all" : "some";
     }
 
     /** Select every object of a group, or none of them where all are selected. */
     pickGroup(key: string): void {
         // drop the group's objects where all are selected, else add them to the selection
         const selection = present(this.grid.selection, "the list's selection");
-        const ids = new Set(this.group(key).rows.map((row) => row.id));
+        const ids = present(this.#members().get(key), `the group '${key}'`);
         const others = selection.values().filter((id) => !ids.has(id));
         selection.replace(this.picked(key) === "all" ? others : [...others, ...ids]);
     }
@@ -745,7 +765,7 @@ export function ObjectListGroupCheck(): JSX.Element {
     // check it where all are selected, and mark it where some are
     const locale = useLocale();
     const heading = useHeading();
-    const picked = () => heading.state.picked(heading.group.key);
+    const picked = createMemo(() => heading.state.picked(heading.group.key));
 
     return (
         <span

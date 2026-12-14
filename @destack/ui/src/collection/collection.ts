@@ -61,16 +61,23 @@ export class Collection<Item> {
         this.#index = createMemo(() => layOut(options.sections(), options.key));
 
         // mark each key, so a change reruns only the items that come or go
+        let previous: ReadonlyMap<string, number> | undefined;
         this.#members = createProjection<Record<string, boolean>>((draft) => {
+            // update only the keys that entered or left since the previous layout
             const places = this.#index().places;
-            for (const name of Object.keys(draft)) {
-                if (!places.has(name)) {
-                    delete draft[name];
+            if (previous !== undefined) {
+                for (const name of previous.keys()) {
+                    if (!places.has(name)) {
+                        delete draft[name];
+                    }
                 }
             }
             for (const name of places.keys()) {
-                draft[name] = true;
+                if (previous === undefined || !previous.has(name)) {
+                    draft[name] = true;
+                }
             }
+            previous = places;
         }, {});
     }
 
