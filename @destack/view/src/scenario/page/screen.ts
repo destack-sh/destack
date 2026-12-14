@@ -81,7 +81,7 @@ export class Screen {
 
     /** Read one observation. */
     observe(observation: Observation): JsonValue {
-        // read the focus, a name, a text or a field's value
+        // read the focus, a name, a text, a field's value or where elements start
         if ("focused" in observation) {
             return focusedName();
         } else if ("name" in observation) {
@@ -94,6 +94,8 @@ export class Screen {
             return this.locateAll(observation.texts).map(readText);
         } else if ("value" in observation) {
             return readValue(this.locate(observation.value));
+        } else if ("starts" in observation) {
+            return this.locateAll(observation.starts).map((element) => this.#start(element));
         }
         // read an attribute or a state, whether an element shows, or how many match
         else if ("attribute" in observation) {
@@ -162,6 +164,16 @@ export class Screen {
 
         // take the one match, failing on several, since a person cannot tell which one the step means
         return this.locate(locator);
+    }
+
+    /** Read where an element starts along the line, from the screen's start in its direction. */
+    #start(element: HTMLElement): number {
+        // measure from the left in left-to-right text, else from the right
+        const box = element.getBoundingClientRect();
+        const screen = this.container.getBoundingClientRect();
+        const isRightToLeft = getComputedStyle(element).direction === "rtl";
+
+        return Math.round(isRightToLeft ? screen.right - box.right : box.left - screen.left);
     }
 
     /** Count the elements a locator matches, else its scopes when they are not exactly one. */
