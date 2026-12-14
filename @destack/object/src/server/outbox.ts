@@ -590,11 +590,11 @@ export class Outbox {
         // record the whole push in one transaction, reading the home's followed tables once
         const { database } = this.#store;
         const followed = await this.#store.sink.followedTables(pushed.home);
-        await database.transaction(
+        const batch = await database.transaction(
             async (transaction) => {
                 // acknowledge followed mutations at the watermark, settling unfollowed ones directly
                 const settled: string[] = [];
-                const rejected: string[] = [];
+                const failures: { readonly id: string; readonly error: Failure }[] = [];
                 const acknowledgeOrSettle = async (id: string) => {
                     const tables = found(pushed.written, id);
                     // acknowledge when a replica will confirm the mutation
@@ -621,7 +621,7 @@ export class Outbox {
                     // record a rejected mutation
                     else {
                         await this.prediction.reject(transaction, id, outcome.error);
-                        rejected.push(id);
+                        failures.push({ id, error: outcome.error });
                     }
                 }
 
@@ -631,15 +631,23 @@ export class Outbox {
                 }
 
                 // drop what the rejected left, then settle the unconfirmed and predict the rest again, once
-                if (rejected.length > 0) {
-                    await this.#options.rejected?.(transaction, rejected);
+                if (failures.length > 0) {
+                    await this.#options.rejected?.(
+                        transaction,
+                        failures.map(({ id }) => id),
+                    );
                 }
+                // settle unconfirmed mutations directly
                 if (settled.length > 0) {
                     await this.prediction.settle(transaction, settled);
-                } else if (rejected.length > 0) {
+                }
+                // otherwise replay remaining predictions after rejections
+                else if (failures.length > 0) {
                     await transaction.log.asReplica(() => this.prediction.revert(transaction));
                     await this.prediction.replay(transaction);
                 }
+
+                return { settled, failures };
             },
             { constraints: "deferred" },
         );
@@ -651,6 +659,18 @@ export class Outbox {
         );
         for (const [origin, ended] of published) {
             this.#deliver(origin, ended);
+        }
+
+        // end local waiters settled or rejected in this push
+        for (const id of batch.settled) {
+            if (this.#waiting.has(id) && !this.#queuedAt.has(id)) {
+                this.#end(id, { kind: "settled" });
+            }
+        }
+        for (const { id, error } of batch.failures) {
+            if (this.#waiting.has(id) && !this.#queuedAt.has(id)) {
+                this.#end(id, { kind: "rejected", error });
+            }
         }
     }
 
@@ -692,6 +712,10 @@ export class Outbox {
         try {
             await database.log.waitUntil(
                 async () => {
+                    // stop early once direct settlement ended every waiter
+                    if (this.#waiting.size === 0) {
+                        return true;
+                    }
                     const outcomes = await this.prediction.outcomes(database, [
                         ...this.#waiting.keys(),
                     ]);
