@@ -45,8 +45,8 @@
                 "src/file-item/file-item.tsx",
                 "src/glyph/glyph.tsx",
                 "src/item/item.tsx",
+                "src/panel/panel.tsx",
                 "src/select/select.tsx",
-                "src/sidebar/sidebar.tsx",
                 "src/switch/switch.tsx",
                 "src/toggle/toggle.tsx",
                 "src/value-field/design.scenario.tsx",
@@ -68,11 +68,6 @@
             "source": "{$p0} is larger than {$p1}",
             "locations": ["src/file-item/limits.ts"],
             "translation": "{$p0} ist grösser als {$p1}"
-        },
-        "1oi3djad8hl80": {
-            "source": "How it collapses as a person closes it.",
-            "locations": ["src/sidebar/sidebar.tsx"],
-            "translation": "Wie sie sich einklappt, wenn man sie schliesst."
         },
         "1ooemwog3e9kq": {
             "source": "A picker composed of its search, content and footer, reporting the emoji it picks.",
@@ -196,12 +191,6 @@
             "locations": ["src/popover/popover.scenario.tsx"],
             "translation": "Ein Popover, das die Grösse eines Bildes in einer Notiz bearbeitet."
         },
-        "2zrjbini2675r": {
-            "source": "Off canvas",
-            "context": "option",
-            "locations": ["src/sidebar/sidebar.tsx"],
-            "translation": "Ausserhalb"
-        },
         "34ae83dl5pzw0": {
             "source": "A calendar at the end of October with the thirtieth selected and the fourth as today.",
             "locations": ["src/calendar/calendar.scenario.tsx"],
@@ -291,7 +280,7 @@
         "cdh78eondak1": {
             "source": "Zoom in",
             "context": "action",
-            "locations": ["src/action/action.ts"],
+            "locations": ["src/action/action.ts", "src/canvas/canvas.tsx"],
             "translation": "Vergrössern"
         },
         "m4f2pk5d73yn": {
@@ -326,8 +315,9 @@
             "locations": [
                 "src/avatar/avatar.tsx",
                 "src/button/button.tsx",
+                "src/canvas/action.ts",
                 "src/glyph/glyph.tsx",
-                "src/sidebar/sidebar.tsx",
+                "src/panel/panel.tsx",
                 "src/toggle/toggle.tsx"
             ],
             "translation": "Gross"

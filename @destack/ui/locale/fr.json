@@ -505,11 +505,6 @@
             "locations": ["src/object-group/object-group.scenario.tsx"],
             "translation": "L’icône de chaque étape selon laquelle une liste de notes est groupée, dans la couleur de l’étape."
         },
-        "16hacxal631ba": {
-            "source": "Drag the rail to widen the sidebar, drag it past its narrowest to collapse it, and click it open.",
-            "locations": ["src/sidebar/sidebar.scenario.tsx"],
-            "translation": "Faire glisser le rail pour élargir la barre latérale, au-delà de son minimum pour la replier, et l'ouvrir d'un clic."
-        },
         "16kgvfevgtejf": {
             "source": "New note",
             "context": "action",
@@ -524,7 +519,7 @@
         },
         "16pr7ul85y63n": {
             "source": "How tall the entry is.",
-            "locations": ["src/sidebar/sidebar.tsx"],
+            "locations": ["src/panel/panel.tsx"],
             "translation": "La hauteur de l'entrée."
         },
         "16py7fd4dmqw5": {
@@ -634,7 +629,7 @@
         "18lf19m3o3ddd": {
             "source": "Inset",
             "context": "option",
-            "locations": ["src/item/item.tsx", "src/sidebar/sidebar.tsx"],
+            "locations": ["src/item/item.tsx"],
             "translation": "Incrustée"
         },
         "18zkb4py48y2h": {
@@ -894,12 +889,6 @@
             "locations": ["src/constraint-field/constraint-field.tsx"],
             "translation": "Épingler en haut"
         },
-        "1c2ie9ply3mvm": {
-            "source": "Floating",
-            "context": "option",
-            "locations": ["src/sidebar/sidebar.tsx"],
-            "translation": "Flottante"
-        },
         "1c4pjjropo4r8": {
             "source": "Whether the marker sits in line, above a line or between two.",
             "locations": ["src/marker/marker.tsx"],
@@ -1001,8 +990,7 @@
             "locations": [
                 "src/bubble/bubble.tsx",
                 "src/position/position.ts",
-                "src/sheet/sheet.tsx",
-                "src/sidebar/sidebar.tsx"
+                "src/sheet/sheet.tsx"
             ],
             "translation": "Côté"
         },
@@ -1025,8 +1013,8 @@
                 "src/file-item/file-item.tsx",
                 "src/glyph/glyph.tsx",
                 "src/item/item.tsx",
+                "src/panel/panel.tsx",
                 "src/select/select.tsx",
-                "src/sidebar/sidebar.tsx",
                 "src/switch/switch.tsx",
                 "src/toggle/toggle.tsx",
                 "src/value-field/design.scenario.tsx",
@@ -1058,11 +1046,6 @@
                 "src/position/position.ts"
             ],
             "translation": "Vertical"
-        },
-        "1dyr9bd0i6v2a": {
-            "source": "Whether it sits against the edge, floats, or holds the content inset.",
-            "locations": ["src/sidebar/sidebar.tsx"],
-            "translation": "Si elle est contre le bord, flotte ou porte le contenu incrusté."
         },
         "1ea6c3jrss8mf": {
             "source": "Copy availability",
@@ -1148,12 +1131,6 @@
             "source": "Show the highlighted entry's detail beside the search's entries as the highlight moves.",
             "locations": ["src/command/command.scenario.tsx"],
             "translation": "Afficher le détail de l'entrée en surbrillance à côté des entrées de la recherche pendant que la surbrillance se déplace."
-        },
-        "1f4lpm25trxpy": {
-            "source": "Text",
-            "context": "action",
-            "locations": ["src/canvas/canvas.tsx"],
-            "translation": "Texte"
         },
         "1f4rgdx8swjn5": {
             "source": "A trip's photos as cards, which a person opens and removes.",
@@ -1313,11 +1290,6 @@
             "locations": ["src/link-list/link-list.scenario.tsx"],
             "translation": "Les liens d'une tâche, chacun sous son type tel qu'il est intitulé depuis la tâche."
         },
-        "1gaw56o2y6iwc": {
-            "source": "Collapse and expand the sidebar with its keys.",
-            "locations": ["src/sidebar/sidebar.scenario.tsx"],
-            "translation": "Replier et déplier la barre latérale avec ses touches."
-        },
         "1gc12ir7nsfvu": {
             "source": "An accent's saturation and brightness, its hue kept.",
             "locations": ["src/color-picker/color-picker.scenario.tsx"],
@@ -1328,12 +1300,6 @@
             "context": "option",
             "locations": ["src/diff/diff.tsx"],
             "translation": "Côte à côte"
-        },
-        "1gdfkzekxmfik": {
-            "source": "Collapse",
-            "context": "label",
-            "locations": ["src/sidebar/sidebar.tsx"],
-            "translation": "Repli"
         },
         "1gdlu616edc2o": {
             "source": "CSS's ease out, its control points to drag or move by arrows.",
@@ -1587,11 +1553,7 @@
         "1keao8q2dypf1": {
             "source": "Left",
             "context": "option",
-            "locations": [
-                "src/action/action.ts",
-                "src/position/position.ts",
-                "src/sidebar/sidebar.tsx"
-            ],
+            "locations": ["src/action/action.ts", "src/position/position.ts"],
             "translation": "Gauche"
         },
         "1kevv9f2j9rxt": {
@@ -1796,11 +1758,6 @@
             "locations": ["src/collapsible/collapsible.tsx"],
             "translation": "Si le contenu se place à côté d'une ligne."
         },
-        "1m7mu4fvs97gi": {
-            "source": "Down to its icons.",
-            "locations": ["src/sidebar/sidebar.tsx"],
-            "translation": "Jusqu'à ses seules icônes."
-        },
         "1mbakylli34j5": {
             "source": "Books in sections whose headings stay in view, moved between them by a drag or by keys.",
             "locations": ["src/grid-list/grid-list.scenario.tsx"],
@@ -1862,7 +1819,7 @@
         "1n606d3zfbrua": {
             "source": "Zoom out",
             "context": "action",
-            "locations": ["src/action/action.ts"],
+            "locations": ["src/action/action.ts", "src/canvas/canvas.tsx"],
             "translation": "Dézoomer"
         },
         "1n7sbqvq9tlxl": {
@@ -1978,11 +1935,6 @@
             "context": "action",
             "locations": ["src/value-field/box.tsx"],
             "translation": "Chaque coin"
-        },
-        "1oi3djad8hl80": {
-            "source": "How it collapses as a person closes it.",
-            "locations": ["src/sidebar/sidebar.tsx"],
-            "translation": "Comment elle se replie quand on la ferme."
         },
         "1oiqvv8nr0q09": {
             "source": "When a booking starts, within its season, in a form that needs it.",
@@ -2647,7 +2599,7 @@
         "1wryqygiq9ovn": {
             "source": "Solid",
             "context": "option",
-            "locations": ["src/fill/fill.ts"],
+            "locations": ["src/canvas/canvas.tsx", "src/fill/fill.ts"],
             "translation": "Plein"
         },
         "1ws7z2aob7dkb": {
@@ -3362,12 +3314,6 @@
             "locations": ["src/data-list/data-list.scenario.tsx"],
             "translation": "Les propriétés d'une note, ses étiquettes alignées à part."
         },
-        "25drb5hkgy2q2": {
-            "source": "Box",
-            "context": "action",
-            "locations": ["src/canvas/canvas.tsx"],
-            "translation": "Rectangle"
-        },
         "25fppuedykz5v": {
             "source": "A setup guide rendered from its tree with the elements the tree has.",
             "locations": ["src/content/content.scenario.tsx"],
@@ -3524,11 +3470,6 @@
             "locations": ["src/card/card.scenario.tsx"],
             "translation": "La carte d'une note avec son texte et deux actions dans le pied."
         },
-        "277rcacfsihgc": {
-            "source": "A sidebar's notebook entry, set on its own.",
-            "locations": ["src/sidebar/sidebar.scenario.tsx"],
-            "translation": "L'entrée de carnet d'une barre latérale, réglée à part."
-        },
         "278djtzcuqp6u": {
             "source": "Message",
             "context": "label",
@@ -3594,7 +3535,11 @@
         "27whwt0s6c2mz": {
             "source": "Text",
             "context": "option",
-            "locations": ["src/object-properties/actions.ts", "src/text-editor/block.tsx"],
+            "locations": [
+                "src/canvas/action.ts",
+                "src/object-properties/actions.ts",
+                "src/text-editor/block.tsx"
+            ],
             "translation": "Texte"
         },
         "27wp1l7ib0uf": {
@@ -3666,11 +3611,6 @@
             "source": "Whether the line runs across or down.",
             "locations": ["src/separator/separator.tsx"],
             "translation": "Si la ligne va en travers ou vers le bas."
-        },
-        "28fb260yhzv42": {
-            "source": "Around the main content, which sits on it as a card.",
-            "locations": ["src/sidebar/sidebar.tsx"],
-            "translation": "Autour du contenu principal, posé dessus comme une carte."
         },
         "28fjatpqv2s5u": {
             "source": "An order beside each other, its fields dragged.",
@@ -3946,12 +3886,6 @@
             "locations": ["src/text-editor/bubble.tsx"],
             "translation": "Collez ou saisissez un lien…"
         },
-        "2auvtmva36nvo": {
-            "source": "Inspector",
-            "context": "title",
-            "locations": ["src/sidebar/sidebar.tsx"],
-            "translation": "Inspecteur"
-        },
         "2awoywvz7q4qe": {
             "source": "Whitespace",
             "context": "label",
@@ -4149,12 +4083,6 @@
             "locations": ["src/icon-picker/icon-picker.scenario.tsx"],
             "translation": "L'icône d'un projet choisie dans le jeu d'icônes par catégorie, avec une recherche, une barre des catégories, le nom de l'icône active et une note quand rien ne correspond."
         },
-        "2da5h2unlkkcu": {
-            "source": "Arrow",
-            "context": "action",
-            "locations": ["src/canvas/canvas.tsx"],
-            "translation": "Flèche"
-        },
         "2dabfj597ztl8": {
             "source": "Captions",
             "context": "label",
@@ -4236,7 +4164,6 @@
                 "src/marker/marker.tsx",
                 "src/menu/menu.tsx",
                 "src/select/select.tsx",
-                "src/sidebar/sidebar.tsx",
                 "src/tabs/tabs.tsx",
                 "src/tag-field/tag-field.tsx",
                 "src/toggle/toggle.tsx"
@@ -4299,11 +4226,6 @@
             "context": "action",
             "locations": ["src/editable/editable.tsx"],
             "translation": "Modifier"
-        },
-        "2er4apcgzisuo": {
-            "source": "An app's sidebar of notebooks collapsed to its icons beside its main content.",
-            "locations": ["src/sidebar/sidebar.scenario.tsx"],
-            "translation": "La barre latérale de carnets d'une app, repliée sur ses icônes, à côté de son contenu principal."
         },
         "2erj650e5hidm": {
             "source": "Error",
@@ -4423,11 +4345,6 @@
             "locations": ["src/tag-field/tag-field.scenario.tsx"],
             "translation": "Ajouter une étiquette avec Entrée, y aller avec Retour arrière et la retirer avec un autre."
         },
-        "2g06abaxl4vvd": {
-            "source": "Stays open, as wide as its container.",
-            "locations": ["src/sidebar/sidebar.tsx"],
-            "translation": "Reste ouverte, aussi large que son conteneur."
-        },
         "2g1lgmj645wbj": {
             "source": "The input of each kind of value, with what it gives.",
             "locations": ["src/value-field/value-field.scenario.tsx"],
@@ -4436,7 +4353,11 @@
         "2g7t3g6vmh6hq": {
             "source": "Fill",
             "context": "label",
-            "locations": ["src/motion-field/animation.tsx", "src/value-field/design.scenario.tsx"],
+            "locations": [
+                "src/canvas/canvas.tsx",
+                "src/motion-field/animation.tsx",
+                "src/value-field/design.scenario.tsx"
+            ],
             "translation": "Remplissage"
         },
         "2g91tj477jhbo": {
@@ -4475,12 +4396,6 @@
             "context": "title",
             "locations": ["src/emoji-picker/emoji-picker.tsx", "src/glyph-picker/glyph-picker.tsx"],
             "translation": "Emojis"
-        },
-        "2grp9sx7x1mko": {
-            "source": "Sidebar",
-            "context": "option",
-            "locations": ["src/sidebar/sidebar.tsx"],
-            "translation": "Barre latérale"
         },
         "2gts2de8q24rt": {
             "source": "Language",
@@ -4700,11 +4615,6 @@
             "context": "label",
             "locations": ["src/popover/popover.tsx"],
             "translation": "Popover"
-        },
-        "2jdk1gv98sopg": {
-            "source": "A card apart from the edge.",
-            "locations": ["src/sidebar/sidebar.tsx"],
-            "translation": "Une carte détachée du bord."
         },
         "2jdnk2vvvyi52": {
             "source": "A number its label scrubs, with what it settled on.",
@@ -4951,11 +4861,6 @@
             "source": "A project's color chosen from every swatch, cyan checked.",
             "locations": ["src/color-swatch-picker/color-swatch-picker.scenario.tsx"],
             "translation": "La couleur d'un projet choisie parmi toutes les pastilles, le cyan coché."
-        },
-        "2n00m2y01xx4o": {
-            "source": "The side of the screen it sits on.",
-            "locations": ["src/sidebar/sidebar.tsx"],
-            "translation": "Le côté de l'écran où elle se trouve."
         },
         "2n158dkk1jau1": {
             "source": "Gap",
@@ -5208,7 +5113,7 @@
         "2qal6v2sxt1m0": {
             "source": "Toggle inspector",
             "context": "action",
-            "locations": ["src/sidebar/actions.ts"],
+            "locations": ["src/shell/actions.ts"],
             "translation": "Afficher ou masquer l’inspecteur"
         },
         "2qd95aebiary6": {
@@ -5525,12 +5430,6 @@
             "locations": ["src/value-field/design.scenario.tsx"],
             "translation": "Arrière-plan"
         },
-        "2ulcas2lrg84o": {
-            "source": "Hand",
-            "context": "action",
-            "locations": ["src/canvas/canvas.tsx"],
-            "translation": "Main"
-        },
         "2us8gxnbubhc": {
             "source": "Nudge",
             "context": "action",
@@ -5701,9 +5600,9 @@
             "source": "None",
             "context": "option",
             "locations": [
+                "src/canvas/canvas.tsx",
                 "src/motion-field/animation.tsx",
-                "src/object-display/object-display.tsx",
-                "src/sidebar/sidebar.tsx"
+                "src/object-display/object-display.tsx"
             ],
             "translation": "Aucun"
         },
@@ -5934,12 +5833,6 @@
             "source": "Something that went wrong or cannot be undone.",
             "locations": ["src/alert/alert.tsx"],
             "translation": "Quelque chose qui a mal tourné ou ne peut être annulé."
-        },
-        "2zrjbini2675r": {
-            "source": "Off canvas",
-            "context": "option",
-            "locations": ["src/sidebar/sidebar.tsx"],
-            "translation": "Hors écran"
         },
         "2zuozj9agg6g7": {
             "source": "green",
@@ -6630,9 +6523,9 @@
                 "src/item/item.tsx",
                 "src/marker/marker.tsx",
                 "src/menu/menu.tsx",
+                "src/panel/panel.tsx",
                 "src/select/select.tsx",
                 "src/setting-target/setting-target.tsx",
-                "src/sidebar/sidebar.tsx",
                 "src/switch/switch.tsx",
                 "src/tabs/tabs.tsx",
                 "src/text-editor/actions.ts",
@@ -6691,7 +6584,7 @@
         "39qxhpmwnsynp": {
             "source": "Box",
             "context": "option",
-            "locations": ["src/value-field/value-field.scenario.tsx"],
+            "locations": ["src/canvas/action.ts", "src/value-field/value-field.scenario.tsx"],
             "translation": "Boîte"
         },
         "39qxqql7nt44u": {
@@ -7557,12 +7450,6 @@
             "locations": ["src/filter/state.ts"],
             "translation": "oui"
         },
-        "3jau8jqqwhekb": {
-            "source": "Draw",
-            "context": "action",
-            "locations": ["src/canvas/canvas.tsx"],
-            "translation": "Dessiner"
-        },
         "3jja4pe46yas9": {
             "source": "Tabs narrow to fit their list, their labels cut short.",
             "locations": ["src/tabs/tabs.tsx"],
@@ -7914,7 +7801,7 @@
         "3o4y15akzns2g": {
             "source": "Style",
             "context": "label",
-            "locations": ["src/value-field/stroke.tsx"],
+            "locations": ["src/canvas/canvas.tsx", "src/value-field/stroke.tsx"],
             "translation": "Style"
         },
         "3o6opcl2f78rr": {
@@ -8193,11 +8080,6 @@
             "locations": ["src/file-item/file-item.tsx"],
             "translation": "Envoi de {$p0}"
         },
-        "3ruccufg9n4rh": {
-            "source": "Off the screen.",
-            "locations": ["src/sidebar/sidebar.tsx"],
-            "translation": "Hors de l'écran."
-        },
         "3s8781i0oep7u": {
             "source": "No dates",
             "context": "option",
@@ -8267,6 +8149,7 @@
             "locations": [
                 "src/avatar/avatar.tsx",
                 "src/button/button.tsx",
+                "src/canvas/action.ts",
                 "src/card/card.tsx",
                 "src/command/command.tsx",
                 "src/composer/composer.tsx",
@@ -8274,8 +8157,8 @@
                 "src/file-item/file-item.tsx",
                 "src/glyph/glyph.tsx",
                 "src/item/item.tsx",
+                "src/panel/panel.tsx",
                 "src/select/select.tsx",
-                "src/sidebar/sidebar.tsx",
                 "src/switch/switch.tsx",
                 "src/toggle/toggle.tsx"
             ],
@@ -8405,11 +8288,6 @@
             "locations": ["src/composer/composer.tsx"],
             "translation": "Surélevé"
         },
-        "3u5ak4l4bfj0e": {
-            "source": "An app's sidebar of notebooks beside its main content.",
-            "locations": ["src/sidebar/sidebar.scenario.tsx"],
-            "translation": "La barre latérale de carnets d'une app à côté de son contenu principal."
-        },
         "3u72ika9c3kbj": {
             "source": "Even out the panes",
             "locations": ["src/pane/actions.ts"],
@@ -8476,7 +8354,7 @@
         },
         "3uvnee3ozw1ca": {
             "source": "A notebook's nested section entry, set on its own.",
-            "locations": ["src/sidebar/sidebar.scenario.tsx"],
+            "locations": ["src/panel/panel.scenario.tsx"],
             "translation": "L'entrée de section imbriquée d'un carnet, réglée à part."
         },
         "3v22cwp21afx": {
@@ -8539,7 +8417,7 @@
         "3vvq4fqbsoi0p": {
             "source": "Toggle sidebar",
             "context": "action",
-            "locations": ["src/sidebar/actions.ts", "src/sidebar/sidebar.tsx"],
+            "locations": ["src/shell/actions.ts"],
             "translation": "Afficher ou masquer la barre latérale"
         },
         "3w1e5kbd35k9g": {
@@ -8708,7 +8586,7 @@
             "context": "title",
             "locations": [
                 "src/action/action.ts",
-                "src/sidebar/actions.ts",
+                "src/shell/actions.ts",
                 "src/timeline/actions.ts"
             ],
             "translation": "Vue"
@@ -9122,7 +9000,7 @@
         "cdh78eondak1": {
             "source": "Zoom in",
             "context": "action",
-            "locations": ["src/action/action.ts"],
+            "locations": ["src/action/action.ts", "src/canvas/canvas.tsx"],
             "translation": "Zoomer"
         },
         "cednegprwt93": {
@@ -9249,7 +9127,7 @@
             "locations": [
                 "src/navigation-menu/navigation-menu.tsx",
                 "src/pagination/pagination.tsx",
-                "src/sidebar/sidebar.tsx"
+                "src/panel/panel.tsx"
             ],
             "translation": "Marque le lien vers la page où l'on se trouve."
         },
@@ -9539,7 +9417,7 @@
             "locations": [
                 "src/navigation-menu/navigation-menu.tsx",
                 "src/pagination/pagination.tsx",
-                "src/sidebar/sidebar.tsx"
+                "src/panel/panel.tsx"
             ],
             "translation": "Actif"
         },
@@ -9579,11 +9457,6 @@
             "source": "Turn a shape's box into an arrow, which asks for its end.",
             "locations": ["src/value-field/value-field.scenario.tsx"],
             "translation": "Transformer la boîte d'une forme en flèche, qui demande sa fin."
-        },
-        "h0yvcqr19oc2": {
-            "source": "Against the edge of the screen.",
-            "locations": ["src/sidebar/sidebar.tsx"],
-            "translation": "Contre le bord de l'écran."
         },
         "h1ywzdror3hm": {
             "source": "Saving…",
@@ -10002,11 +9875,7 @@
         "n86zgfxn6nc6": {
             "source": "Right",
             "context": "option",
-            "locations": [
-                "src/action/action.ts",
-                "src/position/position.ts",
-                "src/sidebar/sidebar.tsx"
-            ],
+            "locations": ["src/action/action.ts", "src/position/position.ts"],
             "translation": "Droite"
         },
         "na0w4lht1ix4": {
@@ -10057,7 +9926,7 @@
         "o242eopwqy0t": {
             "source": "Arrow",
             "context": "option",
-            "locations": ["src/value-field/value-field.scenario.tsx"],
+            "locations": ["src/canvas/action.ts", "src/value-field/value-field.scenario.tsx"],
             "translation": "Flèche"
         },
         "o41u1elonqz8": {
@@ -10531,12 +10400,6 @@
             "locations": ["src/object-list/object-list.scenario.tsx"],
             "translation": "Ouvrir l’article de lancement en appuyant dessus."
         },
-        "t6fy6gykmbwu": {
-            "source": "Frame",
-            "context": "action",
-            "locations": ["src/canvas/canvas.tsx"],
-            "translation": "Cadre"
-        },
         "tadhrvnkmgzk": {
             "source": "Add shadow",
             "context": "action",
@@ -10710,12 +10573,6 @@
             "locations": ["src/board/board.tsx", "src/timeline/bar.tsx"],
             "translation": "Afficher {$p0}"
         },
-        "vf0tiakxy9qd": {
-            "source": "Sidebar",
-            "context": "title",
-            "locations": ["src/sidebar/sidebar.tsx"],
-            "translation": "Barre latérale"
-        },
         "vg89br8252u8": {
             "source": "Toggle list",
             "context": "option",
@@ -10738,8 +10595,9 @@
             "locations": [
                 "src/avatar/avatar.tsx",
                 "src/button/button.tsx",
+                "src/canvas/action.ts",
                 "src/glyph/glyph.tsx",
-                "src/sidebar/sidebar.tsx",
+                "src/panel/panel.tsx",
                 "src/toggle/toggle.tsx"
             ],
             "translation": "Grand"
@@ -10964,12 +10822,6 @@
             "locations": ["src/dropdown-menu/dropdown-menu.scenario.tsx"],
             "translation": "Ouvrir un menu déroulant contrôlé par sa propriété open sur son premier élément."
         },
-        "ymdbh1sgyj51": {
-            "source": "Note",
-            "context": "action",
-            "locations": ["src/canvas/canvas.tsx"],
-            "translation": "Note"
-        },
         "ynvkx8r4xrx1": {
             "source": "Text color",
             "context": "action",
@@ -10995,7 +10847,7 @@
         "z35ozljpnivh": {
             "source": "Icon",
             "context": "option",
-            "locations": ["src/empty/empty.tsx", "src/item/item.tsx", "src/sidebar/sidebar.tsx"],
+            "locations": ["src/empty/empty.tsx", "src/item/item.tsx"],
             "translation": "Icône"
         },
         "z3cyslddv1mf": {
