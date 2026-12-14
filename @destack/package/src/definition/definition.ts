@@ -104,7 +104,7 @@ const definition = schema.object({
     $schema: SchemaAddress,
     /** The immutable identity assigned when creating this package. */
     id: PackageId,
-    /** What the package is: a builtin, a library or an app. */
+    /** What the package is: a builtin, a library, an app or a host. */
     role: PackageRole,
     /** The language used by the package. */
     language: Language,
