@@ -81,10 +81,12 @@ export class TextRope {
 
     /** Apply one edit to the span of chunks it names, returning the chunks it makes. */
     apply(edit: TextEdit): TextRope {
-        // apply a multi-chunk deletion or restoration per chunk, last first
-        const parts =
-            "delete" in edit || "restore" in edit ? this.#split(edit) : new Map<number, TextEdit>();
-        if (parts.size > 1) {
+        // apply a deletion or restoration directly to its target chunks, last first
+        if ("delete" in edit || "restore" in edit) {
+            const parts = this.#split(edit);
+            if (parts.size === 0) {
+                return this;
+            }
             const chunks = [...this.chunks];
             const lengths = [...this.lengths];
             for (const [index, part] of [...parts].toSorted(([left], [right]) => right - left)) {
@@ -249,10 +251,10 @@ export class TextRope {
         return this.has({ run: insert.run, offset: insert.start });
     }
 
-    /** Find the chunk containing an element, none when no chunk contains it, in one tight pass. */
+    /** Find the chunk containing an element, none when no chunk contains it. */
     #find(element: TextElement): number | undefined {
         for (const [index, chunk] of this.chunks.entries()) {
-            for (const piece of chunk.runs) {
+            for (const piece of chunk.runsOf(element.run, element.offset, element.offset + 1)) {
                 if (TextSequence.contains(piece, element)) {
                     return index;
                 }
@@ -266,9 +268,25 @@ export class TextRope {
     #split(
         edit: Extract<TextEdit, { readonly delete: unknown } | { readonly restore: unknown }>,
     ): ReadonlyMap<number, TextEdit> {
-        // cut each piece at its placements and group the pieces by chunk
+        // collect only the chunk placements overlapping each target piece
         const pieces = "delete" in edit ? edit.delete : edit.restore;
-        const placed = this.#placements();
+        const ranges = new Map<string, { min: number; max: number }>();
+        for (const piece of pieces) {
+            const start = piece.start;
+            const end = start + TextSequence.length(piece);
+            const current = ranges.get(piece.run);
+            if (current === undefined) {
+                ranges.set(piece.run, { min: start, max: end });
+            } else {
+                if (start < current.min) {
+                    current.min = start;
+                }
+                if (end > current.max) {
+                    current.max = end;
+                }
+            }
+        }
+        const placed = this.#placements(ranges);
         const parts = new Map<number, TextRun[]>();
         for (const piece of pieces) {
             const placements = placed.get(piece.run) ?? [];
@@ -298,22 +316,26 @@ export class TextRope {
         );
     }
 
-    /** List each run's placements by offset. */
-    #placements(): ReadonlyMap<string, readonly Placement[]> {
-        // list each piece's offsets by run
+    /** List each requested run's placements overlapping its target offset range. */
+    #placements(
+        ranges: ReadonlyMap<string, { readonly min: number; readonly max: number }>,
+    ): ReadonlyMap<string, readonly Placement[]> {
+        // collect only placements that intersect each requested run's range
         const placements = new Map<string, Placement[]>();
-        for (const [chunk, sequence] of this.chunks.entries()) {
-            for (const piece of sequence.runs) {
-                const listed = placements.get(piece.run) ?? [];
-                const end = piece.start + TextSequence.length(piece);
-                listed.push({ start: piece.start, end, chunk });
-                placements.set(piece.run, listed);
+        for (const [run, { min, max }] of ranges) {
+            const listed: Placement[] = [];
+            for (const [chunk, sequence] of this.chunks.entries()) {
+                for (const piece of sequence.runsOf(run, min, max)) {
+                    const end = piece.start + TextSequence.length(piece);
+                    if (piece.start < max && end > min) {
+                        listed.push({ start: piece.start, end, chunk });
+                    }
+                }
             }
-        }
-
-        // sort each run's placements
-        for (const listed of placements.values()) {
-            listed.sort((left, right) => left.start - right.start);
+            if (listed.length > 1) {
+                listed.sort((left, right) => left.start - right.start);
+            }
+            placements.set(run, listed);
         }
 
         return placements;

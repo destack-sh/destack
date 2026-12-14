@@ -44,6 +44,8 @@ export class TextSequence {
     readonly runs: readonly TextRun[];
     /** The marks, in the order the store applied them, predicted ones last. */
     readonly marks: readonly TextMark[];
+    /** The runs indexed by run name with their offset bounds, built lazily for chunk lookups. */
+    #runsByName: Map<string, { readonly runs: TextRun[]; min: number; max: number }> | undefined;
 
     /** The visible elements, a node counting as one. */
     get length(): number {
@@ -59,6 +61,44 @@ export class TextSequence {
     constructor(runs: readonly TextRun[] = [], marks: readonly TextMark[] = []) {
         this.runs = runs;
         this.marks = marks;
+    }
+
+    /** Read the pieces of one run in sequence order, skipping when outside an offset range. */
+    runsOf(name: string, min?: number, max?: number): readonly TextRun[] {
+        // index the sequence's runs and offset bounds once on first lookup
+        if (this.#runsByName === undefined) {
+            const indexed = new Map<
+                string,
+                { readonly runs: TextRun[]; min: number; max: number }
+            >();
+            for (const piece of this.runs) {
+                const start = piece.start;
+                const end = start + TextSequence.length(piece);
+                let entry = indexed.get(piece.run);
+                if (entry === undefined) {
+                    entry = { runs: [piece], min: start, max: end };
+                    indexed.set(piece.run, entry);
+                } else {
+                    entry.runs.push(piece);
+                    if (start < entry.min) {
+                        entry.min = start;
+                    }
+                    if (end > entry.max) {
+                        entry.max = end;
+                    }
+                }
+            }
+            this.#runsByName = indexed;
+        }
+        const entry = this.#runsByName.get(name);
+        if (entry === undefined) {
+            return [];
+        }
+        if (min !== undefined && max !== undefined && (entry.min >= max || entry.max <= min)) {
+            return [];
+        }
+
+        return entry.runs;
     }
 
     /** Read the visible text, with U+FFFC for each node. */
@@ -365,19 +405,30 @@ export class TextSequence {
 
     /** Collect the piece edges of some versions by run, in order. */
     static #cuts(versions: readonly TextSequence[]): ReadonlyMap<string, readonly number[]> {
+        // collect start and end offsets per run without flattening the versions into one array
         const cuts = new Map<string, Set<number>>();
-        for (const piece of versions.flatMap((version) => version.runs)) {
-            const listed = cuts.get(piece.run) ?? new Set();
-            listed.add(piece.start).add(piece.start + TextSequence.length(piece));
-            cuts.set(piece.run, listed);
+        for (const version of versions) {
+            for (const piece of version.runs) {
+                let listed = cuts.get(piece.run);
+                if (listed === undefined) {
+                    listed = new Set();
+                    cuts.set(piece.run, listed);
+                }
+                listed.add(piece.start);
+                listed.add(piece.start + TextSequence.length(piece));
+            }
         }
 
-        return new Map(
-            [...cuts].map(([run, listed]) => [
+        // sort each run's cut offsets in ascending order
+        const sorted = new Map<string, readonly number[]>();
+        for (const [run, listed] of cuts) {
+            sorted.set(
                 run,
                 [...listed].toSorted((left, right) => left - right),
-            ]),
-        );
+            );
+        }
+
+        return sorted;
     }
 
     /** Cut runs into segments at the cuts. */
@@ -387,9 +438,21 @@ export class TextSequence {
     ): Segment[] {
         const segments: Segment[] = [];
         for (const piece of runs) {
-            // find the first cut inside the piece; nodes stay whole
-            const listed = cuts.get(piece.run) ?? [];
-            const end = piece.start + TextSequence.length(piece);
+            // reuse whole pieces when no interior cut splits them
+            const listed = cuts.get(piece.run);
+            const length = TextSequence.length(piece);
+            const end = piece.start + length;
+            if ("node" in piece || listed === undefined || listed.length <= 2) {
+                segments.push({
+                    key: `${piece.run}\0${piece.start}`,
+                    piece,
+                    first: { run: piece.run, offset: piece.start },
+                    last: { run: piece.run, offset: end - 1 },
+                });
+                continue;
+            }
+
+            // find the first cut strictly inside the piece
             let low = 0;
             let high = listed.length;
             while (low < high) {
@@ -401,13 +464,13 @@ export class TextSequence {
                 }
             }
 
-            // cut the piece at each cut inside it
+            // cut the piece at each interior cut
             let from = piece.start;
             for (let index = low; from < end; index += 1) {
                 const cut = listed[index];
-                const to = "node" in piece || cut === undefined || cut >= end ? end : cut;
+                const to = cut === undefined || cut >= end ? end : cut;
                 const part: TextRun =
-                    "node" in piece
+                    from === piece.start && to === end
                         ? piece
                         : {
                               run: piece.run,
@@ -924,9 +987,16 @@ export class TextSequence {
 
     /** Set the named pieces of runs to tombstones or back to characters and nodes. */
     #set(named: readonly TextRun[]): TextSequence {
-        // delete or restore each named piece
+        // leave the sequence unchanged when no pieces are named
+        if (named.length === 0) {
+            return this;
+        }
+
+        // delete or restore each named piece, resolving covering pieces in O(1) by run name
+        const namedByRun = TextSequence.#index(named);
         const set = this.#cutAt(named).runs.map((part): TextRun => {
-            const piece = TextSequence.#coverer(named, part);
+            // match the part against indexed pieces of the same run
+            const piece = TextSequence.#covererByRun(namedByRun, part);
             if (piece === undefined) {
                 return part;
             } else if (!("node" in piece) && typeof piece.text === "number") {
@@ -944,9 +1014,14 @@ export class TextSequence {
     /** Move the listed pieces after an element, refusing an element inside them. */
     #move(named: readonly TextRun[], after: TextElement | undefined): TextSequence {
         // split the moved pieces from the rest, in order
+        const namedByRun = TextSequence.#index(named);
         const cut = this.#cutAt(named);
-        const moved = cut.runs.filter((part) => TextSequence.#coverer(named, part) !== undefined);
-        const rest = cut.runs.filter((part) => TextSequence.#coverer(named, part) === undefined);
+        const moved = cut.runs.filter(
+            (part) => TextSequence.#covererByRun(namedByRun, part) !== undefined,
+        );
+        const rest = cut.runs.filter(
+            (part) => TextSequence.#covererByRun(namedByRun, part) === undefined,
+        );
         if (after !== undefined && moved.some((part) => TextSequence.contains(part, after))) {
             throw new RangeError(
                 `move is invalid: element '${after.run}' at ${after.offset} moves`,
@@ -975,11 +1050,12 @@ export class TextSequence {
         named: readonly TextRun[],
     ): { readonly pieces: readonly TextRun[]; readonly after: TextElement | undefined }[] {
         // start a stretch at each listed piece after an unlisted one
+        const namedByRun = TextSequence.#index(named);
         const stretches: { pieces: TextRun[]; after: TextElement | undefined }[] = [];
         let previous: TextRun | undefined;
         let isInside = false;
         for (const part of this.#cutAt(named).runs) {
-            const isNamed = TextSequence.#coverer(named, part) !== undefined;
+            const isNamed = TextSequence.#covererByRun(namedByRun, part) !== undefined;
             if (isNamed && isInside) {
                 stretches.at(-1)?.pieces.push(part);
             } else if (isNamed) {
@@ -1001,20 +1077,99 @@ export class TextSequence {
 
     /** Read the parts of the sequence the named pieces cover, in sequence order, as they stand. */
     #covered(named: readonly TextRun[]): TextRun[] {
+        const namedByRun = TextSequence.#index(named);
+
         return this.#cutAt(named).runs.filter(
-            (part) => TextSequence.#coverer(named, part) !== undefined,
+            (part) => TextSequence.#covererByRun(namedByRun, part) !== undefined,
         );
     }
 
     /** Cut the sequence at the edges of the named pieces, refusing a piece whose end it lacks. */
     #cutAt(named: readonly TextRun[]): TextSequence {
-        // cut before each piece's first element and after its last, a run's elements between them
-        return named.reduce((cut: TextSequence, piece) => {
-            const first = { run: piece.run, offset: piece.start };
-            const last = { run: piece.run, offset: piece.start + TextSequence.length(piece) - 1 };
+        // validate every piece's endpoints and collect interior cut offsets per run in one pass
+        const cutsByRun = new Map<string, Set<number>>();
+        for (const piece of named) {
+            const firstOffset = piece.start;
+            const lastOffset = piece.start + TextSequence.length(piece) - 1;
+            const runs = this.runsOf(piece.run, firstOffset, lastOffset + 1);
+            let hasFirst = false;
+            let hasLast = false;
+            for (const run of runs) {
+                const runEnd = run.start + TextSequence.length(run);
+                if (firstOffset >= run.start && firstOffset < runEnd) {
+                    hasFirst = true;
+                    if (firstOffset > run.start && !("node" in run)) {
+                        let cuts = cutsByRun.get(piece.run);
+                        if (cuts === undefined) {
+                            cuts = new Set();
+                            cutsByRun.set(piece.run, cuts);
+                        }
+                        cuts.add(firstOffset);
+                    }
+                }
+                if (lastOffset >= run.start && lastOffset < runEnd) {
+                    hasLast = true;
+                    const afterLast = lastOffset + 1;
+                    if (afterLast < runEnd && !("node" in run)) {
+                        let cuts = cutsByRun.get(piece.run);
+                        if (cuts === undefined) {
+                            cuts = new Set();
+                            cutsByRun.set(piece.run, cuts);
+                        }
+                        cuts.add(afterLast);
+                    }
+                }
+            }
+            if (!hasFirst) {
+                throw new RangeError(
+                    `sequence has no element '${piece.run}' at offset '${firstOffset}'`,
+                );
+            }
+            if (!hasLast) {
+                throw new RangeError(
+                    `sequence has no element '${piece.run}' at offset '${lastOffset}'`,
+                );
+            }
+        }
+        if (cutsByRun.size === 0) {
+            return this;
+        }
 
-            return cut.#cut(first, "before").#cut(last, "after");
-        }, this);
+        // split affected runs once in a single linear pass
+        const sortedCuts = new Map<string, number[]>();
+        for (const [name, offsets] of cutsByRun) {
+            sortedCuts.set(
+                name,
+                [...offsets].toSorted((left, right) => left - right),
+            );
+        }
+        const next: TextRun[] = [];
+        for (const part of this.runs) {
+            const offsets = sortedCuts.get(part.run);
+            if (offsets === undefined || "node" in part) {
+                next.push(part);
+                continue;
+            }
+            let current: TextRun = part;
+            for (const offset of offsets) {
+                if (offset <= current.start) {
+                    continue;
+                }
+                const cut = offset - current.start;
+                if (cut >= TextSequence.length(current)) {
+                    break;
+                }
+                const [head, tail] = TextSequence.split(current, cut);
+                next.push(head);
+                if (tail === undefined) {
+                    break;
+                }
+                current = tail;
+            }
+            next.push(current);
+        }
+
+        return new TextSequence(next, this.marks);
     }
 
     /** Read the pieces between two visible offsets as lengths. */
@@ -1217,6 +1372,31 @@ export class TextSequence {
                     canonicalize(one) === canonicalize(other))
             );
         });
+    }
+
+    /** Group named pieces by run name for O(1) run lookup. */
+    static #index(named: readonly TextRun[]): Map<string, TextRun[]> {
+        const byRun = new Map<string, TextRun[]>();
+        for (const piece of named) {
+            const list = byRun.get(piece.run);
+            if (list === undefined) {
+                byRun.set(piece.run, [piece]);
+            } else {
+                list.push(piece);
+            }
+        }
+
+        return byRun;
+    }
+
+    /** Find the indexed named piece covering a whole part of the sequence, absent for none. */
+    static #covererByRun(
+        namedByRun: ReadonlyMap<string, readonly TextRun[]>,
+        part: TextRun,
+    ): TextRun | undefined {
+        const candidates = namedByRun.get(part.run);
+
+        return candidates === undefined ? undefined : TextSequence.#coverer(candidates, part);
     }
 
     /** Find the named piece covering a whole part of the sequence, absent for none. */
