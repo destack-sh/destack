@@ -4,12 +4,12 @@ Draw interface icons and app icons.
 
 ## Overview
 
-`@destack/icon` is an icon set with Lucide's names, drawn in one style.
-Most icons also come filled, brands come with their own marks and colors, and each app has its own icon.
+`@destack/icon` is the icon set of Destack, like Lucide with lighter lines and a filled version of most icons.
+You draw interface icons, brand marks in their colors, and app icons in one style.
 
 1. **Names**: draw and store an icon by its name, such as `bell`, `fill/bell` or `app/tasks`.
-2. **Sprites**: draw named icons from symbols each page holds once.
-3. **Brand icons**: draw a brand's mark, in its official color if you like.
+2. **Sprites**: draw named icons from symbols each page includes once.
+3. **Brand icons**: draw a brand's mark, in its official color.
 4. **Declared icons**: declare your package's own icon with `defineIcon`.
 
 For example, this is how you name a bell that fills when it is on.
@@ -26,7 +26,7 @@ export const icon = (isOn: boolean): IconName => (isOn ? "fill/bell" : "bell");
 ### Names
 
 `IconName` types the name of a core, filled or app icon, or a reference to a declared icon, and checks only a name's shape at runtime so stored schemas stay small.
-A name\'s prefix picks its sheet, one generated module of SVG symbols.
+A name's prefix picks its sheet, one generated module of SVG symbols.
 
 | Name          | What it draws    | Sheet           |
 | ------------- | ---------------- | --------------- |
@@ -122,7 +122,7 @@ Use the same grid, stroke and shapes for every icon.
 | Direction  | tools point up to the right, vehicles right |
 
 Mark the parts of a drawing, and the generator fills it.
-Arrows and other icons without a body have no filled version.
+Arrows and other icons without a body do not have a filled version.
 
 | Attribute           | Meaning                        |
 | ------------------- | ------------------------------ |
@@ -132,7 +132,7 @@ Arrows and other icons without a body have no filled version.
 
 ### Drawing brand icons
 
-Draw a brand's outline from its own mark, and keep the mark itself as the filled version.
+Draw a brand's outline from its own mark, and use the mark itself for the filled version.
 
 1. Start from the mark's outline in an open set, such as Tabler's, where one exists.
 2. Reduce a dense mark to a few single lines.
@@ -151,7 +151,6 @@ Draw an app icon with more character than a core icon.
 ### Adding icons
 
 Draw new icons as SVG files, and write variants as rules on their base icon.
-A fix to a base icon then fixes its variants too.
 
 | Icon     | File                                                                                                 | Example                   |
 | -------- | ---------------------------------------------------------------------------------------------------- | ------------------------- |
@@ -161,7 +160,7 @@ A fix to a base icon then fixes its variants too.
 | brand    | `src/core/drawing/brand-<name>.svg`, `src/core/vendor/brand/<name>.svg`, `src/core/catalog/brand.ts` | `brand-github`            |
 | app icon | `src/app/drawing/<name>.svg`                                                                         | `calendar.svg`            |
 
-Add variants for things people act on, and keep each vendored mark's license beside it.
+Add variants for things people act on, and put the license of each vendored mark beside it.
 Then generate the sheets and names, and run the tests.
 
 ```sh
@@ -173,10 +172,10 @@ just test @destack/icon
 
 ### Lucide
 
-Icons use Lucide's names and shapes.
+Icons use the names and shapes of Lucide, with lighter lines and a filled version of most icons.
 
-| Lucide          | `@destack/icon`   | Difference                   |
-| --------------- | ----------------- | ---------------------------- |
-| stroke of 2     | stroke of 1.5     | Lighter lines.               |
-| outline only    | outline and fill  | Most icons also come filled. |
-| each icon drawn | variants as rules | A fix reaches every variant. |
+| Lucide          | `@destack/icon`   | Difference                  |
+| --------------- | ----------------- | --------------------------- |
+| stroke of 2     | stroke of 1.5     | lighter lines               |
+| outline only    | outline and fill  | most icons also filled      |
+| each icon drawn | variants as rules | a fix reaches every variant |
