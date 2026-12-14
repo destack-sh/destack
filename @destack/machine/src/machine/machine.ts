@@ -681,6 +681,7 @@ export class Machine {
             // enroll through the approving person's client with a new key
             await this.identity.enroll(accounts, {
                 ...enrollment,
+                roles: enrollment.roles ?? [...this.roles],
                 accountId: enrolled.accountId,
                 kind: "self",
             });

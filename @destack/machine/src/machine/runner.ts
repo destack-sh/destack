@@ -1,5 +1,7 @@
 import { principal } from "@destack/access";
 import { assignment, placement } from "@destack/account/object";
+import { job } from "@destack/installation/object";
+import installationPackage from "@destack/installation/package";
 import type { LocalGitEnvironment } from "@destack/git/local";
 import type { Select } from "@destack/db";
 import { type Controller, Reconciliation } from "@destack/db/database";
@@ -47,12 +49,33 @@ export interface RunnerFunction {
     readonly run: (input: JsonValue, context: RunnerContext) => Promise<JsonValue>;
 }
 
-/** The machine's runner: it follows the steps placed on it and runs each by its function. */
+/** What a space job handler runs with on this machine. */
+export interface JobContext {
+    /** The machine running it. */
+    readonly machine: Machine;
+    /** The space the job belongs to. */
+    readonly scope: Identifier<"space">;
+    /** The builder compiling on this machine. */
+    readonly builder: Builder;
+    /** A new directory the handler works in, removed after it. */
+    readonly directory: string;
+    /** The host the handler works on. */
+    readonly environment: LocalGitEnvironment & Pick<Machine["environment"], "scheduler">;
+    /** The signal stopping the handler once its job ended elsewhere. */
+    readonly signal: AbortSignal;
+}
+
+/** A handler running a space job by name, from its input to its output. */
+export type JobHandler = (input: JsonValue, context: JobContext) => Promise<JsonValue>;
+
+/** The machine's runner: it follows steps and jobs placed on it and runs each by name. */
 export class MachineRunner {
-    /** The machine whose replicas list the steps. */
+    /** The machine whose replicas list the steps and jobs. */
     readonly #machine: Machine;
-    /** The functions the steps run, by name. */
+    /** The functions the workflow steps run, by name. */
     readonly #functions: Readonly<Record<string, RunnerFunction>>;
+    /** The handlers the space jobs run, by name. */
+    readonly #jobs: Readonly<Record<string, JobHandler>>;
     /** What the functions run with, apart from the step's own call, directory and signal. */
     readonly #context: Pick<RunnerContext, "builder" | "environment">;
     /** The directory of the functions' working directories. */
@@ -63,25 +86,42 @@ export class MachineRunner {
         return this.#context.builder;
     }
 
-    /** Run the steps a machine replicates through the functions it has. */
+    /** Whether the runner handles space jobs. */
+    get hasJobs(): boolean {
+        return Object.keys(this.#jobs).length > 0;
+    }
+
+    /** Run the steps and jobs a machine replicates through the functions it has. */
     constructor(
         machine: Machine,
         functions: Readonly<Record<string, RunnerFunction>>,
         context: Pick<RunnerContext, "builder" | "environment">,
         directory: string,
+        jobs: Readonly<Record<string, JobHandler>> = {},
     ) {
-        // set the machine, the functions, their context and their directory
+        // set the machine, the functions, the job handlers, their context and their directory
         this.#machine = machine;
         this.#functions = functions;
+        this.#jobs = jobs;
         this.#context = context;
         this.#directory = directory;
     }
 
-    /** Follow each workflow's steps placed on a machine, in the spaces it serves or has work in. */
-    static shapes(machineId: Identifier<"machine">, steps: readonly StepType[]): RowShape[] {
-        // follow each step type's steps this machine runs
+    /** Follow steps and jobs placed on a machine, in the spaces it serves or has work in. */
+    static shapes(
+        machineId: Identifier<"machine">,
+        steps: readonly StepType[],
+        includeJobs = false,
+    ): RowShape[] {
+        // follow each step type and space jobs this machine runs
         const runner = Subject.object(principal.machine.reference(Scope.universe.id, machineId));
-        const queries = steps.map((step) => step.query({ scopes: "every", where: { runner } }));
+        const queries = [
+            ...steps.map((step) => step.query({ scopes: "every", where: { runner } })),
+            ...(includeJobs ? [job.query({ scopes: "every", where: { runner } })] : []),
+        ];
+        if (queries.length === 0) {
+            return [];
+        }
 
         return [
             // follow the work in each space the machine serves
@@ -115,9 +155,10 @@ export class MachineRunner {
         return this.workflows.map((workflow) => workflow.step);
     }
 
-    /** Build a controller per workflow running its open placed steps in a store, two at once. */
+    /** Build controllers running open placed steps and space jobs, two at once. */
     controllers(store: Pick<ObjectStore, "authorizer" | "database" | "waitAccess">): Controller[] {
-        return this.workflows.map((workflow) => ({
+        // build one controller per workflow step table
+        const stepControllers: Controller[] = this.workflows.map((workflow) => ({
             name: `destack.runner.${workflow.name}`,
             table: workflow.step.table,
             when: { function: { isNotNull: true }, completedAt: { isNull: true } },
@@ -127,6 +168,74 @@ export class MachineRunner {
                 reconciliation: Reconciliation,
             ) => this.reconcile(workflow, rows, reconciliation, store),
         }));
+        if (!this.hasJobs) {
+            return stepControllers;
+        }
+
+        // add the space job controller when this runner has job handlers
+        const jobController: Controller = {
+            name: "destack.runner.job",
+            table: job.table,
+            when: { completedAt: { isNull: true } },
+            concurrency: RUN_CONCURRENCY,
+            reconcile: (
+                rows: readonly Select<typeof job.table>[],
+                reconciliation: Reconciliation,
+            ) => this.reconcileJob(rows, reconciliation),
+        };
+
+        return [...stepControllers, jobController];
+    }
+
+    /** Run an open space job once, ending it with its handler's output or failure. */
+    async reconcileJob(
+        rows: readonly Select<typeof job.table>[],
+        reconciliation: Reconciliation,
+    ): Promise<void> {
+        // take the reconciled job
+        const [row] = rows;
+        if (row === undefined) {
+            return;
+        }
+
+        // dispatch the job through the shared execution lifecycle
+        const spaceId = schema.identifier("space").parse(row.scope);
+        const remote = await this.#machine.connection({ id: installationPackage.id }, spaceId);
+        const { environment } = this.#machine;
+        await this.#execute({
+            id: row.id,
+            spaceId,
+            functionName: row.function,
+            reconciliation,
+            run: (name, input) =>
+                ObjectRemote.run(remote, job, name, { id: row.id, ...input }, spaceId, environment),
+            isOpen: async () => {
+                const replicated = await this.#machine.database
+                    .snapshot()
+                    .read(job.table)
+                    .findFirst({ where: { id: row.id } });
+
+                return replicated !== undefined && replicated.completedAt === null;
+            },
+            work: async (directory, signal) => {
+                // refuse an unknown job handler name
+                const handler = this.#jobs[row.function];
+                if (handler === undefined) {
+                    throw MachineError.of(
+                        "FUNCTION_NOT_FOUND",
+                        `function '${row.function}' not found`,
+                    );
+                }
+
+                return await handler(row.input, {
+                    ...this.#context,
+                    machine: this.#machine,
+                    scope: spaceId,
+                    directory,
+                    signal,
+                });
+            },
+        });
     }
 
     /** Run an open placed step once, ending it with its function's output or failure. */
@@ -142,15 +251,11 @@ export class MachineRunner {
             return;
         }
 
-        // wait for the writes the step follows
-        const replicas = new ReplicaSet(this.#machine.database);
-        await replicas.waitAfter(reconciliation.after, reconciliation.signal);
-
-        // call the step's methods in its space
+        // dispatch the placed step through the shared execution lifecycle
         const spaceId = schema.identifier("space").parse(row.scope);
         const remote = await this.#machine.connection({ id: workflow.package.id }, spaceId);
         const { environment } = this.#machine;
-        const run = (name: string, input: Record<string, JsonValue>) =>
+        const callStep = (name: string, input: Record<string, JsonValue>) =>
             ObjectRemote.run(
                 remote,
                 workflow.step,
@@ -159,86 +264,114 @@ export class MachineRunner {
                 spaceId,
                 environment,
             );
-
-        // leave a step its space ended already, which a lagging replica still shows open
-        const current = schema
-            .looseObject({ completedAt: schema.number().nullable() })
-            .parse(await run("get", {}));
-        if (current.completedAt !== null) {
-            return;
-        }
-
-        // run its function until the step ended elsewhere, ending it with the output or the failure
-        await Reconciliation.runUntil(
+        await this.#execute({
+            id: row.id,
+            spaceId,
+            functionName: String(row.function),
             reconciliation,
-            async () => {
-                // stop once the replica shows the step ended elsewhere, such as by its run's cancel
+            run: callStep,
+            isOpen: async () => {
                 const replicated = await this.#machine.database
                     .snapshot()
                     .read(workflow.step.table)
                     .findFirst({ where: { id: row.id } });
-                const isOpen = replicated !== undefined && replicated.completedAt === null;
 
-                return isOpen
-                    ? undefined
-                    : MachineError.of("STEP_CANCELLED", `step '${row.id}' was cancelled`);
+                return replicated !== undefined && replicated.completedAt === null;
             },
-            async (signal) => {
-                // give the function its own directory and the step's calls
-                const directory = this.#context.environment.files.join(this.#directory, row.id);
-                const context: RunnerContext = {
+            work: async (directory, signal) => {
+                // refuse a function this workflow lacks
+                const work =
+                    this.#functions[present(row.function, `the function of step '${row.id}'`)];
+                if (work?.workflow !== workflow) {
+                    throw MachineError.of(
+                        "FUNCTION_NOT_FOUND",
+                        `function '${String(row.function)}' not found`,
+                    );
+                }
+
+                return await work.run(row.input, {
                     ...this.#context,
                     machine: this.#machine,
                     scope: spaceId,
                     directory,
                     signal,
-                    call: (call) => run("forward", { call: schema.jsonObject().parse(call) }),
+                    call: (call) => callStep("forward", { call: schema.jsonObject().parse(call) }),
                     consent: (subject) => this.#machine.consent(subject, spaceId, store, signal),
-                };
-                // run the step's function, refusing one this workflow lacks
+                });
+            },
+        });
+    }
+
+    /** Execute a placed step or space job once, ending it with output or failure. */
+    async #execute(task: {
+        readonly id: string;
+        readonly spaceId: Identifier<"space">;
+        readonly functionName: string;
+        readonly reconciliation: Reconciliation;
+        readonly run: (name: string, input: Record<string, JsonValue>) => Promise<JsonValue>;
+        readonly isOpen: () => Promise<boolean>;
+        readonly work: (directory: string, signal: AbortSignal) => Promise<JsonValue>;
+    }): Promise<void> {
+        // wait for the writes this work follows
+        const replicas = new ReplicaSet(this.#machine.database);
+        await replicas.waitAfter(task.reconciliation.after, task.reconciliation.signal);
+
+        // leave work its space ended already, which a lagging replica still shows open
+        const current = schema
+            .looseObject({ completedAt: schema.number().nullable() })
+            .parse(await task.run("get", {}));
+        if (current.completedAt !== null) {
+            return;
+        }
+
+        // run until ended elsewhere, recording output or failure and removing the working directory
+        await Reconciliation.runUntil(
+            task.reconciliation,
+            async () =>
+                (await task.isOpen())
+                    ? undefined
+                    : MachineError.of("STEP_CANCELLED", `step '${task.id}' was cancelled`),
+            async (signal) => {
+                const directory = this.#context.environment.files.join(this.#directory, task.id);
                 try {
-                    const work =
-                        this.#functions[present(row.function, `the function of step '${row.id}'`)];
-                    if (work?.workflow !== workflow) {
-                        throw MachineError.of(
-                            "FUNCTION_NOT_FOUND",
-                            `function '${String(row.function)}' not found`,
-                        );
-                    }
-                    const output = await work.run(row.input, context);
-                    await run("complete", { output });
+                    const output = await task.work(directory, signal);
+                    await task.run("complete", { output });
                 } catch (error) {
-                    // leave an aborted step open, and retry one its space refuses
+                    // leave aborted work open, and retry work its space refuses
                     if (signal.aborted || CallError.of(error)?.code === "SERVICE_UNAVAILABLE") {
                         throw error;
                     }
-                    // read the failure and the attributes its record carries
+
+                    // record failure telemetry and fail the work in its space
                     const failure = Failure.of(error);
                     const scope = TelemetryScope.of(
                         import.meta.destack.package,
                         this.#context.environment.telemetry,
                     );
-                    const attributes = { "destack.step.id": row.id, "destack.space.id": spaceId };
+                    const attributes = {
+                        "destack.step.id": task.id,
+                        "destack.space.id": task.spaceId,
+                    };
 
-                    // record an undeclared failure, a fault in the step's code, with its stack
+                    // record an undeclared failure with its stack
                     if (!Failure.isDeclared(error)) {
                         scope.captureException(error, {
-                            tags: { "destack.step.function": String(row.function) },
+                            tags: { "destack.step.function": task.functionName },
                             attributes,
                         });
                     }
-                    // log a declared failure with its causes, which the step's record alone would keep out of sight
+                    // log a declared failure with its causes
                     else {
                         const causes = Failure.causes(error).slice(1);
                         scope.log.warn("destack.step.failed", {
                             ...attributes,
-                            "destack.step.function": String(row.function),
+                            "destack.step.function": task.functionName,
                             "error.type": failure.code,
                             "error.message": failure.message,
                             [SPAN_CAUSE_ATTRIBUTE]: causes.map((each) => each.message),
                         });
                     }
-                    await run("fail", { failure });
+                    await task.run("fail", { failure });
                 } finally {
                     await this.#context.environment.files.remove(directory, {
                         recursive: true,

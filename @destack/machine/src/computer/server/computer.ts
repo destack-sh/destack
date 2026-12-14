@@ -42,7 +42,7 @@ import { ScopeReceiver } from "./scope.ts";
 import { MachineRunner } from "../../machine/runner.ts";
 import machinePackage from "../../package.ts";
 import { CheckoutServer } from "../checkout/server/index.ts";
-import { installation } from "@destack/installation/object";
+import { installation, job } from "@destack/installation/object";
 import accountPackage from "@destack/account/package";
 import * as accountObject from "@destack/account/object";
 
@@ -277,20 +277,20 @@ export class ComputerServer {
         });
     }
 
-    /** Serve the machine's partition once enrolled: checkouts, replicas and builds. */
+    /** Serve the machine's partition once enrolled: checkouts, replicas, jobs and builds. */
     #implementMachine(checkouts: CheckoutServer): PackageImplementation {
-        // follow the machine's replicas and its builds, and serve its checkouts
+        // follow the machine's replicas, jobs and builds, and serve its checkouts
         const { id } = this.machine;
-        const { steps } = this.runner;
+        const { steps, hasJobs } = this.runner;
 
         return implementPackage(machinePackage, {
             objects: [checkouts.checkout()],
-            follows: [...Machine.follows, ...steps, installation],
+            follows: [...Machine.follows, ...steps, ...(hasJobs ? [job] : []), installation],
             shapes: [
                 // follow the directory, the identities and this machine's placements
                 ...Machine.shapes(id),
-                // follow the steps placed on this machine and the installations selecting its checkouts
-                ...MachineRunner.shapes(id, steps),
+                // follow the steps and jobs placed on this machine and the installations selecting its checkouts
+                ...MachineRunner.shapes(id, steps, hasJobs),
                 ...CheckoutServer.shapes(id),
             ],
             mounts: { development: (request, caller) => checkouts.development(request, caller) },

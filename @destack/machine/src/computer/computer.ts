@@ -22,6 +22,7 @@ import { join } from "node:path";
 import { Install, DISTRIBUTION_DIRECTORY } from "@destack/update";
 import { Toolchain } from "@destack/package/toolchain";
 import { distribution } from "@destack/update/object";
+import { MachineRole } from "@destack/account/object";
 import { MachineKey } from "@destack/account/client";
 import { login, type NativeClient } from "@destack/account/native";
 import { type Server, type ObjectStore, STARTING_RETRY_MILLISECONDS } from "@destack/object/server";
@@ -38,7 +39,7 @@ import { type Deriver, type Keychain, type Keyring, LocalKeyring } from "@destac
 import { BunKeychain, type KeychainStore } from "@destack/identity/bun";
 import { mailConnector } from "@destack/mail/transport";
 import { PrintTransport } from "@destack/mail/print";
-import { installation } from "@destack/installation/object";
+import { installation, job } from "@destack/installation/object";
 import { ResourceContext } from "@destack/resource/context";
 import { Identifier, present, schema } from "@destack/schema";
 import {
@@ -74,7 +75,7 @@ import { BunSpaceStorage } from "../bun/storage.ts";
 import { computer, type MachineEnrollment, signIn } from "./device/object/index.ts";
 import { ENDPOINT_FORMAT, MachineProcess, LOCK_FILE, UniverseHome } from "./process/index.ts";
 import { Builder } from "./build.ts";
-import { MachineRunner } from "../machine/runner.ts";
+import { type JobHandler, MachineRunner, type RunnerFunction } from "../machine/runner.ts";
 import { BUILD_COMPILE } from "../installation/compile.ts";
 import { computerServer, machineWorkload, deviceWorkload } from "./server/workload.ts";
 import { Environment, HostAddress, REQUEST_TIMEOUT_MILLISECONDS } from "@destack/environment";
@@ -129,6 +130,12 @@ export interface ComputerOptions {
     readonly port: number;
     /** The origin peers call the machine at, its loopback listener's by default. */
     readonly endpoint?: string;
+    /** Where the spaces' databases live: SQLite files below the directory, or a Postgres URL. */
+    readonly databases?: "files" | URL;
+    /** The roles the machine serves, `["host", "runner"]` by default. */
+    readonly roles?: readonly MachineRole[];
+    /** Handlers the machine's runner executes for placed space jobs, by name. */
+    readonly jobs?: Readonly<Record<string, JobHandler>>;
     /** The relay routing this machine's names, absent for no tunnel. */
     readonly relay?:
         | {
@@ -195,8 +202,13 @@ export class Computer implements AsyncDisposable {
             // index the machine's build store beside its objects
             tables: LOCAL_BUILD_STORE_TABLES,
         }),
-        // replicate the universe's directory, the steps placed on this machine and the installations selecting its checkouts
-        replicated: [BUILD_COMPILE.workflow.step.table, installation.table, ...Machine.replicated],
+        // replicate the universe's directory, placed steps, jobs and installations selecting checkouts
+        replicated: [
+            BUILD_COMPILE.workflow.step.table,
+            job.table,
+            installation.table,
+            ...Machine.replicated,
+        ],
     });
 
     /** The machine serving its spaces while enrolled. */
@@ -351,7 +363,7 @@ export class Computer implements AsyncDisposable {
                         directory: join(options.directory, "spaces"),
                         endpoint: origin,
                         keyring,
-                        databases: "files",
+                        databases: options.databases ?? "files",
                         ...(options.templates === undefined
                             ? {}
                             : { templates: options.templates }),
@@ -416,7 +428,7 @@ export class Computer implements AsyncDisposable {
                         ),
                     ),
                     targets: COMPUTER_RUNTIMES,
-                    roles: ["host", "runner"],
+                    roles: options.roles ?? ["host", "runner"],
                     isEnforcingEntitlements: false,
                     // serve accounts' hostnames on a managed machine, which their DNS points at
                     isServingHostnames: options.enrollment?.kind === "managed",
@@ -482,21 +494,28 @@ export class Computer implements AsyncDisposable {
                 // build on this machine, in its spaces' repository trees
                 const builder = new Builder(machine, compilers, spaces, options.environment);
 
-                // run the steps placed on this machine by their functions
+                // run placed compiles and space jobs when this machine serves the runner role
+                const functions: Readonly<Record<string, RunnerFunction>> = machine.isRunner
+                    ? {
+                          [BUILD_COMPILE.name]: {
+                              workflow: BUILD_COMPILE.workflow,
+                              run: (input, context) =>
+                                  builder.build(
+                                      BUILD_COMPILE.workflow.input.parse(input).build,
+                                      context,
+                                  ),
+                          },
+                      }
+                    : {};
+                const jobs: Readonly<Record<string, JobHandler>> = machine.isRunner
+                    ? (options.jobs ?? {})
+                    : {};
                 const runner = new MachineRunner(
                     machine,
-                    {
-                        [BUILD_COMPILE.name]: {
-                            workflow: BUILD_COMPILE.workflow,
-                            run: (input, context) =>
-                                builder.build(
-                                    BUILD_COMPILE.workflow.input.parse(input).build,
-                                    context,
-                                ),
-                        },
-                    },
+                    functions,
                     { builder, environment: options.environment },
                     join(options.directory, "runs"),
+                    jobs,
                 );
 
                 // clear the step directories an earlier process left
@@ -1048,7 +1067,7 @@ export class Computer implements AsyncDisposable {
     /** Read the machine's configuration from its release channel and environment. */
     static configure(host: Environment<"process" | "host">): Pick<
         ComputerOptions,
-        "directory" | "universe" | "port" | "relay"
+        "directory" | "universe" | "port" | "endpoint" | "databases" | "roles" | "relay"
     > & {
         /** The directory of the distribution the computer ships: its manifest and its layer. */
         readonly resources: string;
@@ -1074,13 +1093,38 @@ export class Computer implements AsyncDisposable {
             );
         }
 
-        // open a tunnel to the relay at a URL, else to the account region's
+        // read optional public endpoint and database URL for self-hosted servers
+        const endpoint = environment["DESTACK_ENDPOINT"];
+        if (endpoint !== undefined && !URL.canParse(endpoint)) {
+            throw MachineError.of(
+                "CONFIGURATION_BROKEN",
+                `DESTACK_ENDPOINT is not a URL: '${endpoint}'`,
+            );
+        }
+        const databaseUrl = environment["DESTACK_DATABASE_URL"];
+        if (databaseUrl !== undefined && !URL.canParse(databaseUrl)) {
+            throw MachineError.of(
+                "CONFIGURATION_BROKEN",
+                `DESTACK_DATABASE_URL is not a URL: '${databaseUrl}'`,
+            );
+        }
+        const databases: ComputerOptions["databases"] =
+            databaseUrl === undefined ? "files" : new URL(databaseUrl);
+
+        // parse optional comma-separated roles, refusing unknown or empty values
+        const roles = Computer.#parseRoles(environment["DESTACK_ROLES"]);
+
+        // open a tunnel to the relay at a URL, else to the account region's unless a public endpoint is set
         const url = environment["DESTACK_RELAY"];
         if (url !== undefined && !URL.canParse(url)) {
             throw MachineError.of("CONFIGURATION_BROKEN", `DESTACK_RELAY is not a URL: '${url}'`);
         }
         const relay: ComputerOptions["relay"] =
-            url === undefined ? { kind: "region" } : { kind: "url", url };
+            url !== undefined
+                ? { kind: "url", url }
+                : endpoint === undefined
+                  ? { kind: "region" }
+                  : undefined;
 
         // ship the distribution the environment names, else the one in a release's resources
         const { executable, runtime } = host.process;
@@ -1099,9 +1143,46 @@ export class Computer implements AsyncDisposable {
             directory: home.directory,
             universe,
             port,
+            databases,
+            ...(endpoint === undefined ? {} : { endpoint }),
+            ...(roles === undefined ? {} : { roles }),
             ...(relay === undefined ? {} : { relay }),
             resources,
         };
+    }
+
+    /** Parse comma-separated machine roles from the environment, refusing empty or unknown ones. */
+    static #parseRoles(configured: string | undefined): readonly MachineRole[] | undefined {
+        if (configured === undefined) {
+            return undefined;
+        }
+
+        // split and require at least one role
+        const entries = configured
+            .split(",")
+            .map((entry) => entry.trim())
+            .filter((entry) => entry.length > 0);
+        if (entries.length === 0) {
+            throw MachineError.of(
+                "CONFIGURATION_BROKEN",
+                `DESTACK_ROLES is empty: '${configured}'`,
+            );
+        }
+
+        // validate each role and deduplicate
+        const parsed = entries.map((entry) => {
+            const role = MachineRole.safeParse(entry);
+            if (!role.success) {
+                throw MachineError.of(
+                    "CONFIGURATION_BROKEN",
+                    `DESTACK_ROLES has an invalid role: '${entry}'`,
+                );
+            }
+
+            return role.data;
+        });
+
+        return [...new Set(parsed)];
     }
 
     /** Choose where the machine stores its keys: the keychain, else files on a headless Linux. */
@@ -1169,6 +1250,11 @@ export class Computer implements AsyncDisposable {
             environment,
             universe: configuration.universe,
             port,
+            ...(configuration.endpoint === undefined ? {} : { endpoint: configuration.endpoint }),
+            ...(configuration.databases === undefined
+                ? {}
+                : { databases: configuration.databases }),
+            ...(configuration.roles === undefined ? {} : { roles: configuration.roles }),
             ...(configuration.relay === undefined ? {} : { relay: configuration.relay }),
             ...bundle,
             manifest,

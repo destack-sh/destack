@@ -115,6 +115,10 @@ export interface TestComputerOptions {
     readonly localObjects?: Readonly<Record<string, ObjectType>>;
     /** The state directory to start over, a fresh one by default. */
     readonly directory?: string;
+    /** The roles the machine serves, `["host", "runner"]` by default. */
+    readonly roles?: ComputerOptions["roles"];
+    /** Handlers the machine's runner executes for placed space jobs, by name. */
+    readonly jobs?: ComputerOptions["jobs"];
     /** The secrets of the keychains to start with, by service and name, none by default. */
     readonly keychains?: Readonly<Record<string, Readonly<Record<string, string>>>>;
 }
@@ -371,6 +375,8 @@ export class TestComputer implements AsyncDisposable {
             universe: universe.origin,
             port,
             ...(declared === undefined ? {} : { endpoint: declared }),
+            ...(options.roles === undefined ? {} : { roles: options.roles }),
+            ...(options.jobs === undefined ? {} : { jobs: options.jobs }),
             ...(options.relay === undefined ? {} : { relay: options.relay }),
             localObjects: options.localObjects ?? {},
             keychain,

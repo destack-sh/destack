@@ -5,6 +5,7 @@ import {
     installation,
     installationRevision,
     Installation,
+    job,
     SPACE_PROVIDER,
 } from "@destack/installation/object";
 import { MAIN_DATABASE } from "@destack/installation/declare";
@@ -336,9 +337,14 @@ export class SpacePlacement {
                     path: [ASSIGNMENT_PLACEMENT],
                     on: { id: "spaceId" },
                 },
-                // take the space of a placed compile or deployment
+                // take the space of a placed compile, job, or deployment
                 {
                     table: BUILD_COMPILE.workflow.step.table,
+                    fields: ["runnerId", "completedAt"],
+                    on: { id: "scope" },
+                },
+                {
+                    table: job.table,
                     fields: ["runnerId", "completedAt"],
                     on: { id: "scope" },
                 },
@@ -540,10 +546,10 @@ export class SpacePlacement {
         return rows.map((row) => row.machine.id);
     }
 
-    /** List machines actively running compiles, deployments or checkouts in a space. */
+    /** List machines actively running compiles, jobs, deployments or checkouts in a space. */
     async #working(scope: Identifier<"space">): Promise<Identifier<"machine">[]> {
         const steps = BUILD_COMPILE.workflow.step.table;
-        const [runners, deployments, developers] = await Promise.all([
+        const [runners, jobs, deployments, developers] = await Promise.all([
             this.#database
                 .select({ runnerId: steps.runnerId })
                 .from(steps)
@@ -554,6 +560,10 @@ export class SpacePlacement {
                         isNull(steps.completedAt),
                     ),
                 ),
+            this.#database
+                .select({ runnerId: job.table.runnerId })
+                .from(job.table)
+                .where(and(eq(job.table.scope, scope), isNull(job.table.completedAt))),
             this.#database
                 .select({ machineId: deployment.table.machineId })
                 .from(deployment.table)
@@ -576,7 +586,7 @@ export class SpacePlacement {
         ]);
 
         return [
-            ...runners.map((row) =>
+            ...[...runners, ...jobs].map((row) =>
                 schema.identifier("machine").parse(present(row.runnerId, "a placed step's runner")),
             ),
             ...[...deployments, ...developers].flatMap((row) =>
