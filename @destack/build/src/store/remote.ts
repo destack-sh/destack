@@ -116,7 +116,7 @@ export class RemoteBuildStore {
         return BuildImage.parse(JSON.parse(text));
     }
 
-    /** List the files the build the URL is below attached, as OCI's referrers API lists them. */
+    /** List the files attached to the build below the URL, through OCI's referrers API. */
     async attachments(): Promise<PackageFile[]> {
         const response = await this.#send(new Request(`${this.url}attachments/`));
 

@@ -414,7 +414,7 @@ export class BuildStore<
         return row !== undefined;
     }
 
-    /** Tell which of some blobs the store has, one flag per digest, its layer's among them. */
+    /** Report which of some blobs the store has, one flag per digest, its layer's among them. */
     async has(digests: readonly Digest[]): Promise<boolean[]> {
         const located = await this.locate(digests);
 
@@ -1094,7 +1094,7 @@ export class BuildStore<
         return await host.link(image, (digest) => this.get(digest));
     }
 
-    /** Read a stored image's blob once, as images never change, recorded or not. */
+    /** Read a stored image's blob once, since an image is immutable, recorded or not. */
     image(digest: Digest): Promise<BuildImage> {
         // take a layered image as the layer parses it for every store over it
         const layered = this.layer.image(digest);
@@ -1137,7 +1137,7 @@ export class BuildStore<
         return await BuildImage.entries(image, (digest) => this.get(digest));
     }
 
-    /** Record an image whose blobs the store has, as a moved space's: its builds, then it. */
+    /** Record an image whose blobs the store has, such as a moved space's, its builds first. */
     async record(digest: Digest): Promise<void> {
         // read the image from the blobs
         const stream = BuildStore.#readable(this.blobs.read(digest));

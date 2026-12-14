@@ -251,7 +251,7 @@ export class Workspace {
         );
     }
 
-    /** Install a directory's dependencies, answering the lockfile. */
+    /** Install a directory's dependencies, returning the lockfile. */
     static async install(
         directory: string,
         environment: Environment<"files" | "process">,
