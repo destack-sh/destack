@@ -890,13 +890,19 @@
         "1c0cmku830pzu": {
             "source": "Y",
             "context": "label",
-            "locations": ["src/color-picker/control.ts"],
+            "locations": [
+                "src/color-picker/control.ts",
+                "src/value-field/value-field.scenario.tsx"
+            ],
             "translation": "Y"
         },
         "1c0cmyvbzus0d": {
             "source": "X",
             "context": "label",
-            "locations": ["src/color-picker/control.ts"],
+            "locations": [
+                "src/color-picker/control.ts",
+                "src/value-field/value-field.scenario.tsx"
+            ],
             "translation": "X"
         },
         "1c2c7z1mmtw9t": {
@@ -1197,7 +1203,7 @@
         },
         "1fkid8hxxtfdg": {
             "source": "The sky over Zurich just after sunset, warm in the west.",
-            "locations": ["src/canvas/canvas.scenario.tsx"],
+            "locations": ["src/backdrop/backdrop.scenario.tsx"],
             "translation": "Der Himmel über Zürich kurz nach Sonnenuntergang, warm im Westen."
         },
         "1foba577lfogn": {
@@ -1881,7 +1887,7 @@
         "1n7sbqvq9tlxl": {
             "source": "Rectangle",
             "context": "option",
-            "locations": ["src/cropper/cropper.tsx"],
+            "locations": ["src/cropper/cropper.tsx", "src/value-field/value-field.scenario.tsx"],
             "translation": "Rechteck"
         },
         "1n8g4obvtyu7n": {
@@ -2775,7 +2781,8 @@
                 "src/player/player.tsx",
                 "src/toast/toast.tsx",
                 "src/value-field/design.scenario.tsx",
-                "src/value-field/stroke.tsx"
+                "src/value-field/stroke.tsx",
+                "src/value-field/value-field.scenario.tsx"
             ],
             "translation": "Position"
         },
@@ -5787,7 +5794,7 @@
         },
         "2y5yxd9xynrn9": {
             "source": "The sky over Zurich late in the evening, its stars out.",
-            "locations": ["src/canvas/canvas.scenario.tsx"],
+            "locations": ["src/backdrop/backdrop.scenario.tsx"],
             "translation": "Der Himmel über Zürich spät am Abend, mit seinen Sternen."
         },
         "2y6hvvikyrl1t": {
@@ -6868,7 +6875,7 @@
         },
         "3boo3czvdzm3p": {
             "source": "The sky over Zurich at noon, a clean day's blue.",
-            "locations": ["src/canvas/canvas.scenario.tsx"],
+            "locations": ["src/backdrop/backdrop.scenario.tsx"],
             "translation": "Der Himmel über Zürich am Mittag, in klarem Tagesblau."
         },
         "3bry4x69ubd8w": {
@@ -7412,7 +7419,8 @@
                 "src/timing-field/timing-field.tsx",
                 "src/value-field/dimension.tsx",
                 "src/value-field/filter.tsx",
-                "src/value-field/shadow.tsx"
+                "src/value-field/shadow.tsx",
+                "src/value-field/structure.tsx"
             ],
             "translation": "Art"
         },

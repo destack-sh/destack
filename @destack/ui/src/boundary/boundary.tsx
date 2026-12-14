@@ -1,11 +1,11 @@
 import { type JSX, useLocale } from "@destack/view";
-import { type ErrorFallbackProperties, ViewState } from "@destack/view/declare";
+import { type ViewErroredProperties, ViewState } from "@destack/view/declare";
 import { Button } from "../button/index.ts";
 import { Icon } from "../icon/index.ts";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../tooltip/index.ts";
 
 /** Render a boundary's failure as a mark that retries its children. */
-export function BoundaryFailure(properties: ErrorFallbackProperties): JSX.Element {
+export function BoundaryFailure(properties: ViewErroredProperties): JSX.Element {
     // read the failure's text
     const locale = useLocale();
     const described = () => ViewState.describe(ViewState.of(properties.failure));

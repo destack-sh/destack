@@ -15,7 +15,7 @@ import {
     useLocale,
     useActionContext,
 } from "@destack/view";
-import { type ErrorFallbackProperties, ViewState } from "@destack/view/declare";
+import { type ViewErroredProperties, ViewState } from "@destack/view/declare";
 import { ActionButton } from "../action/index.ts";
 import { Button } from "../button/index.ts";
 import {
@@ -69,7 +69,7 @@ export function ObjectViewStatus<Row extends ObjectRow>(
     const query = () => properties.query;
 
     return (
-        <Boundary fallback={ObjectViewError}>
+        <Boundary fallback={ObjectViewErrored}>
             <Loading fallback={<ObjectViewLoading />}>
                 <Switch>
                     {/* Rows, or the empty groups the view keeps */}
@@ -105,7 +105,7 @@ export function ObjectViewLoading(): JSX.Element {
 }
 
 /** Render the state a failure left a query in, and a retry where it may pass. */
-export function ObjectViewError(properties: ErrorFallbackProperties): JSX.Element {
+export function ObjectViewErrored(properties: ViewErroredProperties): JSX.Element {
     // read how the state the failure left reads
     const locale = useLocale();
     const described = () => ViewState.describe(ViewState.of(properties.failure));

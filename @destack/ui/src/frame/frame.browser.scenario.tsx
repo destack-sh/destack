@@ -46,10 +46,12 @@ const notes = defineView({
 });
 
 /** The notes' screen and panel, loaded, drawing nothing while one waits or fails. */
-const loaded = new ViewScreens(new Map([[groceries, Groceries]]), new Map([[lists, Lists]]), {
-    loading: () => null,
-    error: () => null,
-});
+const loaded = new ViewScreens(
+    new Map([[groceries, Groceries]]),
+    new Map([[lists, Lists]]),
+    () => null,
+    () => null,
+);
 
 /** An app's frame outside a shell: the view's title atop its start panel, and its screen beside. */
 export const frameNotes = defineScenario({
