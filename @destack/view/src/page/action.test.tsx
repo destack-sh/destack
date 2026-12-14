@@ -948,7 +948,7 @@ test("offer to undo a deletion", async () => {
         (await actions.at(part)).find(({ name }) => name === "note.delete"),
         "the note's deletion",
     );
-    const titlesOf = async () => {
+    const noteTitles = async () => {
         const live = client.$collection(note).findMany({}).subscribe();
         const rows = await live.read();
         await live.close();
@@ -957,11 +957,11 @@ test("offer to undo a deletion", async () => {
     };
     await actions.run(deletion, part);
     await expect.poll(() => told.length).toBe(1);
-    const deleted = await titlesOf();
+    const deleted = await noteTitles();
 
     // undo it as the toast's button does, bringing the note back
     await actions.run(undo, part);
-    await expect.poll(titlesOf).toEqual(["Groceries"]);
+    await expect.poll(noteTitles).toEqual(["Groceries"]);
     stop();
     stopTelling();
 
