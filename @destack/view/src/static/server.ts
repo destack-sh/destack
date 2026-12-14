@@ -572,27 +572,42 @@ export class ViewServer {
                 `render of view '${view.name}' is unavailable: scope '${scope}' is still at step '${step}' after ${RENDER_DEADLINE} ms`,
             );
 
-        // open the replica on its own stack, which closes what it opened should the open fail
+        // open the replica on its own stack, which closes what it opened should the open fail, timing each step
         await using replica = new AsyncDisposableStack();
-        const database = await abortable(
-            reached.ephemeral.open(DeviceReplica.tables(named)),
-            signal,
-            refuse("open database"),
+        const instruments = TelemetryScope.of(
+            import.meta.destack.package,
+            this.environment.telemetry,
         );
-        replica.defer(() => database.close());
-        await DeviceReplica.migrate(database, scope, named);
-        const starting = DeviceReplica.start(
-            {
-                database,
-                objects: named,
-                scope,
-                caller: asked.visitor.subject,
-                environment: this.environment,
-                remote: reached.remote.home(scope),
-            },
-            replica,
-        );
-        const client = await abortable(starting, signal, refuse("start client"));
+        const attributes = { "destack.view.name": view.name, "destack.scope.role": role };
+        const client = await instruments.span("destack.view.replica", attributes, async () => {
+            // open its database and lay out the scope's tables
+            const database = await instruments.span("destack.view.replica.database", {}, () =>
+                abortable(
+                    reached.ephemeral.open(DeviceReplica.tables(named)),
+                    signal,
+                    refuse("open database"),
+                ),
+            );
+            replica.defer(() => database.close());
+            await instruments.span("destack.view.replica.migrate", {}, () =>
+                DeviceReplica.migrate(database, scope, named),
+            );
+
+            // start its client over the scope's home
+            const starting = DeviceReplica.start(
+                {
+                    database,
+                    objects: named,
+                    scope,
+                    caller: asked.visitor.subject,
+                    environment: this.environment,
+                    remote: reached.remote.home(scope),
+                },
+                replica,
+            );
+
+            return await abortable(starting, signal, refuse("start client"));
+        });
 
         // follow the scope as the visitor until the render ends, closing a replica opened after it ended
         if (stack.disposed) {
