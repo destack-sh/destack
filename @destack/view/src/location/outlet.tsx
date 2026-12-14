@@ -1,5 +1,5 @@
 import type { JSX } from "@solidjs/web";
-import { creating, ObjectInput, Place } from "@destack/object";
+import { creating, ObjectInput, ObjectType, Place } from "@destack/object";
 import { canonicalize, present, type schema } from "@destack/schema";
 import { ObjectReference } from "@destack/sync";
 import {
@@ -15,6 +15,8 @@ import { ScreensContext, type View } from "../declare/view.ts";
 import { onBrowser } from "../solid/browser.ts";
 import { useActions } from "../page/action.ts";
 import { ViewError } from "../error/error.ts";
+import { ObjectLookupContext } from "../page/context.ts";
+import type { ObjectLookup } from "../scope/lookup.ts";
 import { type Shell, useShell } from "../frame/shell.tsx";
 import { useLocale } from "../page/locale.ts";
 import { useObject } from "../scope/lookup.ts";
@@ -36,11 +38,7 @@ export function Outlet<State extends schema.Object>(
     const actions = useActions();
     onCleanup(
         actions.place(() => {
-            const opened = Object.values(location().parameters).flatMap((value) => {
-                const parsed = ObjectReference.safeParse(value);
-
-                return parsed.success ? [parsed.data] : [];
-            });
+            const opened = Object.values(location().objects);
             const values = opened.map(
                 (object) => [ObjectInput.keyOf("current", object), object] as const,
             );
@@ -60,14 +58,16 @@ export function Outlet<State extends schema.Object>(
 
     // show the screen's component with the parameters of its own location
     const screens = present(useContext(ScreensContext), "the screens of a mounted view");
+    const parameters = useParameters(location);
     const shown = createMemo(() => {
-        const { screen, parameters } = location();
+        // take the screen's component
+        const { screen } = location();
         const component = present(
             screens.components.get(screen),
             `the component of screen '${screen.path}'`,
         );
 
-        return createComponent(screenComponent(component), { parameters });
+        return createComponent(screenComponent(component), { parameters: parameters() });
     });
 
     // reset focus once each move to another path settles, as the Navigation API's focusReset does
@@ -117,6 +117,54 @@ function resetFocus(focused: Element | null): void {
     }
 }
 
+/** Follow the screen's parameter values, and look up missing objects. */
+function useParameters<State extends schema.Object>(
+    location: Accessor<ViewLocation<State>>,
+): Accessor<Readonly<Record<string, unknown>>> {
+    const lookup = useContext(ObjectLookupContext);
+
+    return createMemo(() => {
+        // read the values when every object is known
+        const { path, screen, texts, objects } = location();
+        const read = (found: Readonly<Record<string, ObjectReference>>) =>
+            present(screen.read(path, found), `the parameters of '${path}'`);
+        const missing = Object.entries(screen.parameters).flatMap(([name, parameter]) =>
+            parameter instanceof ObjectType && objects[name] === undefined
+                ? [[name, parameter] as const]
+                : [],
+        );
+        if (missing.length === 0) {
+            return read(objects);
+        }
+
+        // look the rest up through the replica, until the next read
+        const stopping = new AbortController();
+        onCleanup(() => stopping.abort());
+        const resolving = missing.map(async ([name, type]) => {
+            const text = present(texts[name], `the text of '${name}'`);
+            const found = await requireLookup(lookup, path).resolve(type, text, stopping.signal);
+
+            return [name, found] as const;
+        });
+
+        return Promise.all(resolving).then((found) =>
+            read({ ...objects, ...Object.fromEntries(found) }),
+        );
+    });
+}
+
+/** Take the object lookup, failing outside a mounted view. */
+function requireLookup(lookup: ObjectLookup | null, path: string): ObjectLookup {
+    if (lookup === null) {
+        throw ViewError.of(
+            "LOCATION_BROKEN",
+            `path '${path}' addresses objects, which only a mounted view looks up`,
+        );
+    }
+
+    return lookup;
+}
+
 /** Take a screen's component as one of the values it reads from paths by its own parameters. */
 function screenComponent(
     component: Component<never>,
@@ -133,11 +181,7 @@ function followShell<State extends schema.Object>(
     shell: Shell,
 ): void {
     // read the innermost object the screen shows
-    const shown = createMemo(() => {
-        const { screen, parameters } = location();
-
-        return Object.values(screen.objects(parameters)).at(-1);
-    });
+    const shown = createMemo(() => Object.values(location().objects).at(-1));
 
     // tell the shown object's title and icon, else the view's title, once each changes
     const object = useObject(shown);
