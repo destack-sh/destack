@@ -271,7 +271,7 @@ test("call cards from the command line", async () => {
             "",
             "Usage: destack <command>",
             "",
-            "  you       login  logout  whoami  self  completion",
+            "  you       login  logout  whoami  status  self  completion",
             "  spaces    switch",
             "  apps      install  uninstall  purge  open  plan  approve  reject",
             "  share     share  invited  accept",
