@@ -4,16 +4,19 @@ Declare object types with access, methods and sync, and call them from anywhere.
 
 ## Overview
 
-`@destack/object` is the data model of every Destack app, like Convex with typed calls and offline sync.
+`@destack/object` is the data model of every Destack app, like Rails models with access, typed methods and offline sync.
 You declare each object type once, and every server, device and agent calls the same methods on it.
 
-1. **Objects**: declare a type with `defineObject`, and give it fields and traits.
-2. **Composition**: put objects in other objects with `nested`, such as comments on a task.
-3. **Methods**: call `create`, `update` and the other methods of a type, or add your own.
-4. **Controllers**: act on each change of a `controlled` type, and report it as conditions.
-5. **Clients**: read and write objects with a `DeviceReplica`, live and offline.
-6. **Actions**: declare actions with `defineAction`, and people run them from menus and keys.
-7. **Packages**: ship your object types together with `definePackage`.
+1. **Objects**: declare a type with `defineObject`.
+2. **Fields**: give a type fields with `field`, such as `field.string()`, and modifiers such as `optional`.
+3. **Traits**: add behavior to a type with a trait, such as `trashable`.
+4. **Constraints**: check the columns of a type with `constraints`, and make keys unique across databases with `indexes`.
+5. **Composition**: put objects in other objects with `nested`, such as comments on a task.
+6. **Methods**: call `create`, `update` and the other methods of a type, or add your own.
+7. **Controllers**: act on each change of a `controlled` type, and report it as conditions.
+8. **Clients**: read and write objects with a `DeviceReplica`, live and offline.
+9. **Actions**: declare actions with `defineAction`, and people run them from menus and keys.
+10. **Packages**: ship your object types together with `definePackage`.
 
 For example, this is how you declare projects and tasks, and then create, finish and list tasks.
 
@@ -53,7 +56,6 @@ const tasks = definePackage({
     title: t`Tasks`,
     description: t`Track tasks in projects.`,
     icon: "square-check",
-    color: "orange",
     objects: [project, task],
 });
 
@@ -70,7 +72,7 @@ export async function finishTask(client: ObjectClient<ObjectsOf<typeof tasks>>, 
 
 ### Objects
 
-`defineObject` declares an object type with its names, scope, fields and traits.
+`defineObject` declares an object type with its names, scope, fields and traits; every server, device and agent then calls the same methods on it.
 
 ```ts
 import { argument, plural, t } from "@destack/locale";
@@ -88,76 +90,64 @@ const task = defineObject({
 });
 ```
 
-Only `name`, `plural` and `title` are required.
+Only `name`, `plural` and `title` are required; `container`, `access` and `traits` expand into the rest of the definition.
 
-```ts
-import type { IconName } from "@destack/icon";
-import type { Message } from "@destack/locale";
-import type { Expression } from "@destack/db";
-import type { TableMapping } from "@destack/access";
-import type {
-    Attachment,
-    EventStorage,
-    Field,
-    ObjectAccess,
-    ObjectConstraint,
-    ObjectIndex,
-    ObjectScope,
-    ObjectStorage,
-    Trait,
-} from "@destack/object";
-
-interface ObjectOptions {
-    /** The singular name, unique within the package. */
-    name: string;
-    /** The plural name. */
-    plural: string;
-    /** The title, plural by count. */
-    title: Message<"count">;
-    /** The icon beside the title, such as in a sidebar or a picker. */
-    icon?: IconName;
-    /** One sentence on what the objects are. */
-    description?: Message;
-    /** Whether the objects are scopes or partitions that hold other objects. */
-    container?: "scope" | "partition";
-    /** The scope types of the objects, any scope when absent. */
-    scope?: ObjectScope | ObjectScope[];
-    /** The field that callers also address an object by, unique within a scope. */
-    key?: string;
-    /** The fields of each object. */
-    fields?: Record<string, Field>;
+```ts excerpt src/object/object.ts
+/** The options an object type declares. */
+export type ObjectOptions = Pick<ObjectDefinition, ObjectOptionKeys> & {
+    /** Whether the objects are scopes, or partitions, containing other objects. */
+    readonly container?: "scope" | "partition";
     /** Who may do what with the objects. */
-    access?: ObjectAccess;
-    /** The traits of the objects. */
-    traits?: Trait[];
-    /** The types that attach to or extend the objects. */
-    attachments?: Attachment[];
-    /** The checks, indexes and keys over the columns, by name. */
-    constraints?: Record<string, ObjectConstraint>;
-    /** The keys unique across databases, by name. */
-    indexes?: Record<string, ObjectIndex>;
-    /** Where the objects live, such as the event log. */
-    storage?: ObjectStorage | EventStorage;
-    /** The fields each edition computes from stored rows, by edition. */
-    convert?: Record<number, Record<string, Expression>>;
-    /** The table of another package that holds the objects. */
-    mapping?: TableMapping;
-    /** The rows in every database, which no call writes. */
-    predefined?: Record<string, unknown>[];
+    readonly access?: ObjectAccess;
+    /** The traits the objects take, each called with its options. */
+    readonly traits?: readonly Trait[];
+};
+
+export interface ObjectDefinition {
+    /** The singular name, unique within the declaring package. */
+    readonly name: string;
+    /** The plural name. */
+    readonly plural: string;
+    /** The type's name as people read it, plural by the objects' count. */
+    readonly title: Message<"count">;
+    /** The icon beside the type's name, such as in a sidebar or a picker. */
+    readonly icon?: IconName;
+    /** One sentence on what the objects are, such as when creating one. */
+    readonly description?: Message;
+    /** The scope types the objects live in, any scope when absent. */
+    readonly scope?: Scope;
+    /** The fields each object has, for objects declared by fields. */
+    readonly fields?: Readonly<Record<string, Field>>;
+    /** The attachments the objects take. */
+    readonly attachments?: readonly Attachment[];
+    /** Checks, indexes, unique constraints and foreign keys over the columns, by name. */
+    readonly constraints?: Readonly<Record<string, ObjectConstraint>>;
+    /** Unique indexes the key index has across databases, by name. */
+    readonly indexes?: Readonly<Record<string, ObjectIndex>>;
+    /** Where the objects live: a kind, or the event log with its settings. */
+    readonly storage?: Exclude<ObjectStorage, "events"> | EventStorage;
+    /** The fields each release computes from stored rows and earlier inputs, by release. */
+    readonly convert?: Readonly<Record<number, Readonly<Record<string, Expression>>>>;
+    /** The rows every database has identical, which no call writes. */
+    readonly predefined?: readonly Row[];
+    /** Where the objects live in another package's table, absent to derive the type's table. */
+    readonly mapping?: Omit<TableMapping, "policy">;
 }
 ```
 
-Each field has a kind, such as a string, a date or a text.
+### Fields
+
+Each field has a kind, such as a string, a date or a text, and each kind is a function on `field`.
 
 ```ts
 import { t } from "@destack/locale";
-import { RICH_TEXT, defineObject, field } from "@destack/object";
+import { defineObject, field, RICH_TEXT } from "@destack/object";
 import { schema } from "@destack/schema";
 
-export const task = defineObject({
-    name: "task",
-    plural: "tasks",
-    title: t`Tasks`,
+export const issue = defineObject({
+    name: "issue",
+    plural: "issues",
+    title: t`Issues`,
     fields: {
         title: field.string(schema.string().max(200)),
         due: field.date().optional(),
@@ -167,7 +157,7 @@ export const task = defineObject({
 });
 ```
 
-Each kind is a function on `field`, such as `field.date()`.
+The kind sets the column and the schema of the value.
 
 | Kind              | What it stores                                               |
 | ----------------- | ------------------------------------------------------------ |
@@ -206,9 +196,6 @@ Structs and variants store each member in its own column:
 A shape stores its position as a struct and its form as a variant:
 
 ```ts
-import { t } from "@destack/locale";
-import { defineObject, field } from "@destack/object";
-
 const point = field.struct({ x: field.number(), y: field.number() });
 
 export const shape = defineObject({
@@ -234,16 +221,13 @@ export const shape = defineObject({
 });
 ```
 
-Modifiers change how a field is written, read or stored.
+Modifiers change how a field is written, read or stored, such as a salary only managers read.
 
 ```ts
-import { t } from "@destack/locale";
-import { defineObject, field } from "@destack/object";
-
-export const task = defineObject({
-    name: "task",
-    plural: "tasks",
-    title: t`Tasks`,
+export const employee = defineObject({
+    name: "employee",
+    plural: "employees",
+    title: t`Employees`,
     fields: {
         createdBy: field.subject().caller(),
         salary: field.number().sensitive().guard({ read: "manage" }),
@@ -254,49 +238,51 @@ export const task = defineObject({
 
 Each modifier returns a new field, so modifiers chain.
 
-```ts
-import type { IconName } from "@destack/icon";
-import type { Message, NumberFormat } from "@destack/locale";
-import type { ActionKeybindingDefinition } from "@destack/object";
-import type { Encryption } from "@destack/db";
-
-declare class Field<Value> {
+```ts excerpt src/field/field.ts
+export class Field {
     /** Allow the field to be absent. */
-    optional(): Field<Value>;
-    /** Supply a value when creation leaves the field out. */
-    default(value: Value): Field<Value>;
-    /** Encrypt the value at rest, and keep it out of logs, audits and sync. */
-    sensitive(encryption?: Encryption): Field<Value>;
+    optional(): Field<Override<Configuration, { readonly required: false }>>;
+    /** Supply a value when creation omits the field. */
+    default(
+        value: Configuration["value"],
+    ): Field<Override<Configuration, { readonly default: true }>>;
+    /** Encrypt the value at rest, out of logs, audit details, sync and fingerprints. */
+    sensitive(
+        encryption: Encryption = "randomized",
+    ): Field<Override<Configuration, { readonly sensitive: true }>>;
     /** Mark the value as personal data, exported and erased with its subject. */
-    personal(): Field<Value>;
-    /** Write the value only at creation. */
-    immutable(): Field<Value>;
-    /** Fill the field with the principal that creates the object. */
-    caller(): Field<Value>;
+    personal(): Field<Configuration>;
+    /** Write the value only at creation, leaving it out of updates. */
+    immutable(): Field<Override<Configuration, { readonly written: "create" }>>;
+    /** Fill the field with the principal creating the object. */
+    caller(): Field<
+        Override<
+            Configuration,
+            { readonly default: true; readonly written: false; readonly fill: "caller" }
+        >
+    >;
     /** Require a permission to read the value, and optionally another to write it. */
-    guard(access: { read: string; write?: string }): Field<Value>;
-    /** Require a permission to write the value. */
-    guardWrite(permission: string): Field<Value>;
-    /** Show the numbers of the field as a share, an amount or a measure. */
-    formatted(format: NumberFormat): Field<Value>;
-    /** Label the field for people, with an optional icon. */
-    labeled(label: Message, icon?: IconName): Field<Value>;
-    /** Describe in one sentence what the field stores. */
-    described(description: Message): Field<Value>;
-    /** Bind keys that change the value of the field. */
-    bind(keybinding: ActionKeybindingDefinition): Field<Value>;
-    /** Accept the subjects that other types contribute. */
-    open(): Field<Value>;
+    guard(access: {
+        readonly read: string;
+        readonly write?: string;
+    }): Field<Override<Configuration, { readonly guarded: true }>>;
+    /** Require a permission to write the value, leaving reads to the object's permissions. */
+    guardWrite(permission: string): Field<Configuration>;
+    /** Write the field's numbers as people read them, such as a share or an amount. */
+    formatted(format: NumberFormat): Field<Configuration>;
+    /** Label the field as people read it, such as Due at, with an icon beside the label. */
+    labeled(label: Message, icon?: IconName): Field<Configuration>;
+    /** Describe in one sentence what the field stores and when to change it. */
+    described(description: Message): Field<Configuration>;
+    /** Accept the subjects and subject sets other types contribute. */
+    open(): Field<Override<Configuration, { readonly open: true }>>;
 }
 ```
 
-A reference to one type stores its scope and identifier, which a foreign key checks unless deletion keeps the row.
-A reference to several types, or to any type, stores its package and type too:
+A reference to one type stores its scope and identifier, which a foreign key checks unless deletion leaves the row.
+A reference to several types, or to any type, stores its package and type too.
 
 ```ts
-import { t } from "@destack/locale";
-import { defineObject, field } from "@destack/object";
-
 const project = defineObject({ name: "project", plural: "projects", title: t`Projects` });
 const page = defineObject({ name: "page", plural: "pages", title: t`Pages` });
 
@@ -316,9 +302,6 @@ export const task = defineObject({
 `field.integer` and `field.number` take their limits from their schema, and `formatted` sets how people read them.
 
 ```ts
-import { field } from "@destack/object";
-import { schema } from "@destack/schema";
-
 /** The fields of a booking. */
 export const fields = {
     guests: field.integer(schema.number().int().min(1).max(8)),
@@ -329,11 +312,38 @@ export const fields = {
 };
 ```
 
-A trait adds fields, methods and rules to a type, and you adopt it with its options.
+`field.choices` lists the values of an enum or a state with how each looks, and people, pickers, boards and filters all read them.
+
+```ts
+const priority = field.enum({
+    low: { title: t`Low`, icon: "arrow-down", color: "gray" },
+    high: { title: t`High`, icon: "arrow-up", color: "red" },
+});
+```
+
+The values of a choice come from code or from people.
+
+| Values                  | Declared as                                                                            |
+| ----------------------- | -------------------------------------------------------------------------------------- |
+| fixed in code           | ``field.enum({ low: { title: t`Low`, icon: "arrow-down", color: "gray" } })``          |
+| fixed in code as states | ``field.state({ initial, final, transitions, states: { open: { title: t`Open` } } })`` |
+| chosen by people        | an object type with `presentable` and `orderable`, and `field.reference` to it         |
+| never shown             | `field.enum(["current", "staged"])`                                                    |
+
+### Traits
+
+A trait adds fields, methods and rules to a type, such as a trash, and a type adopts it with its options.
 
 ```ts
 import { t } from "@destack/locale";
-import { defineObject, field, trashable, searchable, shareable } from "@destack/object";
+import {
+    customizable,
+    defineObject,
+    field,
+    searchable,
+    shareable,
+    trashable,
+} from "@destack/object";
 
 export const task = defineObject({
     name: "task",
@@ -350,7 +360,7 @@ export const task = defineObject({
 });
 ```
 
-Each trait takes its own options.
+`traits` lists each trait with its options.
 
 | Trait          | What it does                                                | Example                                                        |
 | -------------- | ----------------------------------------------------------- | -------------------------------------------------------------- |
@@ -379,8 +389,7 @@ Each trait takes its own options.
 `customizable()` lets people add their own fields to a type in their space, and queries read them like any other field.
 
 ```ts
-import { t } from "@destack/locale";
-import { customizable, defineObject, definePackage, field, property } from "@destack/object";
+import { definePackage, property } from "@destack/object";
 import type { ObjectClient, ObjectsOf } from "@destack/object/client";
 
 const deal = defineObject({
@@ -394,7 +403,6 @@ const sales = definePackage({
     title: t`Sales`,
     description: t`Track deals.`,
     icon: "handshake",
-    color: "green",
     objects: [deal, property],
 });
 declare const client: ObjectClient<ObjectsOf<typeof sales>>;
@@ -412,87 +420,6 @@ await client.property.create({
 // find the deals that renew before 2027
 await client.deal.findMany({ scope, where: { "properties.renews": { lt: "2027-01-01" } } });
 ```
-
-`constraints` are rules for the columns of a type, checked in each database.
-
-```ts
-import { t } from "@destack/locale";
-import { defineObject, field } from "@destack/object";
-
-export const task = defineObject({
-    name: "task",
-    plural: "tasks",
-    title: t`Tasks`,
-    fields: { handle: field.string() },
-    constraints: { handle: { kind: "check", condition: { handle: { characters: "a-z0-9-" } } } },
-});
-```
-
-Each constraint has a `kind` and the options of that kind.
-
-| Constraint   | What it checks                                 | Example                                                                                    |
-| ------------ | ---------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| `check`      | a condition for every object                   | `{ kind: "check", condition: { name: { characters: "a-z0-9.*-" } } }`                      |
-| `index`      | an ordered index, optionally unique or partial | `{ kind: "index", on: ["scope"], unique: true, where: { kind: "personal" } }`              |
-| `unique`     | a set of columns with distinct values together | `{ kind: "unique", on: ["clientId"] }`                                                     |
-| `foreignKey` | a reference to the columns of another type     | `{ kind: "foreignKey", on: ["scope"], references: { object: () => account, on: ["id"] } }` |
-
-`indexes` are keys unique across databases, such as account handles.
-
-```ts
-import { t } from "@destack/locale";
-import { defineObject, field } from "@destack/object";
-import { universe } from "@destack/access";
-
-export const task = defineObject({
-    name: "task",
-    plural: "tasks",
-    title: t`Tasks`,
-    fields: { handle: field.string() },
-    indexes: { handle: { on: ["handle"], across: () => universe, fold: "hyphens" } },
-});
-```
-
-Only `on` and `across` are required.
-
-```ts
-import type { universe } from "@destack/access";
-import type { ObjectType } from "@destack/object";
-
-interface ObjectIndex {
-    /** The indexed fields, in key order. */
-    on: string[];
-    /** The scope of uniqueness: the universe or an enclosing type. */
-    across: () => ObjectType | typeof universe;
-    /** The namespace shared by indexes of the same name, the type name by default. */
-    namespace?: string;
-    /** The characters to ignore, so lookalike values clash. */
-    fold?: "hyphens";
-    /** What a rename does to the old name: keep it as former, or release it. */
-    renamed?: "former" | "released";
-}
-```
-
-`field.choices` lists the values of an enum or a state with how each looks, and people, pickers, boards and filters all read them.
-
-```ts
-import { t } from "@destack/locale";
-import { field } from "@destack/object";
-
-const priority = field.enum({
-    low: { title: t`Low`, icon: "arrow-down", color: "gray" },
-    high: { title: t`High`, icon: "arrow-up", color: "red" },
-});
-```
-
-The values of a choice come from code or from people.
-
-| Values                  | Declared as                                                                            |
-| ----------------------- | -------------------------------------------------------------------------------------- |
-| fixed in code           | ``field.enum({ low: { title: t`Low`, icon: "arrow-down", color: "gray" } })``          |
-| fixed in code as states | ``field.state({ initial, final, transitions, states: { open: { title: t`Open` } } })`` |
-| chosen by people        | an object type with `presentable` and `orderable`, and `field.reference` to it         |
-| never shown             | `field.enum(["current", "staged"])`                                                    |
 
 Lists, pickers, mentions and the command line show the title of each object.
 A type takes its title from the first available source.
@@ -515,6 +442,63 @@ Each object also shows an icon, a color and a card: the values beside its title 
 | color | the color of an enum or state field's choice | `presentable({ color: { choice: "status" } })` |
 | card  | the fields beside the title                  | `presentable({ card: ["priority", "dueOn"] })` |
 
+### Constraints
+
+`constraints` are rules for the columns of a type, checked in each database.
+
+```ts
+import { universe } from "@destack/access";
+import { t } from "@destack/locale";
+import { defineObject, field } from "@destack/object";
+
+export const tag = defineObject({
+    name: "tag",
+    plural: "tags",
+    title: t`Tags`,
+    fields: { handle: field.string() },
+    constraints: { handle: { kind: "check", condition: { handle: { characters: "a-z0-9-" } } } },
+});
+```
+
+Each constraint has a `kind` and the options of that kind.
+
+| Constraint   | What it checks                                 | Example                                                                                    |
+| ------------ | ---------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `check`      | a condition for every object                   | `{ kind: "check", condition: { name: { characters: "a-z0-9.*-" } } }`                      |
+| `index`      | an ordered index, optionally unique or partial | `{ kind: "index", on: ["scope"], unique: true, where: { kind: "personal" } }`              |
+| `unique`     | a set of columns with distinct values together | `{ kind: "unique", on: ["clientId"] }`                                                     |
+| `foreignKey` | a reference to the columns of another type     | `{ kind: "foreignKey", on: ["scope"], references: { object: () => account, on: ["id"] } }` |
+
+`indexes` are keys unique across databases, such as the handles of accounts.
+
+```ts
+export const team = defineObject({
+    name: "team",
+    plural: "teams",
+    title: t`Teams`,
+    fields: { handle: field.string() },
+    indexes: { handle: { on: ["handle"], across: () => universe, fold: "hyphens" } },
+});
+```
+
+Only `on` and `across` are required; `fold: "hyphens"` makes `a-b` and `ab` claim one name.
+
+```ts excerpt src/object/object.ts
+/** A unique index the key index has across databases. */
+export interface ObjectIndex {
+    /** The indexed fields, in key order. */
+    readonly on: readonly string[];
+    /** The scope type of the keys' uniqueness: the universe or an enclosing type, read lazily. */
+    readonly across: () => ObjectType | typeof universe;
+    /** The namespace shared with other types' same-named indexes, the type's name if absent. */
+    readonly namespace?: string;
+    /** The characters keys leave out, so values differing only in them claim one name. */
+    readonly fold?: "hyphens";
+    /** What a rename does to the old name: keep it resolving as former, or release it. */
+    readonly renamed?: "former" | "released";
+}
+```
+
 ### Composition
 
 An object can nest in, attach to, extend or link to any other object.
@@ -523,7 +507,7 @@ An object can nest in, attach to, extend or link to any other object.
 import { t } from "@destack/locale";
 import { defineObject, field, nested } from "@destack/object";
 
-// a notebook holds notes
+// a notebook contains notes
 export const notebook = defineObject({
     name: "notebook",
     plural: "notebooks",
@@ -574,41 +558,40 @@ Set `types` to limit the objects an attachment's field refers to, with `"self"` 
 Pickers offer only those objects, and the store refuses others.
 
 ```ts
-import { t } from "@destack/locale";
-import { defineObject, link } from "@destack/object";
+import { link } from "@destack/object";
 
-// a task links only to other tasks
-export const task = defineObject({
-    name: "task",
-    plural: "tasks",
-    title: t`Tasks`,
+// a story links only to other stories
+export const story = defineObject({
+    name: "story",
+    plural: "stories",
+    title: t`Stories`,
     access: { permissions: ["write"] },
     attachments: [link.attach({ by: "write", types: { target: ["self"] } })],
 });
 ```
 
 `move` puts an object after a sibling, first for `null`, or last when you leave `after` out.
-The same call can change its parent or a field, such as the state of a task on a board.
+The same call can change its parent or a field, such as the state of a card on a board.
 
 ```ts
-import { argument, plural, t } from "@destack/locale";
-import { defineObject, field, orderable } from "@destack/object";
+import { argument, plural } from "@destack/locale";
+import { orderable } from "@destack/object";
 import type { DeviceReplica } from "@destack/object/device";
 
-/** A task on a board, ordered within its state. */
-export const task = defineObject({
-    name: "task",
-    plural: "tasks",
-    title: t`${plural(argument("count"), { one: "Task", other: "Tasks" })}`,
+/** A card on a board, ordered within its state. */
+export const card = defineObject({
+    name: "card",
+    plural: "cards",
+    title: t`${plural(argument("count"), { one: "Card", other: "Cards" })}`,
     container: "scope",
     fields: { title: field.string(), state: field.enum(["todo", "started"]) },
     access: { permissions: ["read", "write"] },
     traits: [orderable({ within: "state", move: "write" })],
 });
 
-/** Start a task after the one another person started last. */
+/** Start a card after the one another person started last. */
 export async function start(client: DeviceReplica, id: string, last: string): Promise<void> {
-    await client.$collection(task).move({ id, state: "started", after: last });
+    await client.$collection(card).move({ id, state: "started", after: last });
 }
 ```
 
@@ -663,14 +646,11 @@ The enclosing object is the parent of a nested type, else the scope.
 `method.query` and `method.mutation` declare methods of a type's own.
 
 ```ts
-import { t } from "@destack/locale";
-import { defineObject, field } from "@destack/object";
-
-export const task = defineObject(
+export const report = defineObject(
     {
-        name: "task",
-        plural: "tasks",
-        title: t`Tasks`,
+        name: "report",
+        plural: "reports",
+        title: t`Reports`,
         fields: { archivedAt: field.time().optional() },
         access: { permissions: ["write"] },
     },
@@ -681,33 +661,28 @@ export const task = defineObject(
 A `where` takes a `Condition` of `@destack/db`, and so do `check` constraints, partial indexes, rollups and `propagated`.
 
 ```ts
-import { t } from "@destack/locale";
-import { defineObject, field } from "@destack/object";
 import type { DeviceClient } from "@destack/object/device";
 
-const task = defineObject({
-    name: "task",
-    plural: "tasks",
-    title: t`Tasks`,
+const chore = defineObject({
+    name: "chore",
+    plural: "chores",
+    title: t`Chores`,
     fields: { isDone: field.boolean(), due: field.date() },
 });
-declare const client: DeviceClient<{ readonly task: typeof task }>;
+declare const client: DeviceClient<{ readonly chore: typeof chore }>;
 declare const scope: string;
 
-await client.task.findMany({ scope, where: { isDone: false, due: { lt: "2027-01-01" } } });
+await client.chore.findMany({ scope, where: { isDone: false, due: { lt: "2027-01-01" } } });
 ```
 
-A method implementation takes the `MethodCall` it answers.
+A method implementation takes its `MethodCall`.
 
 ```ts
-import { t } from "@destack/locale";
-import { defineObject, field } from "@destack/object";
-
-export const task = defineObject(
+export const ticket = defineObject(
     {
-        name: "task",
-        plural: "tasks",
-        title: t`Tasks`,
+        name: "ticket",
+        plural: "tickets",
+        title: t`Tickets`,
         fields: { archivedAt: field.time().optional() },
         access: { permissions: ["write"] },
     },
@@ -717,58 +692,53 @@ export const task = defineObject(
 });
 ```
 
-A handler reads the call from these fields.
+A handler reads the call from its fields, and reads, writes and checks permissions inside the transaction of the call.
+`MethodCall.mutate` runs other calls in the same transaction, so a method that creates two objects commits both or neither.
 
-```ts
-import type { AccessContext } from "@destack/access";
-
-declare class MethodCall<Input, Row, Prepared> {
-    /** The input of the call. */
-    input: Input;
-    /** The identifier of the target or the created object. */
-    id: string;
-    /** The target at the start of the call. */
-    target: Row;
-    /** The caller at the time of the call. */
-    caller: AccessContext;
-    /** The scope of the object. */
-    scope: string;
-    /** The value of the prepare phase. */
-    prepared: Prepared;
-    /** The idempotency key of the outside work. */
-    idempotencyKey?: string;
-    /** The time of the call in UTC epoch milliseconds. */
-    now: number;
-}
-```
-
-The context also reads, writes and checks permissions inside the transaction of the call.
-
-```ts
-import type { AccessContext, PermissionReference } from "@destack/access";
-import type { Decision, ObjectType } from "@destack/object";
-import type { ObjectCollection } from "@destack/object/client";
-import type { Call, ObjectReference, Subject } from "@destack/sync";
-
-declare class MethodCall<Input, Row, Prepared> {
-    /** Read the rows of an object type. */
-    read(object: ObjectType): ObjectCollection<ObjectType>;
-    /** Read through a method as a caller. */
-    query<Result>(caller: AccessContext, call: Call<Result>): Promise<Result>;
-    /** Run calls as a caller, and return their results in order. */
-    mutate(caller: AccessContext, calls: Call[]): Promise<unknown[]>;
-    /** Insert an object of a type of the package. */
-    insert(type: ObjectType, values: Partial<Row>): Promise<Row>;
-    /** Update the target at its revision. */
-    update(changes: Partial<Row>): Promise<Row>;
-    /** Delete the target at its revision. */
-    remove(): Promise<void>;
-    /** Decide whether the caller has a permission on an object. */
+```ts excerpt src/method/call.ts
+export class MethodCall {
+    /** The method's input, as its schema reads it. */
+    readonly input: InputValueOf<Configuration>;
+    /** The target's or created object's identifier, absent for a method on its scope. */
+    readonly id: Id;
+    /** The target at the start of the call, loaded for targeted methods. */
+    readonly target: Target;
+    /** The caller: who the call is for, who acts, and what it presented, at the call's time. */
+    readonly caller: AccessContext;
+    /** The scope containing the object. */
+    readonly scope: string;
+    /** The value the prepare phase produced. */
+    readonly prepared: Prepared;
+    /** The idempotency key of the call's external work. */
+    readonly idempotencyKey?: string;
+    /** The time of the call in UTC epoch milliseconds: its caller's. */
+    get now(): number;
+    /** Read through a method in this call's transaction as a caller. */
+    async query<Result>(caller: AccessContext, call: sync.Call<Result>): Promise<Result>;
+    /** Run calls in this call's transaction as a caller, returning each result in order. */
+    async mutate<const Calls extends readonly sync.Call[]>(
+        caller: AccessContext,
+        calls: Calls,
+    ): Promise<ResultsOf<Calls>>;
+    /** Insert an object of the package's own type as its create method does, with its texts. */
+    async insert<Inserted extends Table>(
+        type: ObjectType & { readonly table: Inserted },
+        values: Readonly<Partial<InsertRecord<Inserted>>>,
+        texts: Readonly<Record<string, readonly TextSpan[]>> = {},
+    ): Promise<SelectRecord<Inserted>>;
+    /** Update the target's desired state at its revision, advancing a controlled generation. */
+    async update<Recorded extends Table>(
+        this: MethodCall<{ readonly table: Recorded }, unknown>,
+        changes: Readonly<Partial<InsertRecord<Recorded>>>,
+    ): Promise<SelectRecord<Recorded>>;
+    /** Delete the target at the loaded revision. */
+    async remove(this: MethodCall<{ readonly table: Table }, unknown>): Promise<void>;
+    /** Decide whether the caller has a permission on an object, refusing a prediction. */
     check(permission: PermissionReference, target: ObjectReference): Promise<Decision>;
-    /** Refuse the call when the caller lacks a permission on an object. */
+    /** Require the caller to have a permission on an object, refusing a prediction. */
     require(permission: PermissionReference, target: ObjectReference): Promise<void>;
-    /** Decide whether another subject has a permission on an object. */
-    permits(
+    /** Decide whether another subject has a permission on an object now. */
+    async permits(
         subject: Subject,
         permission: PermissionReference,
         target: ObjectReference,
@@ -826,7 +796,7 @@ A controller writes its condition with `observe`, and a pass that writes none re
 | `reconciliation.observe(type, row, { fields })`   | writes fields only the controller writes, like `url` |
 | `type.call("finalize", { ...target, finalizer })` | releases a deleted record as one finalizer           |
 
-`ObjectType.progress` reads how far a record is, and `ObjectType.cause` returns the condition that keeps it from `current`.
+`ObjectType.progress` reads how far a record is, and `ObjectType.cause` returns the condition that blocks it from `current`.
 The first row that matches a counted condition decides the overall condition.
 
 | Condition                               | Progress   |
@@ -850,15 +820,15 @@ controlled({ conditions: ["deploy"], finalizers: ["deploy"] });
 ### Clients
 
 A client calls the same methods on a device, over HTTP and on a server.
-It follows reads live, and answers writes twice: once predicted locally, and once from the home.
+The client follows reads live, and resolves each write twice: once predicted locally, and once from the home.
 
 | Call                                        | What it gives                                          |
 | ------------------------------------------- | ------------------------------------------------------ |
 | `await client.task.findMany(query)`         | the matching objects, once                             |
 | `client.task.findMany(query).watch(signal)` | the matching objects, after each change                |
 | `client.task.findMany(query).subscribe()`   | the matching objects and their log position, each time |
-| `await client.task.update(input)`           | the answer of the home                                 |
-| `await client.task.update(input).predicted` | the predicted answer, once its reads show it           |
+| `await client.task.update(input)`           | the result from the home                               |
+| `await client.task.update(input).predicted` | the predicted result, once its reads show it           |
 
 `field.text(types)` declares a collaborative text, and `client.$text` opens it as a `TextDocument`.
 The document shows each change at once, and sends it through the `edit` method of the object.
@@ -899,30 +869,27 @@ export async function write(client: DeviceClient<{ readonly page: typeof page }>
 The bytes stay in the store's blobs as long as a row, its history or an undo still has the file.
 
 ```ts
-import { field } from "@destack/object";
-
 const photo = field.file({ accept: ["image/*"], size: 20_000_000 });
 ```
 
-Its fields tell a reader about the file without reading the parts.
+A reader learns the size, name, type and image size of a file without reading its parts, and the signature proves the store took the parts.
 
-```ts
-import type { Digest } from "@destack/schema";
-
-interface ObjectFile {
-    /** The blobs of its parts, each 8 MiB but the last. */
-    parts: Digest[];
-    /** The size in bytes. */
-    size: number;
-    /** The name, such as `lisbon.jpg`. */
-    name: string;
-    /** The media type, such as `image/jpeg`. */
-    type: string;
-    /** The size in pixels, null for a file that is no image. */
-    image: { width: number; height: number } | null;
-    /** The signature of the store over everything else. */
-    signature: string;
-}
+```ts excerpt src/file/file.ts
+/** A file a field has: its parts in order, and what its reader learns without reading them. */
+const objectFile = schema.object({
+    /** The blobs of its parts, each `PART_BYTES` long but the last. */
+    parts: schema.array(Digest),
+    /** Its size in bytes. */
+    size: schema.number().int().nonnegative(),
+    /** Its name, such as `lisbon.jpg`. */
+    name: schema.string().max(MAX_NAME_LENGTH).regex(NAME),
+    /** Its media type, such as `image/jpeg`. */
+    type: schema.string().max(MAX_TYPE_LENGTH).regex(MEDIA_TYPE),
+    /** Its size in pixels, null for another file than an image. */
+    image: ImageSize.nullable(),
+    /** The signature of the store whose bytes it has, over everything else. */
+    signature: schema.base64(),
+});
 ```
 
 You send a file in parts below the mount of the package, and a field takes only files that the store signed.
@@ -930,36 +897,31 @@ Any signed-in caller can send parts within a rate, and a write to the field take
 
 | Request                                       | What it does                                    |
 | --------------------------------------------- | ----------------------------------------------- |
-| `PUT /store/file/<digest>`                    | takes one part and answers it signed            |
+| `PUT /store/file/<digest>`                    | takes one part and returns it signed            |
 | `POST /store/file`                            | makes a file from its parts                     |
-| `GET /store/file/<scope>/<type>/<id>/<field>` | answers the file of an object, whole or a range |
+| `GET /store/file/<scope>/<type>/<id>/<field>` | returns the file of an object, whole or a range |
 
 `client.$undoStack` undoes and redoes the changes of the client, each against the object as it is now.
 A change joins the open group when it follows the previous one within 500 ms and composes with it.
 
 ```ts
 import type { ObjectType } from "@destack/object";
-import type { DeviceClient } from "@destack/object/device";
 
 declare const client: DeviceClient<{ readonly task: ObjectType }>;
 
 await client.$undoStack.undo();
 ```
 
-Every verb acts on the changes of this client only.
+Every verb acts on the changes of this client only, and leaves the changes of others in place.
 
-```ts
-import type { Submission } from "@destack/object/client";
-
-declare class UndoStack {
-    /** Undo the newest group, predicting false when none is left. */
+```ts excerpt src/client/undo.ts
+export class UndoStack {
+    /** Undo the client's latest group, predicting false when none is left. */
     undo(): Submission<boolean>;
-    /** Redo the newest undone group, predicting false when none is left. */
+    /** Redo the client's latest undone group, predicting false when none is left. */
     redo(): Submission<boolean>;
-    /** Close the open group, so the next change starts a new one. */
+    /** Close the open group, so the next mutation starts a new one. */
     close(): Promise<void>;
-    /** Yield whether undo and redo are possible, now and after each change. */
-    watch(signal: AbortSignal): AsyncIterable<{ canUndo: boolean; canRedo: boolean }>;
 }
 ```
 
@@ -997,7 +959,7 @@ With a `call` it calls a method of any package, and without one a view handles i
 
 ```ts
 import { t } from "@destack/locale";
-import { defineAction, type ObjectType, selected } from "@destack/object";
+import { defineAction, type ObjectType, Place, selected } from "@destack/object";
 
 declare const list: ObjectType;
 
@@ -1010,45 +972,41 @@ export const archive = defineAction({
 });
 ```
 
-Only `name` and `title` are required.
+Only `name` and `title` are required; menus, the palette and the command line read the rest.
 
-```ts
-import type { IconName } from "@destack/icon";
-import type { Message } from "@destack/locale";
-import type {
-    ActionFocus,
-    ActionInputs,
-    ActionKeybindingDefinition,
-    ActionTemplate,
-} from "@destack/object";
-
-interface ActionDefinition<Variables> {
-    /** The name, unique among the actions of the package. */
-    name: string;
-    /** The title in menus, the command palette and the command line. */
-    title: Message;
-    /** The icon beside the title in menus and toolbars. */
-    icon?: IconName;
-    /** One sentence on what the action does. */
-    description?: Message;
-    /** The sentence for the action with its inputs, such as in a confirmation. */
-    summary?: Message;
-    /** The group in the command palette, such as `Git` in `Git: Commit`. */
-    category?: Message;
-    /** Further words that a search finds the action by. */
-    keywords?: Message;
-    /** The keys that run it, until a person chooses others. */
-    keybinding?: ActionKeybindingDefinition;
-    /** Where the focus may be for the keys, outside form fields by default. */
-    focus?: ActionFocus;
-    /** Whether it removes something, which menus mark. */
-    isDestructive?: boolean;
-    /** Whether its list stays open for several picks in a row. */
-    isRepeated?: boolean;
-    /** The inputs, by name. */
-    input?: ActionInputs;
-    /** The method it calls, absent when the open view handles it. */
-    call?: (variables: Variables) => ActionTemplate;
+```ts excerpt src/declare/action.ts
+/** An action as its package defines it: an operation calling a method, or one a view handles. */
+export interface ActionDefinition<
+    Inputs extends ActionInputs = ActionInputs,
+    Keys extends string = Shortcut,
+    Mac extends string = Keys,
+> {
+    /** The name, unique among the package's actions. */
+    readonly name: string;
+    /** The title menus, the command palette and the command line show. */
+    readonly title: Message;
+    /** The icon menus and toolbars show beside the title. */
+    readonly icon?: IconName;
+    /** One sentence on what the action does, which tooltips and the command palette show. */
+    readonly description?: Message;
+    /** The sentence for an action with its inputs, such as a confirmation, its title by default. */
+    readonly summary?: Message<keyof Inputs & string>;
+    /** The group the command palette shows the title under, such as `Git` in `Git: Commit`. */
+    readonly category?: Message;
+    /** The further words a search finds the action by. */
+    readonly keywords?: Message;
+    /** The key combinations that run it until a person chooses others, with any input values. */
+    readonly keybinding?: ActionKeybindingDefinition<Keys, Mac, Partial<ValuesOf<Inputs>>>;
+    /** Where focus may be for the keys to run it, outside form fields by default. */
+    readonly focus?: ActionFocus;
+    /** Whether it removes something, which menus mark, a method's own by default. */
+    readonly isDestructive?: boolean;
+    /** Whether a person runs it for several choices in a row, its list staying open. */
+    readonly isRepeated?: boolean;
+    /** The inputs, by name, none by default. */
+    readonly input?: Inputs;
+    /** The method it calls, reading its inputs, absent for an action the open view handles. */
+    readonly call?: (variables: VariablesOf<Inputs>) => ActionTemplate;
 }
 ```
 
@@ -1073,7 +1031,7 @@ An action takes each input from the place the person is in, else from what the c
 | `field.…`, `schema.…`                    | a value from the person                    |
 | `defineVariable({ name, label, value })` | a value from a place                       |
 
-Three inputs are always known, and an action takes them without asking.
+`me`, `space` and `now` are always known, and an action takes them without asking.
 
 | Input   | What it is |
 | ------- | ---------- |
@@ -1081,12 +1039,10 @@ Three inputs are always known, and an action takes them without asking.
 | `space` | the space  |
 | `now`   | the time   |
 
-A `Place` tells the actions inside a part of a page where the person is, like the target of a context menu.
-For example, a task row gives its task as the current one with `provide` of `@destack/view`, and `setStatus` on that row then runs on that task.
+A `Place` gives the actions inside a part of a page where the person is, like the target of a context menu.
+For example, a task row gives its task as the current one with `place` of `@destack/view`, and `setStatus` on that row then runs on that task.
 
 ```ts
-import { type ObjectType, Place } from "@destack/object";
-
 declare const task: ObjectType;
 declare const scope: string;
 declare const id: string;
@@ -1096,17 +1052,14 @@ const place = Place.current(task.reference(scope, id));
 
 An input reads the nearest place around the focus that has a value for it.
 
-```ts
-import type { PlaceVariable } from "@destack/object";
-import type { ObjectReference } from "@destack/sync";
-
-declare class Place {
-    /** Create a place with a current object. */
+```ts excerpt src/declare/place.ts
+export class Place {
+    /** Create a place with a current object, whatever its type. */
     static current(reference: ObjectReference): Place;
-    /** Create a place with selected objects, each for inputs of its type. */
-    static selected(references: ObjectReference[]): Place;
-    /** Give the value of a variable too, such as `creating(type)`. */
-    with<Value>(variable: PlaceVariable<Value>, value: Value): Place;
+    /** Create a place with selected objects, each with those of its type. */
+    static selected(references: readonly ObjectReference[]): Place;
+    /** Give a variable's value too. */
+    with<Value>(variable: PlaceVariable<Value>, value: Readonly<Value> & JsonValue): Place;
 }
 ```
 
@@ -1125,45 +1078,45 @@ const tasks = definePackage({
     title: t`Tasks`,
     description: t`Track tasks in projects.`,
     icon: "square-check",
-    color: "orange",
     objects: [project, task],
 });
 ```
 
-Only `title`, `description`, `icon` and `color` are required.
+Only `title`, `description` and `icon` are required: the `PackageIdentity` that people recognise a package by.
 
-```ts
-import type { Message } from "@destack/locale";
-import type { IconName } from "@destack/icon";
-import type { GrantDeclaration } from "@destack/access";
-import type { ErrorFamily, ReasonDeclaration } from "@destack/error";
-import type { Action, MountDeclaration, ObjectDeclaration } from "@destack/object";
-import type { Declaration, ResourceRequirement } from "@destack/package/declare";
-import type { Hue } from "@destack/style";
+```ts excerpt src/declare/package.ts
+/** How people recognise a package: its title, description and icon. */
+export interface PackageIdentity {
+    /** The package's name as people read it, such as on its app's tile and in a launcher. */
+    readonly title: Message;
+    /** What the package does, in one sentence, such as under its title when installing it. */
+    readonly description: Message;
+    /** The icon its app's tile draws, such as `calendar`. */
+    readonly icon: IconName;
+}
 
-interface PackageDefinition {
-    /** The name of the package for people, such as on its tile. */
-    title: Message;
-    /** One sentence on what the package does. */
-    description: Message;
-    /** The icon of its tile, such as `calendar`. */
-    icon: IconName;
-    /** The swatch of the package, such as on its tile and in traces. */
-    color: Hue;
-    /** The object types of the package. */
-    objects?: ObjectDeclaration[];
-    /** The views of the package. */
-    views?: Declaration[];
-    /** The actions of the package. */
-    actions?: Action[];
-    /** The mounts that serve protocols below the package. */
-    mounts?: MountDeclaration[];
-    /** The resources and secrets of the package. */
-    resources?: (ResourceRequirement | Declaration)[];
-    /** The permissions that its installations always request. */
-    access?: { permissions?: GrantDeclaration };
-    /** The reasons the package fails with. */
-    errors?: ErrorFamily<Record<string, ReasonDeclaration>>;
+/** What a package declares: its objects, views and mounts, and what its installations bind. */
+export interface PackageOptions {
+    /** The object types the package serves, each routed by its name. */
+    readonly objects?: readonly ObjectDeclaration[];
+    /** The tables the package stores below its objects, such as protocol records. */
+    readonly tables?: readonly Table[];
+    /** The other packages whose objects and mounts the package serves, such as a registry. */
+    readonly protocols?: readonly Package[];
+    /** The views the package offers. */
+    readonly views?: readonly Declaration[];
+    /** The actions the package declares: its objects' method calls, and its views' operations. */
+    readonly actions?: readonly Action[];
+    /** The mounts serving protocols others define below the package. */
+    readonly mounts?: readonly MountDeclaration[];
+    /** The resources the package uses and the secrets it reads. */
+    readonly resources?: readonly (ResourceRequirement | Declaration)[];
+    /** What its installations can do, each with its name and what it needs. */
+    readonly capabilities?: readonly (Capability & { readonly name: string })[];
+    /** The reasons the package fails with, which its manifest lists. */
+    readonly errors?: Pick<ErrorFamily<ReasonDeclarations>, "describe">;
+    /** The oldest caller release the package serves, every release when absent. */
+    readonly since?: Version;
 }
 ```
 
@@ -1180,8 +1133,8 @@ interface PackageDefinition {
 
 #### Workload protocol
 
-A host and the runner of a sandbox speak one protocol, and both the host's start and the runner's answer state its [format](../schema#format).
-A runner that does not read the format of a start answers with a `WorkloadRefusal` in place of its `WorkloadReady`, and runs nothing.
+A host and the runner of a sandbox speak one protocol, and both the host's start and the runner's reply state its [format](../schema#format).
+A runner that does not read the format of a start replies with a `WorkloadRefusal` in place of its `WorkloadReady`, and does not run the workload.
 
 | Format                    | Declared as       | What it covers                                                             | What another number does                                       |
 | ------------------------- | ----------------- | -------------------------------------------------------------------------- | -------------------------------------------------------------- |
@@ -1191,7 +1144,7 @@ A runner that does not read the format of a start answers with a `WorkloadRefusa
 
 | Request  | From   | What it does                                                 |
 | -------- | ------ | ------------------------------------------------------------ |
-| `start`  | host   | starts the workload, answered with its format or its refusal |
+| `start`  | host   | starts the workload, its reply stating its format or refusal |
 | `stop`   | host   | drains the workload and forgets its start                    |
 | `alarm`  | host   | rings the instance's alarm                                   |
 | `hook`   | host   | runs one hook of a call                                      |
@@ -1204,7 +1157,7 @@ A runner that does not read the format of a start answers with a `WorkloadRefusa
 
 ### Address a board by its name
 
-`key` lets calls address an object by a field instead of its identifier.
+`key` lets calls address an object by a field.
 The value is unique among the live objects of its scope, and deleting the object frees it.
 
 ```ts
@@ -1274,7 +1227,7 @@ export const card = defineObject({
 
 ### Number issues per team
 
-`numbered` issues each number once in the store, and names objects by identifiers such as `TRK-214`.
+`numbered` issues each number once in the store, and gives objects identifiers such as `TRK-214`.
 
 ```ts
 import { argument, plural, t } from "@destack/locale";
@@ -1412,7 +1365,7 @@ export const contact = defineObject({
 
 ### Nest notes with a count and a trash
 
-`nested` keeps notes inside a notebook, `field.rollup` counts them, and `trashable` keeps deleted notes for 30 days.
+`nested` puts notes inside a notebook, `field.rollup` counts them, and `trashable` retains deleted notes for 30 days.
 
 ```ts
 import { argument, plural, t } from "@destack/locale";
@@ -1545,7 +1498,7 @@ export async function block(
 ### Add a method
 
 A type declares its own method for changes beyond `update`.
-Its `where` condition limits it to the objects that meet it: people see it offered only there, and a call on another object fails.
+A `where` condition limits the method to the objects that meet it: people see the method offered only there, and a call on another object fails.
 
 ```ts
 import { argument, plural, t } from "@destack/locale";
@@ -1675,7 +1628,7 @@ import { schema } from "@destack/schema";
 
 /** A print service that reserves, confirms and cancels prints by key. */
 interface Printer {
-    /** Reserve a print once per key, answering its identifier. */
+    /** Reserve a print once per key, returning its identifier. */
     readonly reserve: (key: string, text: string) => Promise<string>;
     /** Print a reserved print. */
     readonly confirm: (id: string) => Promise<void>;
@@ -1753,7 +1706,7 @@ export async function findAboutAda(
 
 ### Follow a query and write offline
 
-A `DeviceReplica` keeps a scope in a local database, so you follow queries live and write offline.
+A `DeviceReplica` copies a scope into a local database, so you follow queries live and write offline.
 
 ```ts
 import { argument, plural, t } from "@destack/locale";
@@ -1788,7 +1741,7 @@ export async function starAndUndo(
         }
     })();
 
-    // star a note, shown at once and waiting until its home answers, then undo it
+    // star a note, shown at once, then undo it
     await client.note.update({ id, starred: true }).predicted;
     console.log(client.$sync.value);
     await client.$undoStack.undo();
@@ -1817,7 +1770,7 @@ export async function readAnswer(pieces: AsyncIterable<string>) {
 ### Search a node's objects
 
 `node.$search` finds objects of some types by text, most relevant and newest first, and follows them live.
-With `typos: "correct"`, an empty search runs again with the likely intended text, and the result says so.
+With `typos: "correct"`, an empty search runs again with the likely intended text, and the result marks the correction.
 
 ```ts
 import type { ObjectType } from "@destack/object";
@@ -1841,7 +1794,7 @@ export async function printMatches(
 
 ### Send and show a file
 
-A page's collection sends a file to the store keeping its objects, in parts, each again until it arrives.
+A page's collection sends a file to the store of its objects, in parts, each again until it arrives.
 A write then stores the file in its field, and `ObjectFile.address` writes where the page reads it.
 
 ```ts
@@ -1924,51 +1877,68 @@ Put each object type in `object/<type>.ts`, and the package value in `package.ts
 ### Copy
 
 Every text a package declares follows the copy conventions of [`@destack/locale`](../locale#copy).
-Each kind of text takes its own shape.
 
-| Text                | Shape                                   | Write                                        |
-| ------------------- | --------------------------------------- | -------------------------------------------- |
-| package title       | the app's name                          | "Tasks"                                      |
-| package description | what you do with it, verb first         | "Keep notes."                                |
-| type title          | a noun, plural by the count             | "Task", "Tasks"                              |
-| type description    | what the objects are                    | "A piece of work with a state and an owner." |
-| field label         | the field's name                        | "Due date"                                   |
-| field description   | what it holds, where the label needs it | "When the task is due."                      |
-| choice title        | one word, parallel with its siblings    | "Open", "Done"                               |
-| action title        | a verb, then its object where needed    | "Archive", "Move to…"                        |
-| action summary      | the action with its inputs              | "Move 2 issues to Launch"                    |
-| action description  | what it does, in one sentence           | "Close the selected notes."                  |
-| action category     | one noun                                | "Edit"                                       |
-| view title          | a noun phrase                           | "Board by state"                             |
+| Text                | Shape                                    | Write                                        |
+| ------------------- | ---------------------------------------- | -------------------------------------------- |
+| package title       | the app's name                           | "Tasks"                                      |
+| package description | what you do with it, verb first          | "Keep notes."                                |
+| type title          | a noun, plural by the count              | "Task", "Tasks"                              |
+| type description    | what the objects are                     | "A piece of work with a state and an owner." |
+| field label         | the field's name                         | "Due date"                                   |
+| field description   | what it stores, where the label needs it | "When the task is due."                      |
+| choice title        | one word, parallel with its siblings     | "Open", "Done"                               |
+| action title        | a verb, then its object where needed     | "Archive", "Move to…"                        |
+| action summary      | the action with its inputs               | "Move 2 issues to Launch"                    |
+| action description  | what it does, in one sentence            | "Close the selected notes."                  |
+| action category     | one noun                                 | "Edit"                                       |
+| view title          | a noun phrase                            | "Board by state"                             |
 
 ## Comparison
+
+### Rails
+
+Fields, associations, validations and methods follow Rails models, on one declaration per type.
+Every server, device and agent calls the same methods, and access and sync come with the type.
+
+| Rails                            | `@destack/object`                    | Difference                     |
+| -------------------------------- | ------------------------------------ | ------------------------------ |
+| `class Task < ApplicationRecord` | `defineObject`                       | a declaration                  |
+| attributes and migrations        | `field`                              | migrations planned from fields |
+| `belongs_to`, `has_many`         | `field.reference`, `nested`          | to any type of any package     |
+| `validates`                      | the schema of a field, `constraints` | also checked in the database   |
+| concerns                         | traits                               | with options                   |
+| model methods                    | `method.query`, `method.mutation`    | typed calls with a permission  |
+| callbacks                        | `controlled`                         | level-triggered controllers    |
+| authorization gems               | `access`                             | declared on the type           |
+| server only                      | clients and replicas                 | offline, with predicted writes |
 
 ### Convex
 
 Methods, reactive queries and optimistic writes follow Convex.
+Access is declared on each type and decided per row, and apps read each other's objects in the same database.
 
-| Convex                  | `@destack/object`                 | Difference                                              |
-| ----------------------- | --------------------------------- | ------------------------------------------------------- |
-| `query`, `mutation`     | `method.query`, `method.mutation` | Methods belong to a type, with a permission each.       |
-| functions check access  | `access`                          | Access is declared on the type and decided per row.     |
-| one app's tables        | the space's database              | Apps read each other's objects.                         |
-| `useQuery`              | clients and replicas              | Clients sync a scope and predict their writes.          |
-| `action`                | `prepare`, `confirm`, `cancel`    | Outside work belongs to a mutation, kept until it ends. |
-| durable `action` chains | `@destack/workflow`               | Workflows replay recorded steps.                        |
-| `scheduler.runAfter`    | `workflow.start(..., { when })`   | A method starts a run in its own transaction.           |
-| `crons`                 | workflow schedule triggers        | Cron expressions or intervals, with overlap policy.     |
-| `httpAction`            | package mounts                    | Mounts answer below their package's path.               |
-| `internalMutation`      | `visibility: "package"`           | The same.                                               |
-| `ctx.storage`           | `field.file`, `field.blob`        | Files are fields of their object.                       |
-| vector search           | none yet                          | Text search only.                                       |
+| Convex                  | `@destack/object`                 | Difference                       |
+| ----------------------- | --------------------------------- | -------------------------------- |
+| `query`, `mutation`     | `method.query`, `method.mutation` | on a type, with a permission     |
+| access checks in code   | `access`                          | declared, decided per row        |
+| the tables of one app   | the space's database              | shared between apps              |
+| `useQuery`              | clients and replicas              | offline, with predicted writes   |
+| `action`                | `prepare`, `confirm`, `cancel`    | part of a mutation               |
+| durable `action` chains | `@destack/workflow`               |                                  |
+| `scheduler.runAfter`    | `workflow.start(…, { at })`       | in the transaction of the method |
+| `crons`                 | schedule triggers of a workflow   |                                  |
+| `httpAction`            | package mounts                    |                                  |
+| `internalMutation`      | `visibility: "package"`           |                                  |
+| `ctx.storage`           | `field.file`, `field.blob`        | a field of the object            |
+| vector search           | none                              |                                  |
 
 ### Google AIP
 
-Standard methods follow Google's API Improvement Proposals.
+Standard methods follow the API Improvement Proposals of Google.
 
-| AIP                         | `@destack/object`                           | Difference                                         |
-| --------------------------- | ------------------------------------------- | -------------------------------------------------- |
-| AIP-122 resource names      | `key`                                       | A name is unique among live objects only.          |
-| AIP-131 to AIP-135          | `get`, `list`, `create`, `update`, `delete` | The same.                                          |
-| AIP-160 filters             | `where`                                     | Conditions as JSON, or a filter string in the CLI. |
-| AIP-155 request identifiers | `requestId`                                 | Required on every write.                           |
+| AIP                         | `@destack/object`                           | Difference                          |
+| --------------------------- | ------------------------------------------- | ----------------------------------- |
+| AIP-122 resource names      | `key`                                       | unique among live objects only      |
+| AIP-131 to AIP-135          | `get`, `list`, `create`, `update`, `delete` |                                     |
+| AIP-160 filters             | `where`                                     | JSON conditions, or a filter string |
+| AIP-155 request identifiers | `requestId`                                 | required on every write             |

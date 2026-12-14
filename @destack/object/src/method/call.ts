@@ -891,7 +891,7 @@ export class MethodCall<
         throw this.#unauthorized();
     }
 
-    /** Decide whether another subject has a permission on an object now, as Zanzibar checks. */
+    /** Decide whether another subject has a permission on an object now. */
     async permits(
         subject: Subject,
         permission: PermissionReference,
