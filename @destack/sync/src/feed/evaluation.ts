@@ -65,12 +65,18 @@ export class Evaluation {
     #position: LogPosition | undefined;
     /** The expiry of the decisions the waiting streams share, absent while none waits. */
     #expiry: Expiry | undefined;
+    /** Cached watches across every dataflow, cleared on reshape. */
+    #watches: Watch[] | undefined;
+    /** Cached rowwise check across every dataflow, cleared on reshape. */
+    #isRowwise: boolean | undefined;
 
     /** Compile queries for an audience over a feed. */
     constructor(feed: Feed, queries: Readonly<Record<string, Query>>, audience: Audience) {
         // start with empty state
         this.#advances = [];
         this.#idle = undefined;
+        this.#watches = undefined;
+        this.#isRowwise = undefined;
         this.#present = new Set<string>();
 
         // compile each query
@@ -138,7 +144,9 @@ export class Evaluation {
 
     /** List the tables and scopes the queries and the audience read. */
     watches(): Watch[] {
-        return [...this.#dataflows.values()].flatMap((dataflow) => dataflow.watches());
+        this.#watches ??= [...this.#dataflows.values()].flatMap((dataflow) => dataflow.watches());
+
+        return this.#watches;
     }
 
     /** List the rows the subscriber has, each key with its table. */
@@ -293,6 +301,8 @@ export class Evaluation {
         }
         this.#advances = [];
         this.#idle = undefined;
+        this.#watches = undefined;
+        this.#isRowwise = undefined;
 
         // send what entered and left the union at the position
         const patch = this.#union([released, ...patches], false);
@@ -557,7 +567,9 @@ export class Evaluation {
 
     /** Whether every query decides each row by itself, holding no rows between changes. */
     get isRowwise(): boolean {
-        return [...this.#dataflows.values()].every((dataflow) => dataflow.isRowwise);
+        this.#isRowwise ??= [...this.#dataflows.values()].every((dataflow) => dataflow.isRowwise);
+
+        return this.#isRowwise;
     }
 
     /** Decide each changed or affected row by its first and last image. */
@@ -684,9 +696,7 @@ export class Evaluation {
         // send a row entering the union, changing in it or leaving it
         for (const [key, decision] of decided) {
             const isBefore = this.#present.has(key);
-            const isAfter = [...this.#dataflows.values()].some((dataflow) =>
-                dataflow.sink.has(key),
-            );
+            const isAfter = dataflows.some((dataflow) => dataflow.sink.has(key));
             if (isAfter && !isBefore) {
                 this.#present.add(key);
                 union.rows.set(key, { ...decision, operation: "insert" });
