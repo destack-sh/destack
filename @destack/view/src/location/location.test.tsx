@@ -44,7 +44,7 @@ function shown(view: View, board: ReturnType<typeof defineScreen>, path: string)
     return show(view, path, Location).textContent;
 }
 
-/** Render a part at an address of a view's origin in its installation's mount. */
+/** Render a part at a path of a view. */
 function show(
     view: View,
     path: string,
@@ -55,7 +55,7 @@ function show(
     const tab = testBrowser();
     tab.navigation.assign(new URL(path, tab.navigation.currentEntry.url).href);
 
-    // render the part in the view's installation's mount
+    // render the part
     const element = document.createElement("main");
     onTestFinished(
         renderView(() => <Part />, element, {
@@ -150,7 +150,7 @@ test("keep the host's parameters in the addresses a page moves to", () => {
 });
 
 test("read the address while its screen's object loads", async () => {
-    // declare notes, and a main view with the address beside its outlet
+    // declare notes by slug
     const note = defineObject({
         name: "note",
         plural: "notes",
@@ -160,10 +160,14 @@ test("read the address while its screen's object loads", async () => {
         fields: { slug: field.string() },
         access: { permissions: { read: none() } },
     });
+
+    // open a note on its own screen
     const opened = defineScreen("/:note", {
         parameters: { note },
         component: async () => ({ default: () => <p>Note</p> }),
     });
+
+    // show the address beside the outlet
     const Address = () => {
         const [location] = useLocation(main);
 
