@@ -108,7 +108,7 @@ const installationView = schema.object({
     path: ViewPath,
     /** The opening person's home space, where the view's home types open. */
     home: schema.identifier("space"),
-    /** The permissions the person lends. */
+    /** The permissions the person grants. */
     permissions: schema.array(PermissionPrompt),
 });
 /** A view of an installation's revision, as a client opens it. */
