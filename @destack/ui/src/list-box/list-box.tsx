@@ -3,7 +3,7 @@ import { state } from "@destack/theme/state";
 import { Icon } from "@destack/ui/icon";
 import { type Direction, t } from "@destack/locale";
 import * as style from "@destack/style";
-import { color, radius, space, stroke, weight, size } from "@destack/theme/tokens.stylex";
+import { color, radius, size, space, stroke, weight } from "@destack/theme/tokens.stylex";
 import { text } from "@destack/theme/text";
 import {
     type Accessor,
@@ -59,10 +59,10 @@ const styles = style.create({
     option: {
         display: "flex",
         alignItems: "center",
-        gap: space[2],
+        gap: space.rowGap,
         minHeight: size[2],
         paddingBlock: space[1],
-        paddingInline: space[2],
+        paddingInline: space.rowInset,
         borderRadius: radius[2],
         cursor: "default",
         userSelect: "none",
@@ -84,7 +84,7 @@ const styles = style.create({
     },
     heading: {
         paddingBlock: space[1],
-        paddingInline: space[2],
+        paddingInline: space.rowInset,
         color: color.mutedForeground,
         fontWeight: weight.medium,
     },

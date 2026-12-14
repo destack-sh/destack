@@ -3,7 +3,7 @@ import type { ObjectReference } from "@destack/sync";
 import * as style from "@destack/style";
 import { transition } from "@destack/theme/motion";
 import { media } from "@destack/style/media.stylex";
-import { color, radius, space, stroke, size } from "@destack/theme/tokens.stylex";
+import { color, icon, radius, size, space, stroke } from "@destack/theme/tokens.stylex";
 import { text } from "@destack/theme/text";
 import {
     type Accessor,
@@ -51,9 +51,9 @@ const styles = style.create({
         display: "flex",
         alignItems: "center",
         minHeight: size[2],
-        gap: space[2],
+        gap: space.rowGap,
         paddingBlock: space[1],
-        paddingInlineEnd: space[2],
+        paddingInlineEnd: space.rowInset,
         borderRadius: radius[2],
         cursor: "default",
         userSelect: "none",
@@ -72,17 +72,17 @@ const styles = style.create({
         outlineOffset: `calc(-1 * ${stroke.ring})`,
         outlineColor: color.ring,
     },
-    // set the toggle and the icon as wide as an icon of the text, as a sidebar's entries
+    // set the toggle and the icon in a row's slot
     toggle: {
         justifyContent: "center",
-        width: "1em",
+        width: icon.base,
     },
-    // stack an item's icon and its caret in one cell, as wide as a toggle
+    // stack an item's icon and its caret in one slot
     icon: {
         display: "grid",
         placeItems: "center",
         flexShrink: 0,
-        width: "1em",
+        width: icon.base,
     },
     glyph: {
         display: "inline-flex",
@@ -494,7 +494,7 @@ export function TreeItemRow(properties: TreeItemElementProperties<HTMLDivElement
         styles.row,
         styles.hover,
         transition.hover,
-        indent.by(space[2], level - 1),
+        indent.by(space.rowInset, level - 1),
         isFocused() && styles.focused,
         isSelected() && state.selected,
     ]);
@@ -616,7 +616,7 @@ export function TreeItemGuide(properties: TreeItemElementProperties): JSX.Elemen
                 "span",
                 "tree-item-guide",
                 properties,
-                [indent.guide, indent.guideAt("0px", level - 1)],
+                [indent.guide, indent.guideAt(space.rowInset, level - 1)],
                 { "aria-hidden": "true" as const },
             )}
         </Show>

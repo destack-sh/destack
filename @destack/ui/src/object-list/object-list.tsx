@@ -16,7 +16,7 @@ import * as style from "@destack/style";
 import { transition } from "@destack/theme/motion";
 import type { ObjectReference } from "@destack/sync";
 import { text } from "@destack/theme/text";
-import { color, radius, space, weight } from "@destack/theme/tokens.stylex";
+import { color, icon, radius, size, space, weight } from "@destack/theme/tokens.stylex";
 import {
     type Accessor,
     createContext,
@@ -57,6 +57,15 @@ import { objectList } from "./object-list.stylex.ts";
 import { bandMarker } from "./marker.stylex.ts";
 import { cellMarker } from "../grid-list/marker.stylex.ts";
 
+/** A group's checkbox, which takes its fold's place. */
+const GROUP_CHECK = "[data-slot=object-list-group-check]";
+
+/** A group's fold, which a click on the rest of its band presses. */
+const GROUP_FOLD = "[data-slot=object-list-group-fold]";
+
+/** The controls of a band that a click on the band leaves to themselves. */
+const CONTROL = "button, [role=checkbox]";
+
 /** The styles of a list of objects and its group headings. */
 const styles = style.create({
     // lay an object's row out as its leading parts, its title, then its trailing values
@@ -64,10 +73,10 @@ const styles = style.create({
         display: "flex",
         alignItems: "center",
         justifyContent: "flex-start",
-        gap: space[2],
+        gap: space.rowGap,
         width: "100%",
         height: objectList.rowHeight,
-        paddingInline: space[3],
+        paddingInline: space.rowInset,
         cursor: "default",
     },
     itemTitle: {
@@ -116,11 +125,12 @@ const styles = style.create({
     },
     // cover the rows that scroll under it, a shade off the page
     band: {
+        position: "relative",
         display: "flex",
         alignItems: "center",
         flexGrow: 1,
-        gap: space[2],
-        paddingInline: space[2],
+        gap: space.rowGap,
+        paddingInline: space.rowInset,
         borderRadius: radius[4],
         backgroundColor: `color-mix(in oklab, ${color.muted}, ${color.background} 40%)`,
         color: color.foreground,
@@ -129,17 +139,24 @@ const styles = style.create({
     // show a row's checkbox while its row is pointed at or focused, and once selected
     check: {
         display: "inline-flex",
+        justifyContent: "center",
         flexShrink: 0,
+        width: icon.base,
         opacity: {
             default: 0,
             [style.when.ancestor(":hover", cellMarker)]: 1,
             [style.when.ancestor(":focus", cellMarker)]: 1,
         },
     },
-    // show a group's checkbox while its band is pointed at, and once some of its objects are selected
+    // show a group's checkbox over its fold while its band is pointed at, and once some are selected
     groupCheck: {
+        position: "absolute",
+        insetBlock: 0,
+        insetInlineStart: space.rowInset,
         display: "inline-flex",
-        flexShrink: 0,
+        alignItems: "center",
+        justifyContent: "center",
+        width: icon.base,
         opacity: {
             default: 0,
             [style.when.ancestor(":hover", bandMarker)]: 1,
@@ -156,6 +173,15 @@ const styles = style.create({
     count: {
         color: color.mutedForeground,
         fontWeight: weight.regular,
+    },
+    // center the fold's button on the control slot, and hide it under a shown group checkbox
+    fold: {
+        marginInline: `calc((${icon.base} - ${size[1]}) / 2)`,
+        opacity: {
+            default: 1,
+            [style.when.ancestor(`:hover:has(${GROUP_CHECK})`, bandMarker)]: 0,
+            [style.when.ancestor(`:has(${GROUP_CHECK}[data-picked])`, bandMarker)]: 0,
+        },
     },
     caret: {
         color: color.mutedForeground,
@@ -665,6 +691,13 @@ export function ObjectListGroupHeader<Row extends ObjectRow>(
             <GridListGroupHeader {...rest} xstyle={[text.sm, styles.heading, properties.xstyle]}>
                 <div
                     data-slot="object-list-group-band"
+                    onClick={(event) => {
+                        // press the fold from anywhere on the band but its controls
+                        const target = event.target;
+                        if (target instanceof Element && target.closest(CONTROL) === null) {
+                            event.currentTarget.querySelector<HTMLElement>(GROUP_FOLD)?.click();
+                        }
+                    }}
                     {...style.attrs(
                         bandMarker,
                         styles.band,
@@ -690,6 +723,8 @@ export function ObjectListGroupFold(): JSX.Element {
             variant="ghost"
             aria-label={heading.label}
             aria-expanded={isCollapsed() ? "false" : "true"}
+            data-slot="object-list-group-fold"
+            xstyle={styles.fold}
             onClick={() => heading.state.toggle(heading.group.key)}
         >
             <Icon icon="chevron-down" xstyle={[styles.caret, isCollapsed() && styles.folded]} />
@@ -707,6 +742,7 @@ export function ObjectListGroupCheck(): JSX.Element {
     return (
         <span
             data-slot="object-list-group-check"
+            data-picked={picked() === "none" ? undefined : ""}
             {...style.attrs(
                 styles.groupCheck,
                 transition.reveal,

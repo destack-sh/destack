@@ -758,6 +758,11 @@
             "locations": ["src/data-list/data-list.scenario.tsx"],
             "translation": "Los detalles de un error junto a sus etiquetas, para leérselos al soporte."
         },
+        "1ax6fyuhg4myy": {
+            "source": "Line up the folds and checks of the stages' headings with the checks of their notes.",
+            "locations": ["src/object-list/object-list.browser.scenario.tsx"],
+            "translation": "Alinear los plegados y casillas de los encabezados de las fases con las casillas de sus notas."
+        },
         "1axbdx9wq7gpg": {
             "source": "First child",
             "context": "option",

@@ -85,10 +85,10 @@ const styles = style.create({
         display: "flex",
         alignItems: "center",
         justifyContent: "space-between",
-        gap: space[2],
+        gap: space.rowGap,
         minHeight: size[2],
         paddingBlock: space[1],
-        paddingInline: space[2],
+        paddingInline: space.rowInset,
         borderRadius: radius[2],
         backgroundColor: {
             default: "transparent",
@@ -107,7 +107,7 @@ const styles = style.create({
     },
     label: {
         paddingBlock: space[1],
-        paddingInline: space[2],
+        paddingInline: space.rowInset,
         color: color.mutedForeground,
         fontWeight: weight.medium,
     },

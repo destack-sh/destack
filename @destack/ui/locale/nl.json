@@ -758,6 +758,11 @@
             "locations": ["src/data-list/data-list.scenario.tsx"],
             "translation": "De details van een fout naast hun labels, om aan support voor te lezen."
         },
+        "1ax6fyuhg4myy": {
+            "source": "Line up the folds and checks of the stages' headings with the checks of their notes.",
+            "locations": ["src/object-list/object-list.browser.scenario.tsx"],
+            "translation": "De vouwknoppen en vinkjes van de fasekoppen uitlijnen met de vinkjes van hun notities."
+        },
         "1axbdx9wq7gpg": {
             "source": "First child",
             "context": "option",

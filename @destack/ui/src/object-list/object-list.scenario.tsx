@@ -17,17 +17,19 @@ import { createSignal, type JSX, omit, onCleanup, useActions } from "@destack/vi
 import { viewInteraction } from "@destack/view/scenario";
 import { ActionBarClear, ActionBarCount } from "../action/index.ts";
 import { Button } from "../button/index.ts";
-import { GridListCell } from "../grid-list/index.ts";
 import { ObjectGroupIcon } from "../object-group/index.ts";
-import { objectList } from "./object-list.stylex.ts";
 import {
     ObjectList,
     ObjectListActionBar,
     ObjectListState,
+    ObjectListGroupCheck,
     ObjectListGroupCount,
     ObjectListGroupCreate,
     ObjectListGroupFold,
     ObjectListGroupHeader,
+    ObjectListItem,
+    ObjectListItemCheck,
+    ObjectListItemTitle,
     ObjectListRows,
     ObjectListGroupTitle,
     ObjectListViewport,
@@ -47,14 +49,6 @@ const styles = style.create({
         borderColor: color.border,
         borderRadius: radius[4],
         overflow: "hidden",
-    },
-    row: {
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "flex-start",
-        width: "100%",
-        height: objectList.rowHeight,
-        paddingInline: space[2],
     },
     nested: (depth: number) => ({
         paddingInlineStart: `calc(${String(depth)} * ${space[6]})`,
@@ -215,6 +209,7 @@ function Notes(): JSX.Element {
                         state={list}
                         heading={(section) => (
                             <ObjectListGroupHeader state={list} {...section}>
+                                <ObjectListGroupCheck />
                                 <ObjectListGroupFold />
                                 <ObjectGroupIcon
                                     object={note}
@@ -228,14 +223,12 @@ function Notes(): JSX.Element {
                         )}
                     >
                         {(cell) => (
-                            <GridListCell
-                                {...omit(cell, "item", "depth", "onPick")}
-                                xstyle={styles.row}
-                            >
-                                <span {...style.attrs(styles.nested(cell.depth))}>
+                            <ObjectListItem {...omit(cell, "item", "depth", "onPick")}>
+                                <ObjectListItemCheck />
+                                <ObjectListItemTitle xstyle={styles.nested(cell.depth)}>
                                     {cell.item.title}
-                                </span>
-                            </GridListCell>
+                                </ObjectListItemTitle>
+                            </ObjectListItem>
                         )}
                     </ObjectListRows>
                 </ObjectListViewport>

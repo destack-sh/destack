@@ -156,11 +156,8 @@ const BEFORE_CHECK = ":is(:has(~ [data-slot=menu-indicator]))";
 /** The width of a row's media, as wide as a small avatar so that icons and avatars share it. */
 const MEDIA_WIDTH = size[1];
 
-/** The gap between the parts of a row, such as its media and its text. */
-const GAP = space[2];
-
 /** The start of a row's text: its inset, then the menu's room for media. */
-const INSET = `calc(${space[3]} + ${gutter.width})`;
+const INSET = `calc(${space.rowInset} + ${gutter.width})`;
 
 /** A mark after an item's shortcut or choice, which either pushes to the end. */
 const AFTER_TRAILING = ":is([data-menu-trailing] ~ *)";
@@ -179,7 +176,7 @@ const styles = style.create({
         // reserve room for the media before every row's text while any row shows some
         [gutter.width]: {
             default: "0px",
-            ":is([data-media])": `calc(${MEDIA_WIDTH} + ${GAP})`,
+            ":is([data-media])": `calc(${MEDIA_WIDTH} + ${space.rowGap})`,
         },
     },
     submenu: {
@@ -192,9 +189,9 @@ const styles = style.create({
         display: "flex",
         alignItems: "center",
         minHeight: size[2],
-        gap: GAP,
+        gap: space.rowGap,
         paddingBlock: space[1],
-        paddingInline: space[3],
+        paddingInline: space.rowInset,
         paddingInlineStart: INSET,
         borderRadius: radius[2],
         outlineStyle: "none",
@@ -237,7 +234,7 @@ const styles = style.create({
     },
     empty: {
         paddingBlock: space[1],
-        paddingInline: space[3],
+        paddingInline: space.rowInset,
         paddingInlineStart: INSET,
         color: color.mutedForeground,
     },
@@ -245,10 +242,10 @@ const styles = style.create({
     label: {
         display: "flex",
         alignItems: "center",
-        gap: GAP,
+        gap: space.rowGap,
         minHeight: size[2],
         paddingBlock: space[1],
-        paddingInline: space[3],
+        paddingInline: space.rowInset,
         paddingInlineStart: INSET,
         fontWeight: weight.medium,
     },
@@ -256,18 +253,18 @@ const styles = style.create({
     field: {
         gap: space[6],
         minHeight: size[2],
-        paddingInline: space[3],
+        paddingInline: space.rowInset,
         paddingInlineStart: INSET,
     },
     fieldLabel: {
-        gap: GAP,
+        gap: space.rowGap,
         flexGrow: 1,
         fontWeight: weight.regular,
     },
     // a search field lined up with the items' text
     search: {
         minHeight: size[2],
-        paddingInline: space[3],
+        paddingInline: space.rowInset,
         paddingInlineStart: INSET,
     },
     // center a row's icon or avatar in the menu's room before the text, back from the text's start
