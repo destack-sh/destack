@@ -71,6 +71,19 @@ function open(container: HTMLElement): void {
     flush();
 }
 
+/** Send a moving mouse's pointer event to an element at a point. */
+function send(element: Element | undefined, type: string, x: number, y: number): void {
+    const event = new PointerEvent(type, {
+        pointerType: "mouse",
+        clientX: x,
+        clientY: y,
+        movementX: 1,
+        bubbles: type === "pointermove",
+    });
+    element?.dispatchEvent(event);
+    flush();
+}
+
 /** Press keys in turn, reading the focused element's text after each. */
 function walk(keys: readonly string[]): string[] {
     return keys.map((key) => {
@@ -199,6 +212,72 @@ test("open and close submenus", () => {
         items: ["Copy", "Paste", "Move to"],
         closed: ["Move to"],
         expanded: "false",
+    });
+});
+
+test("keep a submenu open as the pointer crosses closed triggers on its way", () => {
+    const [container] = drawMenu(() => (
+        <>
+            <Menu>
+                <MenuSubTrigger>Move to</MenuSubTrigger>
+                <MenuContent>
+                    <MenuItem>Inbox</MenuItem>
+                </MenuContent>
+            </Menu>
+            <Menu>
+                <MenuSubTrigger>Label</MenuSubTrigger>
+                <MenuContent>
+                    <MenuItem>Red</MenuItem>
+                </MenuContent>
+            </Menu>
+            <MenuItem>Delete</MenuItem>
+        </>
+    ));
+    open(container);
+    walk(["ArrowRight"]);
+
+    // lay out the triggers in a column, with the open submenu beside and below them
+    const [move, label] = document.querySelectorAll<HTMLElement>("[data-slot=menu-sub-trigger]");
+    const submenu = present(
+        document.getElementById(move?.getAttribute("aria-controls") ?? ""),
+        "the open submenu",
+    );
+    const remove = present(
+        [...document.querySelectorAll<HTMLElement>("[role=menuitem]")].find(
+            (each) => each.textContent === "Delete",
+        ),
+        "the delete item",
+    );
+    const boxes = new Map<HTMLElement | undefined, DOMRect>([
+        [move, new DOMRect(0, 0, 100, 20)],
+        [label, new DOMRect(0, 20, 100, 20)],
+        [remove, new DOMRect(0, 40, 100, 20)],
+        [submenu, new DOMRect(100, 0, 100, 200)],
+    ]);
+    for (const [element, box] of boxes) {
+        present(element, "a laid out element").getBoundingClientRect = () => box;
+    }
+
+    // send the pointer down along the right edge, over the closed triggers, toward the submenu
+    send(move, "pointerenter", 90, 10);
+    send(move, "pointermove", 90, 10);
+    send(move, "pointerleave", 95, 15);
+    send(label, "pointerenter", 96, 25);
+    send(label, "pointermove", 96, 25);
+    send(label, "pointerleave", 97, 35);
+    send(remove, "pointerenter", 98, 45);
+    send(remove, "pointermove", 98, 45);
+    const crossed = move?.getAttribute("aria-expanded");
+
+    // leave the way, which runs the last hover
+    send(remove, "pointermove", 10, 50);
+    const left = move?.getAttribute("aria-expanded");
+
+    // expect the submenu to stay open on the way, then to close for the item hovered last
+    expect({ crossed, left, focused: focused() }).toEqual({
+        crossed: "true",
+        left: "false",
+        focused: "Delete",
     });
 });
 

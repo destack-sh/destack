@@ -241,11 +241,13 @@ export class NavigationMenuControl {
         this.#timer.clear();
         this.#leftAt = this.#clock.now();
 
-        // head for the trigger's own panel
+        // head for the trigger's own open panel, leaving the way to another open one alone
         const document = event.target.ownerDocument;
         const panel = document.getElementById(this.contentId(item));
         const overlay = this.viewport() ?? panel ?? undefined;
-        this.polygon.enter(event, untrack(this.open) === item ? overlay : undefined);
+        if (untrack(this.open) === item && overlay !== undefined) {
+            this.polygon.enter(event, overlay);
+        }
     }
 
     /** Set the element open panels render into. */
