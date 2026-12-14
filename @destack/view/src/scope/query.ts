@@ -11,7 +11,6 @@ import {
 } from "@destack/object";
 import { mapValues, present } from "@destack/schema";
 import { TelemetryScope } from "@destack/telemetry";
-import { Failure } from "@destack/error";
 import {
     ObjectCollection,
     type ObjectClient,
@@ -157,13 +156,11 @@ export function useQuery<Value>(query: () => ObjectQuery<Value>): QueryAccessor<
         { ssrSource: "client", loadingValue: ObjectConnectionState.connecting },
     );
 
-    // read the remote's lasting refusal, which the follow itself does not see
+    // read the remote's lasting refusal, also for a follow over a replica that does not fail on it
     const refusal = createMemo((): { readonly failure: unknown } | undefined => {
-        const state = connection();
+        const lasting = ObjectConnectionState.lasting(connection());
 
-        return state.status === "offline" && !Failure.isTransient(state.failure)
-            ? { failure: Failure.error(state.failure) }
-            : undefined;
+        return lasting === undefined ? undefined : { failure: lasting };
     });
 
     // read the status, throwing a failure to the reader's boundary
