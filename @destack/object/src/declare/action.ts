@@ -176,8 +176,8 @@ export class Action<Inputs extends ActionInputs = ActionInputs> {
         return Casing.kebab(this.name.slice(this.name.lastIndexOf(".") + 1));
     }
 
-    /** Read a message of the action over the objects some values give it. */
-    message(which: MethodMessage, values: JsonObject): Message {
+    /** Read a message of the action over the objects some values give it, or their one title. */
+    message(which: MethodMessage, values: JsonObject, title: string | Message | null): Message {
         // title it by its own title
         const { call } = this;
         if (which === "title") {
@@ -188,11 +188,12 @@ export class Action<Inputs extends ActionInputs = ActionInputs> {
             return { ...TITLE_MESSAGES[which], values: { action: this.title } };
         }
 
-        // read a call's message by its method, over the objects its target takes
+        // read a call's message by its method, over its one titled object or the count its target takes
         const given = call.target === undefined ? undefined : values[call.target];
         const count = Array.isArray(given) ? given.length : 1;
+        const objects = title === null ? call.object.amount(count) : call.object.titled(title);
 
-        return call.object.message(call.method, which, count);
+        return call.object.message(call.method, which, objects);
     }
 
     /** Build the name of an action on a type from its verb, such as `task.moveTo`. */

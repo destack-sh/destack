@@ -19,6 +19,7 @@ const PRESENTABLE_OPTIONS: ReadonlySet<string> = new Set<keyof PresentableOption
     "color",
     "cover",
     "card",
+    "properties",
     "views",
 ]);
 
@@ -101,6 +102,8 @@ export interface PresentableOptions {
     readonly cover?: ObjectFileLimits;
     /** The fields a card shows beside the chip. */
     readonly card?: readonly string[];
+    /** The fields people inspect and set on one object, in order. */
+    readonly properties?: readonly string[];
     /** The views lists show the objects in, the first one by default. */
     readonly views?: readonly ObjectView[];
 }
@@ -171,6 +174,8 @@ const PresentationSchema = schema.object({
         .exactOptional(),
     /** The fields a card shows beside the chip. */
     card: schema.array(schema.string().min(1)).exactOptional(),
+    /** The fields people inspect and set on one object, in order. */
+    properties: schema.array(schema.string().min(1)).exactOptional(),
     /** The views lists show the objects in, the first one by default. */
     views: schema.array(ObjectView).min(1).exactOptional(),
 });
@@ -275,6 +280,7 @@ export const Presentable = {
                 ? {}
                 : { cover: { field: PresentableField.cover, limits: options.cover } }),
             ...(options.card === undefined ? {} : { card: options.card }),
+            ...(options.properties === undefined ? {} : { properties: options.properties }),
             ...(options.views === undefined ? {} : { views: options.views }),
         });
     },

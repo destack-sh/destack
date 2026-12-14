@@ -413,7 +413,7 @@ const REFERENCE_KEY = schema.looseObject({ id: schema.string() });
 /** The method kinds whose input writes the object's fields by name. */
 const WRITING_KINDS: ReadonlySet<MethodKind> = new Set(["create", "update"]);
 
-/** The fields people set one value of: words, numbers, choices, times and other objects. */
+/** The fields people set one value of: words, numbers, choices, times, objects, structures. */
 const SET_TYPES: ReadonlySet<FieldType> = new Set([
     "string",
     "integer",
@@ -425,6 +425,8 @@ const SET_TYPES: ReadonlySet<FieldType> = new Set([
     "state",
     "reference",
     "subject",
+    "struct",
+    "variant",
 ]);
 
 /** A method's input as JSON Schema: an object with its properties and the required ones. */
@@ -1752,6 +1754,11 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return this.presentation.card ?? this.shown.slice(0, CARD_FIELDS);
     }
 
+    /** The fields people inspect and set on one object: those declared, else the shown ones. */
+    get properties(): readonly string[] {
+        return this.presentation.properties ?? this.shown;
+    }
+
     /** The fields shown beside the title and identifier, besides unfilled read-only ones. */
     get shown(): readonly string[] {
         // leave out the presentation's own fields, and the numbering its identifier reads
@@ -2817,7 +2824,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
     }
 
     /** Read a method's message over some objects, declared or by kind or title. */
-    message(this: ObjectType, name: string, which: MethodMessage, count: number): Message {
+    message(this: ObjectType, name: string, which: MethodMessage, objects: Message): Message {
         // title it as declared, else by its kind, else as a change of one object
         const method = this.method(name);
         const change = t.context("action")`Change ${argument("type")}`;
@@ -2840,7 +2847,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
 
         return {
             ...message,
-            values: { ...message.values, action: title, objects: this.amount(count) },
+            values: { ...message.values, action: title, objects },
         };
     }
 
@@ -2849,6 +2856,11 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         const amount = t`${plural(argument("count"), { one: "", other: "# " })}${argument("type")}`;
 
         return { ...amount, values: { count, type: { ...this.source.title, values: { count } } } };
+    }
+
+    /** Read one object a change takes by its title, in quotes: “Groceries”. */
+    titled(this: ObjectType, title: string | Message): Message {
+        return { ...t`“${argument("title")}”`, values: { title } };
     }
 
     /** Build the action creating an object, if the type has a titled creation clients call. */

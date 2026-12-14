@@ -34,7 +34,7 @@ const card = defineObject(
 function rendered(type: ObjectType, method: string, count: number): Record<string, string> {
     const localization = Localization.of("en", [], { timeZone: "UTC" });
     const render = (which: MethodMessage) =>
-        localization.render(type.message(method, which, count));
+        localization.render(type.message(method, which, type.amount(count)));
 
     return {
         title: render("title"),

@@ -150,6 +150,11 @@
             "locations": ["src/method/message.ts"],
             "translation": "Não foi possível editar {$objects}"
         },
+        "1cdmczhv5dhme": {
+            "source": "“{$title}”",
+            "locations": ["src/object/object.ts"],
+            "translation": "“{$title}”"
+        },
         "1dvnsqh9hlv05": {
             "source": "contains",
             "context": "option",
@@ -1352,6 +1357,21 @@
             ],
             "locations": ["src/access/relationship.ts"],
             "translation": ".input {$count :number} .match $count one {{Relação}} * {{Relações}}"
+        },
+        "u75uopk2ub6u": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{Selection}}",
+                "* {{Selections}}"
+            ],
+            "locations": ["src/selection/selection.ts"],
+            "translation": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{Seleção}}",
+                "* {{Seleções}}"
+            ]
         },
         "udjcxby5ke5p": {
             "source": "today",
