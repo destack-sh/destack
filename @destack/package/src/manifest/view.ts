@@ -84,7 +84,7 @@ export const ViewScreen = Object.assign(viewScreen, {
         return patterns.length === parts.length ? parameters : null;
     },
 
-    /** Find the objects a path opens on the first screen that reads it, null when none does. */
+    /** Find the objects a path opens on its first screen, null when no screen reads it. */
     async objects<Found>(
         screens: readonly Pick<ViewScreen, "path" | "objects">[],
         path: string,
@@ -98,12 +98,11 @@ export const ViewScreen = Object.assign(viewScreen, {
             return {};
         }
 
-        // try each screen whose pattern reads the path, until each of its objects is found
+        // take the first screen that reads the path, and the objects it finds
         for (const screen of screens) {
             const texts = ViewScreen.match(screen, path);
-            const found = texts === null ? [] : await objectsOf(screen, texts, find);
-            if (texts !== null && found.length === Object.keys(screen.objects).length) {
-                return Object.fromEntries(found);
+            if (texts !== null) {
+                return Object.fromEntries(await objectsOf(screen, texts, find));
             }
         }
 

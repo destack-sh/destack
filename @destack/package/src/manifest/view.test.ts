@@ -1,5 +1,5 @@
 import { expect, test, refusal } from "@destack/test";
-import { ViewDescription, ViewScreen } from "./view.ts";
+import { ViewDescription, ViewScreen, ViewScreenObject } from "./view.ts";
 
 /** A view of no type, as an output compiles it. */
 const VIEW: ViewDescription = {
@@ -14,6 +14,17 @@ const VIEW: ViewDescription = {
     packages: [],
     render: { mode: "client", module: "home-module.js" },
 };
+
+/** The tasks a screen opens. */
+const TASK = ViewScreenObject.parse({
+    packageId: "package-01996ab0-0000-7000-8000-000000000001",
+    type: "task",
+});
+
+/** Find the one task that exists, ENG-1, by its key. */
+async function findTask(_type: ViewScreenObject, text: string): Promise<string | undefined> {
+    return text === "ENG-1" ? text : undefined;
+}
 
 test("list compiled views", async () => {
     // compile a home and a settings view in two outputs, then the home view in both
@@ -178,4 +189,19 @@ test("match and write screen paths", () => {
         ViewScreen.write({ path: "/docs/*path" }, { path: "" }),
         ViewScreen.names({ path: "/blog/:slug/*rest" }),
     ]).toEqual(["/", "/blog/hello%20world", "/docs/a/b", "/docs", ["slug", "rest"]]);
+});
+
+test("find the objects a path opens on its first screen", async () => {
+    // open tasks by key, where only ENG-1 exists
+    const screens = ["/views/:view", "/:task", "/:other"].map((path) => ({
+        path,
+        objects: path === "/views/:view" ? {} : { [path.slice(2)]: TASK },
+    }));
+
+    // take the first screen that reads each path, leaving out a missing task
+    expect([
+        await ViewScreen.objects(screens, "/ENG-1", findTask),
+        await ViewScreen.objects(screens, "/ENG-2", findTask),
+        await ViewScreen.objects(screens, "/a/b", findTask),
+    ]).toEqual([{ task: "ENG-1" }, {}, null]);
 });
