@@ -128,12 +128,17 @@ test("show an ended session in place of the page", async () => {
         environment,
     });
     const alert = element.querySelector("[role=alert]");
-    const shown = [alert?.getAttribute("data-state"), alert?.textContent];
+    const shown = [
+        alert?.getAttribute("data-state"),
+        alert?.getAttribute("data-reason"),
+        alert?.textContent,
+    ];
     dispose();
 
-    // expect the sign-in state instead of an empty page
+    // expect the sign-in state and its reason instead of an empty page
     expect(shown).toEqual([
         "unauthorized",
+        "UNAUTHORIZED",
         "Sign in to continueYour session ended, so sign in again.Sign in",
     ]);
 });

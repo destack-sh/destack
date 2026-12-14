@@ -89,7 +89,12 @@ export function ErrorFallback(properties: ErrorFallbackProperties): JSX.Element 
     );
 
     return (
-        <div role="alert" data-state={state()} {...style.attrs(styles.place)}>
+        <div
+            role="alert"
+            data-state={state()}
+            data-reason={properties.failure.reason}
+            {...style.attrs(styles.place)}
+        >
             {body}
         </div>
     );
