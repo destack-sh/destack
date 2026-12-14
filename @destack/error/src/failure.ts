@@ -29,6 +29,9 @@ const UNAVAILABLE_CODES: ReadonlySet<string> = new Set([
 /** The lowest status of a failed response: a client error (RFC 9110 15.5). */
 const FAILURE_STATUS = 400;
 
+/** The telemetry attribute with a failure's reason, beside its code in error.type. */
+export const REASON_ATTRIBUTE = "destack.error.reason";
+
 /** The domain of failures without a package's reason: HTTP, whose status code is their reason. */
 export const HTTP_DOMAIN = "http";
 
@@ -148,6 +151,15 @@ export const Failure = Object.assign(failureSchema, {
         else {
             return undefined;
         }
+    },
+
+    /** Describe a failure as OpenTelemetry error attributes: its code, reason and message. */
+    attributes(failure: Failure): Record<string, string> {
+        return {
+            "error.type": failure.code,
+            [REASON_ATTRIBUTE]: failure.reason,
+            "error.message": failure.message,
+        };
     },
 
     /** Describe a thrown value as the failure its caller receives. */
