@@ -314,9 +314,10 @@ export class GridListState<Item> {
         );
 
         // change the estimate only when a variable-height layout's kept row changes size
+        const fixedHeight = () => rowHeight;
         const estimateSize: Accessor<(index: number) => number> =
             layout === undefined
-                ? () => () => rowHeight
+                ? () => fixedHeight
                 : (() => {
                       const sizes = createMemo(
                           () => {
