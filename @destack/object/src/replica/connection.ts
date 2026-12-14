@@ -436,7 +436,7 @@ export class ObjectConnection implements ObjectRemote {
         return rows;
     }
 
-    /** Stream a call's values until aborted. */
+    /** Stream a call's values until aborted, a list's across the home's ends of its stream. */
     async *watch(
         object: ObjectType,
         name: string,
@@ -455,19 +455,35 @@ export class ObjectConnection implements ObjectRemote {
         const read = object.readScope(name, built.call.input);
 
         // stream its values until aborted
+        const isList = object.method(name).kind === "list";
         const watching = new AbortController();
         const stop =
             signal === undefined ? watching.signal : AbortSignal.any([signal, watching.signal]);
-        const stream = await this.#call((store) =>
-            store.watch({ scope: read, call: built.call }, { signal: stop }),
-        );
         const json = schema.json();
+
+        // watch a list anew each time the home ends its stream, as on a lapsed credential or a drain
+        let last: unknown;
+        let isWatching = true;
         try {
-            for await (const value of stream) {
-                if (signal?.aborted === true) {
-                    return;
+            while (isWatching) {
+                const isRestart = last !== undefined;
+                const stream = await this.#call((store) =>
+                    store.watch({ scope: read, call: built.call }, { signal: stop }),
+                );
+                let isFirst = true;
+                for await (const value of stream) {
+                    // skip the first page of a new watch when it repeats the last one
+                    const isRepeat =
+                        isFirst && isRestart && JSON.stringify(value) === JSON.stringify(last);
+                    isFirst = false;
+                    last = value;
+                    if (signal?.aborted === true) {
+                        return;
+                    } else if (!isRepeat) {
+                        yield json.parse(value);
+                    }
                 }
-                yield json.parse(value);
+                isWatching = isList && signal?.aborted !== true;
             }
         } finally {
             watching.abort();
