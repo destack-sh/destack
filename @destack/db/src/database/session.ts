@@ -162,10 +162,8 @@ export type PostgresConnection =
 /** Match single DML or query statements PostgreSQL can prepare. */
 const PREPARABLE = /^\s*(?:SELECT|INSERT|UPDATE|DELETE|WITH)\b/iu;
 
-/** Report whether a SQL string is a single statement PostgreSQL can prepare. */
-function isPreparable(text: string): boolean {
-    return PREPARABLE.test(text) && !text.includes(";");
-}
+/** Maximum distinct SQL strings tracked per session before resetting the prepare gate. */
+const MAX_PREPARED_SEEN = 1024;
 
 /** Statements over a PostgreSQL pool, or one of its transactions on a reserved connection. */
 export class PostgresSession implements Session {
@@ -179,19 +177,28 @@ export class PostgresSession implements Session {
     readonly schema: string;
     /** The environment whose scheduler counts each statement, opening and commit in flight. */
     readonly #environment: DatabaseEnvironment;
+    /** SQL strings run once in this session, prepared from their second run onward. */
+    readonly #seen: Set<string>;
     /** Whether a transaction nested in this one is open, which no sibling may join. */
     #isNesting = false;
 
     /** Run statements on a pool or in a transaction, in a schema, in an environment. */
-    constructor(connection: PostgresConnection, schema: string, environment: DatabaseEnvironment) {
+    constructor(
+        connection: PostgresConnection,
+        schema: string,
+        environment: DatabaseEnvironment,
+        seen: Set<string> = new Set(),
+    ) {
+        // store the connection, schema, environment and seen statements
         this.connection = connection;
         this.schema = schema;
         this.#environment = environment;
+        this.#seen = seen;
     }
 
-    /** Read every row as an array of values, preparing reusable statements per connection. */
+    /** Read every row as an array of values, preparing repeated statements per connection. */
     async values(text: string, parameters: readonly DriverValue[]): Promise<unknown[][]> {
-        const prepare = isPreparable(text);
+        const prepare = this.#prepare(text);
         const rows = await this.#statement((client) =>
             client.unsafe(text, parameters.map(postgresParameter), { prepare }).values().execute(),
         );
@@ -204,7 +211,7 @@ export class PostgresSession implements Session {
         text: string,
         parameters: readonly DriverValue[],
     ): Promise<Record<string, unknown>[]> {
-        const prepare = isPreparable(text);
+        const prepare = this.#prepare(text);
         const rows = await this.#statement((client) =>
             client.unsafe(text, parameters.map(postgresParameter), { prepare }).execute(),
         );
@@ -214,12 +221,28 @@ export class PostgresSession implements Session {
 
     /** Run a statement for its effect, answering how many rows it changed. */
     async run(text: string, parameters: readonly DriverValue[]): Promise<number> {
-        const prepare = isPreparable(text);
+        const prepare = this.#prepare(text);
         const result = await this.#statement((client) =>
             client.unsafe(text, parameters.map(postgresParameter), { prepare }).execute(),
         );
 
         return result.count;
+    }
+
+    /** Prepare repeated statements so one-off queries stay single-round-trip. */
+    #prepare(text: string): boolean {
+        if (!PREPARABLE.test(text) || text.includes(";")) {
+            return false;
+        }
+        if (this.#seen.has(text)) {
+            return true;
+        }
+        if (this.#seen.size >= MAX_PREPARED_SEEN) {
+            this.#seen.clear();
+        }
+        this.#seen.add(text);
+
+        return false;
     }
 
     /** Run a script as one simple query in the schema, one implicit transaction outside one. */
@@ -251,7 +274,12 @@ export class PostgresSession implements Session {
                         { open, commit: "COMMIT", rollback: "ROLLBACK" },
                         () =>
                             body(
-                                new PostgresSession({ transaction, depth: 0 }, schema, environment),
+                                new PostgresSession(
+                                    { transaction, depth: 0 },
+                                    schema,
+                                    environment,
+                                    this.#seen,
+                                ),
                             ),
                         scheduler,
                     ),
@@ -284,7 +312,12 @@ export class PostgresSession implements Session {
                 },
                 () =>
                     body(
-                        new PostgresSession({ transaction, depth: depth + 1 }, schema, environment),
+                        new PostgresSession(
+                            { transaction, depth: depth + 1 },
+                            schema,
+                            environment,
+                            this.#seen,
+                        ),
                     ),
                 scheduler,
             ),
