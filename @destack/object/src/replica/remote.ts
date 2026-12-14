@@ -69,6 +69,13 @@ export const ObjectConnectionState = Object.assign(connectionState, {
         return state.status === "offline";
     },
 
+    /** Read why a remote refuses the connection for good, absent while it may answer. */
+    lasting(state: ObjectConnectionState): Error | undefined {
+        return state.status === "offline" && !Failure.isTransient(state.failure)
+            ? Failure.error(state.failure)
+            : undefined;
+    },
+
     /** Report whether two states match: one status, and once offline one failure. */
     equals(left: ObjectConnectionState, right: ObjectConnectionState): boolean {
         // compare offline states by their failures

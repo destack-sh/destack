@@ -46,7 +46,12 @@ import {
     Uuid,
     zip,
 } from "@destack/schema";
-import { ObjectConnectionSet, type ObjectRemote, type ObjectSync } from "../replica/remote.ts";
+import {
+    ObjectConnectionSet,
+    ObjectConnectionState,
+    type ObjectRemote,
+    type ObjectSync,
+} from "../replica/remote.ts";
 import type { ObjectConnection } from "../replica/connection.ts";
 import { Replay } from "../audit/replay.ts";
 import { decisionTables } from "@destack/access";
@@ -224,7 +229,7 @@ export class DeviceReplica<
     #types: readonly ObjectType[];
     /** The types the clients over this client's store declared. */
     readonly #pool: ObjectTypePool;
-    /** Stop failing the open queries on the store's refusals. */
+    /** Stop failing the open queries on the store's refusals and the connection's lasting ones. */
     readonly #stopRefusals: () => void;
     /** The environment the client runs in: its clock, network and randomness. */
     readonly $environment: Environment;
@@ -242,6 +247,8 @@ export class DeviceReplica<
     readonly #pending: Set<Promise<void>>;
     /** The refusal the queries open now fail with once the source refuses a follow for good. */
     #refusal = new FollowRefusal();
+    /** The remote's refusal of the connection for good, which fails replicated types' follows. */
+    #connectionRefusal = new FollowRefusal();
     /** Settles once the replica has the caller's access rows. */
     #accessed: Promise<void> | undefined;
     /** The open followed queries. */
@@ -295,11 +302,23 @@ export class DeviceReplica<
         this.$branch = options.branch;
         this.$store = base?.$store ?? this.#openStore(options);
         this.#outbox = present(this.$store.outbox, "the client's outbox");
-        this.#stopRefusals = this.$store.listenRefusals((error) => {
+        const stopReplays = this.$store.listenRefusals((error) => {
             if (Replay.failure(error) !== undefined) {
                 this.#refusal = this.#refusal.refuse(error);
             }
         });
+
+        // fail the open follows of replicated types once the remote refuses the connection for good
+        const stopConnection = this.#connections.connection.listen((state) => {
+            const lasting = ObjectConnectionState.lasting(state);
+            if (lasting !== undefined) {
+                this.#connectionRefusal = this.#connectionRefusal.refuse(lasting);
+            }
+        });
+        this.#stopRefusals = () => {
+            stopReplays();
+            stopConnection();
+        };
 
         // publish the store's sync at each change of its connection, outbox and pending queries
         this.#pending = base === undefined ? new Set() : base.#pending;
@@ -1361,10 +1380,13 @@ export class DeviceReplica<
         this.#subscriptions.add(subscribed);
 
         // settle once the replica has the query, and the caller's access for objects it follows, or refused
-        const refusal = this.#refusal;
-        const accessed = object.storage === "local" ? true : this.#access();
+        const isLocal = object.storage === "local";
+        const accessed = isLocal ? true : this.#access();
         const replicated = Promise.all([subscribed.ready, accessed]).then(() => {});
-        const ready = Promise.race([replicated, refusal.failed]).catch((error: unknown) => {
+        const refused = isLocal
+            ? [this.#refusal.failed]
+            : [this.#refusal.failed, this.#connectionRefused()];
+        const ready = Promise.race([replicated, ...refused]).catch((error: unknown) => {
             // settle once closed
             if (error !== signal.reason) {
                 throw error;
@@ -2596,6 +2618,13 @@ export class DeviceReplica<
             ...lookup.target,
             query: { ...lookup.target.query, where: { AND: conditions } },
         };
+    }
+
+    /** Wait for the remote to refuse the connection for good, failing at once while it does. */
+    #connectionRefused(): Promise<never> {
+        const lasting = ObjectConnectionState.lasting(this.#connections.connection.value);
+
+        return lasting === undefined ? this.#connectionRefusal.failed : Promise.reject(lasting);
     }
 
     /** Name a storage query by a prefix of its content's digest. */
