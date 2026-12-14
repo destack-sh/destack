@@ -30,6 +30,9 @@ const OTHER_LOG = "01996ab0-0000-7000-8000-0000000000bb";
 /** The source log's epoch. */
 const EPOCH = "01996ab0-0000-7000-8000-000000000001";
 
+/** The mutation a checked-out branch edits. */
+const BRANCH_ID = "01996ab0-0000-7000-8000-00000000000d";
+
 /** The request identifiers of three mutations, in order. */
 const IDS = [
     "01996ab0-0000-7000-8000-00000000000a",
@@ -393,7 +396,7 @@ test("read and count pending mutations", async () => {
         await add(id, created);
     }
     await prediction.checkout(client, "draft");
-    await add("01996ab0-0000-7000-8000-00000000000d", "d");
+    await add(BRANCH_ID, "d");
     await prediction.checkout(client, undefined);
     const before = await prediction.inspect(client);
     const limited = (await prediction.pending(client, { limit: 2 })).map((entry) => entry.id);
@@ -410,50 +413,9 @@ test("read and count pending mutations", async () => {
     // read the first pending ones up to the limit, and count the branch edit as pending
     expect({ limited, before, after: await prediction.inspect(client) }).toEqual({
         limited: [IDS[0], IDS[1]],
-        before: { pending: 4, executed: 0, rejected: 0 },
-        after: { pending: 1, executed: 1, rejected: 1 },
+        before: { pending: [...IDS, BRANCH_ID], executed: 0, rejected: 0 },
+        after: { pending: [BRANCH_ID], executed: 1, rejected: 1 },
     });
-});
-
-test("follow pending mutations", async () => {
-    const simulation = testSimulation({ seed: 1, start: START });
-    // follow the count while three notes are predicted
-    const client = await open({
-        simulation,
-        tables: [note, ...replicaTables, ...predictionTables],
-    });
-    const prediction = predicting([note]);
-    const notes = new Replica({ name: "notes", scope: "inbox", tables: [note] });
-    await replicate(notes, client, [page(1, [], { reset: true })], prediction);
-    const counts: number[] = [];
-    const stopping = new AbortController();
-    const following = (async () => {
-        for await (const waiting of prediction.waiting(client, stopping.signal)) {
-            counts.push(waiting);
-        }
-    })();
-    const settled = async (expected: number) => {
-        await expect.poll(() => counts.at(-1)).toBe(expected);
-    };
-    await settled(0);
-    for (const [id, created] of zip(IDS, NOTES)) {
-        await prediction.add(client, id, "tab-1", async (transaction) => {
-            const calls = [noteCall(created)];
-            await predict(transaction, { id, calls });
-
-            return { kind: "add", calls, result: undefined };
-        });
-        await settled(counts.length);
-    }
-
-    // acknowledge the first and reject the second, leaving the third
-    await pushed(client, prediction, 2);
-    await settled(1);
-    stopping.abort();
-    await expect(following).rejects.toBe(stopping.signal.reason);
-
-    // count after each commit: three added, then the acknowledgement and the rejection one by one
-    expect(counts).toEqual([0, 1, 2, 3, 2, 1]);
 });
 
 test("predict branch edits", async () => {

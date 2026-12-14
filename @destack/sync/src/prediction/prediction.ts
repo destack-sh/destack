@@ -8,7 +8,6 @@ import {
     eq,
     inArray,
     gte,
-    not,
     lte,
     max,
     ne,
@@ -641,54 +640,31 @@ export class Prediction {
         });
     }
 
-    /** Count the pending, executed and rejected mutations. */
-    async inspect(
-        database: DatabaseConnection,
-    ): Promise<{ readonly pending: number; readonly executed: number; readonly rejected: number }> {
-        // count each state in one pass with pending as the push reads it
-        const pending = Prediction.#pending();
-        const [counts] = await database
+    /** Read the pending mutations in order, and count the executed and rejected ones. */
+    async inspect(database: DatabaseConnection): Promise<{
+        readonly pending: string[];
+        readonly executed: number;
+        readonly rejected: number;
+    }> {
+        // read each mutation's state in one pass, with pending as the push reads it
+        const rows = await database
             .select({
-                pending: Prediction.#countWhen(pending),
-                executed: Prediction.#countWhen(and(eq(mutation.state, "executed"), not(pending))),
-                rejected: Prediction.#countWhen(eq(mutation.state, "rejected")),
+                id: mutation.id,
+                state: mutation.state,
+                isPending:
+                    sql<number>`CASE WHEN ${Prediction.#pending()} THEN 1 ELSE 0 END`.mapWith(
+                        Number,
+                    ),
             })
-            .from(mutation);
-        if (counts === undefined) {
-            throw new TypeError("a count read returned no row");
-        }
+            .from(mutation)
+            .orderBy(asc(mutation.position));
+        const pending = rows.filter((row) => row.isPending === 1).map((row) => row.id);
 
-        return counts;
-    }
-
-    /** Follow how many mutations are pending, yielding each change. */
-    async *waiting(database: DatabaseConnection, signal: AbortSignal): AsyncGenerator<number> {
-        // recount after writes to these tables
-        const read = [mutation, replicaPosition].map((table) => table[TABLE].sqlName);
-        const isWritten = async (tables: ReadonlySet<string>) =>
-            read.some((table) => tables.has(table));
-
-        // count the pending mutations, yielding each changed count
-        let yielded: number | undefined;
-        while (!signal.aborted) {
-            const { generation } = database.state.commits;
-            const [counted] = await database
-                .select({ waiting: count() })
-                .from(mutation)
-                .where(Prediction.#pending());
-            const { waiting } = present(counted, "a count's row");
-            if (waiting !== yielded) {
-                yielded = waiting;
-                yield waiting;
-            }
-
-            // wait for the next such commit
-            await database.log.waitUntil(isWritten, signal, {
-                generation,
-                tables: [mutation, replicaPosition],
-            });
-        }
-        signal.throwIfAborted();
+        return {
+            pending,
+            executed: rows.filter((row) => row.isPending === 0 && row.state === "executed").length,
+            rejected: rows.filter((row) => row.state === "rejected").length,
+        };
     }
 
     /** Read the mutations their homes refused, in order. */
