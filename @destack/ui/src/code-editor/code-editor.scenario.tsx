@@ -24,7 +24,7 @@ const CHECK = `test("count words", () => {
 /** Write code into a new field. */
 function field(code: string): LocalTextBuffer {
     const written = new LocalTextBuffer(PLAIN_TEXT);
-    void written.replace(code);
+    written.replace(code);
 
     return written;
 }

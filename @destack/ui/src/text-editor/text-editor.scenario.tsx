@@ -185,7 +185,7 @@ function cell(column: string, words: string, background: Hue | null = null): rea
 
 /** Write lines into an empty text in one transaction, marks last. */
 function seed(field: LocalTextBuffer, lines: readonly (readonly TextSpan[])[]): LocalTextBuffer {
-    void field.edit((transaction) => {
+    field.edit((transaction) => {
         // write each node and text at the end, and note the marks
         const marks: Parameters<TextTransaction["mark"]>[] = [];
         for (const span of lines.flat()) {
@@ -333,7 +333,7 @@ export const textEditorPage = defineScenario({
                 TextType.date,
             ),
         );
-        void title.replace("Q3 launch");
+        title.replace("Q3 launch");
 
         return (
             <TextEditorGroup>
@@ -432,13 +432,13 @@ export const textEditorSuggestions = defineScenario({
         const schema = TextSchema.of(...RICH_TEXT);
         const main = seed(new LocalTextBuffer(schema), PLAN);
         const version = new LocalTextBuffer(schema, "ada");
-        void version.edit((transaction) => transaction.restore(main.read()));
-        void version.edit((transaction) => {
+        version.edit((transaction) => transaction.restore(main.read()));
+        version.edit((transaction) => {
             // change the teams' count
             const ten = version.read().read().text().indexOf("ten");
             transaction.change({ from: ten, to: ten + "ten".length, insert: "twenty" });
         });
-        void version.edit((transaction) => {
+        version.edit((transaction) => {
             // add a sentence after them
             const end = version.read().read().text().indexOf("teams.") + "teams.".length;
             transaction.change({ from: end, to: end, insert: " Start with design partners." });
@@ -447,9 +447,9 @@ export const textEditorSuggestions = defineScenario({
         // show her changes as suggestions
         const shown = new LocalTextBuffer(schema, "review");
         const suggested = main.read().read().suggest(version.read().read());
-        void shown.edit((transaction) => transaction.restore(new TextRope([suggested])));
-        const resolve = (mark: TextMark, isAccepted: boolean) =>
-            void shown.edit((transaction) => {
+        shown.edit((transaction) => transaction.restore(new TextRope([suggested])));
+        const resolve = (mark: TextMark, isAccepted: boolean) => {
+            shown.edit((transaction) => {
                 // accept by dropping the mark, or reject by removing the added text
                 const rope = shown.read();
                 const from = rope.offset(mark.start);
@@ -462,6 +462,7 @@ export const textEditorSuggestions = defineScenario({
                     transaction.change({ from, to, insert: "" });
                 }
             });
+        };
 
         return (
             <PlanEditor text={shown}>
