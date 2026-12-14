@@ -14,6 +14,9 @@ import type { Window } from "./window.ts";
 /** The partitions of a row no partition has. */
 export const NOWHERE: ReadonlySet<string> = new Set();
 
+/** The partition set of a root node's single open partition. */
+const ROOT_PARTITION: ReadonlySet<string> = new Set([""]);
+
 /** One node's operators, with its open partitions and members. */
 export abstract class Pipeline {
     /** The node the pipeline evaluates. */
@@ -114,21 +117,30 @@ export abstract class Pipeline {
         const partitions = new Map(zip(candidates, located));
 
         // place each row in its open partitions
+        const isRoot = this.node.parent === undefined;
+        const hasRoot = isRoot && this.partitions.has("");
         for (const [key, row] of rows) {
             const values = row === null ? undefined : partitions.get(row);
-            const names = new Set<string>();
-            for (const value of values ?? []) {
-                const name = this.node.partition(value);
-                if (this.partitions.has(name)) {
-                    names.add(name);
+            // skip partition set allocation when the row is excluded or on a root node
+            if (row === null || values === undefined || values.length === 0) {
+                this.place(key, null, NOWHERE, run);
+            } else if (isRoot) {
+                this.place(
+                    key,
+                    this.filter.resolve(row, run),
+                    hasRoot ? ROOT_PARTITION : NOWHERE,
+                    run,
+                );
+            } else {
+                const names = new Set<string>();
+                for (const value of values) {
+                    const name = this.node.partition(value);
+                    if (this.partitions.has(name)) {
+                        names.add(name);
+                    }
                 }
+                this.place(key, this.filter.resolve(row, run), names, run);
             }
-            this.place(
-                key,
-                row === null || values === undefined ? null : this.filter.resolve(row, run),
-                names,
-                run,
-            );
         }
     }
 
