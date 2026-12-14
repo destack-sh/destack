@@ -1654,7 +1654,7 @@ export class DeviceReplica<
         return {
             connection: this.#connections.connection.value,
             push: {
-                waiting: this.#outbox.waiting.value,
+                waiting: [...this.#outbox.waiting.value],
                 refusals: [...this.#outbox.refusals.value],
             },
             pull: { pending: this.#pending.size },

@@ -101,8 +101,8 @@ export class Outbox {
     #settling: Promise<void> | undefined;
     /** The results the home answered each executed mutation, until its waiters read them. */
     readonly #results = new Map<string, JsonValue>();
-    /** How many mutations wait for their homes, counted while the outbox pushes. */
-    readonly waiting = new Observable<number>(0);
+    /** The mutations waiting for their homes by identifier, followed while the outbox pushes. */
+    readonly waiting = new Observable<readonly string[]>([]);
     /** The mutations their homes refused, followed while the outbox pushes until dismissed. */
     readonly refusals = new Observable<readonly sync.Refusal[]>([]);
 
@@ -283,7 +283,7 @@ export class Outbox {
         return canonicalize(subject ?? null);
     }
 
-    /** Push the queued mutations until aborted, counting the waiting ones meanwhile. */
+    /** Push the queued mutations until aborted, following the waiting ones meanwhile. */
     async push(signal: AbortSignal): Promise<void> {
         // run both in a group, joined before the push ends
         const group = new TaskGroup(signal);
@@ -293,27 +293,28 @@ export class Outbox {
         signal.throwIfAborted();
     }
 
-    /** Track pending counts and refused mutations in one pass per change until aborted. */
+    /** Follow the waiting and refused mutations in one pass per change until aborted. */
     async #observe(signal: AbortSignal): Promise<void> {
-        // recount after writes to mutations or replica positions
+        // reread after writes to mutations or replica positions
         const { database } = this.#store;
         const watched = [sync.mutation, sync.replicaPosition];
         const names = watched.map((table) => table[TABLE].sqlName);
         const isWritten = async (tables: ReadonlySet<string>) =>
             names.some((table) => tables.has(table));
 
-        // read pending and rejected counts together, reading rejected rows only when present
-        let countedWaiting: number | undefined;
+        // read the waiting mutations, and the refused ones only while some exist
+        let listedWaiting: string | undefined;
         let listedRefusals: string | undefined;
         while (!signal.aborted) {
             const { generation } = database.state.commits;
-            const { pending, rejected } = await this.prediction.inspect(database);
-            if (pending !== countedWaiting) {
-                countedWaiting = pending;
+            const { pending: waiting, rejected } = await this.prediction.inspect(database);
+            const waitingIds = waiting.join(" ");
+            if (waitingIds !== listedWaiting) {
+                listedWaiting = waitingIds;
                 this.#instruments.log.debug("destack.outbox.counted", {
-                    "destack.outbox.waiting": pending,
+                    "destack.outbox.waiting": waiting.length,
                 });
-                this.waiting.setIfChanged(pending);
+                this.waiting.set(waiting);
             }
             const refusals = rejected === 0 ? [] : await this.prediction.refused(database);
             const listed = refusals.map((refusal) => refusal.id).join(" ");

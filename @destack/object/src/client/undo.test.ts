@@ -485,7 +485,7 @@ test("share an outbox across scopes", async () => {
     // create a note in the space, predicted at once and queued in the base's outbox
     const created = scoped.note.create({ title: "Draft" });
     await created.predicted;
-    const queued = (await base.$inspect()).mutations.pending;
+    const queued = (await base.$inspect()).mutations.pending.length;
     const undo = {
         space: (await scoped.$undoStack.latest("done"))?.scope,
         own: await base.$undoStack.latest("done"),

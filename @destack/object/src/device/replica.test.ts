@@ -157,7 +157,7 @@ test("read local objects across tabs", async () => {
         mutations: (await nth(served, 0).client.$inspect()).mutations,
     }).toEqual({
         drafts: [[created.id, alice, "Packing list"]],
-        mutations: { pending: 0, executed: 0, rejected: 0 },
+        mutations: { pending: [], executed: 0, rejected: 0 },
     });
     await drafts.close();
     await second.$close();

@@ -378,7 +378,7 @@ async function settled(client: DeviceReplica): Promise<void> {
     await waitFor(client, async () => {
         const { pending, executed } = (await client.$inspect()).mutations;
 
-        return pending + executed === 0;
+        return pending.length + executed === 0;
     });
 }
 
@@ -1770,7 +1770,7 @@ test("show the device's connection and waiting changes in a tab", async () => {
     await tab.$ready;
     const seen = async (expected: readonly [string, number]) => {
         await expect
-            .poll(() => [tab.$sync.value.connection.status, tab.$sync.value.push.waiting])
+            .poll(() => [tab.$sync.value.connection.status, tab.$sync.value.push.waiting.length])
             .toEqual(expected);
     };
 

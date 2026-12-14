@@ -21,8 +21,8 @@ export interface ClientInspection {
     readonly replica: dataflow.ReplicaInspection;
     /** The queued mutations by outcome. */
     readonly mutations: {
-        /** The mutations waiting for the server. */
-        readonly pending: number;
+        /** The mutations waiting for the server, by identifier in order. */
+        readonly pending: readonly string[];
         /** The mutations the server executed. */
         readonly executed: number;
         /** The mutations the server rejected. */

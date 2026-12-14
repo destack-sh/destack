@@ -549,7 +549,7 @@ test("describe the replica", async () => {
         [null],
         true,
         1,
-        { pending: 0, executed: 0, rejected: 0 },
+        { pending: [], executed: 0, rejected: 0 },
     ]);
 });
 
