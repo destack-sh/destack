@@ -1,5 +1,5 @@
 import type { IconName } from "@destack/icon/name";
-import { argument, type Localization, type Message, t } from "@destack/locale";
+import { argument, type Localization, type Message, plural, t } from "@destack/locale";
 import { ObjectAppearance } from "../presentation/appearance.ts";
 import { ObjectLayout } from "../layout/layout.ts";
 import {
@@ -113,6 +113,12 @@ import {
     type Phase,
 } from "../method/method.ts";
 import { MethodBuilder } from "../method/builder.ts";
+import {
+    KIND_ALIASES,
+    KIND_MESSAGES,
+    type MethodMessage,
+    TITLE_MESSAGES,
+} from "../method/message.ts";
 import { InputSchema } from "../method/input.ts";
 import {
     callableProcedures,
@@ -2728,18 +2734,39 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         );
     }
 
-    /** Title a method as people read it: its declared title, else a change of one object. */
-    methodTitle(this: ObjectType, method: string): Message {
-        // take the declared title
-        const { title } = this.method(method);
-        if (title !== undefined) {
+    /** Read a method's message over some objects, declared or by kind or title. */
+    message(this: ObjectType, name: string, which: MethodMessage, count: number): Message {
+        // title it as declared, else by its kind, else as a change of one object
+        const method = this.method(name);
+        const change = t.context("action")`Change ${argument("type")}`;
+        const title = method.title ??
+            METHOD_TITLES[method.kind] ?? {
+                ...change,
+                values: { type: { ...this.source.title, values: { count: 1 } } },
+            };
+        if (which === "title") {
             return title;
         }
 
-        // else change one object of the type
-        const change = t.context("action")`Change ${argument("type")}`;
+        // read a deletion on a type with a trash as moving to it, and a bulk kind as its single one
+        const kind =
+            method.kind === "delete" && this.lifecycle.trashable !== undefined
+                ? "trash"
+                : method.kind;
+        const known = KIND_MESSAGES[KIND_ALIASES[kind] ?? kind]?.[which];
+        const message = method[which] ?? known ?? TITLE_MESSAGES[which];
 
-        return { ...change, values: { type: { ...this.source.title, values: { count: 1 } } } };
+        return {
+            ...message,
+            values: { ...message.values, action: title, objects: this.amount(count) },
+        };
+    }
+
+    /** Read the objects a change takes as people read them: "Task", "3 Tasks". */
+    amount(this: ObjectType, count: number): Message {
+        const amount = t`${plural(argument("count"), { one: "", other: "# " })}${argument("type")}`;
+
+        return { ...amount, values: { count, type: { ...this.source.title, values: { count } } } };
     }
 
     /** Build the action creating an object, if the type has a titled creation clients call. */

@@ -214,6 +214,14 @@ export interface Method<Configuration extends MethodConfiguration = MethodConfig
     readonly kind: OptionOf<Configuration, "kind", MethodKind>;
     /** The method's action as people read it, such as in a menu or an audit log. */
     readonly title?: Message;
+    /** The question before it runs over `objects`, its kind's by default. */
+    readonly question?: Message;
+    /** What it did to `objects`, which a toast shows, its kind's by default. */
+    readonly success?: Message;
+    /** What it failed to do to `objects`, its kind's by default. */
+    readonly failure?: Message;
+    /** What a person did to `objects`, after their name in activity, its kind's by default. */
+    readonly event?: Message;
     /** The permission the caller needs on the target. */
     readonly permission: OptionOf<Configuration, "permission", string>;
     /** Whether the method changes state. */

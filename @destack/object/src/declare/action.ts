@@ -10,6 +10,7 @@ import { DeclarationReference } from "@destack/package/declare";
 import { type JsonObject, mapValues } from "@destack/schema";
 import type { ObjectTypeReference } from "@destack/sync";
 import { Casing } from "../object/name.ts";
+import { type MethodMessage, TITLE_MESSAGES } from "../method/message.ts";
 import type { ObjectType } from "../object/object.ts";
 import type { ActionCall } from "./call.ts";
 import type { ActionContext } from "./template.ts";
@@ -173,6 +174,25 @@ export class Action<Inputs extends ActionInputs = ActionInputs> {
     /** The word for the action on its object, as a command line writes it. */
     get verb(): string {
         return Casing.kebab(this.name.slice(this.name.lastIndexOf(".") + 1));
+    }
+
+    /** Read a message of the action over the objects some values give it. */
+    message(which: MethodMessage, values: JsonObject): Message {
+        // title it by its own title
+        const { call } = this;
+        if (which === "title") {
+            return this.title;
+        }
+        // word an action without a call around its title
+        else if (call === undefined) {
+            return { ...TITLE_MESSAGES[which], values: { action: this.title } };
+        }
+
+        // read a call's message by its method, over the objects its target takes
+        const given = call.target === undefined ? undefined : values[call.target];
+        const count = Array.isArray(given) ? given.length : 1;
+
+        return call.object.message(call.method, which, count);
     }
 
     /** Build the name of an action on a type from its verb, such as `task.moveTo`. */

@@ -81,7 +81,7 @@ export interface CreateOptions<
     Sum extends Variants = Variants,
     Filled extends string = string,
     Write extends string = string,
-> {
+> extends Pick<Method, "question" | "success" | "failure" | "event"> {
     /** Who may call the creation; server-only creations take the caller fields as input. */
     readonly visibility?: Visibility;
     /** The fields the caller writes, every written field when absent. */
@@ -127,7 +127,7 @@ export interface UpdateOptions<
     Prepared extends schema.Schema,
     Visibility extends MethodVisibility = MethodVisibility,
     Key extends string = string,
-> {
+> extends Pick<Method, "question" | "success" | "failure" | "event"> {
     /** Who may call the update. */
     readonly visibility?: Visibility;
     /** The fields the caller writes, every written field when absent. */
@@ -177,7 +177,7 @@ export interface RemoveOptions<
     Prepared extends schema.Schema,
     Visibility extends MethodVisibility = MethodVisibility,
     Key extends string = string,
-> {
+> extends Pick<Method, "question" | "success" | "failure" | "event"> {
     /** Who may call the deletion. */
     readonly visibility?: Visibility;
     /** The external work the deletion prepares before its transaction. */
@@ -287,7 +287,7 @@ export interface CustomDefinition<
     Prepared extends schema.Schema,
     Visibility extends MethodVisibility = "client",
     Target extends MethodTarget = "object",
-> {
+> extends Pick<Method, "question" | "success" | "failure" | "event"> {
     /** The action as people read it, such as in an audit log. */
     readonly title: Message;
     /** The permission the caller needs on the target. */

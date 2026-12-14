@@ -48,6 +48,21 @@
             "locations": ["src/package.ts"],
             "translation": "Objecten"
         },
+        "14xzgohre84h7": {
+            "source": "Change the state of {$objects}?",
+            "locations": ["src/method/message.ts"],
+            "translation": "Status van {$objects} wijzigen?"
+        },
+        "15arre9zyd3ny": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{{$type}}}",
+                "* {{{$count} {$type}}}"
+            ],
+            "locations": ["src/object/object.ts"],
+            "translation": ".input {$count :number} .match $count one {{{$type}}} * {{{$count} {$type}}}"
+        },
         "166vj1833ibqt": {
             "source": "Push",
             "context": "action",
@@ -60,6 +75,11 @@
             "locations": ["src/trait/verifiable.ts"],
             "translation": "Gemarkeerd door"
         },
+        "17z3uazwb3f3u": {
+            "source": "Restore {$objects}?",
+            "locations": ["src/method/message.ts"],
+            "translation": "{$objects} herstellen?"
+        },
         "19q24z3vsyyi": {
             "source": [".input {$count :number}", ".match $count", "one {{Draft}}", "* {{Drafts}}"],
             "locations": ["src/draft/draft.ts"],
@@ -70,10 +90,20 @@
                 "* {{Concepten}}"
             ]
         },
+        "1a04y0ydjjhis": {
+            "source": "revoked access to {$objects}",
+            "locations": ["src/method/message.ts"],
+            "translation": "heeft de toegang tot {$objects} ingetrokken"
+        },
         "1a4hxmnm96zw7": {
             "source": "Merge the edits two and then twenty parties made concurrently on one base.",
             "locations": ["src/sequence/rope.scenario.ts"],
             "translation": "De bewerkingen samenvoegen die twee en daarna twintig deelnemers tegelijk op één basis maakten."
+        },
+        "1a8dw9r5eoypi": {
+            "source": "{$action}?",
+            "locations": ["src/method/message.ts"],
+            "translation": "{$action}?"
         },
         "1ac3tqw2mxlqv": {
             "source": "Unfence scope",
@@ -115,6 +145,11 @@
             "locations": ["src/presentation/choice.ts"],
             "translation": "Geen waarde"
         },
+        "1c8a9wt7m4c4d": {
+            "source": "Could not edit {$objects}",
+            "locations": ["src/method/message.ts"],
+            "translation": "{$objects} kon niet worden bewerkt"
+        },
         "1dvnsqh9hlv05": {
             "source": "contains",
             "context": "option",
@@ -143,6 +178,16 @@
             "context": "option",
             "locations": ["src/layout/layout.ts"],
             "translation": "Kalender"
+        },
+        "1gaamxcxbrf7d": {
+            "source": "Could not archive {$objects}",
+            "locations": ["src/method/message.ts"],
+            "translation": "{$objects} kon niet worden gearchiveerd"
+        },
+        "1h7eyl9grahpc": {
+            "source": "Revert {$objects}?",
+            "locations": ["src/method/message.ts"],
+            "translation": "{$objects} terugdraaien?"
         },
         "1h8xb1z0ljjqc": {
             "source": [".input {$count :number}", ".match $count", "one {{View}}", "* {{Views}}"],
@@ -207,6 +252,11 @@
             "locations": ["src/trait/tracked.ts"],
             "translation": "Terugdraaien"
         },
+        "1nr4v1g7hww1r": {
+            "source": "restored {$objects}",
+            "locations": ["src/method/message.ts"],
+            "translation": "heeft {$objects} hersteld"
+        },
         "1o4fwm3s024wb": {
             "source": "Suspend",
             "context": "action",
@@ -253,6 +303,11 @@
             "locations": ["src/layout/layout.ts"],
             "translation": "Tabel"
         },
+        "1ro49ygt15d9d": {
+            "source": "Could not restore {$objects}",
+            "locations": ["src/method/message.ts"],
+            "translation": "{$objects} kon niet worden hersteld"
+        },
         "1roxs2hxqvc62": {
             "source": [".input {$count :number}", ".match $count", "one {{Grant}}", "* {{Grants}}"],
             "locations": ["src/access/grant.ts"],
@@ -275,11 +330,41 @@
             "locations": ["src/link/link.ts"],
             "translation": "Gerelateerd aan"
         },
+        "1tfylemza9420": {
+            "source": "Could not bind {$objects}",
+            "locations": ["src/method/message.ts"],
+            "translation": "{$objects} kon niet worden gekoppeld"
+        },
         "1tvq7mnollipz": {
             "source": "Observe",
             "context": "action",
             "locations": ["src/trait/controlled.ts"],
             "translation": "Observeren"
+        },
+        "1ubqj6okv0nl3": {
+            "source": "{$objects} archived",
+            "locations": ["src/method/message.ts"],
+            "translation": "{$objects} gearchiveerd"
+        },
+        "1uekxoe43wmbw": {
+            "source": "Could not delete {$objects}",
+            "locations": ["src/method/message.ts"],
+            "translation": "{$objects} kon niet worden verwijderd"
+        },
+        "1ugprdinsm3fb": {
+            "source": "ran “{$action}”",
+            "locations": ["src/method/message.ts"],
+            "translation": "heeft ‘{$action}’ uitgevoerd"
+        },
+        "1uhv2kam05u09": {
+            "source": "Delete {$objects}?",
+            "locations": ["src/method/message.ts"],
+            "translation": "{$objects} verwijderen?"
+        },
+        "1v4i4s3u8ib7t": {
+            "source": "Could not move {$objects} to trash",
+            "locations": ["src/method/message.ts"],
+            "translation": "{$objects} kon niet naar de prullenbak worden verplaatst"
         },
         "1v8pd0taysyz7": {
             "source": "Verified until",
@@ -303,6 +388,11 @@
             "locations": ["src/filter/comparison.ts"],
             "translation": "is een van"
         },
+        "1xfvaziqhayu5": {
+            "source": "Grant access to {$objects}?",
+            "locations": ["src/method/message.ts"],
+            "translation": "Toegang tot {$objects} verlenen?"
+        },
         "1xkvnsnjbapvz": {
             "source": "Timeline",
             "context": "option",
@@ -324,6 +414,11 @@
             "context": "action",
             "locations": ["src/dictionary/term.ts"],
             "translation": "Begrip verwijderen"
+        },
+        "1z7f3e2f1h5un": {
+            "source": "{$objects} created",
+            "locations": ["src/method/message.ts"],
+            "translation": "{$objects} gemaakt"
         },
         "1zawffsdpot8w": {
             "source": "Touch",
@@ -347,11 +442,26 @@
             "locations": ["src/link/link.ts"],
             "translation": "Onderdeel van"
         },
+        "20sxc1rjfpp0e": {
+            "source": "{$objects} reverted",
+            "locations": ["src/method/message.ts"],
+            "translation": "{$objects} teruggedraaid"
+        },
         "218wwejrq22lh": {
             "source": "Accepted",
             "context": "option",
             "locations": ["src/dictionary/term.ts"],
             "translation": "Aanvaard"
+        },
+        "21rvzy23x86z6": {
+            "source": "Could not unarchive {$objects}",
+            "locations": ["src/method/message.ts"],
+            "translation": "{$objects} kon niet uit archief worden gehaald"
+        },
+        "21vu1u5ur1n52": {
+            "source": "Could not revoke access to {$objects}",
+            "locations": ["src/method/message.ts"],
+            "translation": "Toegang tot {$objects} kon niet worden ingetrokken"
         },
         "224cg0h5hlte6": {
             "source": "Fence scope",
@@ -365,11 +475,21 @@
             "locations": ["src/layout/layout.ts"],
             "translation": "Lijst"
         },
+        "22ftweu33kilx": {
+            "source": "Bind {$objects}?",
+            "locations": ["src/method/message.ts"],
+            "translation": "{$objects} koppelen?"
+        },
         "23milrlqum0fq": {
             "source": "is after",
             "context": "option",
             "locations": ["src/filter/comparison.ts"],
             "translation": "is na"
+        },
+        "24depsfnwwvio": {
+            "source": "Could not grant access to {$objects}",
+            "locations": ["src/method/message.ts"],
+            "translation": "Toegang tot {$objects} kon niet worden verleend"
         },
         "24lw5mp9n2yom": {
             "source": "Follow a person's hundred notebooks through their client until the first result.",
@@ -381,6 +501,16 @@
             "context": "action",
             "locations": ["src/trait/verifiable.ts"],
             "translation": "Verifiëren"
+        },
+        "25mgze2v0163f": {
+            "source": "granted access to {$objects}",
+            "locations": ["src/method/message.ts"],
+            "translation": "heeft toegang tot {$objects} verleend"
+        },
+        "25qn9l4pa1rnf": {
+            "source": "State of {$objects} changed",
+            "locations": ["src/method/message.ts"],
+            "translation": "Status van {$objects} gewijzigd"
         },
         "2660nygl6ctje": {
             "source": [".input {$count :number}", ".match $count", "one {{Link}}", "* {{Links}}"],
@@ -421,11 +551,26 @@
             "locations": ["src/access/invitation.ts"],
             "translation": "Accepteren"
         },
+        "28pty2lpxktsq": {
+            "source": "Could not move {$objects}",
+            "locations": ["src/method/message.ts"],
+            "translation": "{$objects} kon niet worden verplaatst"
+        },
+        "29uppsz4wbvh4": {
+            "source": "deleted {$objects}",
+            "locations": ["src/method/message.ts"],
+            "translation": "heeft {$objects} verwijderd"
+        },
         "29va8bu4xiot0": {
             "source": "is",
             "context": "option",
             "locations": ["src/filter/comparison.ts"],
             "translation": "is"
+        },
+        "2args2dasnsos": {
+            "source": "{$objects} moved",
+            "locations": ["src/method/message.ts"],
+            "translation": "{$objects} verplaatst"
         },
         "2awta3u2lhxez": {
             "source": "Replace",
@@ -438,6 +583,11 @@
             "locations": ["src/filter/comparison.ts"],
             "translation": "is tot en met"
         },
+        "2b7e10w2cuhzk": {
+            "source": "reverted {$objects}",
+            "locations": ["src/method/message.ts"],
+            "translation": "heeft {$objects} teruggedraaid"
+        },
         "2bi6e1592g4fm": {
             "source": [".input {$count :number}", ".match $count", "one {{Tag}}", "* {{Tags}}"],
             "locations": ["src/tag/tag.ts"],
@@ -447,6 +597,11 @@
             "source": "Build a text of about fifty thousand characters with marks and paragraphs, then type, delete, mark, unmark, insert and change nodes, and read spans in it.",
             "locations": ["src/sequence/rope.scenario.ts"],
             "translation": "Een tekst van ongeveer vijftigduizend tekens met markeringen en alinea's opbouwen, en daarin typen, verwijderen, markeren, markeringen weghalen, knooppunten invoegen en wijzigen en stukken lezen."
+        },
+        "2dit6h3pqptcx": {
+            "source": "Access to {$objects} granted",
+            "locations": ["src/method/message.ts"],
+            "translation": "Toegang tot {$objects} verleend"
         },
         "2e3v6zrih1j1s": {
             "source": "Verified by",
@@ -483,6 +638,11 @@
             "locations": ["src/filter/comparison.ts"],
             "translation": "morgen"
         },
+        "2gx5b8q1dfd1b": {
+            "source": "created {$objects}",
+            "locations": ["src/method/message.ts"],
+            "translation": "heeft {$objects} gemaakt"
+        },
         "2hlzdnnutd3oj": {
             "source": "Dictionary",
             "context": "title",
@@ -501,11 +661,26 @@
             "locations": ["src/branch/object.ts"],
             "translation": "Samenvoegen"
         },
+        "2ixzhxl0cqnrz": {
+            "source": "Could not revert {$objects}",
+            "locations": ["src/method/message.ts"],
+            "translation": "{$objects} kon niet worden teruggedraaid"
+        },
+        "2jfjx3huglf9o": {
+            "source": "{$objects} edited",
+            "locations": ["src/method/message.ts"],
+            "translation": "{$objects} bewerkt"
+        },
         "2k02cdfmtzk78": {
             "source": "Board",
             "context": "option",
             "locations": ["src/layout/layout.ts"],
             "translation": "Bord"
+        },
+        "2kd4tsqpb4fh6": {
+            "source": "moved {$objects}",
+            "locations": ["src/method/message.ts"],
+            "translation": "heeft {$objects} verplaatst"
         },
         "2kmmoialgwejb": {
             "source": "Finalize",
@@ -524,6 +699,11 @@
             "context": "label",
             "locations": ["src/trait/shareable.ts"],
             "translation": "Eigenaar"
+        },
+        "2mwbgdl41a7mv": {
+            "source": "archived {$objects}",
+            "locations": ["src/method/message.ts"],
+            "translation": "heeft {$objects} gearchiveerd"
         },
         "2n8sorixjhpe6": {
             "source": "Read series",
@@ -577,6 +757,11 @@
             "locations": ["src/link/link.ts"],
             "translation": "Geblokkeerd door"
         },
+        "2r64cqq75a4vu": {
+            "source": "Create {$objects}?",
+            "locations": ["src/method/message.ts"],
+            "translation": "{$objects} maken?"
+        },
         "2raw447u08nlr": {
             "source": "Type a word inside each page's earlier sentence, each edit within its statements.",
             "locations": ["src/text/text.scenario.ts"],
@@ -588,10 +773,20 @@
             "locations": ["src/trait/bindable.ts"],
             "translation": "Koppelen"
         },
+        "2sgnxdayg3gm7": {
+            "source": "“{$action}” did not work",
+            "locations": ["src/method/message.ts"],
+            "translation": "‘{$action}’ is niet gelukt"
+        },
         "2symgnk1fly1g": {
             "source": "Build a text of about a million characters with marks and paragraphs, then type, delete, mark, unmark, insert and change nodes, and read spans in it.",
             "locations": ["src/sequence/rope.scenario.ts"],
             "translation": "Een tekst van ongeveer een miljoen tekens met markeringen en alinea's opbouwen, en daarin typen, verwijderen, markeren, markeringen weghalen, knooppunten invoegen en wijzigen en stukken lezen."
+        },
+        "2txwhno2pduki": {
+            "source": "Move {$objects} to trash?",
+            "locations": ["src/method/message.ts"],
+            "translation": "{$objects} naar de prullenbak verplaatsen?"
         },
         "2u5v60th7t4cf": {
             "source": "Declare object types with access, methods and sync, and call them from anywhere.",
@@ -642,10 +837,30 @@
             "locations": ["src/access/proof.ts"],
             "translation": ".input {$count :number} .match $count one {{Bewijs}} * {{Bewijzen}}"
         },
+        "31whpz8zr10on": {
+            "source": "Unarchive {$objects}?",
+            "locations": ["src/method/message.ts"],
+            "translation": "{$objects} uit archief halen?"
+        },
+        "3241jv4qo1chf": {
+            "source": "{$objects} restored",
+            "locations": ["src/method/message.ts"],
+            "translation": "{$objects} hersteld"
+        },
+        "335t9oqmb7klr": {
+            "source": "{$objects} bound",
+            "locations": ["src/method/message.ts"],
+            "translation": "{$objects} gekoppeld"
+        },
         "339onr1wri8rj": {
             "source": "is not empty",
             "locations": ["src/filter/comparison.ts"],
             "translation": "is niet leeg"
+        },
+        "3523odsekfm4b": {
+            "source": "Revoke access to {$objects}?",
+            "locations": ["src/method/message.ts"],
+            "translation": "Toegang tot {$objects} intrekken?"
         },
         "386e8a40bouoq": {
             "source": "Create, get, list, update, nest and delete notebooks as one person, each verb within its statements.",
@@ -676,10 +891,30 @@
             "locations": ["src/trait/presentable.ts"],
             "translation": "Kleur"
         },
+        "3dffpepdb8b7t": {
+            "source": "moved {$objects} to trash",
+            "locations": ["src/method/message.ts"],
+            "translation": "heeft {$objects} naar de prullenbak verplaatst"
+        },
+        "3e9fss67g8o2r": {
+            "source": "bound {$objects}",
+            "locations": ["src/method/message.ts"],
+            "translation": "heeft {$objects} gekoppeld"
+        },
+        "3f1o4o8z40t1e": {
+            "source": "{$objects} deleted for good",
+            "locations": ["src/method/message.ts"],
+            "translation": "{$objects} definitief verwijderd"
+        },
         "3fggkahcyi79c": {
             "source": "is none of",
             "locations": ["src/filter/comparison.ts"],
             "translation": "is geen van"
+        },
+        "3fhpeeoqvacw2": {
+            "source": "unarchived {$objects}",
+            "locations": ["src/method/message.ts"],
+            "translation": "heeft {$objects} uit archief gehaald"
         },
         "3g136bjzbg7ok": {
             "source": [
@@ -702,6 +937,11 @@
             "context": "action",
             "locations": ["src/trait/declarable.ts"],
             "translation": "Loskoppelen"
+        },
+        "3gz42w00ukj8h": {
+            "source": "Could not create {$objects}",
+            "locations": ["src/method/message.ts"],
+            "translation": "{$objects} kon niet worden gemaakt"
         },
         "3hc9i2w80ui0q": {
             "source": "Definition",
@@ -738,6 +978,11 @@
             "context": "action",
             "locations": ["src/branch/object.ts"],
             "translation": "Laten vallen"
+        },
+        "3jx4ur4pri1lg": {
+            "source": "changed the state of {$objects}",
+            "locations": ["src/method/message.ts"],
+            "translation": "heeft de status van {$objects} gewijzigd"
         },
         "3k3fernljvvzc": {
             "source": "Specify",
@@ -805,6 +1050,11 @@
             "source": "Type a sentence into empty pages, each edit within its statements.",
             "locations": ["src/text/text.scenario.ts"],
             "translation": "Een zin typen in lege pagina's, elke bewerking binnen haar statements."
+        },
+        "3sny7y855hi14": {
+            "source": "deleted {$objects} for good",
+            "locations": ["src/method/message.ts"],
+            "translation": "heeft {$objects} definitief verwijderd"
         },
         "3t99dpup2y5do": {
             "source": "Move",
@@ -877,6 +1127,21 @@
             ],
             "translation": "Herstellen"
         },
+        "5xzxl6wei2zj": {
+            "source": "Move {$objects}?",
+            "locations": ["src/method/message.ts"],
+            "translation": "{$objects} verplaatsen?"
+        },
+        "6adulju7bdw0": {
+            "source": "{$objects} unarchived",
+            "locations": ["src/method/message.ts"],
+            "translation": "{$objects} uit archief gehaald"
+        },
+        "6j7z9j8k45ty": {
+            "source": "{$objects} deleted",
+            "locations": ["src/method/message.ts"],
+            "translation": "{$objects} verwijderd"
+        },
         "6k2pv5kvforb": {
             "source": "Check containment",
             "context": "action",
@@ -892,6 +1157,11 @@
             ],
             "locations": ["src/branch/object.ts"],
             "translation": ".input {$count :number} .match $count one {{Tak}} * {{Takken}}"
+        },
+        "8be372or48tv": {
+            "source": "{$objects} moved to trash",
+            "locations": ["src/method/message.ts"],
+            "translation": "{$objects} naar de prullenbak verplaatst"
         },
         "913nfw92dmkt": {
             "source": "Declare",
@@ -915,6 +1185,11 @@
             "locations": ["src/client/discovery.ts"],
             "translation": ".input {$count :number} .match $count one {{Ontdekking}} * {{Ontdekkingen}}"
         },
+        "ax8kdulpw7q": {
+            "source": "edited {$objects}",
+            "locations": ["src/method/message.ts"],
+            "translation": "heeft {$objects} bewerkt"
+        },
         "bq7fumt4jy99": {
             "source": "is empty",
             "context": "option",
@@ -926,6 +1201,26 @@
             "context": "option",
             "locations": ["src/filter/comparison.ts"],
             "translation": "is op"
+        },
+        "dwxbqdnf87v8": {
+            "source": "Could not delete {$objects} for good",
+            "locations": ["src/method/message.ts"],
+            "translation": "{$objects} kon niet definitief worden verwijderd"
+        },
+        "f8ftqvffd6nv": {
+            "source": "{$action}: done",
+            "locations": ["src/method/message.ts"],
+            "translation": "{$action}: klaar"
+        },
+        "gwc92ejrm96u": {
+            "source": "Edit {$objects}?",
+            "locations": ["src/method/message.ts"],
+            "translation": "{$objects} bewerken?"
+        },
+        "hgtt5x2x269e": {
+            "source": "Archive {$objects}?",
+            "locations": ["src/method/message.ts"],
+            "translation": "{$objects} archiveren?"
         },
         "hos9k10tjnt9": {
             "source": "the next 7 days",
@@ -1037,6 +1332,11 @@
             "locations": ["src/text/object.ts"],
             "translation": ".input {$count :number} .match $count one {{Tekstblok}} * {{Tekstblokken}}"
         },
+        "qz47a5a3puc1": {
+            "source": "Delete {$objects} for good?",
+            "locations": ["src/method/message.ts"],
+            "translation": "{$objects} definitief verwijderen?"
+        },
         "svdtugsb5ktu": {
             "source": [
                 ".input {$count :number}",
@@ -1063,6 +1363,11 @@
             "locations": ["src/object/device.ts"],
             "translation": ".input {$count :number} .match $count one {{Apparaat}} * {{Apparaten}}"
         },
+        "xhrgswlvu3yu": {
+            "source": "Could not change the state of {$objects}",
+            "locations": ["src/method/message.ts"],
+            "translation": "Status van {$objects} kon niet worden gewijzigd"
+        },
         "xkng8m2l8oku": {
             "source": "Make a term",
             "context": "action",
@@ -1088,6 +1393,11 @@
             "source": "is on or after",
             "locations": ["src/filter/comparison.ts"],
             "translation": "is vanaf"
+        },
+        "yt0z80ijbga4": {
+            "source": "Access to {$objects} revoked",
+            "locations": ["src/method/message.ts"],
+            "translation": "Toegang tot {$objects} ingetrokken"
         },
         "znfssuh9osnw": {
             "source": "Attach",

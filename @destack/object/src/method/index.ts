@@ -33,6 +33,7 @@ export {
 } from "./procedure.ts";
 export { DEFAULT_PAGE_LIMIT, ListPage } from "./page.ts";
 export { CallSite } from "./site.ts";
+export { type MessageKind, type MethodMessage } from "./message.ts";
 export { Step } from "./step.ts";
 export { settlement, SettlementContext } from "./settlement.ts";
 export * from "./reader.ts";
