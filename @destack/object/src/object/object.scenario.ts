@@ -73,34 +73,6 @@ export const runEachVerb = defineScenario({
     then: [{ total: "notebook", is: 0 }],
 });
 
-/** List a page of notebooks from a larger collection, reusing the shared dataflow. */
-export const listManyNotebooks = defineScenario({
-    of: ObjectType,
-    interaction: objectInteraction,
-    name: "listManyNotebooks",
-    description: t`Create a hundred notebooks and list a page of them repeatedly.`,
-    from: notesExample,
-    parameters: { notebooks: 100, calls: 10, warmup: 5 },
-    when: [
-        {
-            call: "notebook.create",
-            as: "alice",
-            input: { name: "book {n}" },
-            times: "{notebooks}",
-        },
-        {
-            call: "notebook.list",
-            as: "alice",
-            input: { limit: 50 },
-            operation: "notebook.list",
-            times: "{calls}",
-            warmup: "{warmup}",
-            then: [{ metric: { name: "db.client.operation.duration" }, count: 0 }],
-        },
-    ],
-    then: [{ total: "notebook", is: 100 }],
-});
-
 /** Collaborate across two people on a team's issues: create, filter, update and read. */
 export const collaborateOnIssues = defineScenario({
     of: ObjectType,

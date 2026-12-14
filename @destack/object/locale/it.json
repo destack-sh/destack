@@ -437,11 +437,6 @@
             "locations": ["src/tag/tag.ts"],
             "translation": ".input {$count :number} .match $count one {{Etichetta}} * {{Etichette}}"
         },
-        "2ccihfkneeicx": {
-            "source": "Create a hundred notebooks and list a page of them repeatedly.",
-            "locations": ["src/object/object.scenario.ts"],
-            "translation": "Crea cento taccuini ed elenca ripetutamente una pagina di essi."
-        },
         "2cwwbli43w6jl": {
             "source": "Build a text of about fifty thousand characters with marks and paragraphs, then type, delete, mark, unmark, insert and change nodes, and read spans in it.",
             "locations": ["src/sequence/rope.scenario.ts"],
