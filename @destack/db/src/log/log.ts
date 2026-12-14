@@ -845,7 +845,8 @@ export class Log {
                 await this.waitUntil(
                     async (committed) =>
                         options.isAdvancing === true
-                            ? committed.size > 0
+                            ? committed.size > 0 ||
+                              this.database.state.commits.generation !== generation
                             : [...committed].some((table) => tables.has(table)),
                     signal,
                     { generation },
