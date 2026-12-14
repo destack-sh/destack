@@ -84,10 +84,15 @@ export class ObjectLookup {
         return () => group.find(reference.id);
     }
 
-    /** Find the object a path's text addresses by its key, number or id. */
+    /** Reference the object a path's text addresses by its id, key or number. */
     async resolve(type: ObjectType, text: string, signal: AbortSignal): Promise<ObjectReference> {
-        // read the rows the text names in the type's scope of the view
+        // take an identifier as it is
         const scope = scopeOf(this.mount.context, type, {});
+        if (type.identifies(text)) {
+            return type.reference(scope, text);
+        }
+
+        // read the rows a key names in the type's scope of the view
         const { replica, type: replicaType } = await openType(
             this.mount,
             { ...type.typeReference, scope },

@@ -1,5 +1,9 @@
 import { ViewMount } from "../page/context.ts";
-import { principal } from "@destack/access";
+import { none, principal } from "@destack/access";
+import { t } from "@destack/locale";
+import { space } from "@destack/account/object";
+import { defineObject, field } from "@destack/object";
+import { PackageId, PackageVersion } from "@destack/package";
 import { Digest } from "@destack/schema";
 import { ObjectReference, Scope } from "@destack/sync";
 import { expect, test } from "@destack/test";
@@ -34,6 +38,28 @@ const PROJECT = ObjectReference.parse({
     id: "project-01996ab0-0000-7000-8000-000000000003",
 });
 
+/** The package of the test types. */
+const NOTES = PackageVersion.parse({
+    id: PackageId.parse("package-01996ab0-0000-7000-8000-000000000002"),
+    name: "@example/notes",
+    version: "2026.9.0",
+});
+
+/** The projects of a space, addressed by their slug or id. */
+const project = defineObject(
+    {
+        name: "project",
+        plural: "projects",
+        title: t`Projects`,
+        scope: space,
+        key: "slug",
+        fields: { slug: field.string() },
+        access: { permissions: { read: none() } },
+    },
+    undefined,
+    { package: NOTES },
+);
+
 /** Refuse what the test view never reaches. */
 function never(): never {
     throw new TypeError("the test view reaches nothing");
@@ -55,5 +81,23 @@ test("address an object's file in the store keeping it", () => {
     // address it below its scope and package, as the store serves it
     expect(lookup.address(PROJECT, "icon")).toBe(
         `${ORIGIN}/.destack/space-01996ab0-0000-7000-8000-000000000001/package-01996ab0-0000-7000-8000-000000000002/store/file/space-01996ab0-0000-7000-8000-000000000001/project/project-01996ab0-0000-7000-8000-000000000003/icon`,
+    );
+});
+
+test("reference an addressed identifier without reading it", async () => {
+    // look objects up on a mount that opens no replica
+    const lookup = new ObjectLookup(
+        ViewMount.detached({
+            context: CONTEXT,
+            clients: () => new Map(),
+            signal: new AbortController().signal,
+            open: never,
+        }),
+    );
+
+    // reference the project in the view's space
+    const id = "project-01996ab0-0000-7000-8000-000000000003";
+    expect(await lookup.resolve(project, id, new AbortController().signal)).toEqual(
+        project.reference(CONTEXT.space, id),
     );
 });
