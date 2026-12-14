@@ -11,7 +11,7 @@ import { site } from "../view";
 import { Footer } from "./footer";
 import { Interval } from "./sheet";
 import { measure } from "./measure.stylex";
-import { Canvas } from "@destack/ui/canvas";
+import { Backdrop } from "@destack/ui/backdrop";
 import { Sky } from "@destack/ui/sky";
 
 /** The metadata every page starts from: the site's name, origin, preview and icons. */
@@ -43,7 +43,7 @@ export function Layout(properties: { readonly children: JSX.Element }) {
         <Metadata {...metadata}>
             <div {...style.attrs(styles.root)}>
                 {/* paint the sky behind the whole page, the same sky the visitor's clock shows */}
-                <Canvas painter={sky().plate} xstyle={[Sky.ground, styles.sky]} />
+                <Backdrop painter={sky().plate} xstyle={[Sky.ground, styles.sky]} />
                 <Actions />
                 <TopBarIsland path={location().path} />
                 {/* lay the page's sections on the sky, then the footer's */}
