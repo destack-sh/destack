@@ -89,7 +89,7 @@ test("bind requests by consent", async () => {
             manager: { installationId: ids.notes, packageId: ids.package, name: "permissions" },
         });
     const delegator = AccessContext.of(Caller.of(subject), now);
-    const lent = grant.call("create", {
+    const granting = grant.call("create", {
         ...grant.in(ids.space),
         delegate: runner,
         permissions: [
@@ -103,7 +103,7 @@ test("bind requests by consent", async () => {
         installed: [
             { caller: consenter, calls: [binding([space.permission("read")])] },
             // grant the account-scoped request and the universe-scoped one in every scope as the space
-            { caller: delegator, calls: [lent] },
+            { caller: delegator, calls: [granting] },
         ],
         removed: [{ caller: consenter, calls: [binding([])] }],
     });

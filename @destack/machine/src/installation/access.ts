@@ -18,7 +18,7 @@ const GRANT_NAME = "permissions";
 
 /** One change to an installation's access: the calls one caller makes. */
 export interface AccessChange {
-    /** The caller making the calls: the consenter, or the space lending its authority. */
+    /** The caller making the calls: the consenter, or the space granting its authority. */
     readonly caller: AccessContext;
     /** The calls upserting the role or the grant. */
     readonly calls: readonly Call[];
@@ -114,15 +114,15 @@ export const InstallationAccess = {
         ).map((entry) => entry.permission);
         const acting = await InstallationAccess.grant(reader, installed, forActors, now, "actors");
 
-        // grant as the space, whose authority the grant lends
+        // grant as the space, on its authority
         const delegator = principal.space.reference(Scope.universe.id, target.scope);
-        const lending = Caller.onBehalfOf(delegator, subject);
+        const delegating = Caller.onBehalfOf(delegator, subject);
 
         return [
             { caller: AccessContext.of(consenter, now), calls: [binding] },
             ...(granting.length + acting.length === 0
                 ? []
-                : [{ caller: AccessContext.of(lending, now), calls: [...granting, ...acting] }]),
+                : [{ caller: AccessContext.of(delegating, now), calls: [...granting, ...acting] }]),
         ];
     },
 

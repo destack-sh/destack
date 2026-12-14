@@ -1994,7 +1994,7 @@ export class SpacePartition {
             readonly context: WorkloadContext;
         },
     ): Promise<InstallationRun["outcome"]> {
-        // serve a loaded server in the store, activated once its revision and any lent grant exist
+        // serve a loaded server in the store, activated once its revision and any grant it needs exist
         const { signal, trusted, connections } = run;
         const stored = load.kind === "host" ? load.server : undefined;
         if (load.kind === "failed") {
@@ -2016,11 +2016,16 @@ export class SpacePartition {
                 this.#context(row, image, resources, caller, connections),
             );
             const requested = PackageDescription.grants(stored.package, "install").space ?? {};
-            const isLent = Object.entries(requested).some(
+            const isGrantRequired = Object.entries(requested).some(
                 ([scope, each]) => scope !== "space" && each.length > 0,
             );
             const activation = (stopped: AbortSignal) =>
-                this.#activate(row, revisionId, isLent, AbortSignal.any([signal, stopped]));
+                this.#activate(
+                    row,
+                    revisionId,
+                    isGrantRequired,
+                    AbortSignal.any([signal, stopped]),
+                );
 
             // start its views in the store's process on first render, on the store's memory databases
             const views = this.#startViews(image, context, run.context);
@@ -2098,37 +2103,37 @@ export class SpacePartition {
         };
     }
 
-    /** Activate an installation once it applied its revision and has any grant it borrows by. */
+    /** Activate an installation once it applied its revision and has any grant it needs. */
     async #activate(
         target: Installation,
         revisionId: Identifier<"installation-revision">,
-        isLent: boolean,
+        isGrantRequired: boolean,
         signal: AbortSignal,
     ): Promise<void> {
         // wait for both, leaving the wait once the start stops
-        await this.#applied(target, revisionId, isLent, signal).catch((error: unknown) => {
+        await this.#applied(target, revisionId, isGrantRequired, signal).catch((error: unknown) => {
             if (!signal.aborted) {
                 throw error;
             }
         });
     }
 
-    /** Wait until an installation applied a revision and the grant it borrows by arrived. */
+    /** Wait until an installation applied a revision and any grant it needs arrived. */
     async #applied(
         target: Installation,
         revisionId: Identifier<"installation-revision">,
-        isLent: boolean,
+        isGrantRequired: boolean,
         signal: AbortSignal,
     ): Promise<void> {
-        // wait for the applied revision and for the replica of the grant its space lends it
+        // wait for the applied revision and for the replica of the grant its space gives it
         const parties = {
             delegator: principal.space.reference(Scope.universe.id, target.scope),
             delegate: principal.installation.reference(target.scope, target.id),
         };
-        const tables = isLent ? [installation.table, accessGrant] : [installation.table];
+        const tables = isGrantRequired ? [installation.table, accessGrant] : [installation.table];
         await this.database.log.waitUntil(
             async () => {
-                // read the installation's applied revision and the grant it borrows by
+                // read the installation's applied revision and the grant it needs
                 const snapshot = this.database.snapshot();
                 const [row] = await snapshot
                     .read(installation.table)
@@ -2136,7 +2141,7 @@ export class SpacePartition {
                 const isApplied =
                     row !== undefined && Installation.revision(row)?.id === revisionId;
                 const isGranted =
-                    !isLent ||
+                    !isGrantRequired ||
                     (await Grant.find(snapshot, parties, this.machine.environment.clock.now())) !==
                         undefined;
 

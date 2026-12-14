@@ -1729,7 +1729,7 @@ test("grant requested permissions", async () => {
     }).toEqual({
         granted: {
             roles: [[ids.space, `installation/${notes.id}`, "space", "read"]],
-            // lend the universe-scoped request on the space's authority, in every scope
+            // grant the universe-scoped request on the space's authority, in every scope
             grants: [
                 {
                     delegator: principal.space.reference(Scope.universe.id, ids.space),
@@ -1894,7 +1894,7 @@ test("fail a rejected plan", async () => {
     });
 });
 
-test("lend the grants asked on install", async () => {
+test("grant the permissions asked on install", async () => {
     // install notes asking to unsubscribe people's browsers on install, and to rotate their clients on use
     const { fixture } = await openSpace(TestRuntime);
     const { database } = fixture;
@@ -1926,7 +1926,7 @@ test("lend the grants asked on install", async () => {
     );
     await fixture.simulation.idle();
 
-    // lend only the grant asked on install
+    // grant only the permissions asked on install
     const grants = (await database.select().from(accessGrant)).map((row) => row.permissions);
     expect(grants).toEqual([[{ permission: unsubscribe }]]);
 });

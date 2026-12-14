@@ -590,7 +590,7 @@ export class Machine {
         }
     }
 
-    /** Send a request to another origin as it is, with a lent call's client certificate. */
+    /** Send a request to another origin as it is, with a connection call's client certificate. */
     send(request: Request, options?: FetchOptions): Promise<Response> {
         // forward a WebSocket upgrade through a bridge, else send the request
         if (WebSocketUpgrade.of(request) !== undefined) {
