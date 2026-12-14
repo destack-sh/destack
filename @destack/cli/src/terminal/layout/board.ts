@@ -50,7 +50,7 @@ export const BoardPage = {
         ).join("\n");
     },
 
-    /** Write each row's column value and title for a program. */
+    /** Write each row's column values, id and title for a program. */
     records(
         frame: Frame,
         rows: readonly JsonObject[],
@@ -62,13 +62,17 @@ export const BoardPage = {
             const keys = [...outer, Frame.key(group.choice.value ?? "")];
 
             return group.groups.length === 0
-                ? group.rows.map((row) => [...keys, frame.titleText(type, row)])
+                ? group.rows.map((row) => [
+                      ...keys,
+                      Frame.key(row["id"]),
+                      frame.titleText(type, row),
+                  ])
                 : group.groups.flatMap((inner) => records(inner, keys));
         };
 
         // write each row alone in a list without groups, else under its groups' keys
         if (view.groupBy === undefined || view.groupBy.length === 0) {
-            return rows.map((row) => [frame.titleText(type, row)]);
+            return rows.map((row) => [Frame.key(row["id"]), frame.titleText(type, row)]);
         }
 
         return frame.groups(rows, view, type).flatMap((group) => records(group, []));

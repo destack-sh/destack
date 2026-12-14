@@ -133,7 +133,7 @@ export const CalendarPage = {
         return format.format(TimeZone.instant("UTC", day.date, "00:00"));
     },
 
-    /** Write each row's day and title for a program. */
+    /** Write each row's day, id and title for a program. */
     records(
         frame: Frame,
         rows: readonly JsonObject[],
@@ -142,7 +142,8 @@ export const CalendarPage = {
         window?: TimeScale,
     ): string[][] {
         return ObjectCalendarLayout.days(layout, rows, frame.terminal.timeZone, window).flatMap(
-            (day) => day.rows.map((row) => [day.date, frame.titleText(type, row)]),
+            (day) =>
+                day.rows.map((row) => [day.date, Frame.key(row["id"]), frame.titleText(type, row)]),
         );
     },
 };

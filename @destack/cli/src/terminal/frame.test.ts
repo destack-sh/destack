@@ -365,7 +365,12 @@ test("draw a board", () => {
             "                                                      read",
             "                                                      b · a",
         ].join("\n"),
-        program: ["queued\tcommit", "running\twrite", "done\trequest", "done\tread"].join("\n"),
+        program: [
+            "queued\ts4\tcommit",
+            "running\ts3\twrite",
+            "done\ts1\trequest",
+            "done\ts2\tread",
+        ].join("\n"),
     });
 });
 
@@ -374,7 +379,7 @@ test("draw a list without groups", () => {
 
     expect(
         new Frame(TestCli.terminal(), CONTEXT, new Map()).draw(steps, list, step).split("\n"),
-    ).toEqual(["request", "read", "write", "commit"]);
+    ).toEqual(["s1\trequest", "s2\tread", "s3\twrite", "s4\tcommit"]);
 });
 
 test("draw a calendar", () => {
@@ -504,9 +509,9 @@ test("draw groups inside groups", () => {
             "  Bump the deps",
         ],
         program: [
-            "open\tbug\tFix the login",
-            "open\tchore\tBump the deps",
-            "closed\tbug\tFix the logout",
+            "open\tbug\tt1\tFix the login",
+            "open\tchore\tt2\tBump the deps",
+            "closed\tbug\tt3\tFix the logout",
         ],
     });
 });
