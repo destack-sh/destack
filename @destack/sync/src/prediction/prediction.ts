@@ -207,17 +207,17 @@ export class Prediction {
             latest: Mutation | undefined,
         ) => Promise<Predicted<Result>>,
     ): Promise<{ readonly id: string; readonly result: Result }> {
-        // read the top mutation the server has not rejected, offered to compose into while unsent and the origin's
+        // read the highest-positioned mutation for both composition and next-position allocation
         const [top] = await transaction
             .select({
                 id: mutation.id,
+                position: mutation.position,
                 calls: mutation.calls,
                 branch: mutation.branch,
                 origin: mutation.origin,
                 state: mutation.state,
             })
             .from(mutation)
-            .where(ne(mutation.state, "rejected"))
             .orderBy(desc(mutation.position))
             .limit(1);
         const isComposable =
@@ -243,8 +243,14 @@ export class Prediction {
             return { id: composed.id, result };
         }
 
-        // queue it as a new mutation, its layer on top
-        await this.#append(transaction, { id, origin, calls: recorded.calls, branch: undefined });
+        // queue it as a new mutation, reusing the top position read above
+        await this.#append(transaction, {
+            id,
+            origin,
+            calls: recorded.calls,
+            branch: undefined,
+            position: (top?.position ?? 0) + 1,
+        });
         const [layered] = await transaction.select({ position: max(layer.position) }).from(layer);
         await transaction.insert(layer).values({
             key: id,
@@ -535,15 +541,18 @@ export class Prediction {
             readonly calls: readonly Call[];
             /** The branch the calls are pushed to, absent on the main line. */
             readonly branch: string | undefined;
+            /** A precomputed position when the caller already read the top mutation. */
+            readonly position?: number;
         },
     ): Promise<void> {
-        const [last] = await transaction
-            .select({ position: max(mutation.position) })
-            .from(mutation);
+        const position =
+            entry.position ??
+            ((await transaction.select({ position: max(mutation.position) }).from(mutation))[0]
+                ?.position ?? 0) + 1;
         await transaction.insert(mutation).values({
             id: entry.id,
             origin: entry.origin,
-            position: (last?.position ?? 0) + 1,
+            position,
             calls: [...entry.calls],
             branch: entry.branch ?? null,
             log: null,
@@ -667,6 +676,21 @@ export class Prediction {
         signal.throwIfAborted();
     }
 
+    /** Read the mutations their homes refused, in order. */
+    async refused(database: DatabaseConnection): Promise<Refusal[]> {
+        const rows = await database
+            .select({ id: mutation.id, calls: mutation.calls, error: mutation.error })
+            .from(mutation)
+            .where(eq(mutation.state, "rejected"))
+            .orderBy(mutation.position);
+
+        return rows.map((row) => ({
+            id: row.id,
+            calls: row.calls,
+            error: present(row.error, "a rejected mutation's failure"),
+        }));
+    }
+
     /** Follow the mutations their homes refused, in order, yielding each change. */
     async *refusals(
         database: DatabaseConnection,
@@ -680,16 +704,7 @@ export class Prediction {
         let yielded: string | undefined;
         while (!signal.aborted) {
             const { generation } = database.state.commits;
-            const rows = await database
-                .select({ id: mutation.id, calls: mutation.calls, error: mutation.error })
-                .from(mutation)
-                .where(eq(mutation.state, "rejected"))
-                .orderBy(mutation.position);
-            const refusals = rows.map((row) => ({
-                id: row.id,
-                calls: row.calls,
-                error: present(row.error, "a rejected mutation's failure"),
-            }));
+            const refusals = await this.refused(database);
             const listed = refusals.map((refusal) => refusal.id).join(" ");
             if (listed !== yielded) {
                 yielded = listed;
@@ -704,42 +719,30 @@ export class Prediction {
 
     /** Wait until a committed mutation is pending. */
     async wait(database: DatabaseConnection, signal: AbortSignal): Promise<void> {
-        // wait only on mutation writes while the outbox is empty, else also on replica positions
+        // check pending and queued counts in one statement, sleeping on the minimal table set
+        const pending = Prediction.#pending();
+        const mutationName = mutation[TABLE].sqlName;
+        const replicaName = replicaPosition[TABLE].sqlName;
         for (;;) {
-            await database.log.waitUntil(
-                async () =>
-                    (
-                        await database
-                            .select({ id: mutation.id })
-                            .from(mutation)
-                            .where(ne(mutation.state, "rejected"))
-                            .limit(1)
-                    ).length > 0,
-                signal,
-                { tables: [mutation] },
-            );
-            let isPending = false;
-            await database.log.waitUntil(
-                async () => {
-                    // stop once a mutation is pending, or return to waiting on mutations when the outbox empties
-                    isPending = (await this.pending(database, { limit: 1 })).length > 0;
-                    if (isPending) {
-                        return true;
-                    }
-                    const [queued] = await database
-                        .select({ id: mutation.id })
-                        .from(mutation)
-                        .where(ne(mutation.state, "rejected"))
-                        .limit(1);
-
-                    return queued === undefined;
-                },
-                signal,
-                { tables: [mutation, replicaPosition] },
-            );
-            if (isPending) {
+            const { generation } = database.state.commits;
+            const [counts] = await database
+                .select({
+                    pending: Prediction.#countWhen(pending),
+                    queued: count(),
+                })
+                .from(mutation)
+                .where(ne(mutation.state, "rejected"));
+            const { pending: pendingCount, queued } = present(counts, "a mutation count's row");
+            if (pendingCount > 0) {
                 return;
             }
+            const tables = queued === 0 ? [mutation] : [mutation, replicaPosition];
+            await database.log.waitUntil(
+                async (written) =>
+                    written.has(mutationName) || (queued > 0 && written.has(replicaName)),
+                signal,
+                { generation, tables },
+            );
         }
     }
 
