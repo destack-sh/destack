@@ -67,11 +67,11 @@ export class Screen {
         };
     }
 
-    /** Move the focus to the element a locator matches. */
+    /** Move the focus to the element a locator matches, as the keyboard does. */
     async focus(locator: Locator, isSelecting: boolean): Promise<void> {
-        // focus the element and select a field's text
+        // focus the element as the keyboard does, and select a field's text
         const element = await this.find(locator);
-        element.focus();
+        element.focus({ focusVisible: true });
         const isField =
             element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement;
         if (isSelecting && isField) {
