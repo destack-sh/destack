@@ -46,6 +46,7 @@ import {
     VERSION_HEADER,
 } from "@destack/object";
 import { PeerCall } from "./peer.ts";
+import { OriginView } from "./view.ts";
 import { ScopePrimary } from "./primary.ts";
 import accountPackage from "@destack/account/package";
 import type { IdentityKeystore } from "@destack/account/identity";
@@ -364,31 +365,24 @@ export class Gateway {
         }
     }
 
-    /** Refuse a request with a failure's call error, a page load with its status alone. */
-    refuse(request: Request, failure: unknown): Response {
-        // record the refusal's reason and message on the active span, then answer a call with the error
-        const reported = Failure.of(failure);
-        this.#space.machine.scope.span.current()?.setAttributes({
-            "destack.failure.reason": reported.reason,
-            "error.message": reported.message,
-        });
-        const refused = CallError.response(failure, this.#space.machine.environment.telemetry);
+    /** Refuse a request with a failure's call error, a page load through its origin's page. */
+    refuse(request: Request, error: unknown): Response {
+        // record the failure on the active span, then answer a call with its error
+        const failure = Failure.of(error);
+        this.#space.machine.scope.span.current()?.setAttributes(Failure.attributes(failure));
+        const refusal = CallError.response(error, this.#space.machine.environment.telemetry);
         if (ViewState.navigation(request) === undefined) {
-            return refused;
+            return refusal;
         }
 
-        // log a page load's refusal, whose reason its empty body leaves out
+        // log a page load's refusal, whose body leaves the failure out
         this.#space.machine.scope.log.info("destack.gateway.refused", {
-            "http.response.status_code": refused.status,
+            "http.response.status_code": refusal.status,
             "url.path": new URL(request.url).pathname,
-            "destack.failure.reason": reported.reason,
-            "error.message": reported.message,
+            ...Failure.attributes(failure),
         });
 
-        // leave a page load's body empty, which the browser draws
-        refused.headers.delete("content-type");
-
-        return new Response(null, refused);
+        return OriginView.refuse(request, failure, refusal);
     }
 
     /** Serve a routed request by its rule: a response, its views, its mount or another site. */

@@ -188,8 +188,8 @@ test("open Home in a second space at its origin", async () => {
         .slice(before)
         .filter((record) => record.eventName === "destack.view.failed")
         .map((record) => [
-            record.attributes["destack.failure.reason"],
-            record.attributes["destack.failure.message"],
+            record.attributes["destack.error.reason"],
+            record.attributes["error.message"],
         ]);
 
     // expect the second space's Home origin to sign the visit in and render the page without failures

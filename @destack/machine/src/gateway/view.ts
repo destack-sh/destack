@@ -3,8 +3,16 @@ import { copyRequest, Pipe } from "@destack/environment";
 import { OriginPath } from "@destack/package";
 import { MediaType, PackageFile } from "@destack/package/file";
 import { BuildManifest } from "@destack/package/manifest";
-import { type Digest, present } from "@destack/schema";
-import { type PageHead, ViewEntry } from "@destack/view/declare";
+import { InstallationOrigin } from "@destack/account/address";
+import type { Failure } from "@destack/error";
+import { type Digest, type JsonValue, present } from "@destack/schema";
+import {
+    type FrameFailure,
+    HOST_PARAMETER,
+    type PageHead,
+    ViewEntry,
+    ViewState,
+} from "@destack/view/declare";
 import { MachineError } from "../error/index.ts";
 import type { GatewaySpace } from "./gateway.ts";
 import { Memo } from "./memo.ts";
@@ -146,6 +154,51 @@ export class OriginView {
             stylesheets: [],
             preloads: [],
         };
+    }
+
+    /** Read the origins that may frame a page: its own, and its host in the same space. */
+    static ancestors(url: URL): string {
+        const host = OriginView.#host(url);
+
+        return host === undefined ? "'self'" : `'self' ${host.origin}`;
+    }
+
+    /** Refuse a page load: a frame's page posts the failure to its host, a document stays empty. */
+    static refuse(request: Request, failure: Failure, refusal: Response): Response {
+        // allow the page's host to frame it
+        const url = new URL(request.url);
+        const host = OriginView.#host(url);
+        const headers = new Headers(refusal.headers);
+        headers.set("content-security-policy", `frame-ancestors ${OriginView.ancestors(url)}`);
+
+        // answer a document with an empty body
+        if (ViewState.navigation(request) !== "frame" || host === undefined) {
+            headers.delete("content-type");
+
+            return new Response(null, { status: refusal.status, headers });
+        }
+
+        // answer a frame with a page that posts the failure to its host
+        const message: FrameFailure = { destack: "frame.fail", failure };
+        const script = `parent.postMessage(${OriginView.#script(message)}, ${OriginView.#script(host.origin)});`;
+        headers.set("content-type", "text/html; charset=utf-8");
+
+        return new Response(`<!doctype html><script>${script}</script>`, {
+            status: refusal.status,
+            headers,
+        });
+    }
+
+    /** Read the host a page names in its own space. */
+    static #host(url: URL): URL | undefined {
+        const host = URL.parse(url.searchParams.get(HOST_PARAMETER) ?? "");
+
+        return host !== null && InstallationOrigin.isSameSpace(url, host) ? host : undefined;
+    }
+
+    /** Write a value as JSON that is safe in a script element. */
+    static #script(value: JsonValue): string {
+        return JSON.stringify(value).replaceAll("<", "\\u003c");
     }
 
     /** Write a same-origin redirect location, collapsing leading slashes. */

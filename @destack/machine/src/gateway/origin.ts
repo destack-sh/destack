@@ -1724,12 +1724,10 @@ export class Origin {
         document.headers.set("supports-loading-mode", "credentialed-prerender");
 
         // let the page's own origin frame it, and another installation of its space that it names as its host
-        const host = URL.parse(url.searchParams.get(HOST_PARAMETER) ?? "");
-        const ancestors =
-            host !== null && InstallationOrigin.isSameSpace(url, host)
-                ? `'self' ${host.origin}`
-                : "'self'";
-        document.headers.set("content-security-policy", `frame-ancestors ${ancestors}`);
+        document.headers.set(
+            "content-security-policy",
+            `frame-ancestors ${OriginView.ancestors(url)}`,
+        );
 
         return request.method === "HEAD" ? new Response(null, document) : document;
     }
