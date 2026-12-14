@@ -10094,6 +10094,11 @@
             "locations": ["src/field/field.tsx"],
             "translation": "Ungültig"
         },
+        "o8e6g6vc0hrp": {
+            "source": "Start the notebooks' label where the row of trips starts.",
+            "locations": ["src/sidebar/sidebar.browser.scenario.tsx"],
+            "translation": "Die Beschriftung der Notizbücher dort beginnen lassen, wo die Zeile der Reisen beginnt."
+        },
         "o98fq8020x0c": {
             "source": "Delete column",
             "context": "action",

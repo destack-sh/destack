@@ -255,11 +255,12 @@ const styles = style.create({
             ":first-child": `calc((${size[3]} - ${size[2]}) / 2)`,
         },
     },
+    // set group labels and rows in by one indent, so a label starts where its rows' icons do
+    indent: { paddingInline: space[2] },
     groupLabel: {
         display: "flex",
         alignItems: "center",
         height: size[2],
-        paddingInline: space[2],
         color: color.mutedForeground,
         fontWeight: weight.medium,
         whiteSpace: "nowrap",
@@ -284,7 +285,6 @@ const styles = style.create({
         gap: { default: space[2], [style.when.ancestor('[data-collapsible="icon"]')]: space[6] },
         width: { default: "100%", [style.when.ancestor('[data-collapsible="icon"]')]: space[6] },
         overflow: "hidden",
-        paddingInline: space[2],
         borderRadius: radius[3],
         color: {
             default: color.mutedForeground,
@@ -1046,6 +1046,7 @@ export function SidebarGroupLabel(
         () => [
             text.xs,
             styles.groupLabel,
+            styles.indent,
             !control.isOpen() && !control.isMobile() && styles.fade,
             control.isInstant() && styles.resizing,
         ],
@@ -1128,6 +1129,7 @@ export const SidebarMenuButton = defineComponent({
                 state.focus,
                 state.hover,
                 styles.menuButton,
+                styles.indent,
                 sizes[properties.size],
                 properties.active && state.current,
             ],
@@ -1239,6 +1241,7 @@ export const SidebarMenuSubButton = defineComponent({
                 state.focus,
                 state.hover,
                 styles.menuButton,
+                styles.indent,
                 sizes.sm,
                 properties.active && state.current,
             ],
