@@ -1,10 +1,21 @@
-import { TaskGroup } from "@destack/environment";
+import { principal } from "@destack/access";
+import { type Environment, TaskGroup } from "@destack/environment";
 import { ControlLoop, type Controller } from "@destack/db/database";
-import { reconciliation } from "@destack/db/test";
-import { present } from "@destack/schema";
+import { DatabaseImage, reconciliation, TestDatabase } from "@destack/db/test";
+import { Identifier, present } from "@destack/schema";
+import { onTestFinished } from "@destack/test";
+import { testImageStore } from "@destack/test/scenario";
+import { type ObjectReference, Scope } from "@destack/sync";
 import type { ObjectStore } from "../server/store.ts";
+import type { ObjectType } from "../object/object.ts";
+import { type DeviceClient, DeviceReplica } from "../device/replica.ts";
+import { ObjectRemote } from "../replica/remote.ts";
 import { replicaRequest } from "../replica/request.ts";
-import { worldTelemetry } from "./world.ts";
+import { TestObjectStore, type TestObjectStoreOptions } from "./store.ts";
+import { testSimulation, worldTelemetry } from "./world.ts";
+
+/** The name of a person's device replica in a world's images. */
+const REPLICA_MOUNT = "replica";
 
 /** A store's followed replicas and their loop. */
 export interface ReplicaFollow {
@@ -61,4 +72,67 @@ export async function settleControl(store: ObjectStore): Promise<void> {
         telemetry.take();
         throw new AggregateError(failed, "the store's controllers failed");
     }
+}
+
+/** Open a person's device replica offline, copied from an image of its first sync with a store. */
+export async function openOfflineReplica<
+    const Served extends Readonly<Record<string, ObjectType>>,
+    const Objects extends Readonly<Record<string, ObjectType>>,
+>(
+    user: ObjectReference,
+    options: {
+        /** The packages the store serves in the person's scope. */
+        readonly packages: TestObjectStoreOptions["packages"];
+        /** The types the store serves, which the image syncs. */
+        readonly served: Served;
+        /** The further types the device keeps locally. */
+        readonly objects: Objects;
+    },
+    environment: Environment,
+): Promise<DeviceClient<Served & Objects>> {
+    // sync the person's scope once per run, and image the device's database
+    const { packages, served, objects } = options;
+    const images = await testImageStore();
+    const key = `@destack/object/replica/${user.id}/${Object.keys(served).join(",")}`;
+    const image = await images.image(key, async (directory) => {
+        // serve and replicate it in a world of its own
+        await using simulation = testSimulation();
+        await using store = await TestObjectStore.open({ packages, scope: user, simulation });
+        await store.replicate(served, { scope: user.id, caller: user, mount: REPLICA_MOUNT });
+
+        return await simulation.image(directory);
+    });
+
+    // copy the device's database with the person's access rows, and add the further types
+    const all = { ...served, ...objects };
+    const mounted = present(image.mounts[REPLICA_MOUNT], "the imaged device replica");
+    const storage = await TestDatabase.copy(
+        DeviceReplica.tables(all),
+        DatabaseImage.parse(mounted),
+        environment,
+    );
+    await DeviceReplica.migrate(storage.database, user.id, all);
+
+    // open it offline as the person on a new device
+    const replica = await DeviceReplica.open({
+        environment,
+        database: storage.database,
+        objects: all,
+        scope: user.id,
+        caller: user,
+        device: principal.device.reference(
+            Scope.universe.id,
+            Identifier.create("device", environment),
+        ),
+        remote: ObjectRemote.unanswered(),
+    });
+    onTestFinished(async () => {
+        await replica.$close();
+        await storage.close();
+    });
+
+    // wait for the copied access rows, as reading the person's chain requires
+    await replica.$ready;
+
+    return replica;
 }

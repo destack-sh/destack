@@ -6,7 +6,13 @@ import { TOKEN_LIFETIME_MILLISECONDS } from "@destack/access/token";
 import { TestAccess } from "@destack/access/test";
 import { connectBunSqlite } from "@destack/db/bun";
 import { TestDatabase } from "@destack/db/test";
-import { Clock, type Environment, WebSocketUpgrade, type ClientSocket } from "@destack/environment";
+import {
+    Clock,
+    type Environment,
+    TaskGroup,
+    WebSocketUpgrade,
+    type ClientSocket,
+} from "@destack/environment";
 import { Simulation, SimulatedScheduler } from "@destack/environment/simulation";
 import { PackageVersion, PackageId } from "@destack/package";
 import { ResourceContext } from "@destack/resource/context";
@@ -19,6 +25,7 @@ import {
     type Publisher,
 } from "@destack/sync";
 import { ObjectType } from "../object/object.ts";
+import { type DeviceClient, DeviceReplica } from "../device/replica.ts";
 import type { Package } from "../declare/package.ts";
 import { Health } from "../server/health.ts";
 import { type PackageHandler, Server } from "../server/http.ts";
@@ -516,6 +523,70 @@ export class TestObjectStore implements TestScope, AsyncDisposable {
     async stopControllers(): Promise<void> {
         this.#stopping.abort();
         await this.#running;
+    }
+
+    /** Replicate a scope's objects to a device as a caller, ready once its access rows arrive. */
+    async replicate<const Objects extends Readonly<Record<string, ObjectType>>>(
+        objects: Objects,
+        options: {
+            /** The scope replicated. */
+            readonly scope: string;
+            /** The caller the device replicates as. */
+            readonly caller: ObjectReference;
+            /** The device, a new one by default. */
+            readonly device?: Identifier<"device">;
+            /** Its database's name in the world's images, none when it is never imaged. */
+            readonly mount?: string;
+        },
+    ): Promise<DeviceClient<Objects>> {
+        // connect to the package serving the objects
+        const { scope, caller } = options;
+        const [first] = Object.values(objects);
+        const served = this.type(present(first, "an object type to replicate").typeReference);
+        const handle = present(served, "the package serving the replicated objects").handle;
+
+        // keep the scope's objects in a local database, copied from the world's image when it has one
+        const { environment, simulation } = this;
+        const { mount } = options;
+        const tables = DeviceReplica.tables(objects);
+        const sqlite = { environment, dialect: "sqlite", isMigrated: false } as const;
+        const isRestored = mount !== undefined && simulation.restored(mount) !== undefined;
+        const storage =
+            mount === undefined
+                ? await TestDatabase.create(tables, sqlite)
+                : await TestDatabase.open(tables, { ...sqlite, simulation, mount });
+        this.defer(async () => storage.close());
+        const local = storage.database;
+
+        // migrate a new database as the scope's replica
+        if (!isRestored) {
+            await DeviceReplica.migrate(local, scope, objects);
+        }
+        const device = options.device ?? Identifier.create("device", environment);
+        const replica = await DeviceReplica.open({
+            environment,
+            database: local,
+            objects,
+            scope,
+            caller,
+            device: principal.device.reference(Scope.universe.id, device),
+            remote: this.as(caller).connect(handle, { scope }),
+        });
+
+        // run the replica until the store closes
+        const controller = new AbortController();
+        const tasks = new TaskGroup(controller.signal);
+        tasks.run((signal) => replica.$run(signal));
+        this.defer(async () => {
+            controller.abort();
+            await tasks.join();
+            await replica.$close();
+        });
+
+        // wait until the scope's access rows arrive, as reading its chain requires
+        await replica.$ready;
+
+        return replica;
     }
 
     /** Run a cleanup once the store closes, before its servers and databases close. */
