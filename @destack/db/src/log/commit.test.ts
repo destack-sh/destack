@@ -852,7 +852,7 @@ test("refuse duplicate unique keys", async () => {
         await refusal(write({ id: "c", folder: null, name: "red" })),
         await write({ id: "d", folder: null, name: "blue" }),
         await refusal(write({ id: "e", folder: null, name: "blue" })),
-        await refusal(write({ id: "a", folder: "inbox", name: "green" })),
+        await refusal(write({ id: "d", folder: "inbox", name: "green" })),
         await write({ id: "f", folder: "inbox", name: "red" }),
     ];
 
@@ -889,10 +889,28 @@ test("refuse duplicate unique keys", async () => {
     ];
     await transaction.commit();
 
+    // refuse a primary key already committed at commit
+    const committedDuplicate = await refusal(
+        database.commit((next) =>
+            next.write({
+                table: label,
+                before: null,
+                after: {
+                    id: "a",
+                    scope: "board",
+                    folder: "inbox",
+                    name: "green",
+                    archivedAt: null,
+                },
+            }),
+        ),
+    );
+
     // write outside every key
     expect({
         written,
         batches,
+        committedDuplicate,
         committed: (await database.select().from(label).orderBy(asc(label.id))).map((each) => [
             each.id,
             each.name,
@@ -908,6 +926,11 @@ test("refuse duplicate unique keys", async () => {
             ["CONFLICT", "ROW_EXISTS", "a record with the same unique key already exists"],
             ["CONFLICT", "ROW_EXISTS", "a record with the same unique key already exists"],
             "written",
+        ],
+        committedDuplicate: [
+            "CONFLICT",
+            "ROW_EXISTS",
+            "a record with the same unique key already exists",
         ],
         committed: [
             ["a", "red"],

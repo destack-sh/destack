@@ -935,12 +935,37 @@ export class Transaction {
 
     /** Refuse rows sharing a unique key with another, in one recorded read. */
     async #requireUnique(table: Table, changes: readonly RowChange[]): Promise<void> {
-        // take the keys each change sets, leaving out keys with nulls and unchanged ones
+        // refuse primary keys shared within this transaction, leaving committed ones to the database
         const definition = table[TABLE];
+        const replaced = new Set(
+            changes.flatMap(({ before }) => (before === null ? [] : [Key.name(table, before)])),
+        );
+        const inserted = new Set<string>();
+        for (const { before, after } of changes) {
+            if (after === null) {
+                continue;
+            }
+            const name = Key.name(table, after);
+            const isMoved = before === null || Key.name(table, before) !== name;
+            if (!isMoved) {
+                continue;
+            }
+            const existing = !replaced.has(name) ? this.changes.written(table, after) : undefined;
+            if (inserted.has(name) || (existing !== undefined && existing !== null)) {
+                throw DatabaseError.of(
+                    "ROW_EXISTS",
+                    "a record with the same unique key already exists",
+                    { data: { table: definition.name, columns: [...definition.key] } },
+                );
+            }
+            inserted.add(name);
+        }
+
+        // take the secondary unique keys each change sets, leaving out keys with nulls and unchanged ones
         const keyed = changes.flatMap(({ before, after }) =>
             after === null
                 ? []
-                : definition.uniqueKeys.flatMap((key) => {
+                : definition.uniqueKeys.slice(1).flatMap((key) => {
                       // decide whether the change sets the key and whether it leaves it unchanged
                       const covers = covering(table, key);
                       const isSet =
@@ -954,7 +979,7 @@ export class Transaction {
                   }),
         );
 
-        // skip changes setting no key
+        // skip changes setting no secondary unique key
         if (keyed.length === 0) {
             return;
         }
@@ -981,9 +1006,6 @@ export class Transaction {
         const read: Row[] = await this.#rows(table, shared, {});
 
         // see the rows as the changes leave them: the ones they replace gone, their new ones added
-        const replaced = new Set(
-            changes.flatMap(({ before }) => (before === null ? [] : [Key.name(table, before)])),
-        );
         const rows = [
             ...read.filter((row) => !replaced.has(Key.name(table, row))),
             ...changes.flatMap(({ after }) => (after === null ? [] : [after])),
