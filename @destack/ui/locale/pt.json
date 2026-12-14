@@ -4286,6 +4286,11 @@
             "locations": ["src/color-picker/color-picker.scenario.tsx"],
             "translation": "Premir o centro da área, avançar com as teclas e escrever uma cor."
         },
+        "2ek7qil1k0ynf": {
+            "source": "A narrow bar with a title, the views of tasks as tabs and three actions, the board shown.",
+            "locations": ["src/object-view/object-view.scenario.tsx"],
+            "translation": "Uma barra estreita com um título, as vistas das tarefas como separadores e três ações, com o quadro mostrado."
+        },
         "2ekp8t3lz9vas": {
             "source": "A note's tabs in a narrow row, laid out by their list's variant and sizing.",
             "locations": ["src/tabs/tabs.scenario.tsx"],
@@ -7537,6 +7542,12 @@
             "locations": ["src/value-field/shadow.tsx"],
             "translation": "Dentro"
         },
+        "3k9rfjq2k774x": {
+            "source": "Board",
+            "context": "title",
+            "locations": ["src/object-view/object-view.scenario.tsx"],
+            "translation": "Quadro"
+        },
         "3kd6p42hustow": {
             "source": "Blue to yellow",
             "context": "label",
@@ -8506,6 +8517,11 @@
             "context": "action",
             "locations": ["src/sidebar/actions.ts", "src/sidebar/sidebar.tsx"],
             "translation": "Mostrar ou ocultar a barra lateral"
+        },
+        "3vxekm4tcags2": {
+            "source": "Keep the title and the shown view in a narrow bar, and pick a folded view from its menu.",
+            "locations": ["src/object-view/object-view.browser.scenario.tsx"],
+            "translation": "Manter o título e a vista mostrada numa barra estreita, e escolher uma vista recolhida no seu menu."
         },
         "3w1e5kbd35k9g": {
             "source": "The filters of a note list in a panel from the right.",
@@ -10285,6 +10301,12 @@
             "locations": ["src/color-picker/state.ts"],
             "translation": "Matiz"
         },
+        "qgz488ejbk8n": {
+            "source": "Done",
+            "context": "title",
+            "locations": ["src/object-view/object-view.scenario.tsx"],
+            "translation": "Concluídas"
+        },
         "qhdm0ccvskev": {
             "source": "Command palette",
             "context": "title",
@@ -10633,6 +10655,12 @@
             "context": "label",
             "locations": ["src/color-picker/state.ts"],
             "translation": "Verde"
+        },
+        "v4v0yduxn1yu": {
+            "source": "Backlog",
+            "context": "title",
+            "locations": ["src/object-view/object-view.scenario.tsx"],
+            "translation": "Backlog"
         },
         "v79e46lgs6bo": {
             "source": "A page with a count and a palette of its actions.",
