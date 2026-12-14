@@ -1760,8 +1760,14 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         });
     }
 
-    /** The views of every object the type's layouts derive, one per layout. */
+    /** The views lists show the objects in: the declared ones, else one per layout. */
     get views(): readonly ObjectView[] {
+        // take the declared views, else derive one from each layout
+        const { views } = this.presentation;
+        if (views !== undefined) {
+            return views;
+        }
+
         return this.layouts.map((layout) => ({
             name:
                 layout.kind === "calendar"
@@ -1773,9 +1779,15 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         }));
     }
 
-    /** The view a list shows by default: a timeline when timed, a feed of events, else a table. */
+    /** The view a list shows by default: the first declared, else the most telling derived one. */
     get view(): ObjectView {
-        // pick the most telling derived kind
+        // take the first declared view
+        const [first] = this.presentation.views ?? [];
+        if (first !== undefined) {
+            return first;
+        }
+
+        // pick the most telling derived kind: a timeline when timed, a feed of events, else a table
         const kind =
             this.definition.timed !== undefined
                 ? "timeline"
