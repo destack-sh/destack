@@ -585,9 +585,9 @@ test("serve the tasks board's calls", async () => {
         foreignFile: originDenied,
         before: "done",
         revoked: [
-            "UNAUTHORIZED",
-            "TOKEN_UNAUTHENTICATED",
-            `the token endpoint refused the request: invalid_token: authentication required: grant '${page.grant.id}' is revoked`,
+            "BAD_REQUEST",
+            "REQUEST_INVALID",
+            `the token endpoint refused the request: invalid_request: authentication required: grant '${page.grant.id}' is revoked`,
         ],
         signedOut: [
             "BAD_REQUEST",
