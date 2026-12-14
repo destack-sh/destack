@@ -225,7 +225,28 @@ export class PlatformBuild implements AsyncDisposable {
                 "platform.release.count": count,
             });
             if (count > 0) {
-                return PlatformBuild.#image(store, packages, graph, undefined, kept);
+                return PlatformBuild.#image(store, packages, graph, released, kept);
+            }
+        }
+        // drop kept packages whose images differ from the released ones, as a dependency took the
+        //  new version, until every kept image is its released one
+        else if (released !== undefined && versions !== undefined) {
+            const exact = Object.entries(versions).filter(
+                ([name]) => images.get(name) === released.get(name)?.image,
+            );
+            if (exact.length < Object.keys(versions).length) {
+                const kept = Object.fromEntries(exact);
+                const { log } = TelemetryScope.of(
+                    import.meta.destack.package,
+                    store.environment.telemetry,
+                );
+                log.info("platform.release.changed", {
+                    "destack.package.names": Object.keys(versions).filter(
+                        (name) => !(name in kept),
+                    ),
+                });
+
+                return PlatformBuild.#image(store, packages, graph, released, kept);
             }
         }
 
