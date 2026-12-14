@@ -4,12 +4,13 @@ Synchronize database rows to subscribers and local replicas on each commit.
 
 ## Overview
 
-`@destack/sync` is a sync engine after ElectricSQL: queries over logged tables, a feed that updates them per commit, and local replicas with predicted writes.
+`@destack/sync` is Destack's sync engine, like ElectricSQL with local replicas and predicted writes.
+You subscribe to queries over logged tables, and each commit updates them.
 
 1. **Queries**: describe the rows a subscriber sees as a `Query` over a logged table.
 2. **Feeds**: serve queries from a database's log with a `Feed`, and share rows with other databases with `definePublication`.
-3. **Replicas**: keep a local copy of a scope's rows with a `Replica`, and read its state with a `ReplicaSet`.
-4. **References**: name an object anywhere with `ObjectReference`, and a request with `RequestId`.
+3. **Replicas**: copy a scope's rows into a local database with a `Replica`, and read their state with a `ReplicaSet`.
+4. **References**: refer to an object anywhere with `ObjectReference`, and to a request with `RequestId`.
 
 For example, this is how you watch the open tasks of a space as commits land.
 
@@ -44,7 +45,7 @@ export async function printOpenTasks(
 
 ### Queries
 
-A `Query` is a relational read of one logged table.
+A subscriber reads rows through a `Query`: a relational read of one table that `defineTable` logs with `{ log: {} }`.
 
 ```ts
 import { defineTable, integer, text } from "@destack/db";
@@ -72,25 +73,46 @@ export const recent: Query = {
 };
 ```
 
-Each result is an `Item`: the row, its included rows, and its measures.
+A `Query` also takes the `where`, `orderBy`, `limit`, `columns` and `extras` of `FindOptions` from `@destack/db`.
 
-| Field               | What it is                                                                                       |
-| ------------------- | ------------------------------------------------------------------------------------------------ |
-| `table`             | the logged table                                                                                 |
-| `scopes`            | the scopes whose rows it reads, or `"every"`                                                     |
-| `where`             | a `Condition` on the rows, their extras and relations                                            |
-| `orderBy`, `limit`  | the order, completed by the key, and the most rows                                               |
-| `columns`, `extras` | the fields each row has, and values computed from them                                           |
-| `with`              | the related rows each row includes, by relation                                                  |
-| `aggregate`         | `{ groupBy, values }` stored instead of rows, each value a `count`, `sum`, `avg`, `min` or `max` |
-| `relations`         | the relations `with` and `where` follow                                                          |
-| `permission`        | a permission the subscriber also needs on each row                                               |
+```ts excerpt src/query/query.ts
+export interface QuerySelection extends FindOptions {
+    /** The related rows each selected row includes, by relation: every row, or a selection. */
+    readonly with?: { readonly [Name in string]?: true | QuerySelection };
+    /** The aggregates stored instead of rows. */
+    readonly aggregate?: Aggregate;
+}
+
+export interface Query extends QuerySelection {
+    /** The logged table. */
+    readonly table: Table;
+    /** The scopes whose rows the query selects, or every scope. */
+    readonly scopes: readonly string[] | "every";
+    /** The relations that `with`, `exists`, lookups and rollups follow. */
+    readonly relations?: Relations;
+    /** The permission the subscriber also has on each row, which the audience reads. */
+    readonly permission?: string;
+}
+```
+
+Each result is an `Item`: the row, the items of each include, and the measures of each aggregate include.
+
+```ts excerpt src/query/query.ts
+export type Item = {
+    /** The row's readable columns and computed values. */
+    readonly row: Row;
+    /** Each include's items, a key include's item as a one-element or empty list. */
+    readonly with: Readonly<Record<string, readonly Item[]>>;
+    /** Each aggregate include's groups, a whole include's measures as one ungrouped group. */
+    readonly measures: Readonly<Record<string, readonly AggregateGroup[]>>;
+};
+```
 
 ### Feeds
 
 #### Feed
 
-A `Feed` serves a database's logged tables, reading the log once per commit for every subscriber.
+A database serves its logged tables through one `Feed`, which reads the log **once per commit** for every subscriber.
 
 ```ts
 import type { Query } from "@destack/sync";
@@ -104,19 +126,58 @@ export async function count(feed: Feed, query: Query, signal: AbortSignal) {
 }
 ```
 
-`Feed.subscribe` serves the pages a replica follows.
-A watch yields its value with the log position it reflects, and the same value again at a later position after a beat.
+A watch yields each value with the log position it reflects, and yields the same value again at a later position after a beat.
 
-| Verb                                     | What it does                                                        |
-| ---------------------------------------- | ------------------------------------------------------------------- |
-| `Feed.watch(name, query, signal)`        | follows one query's items at each decided position until stopped    |
-| `Feed.watchResults(name, query, signal)` | follows one aggregate query's groups                                |
-| `Feed.subscribe(queries, after, signal)` | follows queries from a position for an audience in pages of changes |
-| `Feed.beat()`                            | makes every watch and caught-up stream publish its position now     |
-| `Feed.declare(tables)`                   | serves more logged tables                                           |
-| `Feed.changes(watches, sequence)`        | reads the changes after a sequence, absent once compacted           |
+```ts excerpt src/feed/feed.ts
+export class Feed implements Cache {
+    /** Serve a database's logged tables within the limits. */
+    constructor(
+        database: DatabaseConnection,
+        tables: readonly Table[],
+        options: {
+            readonly subscribers?: number;
+            readonly capacity?: number;
+            readonly pageSize?: number;
+            readonly changes?: number;
+            readonly upstream?: Upstream;
+            readonly heartbeat?: number;
+        } = {},
+    );
+    /** Follow one query's items at each decided position until the signal aborts. */
+    watch(
+        name: string,
+        query: Query,
+        signal: AbortSignal,
+    ): AsyncGenerator<{ readonly value: readonly Item[]; readonly position: LogPosition }>;
+    /** Follow one aggregate query's groups at each decided position until the signal aborts. */
+    watchResults(
+        name: string,
+        query: Query,
+        signal: AbortSignal,
+    ): AsyncGenerator<{
+        readonly value: readonly AggregateGroup[];
+        readonly position: LogPosition;
+    }>;
+    /** Follow queries from a position for an audience. */
+    async *subscribe(
+        queries: Readonly<Record<string, Query>>,
+        after: LogPosition | undefined,
+        signal: AbortSignal,
+        options: FeedOptions = {},
+    ): AsyncGenerator<Page>;
+    /** Make every caught-up stream publish its position now, as each heartbeat does. */
+    beat(): void;
+    /** Feed more logged tables, reading every table's changes anew while reading. */
+    declare(tables: readonly Table[]): void;
+    /** Read the watched changes after a sequence, absent once compacted. */
+    async changes(
+        watches: readonly Watch[],
+        sequence: number,
+    ): Promise<{ readonly changes: readonly Change[]; readonly sequence: number } | undefined>;
+}
+```
 
-#### Publications
+#### definePublication
 
 `definePublication` declares rows other databases subscribe to, for a `"contained"`, `"reader"` or `"caller"` audience.
 
@@ -150,7 +211,7 @@ export const projectTasks = definePublication({
 
 #### Replica
 
-A `Replica` copies one scope's rows into a local database, with the client's pending writes shown over them.
+A client copies a scope's rows into a local database with a `Replica`, and shows its own pending writes over them.
 
 ```ts
 import type { Table } from "@destack/db";
@@ -166,23 +227,65 @@ export async function openTasks(database: DatabaseConnection, replica: Replica, 
 }
 ```
 
-`Replica.follow` resumes where it stopped after a restart.
+`Replica.follow` resumes where it stopped after a restart, and `Replica.wait` waits until the copy reaches a position of its home.
 
-| Verb                                                | What it does                                                      |
-| --------------------------------------------------- | ----------------------------------------------------------------- |
-| `Replica.register(database, options)`               | records the replica before its first snapshot                     |
-| `Replica.follow(database, source, signal, options)` | applies a source's pages until stopped, resuming where it stopped |
-| `Replica.rows(database, name, query)`               | reads a query's rows from the replica, predictions included       |
-| `Replica.results(database, name, query)`            | reads an aggregate query's groups from the replica                |
-| `Replica.wait(database, position, signal)`          | waits until the replica reflects its home up to a position        |
-| `Replica.drop(database, replica)`                   | deletes the replica's rows and forgets it                         |
+```ts excerpt src/replica/replica.ts
+export class Replica {
+    /** Record the replica before its first snapshot, with the subscription it follows, if any. */
+    async register(database: DatabaseConnection, options: RegisterOptions = {}): Promise<void>;
+    /** Apply a source's pages until aborted, resuming each stream ending where the replica is. */
+    async follow(
+        database: DatabaseConnection,
+        source: (
+            from: Resumption,
+            signal: AbortSignal,
+            subscription: Subscription | undefined,
+        ) => AsyncIterable<Page>,
+        signal: AbortSignal,
+        options: ApplyOptions<Subscription> & {
+            /** Report the replica caught up, once per follow at its first full page. */
+            readonly synced: () => void;
+            /** Take each applied page, such as for the events it brings. */
+            readonly received?: (page: Page) => Promise<void>;
+            /** End a stream silent for twice this lag, in milliseconds, to resume it. */
+            readonly lag?: number;
+            /** The network whose return ends a wait to resume. */
+            readonly network: Pick<Network, "online">;
+        },
+    ): Promise<void>;
+    /** Read a query's rows from the replica, predictions included. */
+    async rows(
+        database: DatabaseConnection,
+        name: string,
+        query: Omit<Query, "scopes">,
+        prediction?: Prediction,
+    ): Promise<readonly Item[]>;
+    /** Read an aggregate query's groups from the replica, predictions included. */
+    async results(
+        database: DatabaseConnection,
+        name: string,
+        query: Omit<Query, "scopes">,
+        prediction?: Prediction,
+    ): Promise<AggregateGroup[]>;
+    /** Wait until the replica reflects its home up to a position. */
+    async wait(
+        database: DatabaseConnection,
+        position: LogPosition,
+        signal: AbortSignal,
+    ): Promise<void>;
+    /** Drop a replica: delete the unshared rows of its tables and every recorded one, forget it. */
+    static async drop(
+        database: DatabaseConnection,
+        { name, scope, tables }: Pick<Replica, "name" | "scope" | "tables">,
+    ): Promise<void>;
+}
+```
 
 #### ReplicaSet
 
-A `ReplicaSet` reads every replica a database stores.
+A `ReplicaSet` reads the state of every replica a database stores, such as whether a copy is a complete snapshot.
 
 ```ts
-import type { DatabaseConnection } from "@destack/db/database";
 import { ReplicaSet } from "@destack/sync";
 
 /** Report whether a space's copy is a complete snapshot. */
@@ -193,9 +296,9 @@ export async function isReady(database: DatabaseConnection, space: string) {
 
 ### References
 
-#### ObjectReference and Subject
+#### ObjectReference
 
-An `ObjectReference` names an object anywhere, and a `Subject` adds a relation, such as a team's members.
+Rows refer to an object of any package and scope with an `ObjectReference`, and `ObjectReference.key` turns the reference into one string.
 
 ```ts
 import { ObjectReference } from "@destack/sync";
@@ -205,19 +308,65 @@ declare const reference: ObjectReference;
 export const same = ObjectReference.read(ObjectReference.key(reference));
 ```
 
-Both store over their columns as one composite.
+`ObjectReference.composite` stores a reference over four columns of a table.
 
-| Verb                              | What it does                                                   |
-| --------------------------------- | -------------------------------------------------------------- |
-| `ObjectReference.key(reference)`  | keys a reference without collisions                            |
-| `ObjectReference.read(key)`       | reads the reference a key names                                |
-| `ObjectReference.composite(name)` | stores a reference over `nameId`, `nameScope` and the rest     |
-| `Subject.composite(name)`         | stores a subject over a reference's columns and `nameRelation` |
-| `Subject.object(subject)`         | reads the object a subject is, without its relation            |
+```ts excerpt src/scope/reference.ts
+const objectReference = schema.object({
+    /** The package that declares the object type. */
+    packageId: schema.identifier("package"),
+    /** The declaration-local object type name. */
+    type: schema.string().regex(TYPE_NAME),
+    /** The scope containing the object, the container for a scope object. */
+    scope: schema.string().min(1),
+    /** The stable application record identity. */
+    id: schema.string().min(1),
+});
+
+declare const ObjectReference: {
+    /** Key an object without collisions. */
+    key(reference: ObjectReference): string;
+    /** Read the object a key refers to, refusing a malformed key. */
+    read(key: string): ObjectReference;
+    /** Store a reference under a name over its package, type, scope and identifier columns. */
+    composite<Name extends string>(name: Name): Composite<ObjectReference, ReferenceColumn<Name>>;
+};
+```
+
+#### Subject
+
+Access rules grant to a `Subject`: an object, or the members of a relation of the object, such as the members of a team.
+
+```ts excerpt src/call/subject.ts
+const shape = schema.object({
+    /** The package declaring the subject type. */
+    packageId: PackageId,
+    /** The declaration-local subject type name. */
+    type: AccessName,
+    /** The scope containing the subject, or `*` for every scope. */
+    scope: schema.string().min(1),
+    /** The subject identifier, or `*` for every object of the type in the scope. */
+    id: schema.string().min(1),
+    /** The relation whose members are the subjects, for a subject set. */
+    relation: AccessName.exactOptional(),
+});
+
+declare const Subject: {
+    /** Encode a subject as a collision-free key. */
+    key(subject: Subject): string;
+    /** Read a subject back from its key. */
+    read(key: string): Subject;
+    /** Read the object a subject is, or whose relation's members it is. */
+    object(subject: Subject): ObjectReference;
+    /** Store a subject under a name over its reference's columns and its relation's. */
+    composite<Name extends string>(
+        name: Name,
+    ): Composite<Subject, ReferenceColumn<Name> | `${Name}Relation`>;
+};
+```
 
 #### RequestId
 
-A `RequestId` is a UUIDv7 that retries of one request reuse for a week.
+A `RequestId` is a UUIDv7 that the retries of one request reuse for a week.
 
 ```ts
 import { BunEnvironment } from "@destack/environment/bun";
@@ -289,7 +438,7 @@ export async function printProjects(
 
 ### Count tasks by state
 
-An aggregate query groups rows and measures each group.
+`aggregate` stores one row per group, and `Feed.watchResults` follows the groups.
 
 ```ts
 import { defineTable, text } from "@destack/db";
@@ -315,7 +464,7 @@ export const tasksByState: Query = {
 ### Replica names
 
 A replica's name is its publication, then the follower it is for, if it has one.
-The scope stays out of the name, as a replica is keyed by its name and scope.
+The scope stays out of the name, because the key of a replica is its name and its scope.
 
 ```ts
 import { Subscription } from "@destack/sync";
@@ -324,7 +473,7 @@ Subscription.replicaName("queries"); // "queries"
 Subscription.replicaName("chain", "space-01…"); // "chain/space-01…"
 ```
 
-Each replica of a store takes one of these names.
+The replicas of a store use these names.
 
 | Replica               | Name                 |
 | --------------------- | -------------------- |
@@ -339,11 +488,12 @@ Each replica of a store takes one of these names.
 ### ElectricSQL
 
 Queries streamed from the log follow ElectricSQL's shapes.
-Queries also have includes and aggregates, and each subscriber only gets rows it may read.
+A `Query` also includes related rows and aggregates, and a subscriber receives only the rows it may read.
 
-| ElectricSQL      | `@destack/sync` | Difference                                                        |
-| ---------------- | --------------- | ----------------------------------------------------------------- |
-| a shape          | `Query`         | Adds includes, order, limits and aggregates over relations.       |
-| the shape log    | `Feed`          | Evaluates every subscriber's queries once per commit.             |
-| a shape's offset | a log position  | A replica resumes from it after a restart or a lapsed credential. |
-| none             | `Prediction`    | Shows a client's writes at once.                                  |
+| ElectricSQL | `@destack/sync` | Difference                               |
+| ----------- | --------------- | ---------------------------------------- |
+| shape       | `Query`         | includes, order, limits and aggregates   |
+| shape log   | `Feed`          | one pass per commit for every subscriber |
+| offset      | `LogPosition`   |                                          |
+| client      | `Replica`       | copies into a local database             |
+| none        | `Prediction`    | shows a client's writes at once          |
