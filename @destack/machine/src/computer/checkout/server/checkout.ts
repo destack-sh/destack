@@ -654,14 +654,18 @@ export class CheckoutServer {
             registry: this.builder.registry,
         });
 
-        // write the tool settings, which read the roles of the dependencies installed
-        if (this.configure === undefined) {
+        // write the tool settings, which read the roles of the installed dependencies
+        const { configure } = this;
+        if (configure === undefined) {
             throw MachineError.of(
                 "CONFIGURATION_BROKEN",
                 `cannot configure '${source.name}': no package configurator`,
             );
         }
-        await this.configure(root, await this.compilers.toolchain(), host.files);
+
+        // run the configurator as long work, since its native tools run outside the world's effects
+        const toolchain = await this.compilers.toolchain();
+        await host.scheduler.run(() => configure(root, toolchain, host.files), { isLong: true });
 
         // commit everything as the person, and push the commit to its branch
         const { commit, branch } = await new Git(host).introduce(
