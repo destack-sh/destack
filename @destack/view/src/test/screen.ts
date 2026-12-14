@@ -46,6 +46,20 @@ console.error = (...values) => {
 };
 `;
 
+/** The script that logs each focus move with what took it, for a page that logs at a level. */
+const FOCUS_SCRIPT = `
+const describe = (element) =>
+    element instanceof Element
+        ? element.tagName.toLowerCase() + " " + (element.getAttribute("aria-label") ?? element.textContent?.trim().slice(0, 40) ?? "")
+        : String(element);
+addEventListener("focusin", (event) => console.debug("focus moved to " + describe(event.target)), true);
+const focus = HTMLElement.prototype.focus;
+HTMLElement.prototype.focus = function (...values) {
+    console.debug("focus asked for " + describe(this) + " at: " + (new Error().stack ?? ""));
+    return focus.apply(this, values);
+};
+`;
+
 /** The address of the script a hung page's trace runs, which pauses there when the page is idle. */
 const PROBE_URL = "destack-probe";
 
@@ -105,6 +119,11 @@ export class BrowserScreen {
         // record the causes, the message and the data of each uncaught error
         await page.exposeFunction(CAUSES_BINDING, (causes: string) => void errors.push(causes));
         await page.addInitScript({ content: CAUSES_SCRIPT });
+
+        // log each focus move with what took it, when the page logs
+        if (level !== undefined) {
+            await page.addInitScript({ content: FOCUS_SCRIPT });
+        }
 
         // record each logged error and warning with its source, such as a failed resource
         page.on("console", (message) => {
