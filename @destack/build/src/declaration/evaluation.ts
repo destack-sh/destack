@@ -1,3 +1,4 @@
+import { Failure } from "@destack/error";
 import { Digest, present, schema } from "@destack/schema";
 import { TelemetryScope } from "@destack/telemetry";
 import type { Program } from "@destack/package/bun";
@@ -725,9 +726,10 @@ async function describeDeclaration(
         }
         described = await Reflect.apply(functions.describe, undefined, [value]);
     } catch (cause) {
+        const message = Failure.message(cause);
         throw BuildError.of(
             "INSPECTION_INVALID",
-            `declaration ${kind.kind} '${name}' in '${site.module}' is invalid: its evaluation failed`,
+            `declaration ${kind.kind} '${name}' in '${site.module}' is invalid: ${message}`,
             { cause },
         );
     }
