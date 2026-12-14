@@ -38,7 +38,7 @@ const styles = style.create({
 
 /** Hold a view's place while its code or data is pending, empty as most loads are local. */
 export function LoadingFallback(): JSX.Element {
-    return <main aria-busy="true" {...style.attrs(styles.place)} />;
+    return <div aria-busy="true" {...style.attrs(styles.place)} />;
 }
 
 /** Show the state a failure left a view in, and the way out where there is one. */
@@ -89,9 +89,9 @@ export function ErrorFallback(properties: ErrorFallbackProperties): JSX.Element 
     );
 
     return (
-        <main role="alert" data-state={state()} {...style.attrs(styles.place)}>
+        <div role="alert" data-state={state()} {...style.attrs(styles.place)}>
             {body}
-        </main>
+        </div>
     );
 }
 

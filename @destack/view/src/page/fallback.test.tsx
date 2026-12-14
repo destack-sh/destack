@@ -174,7 +174,7 @@ test("hold the place while pending", async () => {
     // draw it before and after the value arrives
     const Root = await pending.load(FALLBACKS);
     const { container } = render(() => <Root />);
-    const busy = container.querySelector("main")?.getAttribute("aria-busy");
+    const busy = container.querySelector("[aria-busy]")?.getAttribute("aria-busy");
     release("Ready");
     await changed(container, () => container.textContent === "Ready", RENDER_MILLISECONDS);
 
