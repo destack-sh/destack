@@ -4,7 +4,8 @@ Query, follow and alert on the telemetry and analytics of Destack scopes, group 
 
 ## Overview
 
-`@destack/observability` is Sentry's issues and Alertmanager's alerts over a space's event store: telemetry events, issues, alert rules and silences.
+`@destack/observability` is monitoring over a space's event store, like Sentry's issues and Alertmanager's alerts.
+You read the telemetry of a space, triage its failures as issues, and alert when a rule's condition is met.
 
 1. **Telemetry**: read a space's `log`, `span`, `metric` and `session` events, and its `visit` and `action` analytics.
 2. **Issues**: group each `exception` into an `issue` by fingerprint, then resolve or ignore it.
@@ -39,7 +40,7 @@ export async function triage(
 
 ### Telemetry
 
-Telemetry and analytics are event types, which `@destack/event` stores per space.
+Each signal is an event type of the space, which `@destack/event` stores; you read it with `findMany` like any object.
 
 ```ts
 import type { ObjectClient, ObjectsOf } from "@destack/object/client";
@@ -55,10 +56,22 @@ export async function errors(
 }
 ```
 
+Installations and machines send `log`, `span` and `metric` over OTLP; applications record `session`, `visit` and `action`.
+
+| Event       | One record                                                   |
+| ----------- | ------------------------------------------------------------ |
+| `log`       | a log record                                                 |
+| `span`      | a span, as one wide event                                    |
+| `metric`    | a data point of a metric                                     |
+| `exception` | an unexpected exception of a log record or a span, once each |
+| `session`   | a run of an application, such as a page load, once it ends   |
+| `visit`     | a view a person opened                                       |
+| `action`    | something a person did, by the name the application tracks   |
+
 ### Issues
 
-An `issue` groups the exceptions with one fingerprint.
-`issue.ignore` and `issue.resolve` take an `until`: the next event, a newer revision, a time, a count, or never.
+An `issue` groups an installation's exceptions by fingerprint, and you triage the issue.
+`issue.ignore` and `issue.resolve` take an `until`, which reopens the issue as a regression.
 
 ```ts
 import type { ObjectClient, ObjectsOf } from "@destack/object/client";
@@ -77,11 +90,21 @@ export async function ignoreUntilHundred(
 }
 ```
 
+A `count` must lie past the count at the call, and a `revision` must belong to the installation of the issue.
+
+| `until`                       | Reopens the issue at                                    |
+| ----------------------------- | ------------------------------------------------------- |
+| `{ kind: "event" }`           | the next exception                                      |
+| `{ kind: "revision", after }` | an exception of a later revision of the installation    |
+| `{ kind: "time", at }`        | an exception after a time                               |
+| `{ kind: "count", count }`    | a total count of exceptions, past the count at the call |
+| `{ kind: "never" }`           | nothing                                                 |
+
 ### Alerts
 
 #### Event rules
 
-This rule fires when error logs stay above 50 per five minutes for two minutes.
+An events condition folds the events of a window, such as a `count` of error logs, and fires when the value crosses the threshold for longer than `pending`.
 
 ```ts
 import type { ObjectClient, ObjectsOf } from "@destack/object/client";
@@ -115,16 +138,23 @@ export async function alertOnErrors(
 }
 ```
 
+Each value of the `group` keys gets an alert of its own, and a rule groups by **at most four** keys.
+`per` turns the fold into a ratio, and an alert repeats for one subject at most every half hour.
+
+| `fold`                                              | Value of the window           |
+| --------------------------------------------------- | ----------------------------- |
+| `count`                                             | the number of events          |
+| `sum`, `min`, `max`, `average`, `last` of `measure` | the fold of a numeric key     |
+| `unique` of `measure`                               | the number of distinct values |
+| `p50`, `p90`, `p99` of `measure`                    | a percentile of a numeric key |
+
 #### Issue rules
 
-An issue rule fires once per opened or regressed issue, and a `call` action calls the installation's method.
+An issue condition fires once per issue that opens, regresses or escalates.
+A `call` action calls a method of the installation, such as `reconcile`, as the person who last set the rule.
 
 ```ts
-import type { ObjectClient, ObjectsOf } from "@destack/object/client";
-import type observabilityPackage from "@destack/observability/package";
-import type { Identifier } from "@destack/schema";
-
-/** Notify the managers and deploy an installation again whose fixed issue fails again. */
+/** Notify the managers, and deploy an installation again when a fixed issue regresses. */
 export async function deployOnRegression(
     client: ObjectClient<ObjectsOf<typeof observabilityPackage>>,
     spaceId: Identifier<"space">,
@@ -140,7 +170,7 @@ export async function deployOnRegression(
 
 ### Silences
 
-A silence mutes matching alerts between its start and end.
+During maintenance, a `silence` mutes the alerts its matchers select: they still fire, and skip their notifications and actions.
 
 ```ts
 import type { ObjectClient, ObjectsOf } from "@destack/object/client";
@@ -167,25 +197,25 @@ export async function silenceNotes(
 
 ### Sentry
 
-Issues, fingerprints, regressions, resolving until a release and release health follow Sentry.
-Issues are objects of the space.
+Issues, fingerprints, regressions and release health follow Sentry.
+Issues are objects of the space, and an issue rule acts on them.
 
-| Sentry                                | `@destack/observability`         | Difference                                                     |
-| ------------------------------------- | -------------------------------- | -------------------------------------------------------------- |
-| an issue, its fingerprint             | `issue`                          | One per installation and fingerprint.                          |
-| resolve in next release, ignore until | `resolve`, `ignore` with `until` | The same, by revision, time or count.                          |
-| regression                            | `"regressed"`                    | The same.                                                      |
-| release health sessions               | `session`                        | `ok`, `errored` or `crashed`, by build.                        |
-| the SDK's envelope intake             | the `otlp` mount                 | OTLP from every installation, kept in the space's event store. |
+| Sentry                                | `@destack/observability`         | Difference                             |
+| ------------------------------------- | -------------------------------- | -------------------------------------- |
+| issue                                 | `issue`                          | one per installation and fingerprint   |
+| resolve in next release, ignore until | `resolve`, `ignore` with `until` | by revision, time or count             |
+| regression                            | `"regressed"`                    |                                        |
+| release health session                | `session`                        | `ok`, `errored` or `crashed`, by build |
+| envelope intake                       | the `otlp` mount                 | OTLP from every installation           |
 
 ### Prometheus Alertmanager
 
-Alert rules, pending alerts and silences follow Prometheus and its Alertmanager.
-Rule actions can call an installation's method.
+Alert rules with a pending period, and silences with label matchers, follow Prometheus and its Alertmanager.
+A rule folds events from the store of the space instead of reading a metrics store.
 
-| Prometheus                   | `@destack/observability`   | Difference                                                |
-| ---------------------------- | -------------------------- | --------------------------------------------------------- |
-| an alerting rule with `for`  | `alertRule` with `pending` | Folds events from the space's store, not a metrics store. |
-| pending, firing, resolved    | the same                   | The same.                                                 |
-| silences with label matchers | `silence` with `matchers`  | `=` and `!=`, without regular expressions.                |
-| receivers                    | `notify`, `call`           | Notifies subscribers, or calls a rollback.                |
+| Prometheus                  | `@destack/observability`   | Difference                          |
+| --------------------------- | -------------------------- | ----------------------------------- |
+| alerting rule with `for`    | `alertRule` with `pending` | folds events                        |
+| pending, firing, resolved   | `status` of an `alert`     |                                     |
+| silence with label matchers | `silence` with `matchers`  | `=` and `!=` only                   |
+| receiver                    | `notify`, `call`           | can call a method, such as rollback |
