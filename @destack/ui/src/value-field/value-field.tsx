@@ -7,6 +7,7 @@ import * as style from "@destack/style";
 import { createSignal, flush, For, Show, type JSX, untrack, useLocale } from "@destack/view";
 import { useSchemaInputs } from "./inputs.tsx";
 import { ListInput } from "./list.tsx";
+import { StructInput, VariantInput } from "./structure.tsx";
 import { ChoiceIcon } from "../choice-icon/index.ts";
 import {
     Combobox,
@@ -266,26 +267,12 @@ function KindInput(
             // NOTE #Incomplete: a message takes any JSON until messages get their own input
             return <SchemaValueInput {...properties} type={ValueType.any} />;
         case "number":
-        case "duration": {
-            // count a duration in its unit, as any number
-            const numbers = type.kind === "number" ? type : { kind: "number" as const };
-
+        case "duration":
             return (
-                <NumberInput
-                    {...properties}
-                    value={typeof properties.value === "number" ? properties.value : undefined}
-                    min={numbers.minimum}
-                    max={numbers.maximum}
-                    step={numbers.step}
-                    format={formatOf(numbers)}
-                >
-                    <NumberFieldPrefix>
-                        <Icon icon="arrow-left-right" />
-                    </NumberFieldPrefix>
-                    <NumberFieldInput />
-                </NumberInput>
+                <NumberValueInput {...properties} type={type}>
+                    <Icon icon="arrow-left-right" />
+                </NumberValueInput>
             );
-        }
         case "boolean":
             return <BooleanInput {...properties} />;
         case "time":
@@ -299,6 +286,10 @@ function KindInput(
             return <FoundInput {...properties} />;
         case "json":
             return <SchemaValueInput {...properties} type={type} />;
+        case "struct":
+            return <StructInput {...properties} type={type} />;
+        case "variant":
+            return <VariantInput {...properties} type={type} />;
     }
 }
 
@@ -306,18 +297,25 @@ function KindInput(
 function SchemaValueInput(
     properties: ValueInputProperties<Extract<ActionType, { readonly kind: "json" }>>,
 ): JSX.Element {
-    // read the named schema's input and the list item input
+    // read the named schema's input, the list item input, and the members of an unnamed object
     const type = untrack(() => properties.type);
     const input = useSchemaInputs().find(type);
     const item = ActionInput.item(type);
+    const structure = ActionInput.structure(type);
 
     // take the input of its named schema, such as an icon's
     if (input !== undefined) {
         return input.render(properties);
     }
-    // take the list input
+    // take the list input, and the input of an unnamed object's members or kinds
     else if (item !== undefined) {
         return <ListInput {...properties} item={item} />;
+    } else if (structure !== undefined) {
+        return structure.kind === "struct" ? (
+            <StructInput {...properties} type={structure} />
+        ) : (
+            <VariantInput {...properties} type={structure} />
+        );
     }
     // refuse other shapes
     else {
@@ -417,6 +415,34 @@ function FoundInput(properties: ValueInputProperties): JSX.Element {
                 </For>
             </ComboboxContent>
         </Combobox>
+    );
+}
+
+/** Render the input of a number or a duration behind a mark that a pointer drags to scrub it. */
+export function NumberValueInput(
+    properties: ValueInputProperties<
+        Extract<ActionType, { readonly kind: "number" } | { readonly kind: "duration" }>
+    > & {
+        /** The mark, such as an icon or a member's name. */
+        readonly children: JSX.Element;
+    },
+): JSX.Element {
+    // count a duration in its unit, as any number
+    const numbers = () =>
+        properties.type.kind === "number" ? properties.type : { kind: "number" as const };
+
+    return (
+        <NumberInput
+            {...properties}
+            value={typeof properties.value === "number" ? properties.value : undefined}
+            min={numbers().minimum}
+            max={numbers().maximum}
+            step={numbers().step}
+            format={formatOf(numbers())}
+        >
+            <NumberFieldPrefix>{properties.children}</NumberFieldPrefix>
+            <NumberFieldInput />
+        </NumberInput>
     );
 }
 

@@ -1,10 +1,17 @@
-import { ActionInput, type Field, type ObjectType, ValueType } from "@destack/object";
+import {
+    ActionInput,
+    Choice,
+    type Field,
+    type ObjectType,
+    ValueType,
+    type ValueStructure,
+} from "@destack/object";
 import { type JsonObject, type JsonValue, PlainDate, schema } from "@destack/schema";
 import { ObjectReference } from "@destack/sync";
 import * as style from "@destack/style";
 import { color, space } from "@destack/theme/tokens.stylex";
 import type { Localization } from "@destack/locale";
-import { For, type JSX, useLocale } from "@destack/view";
+import { For, type JSX, Show, useLocale } from "@destack/view";
 import {
     ObjectChip,
     ObjectChipIcon,
@@ -148,6 +155,48 @@ function draw(type: ValueType, value: JsonValue | undefined, locale: Localizatio
         );
     }
 
+    // show a struct's members, and a variant's kind before its members, an unnamed object's too
+    const structure =
+        type.kind === "struct" || type.kind === "variant" ? type : ActionInput.structure(type);
+    if (structure !== undefined) {
+        return drawStructure(
+            ValueType.structure(structure, schema.jsonObject().parse(value)),
+            locale,
+        );
+    }
+
     // show other structure as its JSON, muted
     return <span {...style.attrs(styles.absent, styles.title)}>{JSON.stringify(value)}</span>;
+}
+
+/** Draw a struct's given members, or a variant's kind by its icon and title before its members. */
+function drawStructure(structure: ValueStructure, locale: Localization): JSX.Element {
+    const choice = structure.kind === undefined ? undefined : Choice.of(structure.kind, locale);
+
+    return (
+        <span {...style.attrs(styles.choice)}>
+            {/* Kind */}
+            {choice === undefined ? null : (
+                <>
+                    <ChoiceIcon choice={choice} />
+                    <span {...style.attrs(styles.title)}>{choice.title}</span>
+                </>
+            )}
+
+            {/* Members as one run of text, after the kind and between each other */}
+            <Show when={structure.members.length > 0}>
+                <span>
+                    {choice === undefined ? null : "· "}
+                    <For each={structure.members}>
+                        {(member, index) => (
+                            <>
+                                {index() > 0 ? ", " : null}
+                                {draw(member.type, member.value, locale)}
+                            </>
+                        )}
+                    </For>
+                </span>
+            </Show>
+        </span>
+    );
 }

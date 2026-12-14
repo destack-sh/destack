@@ -647,6 +647,12 @@
             "locations": ["src/carousel/carousel.tsx"],
             "translation": "Naar dia {$p0}"
         },
+        "18fg4okc8rzcy": {
+            "source": "Ellipse",
+            "context": "option",
+            "locations": ["src/value-field/value-field.scenario.tsx"],
+            "translation": "Ellips"
+        },
         "18fgyh586jcyc": {
             "source": "How large each picture or initials show.",
             "locations": ["src/avatar/avatar.tsx"],
@@ -4624,6 +4630,12 @@
             "locations": ["src/timeline/handle.tsx"],
             "translation": "Koppelen vanaf het begin van {$p0}"
         },
+        "2ilpjq6xhnddb": {
+            "source": "Group",
+            "context": "option",
+            "locations": ["src/value-field/value-field.scenario.tsx"],
+            "translation": "Groep"
+        },
         "2iqqby4zgtyn": {
             "source": "Keyboard shortcuts",
             "context": "action",
@@ -5044,6 +5056,12 @@
             "context": "action",
             "locations": ["src/motion-field/motion-field.tsx"],
             "translation": "Animatie toevoegen"
+        },
+        "2oagt7buzxvcd": {
+            "source": "Form",
+            "context": "label",
+            "locations": ["src/value-field/value-field.scenario.tsx"],
+            "translation": "Vorm"
         },
         "2ofrohgytrx9c": {
             "source": "Refuses the thumbs where the value cannot change now, as its field does when absent.",
@@ -5691,6 +5709,12 @@
             "context": "action",
             "locations": ["src/data-table/data-table.tsx"],
             "translation": "Weergave"
+        },
+        "2wzmmcaxsl0b8": {
+            "source": "End",
+            "context": "label",
+            "locations": ["src/value-field/value-field.scenario.tsx"],
+            "translation": "Einde"
         },
         "2x54xw3hzu5vf": {
             "source": "A person's appearance applying everywhere, with the menu that moves it.",
@@ -6649,6 +6673,12 @@
             "source": "Whether they hide until the message is pointed at.",
             "locations": ["src/message/message.tsx"],
             "translation": "Of ze verborgen blijven tot naar het bericht gewezen wordt."
+        },
+        "39qxhpmwnsynp": {
+            "source": "Box",
+            "context": "option",
+            "locations": ["src/value-field/value-field.scenario.tsx"],
+            "translation": "Kader"
         },
         "39qxqql7nt44u": {
             "source": "An action that reads as text in its line.",
@@ -9554,6 +9584,11 @@
             "locations": ["src/menubar/menubar.scenario.tsx"],
             "translation": "Het menu Bestand van de editor, geopend onder de knop."
         },
+        "gw9udh9g3pxm": {
+            "source": "Turn a shape's box into an arrow, which asks for its end.",
+            "locations": ["src/value-field/value-field.scenario.tsx"],
+            "translation": "Het kader van een vorm in een pijl veranderen, die om zijn einde vraagt."
+        },
         "h0yvcqr19oc2": {
             "source": "Against the edge of the screen.",
             "locations": ["src/sidebar/sidebar.tsx"],
@@ -9674,6 +9709,12 @@
             "context": "label",
             "locations": ["src/value-field/text.tsx"],
             "translation": "Hoofdlettergebruik"
+        },
+        "j01rgr0o8vin": {
+            "source": "Geometry",
+            "context": "label",
+            "locations": ["src/value-field/value-field.scenario.tsx"],
+            "translation": "Geometrie"
         },
         "j1vmwbd109hw": {
             "source": "Icon only",
@@ -10020,6 +10061,12 @@
             "context": "label",
             "locations": ["src/slider/slider.tsx"],
             "translation": "Minimum"
+        },
+        "o242eopwqy0t": {
+            "source": "Arrow",
+            "context": "option",
+            "locations": ["src/value-field/value-field.scenario.tsx"],
+            "translation": "Pijl"
         },
         "o41u1elonqz8": {
             "source": "12-hour",
@@ -10404,6 +10451,11 @@
             "context": "option",
             "locations": ["src/color-picker/name.ts"],
             "translation": "roze"
+        },
+        "s1ada7xpqtn4": {
+            "source": "The inputs of a shape's position and form, beside how they read.",
+            "locations": ["src/value-field/value-field.scenario.tsx"],
+            "translation": "De invoer van de positie en vorm van een figuur, naast hoe ze lezen."
         },
         "s3grau4q5qq0": {
             "source": "Second",

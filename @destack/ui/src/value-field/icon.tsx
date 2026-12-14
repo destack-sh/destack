@@ -17,6 +17,8 @@ const ICONS: Readonly<Record<ValueKind, IconName>> = {
     message: "languages",
     object: "box",
     json: "braces",
+    struct: "list-tree",
+    variant: "shapes",
 };
 
 /** The icon of each named schema, such as a color's, in place of the JSON kind's, by name. */

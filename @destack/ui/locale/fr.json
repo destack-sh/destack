@@ -647,6 +647,12 @@
             "locations": ["src/carousel/carousel.tsx"],
             "translation": "Aller à la diapositive {$p0}"
         },
+        "18fg4okc8rzcy": {
+            "source": "Ellipse",
+            "context": "option",
+            "locations": ["src/value-field/value-field.scenario.tsx"],
+            "translation": "Ellipse"
+        },
         "18fgyh586jcyc": {
             "source": "How large each picture or initials show.",
             "locations": ["src/avatar/avatar.tsx"],
@@ -4624,6 +4630,12 @@
             "locations": ["src/timeline/handle.tsx"],
             "translation": "Lier depuis le début de {$p0}"
         },
+        "2ilpjq6xhnddb": {
+            "source": "Group",
+            "context": "option",
+            "locations": ["src/value-field/value-field.scenario.tsx"],
+            "translation": "Groupe"
+        },
         "2iqqby4zgtyn": {
             "source": "Keyboard shortcuts",
             "context": "action",
@@ -5044,6 +5056,12 @@
             "context": "action",
             "locations": ["src/motion-field/motion-field.tsx"],
             "translation": "Ajouter une animation"
+        },
+        "2oagt7buzxvcd": {
+            "source": "Form",
+            "context": "label",
+            "locations": ["src/value-field/value-field.scenario.tsx"],
+            "translation": "Forme"
         },
         "2ofrohgytrx9c": {
             "source": "Refuses the thumbs where the value cannot change now, as its field does when absent.",
@@ -5691,6 +5709,12 @@
             "context": "action",
             "locations": ["src/data-table/data-table.tsx"],
             "translation": "Vue"
+        },
+        "2wzmmcaxsl0b8": {
+            "source": "End",
+            "context": "label",
+            "locations": ["src/value-field/value-field.scenario.tsx"],
+            "translation": "Fin"
         },
         "2x54xw3hzu5vf": {
             "source": "A person's appearance applying everywhere, with the menu that moves it.",
@@ -6649,6 +6673,12 @@
             "source": "Whether they hide until the message is pointed at.",
             "locations": ["src/message/message.tsx"],
             "translation": "Si elles se masquent jusqu'à ce qu'on pointe le message."
+        },
+        "39qxhpmwnsynp": {
+            "source": "Box",
+            "context": "option",
+            "locations": ["src/value-field/value-field.scenario.tsx"],
+            "translation": "Boîte"
         },
         "39qxqql7nt44u": {
             "source": "An action that reads as text in its line.",
@@ -9554,6 +9584,11 @@
             "locations": ["src/menubar/menubar.scenario.tsx"],
             "translation": "Le menu Fichier de l'éditeur, ouvert sous son déclencheur."
         },
+        "gw9udh9g3pxm": {
+            "source": "Turn a shape's box into an arrow, which asks for its end.",
+            "locations": ["src/value-field/value-field.scenario.tsx"],
+            "translation": "Transformer la boîte d'une forme en flèche, qui demande sa fin."
+        },
         "h0yvcqr19oc2": {
             "source": "Against the edge of the screen.",
             "locations": ["src/sidebar/sidebar.tsx"],
@@ -9674,6 +9709,12 @@
             "context": "label",
             "locations": ["src/value-field/text.tsx"],
             "translation": "Casse"
+        },
+        "j01rgr0o8vin": {
+            "source": "Geometry",
+            "context": "label",
+            "locations": ["src/value-field/value-field.scenario.tsx"],
+            "translation": "Géométrie"
         },
         "j1vmwbd109hw": {
             "source": "Icon only",
@@ -10020,6 +10061,12 @@
             "context": "label",
             "locations": ["src/slider/slider.tsx"],
             "translation": "Minimum"
+        },
+        "o242eopwqy0t": {
+            "source": "Arrow",
+            "context": "option",
+            "locations": ["src/value-field/value-field.scenario.tsx"],
+            "translation": "Flèche"
         },
         "o41u1elonqz8": {
             "source": "12-hour",
@@ -10404,6 +10451,11 @@
             "context": "option",
             "locations": ["src/color-picker/name.ts"],
             "translation": "rose"
+        },
+        "s1ada7xpqtn4": {
+            "source": "The inputs of a shape's position and form, beside how they read.",
+            "locations": ["src/value-field/value-field.scenario.tsx"],
+            "translation": "Les saisies de la position et de la forme d'une figure, à côté de leur lecture."
         },
         "s3grau4q5qq0": {
             "source": "Second",

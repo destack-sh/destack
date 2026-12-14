@@ -11,7 +11,7 @@ import {
     type Transition,
     type Typography,
 } from "@destack/style";
-import type { ActionType, Choice } from "@destack/object";
+import { ActionInput, type ActionType, type Choice } from "@destack/object";
 import { type JsonValue, type Money, present, type Rating } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { createSignal, flush, type JSX } from "@destack/view";
@@ -91,6 +91,34 @@ test("edit text and numbers", () => {
     number.type("25%");
 
     expect([text.given, number.given]).toEqual([["Lake", undefined], [0.25]]);
+});
+
+test("edit a struct's members and a variant's kind", () => {
+    // give a point's x, then turn a box into a group, which drops the box's members
+    const numbers = ["x", "y"].map((name) =>
+        ActionInput.ofSchema(name, { type: "number" }, "required"),
+    );
+    const struct = drawKind({ kind: "struct", members: numbers });
+    struct.type("3");
+    const geo = ActionInput.ofSchema("geo", { enum: ["rectangle", "ellipse"] }, "required");
+    const variant = drawKind(
+        {
+            kind: "variant",
+            tag: "kind",
+            kinds: [
+                { value: "box", title: "Box", icon: "square", members: [geo] },
+                { value: "group", title: "Group", icon: "group", members: [] },
+            ],
+        },
+        { kind: "box", geo: "ellipse" },
+    );
+    const group = [...variant.container.querySelectorAll<HTMLElement>("button")].find(
+        (each) => each.textContent === "Group",
+    );
+    present(group, "the group kind").click();
+    flush();
+
+    expect([struct.given, variant.given]).toEqual([[{ x: 3 }], [{ kind: "group" }]]);
 });
 
 test("toggle a list's choices", () => {

@@ -1,5 +1,6 @@
 import type { Fill, Paint } from "@destack/style";
 import { t } from "@destack/locale";
+import { field } from "@destack/object";
 import type {
     DateRange,
     Duration,
@@ -11,7 +12,8 @@ import type {
 import { defineScenario } from "@destack/scenario";
 import * as style from "@destack/style";
 import { space } from "@destack/theme/tokens.stylex";
-import { createSignal } from "@destack/view";
+import { createSignal, useLocale } from "@destack/view";
+import { viewInteraction } from "@destack/view/scenario";
 import { Field, FieldLabel } from "../field/index.ts";
 import { ColorInput, PaletteInput } from "./color.tsx";
 import { DurationInput } from "./duration.tsx";
@@ -21,6 +23,7 @@ import { DateRangeInput } from "./range.tsx";
 import { RatingInput } from "./rating.tsx";
 import { RecurrenceInput } from "./recurrence.tsx";
 import { UrlInput } from "./url.tsx";
+import { Value } from "./value.tsx";
 import { ValueField, ValueInput } from "./value-field.tsx";
 
 /** The styles of the examples. */
@@ -129,6 +132,96 @@ export const valueFieldKinds = defineScenario({
             </div>
         );
     },
+});
+
+/** A point on a canvas. */
+const POINT = field.struct({
+    x: field.number().labeled(t.context("label")`X`),
+    y: field.number().labeled(t.context("label")`Y`),
+});
+
+/** The fields of a shape on a canvas: where it sits, and its form. */
+const SHAPE = {
+    position: POINT.labeled(t.context("label")`Position`),
+    form: field
+        .variant({
+            box: {
+                title: t.context("option")`Box`,
+                icon: "square",
+                members: {
+                    geo: field
+                        .enum({
+                            rectangle: { title: t.context("option")`Rectangle` },
+                            ellipse: { title: t.context("option")`Ellipse` },
+                        })
+                        .labeled(t.context("label")`Geometry`),
+                },
+            },
+            arrow: {
+                title: t.context("option")`Arrow`,
+                icon: "move-up-right",
+                members: { end: POINT.labeled(t.context("label")`End`) },
+            },
+            group: { title: t.context("option")`Group`, icon: "group", members: {} },
+        })
+        .labeled(t.context("label")`Form`),
+};
+
+/** The inputs of a shape's position and form, a struct and a variant, beside how they read. */
+export const valueFieldStructure = defineScenario({
+    of: ValueInput,
+    name: "structure",
+    description: t`The inputs of a shape's position and form, beside how they read.`,
+    layout: "padded",
+    render: (properties) => {
+        // keep what the inputs give
+        const locale = useLocale();
+        const [given, setGiven] = createSignal<Readonly<Record<string, JsonValue | undefined>>>({
+            position: { x: 120, y: 48 },
+            form: { kind: "box", geo: "ellipse" },
+        });
+
+        return (
+            <div {...style.attrs(styles.form)}>
+                {Object.entries(SHAPE).map(([name, each]) => {
+                    const input = each.actionInput(name);
+
+                    return (
+                        <>
+                            <ValueField<JsonValue | undefined>
+                                label={input.title(locale())}
+                                value={given()[name]}
+                                onValueChange={(value) =>
+                                    setGiven((current) => ({ ...current, [name]: value }))
+                                }
+                            >
+                                {(control) => (
+                                    <ValueInput
+                                        {...control}
+                                        type={input.type}
+                                        disabled={properties.disabled}
+                                    />
+                                )}
+                            </ValueField>
+                            <Value type={each.valueType} value={given()[name]} />
+                        </>
+                    );
+                })}
+            </div>
+        );
+    },
+});
+
+/** Turn a shape's box into an arrow, which asks for its end. */
+export const valueFieldStructureKind = defineScenario({
+    of: ValueInput,
+    interaction: viewInteraction,
+    name: "structureKind",
+    description: t`Turn a shape's box into an arrow, which asks for its end.`,
+    from: valueFieldStructure,
+    parameters: {},
+    when: [{ click: { role: "radio", name: "Arrow" } }],
+    then: [{ count: { text: "End" }, is: 1 }],
 });
 
 /** The inputs of a card's paints, from a color to its fill's layers. */

@@ -17,7 +17,7 @@ import { ToggleGroup, ToggleGroupItem } from "../toggle-group/index.ts";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../tooltip/index.ts";
 
 /** The most choices with icons laid out side by side as segments, past which they go in a menu. */
-const SEGMENTS = 4;
+export const SEGMENTS = 4;
 
 /** The styles of a choice's input. */
 const styles = style.create({

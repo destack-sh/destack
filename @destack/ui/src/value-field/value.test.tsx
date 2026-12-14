@@ -1,8 +1,20 @@
-import { ActionInput, type ValueType } from "@destack/object";
+import { ActionInput, field, type ValueType } from "@destack/object";
 import { JsonValue, schema, toJsonSchema } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { render } from "@destack/view/test";
 import { Value } from "./value.tsx";
+
+/** A point of two numbers. */
+const POINT = field.struct({ x: field.number(), y: field.number() });
+
+/** A shape's form: a box of a geometry and a size, or a group. */
+const FORM = field.variant({
+    box: {
+        title: "Box",
+        members: { geo: field.enum(["rectangle", "ellipse"]), size: POINT },
+    },
+    group: { title: "Group", members: {} },
+});
 
 test("draw each value kind", () => {
     // draw one value of each kind besides references, which draw as chips
@@ -25,6 +37,9 @@ test("draw each value kind", () => {
         },
         { type: texts, value: ["SLA", "uptime"] },
         { type: { kind: "json", schema: {} }, value: { count: 1 } },
+        { type: POINT.valueType, value: { x: 0, y: 2.5 } },
+        { type: FORM.valueType, value: { kind: "box", geo: "ellipse", size: { x: 4, y: 3 } } },
+        { type: FORM.valueType, value: { kind: "group" } },
     ];
     const drawn = values.map(
         ({ type, value }) =>
@@ -40,5 +55,8 @@ test("draw each value kind", () => {
         "Done",
         "SLAuptime",
         '{"count":1}',
+        "0, 2.5",
+        "Box· ellipse, 4, 3",
+        "Group",
     ]);
 });
