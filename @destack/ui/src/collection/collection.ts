@@ -257,9 +257,9 @@ export class CollectionBuilder<Item> {
 
     /** Lay the mounted items out once per change. */
     #layOut(): CollectionLayout<Item> {
-        // reuse the layout of the same snapshot
+        // reuse the layout of the same snapshot, reading the latest mounts while a flush is pending
         const shown = this.#shown();
-        const snapshot = isServer || isHydrating() ? this.#latest : shown;
+        const snapshot = isServer || isHydrating() || this.#isPending ? this.#latest : shown;
         if (this.#layout?.snapshot === snapshot) {
             return this.#layout;
         }
