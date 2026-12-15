@@ -43,6 +43,7 @@
         "@destack/locale",
         "@destack/machine",
         "@destack/mail",
+        "@destack/mcp",
         "@destack/message",
         "@destack/notification",
         "@destack/object",

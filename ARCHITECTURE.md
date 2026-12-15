@@ -41,6 +41,7 @@ What apps build on for shared work: stacks, connections, messages, notifications
 | [`@destack/finance`](@destack/finance)             | Sell products with features, bill accounts for subscriptions and usage, and derive their entitlements.                                         | Autumn, Orb                      |
 | [`@destack/vault`](@destack/vault)                 | Keep secrets as encrypted versions and rotate them without redeploying.                                                                        | AWS Secrets Manager              |
 | [`@destack/forge`](@destack/forge)                 | Host the Git repositories of accounts and publish, resolve and distribute their Destack packages.                                              | GitHub, npm                      |
+| [`@destack/mcp`](@destack/mcp)                     | Expose Destack spaces and installed objects over the Model Context Protocol (Streamable HTTP and stdio).                                       | Model Context Protocol           |
 
 ## 04 Build
 

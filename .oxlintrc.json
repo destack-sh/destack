@@ -395,6 +395,11 @@
                     "description": "Send email over SMTP or Amazon SES, or print it on machines without a provider."
                 },
                 {
+                    "directory": "@destack/mcp",
+                    "name": "@destack/mcp",
+                    "description": "Expose Destack spaces and installed objects over the Model Context Protocol (Streamable HTTP and stdio)."
+                },
+                {
                     "directory": "@destack/message",
                     "name": "@destack/message",
                     "description": "Send messages on a channel, email, push, webhook or a desktop."
@@ -679,6 +684,7 @@
                 "@destack/locale": "builtin",
                 "@destack/machine": "builtin",
                 "@destack/mail": "library",
+                "@destack/mcp": "library",
                 "@destack/message": "builtin",
                 "@destack/notification": "builtin",
                 "@destack/object": "builtin",
