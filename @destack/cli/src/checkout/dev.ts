@@ -10,12 +10,13 @@ import type { CommandContext } from "../command/context.ts";
 
 import { SpaceAddress } from "@destack/account/address";
 import { Account } from "@destack/account/object";
+import accountPackage from "@destack/account/package";
 import { LocalCheckout } from "./checkout.ts";
 import installationPackage from "@destack/installation/package";
 import { CliError } from "../error/index.ts";
 import { Interrupt } from "../command/failure.ts";
 import { InstallationTarget, PackageSpecifier } from "../catalog/installation.ts";
-import { Release } from "@destack/registry/object";
+import { Release, release } from "@destack/registry/object";
 
 /** The option selecting the outputs a build builds. */
 const OUTPUTS_OPTION = {
@@ -188,6 +189,10 @@ export const publishCommand: CommandBody = {
             type: "string",
             description: "Move this channel to the releases, latest by default",
         },
+        notarize: {
+            type: "boolean",
+            description: "Notarize the releases in the universe, which mounts them in Home",
+        },
     },
     async run({ arguments: { package: directory }, options, isJson: json }, context) {
         await publish(context, present(directory, "the package argument"), json, options);
@@ -223,12 +228,27 @@ async function publish(
         ...(typeof channel === "string" ? { channel } : {}),
     });
 
+    // notarize each release in the universe, refused unless the person may notarize
+    if (values["notarize"] === true) {
+        const { client } = await context.registry(read.package.name);
+        const notarizations = (await context.session()).client(accountPackage).notarization;
+        for (const each of published.releases) {
+            const [row] = await client.release.findMany({
+                scope: home,
+                where: { parent: { id: each.package.id }, version: each.package.version },
+                limit: 1,
+            });
+            const found = present(row, `release '${each.package.name}@${each.package.version}'`);
+            await notarizations.create({ release: release.reference(home, found.id) });
+        }
+    }
+
     // print each release, its dependencies before it
-    const lines = published.releases.map((release) =>
+    const lines = published.releases.map((each) =>
         context.terminal.event(
             "Published",
             "done",
-            `release '${release.package.name}@${release.package.version}'`,
+            `release '${each.package.name}@${each.package.version}'`,
         ),
     );
     await context.terminal.print(json ? JSON.stringify(published) : lines.join("\n"));
