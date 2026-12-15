@@ -255,6 +255,9 @@ export interface ActionRegistryOptions {
     readonly environment?: BrowserEnvironment;
 }
 
+/** When a run asks the person for inputs: for missing ones, again after an answer, or never. */
+type Asking = "missing" | "again" | "never";
+
 /** The actions a running page's components handle, and the objects the person selects in it. */
 export class ActionRegistry {
     /** The handled actions, by setting key. */
@@ -1658,6 +1661,18 @@ export class ActionRegistry {
         );
     }
 
+    /** Run an action a gesture gives every value of, such as a drop, asking for none. */
+    apply<Inputs extends ActionInputs>(
+        action: Action<Inputs>,
+        element: Element | null,
+        given: Partial<ValuesOf<Inputs>>,
+    ): void {
+        const values = JsonValue.object(given);
+        void this.#run(action, element, values, "never").catch((error: unknown) =>
+            this.fail(ActionRegistry.change(action, values, null), error),
+        );
+    }
+
     /**
      * Run an action where a person is, asking for what neither places nor the given values supply.
      *
@@ -1668,7 +1683,7 @@ export class ActionRegistry {
         element: Element | null,
         given: Partial<ValuesOf<Inputs>> = {},
     ): Promise<readonly unknown[] | undefined> {
-        return this.#run(action, element, JsonValue.object(given), false);
+        return this.#run(action, element, JsonValue.object(given), "missing");
     }
 
     /** Run an action where a person is, asking again after an answer that creates more. */
@@ -1676,7 +1691,7 @@ export class ActionRegistry {
         action: Action,
         element: Element | null,
         given: JsonObject,
-        isAgain: boolean,
+        asking: Asking,
     ): Promise<readonly unknown[] | undefined> {
         // find the handler the element chooses, else the client calling the method
         const key = DeclarationReference.key(action.reference);
@@ -1697,8 +1712,16 @@ export class ActionRegistry {
         const initial = isStarting ? await this.#initial(action, element, asked) : {};
         const values = { ...initial, ...first.values };
         const answer =
-            asked.length > 0 || isAgain || call?.isDestructive === true
-                ? await this.answer({ action, values, asked, element, isAgain })
+            (asking === "missing" && asked.length > 0) ||
+            asking === "again" ||
+            call?.isDestructive === true
+                ? await this.answer({
+                      action,
+                      values,
+                      asked,
+                      element,
+                      isAgain: asking === "again",
+                  })
                 : { values: {}, again: null };
         if (answer === undefined) {
             return undefined;
@@ -1739,7 +1762,7 @@ export class ActionRegistry {
             // ask again at the same place from the values the person goes on with, as when creating more
             const { again } = answer;
             if (again !== null) {
-                void this.#run(action, element, { ...given, ...again }, true).catch(
+                void this.#run(action, element, { ...given, ...again }, "again").catch(
                     (error: unknown) =>
                         this.fail(ActionRegistry.change(action, again, null), error),
                 );
