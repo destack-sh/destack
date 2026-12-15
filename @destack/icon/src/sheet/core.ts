@@ -112,6 +112,11 @@ export const SYMBOLS = `
 <symbol id="arrow-up-to-line" viewBox="0 0 24 24"><g transform="rotate(180 12 12)"><path vector-effect="non-scaling-stroke" d="M5 20.5h14M12 3v13.5M6 10.5l6 6 6-6"/></g></symbol>
 <symbol id="arrow-up-wide-narrow" viewBox="0 0 24 24"><path vector-effect="non-scaling-stroke" d="M6.5 20V4M3.5 7l3-3 3 3M12 6h8.5M12 12h6M12 18h3.5"/></symbol>
 <symbol id="arrow-up-z-a" viewBox="0 0 24 24"><path vector-effect="non-scaling-stroke" d="M6.5 20V4M3.5 7l3-3 3 3M14 3.5h5l-5 7h5M14 20.5l2.5-7 2.5 7M14.75 18.5h3.5"/></symbol>
+<symbol id="arrowhead-arrow" viewBox="0 0 24 24"><path vector-effect="non-scaling-stroke" d="M2.5 12h19M17 7.5l4.5 4.5-4.5 4.5"/></symbol>
+<symbol id="arrowhead-bar" viewBox="0 0 24 24"><path vector-effect="non-scaling-stroke" d="M2.5 12h19M21.5 7v10"/></symbol>
+<symbol id="arrowhead-dot" viewBox="0 0 24 24"><path vector-effect="non-scaling-stroke" d="M2.5 12h12"/><path vector-effect="non-scaling-stroke" d="M21.5 12A3.5 3.5 0 1 1 14.5 12A3.5 3.5 0 1 1 21.5 12Z" fill="currentColor"/></symbol>
+<symbol id="arrowhead-none" viewBox="0 0 24 24"><path vector-effect="non-scaling-stroke" d="M2.5 12h19"/></symbol>
+<symbol id="arrowhead-triangle" viewBox="0 0 24 24"><path vector-effect="non-scaling-stroke" d="M2.5 12h13"/><path vector-effect="non-scaling-stroke" d="M15.5 7.5L21.5 12L15.5 16.5Z" fill="currentColor"/></symbol>
 <symbol id="arrows-from-axis-dashed-horizontal" viewBox="0 0 24 24"><path vector-effect="non-scaling-stroke" d="M2.5 12h2M6.75 12h2M11 12h2M15.25 12h2M19.5 12h2M12 9V2.5M9 5.5 12 2.5l3 3M12 15v6.5M9 18.5l3 3 3-3"/></symbol>
 <symbol id="arrows-from-axis-dashed-vertical" viewBox="0 0 24 24"><path vector-effect="non-scaling-stroke" d="M12 2.5 v2 M12 6.75 v2 M12 11 v2 M12 15.25 v2 M12 19.5 v2 M9 12 H2.5 M5.5 9 2.5 12 l3 3 M15 12 h6.5 M18.5 9 l3 3 -3 3"/></symbol>
 <symbol id="arrows-from-axis-horizontal" viewBox="0 0 24 24"><path vector-effect="non-scaling-stroke" d="M2.5 12h19M12 9V2.5M9 5.5 12 2.5l3 3M12 15v6.5M9 18.5l3 3 3-3"/></symbol>
@@ -2967,6 +2972,10 @@ export const SYMBOLS = `
 <symbol id="text-quote" viewBox="0 0 24 24"><path vector-effect="non-scaling-stroke" d="M3.5 6h17M9.5 12h11M9.5 18h11M4.5 11v8"/></symbol>
 <symbol id="text-search" viewBox="0 0 24 24"><path vector-effect="non-scaling-stroke" d="M3.5 6h17M3.5 12h7M3.5 18h7M19 15a3 3 0 1 1 -6 0a3 3 0 1 1 6 0ZM18.15 17.15 20.5 19.5"/></symbol>
 <symbol id="text-select" viewBox="0 0 24 24"><path vector-effect="non-scaling-stroke" d="M3.5 7V5A1.5 1.5 0 0 1 5 3.5h2M17 3.5h2A1.5 1.5 0 0 1 20.5 5v2M20.5 17v2a1.5 1.5 0 0 1-1.5 1.5h-2M7 20.5H5A1.5 1.5 0 0 1 3.5 19v-2M10.5 3.5h3M10.5 20.5h3M3.5 10.5v3M20.5 10.5v3"/><path vector-effect="non-scaling-stroke" d="M7.5 9h9M7.5 12h9M7.5 15h5"/></symbol>
+<symbol id="text-size-huge" viewBox="0 0 24 24"><path vector-effect="non-scaling-stroke" d="M4.8 20.5L12 2.5L19.2 20.5M7.54 13.66h8.93"/></symbol>
+<symbol id="text-size-large" viewBox="0 0 24 24"><path vector-effect="non-scaling-stroke" d="M6 20.5L12 5.5L18 20.5M8.28 14.8h7.44"/></symbol>
+<symbol id="text-size-medium" viewBox="0 0 24 24"><path vector-effect="non-scaling-stroke" d="M7.2 20.5L12 8.5L16.8 20.5M9.02 15.94h5.95"/></symbol>
+<symbol id="text-size-small" viewBox="0 0 24 24"><path vector-effect="non-scaling-stroke" d="M8.4 20.5L12 11.5L15.6 20.5M9.77 17.08h4.46"/></symbol>
 <symbol id="text-wrap" viewBox="0 0 24 24"><path vector-effect="non-scaling-stroke" d="M3.5 6h17M3.5 12H17a3 3 0 0 1 0 6h-5M14 15.5 11.5 18l2.5 2.5M3.5 18h5"/></symbol>
 <symbol id="texture" viewBox="0 0 24 24"><path vector-effect="non-scaling-stroke" d="M5 3.5L19 3.5A1.5 1.5 0 0 1 20.5 5L20.5 19A1.5 1.5 0 0 1 19 20.5L5 20.5A1.5 1.5 0 0 1 3.5 19L3.5 5A1.5 1.5 0 0 1 5 3.5Z"/><path vector-effect="non-scaling-stroke" d="M3.5 10L10 3.5"/><path vector-effect="non-scaling-stroke" d="M3.5 16.5L16.5 3.5"/><path vector-effect="non-scaling-stroke" d="M7 20.5L20.5 7"/><path vector-effect="non-scaling-stroke" d="M13.5 20.5L20.5 13.5"/></symbol>
 <symbol id="theater" viewBox="0 0 24 24"><path vector-effect="non-scaling-stroke" d="M2.5 3.5h19"/><path vector-effect="non-scaling-stroke" d="M3.5 3.5v17M20.5 3.5v17"/><path vector-effect="non-scaling-stroke" d="M3.5 3.5h5.5c0 4.5-1 8-3 10l1.5 7H3.5M20.5 3.5H15c0 4.5 1 8 3 10l-1.5 7h4"/><path vector-effect="non-scaling-stroke" d="M2 20.5h20"/></symbol>
