@@ -74,3 +74,30 @@ test("tell a passed deadline from a cancel", async () => {
         false,
     ]);
 });
+
+test("race work against a deadline", async () => {
+    // race work that ends in time, work that does not, and work its owner cancels
+    const clock = new SimulatedClock(1000);
+    const cancel = new AbortController();
+    const ended = Deadline.after(5000, clock).race(Promise.resolve("late"), "the work is late");
+    const late = Deadline.after(5000, clock).race(new Promise(() => {}), "the work is late");
+    const cancelled = Deadline.after(5000, clock, cancel.signal).race(new Promise(() => {}), "");
+    const settled = Promise.allSettled([ended, late, cancelled]);
+    cancel.abort(new Error("cancelled"));
+    clock.advance(5000);
+
+    // expect the value, a timeout, and the cancel's reason
+    const [value, timeout, reason] = await settled;
+    const reasons = [timeout, reason].map((each) =>
+        each.status === "rejected" && each.reason instanceof Error
+            ? [each.reason.name, each.reason.message]
+            : [],
+    );
+    expect({ value, reasons }).toEqual({
+        value: { status: "fulfilled", value: "late" },
+        reasons: [
+            ["TimeoutError", "the work is late"],
+            ["Error", "cancelled"],
+        ],
+    });
+});
