@@ -308,14 +308,13 @@ export class ObjectListState<Row extends ObjectRow> {
                 ? undefined
                 : ({ ids, section, previous }: GridListMove) => {
                       // give the group's values, the moved objects, and the object they go after
-                      const target = present(action.call?.target, "the move action's target");
                       actions.apply(action, this.grid.element ?? null, {
                           ...options.object.defaults(
                               options.view(),
                               context(),
                               this.group(section),
                           ),
-                          [target]: ids.map((id) => this.reference(id)),
+                          ...action.on(ids.map((id) => this.reference(id))),
                           after: previous ?? null,
                       });
                   };
