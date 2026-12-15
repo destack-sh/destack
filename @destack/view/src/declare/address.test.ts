@@ -1,7 +1,7 @@
 import { expect, test } from "@destack/test";
 import { Address } from "@destack/object";
 import { ObjectReference } from "@destack/sync";
-import { ObjectPath, OpenPath, ViewAddress } from "./address.ts";
+import { ObjectPath, ViewAddress } from "./address.ts";
 
 test("roundtrip a view location", () => {
     const parts = {
@@ -11,13 +11,9 @@ test("roundtrip a view location", () => {
         path: "/task/42?tab=comments",
     };
     const address = ViewAddress.of(parts);
-    const path = OpenPath.of(address);
-    const read = OpenPath.read(new URL(path, "https://home.example"));
 
-    expect({ address, path, read, parts: ViewAddress.parts(address) }).toEqual({
+    expect({ address, parts: ViewAddress.parts(address) }).toEqual({
         address: "@ada/team/tasks/board/task/42?tab=comments",
-        path: "/.destack/open?address=%40ada%2Fteam%2Ftasks%2Fboard%2Ftask%2F42%3Ftab%3Dcomments",
-        read: address,
         parts,
     });
 });

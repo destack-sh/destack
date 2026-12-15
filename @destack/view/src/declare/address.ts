@@ -1,11 +1,10 @@
-import { DeclarationName, OriginPath } from "@destack/package";
+import { DeclarationName } from "@destack/package";
 import { ViewPath } from "@destack/package/manifest";
 import { schema } from "@destack/schema";
 import { SpaceAddress } from "@destack/account/address";
 import { HOME_INSTALLATION } from "@destack/account/object";
 import type { ObjectReference } from "@destack/sync";
 import { Address, InstallationName } from "@destack/object";
-import { ADDRESS_PARAMETER } from "./context.ts";
 
 /** The base resolving a view's location to read its path and query, never fetched (RFC 2606). */
 const LOCATION_BASE = "https://location.invalid";
@@ -13,7 +12,7 @@ const LOCATION_BASE = "https://location.invalid";
 /** The separator between the segments of a path. */
 const SEPARATOR = "/";
 
-/** A view of an installation in a space, as an address reads it. */
+/** A view of an installation in a space, read from an address. */
 export const ViewAddressParts = schema.object({
     /** The space's address. */
     space: SpaceAddress,
@@ -24,7 +23,7 @@ export const ViewAddressParts = schema.object({
     /** The location within the view. */
     path: ViewPath,
 });
-/** A view of an installation in a space, as an address reads it. */
+/** A view of an installation in a space, read from an address. */
 export type ViewAddressParts = schema.Infer<typeof ViewAddressParts>;
 
 /** Read and write view addresses: `@handle/space/installation/view/path?query`. */
@@ -76,23 +75,6 @@ export const ViewAddress = {
         const path = parts.path === "/" ? "" : parts.path;
 
         return new URL(`${origin}${view}${path}`).href;
-    },
-};
-
-/** The same-origin path where the host opens an address: a space, a view or an object. */
-export const OpenPath = {
-    /** Write the open path of an address. */
-    of(address: Address): string {
-        const query = new URLSearchParams({ [ADDRESS_PARAMETER]: address });
-
-        return `${OriginPath.open}?${query.toString()}`;
-    },
-
-    /** Read the address an open path asks for, absent for none or an invalid one. */
-    read(url: URL): Address | undefined {
-        const address = Address.safeParse(url.searchParams.get(ADDRESS_PARAMETER));
-
-        return address.success ? address.data : undefined;
     },
 };
 

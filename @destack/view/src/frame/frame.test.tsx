@@ -413,7 +413,7 @@ test("fail a view whose page shows no app, until the app connects", async () => 
     const source = element.contentWindow;
     window.dispatchEvent(new MessageEvent("message", { data, source, origin: APP_ORIGIN }));
     flush();
-    const shown = Failure.of(frame.failure());
+    const shown = frame.failure();
     connect(element.contentWindow, APP_ORIGIN, closing.signal);
     flush();
 
@@ -509,7 +509,7 @@ test("forward the keybindings on beside a place that fails, which its part shows
 });
 
 test("join a framed app's sync with its view's once, and dismiss its refusal in the app", async () => {
-    // follow the sync of a view framing an app twice, as in a tab and a panel
+    // follow the sync of a view framing an app twice
     const { element, frame, closing } = frameApp();
     const panel = frameApp();
     let sync: ViewSync | undefined;

@@ -25,7 +25,7 @@ import { LOG_LEVEL_VARIABLE } from "@destack/environment/line";
 import { TelemetryScope } from "@destack/telemetry";
 import { OtlpExport } from "@destack/telemetry/otlp";
 import { SCENARIO_ADDRESS } from "../declare/context.ts";
-import { OpenPath, ViewAddress } from "../declare/address.ts";
+import { ViewAddress } from "../declare/address.ts";
 import { View } from "../declare/view.ts";
 import {
     type Globals,
@@ -533,7 +533,7 @@ class ScenarioTab {
             ...view,
             path: "/",
         });
-        const loaded = await tab.page.goto(`${host.universe}${OpenPath.of(address)}`);
+        const loaded = await tab.page.goto(`${host.universe}/${address}`);
         await BrowserScreen.ready(tab.page);
         tab.load = present(loaded, "the server's answer to the view's page");
 

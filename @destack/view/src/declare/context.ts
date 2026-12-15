@@ -15,10 +15,7 @@ export const FOCUS_PARAMETER = "focus";
 /** The query parameter of the command palette's path with the command to run right away. */
 export const ACTION_PARAMETER = "action";
 
-/** The query parameter of the open path with the address to open. */
-export const ADDRESS_PARAMETER = "address";
-
-/** The query parameter of a view's address with the access token launching it. */
+/** The query parameter of a page's address with the access token signing its person in. */
 export const TOKEN_PARAMETER = "token";
 
 /** The query parameter of a view's address with a share link's secret. */

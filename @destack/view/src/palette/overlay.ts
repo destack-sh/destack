@@ -1,4 +1,3 @@
-import { OriginPath } from "@destack/package";
 import { DeclarationReference } from "@destack/package/declare";
 import { present } from "@destack/schema";
 import { Keybinding } from "@destack/object";
@@ -148,12 +147,12 @@ export class PaletteOverlay {
 
     /** Open the palette over a focus in a modal dialog framing its space's origin. */
     open(focus: Element | null, action?: DeclarationReference): void {
-        // open the palette over this page through the open path, at an action when one is asked for
+        // open the palette over this page at the root, at an action when one is asked for
         const query = new URLSearchParams({ [FOCUS_PARAMETER]: this.#navigation.currentEntry.url });
         if (action !== undefined) {
             query.set(ACTION_PARAMETER, DeclarationReference.key(action));
         }
-        const url = `${OriginPath.open}?${query.toString()}`;
+        const url = `/?${query.toString()}`;
 
         // show it in a modal dialog above the page
         const localization = this.#localization();

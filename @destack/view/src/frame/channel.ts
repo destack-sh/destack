@@ -106,7 +106,7 @@ export class FrameChannel<Side extends FrameSide> {
                 return;
             }
 
-            // pin the origin of the first, which the open path's redirect chose
+            // pin the first message's origin
             origin ??= event.origin;
             const connect = FrameConnect.safeParse(event.data);
 

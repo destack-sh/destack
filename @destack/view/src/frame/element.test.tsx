@@ -1,11 +1,11 @@
 import { CONSENT_EVENT } from "../page/context.ts";
 import { principal } from "@destack/access";
 import { Failure } from "@destack/error";
-import { SpaceAddress } from "@destack/account/address";
+import { InstallationOrigin, SpaceAddress } from "@destack/account/address";
 import { Digest } from "@destack/schema";
 import { Scope } from "@destack/sync";
 import { expect, test } from "@destack/test";
-import { OpenPath, ViewAddress } from "../declare/address.ts";
+import { ViewAddress } from "../declare/address.ts";
 import { ViewContext } from "../declare/context.ts";
 import { ViewMount } from "../page/context.ts";
 import { MountRoot } from "../page/mount.ts";
@@ -13,12 +13,21 @@ import { changed, render } from "../test/dom.ts";
 import * as style from "@destack/style";
 import { FrameElement } from "./element.tsx";
 import { Frame } from "./frame.ts";
+import { OriginPath } from "@destack/package";
 
-/** The longest a test waits for a render, far above the few microtasks a launch takes. */
+/** The longest a test waits for a render, far above the few microtasks an exchange takes. */
 const RENDER_MILLISECONDS = 2000;
 
 /** The origin of the page framing the board. */
 const ORIGIN = "http://home--example.localhost";
+
+/** The board of another space. */
+const FOREIGN = ViewAddress.of({
+    space: SpaceAddress.parse("@other"),
+    installation: "tasks",
+    view: "board",
+    path: "/",
+});
 
 /** The board's address. */
 const BOARD = ViewAddress.of({
@@ -54,13 +63,29 @@ function unreached(what: string): never {
     throw new TypeError(`the frame's page reaches no '${what}'`);
 }
 
-/** Frame the board on a page whose origin answers its launches in order. */
-function frameBoard(
-    answers: readonly (Response | Promise<Response>)[],
-    consents = new EventTarget(),
-    xstyle?: style.Styles,
-) {
+/** A refusal of the board until its person grants it. */
+const UNGRANTED = Failure.parse({
+    code: "FORBIDDEN",
+    reason: "VIEW_GRANT_DENIED",
+    domain: "@destack/machine",
+    message: "view grant is denied",
+    data: { installation: "tasks" },
+});
+
+/** A refusal of the board to a person without access. */
+const FORBIDDEN = Failure.http("FORBIDDEN", "view 'board' is forbidden");
+
+/** Show a board on a page whose origin answers its token exchanges in order. */
+function showBoard(options: {
+    readonly answers?: readonly (Response | Promise<Response>)[];
+    readonly trust?: "trusted" | "untrusted";
+    readonly address?: string;
+    readonly consents?: EventTarget;
+    readonly xstyle?: style.Styles;
+    readonly panel?: string;
+}) {
     // answer each call of the page's origin with the next answer
+    const { answers = [], consents = new EventTarget() } = options;
     const calls: string[] = [];
     const mount: ViewMount = {
         context: CONTEXT,
@@ -83,7 +108,7 @@ function frameBoard(
         attach: null,
     };
 
-    // frame the board under the page's mount
+    // show the board under the page's mount
     const frame = new Frame({
         navigate: () => {},
         traverse: () => {},
@@ -95,11 +120,13 @@ function frameBoard(
     const { container } = render(() => (
         <MountRoot mount={mount}>
             <FrameElement
-                address={BOARD}
+                address={options.address ?? BOARD}
                 category="main"
                 title="Tasks"
+                trust={options.trust ?? "trusted"}
                 frame={frame}
-                xstyle={xstyle}
+                {...(options.xstyle === undefined ? {} : { xstyle: options.xstyle })}
+                {...(options.panel === undefined ? {} : { panel: options.panel })}
             />
         </MountRoot>
     ));
@@ -107,139 +134,148 @@ function frameBoard(
     return { container, calls };
 }
 
-test("frame a launched view", async () => {
-    // launch the board at its origin
-    const location = "http://tasks--home--example.localhost/board?token=launch";
-    const { container, calls } = frameBoard([Response.json({ location })]);
+/** Wait until a container shows a frame, and read its source. */
+async function framed(container: HTMLElement): Promise<string | null | undefined> {
     await changed(container, () => container.querySelector("iframe") !== null, RENDER_MILLISECONDS);
-    const framed = container.querySelector("iframe");
 
-    // call the page's open path once, and frame the address it answers in its category
-    expect({ calls, source: framed?.getAttribute("src"), title: framed?.title }).toEqual({
-        calls: [`${ORIGIN}${OpenPath.of(BOARD)}`],
-        source: `${location}&category=main`,
+    return container.querySelector("iframe")?.getAttribute("src");
+}
+
+test("frame an untrusted view at its installation's origin", async () => {
+    // show the board without calling the page's origin
+    const { container, calls } = showBoard({ trust: "untrusted" });
+    const source = await framed(container);
+    const origin = InstallationOrigin.sibling(new URL(ORIGIN), "tasks");
+
+    // frame the view's path
+    expect({ calls, source, title: container.querySelector("iframe")?.title }).toEqual({
+        calls: [],
+        source: `${origin}/board?host=${encodeURIComponent(ORIGIN)}&category=main`,
         title: "Tasks",
     });
 });
 
-test("draw a refused launch", async () => {
-    // refuse the launch as a space does a person without access
-    const refusal = Failure.http("FORBIDDEN", "view 'board' is forbidden");
-    const { container } = frameBoard([Response.json(refusal, { status: 403 })]);
+test("frame another space's view through its universe", async () => {
+    // show another space's board
+    const { container, calls } = showBoard({ address: FOREIGN });
+    const source = await framed(container);
+
+    // frame the universe's link to the address
+    expect({ calls, source }).toEqual({
+        calls: [],
+        source: `${CONTEXT.universe}/${FOREIGN}?host=${encodeURIComponent(ORIGIN)}&category=main`,
+    });
+});
+
+test("draw a refused exchange", async () => {
+    // refuse the exchange as a space does a person without access
+    const { container, calls } = showBoard({
+        answers: [Response.json(FORBIDDEN, { status: 403 })],
+    });
     await changed(container, () => container.textContent !== "", RENDER_MILLISECONDS);
 
-    // draw the state in the frame's place
-    expect([container.querySelector("iframe"), container.textContent]).toEqual([
+    // draw the refusal in the view's place
+    expect([calls, container.querySelector("iframe"), container.textContent]).toEqual([
+        [`${ORIGIN}${OriginPath.token}`],
         null,
         "You don't have accessAsk whoever runs this space to share it with you.",
     ]);
 });
 
-test("draw a refused launch in the element's styles", async () => {
-    // refuse the launch of a hidden frame
-    const refusal = Failure.http("FORBIDDEN", "view 'board' is forbidden");
-    const answers = [Response.json(refusal, { status: 403 })];
-    const { container } = frameBoard(answers, new EventTarget(), styles.hidden);
+test("draw a refused exchange in the element's styles", async () => {
+    // refuse the exchange of a hidden view
+    const { container } = showBoard({
+        answers: [Response.json(FORBIDDEN, { status: 403 })],
+        xstyle: styles.hidden,
+    });
     await changed(container, () => container.textContent !== "", RENDER_MILLISECONDS);
 
-    // expect the state hidden like the frame
+    // expect the state hidden like the view
     const state = container.firstElementChild;
     expect(state?.getAttribute("class")).toBe(style.attrs(styles.hidden).class);
 });
 
-test("ask for a refused launch's grant on continue", async () => {
-    // refuse the launch until its person grants the view, then launch it
-    const refusal = Failure.parse({
-        code: "FORBIDDEN",
-        reason: "VIEW_GRANT_DENIED",
-        domain: "@destack/machine",
-        message: "view grant is denied",
-        data: { installation: "tasks" },
+test("leave a panel's missing grant to its view's screens", async () => {
+    // refuse the board's inspector until its person grants the view
+    const { container } = showBoard({
+        answers: [Response.json(UNGRANTED, { status: 403 })],
+        panel: "inspector",
     });
-    const location = "http://tasks--home--example.localhost/board?token=launch";
-    const { container, calls } = frameBoard([
-        Response.json(refusal, { status: 403 }),
-        Response.json({ location }),
-    ]);
+    await changed(container, () => container.firstElementChild !== null, RENDER_MILLISECONDS);
+
+    // leave the panel's place empty, since its view's screens ask for the grant once
+    expect([container.querySelector("iframe"), container.innerHTML]).toEqual([null, "<div></div>"]);
+});
+
+test("exchange again on continue", async () => {
+    // refuse the board twice
+    const { container, calls } = showBoard({
+        answers: [
+            Response.json(UNGRANTED, { status: 403 }),
+            Response.json(FORBIDDEN, { status: 403 }),
+        ],
+    });
     await changed(container, () => container.textContent !== "", RENDER_MILLISECONDS);
     const asked = container.textContent;
 
-    // continue, which launches again
+    // continue to exchange again
     container.querySelector("button")?.click();
-    await changed(container, () => container.querySelector("iframe") !== null, RENDER_MILLISECONDS);
+    await changed(container, () => container.textContent !== asked, RENDER_MILLISECONDS);
 
-    // show the ungranted state first, then frame the view
-    expect({
-        asked,
-        calls: calls.length,
-        source: container.querySelector("iframe")?.getAttribute("src"),
-    }).toEqual({
+    // show both refusals in turn
+    expect({ asked, calls: calls.length, shown: container.textContent }).toEqual({
         asked: "Allow to continueThis needs your approval.Continue",
         calls: 2,
-        source: `${location}&category=main`,
+        shown: "You don't have accessAsk whoever runs this space to share it with you.",
     });
 });
 
-test("launch refused views again at a consent", async () => {
-    // frame a refused board and a launched one on one page
-    const refusal = Failure.parse({
-        code: "FORBIDDEN",
-        reason: "VIEW_GRANT_DENIED",
-        domain: "@destack/machine",
-        message: "view grant is denied",
-        data: { installation: "tasks" },
-    });
-    const location = "http://tasks--home--example.localhost/board?token=launch";
+test("exchange refused views again at a consent", async () => {
+    // show a refused board and an untrusted one on one page
     const consents = new EventTarget();
-    const refused = frameBoard(
-        [Response.json(refusal, { status: 403 }), Response.json({ location })],
+    const refused = showBoard({
+        answers: [
+            Response.json(UNGRANTED, { status: 403 }),
+            Response.json(FORBIDDEN, { status: 403 }),
+        ],
         consents,
-    );
-    const framed = frameBoard([Response.json({ location })], consents);
+    });
+    const untrusted = showBoard({ trust: "untrusted", consents });
     await changed(
         refused.container,
         () => refused.container.textContent !== "",
         RENDER_MILLISECONDS,
     );
-    await changed(
-        framed.container,
-        () => framed.container.querySelector("iframe") !== null,
-        RENDER_MILLISECONDS,
-    );
+    await framed(untrusted.container);
 
     // give a consent in another view
+    const asked = refused.container.textContent;
     consents.dispatchEvent(new Event(CONSENT_EVENT));
     await changed(
         refused.container,
-        () => refused.container.querySelector("iframe") !== null,
+        () => refused.container.textContent !== asked,
         RENDER_MILLISECONDS,
     );
 
-    // launch the refused board again, leaving the framed one as it is
-    expect([refused.calls.length, framed.calls.length]).toEqual([2, 1]);
+    // exchange again for the refused board only
+    expect([refused.calls.length, untrusted.calls.length]).toEqual([2, 0]);
 });
 
-test("launch again at a consent during a launch", async () => {
-    // hold the first launch's refusal until a consent started another launch
-    const refusal = Failure.parse({
-        code: "FORBIDDEN",
-        reason: "VIEW_GRANT_DENIED",
-        domain: "@destack/machine",
-        message: "view grant is denied",
-        data: { installation: "tasks" },
-    });
-    const location = "http://tasks--home--example.localhost/board?token=launch";
+test("ignore a late refusal at a consent during an exchange", async () => {
+    // hold the first exchange's refusal until a consent started another exchange
     const consents = new EventTarget();
     const held = Promise.withResolvers<Response>();
-    const board = frameBoard([held.promise, Response.json({ location })], consents);
+    const board = showBoard({
+        answers: [held.promise, Response.json(FORBIDDEN, { status: 403 })],
+        consents,
+    });
     consents.dispatchEvent(new Event(CONSENT_EVENT));
-    held.resolve(Response.json(refusal, { status: 403 }));
+    held.resolve(Response.json(UNGRANTED, { status: 403 }));
 
-    // expect the second launch's view, the first launch's late refusal ignored
-    await changed(
-        board.container,
-        () => board.container.querySelector("iframe") !== null,
-        RENDER_MILLISECONDS,
-    );
-    expect([board.calls.length, board.container.textContent]).toEqual([2, ""]);
+    // show the second refusal only
+    await changed(board.container, () => board.container.textContent !== "", RENDER_MILLISECONDS);
+    expect([board.calls.length, board.container.textContent]).toEqual([
+        2,
+        "You don't have accessAsk whoever runs this space to share it with you.",
+    ]);
 });

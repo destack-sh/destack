@@ -17,7 +17,7 @@ export type ViewState =
 /** The name of the window a page requests its person's authorization in, and of its message. */
 export const AUTHORIZE_WINDOW = "destack-authorize";
 
-/** A launch a view grant denies, read for the installation it opens. */
+/** A refusal for a missing view grant, read for the installation it names. */
 const ViewGrantDenial = schema.looseObject({ installation: InstallationName });
 
 /** How each state reads to the person: its title, and what happened or what to do. */
@@ -94,7 +94,7 @@ export const ViewState = {
 
             return { assurance: String(assurance), ...age };
         }
-        // ask for the grant a launch of an installation's view lacks
+        // ask for the missing grant of an installation's view
         else if (refusal.reason === "VIEW_GRANT_DENIED" && view.success) {
             return { installation: view.data.installation };
         }

@@ -45,7 +45,7 @@ export interface FrameShell {
     readonly traverse: (delta: number) => void;
     /** Open an object the app does not show, in its own app. */
     readonly open: (object: ObjectReference, placement: FramePlacement) => void;
-    /** Run a keybinding the shell forwarded, which the person pressed in the app. */
+    /** Run a keybinding the shell forwarded from the person's press in the app. */
     readonly run: (keybinding: Keybinding) => void;
     /** Take focus as it leaves the app. */
     readonly blur: (direction: FrameDirection) => void;
@@ -80,8 +80,8 @@ export class Frame {
     readonly sync: Accessor<FrameSync>;
     /** The height of the app's content, null until it says. */
     readonly size: Accessor<number | null>;
-    /** Why the app failed to load or its connect was refused, null once a channel opens. */
-    readonly failure: Accessor<Error | null>;
+    /** Why the app failed to load, connect or attach, null once a channel opens. */
+    readonly failure: Accessor<Failure | null>;
     /** Whether the app painted its first content since it last opened a channel. */
     readonly isShown: Accessor<boolean>;
     /** What the shell does for the app. */
@@ -92,18 +92,18 @@ export class Frame {
         readonly actions: (actions: readonly FrameAction[]) => void;
         readonly sync: (sync: FrameSync) => void;
         readonly size: (height: number | null) => void;
-        readonly failure: (failure: Error | null) => void;
+        readonly failure: (failure: Failure | null) => void;
         readonly isShown: (isShown: boolean) => void;
     };
-    /** How present the shell shows the app, which a new channel learns. */
+    /** How present the shell shows the app, sent to each new channel. */
     #lifecycle: FrameLifecycle = "active";
-    /** The shell's keybindings, which a new channel learns. */
+    /** The shell's keybindings, sent to each new channel. */
     #keybindings: readonly Keybinding[] = [];
-    /** The entry the shell shows the app at, which a new channel learns, none before the first. */
+    /** The entry the shell shows the app at, sent to each new channel, none before the first. */
     #entry: FrameEntry | undefined;
     /** The element framing the app, none before it attaches. */
     #element: HTMLIFrameElement | undefined;
-    /** The channel the app opened last, which requests wait for. */
+    /** The channel the app opened last, awaited by requests. */
     #channel = Promise.withResolvers<FrameChannel<"shell">>();
     /** Whether the app opened a channel since it last loaded. */
     #isOpen = false;
@@ -117,7 +117,7 @@ export class Frame {
         const [actions, setActions] = createSignal<readonly FrameAction[]>([], owned);
         const [sync, setSync] = createSignal<FrameSync>(ObjectSync.connecting, owned);
         const [size, setSize] = createSignal<number | null>(null, owned);
-        const [failure, setFailure] = createSignal<Error | null>(null, owned);
+        const [failure, setFailure] = createSignal<Failure | null>(null, owned);
         const [isShown, setShown] = createSignal(false, owned);
         this.document = document;
         this.actions = actions;
@@ -143,7 +143,7 @@ export class Frame {
             this.#handlers(log),
             signal,
             (channel) => this.#open(channel, log),
-            (failure) => this.#fail(failure, log),
+            (failure) => this.fail(failure, log),
         );
     }
 
@@ -182,19 +182,19 @@ export class Frame {
         };
     }
 
-    /** Forget why the app failed, as its element loads it again. */
+    /** Forget why the app failed, before its element loads it again. */
     clearFailure(): void {
         this.#set.failure(null);
     }
 
     /** Show and log why the frame shows no app, reporting an unexpected failure. */
-    #fail(error: Error, log: Log): void {
+    fail(error: unknown, log: Log): void {
         const failure = ViewState.report(error);
-        this.#set.failure(error);
+        this.#set.failure(failure);
         log.info("destack.frame.failed", { ...this.#attributes(), ...Failure.attributes(failure) });
     }
 
-    /** Read the attributes of the frame's records: its element's title, where it has an element. */
+    /** Read the attributes of the frame's records: its element's title, if it has an element. */
     #attributes(): Record<string, string> {
         return this.#element === undefined ? {} : { "destack.frame.title": this.#element.title };
     }
@@ -223,7 +223,7 @@ export class Frame {
         this.#isOpen = true;
     }
 
-    /** Ask the app to move to its screen showing an object, once it opened a channel. */
+    /** Ask the app to move to its screen showing an object after it opens a channel. */
     async navigate(object: ObjectReference): Promise<void> {
         const channel = await this.#channel.promise;
         await channel.request("object.show", { object });
@@ -231,7 +231,7 @@ export class Frame {
 
     /** Show the app an entry of its history. */
     show(entry: FrameEntry): void {
-        // skip the entry shown, else keep it for the next channel and tell this one
+        // skip the shown entry, else keep it and tell this channel
         const isSame = this.#entry?.path === entry.path && this.#entry.index === entry.index;
         this.#entry = entry;
         if (!isSame && this.#isOpen) {
@@ -247,7 +247,7 @@ export class Frame {
         await channel.request("sync.dismiss", { id });
     }
 
-    /** Start an action of the app with input values where the person is, as a click does. */
+    /** Start an action of the app with input values where the person is, like a click. */
     async run(action: DeclarationReference, input: JsonObject): Promise<void> {
         const channel = await this.#channel.promise;
         await channel.request("action.run", { action, input });
@@ -274,7 +274,7 @@ export class Frame {
         }
     }
 
-    /** Forward the shell's keybindings to the app, once it opened a channel. */
+    /** Forward the shell's keybindings to the app after it opens a channel. */
     forward(keybindings: readonly Keybinding[]): void {
         this.#keybindings = keybindings;
         if (this.#isOpen) {
@@ -304,7 +304,7 @@ export class FrameRegistry {
     /** Change the frames from the last ones written. */
     readonly #change: (change: (frames: readonly Frame[]) => readonly Frame[]) => void;
 
-    /** The view's actions, whose keybindings each frame runs in the view after its own. */
+    /** The view's actions, their keybindings run in the view after each frame's own. */
     readonly #actions: ActionRegistry;
 
     /** Create a registry without frames, forwarding the keybindings of the view's actions. */

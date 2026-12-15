@@ -1,3 +1,4 @@
+import { InstallationOrigin, SpaceAddress } from "@destack/account/address";
 import { Caller } from "@destack/access";
 import { CompilerPool, Linker, outputsOf, Workspace } from "@destack/build";
 import { BuildBundle } from "@destack/build/bundle";
@@ -22,24 +23,18 @@ import type { TestProject } from "@destack/test";
 import { OPEN_VARIABLE } from "@destack/test";
 import { testHost } from "@destack/test/host";
 import { chromium } from "playwright";
-import { OpenPath, ViewAddress } from "../declare/address.ts";
-import {
-    HOST_PARAMETER,
-    SCENARIO_ADDRESS,
-    SCENARIO_VIEW,
-    ViewContext,
-} from "../declare/context.ts";
+import { SCENARIO_ADDRESS, SCENARIO_VIEW, ViewContext } from "../declare/context.ts";
 import { PageHead } from "../declare/render.ts";
 import { AssetIndex, StaticHost } from "../static/host.ts";
 import { VIEW_PARAMETER } from "../scenario/page/page.ts";
 
-/** The caching of a module, whose address carries its build: a year, never revalidated. */
+/** The caching of a module with its build in its address: a year, never revalidated. */
 const IMMUTABLE = "public, max-age=31536000, immutable";
 
-/** The space a test scenario page's context names, which no page opens. */
+/** The space a test scenario page's context names, opened by no page. */
 const SPACE = schema.identifier("space").parse("space-01996ab0-0000-7000-8000-000000000001");
 
-/** The installation a test scenario page's context names, which no space holds. */
+/** The installation a test scenario page's context names, held by no space. */
 const INSTALLATION = schema
     .identifier("installation")
     .parse("installation-01996ab0-0000-7000-8000-000000000002");
@@ -56,7 +51,7 @@ const MILLISECONDS_PER_SECOND = 1000;
 /** Bun's maximum HTTP idle timeout in seconds, covering a cold first-request scenario build. */
 const MAX_IDLE_SECONDS = 255;
 
-/** The universe a test scenario page's context names, which no page reaches. */
+/** The universe a test scenario page's context names, reached by no page. */
 const UNIVERSE = "http://universe.test";
 
 /** Build the package, serve its scenario page as an origin does, and start Chromium. */
@@ -73,23 +68,16 @@ export default async function setup(project: TestProject): Promise<() => Promise
     const server = await ScenarioServer.open(project.config.root, store, compilers, isOpen);
 
     // start fixture apps once the package builds, lazily on first request unless open interactively
-    const apps = new Map<string, string>();
+    const apps = new Map<string, ScenarioServer>();
     const appServers: ScenarioServer[] = [];
     let prepared: Promise<void> | undefined;
     const prepare = async (): Promise<void> => {
-        prepared ??= openFixtures(
-            server,
-            apps,
-            appServers,
-            store,
-            compilers,
-            isOpen,
-            host,
-            started,
-        ).catch((error: unknown) => {
-            prepared = undefined;
-            throw error;
-        });
+        prepared ??= openFixtures(server, apps, appServers, store, compilers, isOpen).catch(
+            (error: unknown) => {
+                prepared = undefined;
+                throw error;
+            },
+        );
 
         return await prepared;
     };
@@ -112,15 +100,24 @@ export default async function setup(project: TestProject): Promise<() => Promise
         port: 0,
         idleTimeout: MAX_IDLE_SECONDS,
         fetch: async (request) => {
+            // answer a probe once prepared
             await prepare();
             if (request.method === "HEAD") {
                 return new Response(null, { status: 204 });
             }
 
-            return (await server.launch(request, apps)) ?? (await server.answer(request));
+            // answer a fixture app at its origin, else the page
+            const [label = ""] = new URL(request.url).hostname.split(".");
+            const app = apps.get(label);
+            if (app !== undefined) {
+                return app.frame(request) ?? ScenarioServer.share(await app.answer(request));
+            }
+
+            return await server.answer(request);
         },
     });
     started.defer(async () => listener.stop(true));
+    const origin = `http://${ScenarioServer.label(server.installation)}.localhost:${listener.url.port}`;
 
     // launch the headless Chromium every scenario of the run connects to
     const browser = await chromium.launchServer({ headless: true });
@@ -128,13 +125,15 @@ export default async function setup(project: TestProject): Promise<() => Promise
     project.provide("host", {
         kind: "memory",
         endpoint: browser.wsEndpoint(),
-        origin: listener.url.origin,
+        origin,
     });
 
     // tell an open run where the scenarios and the static site answer, live across its reruns
     if (isOpen) {
-        const { origin } = listener.url;
-        const served = [...apps].map(([name, at]) => `app ${name}: ${at}${OriginPath.scenario}\n`);
+        const served = [...apps].map(
+            ([label]) =>
+                `app: http://${label}.localhost:${listener.url.port}${OriginPath.scenario}\n`,
+        );
         host.process.stderr.writeSync(
             `scenarios: ${origin}${OriginPath.scenario}?name=<scenario>\nsite: ${origin}/\n${served.join("")}`,
         );
@@ -159,7 +158,7 @@ interface ScenarioBuild {
     readonly assets: AssetIndex;
     /** The package's static site, absent for a package without one. */
     readonly site: StaticHost | undefined;
-    /** The linked bundle the page loads, as a release loads it. */
+    /** The linked bundle the page loads. */
     readonly bundle: BuildBundle;
 }
 
@@ -212,7 +211,7 @@ class ScenarioServer {
         );
     }
 
-    /** Allow any origin to read a response, as the gateway does. */
+    /** Allow any origin to read a response. */
     static share(answer: Response): Response {
         const shared = new Response(answer.body, answer);
         shared.headers.set("access-control-allow-origin", "*");
@@ -220,35 +219,42 @@ class ScenarioServer {
         return shared;
     }
 
-    /** Launch an app the open path asks for at its scenario page, absent for another path. */
-    async launch(
-        request: Request,
-        apps: ReadonlyMap<string, string>,
-    ): Promise<Response | undefined> {
-        // take only the open path
+    /** Write the hostname label of an installation of the scenario page's space. */
+    static label(installation: string): string {
+        return InstallationOrigin.format({
+            ...SpaceAddress.origin(SCENARIO_ADDRESS),
+            name: installation,
+        });
+    }
+
+    /** Send a frame of a view's path to the view's first scenario. */
+    frame(request: Request): Response | undefined {
+        // take only frames
         const url = new URL(request.url);
-        if (url.pathname !== OriginPath.open) {
+        if (
+            request.headers.get("sec-fetch-dest") !== "iframe" ||
+            url.pathname.startsWith(OriginPath.root)
+        ) {
             return undefined;
         }
 
-        // find the app of the address's installation
-        const address = present(OpenPath.read(url), "the address the open path asks for");
-        const parts = present(ViewAddress.parts(address), `the parts of address '${address}'`);
-        const origin = apps.get(parts.installation);
-        if (origin === undefined) {
-            return Response.json(
-                { code: "NOT_FOUND", message: `installation '${parts.installation}' not found` },
-                { status: 404 },
-            );
+        // read the path's view
+        const build = present(this.#build, "the scenario page's build");
+        if (build instanceof Error) {
+            throw build;
         }
+        const views = ViewDescription.list(build.reader.manifest);
+        const [, segment = ""] = url.pathname.split("/");
+        const isNamed = Object.hasOwn(views, segment);
+        const rest = isNamed ? url.pathname.slice(segment.length + 1) : url.pathname;
 
-        // show the first scenario of the address's view at its path, framed by this page
-        const location = new URL(`${origin}${OriginPath.scenario}`);
-        location.searchParams.set(HOST_PARAMETER, url.origin);
-        location.searchParams.set(VIEW_PARAMETER, parts.view ?? "main");
-        location.searchParams.set("properties", JSON.stringify({ path: parts.path }));
+        // show the view's first scenario at its path
+        const location = new URL(OriginPath.scenario, url);
+        location.search = url.search;
+        location.searchParams.set(VIEW_PARAMETER, isNamed ? segment : "main");
+        location.searchParams.set("properties", JSON.stringify({ path: rest === "" ? "/" : rest }));
 
-        return Response.json({ location: location.href });
+        return Response.redirect(location.href, 303);
     }
 
     /** Open a package's scenario server, building eagerly when requested. */
@@ -258,7 +264,7 @@ class ScenarioServer {
         compilers: CompilerPool,
         isEager = false,
     ): Promise<ScenarioServer> {
-        // call it by its package's local name, as an installation is by default
+        // call it by its package's local name
         const { files } = testHost();
         const manifest = PackageManifest.parse(
             JSON.parse(await files.readTextFile(join(root, "package.json"))),
@@ -310,7 +316,7 @@ class ScenarioServer {
                 await workspace.image(await reader.digest(), {}, "none"),
             );
 
-            // link the builtins the image leaves to its host, as a machine does from its layer
+            // link the builtins the image leaves to its host
             const host = await workspace.host({});
             const image = await host.link(stored, (digest) => store.get(digest));
             const imageDigest = await store.putImage(image);
@@ -344,7 +350,7 @@ class ScenarioServer {
                     .filter((path) => Catalog.isPath(path)),
             } satisfies ViewContext;
 
-            // link the page's bundle, its preloads and stylesheets, as an origin does
+            // link the page's bundle, preloads and stylesheets
             const resolved = clock.now();
             const bundle = await new Linker(store).link("browser", [imageDigest], []);
             const head = await this.#head(imageDigest, page, bundle);
@@ -362,7 +368,7 @@ class ScenarioServer {
                       );
             const linked = clock.now();
 
-            // index the public files, the assets of every build the page imports, and the static site, as an origin does
+            // index the public files, build assets and static site
             const files = StaticHost.publicFiles(reader.manifest, await reader.files());
             const builds = new Set([image.root, ...ImportMap.builds(map, base)]);
             const assets = await AssetIndex.of(
@@ -413,7 +419,7 @@ class ScenarioServer {
         page: { readonly entrypoint: string },
         bundle: BuildBundle,
     ): Promise<PageHead> {
-        // read the page's export from the bundle, as an origin does for a release
+        // read the page's export from the bundle
         const { root } = await this.#store.image(image);
         const { manifest } = await this.#store.contents(root);
         const key = BuildBundle.path(BuildManifest.package(manifest).name, page.entrypoint);
@@ -454,8 +460,11 @@ class ScenarioServer {
         if (pathname === OriginPath.scenario) {
             return PageHead.document(build.context, build.head, null);
         }
-        // answer the package module a bundle leaves to its installation, as an origin does
-        else if (pathname === `${OriginPath.chunk}/${PackageModule.path}`) {
+        // answer the package module a bundle leaves to its installation
+        else if (
+            pathname ===
+            `${OriginPath.chunk}/${PackageModule.file(BuildManifest.package(build.reader.manifest).id)}`
+        ) {
             return await serve(build.reader, PackageModule.path);
         }
         // answer a file of the page's bundle, a published asset at the asset path alone
@@ -490,7 +499,7 @@ class ScenarioServer {
 
             return new Response(null, { status, headers: { location } });
         }
-        // answer the build's own catalog at its path, which the page's context lists
+        // answer the build's own catalog at its path
         else if (isOwnCatalog && (await build.reader.has(path))) {
             return await serve(build.reader, path);
         }
@@ -524,7 +533,7 @@ class ScenarioServer {
 
     /** Answer a path of the static site: a page with its modules resolved, a file, or a move. */
     async #page(pathname: string, build: ScenarioBuild): Promise<Response> {
-        // answer the site's not-found page, else nothing, for a path the site lacks
+        // answer the site's not-found page for a path the site lacks
         const resolved = build.site?.resolve(pathname);
         if (resolved === undefined) {
             const missing = build.site?.missing;
@@ -561,30 +570,22 @@ class ScenarioServer {
 /** Build the package when lazy and open a scenario server for each fixture app it declares. */
 async function openFixtures(
     server: ScenarioServer,
-    apps: Map<string, string>,
+    apps: Map<string, ScenarioServer>,
     appServers: ScenarioServer[],
     store: Awaited<ReturnType<typeof testStore>>,
     compilers: CompilerPool,
     isOpen: boolean,
-    host: ReturnType<typeof testHost>,
-    started: AsyncDisposableStack,
 ): Promise<void> {
     // build the root package on first lazy request
     if (!isOpen) {
         await server.rebuild();
     }
 
-    // open a scenario server for each fixture app declared in the build
+    // open a scenario server for each fixture app
     for (const directory of await server.fixtures()) {
         const app = await ScenarioServer.open(directory, store, compilers, true);
         appServers.push(app);
-        const served = host.server.http({
-            hostname: "127.0.0.1",
-            port: 0,
-            fetch: async (request) => ScenarioServer.share(await app.answer(request)),
-        });
-        started.defer(async () => served.stop(true));
-        apps.set(app.installation, served.url.origin);
+        apps.set(ScenarioServer.label(app.installation), app);
     }
 }
 
@@ -595,7 +596,7 @@ function secondsSince(started: number, ended: number = testHost().clock.now()): 
 
 /** Answer a build's file with the media type the build lists for it. */
 async function serve(build: BuildReader, path: string): Promise<Response> {
-    // answer a path the package does not list as not found, such as a browser's favicon
+    // answer a path the package does not list as not found
     if (!(await build.has(path))) {
         return new Response(null, { status: 404 });
     }
