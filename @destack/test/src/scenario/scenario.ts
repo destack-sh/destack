@@ -37,7 +37,7 @@ import {
     testSimulationOptions,
 } from "../world/world.ts";
 import { Trace } from "../config/trace.ts";
-import { OBSERVE_VARIABLE, PROFILE_VARIABLE } from "../config/variable.ts";
+import { OBSERVE_VARIABLE, PROFILE_VARIABLE, TRACE_VARIABLE } from "../config/variable.ts";
 import { testImageStore } from "./image.ts";
 import type { TestTier } from "../config/tier.ts";
 import { Matrix } from "./matrix.ts";
@@ -261,12 +261,11 @@ export const Driver = {
 
     /** Read a driver's costs so far: host, CPU and world time, and its world's statements. */
     async cost(driver: Driver): Promise<StepCost> {
-        // read the host's clock and usage, and the world's statement count
+        // read the host's clock and usage, and the world's statement count without per-step OTLP flushes
         const { clock, process } = testHost();
         const { user, system } = process.usage();
         const { telemetry } = driver.simulation;
         const { span } = TelemetryScope.of(import.meta.destack.package, telemetry);
-        await span("destack.test.step.flush", {}, async () => driver.flush?.());
         const counts = await span("destack.test.step.counts", {}, async () => telemetry.counts());
 
         return {
@@ -347,6 +346,7 @@ export const Driver = {
         const when = resolved.when.slice(0, until);
         const then = until === undefined ? resolved.then : [];
         const start = await recordingOf(driver);
+        let latest: Recording | undefined = start;
         const failures: string[] = [];
         const measurements: Measurement[] = [];
         const fingerprints: number[] = [];
@@ -368,7 +368,7 @@ export const Driver = {
                         : undefined;
                 let taken: Awaited<ReturnType<typeof take>> | undefined;
                 try {
-                    taken = await within(take(driver, entry, process.usage, tier), limit);
+                    taken = await within(take(driver, entry, process.usage, tier, latest), limit);
                 } finally {
                     // save the step's profile
                     const profile = await profiler?.stop();
@@ -395,7 +395,8 @@ export const Driver = {
                     break;
                 }
 
-                // add its failures and its measurement
+                // add its failures and its measurement, reusing the latest recording when fresh
+                latest = taken.recorded;
                 failures.push(...taken.failures);
                 if (taken.measurement !== undefined) {
                     measurements.push(taken.measurement);
@@ -428,7 +429,7 @@ export const Driver = {
         const recording =
             ending === "halted"
                 ? await Recording.read(driver.simulation.telemetry)
-                : await recordingOf(driver);
+                : (latest ?? (await recordingOf(driver)));
         const played = recording.since(start);
         failures.push(...ended, ...played.failures("the play", 1, then));
         const declared = [
@@ -702,14 +703,17 @@ async function playthrough(
         files: type.files,
         limit: STEP_LIMIT,
     });
-    if (played.failures.length === 0 && played.errors.length === 0) {
+    // write a failed or traced cell's world trace under the cell's test, as cells run side by side
+    const isFailed = played.failures.length > 0 || played.errors.length > 0;
+    const { files, process } = testHost();
+    if (!isFailed && process.variables[TRACE_VARIABLE] !== "1") {
         return played;
     }
-
-    // write a failed cell's world trace under the cell's test, as cells run side by side
-    const { files, process } = testHost();
     const trace = new Trace(process.workingDirectory, testContext.task.name);
     const path = await trace.write(0, exportWorld(simulation), files);
+    if (!isFailed) {
+        return played;
+    }
 
     return { ...played, failures: [...played.failures, `the world's trace saved '${path}'`] };
 }
@@ -946,19 +950,24 @@ async function take(
     entry: unknown,
     usage: () => { readonly user: number; readonly system: number },
     tier: TestTier,
-): Promise<{ readonly failures: string[]; readonly measurement: Measurement | undefined }> {
+    latest: Recording | undefined,
+): Promise<{
+    readonly failures: string[];
+    readonly measurement: Measurement | undefined;
+    readonly recorded: Recording | undefined;
+}> {
     // measure an operation, then check it
     if (Operation.is(entry)) {
-        const measurement = await measure(driver, entry, usage, tier);
+        const { measurement, recorded } = await measure(driver, entry, usage, tier, latest);
         const failed = await observe(driver, entry.then ?? [], labelOf(entry));
 
-        return { failures: [...measurement.failures, ...failed], measurement };
+        return { failures: [...measurement.failures, ...failed], measurement, recorded };
     }
     // else act once
     else {
         await act(driver, Reference.repeat(entry, 0));
 
-        return { failures: [], measurement: undefined };
+        return { failures: [], measurement: undefined, recorded: undefined };
     }
 }
 
@@ -995,7 +1004,18 @@ async function measure(
     operation: Operation,
     usage: () => { readonly user: number; readonly system: number },
     tier: TestTier,
-): Promise<Measurement> {
+    latest: Recording | undefined,
+): Promise<{ readonly measurement: Measurement; readonly recorded: Recording | undefined }> {
+    // check metric growth only on the bench, in a seeded world
+    const isSeeded = Object.values(inject("targets") ?? {}).every(
+        (target) => !EXTERNAL_TARGETS.has(target),
+    );
+    const isMeasured = isSeeded && tier === "bench";
+    const checks = (operation.then ?? []).filter((check) => isMeasured || !("metric" in check));
+    const needsRecording =
+        tier === "bench" ||
+        checks.some((check) => "spans" in check || "logs" in check || "metric" in check);
+
     // warm up, then time each repetition
     const warmup = operation.warmup ?? 0;
     for (let repetition = 0; repetition < warmup; repetition += 1) {
@@ -1004,7 +1024,11 @@ async function measure(
     const before = {
         usage: usage(),
         now: driver.simulation.clock.now(),
-        recorded: await recordingOf(driver),
+        recorded: needsRecording
+            ? warmup === 0 && latest !== undefined
+                ? latest
+                : await recordingOf(driver)
+            : undefined,
     };
     const host: number[] = [];
     const startedAt = testHost().clock.now();
@@ -1020,40 +1044,43 @@ async function measure(
     const after = {
         usage: usage(),
         now: driver.simulation.clock.now(),
-        recorded: await recordingOf(driver),
+        recorded: needsRecording ? await recordingOf(driver) : undefined,
     };
-
-    // check metric growth only on the bench, in a seeded world
-    const isSeeded = Object.values(inject("targets") ?? {}).every(
-        (target) => !EXTERNAL_TARGETS.has(target),
-    );
-    const isMeasured = isSeeded && tier === "bench";
-    const checks = (operation.then ?? []).filter((check) => isMeasured || !("metric" in check));
 
     // record the totals and the failed checks
     const cpu = after.usage.user + after.usage.system - before.usage.user - before.usage.system;
-    const emitted = after.recorded.since(before.recorded);
+    const emitted =
+        before.recorded !== undefined && after.recorded !== undefined
+            ? after.recorded.since(before.recorded)
+            : undefined;
 
     return {
-        operation: operation.operation,
-        times,
-        startedAt,
-        host,
-        cpu,
-        world: (after.now - before.now) / MILLISECONDS_PER_SECOND,
-        counters: {
-            ...emitted.counters(),
-            ...emitted.work(),
-            ...emitted.outermost(),
-            ...emitted.queries(),
-            ...emitted.rows(),
-            ...emitted.reads(),
-            ...emitted.wakes(),
-            ...emitted.listings(),
+        measurement: {
+            operation: operation.operation,
+            times,
+            startedAt,
+            host,
+            cpu,
+            world: (after.now - before.now) / MILLISECONDS_PER_SECOND,
+            counters:
+                emitted === undefined
+                    ? {}
+                    : {
+                          ...emitted.counters(),
+                          ...emitted.work(),
+                          ...emitted.outermost(),
+                          ...emitted.queries(),
+                          ...emitted.rows(),
+                          ...emitted.reads(),
+                          ...emitted.wakes(),
+                          ...emitted.listings(),
+                      },
+            failures:
+                emitted === undefined ? [] : emitted.failures(labelOf(operation), times, checks),
+            profile,
+            trace: OtlpExport.traces(emitted === undefined ? [] : emitted.spans),
         },
-        failures: emitted.failures(labelOf(operation), times, checks),
-        profile,
-        trace: OtlpExport.traces(emitted.spans),
+        recorded: after.recorded,
     };
 }
 
