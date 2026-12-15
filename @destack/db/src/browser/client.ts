@@ -26,6 +26,9 @@ const WAL_PAGES = 1000;
 /** How long commits rest before the log moves into the file, past the gaps between keystrokes. */
 const CHECKPOINT_REST_MILLISECONDS = 250;
 
+/** The prefix of SQLite's warning for a failed step. */
+const STEP_WARNING = "sqlite3_step() rc=";
+
 /** Statements over one SQLite WebAssembly database, prepared once per text. */
 export class WasmQuery implements SqliteQueryClient {
     /** The most values one statement binds, as SQLite binds by default. */
@@ -178,7 +181,7 @@ export class WasmClient extends WasmQuery implements SqliteImageClient {
             const coalescing = new CoalescingVfs(sqlite, pool.vfsName, environment.telemetry);
             const database = new sqlite.oo1.DB({ filename: `/${name}`, vfs: coalescing.name });
 
-            // write ahead without shared memory, as the worker holds the file alone, syncing at checkpoint
+            // write ahead without shared memory, syncing at checkpoint
             database.exec(
                 `PRAGMA foreign_keys = ON; PRAGMA locking_mode = EXCLUSIVE; PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA wal_autocheckpoint = ${WAL_PAGES};`,
             );
@@ -189,7 +192,18 @@ export class WasmClient extends WasmQuery implements SqliteImageClient {
 
     /** Read the realm's SQLite runtime, loading it at the first database. */
     static #sqlite(environment: DatabaseEnvironment): ReturnType<typeof init> {
-        WasmClient.#runtime ??= environment.scheduler.run(() => init());
+        WasmClient.#runtime ??= environment.scheduler.run(async () => {
+            // load the runtime without its failed step warning
+            const sqlite = await init();
+            const { warn } = sqlite.config;
+            sqlite.config.warn = (...parts: unknown[]) => {
+                if (parts[0] !== STEP_WARNING) {
+                    warn(...parts);
+                }
+            };
+
+            return sqlite;
+        });
 
         return WasmClient.#runtime;
     }

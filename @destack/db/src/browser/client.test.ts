@@ -85,7 +85,7 @@ onSqlite(
 );
 
 onSqlite("checkpoint a browser database once its commits rest, never inside a commit", async () => {
-    // follow the statements a browser database runs, as its client sends them
+    // follow the statements a browser database runs
     const simulation = testSimulation();
     const world = simulation.environment("test");
     const sqlite = await init();
@@ -134,7 +134,7 @@ onSqlite("copy one migrated template into each empty database, each with its own
     const first = await open("first");
     const second = await open("second");
 
-    // migrate both as replicas with local tables, as a device's replica does
+    // migrate both as replicas with local tables
     const options = {
         isReplica: true,
         replicated: new Set([note[TABLE].sqlName]),
@@ -186,4 +186,24 @@ onSqlite("copy one migrated template into each empty database, each with its own
         positions.push((await database.log.position()).sequence);
     }
     expect(positions[0]).toBe(positions[1]);
+});
+
+onSqlite("throw a failed step without a console warning", async () => {
+    // open an in-memory database with one row, watching the console
+    const world = testSimulation().environment("test");
+    const client = await WasmClient.memory(world);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    onTestFinished(() => warn.mockRestore());
+    await client.run("CREATE TABLE note (id TEXT PRIMARY KEY)", []);
+    await client.run("INSERT INTO note (id) VALUES (?)", ["a"]);
+
+    // insert the row again: it throws without a warning
+    const inserted = client.run("INSERT INTO note (id) VALUES (?)", ["a"]);
+    await expect(inserted).rejects.toMatchObject({
+        name: "SQLite3Error",
+        message:
+            "SQLITE_CONSTRAINT_PRIMARYKEY: sqlite3 result code 1555: UNIQUE constraint failed: note.id",
+        resultCode: 1555,
+    });
+    expect(warn.mock.calls).toEqual([]);
 });
