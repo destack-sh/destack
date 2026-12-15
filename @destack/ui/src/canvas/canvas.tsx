@@ -20,7 +20,7 @@ import {
     useActions,
     useLocale,
 } from "@destack/view";
-import { HUES } from "@destack/style";
+import { Swatch, SWATCHES } from "@destack/style";
 import { present } from "@destack/schema";
 import { resetZoom, zoomIn, zoomOut, zoomToFit, zoomToSelection } from "../action/action.ts";
 import { Button } from "../button/index.ts";
@@ -59,7 +59,7 @@ const TEXT_SIZES = { small: 12, medium: 16, large: 24, huge: 36 } as const;
 /** The line height of labels, a ratio of their text size that reads well in short lines. */
 const LINE_HEIGHT = 1.4;
 
-/** The percent of its hue's fill a highlighter shows, half, so it reads as a marker over text. */
+/** The percent of its swatch's fill a highlighter shows, half, to read as a marker over text. */
 const HIGHLIGHT_SHARE = 50;
 
 /** The most screen pixels a kept stroke strays from the drawn one, half a pixel showing none. */
@@ -357,12 +357,13 @@ const styles = style.create({
         gap: space[2],
         padding: space[2],
     },
-    hues: {
+    // set the twelve swatches in two rows of six
+    palette: {
         display: "grid",
-        gridTemplateColumns: "repeat(5, 1fr)",
+        gridTemplateColumns: "repeat(6, 1fr)",
         gap: space[1],
     },
-    hue: (fill: string) => ({
+    color: (fill: string) => ({
         inlineSize: 24,
         blockSize: 24,
         borderRadius: radius.full,
@@ -374,7 +375,8 @@ const styles = style.create({
         padding: 2,
         cursor: "pointer",
     }),
-    swatch: {
+    // draw a fill's preview as a small rounded square
+    preview: {
         inlineSize: 14,
         blockSize: 14,
         borderRadius: 3,
@@ -609,10 +611,10 @@ function BoxView(properties: {
     readonly embed: ((shape: CanvasShape) => JSX.Element) | undefined;
     readonly canvas: CanvasState;
 }): JSX.Element {
-    // read the shape's box, hue and kind
+    // read the shape's box, swatch and kind
     const locale = useLocale();
     const box = () => properties.canvas.box(properties.shape);
-    const hueOf = () => swatches[properties.shape.style.color];
+    const colors = () => swatches[properties.shape.style.color];
     const kind = () => properties.shape.form.kind;
     const isEditing = () => properties.canvas.editing() === properties.shape.id;
     const placed = () => {
@@ -629,12 +631,12 @@ function BoxView(properties: {
     const ink = () => {
         const { fill } = properties.shape.style;
 
-        return kind() === "box" && fill === "solid" ? hueOf().label : hueOf().tintText;
+        return kind() === "box" && fill === "solid" ? colors().label : colors().tintText;
     };
     const look = () => {
         const kindOf = kind();
         if (kindOf === "note") {
-            return [styles.note, styles.fillAt(hueOf().tint)];
+            return [styles.note, styles.fillAt(colors().tint)];
         }
 
         return kindOf === "frame" ? styles.frame : kindOf === "embed" ? styles.embed : null;
@@ -681,7 +683,7 @@ function BoxView(properties: {
                         styles.label,
                         kind() === "note" && styles.noteLabel,
                         kind() === "text" && styles.textLabel,
-                        styles.labelAt(kind() === "text" ? hueOf().text : ink()),
+                        styles.labelAt(kind() === "text" ? colors().text : ink()),
                         styles.textAt(textOf(properties.shape.style)),
                     )}
                 >
@@ -1054,7 +1056,7 @@ export function CanvasToolbar(properties: CanvasElementProperties): JSX.Element 
     });
 }
 
-/** Render the look of the selection, or of new shapes: hue, fill, edge and thickness. */
+/** Render the look of the selection, or of new shapes: swatch, fill, edge and thickness. */
 export function CanvasStylePanel(properties: CanvasElementProperties): JSX.Element {
     // read the look of the first selected shape, else of new shapes
     const canvas = useCanvas();
@@ -1076,21 +1078,21 @@ export function CanvasStylePanel(properties: CanvasElementProperties): JSX.Eleme
                 get children() {
                     return (
                         <>
-                            {/* Hues */}
-                            <div {...style.attrs(styles.hues)}>
-                                <For each={HUES}>
-                                    {(hue) => (
+                            {/* Swatches */}
+                            <div {...style.attrs(styles.palette)}>
+                                <For each={SWATCHES}>
+                                    {(each) => (
                                         <button
                                             type="button"
-                                            aria-label={hue}
+                                            aria-label={locale().render(Swatch.choices[each].title)}
                                             aria-pressed={
-                                                current().color === hue ? "true" : "false"
+                                                current().color === each ? "true" : "false"
                                             }
                                             {...style.attrs(
                                                 state.focus,
-                                                styles.hue(swatches[hue].mark),
+                                                styles.color(swatches[each].mark),
                                             )}
-                                            onClick={() => canvas.restyle({ color: hue })}
+                                            onClick={() => canvas.restyle({ color: each })}
                                         />
                                     )}
                                 </For>
@@ -1116,8 +1118,8 @@ export function CanvasStylePanel(properties: CanvasElementProperties): JSX.Eleme
                                         >
                                             <span
                                                 {...style.attrs(
-                                                    styles.swatch,
-                                                    swatchOf(fill, current()),
+                                                    styles.preview,
+                                                    previewOf(fill, current()),
                                                 )}
                                             />
                                         </ToggleGroupItem>
@@ -1734,11 +1736,11 @@ function pickFrom<Value extends string>(
 
 /** Read the paint of a shape's edge and fill. */
 function paintOf(look: CanvasStyle, isFillable: boolean): style.Styles {
-    // read the edge and fill from the hue
-    const hue = swatches[look.color];
+    // read the edge and fill from the swatch
+    const { tint, solid, mark } = swatches[look.color];
     const width = STROKES[look.stroke];
-    const fill =
-        !isFillable || look.fill === "none" ? "none" : look.fill === "semi" ? hue.tint : hue.solid;
+    const fills = { none: "none", semi: tint, solid };
+    const fill = isFillable ? fills[look.fill] : "none";
     const dashes =
         look.dash === "dashed"
             ? `${String(width * 3)} ${String(width * 2.5)}`
@@ -1746,7 +1748,7 @@ function paintOf(look: CanvasStyle, isFillable: boolean): style.Styles {
               ? `0.01 ${String(width * 2.5)}`
               : "none";
 
-    return styles.paint(fill, hue.mark, width, dashes);
+    return styles.paint(fill, mark, width, dashes);
 }
 
 /** Read the size of a style's text in canvas pixels. */
@@ -1754,31 +1756,32 @@ function textOf(look: CanvasStyle): string {
     return `${String(TEXT_SIZES[look.text])}px`;
 }
 
-/** Read the look of a stroke's pen in its hue: filled, without a line. */
+/** Read the look of a stroke's pen in its swatch: filled, without a line. */
 function inkOf(shape: CanvasShape): style.Styles {
-    // fill ink in the hue's mark, and a highlighter in its fill half through
-    const hue = swatches[shape.style.color];
+    // fill ink in the swatch's mark, and a highlighter in its fill half through
+    const { solid, mark } = swatches[shape.style.color];
     const isHighlighter = shape.form.kind === "stroke" && shape.form.pen === "highlighter";
     const fill = isHighlighter
-        ? `color-mix(in oklab, ${hue.solid} ${String(HIGHLIGHT_SHARE)}%, transparent)`
-        : hue.mark;
+        ? `color-mix(in oklab, ${solid} ${String(HIGHLIGHT_SHARE)}%, transparent)`
+        : mark;
 
     return styles.paint(fill, "none", 0, "none");
 }
 
-/** Read the look of a fill's swatch in a style's hue. */
-function swatchOf(fill: CanvasStyle["fill"], look: CanvasStyle): style.Styles {
-    const hue = swatches[look.color];
-    const inside = fill === "none" ? "transparent" : fill === "semi" ? hue.tint : hue.solid;
+/** Read the look of a fill's preview in a style's swatch. */
+function previewOf(fill: CanvasStyle["fill"], look: CanvasStyle): style.Styles {
+    // fill the square as the fill draws, edged in the swatch's mark
+    const { tint, solid, mark } = swatches[look.color];
+    const fills = { none: "transparent", semi: tint, solid };
 
-    return [styles.fillAt(inside), styles.edgeAt(hue.mark)];
+    return [styles.fillAt(fills[fill]), styles.edgeAt(mark)];
 }
 
 /** Read the paint of an arrow's heads, filled for triangles and dots. */
 function headPaint(look: CanvasStyle, isFilled: boolean): style.Styles {
-    const hue = swatches[look.color];
+    const { mark } = swatches[look.color];
 
-    return styles.paint(isFilled ? hue.mark : "none", hue.mark, STROKES[look.stroke], "none");
+    return styles.paint(isFilled ? mark : "none", mark, STROKES[look.stroke], "none");
 }
 
 /** Read the path of a head at an arrow's end, pointing away from the curve's pull. */
