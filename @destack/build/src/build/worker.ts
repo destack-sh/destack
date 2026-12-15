@@ -55,6 +55,7 @@ import { modulePlugin } from "@destack/package/vite";
 import { checkInputs } from "../compile/runtime.ts";
 import { Template } from "../template/index.ts";
 import { DomainError } from "@destack/error";
+import { Catalog } from "@destack/locale";
 import { BuildError, extensionFailureOf } from "../error/index.ts";
 import { outputsOf, type PackageBuildOptions, type ModuleOptions } from "./build.ts";
 import { BuildDirectory } from "./directory.ts";
@@ -1152,16 +1153,19 @@ export class CompilerWorker implements AsyncDisposable {
             await system.symlink(installed, join(modules, name));
         }
 
-        // write the package and the built package.json while the pages render
+        // write the package, the built package.json and its catalogs while the pages render
         const owner = opened.primary.packageJson.package;
+        const catalogs = [...files.retained].filter(([path]) => Catalog.isPath(path));
         const released = [
             [join(files.directory, "package.json"), await builtManifest(opened.primary)],
             [
                 join(files.directory, PackageModule.path),
                 new TextEncoder().encode(PackageModule.source(owner)),
             ],
+            ...catalogs.map(([path, bytes]) => [join(files.directory, path), bytes] as const),
         ] as const;
         for (const [path, bytes] of released) {
+            await system.mkdir(dirname(path), { recursive: true });
             await system.writeFile(path, bytes);
         }
 
