@@ -285,12 +285,15 @@ test("write lint and compiler settings", async () => {
         join(member, "bunfig.toml"),
         'preload = ["@example/member/preload", "@example/outside/preload"]\n',
     );
-    // add a package of plain files whose script is a program too
+    // add a package of plain files whose script sets a variable and runs a program
     const assets = join(workspace, "assets");
     await files.mkdir(assets);
     await files.writeTextFile(
         join(assets, "package.json"),
-        JSON.stringify({ name: "@example/assets", scripts: { generate: "bun run generate.ts" } }),
+        JSON.stringify({
+            name: "@example/assets",
+            scripts: { generate: "ASSETS_MODE=draft bun run generate.ts" },
+        }),
     );
     // install an app and an npm package it depends on, reading the app's role
     const notes = join(workspace, "node_modules", "@example", "notes");
