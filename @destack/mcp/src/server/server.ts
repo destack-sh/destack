@@ -1,0 +1,500 @@
+import { Failure } from "@destack/error";
+import { type JsonObject, type JsonValue, schema } from "@destack/schema";
+import {
+    JSON_RPC_ERRORS,
+    type JsonRpcId,
+    JsonRpcRequest,
+    type JsonRpcResponse,
+    MCP_PROTOCOL_VERSION,
+    type McpIdentity,
+    type McpResourceTemplate,
+    type McpTool,
+    type McpToolResult,
+    SUPPORTED_PROTOCOL_VERSIONS,
+} from "../protocol/protocol.ts";
+import type { McpBackend } from "./backend.ts";
+
+/** Default identity advertised during MCP initialization. */
+const DEFAULT_IDENTITY: McpIdentity = { name: "destack", version: "0.1.0" };
+
+/** The fixed generic toolset exposed by every Destack MCP server. */
+export const MCP_TOOLS: readonly McpTool[] = [
+    {
+        name: "spaces",
+        description: "List Destack spaces you can access.",
+        inputSchema: { type: "object", properties: {}, additionalProperties: false },
+        annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
+    },
+    {
+        name: "objects",
+        description: "List installed object types and their verbs in a space.",
+        inputSchema: {
+            type: "object",
+            properties: {
+                space: { type: "string", description: "Space address or identifier (optional)." },
+            },
+            additionalProperties: false,
+        },
+        annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
+    },
+    {
+        name: "describe",
+        description: "Describe one object's fields and each verb's input JSON Schema.",
+        inputSchema: {
+            type: "object",
+            properties: {
+                object: {
+                    type: "string",
+                    description: "Object name, optionally qualified as <package>:<object>.",
+                },
+                space: { type: "string", description: "Space address or identifier (optional)." },
+            },
+            required: ["object"],
+            additionalProperties: false,
+        },
+        annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
+    },
+    {
+        name: "find",
+        description: "Find objects of a type in a space with optional filter, order, and limit.",
+        inputSchema: {
+            type: "object",
+            properties: {
+                object: {
+                    type: "string",
+                    description: "Object name, optionally qualified as <package>:<object>.",
+                },
+                space: { type: "string", description: "Space address or identifier (optional)." },
+                where: { type: "object", description: "Optional filter condition." },
+                order: { description: "Optional sort order." },
+                limit: { type: "integer", minimum: 1, maximum: 200 },
+            },
+            required: ["object"],
+            additionalProperties: false,
+        },
+        annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
+    },
+    {
+        name: "get",
+        description: "Read one object by its identifier or human-readable key.",
+        inputSchema: {
+            type: "object",
+            properties: {
+                object: {
+                    type: "string",
+                    description: "Object name, optionally qualified as <package>:<object>.",
+                },
+                id: { type: "string", description: "Object identifier or key." },
+                space: { type: "string", description: "Space address or identifier (optional)." },
+            },
+            required: ["object", "id"],
+            additionalProperties: false,
+        },
+        annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
+    },
+    {
+        name: "query",
+        description: "Run a read-only object query verb.",
+        inputSchema: {
+            type: "object",
+            properties: {
+                object: {
+                    type: "string",
+                    description: "Object name, optionally qualified as <package>:<object>.",
+                },
+                verb: { type: "string", description: "Read-only verb name." },
+                id: { type: "string", description: "Target object identifier (optional)." },
+                space: { type: "string", description: "Space address or identifier (optional)." },
+                input: { type: "object", description: "Verb input fields." },
+            },
+            required: ["object", "verb"],
+            additionalProperties: false,
+        },
+        annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
+    },
+    {
+        name: "call",
+        description: "Run a mutating object verb (create, update, delete, or custom action).",
+        inputSchema: {
+            type: "object",
+            properties: {
+                object: {
+                    type: "string",
+                    description: "Object name, optionally qualified as <package>:<object>.",
+                },
+                verb: { type: "string", description: "Mutating verb name." },
+                id: { type: "string", description: "Target object identifier (optional)." },
+                space: { type: "string", description: "Space address or identifier (optional)." },
+                input: { type: "object", description: "Verb input fields." },
+            },
+            required: ["object", "verb"],
+            additionalProperties: false,
+        },
+        annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
+    },
+];
+
+/** The URI templates advertised by `resources/templates/list`. */
+const RESOURCE_TEMPLATES: readonly McpResourceTemplate[] = [
+    {
+        uriTemplate: "destack://{space}/{package}/{object}/{id}",
+        name: "Destack object",
+        description: "Read any object in a Destack space by its package, object name, and id.",
+        mimeType: "application/json",
+    },
+];
+
+/** Input schema for `tools/call` parameters. */
+const ToolCallParameters = schema.object({
+    name: schema.string().min(1),
+    arguments: schema.jsonObject().exactOptional(),
+});
+
+/** Input schema for `resources/read` parameters. */
+const ResourceReadParameters = schema.object({
+    uri: schema.string().min(1),
+});
+
+/** Input schema for `objects` tool input. */
+const ObjectsInput = schema.object({
+    space: schema.string().min(1).exactOptional(),
+});
+
+/** Input schema for `describe` tool input. */
+const DescribeInput = schema.object({
+    object: schema.string().min(1),
+    space: schema.string().min(1).exactOptional(),
+});
+
+/** Input schema for `find` tool input. */
+const FindInput = schema.object({
+    object: schema.string().min(1),
+    space: schema.string().min(1).exactOptional(),
+    where: schema.jsonObject().exactOptional(),
+    order: schema.json().exactOptional(),
+    limit: schema.number().int().min(1).max(200).exactOptional(),
+});
+
+/** Input schema for `get` tool input. */
+const GetInput = schema.object({
+    object: schema.string().min(1),
+    id: schema.string().min(1),
+    space: schema.string().min(1).exactOptional(),
+});
+
+/** Input schema for `query` and `call` tool input. */
+const CallInput = schema.object({
+    object: schema.string().min(1),
+    verb: schema.string().min(1),
+    id: schema.string().min(1).exactOptional(),
+    space: schema.string().min(1).exactOptional(),
+    input: schema.jsonObject().exactOptional(),
+});
+
+/** Options for configuring an `McpServer`. */
+export interface McpServerOptions {
+    /** The identity advertised during `initialize`. */
+    readonly identity?: McpIdentity;
+    /** Whether mutating `call` invocations are hidden and refused. */
+    readonly isReadOnly?: boolean;
+    /** Optional instructions override injected into `initialize`. */
+    readonly instructions?: string;
+}
+
+/** Transport-agnostic MCP JSON-RPC server backed by a Destack `McpBackend`. */
+export class McpServer {
+    /** The backend serving object reads, mutations, and resources. */
+    readonly #backend: McpBackend;
+    /** The identity advertised during `initialize`. */
+    readonly #identity: McpIdentity;
+    /** Whether mutating `call` invocations are hidden and refused. */
+    readonly #isReadOnly: boolean;
+    /** Optional static instructions override for `initialize`. */
+    readonly #instructions: string | undefined;
+
+    /** Create an MCP server over a Destack backend. */
+    constructor(backend: McpBackend, options: McpServerOptions = {}) {
+        // bind the backend, identity, read-only flag, and instructions
+        this.#backend = backend;
+        this.#identity = options.identity ?? DEFAULT_IDENTITY;
+        this.#isReadOnly = options.isReadOnly ?? false;
+        this.#instructions = options.instructions;
+    }
+
+    /** Handle one parsed JSON-RPC message; returns undefined for notifications. */
+    async handle(raw: unknown): Promise<JsonRpcResponse | undefined> {
+        // parse the JSON-RPC envelope
+        const parsed = JsonRpcRequest.safeParse(raw);
+        if (!parsed.success) {
+            return errorResponse(null, JSON_RPC_ERRORS.invalidRequest, "invalid JSON-RPC request");
+        }
+        const request = parsed.data;
+
+        // accept notifications without returning a response
+        if (request.id === undefined) {
+            return undefined;
+        }
+
+        // dispatch the MCP method and wrap unexpected failures
+        try {
+            const result = await this.#dispatch(request.method, request.params ?? {});
+
+            return { jsonrpc: "2.0", id: request.id, result };
+        } catch (error) {
+            if (error instanceof RpcMethodError) {
+                return errorResponse(request.id, error.code, error.message);
+            }
+            const failure = Failure.of(error);
+
+            return errorResponse(request.id, JSON_RPC_ERRORS.internalError, failure.message);
+        }
+    }
+
+    /** Dispatch one MCP JSON-RPC method by name. */
+    async #dispatch(method: string, parameters: JsonObject): Promise<JsonValue> {
+        // negotiate protocol version and advertise capabilities
+        if (method === "initialize") {
+            const requested =
+                typeof parameters["protocolVersion"] === "string"
+                    ? parameters["protocolVersion"]
+                    : undefined;
+            const protocolVersion =
+                requested !== undefined &&
+                SUPPORTED_PROTOCOL_VERSIONS.some((version) => version === requested)
+                    ? requested
+                    : MCP_PROTOCOL_VERSION;
+
+            const instructions = this.#instructions ?? (await this.#backend.instructions?.());
+
+            return {
+                protocolVersion,
+                capabilities: {
+                    tools: { listChanged: false },
+                    resources: { subscribe: false, listChanged: false },
+                },
+                serverInfo: { name: this.#identity.name, version: this.#identity.version },
+                ...(instructions === undefined ? {} : { instructions }),
+            };
+        }
+        // answer liveness pings
+        else if (method === "ping") {
+            return {};
+        }
+        // list the fixed generic Destack tools (omitting `call` in read-only mode)
+        else if (method === "tools/list") {
+            const tools = this.#isReadOnly
+                ? MCP_TOOLS.filter((tool) => tool.name !== "call")
+                : MCP_TOOLS;
+
+            return { tools: tools.map((tool) => toolToJson(tool)) };
+        }
+        // invoke one generic tool and return structured + text content
+        else if (method === "tools/call") {
+            const call = ToolCallParameters.safeParse(parameters);
+            if (!call.success) {
+                throw new RpcMethodError(
+                    JSON_RPC_ERRORS.invalidParams,
+                    "invalid tools/call parameters",
+                );
+            }
+
+            return toolResultToJson(
+                await this.#callTool(call.data.name, call.data.arguments ?? {}),
+            );
+        }
+        // list static resources (empty; objects are addressed via templates)
+        else if (method === "resources/list") {
+            return { resources: [] };
+        }
+        // advertise the Destack object resource template
+        else if (method === "resources/templates/list") {
+            return {
+                resourceTemplates: RESOURCE_TEMPLATES.map((template) => ({
+                    uriTemplate: template.uriTemplate,
+                    name: template.name,
+                    description: template.description,
+                    mimeType: template.mimeType,
+                })),
+            };
+        }
+        // read one object resource by its destack:// URI
+        else if (method === "resources/read") {
+            const read = ResourceReadParameters.safeParse(parameters);
+            if (!read.success) {
+                throw new RpcMethodError(
+                    JSON_RPC_ERRORS.invalidParams,
+                    "invalid resources/read parameters",
+                );
+            }
+            const content = await this.#backend.readResource(read.data.uri);
+
+            return {
+                contents: [{ uri: content.uri, mimeType: content.mimeType, text: content.text }],
+            };
+        }
+        // refuse unknown methods
+        else {
+            throw new RpcMethodError(
+                JSON_RPC_ERRORS.methodNotFound,
+                `method '${method}' not found`,
+            );
+        }
+    }
+
+    /** Invoke one tool by name, returning domain failures as MCP tool errors. */
+    async #callTool(name: string, toolInput: JsonObject): Promise<McpToolResult> {
+        try {
+            // list accessible spaces
+            if (name === "spaces") {
+                const spaces = await this.#backend.spaces();
+
+                return okResult({
+                    spaces: spaces.map((space) => ({ id: space.id, address: space.address })),
+                });
+            }
+            // list installed objects in a space
+            else if (name === "objects") {
+                const { space } = ObjectsInput.parse(toolInput);
+                const objects = await this.#backend.objects(space);
+
+                return okResult({
+                    objects: objects.map((entry) => ({
+                        name: entry.name,
+                        plural: entry.plural,
+                        package: entry.package,
+                        verbs: [...entry.verbs],
+                    })),
+                });
+            }
+            // describe one object's fields and verb schemas
+            else if (name === "describe") {
+                const { object, space } = DescribeInput.parse(toolInput);
+                const detail = await this.#backend.describe(object, space);
+
+                return okResult({
+                    name: detail.name,
+                    plural: detail.plural,
+                    package: detail.package,
+                    fields: detail.fields.map((field) => ({ name: field.name, kind: field.kind })),
+                    verbs: detail.verbs.map((verb) => ({
+                        name: verb.name,
+                        mutates: verb.mutates,
+                        inputSchema: verb.inputSchema,
+                    })),
+                });
+            }
+            // find rows of an object type
+            else if (name === "find") {
+                const parsed = FindInput.parse(toolInput);
+
+                return okResult(await this.#backend.find(parsed));
+            }
+            // get one object by identifier or key
+            else if (name === "get") {
+                const parsed = GetInput.parse(toolInput);
+
+                return okResult(await this.#backend.get(parsed));
+            }
+            // run a read-only object query
+            else if (name === "query") {
+                const parsed = CallInput.parse(toolInput);
+
+                return okResult({ result: await this.#backend.query(parsed) });
+            }
+            // run a mutating object verb (refused in read-only mode)
+            else if (name === "call") {
+                if (this.#isReadOnly) {
+                    return {
+                        isError: true,
+                        content: [
+                            { type: "text", text: "FORBIDDEN: this MCP endpoint is read-only" },
+                        ],
+                    };
+                }
+                const parsed = CallInput.parse(toolInput);
+
+                return okResult({ result: await this.#backend.call(parsed) });
+            }
+            // refuse unknown tool names
+            else {
+                throw new RpcMethodError(
+                    JSON_RPC_ERRORS.methodNotFound,
+                    `tool '${name}' not found`,
+                );
+            }
+        } catch (error) {
+            if (error instanceof RpcMethodError) {
+                throw error;
+            }
+            const failure = Failure.of(error);
+
+            return {
+                isError: true,
+                content: [{ type: "text", text: `${failure.code}: ${failure.message}` }],
+            };
+        }
+    }
+}
+
+/** Internal error carrying a specific JSON-RPC error code. */
+class RpcMethodError extends Error {
+    /** The numeric JSON-RPC error code. */
+    readonly code: number;
+
+    /** Create an RPC method error with its JSON-RPC code and message. */
+    constructor(code: number, message: string) {
+        super(message);
+        this.code = code;
+    }
+}
+
+/** Build a JSON-RPC 2.0 error response. */
+function errorResponse(id: JsonRpcId | null, code: number, message: string): JsonRpcResponse {
+    return { jsonrpc: "2.0", id, error: { code, message } };
+}
+
+/** Wrap a JSON object result as both text and structured MCP tool content. */
+function okResult(payload: JsonObject): McpToolResult {
+    return {
+        content: [{ type: "text", text: JSON.stringify(payload, null, 2) }],
+        structuredContent: payload,
+    };
+}
+
+/** Serialize an MCP tool definition to plain JSON. */
+function toolToJson(tool: McpTool): JsonObject {
+    return {
+        name: tool.name,
+        description: tool.description,
+        inputSchema: tool.inputSchema,
+        ...(tool.annotations === undefined
+            ? {}
+            : {
+                  annotations: {
+                      ...(tool.annotations.readOnlyHint === undefined
+                          ? {}
+                          : { readOnlyHint: tool.annotations.readOnlyHint }),
+                      ...(tool.annotations.destructiveHint === undefined
+                          ? {}
+                          : { destructiveHint: tool.annotations.destructiveHint }),
+                      ...(tool.annotations.idempotentHint === undefined
+                          ? {}
+                          : { idempotentHint: tool.annotations.idempotentHint }),
+                      ...(tool.annotations.openWorldHint === undefined
+                          ? {}
+                          : { openWorldHint: tool.annotations.openWorldHint }),
+                  },
+              }),
+    };
+}
+
+/** Serialize an MCP tool result to plain JSON. */
+function toolResultToJson(result: McpToolResult): JsonObject {
+    return {
+        content: result.content.map((item) => ({ type: item.type, text: item.text })),
+        ...(result.structuredContent === undefined
+            ? {}
+            : { structuredContent: result.structuredContent }),
+        ...(result.isError === undefined ? {} : { isError: result.isError }),
+    };
+}
