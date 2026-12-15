@@ -38,6 +38,7 @@ export async function install(
         packageId,
         name: "notes",
         source: { kind: "distribution" },
+        trust: "trusted",
     });
 
     return created.id;
@@ -53,6 +54,17 @@ An installation's `source` describes where its code comes from.
 | `release`      | one release of the package, by version                            |
 | `build`        | a build of its space                                              |
 | `checkout`     | a computer's working tree, live                                   |
+
+An installation's `trust` is the space's decision where its views run.
+
+| `trust`     | Where Home shows its views                                 |
+| ----------- | ---------------------------------------------------------- |
+| `trusted`   | mounted in Home's page, when Home's build runs its bundles |
+| `untrusted` | framed at the installation's own origin                    |
+
+Home is the authorization server of its space's apps.
+A framed app signs its person in at `/.destack/authorize` on Home's origin, with PKCE and the view's URL as `resource`.
+A mounting Home exchanges its session for the app's at `/.destack/token` (RFC 8693).
 
 ### Dependencies
 

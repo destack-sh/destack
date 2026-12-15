@@ -88,7 +88,7 @@ export const PLAN_CONDITION = "plan";
 /** The condition machines decide on an installation from the instances of its live deployments. */
 export const RUN_CONDITION = "run";
 
-/** The schema of a view of an installation's revision, as a client opens it. */
+/** The schema of a view of an installation's revision for a client to open. */
 const installationView = schema.object({
     /** The installation. */
     installationId: schema.identifier("installation"),
@@ -100,20 +100,20 @@ const installationView = schema.object({
     view: DeclarationName,
     /** The installed package's name, such as @example/notes. */
     package: schema.string().min(1),
-    /** The installed package's title, as launchers show it, absent for a package without one. */
+    /** The installed package's title for launchers, absent for a package without one. */
     title: Message.exactOptional(),
     /** The view as the build's output mounts it. */
     description: ViewDescription,
     /** The location within the view. */
     path: ViewPath,
-    /** The opening person's home space, where the view's home types open. */
+    /** The opening person's home space, home of the view's home types. */
     home: schema.identifier("space"),
     /** The permissions the person grants. */
     permissions: schema.array(PermissionPrompt),
 });
-/** A view of an installation's revision, as a client opens it. */
+/** A view of an installation's revision for a client to open. */
 export const InstallationView = Object.assign(installationView, {
-    /** Open a view of the installation a space has under a name, as the client's person. */
+    /** Open a view of the installation a space has under a name as the client's person. */
     async open(
         stack: StackClient,
         scope: Identifier<"space">,
@@ -122,7 +122,7 @@ export const InstallationView = Object.assign(installationView, {
             readonly space: string;
             /** The installation's name in the space. */
             readonly installation: string;
-            /** The view's name, absent for the main view. */
+            /** The view's name, absent to read it from the path. */
             readonly view?: string | undefined;
             /** The location within the view. */
             readonly path: string;
@@ -167,10 +167,10 @@ export const InstallationView = Object.assign(installationView, {
         return { installation: found, grant };
     },
 });
-/** A view of an installation's revision, as a client opens it. */
+/** A view of an installation's revision for a client to open. */
 export type InstallationView = schema.Infer<typeof installationView>;
 
-/** Why an installation's deploy waits, as its deploy condition's reason. */
+/** Why an installation's deploy waits, the reason of its deploy condition. */
 export const WaitingReason = schema.enum([
     "WaitingForResources",
     "WaitingForSettings",
@@ -250,7 +250,7 @@ export type InstallationResource = schema.Infer<typeof InstallationResource>;
 export const InstallationPlan = schema.object({
     /** The steps waiting, across the installation, those it manages and resources. */
     plan: Plan,
-    /** The plan's digest, which an approval gives. */
+    /** The plan's digest from an approval. */
     digest: Digest,
     /** The approval its change request asks of the space managers, null until open. */
     approval: schema.identifier("approval").nullable(),
@@ -271,11 +271,11 @@ export const installation = defineObject(
             packageId: field.string(PackageId),
             /** Where its code comes from: a release, channel, distribution, build or checkout. */
             source: field.json(InstallationSource),
-            /** The row its source resolves to, which its controller observes. */
+            /** The row its source resolves to, observed by its controller. */
             version: field.reference().optional(),
             /** The machine whose checkout it selects, absent for another source. */
             machine: field.reference(principal.machine).optional(),
-            /** The digest of the declarations its checkout serves, which its machine observes. */
+            /** The digest of the declarations its checkout serves, observed by its machine. */
             declarations: field.string(Digest).optional(),
             /** The failure its checkout's server met instead of serving. */
             failure: field.json(Failure).optional(),
@@ -298,6 +298,8 @@ export const installation = defineObject(
                 .guard({ read: "write" }),
             /** How it came: installed by someone, or automatically for another that requires it. */
             kind: field.enum(["manual", "automatic"]).default("manual"),
+            /** Whether the space lets its views run in Home's page, else in their own frame. */
+            trust: field.enum(["trusted", "untrusted"]),
             /** The installation of its space it is browsable below, absent at the top. */
             parent: field
                 .reference((): ObjectOf<{ identity: "installation" }> => installation)
@@ -322,11 +324,11 @@ export const installation = defineObject(
                 .reference(() => installationRevision)
                 .local()
                 .optional(),
-            /** The installed package's title, as launchers and sidebars show it. */
+            /** The installed package's title for launchers and sidebars. */
             title: field.message().optional(),
             /** The installed package's main view, absent for a service without one. */
             view: field.string(DeclarationName).optional(),
-            /** The panels of the main view, which a shell draws beside the package's tabs. */
+            /** The panels of the main view, drawn by a shell beside the package's tabs. */
             panels: field.json(schema.array(ViewPanel)).default([]),
         },
         attachments: [grantRequest.attach({ by: "control" })],
@@ -404,11 +406,21 @@ export const installation = defineObject(
                 "compute",
                 "directories",
                 "kind",
+                "trust",
                 "parent",
             ],
         }),
         update: method.update({
-            fields: ["source", "bindings", "status", "compute", "directories", "kind", "parent"],
+            fields: [
+                "source",
+                "bindings",
+                "status",
+                "compute",
+                "directories",
+                "kind",
+                "trust",
+                "parent",
+            ],
         }),
         delete: method.delete(),
 
@@ -448,7 +460,7 @@ export const installation = defineObject(
                 /** The space's build to target, absent to take the build of what it follows. */
                 build: schema.identifier("build").exactOptional(),
             }),
-            // read late, as revisions import this module
+            // read late: revisions import this module
             prepared: schema.lazy(() => Resolution),
         }),
 
@@ -512,9 +524,9 @@ export const installation = defineObject(
             permission: "open",
             isAudited: true,
             input: schema.object({
-                /** The view the revision declares, absent for its main view. */
+                /** The view the revision declares, absent to read it from the path. */
                 view: DeclarationName.exactOptional(),
-                /** The location within the view. */
+                /** The location, within the view or naming it in its first segment. */
                 path: ViewPath,
                 /** The permissions the page's calls request. */
                 requested: schema.array(PermissionReference),
@@ -553,7 +565,7 @@ export interface InstallationPresentation {
     readonly icon: { readonly icon: IconName };
     /** The package's main view, null for a service. */
     readonly view: string | null;
-    /** The panels of the main view, which a shell draws beside its tabs. */
+    /** The panels of the main view, drawn by a shell beside its tabs. */
     readonly panels: readonly ViewPanel[];
 }
 
@@ -574,7 +586,7 @@ export const InstallationPresentation = {
 
     /** Read how a build's package presents itself, none for a build declaring no package. */
     async of(build: BuildReader): Promise<InstallationPresentation | null> {
-        // read the package's own declaration, which a platform service's build may lack
+        // read the package's own declaration, absent from some platform service builds
         const declared = await PackageDescription.of(build);
 
         return declared === undefined
@@ -652,7 +664,7 @@ export const Installation = {
     /**
      * Resolve a space's installations against what their roots require.
      *
-     * Roots keep what they require, transitively, as a package manager resolves dependencies.
+     * Roots keep what they require transitively, like a package manager's dependencies.
      */
     resolve<
         Row extends Pick<Installation, "id" | "packageId" | "kind">,
@@ -783,7 +795,7 @@ export const Installation = {
         return await snapshot.read(installation.table).findMany({ where: { scope: spaceId } });
     },
 
-    /** List the refusals a space's serving outcomes give its installations, once each changes. */
+    /** List the refusals a space's serving outcomes give its installations, at each change. */
     refusals(
         rows: readonly Installation[],
         serving: ReadonlyMap<Identifier<"installation">, Serving>,
@@ -860,7 +872,7 @@ export const Installation = {
         hosted: (packageId: PackageId) => Digest | undefined,
         signal: AbortSignal,
     ): Promise<readonly Installation[]> {
-        // record the host's image of each planned one following the host, which follows no row, with a changed image
+        // record the host's image of each planned one following the host with a changed image
         const calls = rows.flatMap((row) => {
             const image = hosted(row.packageId);
 
@@ -1127,21 +1139,21 @@ export const Installation = {
                 },
             );
         }
-        // refuse a suspended installation at once, as it serves again only once enabled
+        // refuse a suspended installation at once: it serves again only when enabled
         else if (row?.status === "suspended") {
             throw InstallationError.of(
                 "INSTALLATION_BLOCKED",
                 `cannot reach installation '${installed.installation}': suspended`,
             );
         }
-        // refuse at once an installation waiting for a release nobody published, which no wait serves
+        // refuse at once an installation waiting for a release nobody published
         else if (row !== undefined && isAwaiting) {
             throw InstallationError.of(
                 "RELEASE_UNAVAILABLE",
                 `installation '${row.name}' is unavailable: ${deployed.message}`,
             );
         }
-        // refuse at once an installation the space failed to serve, which a later pass may serve
+        // refuse at once an installation the space failed to serve
         else if (row !== undefined && Installation.isRefused(row)) {
             const condition = present(
                 row.conditions[SERVE_CONDITION],
@@ -1201,7 +1213,7 @@ export const Installation = {
                 `installation serving package '${packageId}' in this space not found`,
             );
         }
-        // refuse several, which callers reach by their names
+        // refuse several, reached by their names
         else if (installed.length > 1) {
             const names = installed.map((each) => each.name).join("', '");
             throw InstallationError.of(
