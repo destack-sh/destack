@@ -9,6 +9,7 @@ import {
     published,
     PackageDescription,
     presentable,
+    searchable,
 } from "@destack/object";
 import { Digest, schema, Version } from "@destack/schema";
 import {
@@ -130,6 +131,7 @@ export const packageObject = defineObject(
         },
         traits: [
             presentable({ title: "title", subtitle: "description", icon: true }),
+            searchable({ text: ["name"], sort: ["name"] }),
             published({ to: "universe", where: { visibility: "public" } }),
         ],
     },
