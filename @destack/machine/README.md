@@ -95,6 +95,13 @@ export class SpacePartition {
 }
 ```
 
+Home's `Origin` signs people in to the space's apps, as the authorization server of every installation.
+
+| Path                  | What it serves                                                     |
+| --------------------- | ------------------------------------------------------------------ |
+| `/.destack/authorize` | a framed app's sign-in, with PKCE and the view's URL as `resource` |
+| `/.destack/token`     | a mounting Home's exchange of its session for the app's (RFC 8693) |
+
 ### Computers
 
 #### MachineProcess
