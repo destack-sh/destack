@@ -89,6 +89,31 @@ async function complete(pages: AsyncIterable<Page>): Promise<Page> {
     throw new TypeError("the follow ended before a complete page");
 }
 
+/** Close a follow's socket with a code, reading the failure the follow ends with. */
+async function lose(
+    code: number,
+    reason: string,
+): Promise<readonly [string, number | undefined, string]> {
+    // follow, then close the socket under the follow
+    const { connection, opened } = await connect();
+    const stopping = new AbortController();
+    const stream = connection.stream(access("lost"), stopping.signal);
+    const pages = stream[Symbol.asyncIterator]();
+    await pages.next();
+    opened[0]?.close(code, reason);
+
+    // read the follow's failure, then stop
+    const lost = await complete({ [Symbol.asyncIterator]: () => pages }).then(
+        () => {
+            throw new Error("the follow ended without its loss");
+        },
+        (error: unknown) => Failure.of(error),
+    );
+    stopping.abort();
+
+    return [lost.code, lost.retryAfter, lost.message] as const;
+}
+
 test("multiplex follows over one socket", async () => {
     const { connection, opened } = await connect();
     const stopping = new AbortController();
@@ -228,7 +253,7 @@ test("fail follows of a dropped socket", async () => {
     // follow, then drop the socket under the follow
     const pages = connection.stream(access("dropped"), stopping.signal)[Symbol.asyncIterator]();
     const first = await pages.next();
-    opened[0]?.close(1001, "going away");
+    opened[0]?.close(WebSocketClosure.internalError, "upstream lost");
     const dropped = await refusal(complete({ [Symbol.asyncIterator]: () => pages }));
 
     // call again over a new socket
@@ -239,34 +264,29 @@ test("fail follows of a dropped socket", async () => {
         dropped: [
             "SERVICE_UNAVAILABLE",
             "CONNECTION_UNAVAILABLE",
-            `connection is unavailable: the socket to '${TEST_CONNECTION_URL}' closed with '1001': 'going away'`,
+            `connection is unavailable: the socket to '${TEST_CONNECTION_URL}' closed with '1011': 'upstream lost'`,
         ],
         sockets: 2,
         log: first.done === true ? undefined : first.value.position.log,
     });
 });
 
-test("resume follows at once after their server restarts", async () => {
-    const { connection, opened } = await connect();
-    const stopping = new AbortController();
-
-    // follow, then close the socket under the follow as a restarting server does
-    const pages = connection.stream(access("restarted"), stopping.signal)[Symbol.asyncIterator]();
-    await pages.next();
-    opened[0]?.close(WebSocketClosure.restart, "the instance stopped: open anew");
-    const restarted = await complete({ [Symbol.asyncIterator]: () => pages }).then(
-        () => {
-            throw new Error("the follow ended without its loss");
-        },
-        (error: unknown) => Failure.of(error),
-    );
-    stopping.abort();
-
-    // state a wait of none, which telemetry reads as a resume and not a fault
-    expect([restarted.code, restarted.retryAfter, restarted.message]).toEqual([
-        "SERVICE_UNAVAILABLE",
-        0,
-        `connection is unavailable: the socket to '${TEST_CONNECTION_URL}' closed with '1012': 'the instance stopped: open anew'`,
+test("resume follows at once after their server goes away or restarts", async () => {
+    // state a wait of none for each close a server makes by design, which telemetry reads as a resume
+    expect([
+        await lose(WebSocketClosure.goingAway, "the server stopped"),
+        await lose(WebSocketClosure.restart, "the instance stopped: open anew"),
+    ]).toEqual([
+        [
+            "SERVICE_UNAVAILABLE",
+            0,
+            `connection is unavailable: the socket to '${TEST_CONNECTION_URL}' closed with '1001': 'the server stopped'`,
+        ],
+        [
+            "SERVICE_UNAVAILABLE",
+            0,
+            `connection is unavailable: the socket to '${TEST_CONNECTION_URL}' closed with '1012': 'the instance stopped: open anew'`,
+        ],
     ]);
 });
 

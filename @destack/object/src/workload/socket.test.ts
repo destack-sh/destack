@@ -273,7 +273,7 @@ test("close an instance's sockets as a restart once it stops", async () => {
     expect(await closed).toEqual([WebSocketClosure.restart, "the instance stopped: open anew"]);
 });
 
-test("close without a code for no status, going away for a reported-only code", () => {
+test("close without a code for no status, an internal error for a lost connection", () => {
     expect([
         SocketMessage.close(WebSocketClosure.noStatus, ""),
         SocketMessage.close(WebSocketClosure.abnormal, ""),
@@ -281,7 +281,7 @@ test("close without a code for no status, going away for a reported-only code", 
         { method: "DELETE" },
         {
             method: "DELETE",
-            body: JSON.stringify({ code: WebSocketClosure.goingAway, reason: "" }),
+            body: JSON.stringify({ code: WebSocketClosure.internalError, reason: "" }),
         },
     ]);
 });
