@@ -679,6 +679,24 @@ test("show packages by visibility", async () => {
     ]);
 });
 
+test("find packages by a word of their name", async () => {
+    // publish two public packages
+    const forge = await TestForge.open();
+    await forge.publish((await fixtureBuild("answer")).reader, "public");
+    await forge.publish((await fixtureBuild("greeting")).reader, "public");
+    const names = async (search: string) =>
+        (await forge.client().package.findMany({ scope: forge.space, where: { SEARCH: search } }))
+            .map((entry) => entry.name)
+            .toSorted();
+
+    // find each by a word of its name, and neither by another word
+    expect({
+        answer: await names("answer"),
+        greeting: await names("GREET"),
+        none: await names("notes"),
+    }).toEqual({ answer: ["answer"], greeting: ["greeting"], none: [] });
+});
+
 test("publish builtins as the platform", async () => {
     // open the platform account's forge as its operator, and a tenant's
     const forge = await TestForge.open();
