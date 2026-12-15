@@ -1721,7 +1721,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return this.presentation.properties ?? this.shown;
     }
 
-    /** The fields shown beside the title and identifier, besides unfilled read-only ones. */
+    /** The fields shown beside the title and identifier, except hidden and empty read-only ones. */
     get shown(): readonly string[] {
         // leave out the presentation's own fields, and the numbering its identifier reads
         const { presentation, numbering } = this;
@@ -1751,6 +1751,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             .filter(
                 ([name, field]) =>
                     !presented.has(name) &&
+                    !field.isHidden &&
                     !(field.isReadOnly && field.fill === undefined) &&
                     !UNSHOWN_TYPES.has(field.type),
             )

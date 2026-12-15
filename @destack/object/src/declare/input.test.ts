@@ -24,6 +24,29 @@ test("read default values", () => {
     ]);
 });
 
+test("ask for shown inputs alone, hidden ones kept through a description", () => {
+    // hide a required field's input from people, and show another
+    const inputs = [
+        ActionInput.of("points", field.json(schema.array(schema.number())).hidden()),
+        ActionInput.of("width", field.number()),
+    ];
+    const back = inputs.map((input) => ActionInput.from(input.describe()));
+
+    // ask for the width alone, before and after a description
+    expect(
+        [inputs, back].map((each) => each.map((input) => [input.isHidden, input.isAsked])),
+    ).toEqual([
+        [
+            [true, false],
+            [false, true],
+        ],
+        [
+            [true, false],
+            [false, true],
+        ],
+    ]);
+});
+
 test("read an enum as choices and a union as JSON", () => {
     const union = schema.union([schema.literal("system"), schema.number()]);
 

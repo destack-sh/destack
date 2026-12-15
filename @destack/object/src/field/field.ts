@@ -897,6 +897,8 @@ interface FieldOptions<Configuration extends FieldConfiguration> {
     readonly isOpen?: boolean;
     /** Whether a reference points into its object's own scope, storing no scope of its own. */
     readonly isLocal?: boolean;
+    /** Whether people never set the value by hand, so no input shows it. */
+    readonly isHidden?: boolean;
     /** How a sensitive value is encrypted at rest, randomly unless a lookup finds it by value. */
     readonly encryption?: Encryption;
     /** The permissions reading or writing the value requires. */
@@ -949,6 +951,8 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
     readonly isOpen: boolean;
     /** Whether a reference points into its object's own scope, storing no scope of its own. */
     readonly isLocal: boolean;
+    /** Whether people never set the value by hand, so no input shows it. */
+    readonly isHidden: boolean;
     /** How a sensitive value is encrypted at rest, randomly unless a lookup finds it by value. */
     readonly encryption: Encryption;
     /** The permissions reading or writing the value requires. */
@@ -976,6 +980,7 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
         this.format = definition.format;
         this.isOpen = definition.isOpen ?? false;
         this.isLocal = definition.isLocal ?? false;
+        this.isHidden = definition.isHidden ?? false;
         this.encryption = definition.encryption ?? "randomized";
         this.access = definition.access;
         this.#build = definition.build;
@@ -1146,6 +1151,7 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
             icon: this.icon,
             description: this.description,
             default: this.initial === undefined ? undefined : JsonValue.of(this.initial.value),
+            isHidden: this.isHidden,
         });
     }
 
@@ -1350,6 +1356,11 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
     /** Describe in one sentence what the field stores and when to change it. */
     described(description: Message): Field<Configuration> {
         return new Field<Configuration>({ ...this.#options, ...this.#flags, description });
+    }
+
+    /** Leave the field out of the inputs people see, as they never set it by hand. */
+    hidden(): Field<Configuration> {
+        return new Field<Configuration>({ ...this.#options, ...this.#flags, isHidden: true });
     }
 
     /** Write the field's numbers as people read them, such as a share or an amount. */
@@ -2032,6 +2043,7 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
             ...(this.format === undefined ? {} : { format: this.format }),
             isOpen: this.isOpen,
             isLocal: this.isLocal,
+            isHidden: this.isHidden,
             encryption: this.encryption,
             ...(this.access === undefined ? {} : { access: this.access }),
         };
