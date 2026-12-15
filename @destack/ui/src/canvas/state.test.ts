@@ -10,6 +10,11 @@ function shapeOf(id: string, parent: string | null, form: CanvasForm, x = 0): Ca
     return { id, parent, x, y: 0, rotation: 0, isLocked: false, style: LOOK, label: id, form };
 }
 
+/** Round a length or angle to thousandths, past the drift of turning by sines. */
+function rounded(value: number): number {
+    return Math.round(value * 1000) / 1000;
+}
+
 /** The box form the tests draw. */
 const BOX: CanvasForm = { kind: "box", width: 40, height: 40, outline: "rectangle" };
 
@@ -152,4 +157,70 @@ test("settle drawn and moved shapes on whole canvas pixels", () => {
         { x: 10, y: 21, form: { kind: "box", width: 259, height: 91, outline: "rectangle" } },
     ]);
     expect(changes.map(({ id, x, y }) => ({ id, x, y }))).toEqual([{ id: "a", x: 4, y: -1 }]);
+});
+
+test("snap a moved box to the edges and middles of another, showing the lines it meets", () => {
+    const { canvas } = canvasOf([shapeOf("a", null, BOX)]);
+
+    // move a box beside the other, then far from it
+    const snap = canvas.snapper(new Set());
+    const near = snap({ x: 46, y: 3, width: 40, height: 40 });
+    const far = snap({ x: 200, y: 200, width: 40, height: 40 });
+
+    // the near box meets the other's right edge and all its level lines, the far one nothing
+    expect({ near, far }).toEqual({
+        near: {
+            by: { x: -6, y: -3 },
+            guides: [
+                { axis: "x", at: 40, from: 0, to: 40 },
+                { axis: "y", at: 0, from: 0, to: 80 },
+                { axis: "y", at: 20, from: 0, to: 80 },
+                { axis: "y", at: 40, from: 0, to: 80 },
+            ],
+        },
+        far: { by: { x: 0, y: 0 }, guides: [] },
+    });
+});
+
+test("turn a shape around a point, its bounds around its turned corners", () => {
+    const { canvas, changes } = canvasOf([shapeOf("a", null, BOX)]);
+
+    // read the box turned an eighth, then turn it a quarter around the origin
+    const bounds = canvas.bounds({ ...shapeOf("a", null, BOX), rotation: Math.PI / 4 });
+    canvas.rotate([shapeOf("a", null, BOX)], { x: 0, y: 0 }, Math.PI / 2);
+    canvas.commit();
+
+    // the eighth spans the box's diagonal, and the quarter carries the box left of the origin
+    const diagonal = 40 * Math.SQRT2;
+    expect({
+        bounds: { width: rounded(bounds.width), height: rounded(bounds.height) },
+        changes: changes.map(({ x, y, rotation }) => ({ x, y, rotation: rounded(rotation) })),
+    }).toEqual({
+        bounds: { width: rounded(diagonal), height: rounded(diagonal) },
+        changes: [{ x: -40, y: 0, rotation: rounded(Math.PI / 2) }],
+    });
+});
+
+test("resize from a corner, keeping the ratio with Shift and the turned shape's far corner", () => {
+    const wide: CanvasForm = { kind: "box", width: 40, height: 20, outline: "rectangle" };
+    const resized = (rotation: number, point: { x: number; y: number }, isKept: boolean) => {
+        const shape = { ...shapeOf("a", null, wide), rotation };
+        const { canvas, changes } = canvasOf([shape]);
+        canvas.resize(shape, canvas.box(shape), "bottom-right", point, isKept);
+        canvas.commit();
+
+        return changes.map(({ x, y, form }) => ({ x, y, form }));
+    };
+
+    // drag the corner of an upright box freely, then keeping its ratio, then of a box half turned
+    expect({
+        free: resized(0, { x: 100, y: 30 }, false),
+        kept: resized(0, { x: 100, y: 30 }, true),
+        turned: resized(Math.PI, { x: -10, y: -10 }, false),
+    }).toEqual({
+        free: [{ x: 0, y: 0, form: { ...wide, width: 100, height: 30 } }],
+        kept: [{ x: 0, y: 0, form: { ...wide, width: 100, height: 50 } }],
+        // the turned box keeps its far corner at (40, 20) and grows up and left
+        turned: [{ x: -10, y: -10, form: { ...wide, width: 50, height: 30 } }],
+    });
 });

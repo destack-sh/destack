@@ -306,7 +306,7 @@ export const canvasDuplicate = defineScenario({
         { click: { text: "Reviewed?" } },
         { press: "ControlOrMeta+d", then: [{ count: { text: "Reviewed?" }, is: 2 }] },
         { press: "]" },
-        { press: "ArrowRight", then: [{ count: { css: "[data-handle]" }, is: 8 }] },
+        { press: "ArrowRight", then: [{ count: { css: "[data-handle]" }, is: 9 }] },
         { press: "Escape", then: [{ count: { css: "[data-handle]" }, is: 0 }] },
     ],
 });

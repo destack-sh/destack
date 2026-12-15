@@ -61,6 +61,18 @@ const NUDGES = { small: 1, large: 10 } as const;
 /** The canvas pixels a copy lands from its original, a third of the grid's step. */
 const COPY_OFFSET = 8;
 
+/** The screen pixels within which a moved edge or middle snaps to another shape's. */
+const SNAP_DISTANCE = 8;
+
+/** The screen pixels within which a snapped line meets another shape's, half a pixel. */
+const GUIDE_DISTANCE = 0.5;
+
+/** The turn a held Shift rounds rotations and lines to, a twelfth of a half turn. */
+const ANGLE_STEP = Math.PI / 12;
+
+/** The kinds a person turns: those drawn in a box of their own. */
+const ROTATABLE_KINDS: ReadonlySet<CanvasForm["kind"]> = new Set(["box", "note", "text", "embed"]);
+
 /** The look of new shapes until a person picks another. */
 const FIRST_STYLE: CanvasStyle = { color: "gray", fill: "none", dash: "solid", stroke: "medium" };
 
@@ -102,6 +114,26 @@ export type CanvasOutline = "rectangle" | "ellipse" | "diamond" | "triangle" | "
 
 /** What an arrow draws at one of its ends. */
 export type CanvasHead = "none" | "arrow" | "triangle" | "dot" | "bar";
+
+/** A line a snap shows: on an axis at a position, from one end to the other, in canvas pixels. */
+export interface CanvasGuide {
+    /** The axis the line marks a position on: "x" for an upright line, "y" for a level one. */
+    readonly axis: "x" | "y";
+    /** The position on the axis. */
+    readonly at: number;
+    /** Where the line starts on the other axis. */
+    readonly from: number;
+    /** Where the line ends on the other axis. */
+    readonly to: number;
+}
+
+/** How a snap moves a box, and the lines it meets once moved. */
+export interface CanvasSnap {
+    /** The shift that snaps the box, zero on an axis without a line in reach. */
+    readonly by: CanvasPoint;
+    /** The lines the snapped box meets. */
+    readonly guides: readonly CanvasGuide[];
+}
 
 /** A shape's kind, and what that kind draws. */
 export type CanvasForm =
@@ -228,6 +260,8 @@ export class CanvasState {
     readonly style: Accessor<CanvasStyle>;
     /** The size of the viewport in screen pixels. */
     readonly view: Accessor<CanvasBox>;
+    /** The lines the shapes a person moves snap to. */
+    readonly guides: Accessor<readonly CanvasGuide[]>;
     /** Set the shapes a person edits in flight. */
     readonly #setOverrides: (overrides: ReadonlyMap<string, CanvasShape>) => void;
     /** The shapes a person edits in flight, which the next commit settles. */
@@ -248,6 +282,8 @@ export class CanvasState {
     readonly #setStyle: (style: CanvasStyle) => void;
     /** Set the size of the viewport. */
     readonly #setView: (view: CanvasBox) => void;
+    /** Set the lines the moved shapes snap to. */
+    readonly #setGuides: (guides: readonly CanvasGuide[]) => void;
 
     /** Follow a canvas's shapes. */
     constructor(options: CanvasOptions) {
@@ -264,6 +300,7 @@ export class CanvasState {
         const [marquee, setMarquee] = createSignal<CanvasBox | undefined>(undefined, owned);
         const [style, setStyle] = createSignal<CanvasStyle>(FIRST_STYLE, owned);
         const [view, setView] = createSignal<CanvasBox>({ x: 0, y: 0, width: 0, height: 0 }, owned);
+        const [guides, setGuides] = createSignal<readonly CanvasGuide[]>([], owned);
         this.options = options;
         this.camera = camera;
         this.tool = tool;
@@ -272,6 +309,7 @@ export class CanvasState {
         this.marquee = marquee;
         this.style = style;
         this.view = view;
+        this.guides = guides;
         this.#setOverrides = (next) => void setOverrides(next);
         this.#setCamera = (next) => void setCamera(next);
         this.#setTool = (next) => void setTool(next);
@@ -289,6 +327,7 @@ export class CanvasState {
         this.#setMarquee = (next) => void setMarquee(next);
         this.#setStyle = (next) => void setStyle(next);
         this.#setView = (next) => void setView(next);
+        this.#setGuides = (next) => void setGuides(next);
 
         // read the shapes with the edits in flight over them, and index them
         this.shapes = createMemo(() => {
@@ -369,6 +408,26 @@ export class CanvasState {
         }
     }
 
+    /** Read the box a shape covers on the canvas once turned, around its turned corners. */
+    bounds(shape: CanvasShape): CanvasBox {
+        // take the box of a shape at no turn, else the box around its turned corners
+        const box = this.box(shape);
+        if (shape.rotation === 0) {
+            return box;
+        }
+        const middle = CanvasState.center(box);
+        const corners = [
+            { x: box.x, y: box.y },
+            { x: box.x + box.width, y: box.y },
+            { x: box.x + box.width, y: box.y + box.height },
+            { x: box.x, y: box.y + box.height },
+        ];
+
+        return CanvasState.around(
+            corners.map((corner) => CanvasState.rotated(corner, middle, shape.rotation)),
+        );
+    }
+
     /** Read an arrow's ends and the middle its bend passes through, on the canvas. */
     arrow(shape: CanvasShape): { start: CanvasPoint; middle: CanvasPoint; end: CanvasPoint } {
         // read each end where it stands: a point from the arrow, or a share of a shape's box
@@ -377,28 +436,47 @@ export class CanvasState {
             throw new TypeError(`shape '${shape.id}' is invalid: not an arrow`);
         }
         const origin = this.origin(shape);
-        const target = (end: CanvasEnd): CanvasPoint | CanvasBox => {
-            // aim at the bound shape's box, else at the free point
+        const target = (end: CanvasEnd): CanvasPoint | CanvasShape => {
+            // aim at the bound shape, else at the free point
             const bound = end.kind === "bound" ? this.byId().get(end.shape) : undefined;
             if (end.kind === "free" || bound === undefined) {
                 const point = end.kind === "free" ? end.point : { x: 0, y: 0 };
 
                 return { x: origin.x + point.x, y: origin.y + point.y };
             }
+
+            // aim at its middle, else at its anchor turned with it
             const box = this.box(bound);
+            const anchor = {
+                x: box.x + end.anchor.x * box.width,
+                y: box.y + end.anchor.y * box.height,
+            };
 
             return CanvasState.isCentered(end.anchor)
-                ? box
-                : { x: box.x + end.anchor.x * box.width, y: box.y + end.anchor.y * box.height };
+                ? bound
+                : CanvasState.rotated(anchor, CanvasState.center(box), bound.rotation);
         };
         const from = target(form.start);
         const to = target(form.end);
 
-        // point at the other end's center, stopping short of a shape's edge
-        const startCenter = CanvasState.center(from);
-        const endCenter = CanvasState.center(to);
-        const start = "width" in from ? CanvasState.edge(from, endCenter) : startCenter;
-        const end = "width" in to ? CanvasState.edge(to, startCenter) : endCenter;
+        // point at the other end's center, stopping short of a shape's turned edge
+        const centerOf = (at: CanvasPoint | CanvasShape) =>
+            "form" in at ? CanvasState.center(this.box(at)) : at;
+        const edgeOf = (at: CanvasPoint | CanvasShape, toward: CanvasPoint) => {
+            // walk to the edge in the shape's own frame, then turn back to the canvas
+            if (!("form" in at)) {
+                return at;
+            }
+            const box = this.box(at);
+            const middle = CanvasState.center(box);
+            const local = CanvasState.rotated(toward, middle, -at.rotation);
+
+            return CanvasState.rotated(CanvasState.edge(box, local), middle, at.rotation);
+        };
+        const startCenter = centerOf(from);
+        const endCenter = centerOf(to);
+        const start = edgeOf(from, endCenter);
+        const end = edgeOf(to, startCenter);
 
         // pass the middle out to the side by the bend
         const length = Math.hypot(end.x - start.x, end.y - start.y) || 1;
@@ -449,9 +527,9 @@ export class CanvasState {
         );
     }
 
-    /** List the selected shapes that move: unlocked, besides those inside other selected ones. */
-    movable(): CanvasShape[] {
-        const selected = new Set(this.selection());
+    /** List the shapes of a selection that move: unlocked, besides those inside others of it. */
+    movable(selection: readonly string[]): CanvasShape[] {
+        const selected = new Set(selection);
 
         return [...selected]
             .flatMap((id) => {
@@ -462,12 +540,12 @@ export class CanvasState {
             .filter((shape) => !this.isWithin(shape, selected));
     }
 
-    /** Read the box around the selected shapes, undefined without any. */
-    selected(): CanvasBox | undefined {
-        const boxes = this.selection().flatMap((id) => {
+    /** Read the box around the shapes of a selection, undefined without any. */
+    selected(selection: readonly string[]): CanvasBox | undefined {
+        const boxes = selection.flatMap((id) => {
             const shape = this.byId().get(id);
 
-            return shape === undefined ? [] : [this.box(shape)];
+            return shape === undefined ? [] : [this.bounds(shape)];
         });
 
         return boxes.length === 0 ? undefined : CanvasState.union(boxes);
@@ -556,7 +634,7 @@ export class CanvasState {
             this.#setCamera({ x: view.width / 2, y: view.height / 2, zoom: 1 });
             return;
         }
-        const box = CanvasState.union(top.map((shape) => untrack(() => this.box(shape))));
+        const box = CanvasState.union(top.map((shape) => untrack(() => this.bounds(shape))));
         this.#isPlaced = true;
         const zoom = Math.min(
             1,
@@ -579,8 +657,8 @@ export class CanvasState {
         }
     }
 
-    /** Select some shapes, or add them to the selection. */
-    select(identifiers: readonly string[], isAdded = false): void {
+    /** Select some shapes, or add them to the selection, answering the selection. */
+    select(identifiers: readonly string[], isAdded = false): readonly string[] {
         // add to the selection, or replace it
         const current = untrack(this.selection);
         const next = isAdded
@@ -598,6 +676,8 @@ export class CanvasState {
         if (shape !== undefined) {
             this.#setStyle(shape.style);
         }
+
+        return next;
     }
 
     /** Show the box a person drags out, and select the top shapes it touches. */
@@ -607,13 +687,89 @@ export class CanvasState {
             const touched = (untrack(this.children).get(null) ?? [])
                 .filter((shape) =>
                     CanvasState.overlaps(
-                        untrack(() => this.box(shape)),
+                        untrack(() => this.bounds(shape)),
                         marquee,
                     ),
                 )
                 .map((shape) => shape.id);
             this.#setSelection(isAdded ? [...new Set([...before, ...touched])] : touched);
         }
+    }
+
+    /** Prepare a gesture's snapping to the edges and middles of shapes besides some. */
+    snapper(besides: ReadonlySet<string>): (box: CanvasBox) => CanvasSnap {
+        // read the boxes of the shapes to snap to once: drawn in a box or by a pen, outside those moved
+        const { zoom } = untrack(this.camera);
+        const reach = SNAP_DISTANCE / zoom;
+        const tolerance = GUIDE_DISTANCE / zoom;
+        const others = untrack(this.shapes)
+            .filter(
+                (shape) =>
+                    shape.form.kind !== "arrow" &&
+                    shape.form.kind !== "group" &&
+                    !besides.has(shape.id) &&
+                    !untrack(() => this.isWithin(shape, besides)),
+            )
+            .map((shape) => untrack(() => this.bounds(shape)));
+
+        return (box) => CanvasState.#snap(box, others, reach, tolerance);
+    }
+
+    /** Snap a box to the nearest lines of others in reach, with the lines it meets. */
+    static #snap(
+        box: CanvasBox,
+        others: readonly CanvasBox[],
+        reach: number,
+        tolerance: number,
+    ): CanvasSnap {
+        // shift each axis by the nearest line in reach
+        const shiftOf = (axis: "x" | "y"): number => {
+            // find the nearest pair of lines
+            const lines = CanvasState.#lines(box, axis);
+            let best = 0;
+            let distance = reach;
+            for (const other of others) {
+                for (const line of CanvasState.#lines(other, axis)) {
+                    for (const own of lines) {
+                        if (Math.abs(line - own) < distance) {
+                            distance = Math.abs(line - own);
+                            best = line - own;
+                        }
+                    }
+                }
+            }
+
+            return distance < reach ? best : 0;
+        };
+        const by = { x: shiftOf("x"), y: shiftOf("y") };
+        const moved = { ...box, x: box.x + by.x, y: box.y + by.y };
+
+        // draw a line along each of the moved box's lines another box meets, across both
+        const guides = (["x", "y"] as const).flatMap((axis) => {
+            const cross = axis === "x" ? "y" : "x";
+            const size = axis === "x" ? "height" : "width";
+
+            return CanvasState.#lines(moved, axis).flatMap((at) => {
+                const met = others.filter((other) =>
+                    CanvasState.#lines(other, axis).some((line) => Math.abs(line - at) < tolerance),
+                );
+                const ends = [moved, ...met].flatMap((each) => [
+                    each[cross],
+                    each[cross] + each[size],
+                ]);
+
+                return met.length === 0
+                    ? []
+                    : [{ axis, at, from: Math.min(...ends), to: Math.max(...ends) }];
+            });
+        });
+
+        return { by, guides };
+    }
+
+    /** Show the lines the moved shapes snap to, none once the gesture ends. */
+    showGuides(guides: readonly CanvasGuide[]): void {
+        this.#setGuides(guides);
     }
 
     /** Start or stop editing a shape's text. */
@@ -657,7 +813,7 @@ export class CanvasState {
             // select every shape at the top, and write a lone shape's text
             handle(selectAll, {
                 run: () =>
-                    this.select((untrack(this.children).get(null) ?? []).map(({ id }) => id)),
+                    void this.select((untrack(this.children).get(null) ?? []).map(({ id }) => id)),
             }),
             handle(editShape, {
                 isEnabled: () =>
@@ -846,7 +1002,7 @@ export class CanvasState {
             right: { x: distance, y: 0 },
         }[direction];
         this.move(
-            untrack(() => this.movable()),
+            untrack(() => this.movable(this.selection())),
             by,
             true,
         );
@@ -856,7 +1012,7 @@ export class CanvasState {
     /** Copy the selected shapes and the shapes inside them, select the copies, and answer them. */
     duplicate(): readonly string[] {
         // copy the parents before the shapes inside them, and arrows last to bind to the copies
-        const roots = untrack(() => this.movable());
+        const roots = untrack(() => this.movable(this.selection()));
         const children = untrack(this.children);
         const gather = (shape: CanvasShape): CanvasShape[] => [
             shape,
@@ -990,27 +1146,87 @@ export class CanvasState {
         );
     }
 
-    /** Resize a shape from its box before by the side of a handle dragged to a canvas point. */
-    resize(shape: CanvasShape, before: CanvasBox, side: CanvasHandle, point: CanvasPoint): void {
+    /** Turn shapes from where they stood by an angle around a canvas point. */
+    rotate(from: readonly CanvasShape[], around: CanvasPoint, angle: number): void {
+        this.preview(
+            from.map((shape) => {
+                // carry its middle around the point, and turn it by the angle
+                const middle = CanvasState.center(this.box(shape));
+                const moved = CanvasState.rotated(middle, around, angle);
+
+                return {
+                    ...shape,
+                    x: shape.x + (moved.x - middle.x),
+                    y: shape.y + (moved.y - middle.y),
+                    rotation: CanvasState.#normal(shape.rotation + angle),
+                };
+            }),
+        );
+    }
+
+    /** Decide whether a person turns a shape: one drawn in a box of its own. */
+    static isRotatable(shape: CanvasShape): boolean {
+        return ROTATABLE_KINDS.has(shape.form.kind);
+    }
+
+    /**
+     * Resize a shape from its box before by the side of a handle dragged to a canvas point.
+     *
+     * A proportional resize from a corner keeps the box's ratio of width to height.
+     */
+    resize(
+        shape: CanvasShape,
+        before: CanvasBox,
+        side: CanvasHandle,
+        point: CanvasPoint,
+        isProportional: boolean,
+    ): void {
+        // read the point in the shape's own frame, turned back around its middle before
+        const middle = CanvasState.center(before);
+        const local = CanvasState.rotated(point, middle, -shape.rotation);
+
         // move the sides at the handle, keeping the least side
         const right = before.x + before.width;
         const bottom = before.y + before.height;
-        const left = side.endsWith("left") ? Math.min(point.x, right - LEAST_SIDE) : before.x;
-        const top = side.startsWith("top") ? Math.min(point.y, bottom - LEAST_SIDE) : before.y;
-        const width = side.endsWith("right")
-            ? Math.max(LEAST_SIDE, point.x - before.x)
-            : right - left;
-        const height = side.startsWith("bottom")
-            ? Math.max(LEAST_SIDE, point.y - before.y)
-            : bottom - top;
+        let width = side.endsWith("right")
+            ? Math.max(LEAST_SIDE, local.x - before.x)
+            : side.endsWith("left")
+              ? Math.max(LEAST_SIDE, right - local.x)
+              : before.width;
+        let height = side.startsWith("bottom")
+            ? Math.max(LEAST_SIDE, local.y - before.y)
+            : side.startsWith("top")
+              ? Math.max(LEAST_SIDE, bottom - local.y)
+              : before.height;
+
+        // keep the ratio from a corner, by the side that grew the most
+        const isCorner = side.includes("-");
+        if (isProportional && isCorner && before.height > 0) {
+            const ratio = before.width / before.height;
+            if (width / height > ratio) {
+                height = width / ratio;
+            } else {
+                width = height * ratio;
+            }
+        }
+
+        // pin the sides across from the handle, then turn the new middle back to the canvas
+        const left = side.endsWith("left") ? right - width : before.x;
+        const top = side.startsWith("top") ? bottom - height : before.y;
+        const shownHeight = shape.form.kind === "text" ? before.height : height;
+        const turned = CanvasState.rotated(
+            { x: left + width / 2, y: top + shownHeight / 2 },
+            middle,
+            shape.rotation,
+        );
 
         // keep its place within its parent, and the parts of its kind
         const origin = this.origin(shape);
-        const x = shape.x + (left - origin.x);
-        const y = shape.y + (top - origin.y);
+        const x = shape.x + (turned.x - width / 2 - origin.x);
+        const y = shape.y + (turned.y - shownHeight / 2 - origin.y);
         const { form } = shape;
         if (form.kind === "text") {
-            this.preview([{ ...shape, x, form: { ...form, width } }]);
+            this.preview([{ ...shape, x, y, form: { ...form, width } }]);
         } else if (
             form.kind === "box" ||
             form.kind === "note" ||
@@ -1091,6 +1307,38 @@ export class CanvasState {
             end.kind === "bound" ? { ...end, shape: copies.get(end.shape) ?? end.shape } : end;
 
         return { ...form, start: rebind(form.start), end: rebind(form.end) };
+    }
+
+    /** Read a box's lines on an axis: its near edge, middle and far edge. */
+    static #lines(box: CanvasBox, axis: "x" | "y"): readonly number[] {
+        const start = box[axis];
+        const size = axis === "x" ? box.width : box.height;
+
+        return [start, start + size / 2, start + size];
+    }
+
+    /** Read an angle in [−π, π): a half turn back the least, short of a half turn on. */
+    static #normal(angle: number): number {
+        const turn = 2 * Math.PI;
+        const within = (((angle + Math.PI) % turn) + turn) % turn;
+
+        return within - Math.PI;
+    }
+
+    /** Round an angle to the step a held Shift snaps to. */
+    static stepped(angle: number): number {
+        return Math.round(angle / ANGLE_STEP) * ANGLE_STEP;
+    }
+
+    /** Turn a point around another by an angle, in radians clockwise on screen. */
+    static rotated(point: CanvasPoint, around: CanvasPoint, angle: number): CanvasPoint {
+        // rotate the offset from the point turned around
+        const cos = Math.cos(angle);
+        const sin = Math.sin(angle);
+        const dx = point.x - around.x;
+        const dy = point.y - around.y;
+
+        return { x: around.x + dx * cos - dy * sin, y: around.y + dx * sin + dy * cos };
     }
 
     /** Read the lines a text's words wrap to at a width, times the height of a line. */

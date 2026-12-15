@@ -21,6 +21,7 @@ import {
     useLocale,
 } from "@destack/view";
 import { HUES } from "@destack/style";
+import { present } from "@destack/schema";
 import { Button } from "../button/index.ts";
 import { Icon } from "../icon/index.ts";
 import { type ElementProperties, renderElement } from "../render/index.ts";
@@ -36,6 +37,7 @@ import {
     type CanvasOutline,
     type CanvasPoint,
     type CanvasShape,
+    type CanvasSnap,
     type CanvasStyle,
     type CanvasTool,
     useCanvas,
@@ -58,6 +60,9 @@ const HEAD = 12;
 
 /** The screen pixels a press moves before it drags, a hand's tremor. */
 const DRAG_DISTANCE = 3;
+
+/** The screen pixels the rotate handle stands above the selection, clear of its top handles. */
+const ROTATE_OFFSET = 24;
 
 /** The bumps around a cloud's outline. */
 const CLOUD_BUMPS = 10;
@@ -254,12 +259,13 @@ const styles = style.create({
         inset: 0,
         pointerEvents: "none",
     },
-    selection: (left: string, top: string, width: string, height: string) => ({
+    selection: (left: string, top: string, width: string, height: string, turn: string) => ({
         position: "absolute",
         left,
         top,
         width,
         height,
+        transform: turn,
         borderWidth: 1.5,
         borderStyle: "solid",
         borderColor: swatch.accentMark,
@@ -276,6 +282,20 @@ const styles = style.create({
         borderColor: swatch.accentMark,
         backgroundColor: `color-mix(in oklab, ${swatch.accentMark} 12%, transparent)`,
     }),
+    guide: (left: string, top: string, width: string, height: string) => ({
+        position: "absolute",
+        left,
+        top,
+        width,
+        height,
+        backgroundColor: swatch.accentMark,
+    }),
+    rotateHandle: {
+        position: "absolute",
+        left: "50%",
+        top: -ROTATE_OFFSET,
+        cursor: "grab",
+    },
     handle: (left: string, top: string, cursor: string) => ({
         position: "absolute",
         left,
@@ -809,9 +829,22 @@ export function CanvasSelection(): JSX.Element {
         );
     };
     const box = () => {
-        const selected = canvas.selected();
+        // frame a lone turned shape in its own box, turned with it, else the box around all
+        const lone = single();
+        const selected =
+            lone === undefined ? canvas.selected(canvas.selection()) : canvas.box(lone);
 
         return selected === undefined ? undefined : canvas.toScreen(selected);
+    };
+    const turn = () => `rotate(${String(single()?.rotation ?? 0)}rad)`;
+    const isRotatable = () => {
+        // turn a selection of shapes drawn in boxes of their own
+        const selected = canvas.selection().map((id) => canvas.byId().get(id));
+
+        return (
+            selected.length > 0 &&
+            selected.every((shape) => shape !== undefined && CanvasState.isRotatable(shape))
+        );
     };
 
     return (
@@ -826,9 +859,16 @@ export function CanvasSelection(): JSX.Element {
                                 pixels(at().y),
                                 pixels(at().width),
                                 pixels(at().height),
+                                turn(),
                             ),
                         )}
                     >
+                        <Show when={isRotatable()}>
+                            <div
+                                data-handle="rotate"
+                                {...style.attrs(styles.rotateHandle, styles.knob, styles.round)}
+                            />
+                        </Show>
                         <Show when={isResizable()}>
                             <For
                                 each={
@@ -884,6 +924,25 @@ export function CanvasSelection(): JSX.Element {
                     </For>
                 )}
             </Show>
+
+            {/* Lines the moved shapes snap to */}
+            <For each={canvas.guides()}>
+                {(guide) => {
+                    const at = () => {
+                        // place the line on screen, a pixel across
+                        const { zoom, x, y } = canvas.camera();
+                        const position = guide.at * zoom + (guide.axis === "x" ? x : y);
+                        const from = guide.from * zoom + (guide.axis === "x" ? y : x);
+                        const length = (guide.to - guide.from) * zoom;
+
+                        return guide.axis === "x"
+                            ? styles.guide(pixels(position), pixels(from), "1px", pixels(length))
+                            : styles.guide(pixels(from), pixels(position), pixels(length), "1px");
+                    };
+
+                    return <div data-slot="canvas-guide" {...style.attrs(at())} />;
+                }}
+            </For>
 
             {/* Box a person drags out */}
             <Show when={canvas.marquee()}>
@@ -1201,30 +1260,55 @@ function pressWith(
             : undefined;
     const id = shapeOf(event.target);
 
+    // turn the selection around its middle
+    if (tool === "select" && handle === "rotate") {
+        rotateFrom(event, canvas, start);
+    }
     // resize the selected shape, or move an arrow's end
-    if (tool === "select" && handle !== undefined && handle !== null) {
+    else if (tool === "select" && handle !== undefined && handle !== null) {
         dragHandle(event, canvas, handle);
     }
     // select a shape and move the selection
     else if (tool === "select" && id !== undefined) {
-        if (!canvas.selection().includes(id)) {
-            canvas.select([id], event.shiftKey);
-        }
-        const moved = canvas.movable();
+        const selection = canvas.selection().includes(id)
+            ? canvas.selection()
+            : canvas.select([id], event.shiftKey);
+        const moved = canvas.movable(selection);
+        const before = canvas.selected(selection);
+        const snap = canvas.snapper(new Set(selection));
+        const shiftOf = (screen: CanvasPoint, step: PointerEvent): CanvasPoint => {
+            // lock the move to its longer axis with Shift
+            const at = canvas.toCanvas(screen);
+            const by = { x: at.x - start.x, y: at.y - start.y };
+            const isLevel = Math.abs(by.x) > Math.abs(by.y);
+            const locked = step.shiftKey ? { x: isLevel ? by.x : 0, y: isLevel ? 0 : by.y } : by;
+
+            // snap the box moved to the shapes around, along the free axes, unless Mod is held
+            if (before === undefined || isUnsnapped(step)) {
+                canvas.showGuides([]);
+                return locked;
+            }
+            const snapped = snap({ ...before, x: before.x + locked.x, y: before.y + locked.y });
+            canvas.showGuides(snapped.guides);
+            const isLocked = (axis: "x" | "y") => step.shiftKey && locked[axis] === 0;
+
+            return {
+                x: locked.x + (isLocked("x") ? 0 : snapped.by.x),
+                y: locked.y + (isLocked("y") ? 0 : snapped.by.y),
+            };
+        };
         follow(
             event,
-            (point) => {
-                const at = canvas.toCanvas(point);
-                canvas.move(moved, { x: at.x - start.x, y: at.y - start.y }, false);
-            },
+            (point, step) => canvas.move(moved, shiftOf(point, step), false),
             (isMoved, step) => {
+                // settle the move, else select the shape alone
                 if (isMoved) {
-                    const at = canvas.toCanvas(pointOf(step, view));
-                    canvas.move(moved, { x: at.x - start.x, y: at.y - start.y }, true);
+                    canvas.move(moved, shiftOf(pointOf(step, view), step), true);
                     canvas.commit();
                 } else if (!event.shiftKey) {
                     canvas.select([id]);
                 }
+                canvas.showGuides([]);
             },
         );
     }
@@ -1247,21 +1331,29 @@ function pressWith(
     }
     // draw a box, note, text or frame over a dragged box, or a click's default size
     else if (tool === "box" || tool === "note" || tool === "text" || tool === "frame") {
-        const preview = (point: CanvasPoint) => {
-            const draft = canvas.draft(tool, CanvasState.around([start, point]));
-            canvas.preview([{ ...draft, id: DRAFT }]);
+        const snap = canvas.snapper(new Set());
+        const spanned = (screen: CanvasPoint, step: PointerEvent): CanvasBox => {
+            // snap the far corner, then square the box with Shift
+            const end = snapPoint(canvas, snap, canvas.toCanvas(screen), step);
+            const side = Math.max(Math.abs(end.x - start.x), Math.abs(end.y - start.y));
+            const squared = {
+                x: start.x + Math.sign(end.x - start.x) * side,
+                y: start.y + Math.sign(end.y - start.y) * side,
+            };
+
+            return CanvasState.around([start, step.shiftKey ? squared : end]);
         };
         follow(
             event,
-            (point) => preview(canvas.toCanvas(point)),
+            (point, step) =>
+                canvas.preview([{ ...canvas.draft(tool, spanned(point, step)), id: DRAFT }]),
             (isMoved, step) => {
                 // create the shape the drag spans, or a default one at the press
-                const end = canvas.toCanvas(pointOf(step, view));
+                const box = spanned(pointOf(step, view), step);
+                canvas.showGuides([]);
                 canvas.revert();
                 canvas.use("select");
-                canvas.create(
-                    canvas.draft(tool, isMoved ? CanvasState.around([start, end]) : start),
-                );
+                canvas.create(canvas.draft(tool, isMoved ? box : start));
             },
         );
     }
@@ -1286,14 +1378,28 @@ function pressWith(
                 endHead: "arrow" as const,
             },
         });
+        const reached = (screen: CanvasPoint, step: PointerEvent): CanvasPoint => {
+            // turn the line in steps with Shift
+            const point = canvas.toCanvas(screen);
+            const angle = Math.atan2(point.y - start.y, point.x - start.x);
+            const length = Math.hypot(point.x - start.x, point.y - start.y);
+            const stepped = CanvasState.stepped(angle);
+
+            return step.shiftKey
+                ? {
+                      x: start.x + Math.cos(stepped) * length,
+                      y: start.y + Math.sin(stepped) * length,
+                  }
+                : point;
+        };
         follow(
             event,
-            (point) => canvas.preview([{ ...arrowTo(canvas.toCanvas(point)), id: DRAFT }]),
+            (point, step) => canvas.preview([{ ...arrowTo(reached(point, step)), id: DRAFT }]),
             (isMoved, step) => {
                 canvas.revert();
                 canvas.use("select");
                 if (isMoved) {
-                    canvas.create(arrowTo(canvas.toCanvas(pointOf(step, view))));
+                    canvas.create(arrowTo(reached(pointOf(step, view), step)));
                 }
             },
         );
@@ -1345,25 +1451,68 @@ function dragHandle(
     }
     const before = canvas.box(shape);
     const isEnd = handle === "start" || handle === "end";
-    const settle = (point: CanvasPoint): void => {
+    const snap = canvas.snapper(new Set([shape.id]));
+    const settle = (point: CanvasPoint, step: PointerEvent): void => {
         const { form } = shape;
+        // move an arrow's end, bound to the shape under it
         if (isEnd && form.kind === "arrow") {
             const end = canvas.endAt(shape, point);
             canvas.preview([
                 { ...shape, form: handle === "start" ? { ...form, start: end } : { ...form, end } },
             ]);
-        } else if (!isEnd) {
-            canvas.resize(
-                shape,
-                before,
-                HANDLES.find((each) => each === handle) ?? "bottom-right",
-                point,
+        }
+        // snap the handle of an upright shape, and keep its ratio with Shift
+        else if (!isEnd) {
+            const side = present(
+                HANDLES.find((each) => each === handle),
+                `the handle '${handle}'`,
             );
+            const at = shape.rotation === 0 ? snapPoint(canvas, snap, point, step) : point;
+            canvas.resize(shape, before, side, at, step.shiftKey);
         }
     };
     follow(
         event,
-        (point) => settle(canvas.toCanvas(point)),
+        (point, step) => settle(canvas.toCanvas(point), step),
+        (isMoved) => {
+            canvas.showGuides([]);
+            if (isMoved) {
+                canvas.commit();
+            } else {
+                canvas.revert();
+            }
+        },
+    );
+}
+
+/** Turn the selection around its middle, in steps with Shift. */
+function rotateFrom(
+    event: PointerEvent & { readonly currentTarget: HTMLElement },
+    canvas: CanvasState,
+    start: CanvasPoint,
+): void {
+    // read the shapes to turn, and the angle of the press from their middle
+    const selection = canvas.selection();
+    const rotated = canvas.movable(selection).filter((shape) => CanvasState.isRotatable(shape));
+    const box = canvas.selected(selection);
+    if (box === undefined || rotated.length === 0) {
+        return;
+    }
+    const middle = CanvasState.center(box);
+    const first = Math.atan2(start.y - middle.y, start.x - middle.x);
+    const [lone] = rotated;
+    const base = rotated.length === 1 && lone !== undefined ? lone.rotation : 0;
+
+    // turn by the angle swept, a lone shape to whole steps with Shift
+    follow(
+        event,
+        (screen, step) => {
+            // read the angle from the press, then turn
+            const point = canvas.toCanvas(screen);
+            const swept = Math.atan2(point.y - middle.y, point.x - middle.x) - first;
+            const angle = step.shiftKey ? CanvasState.stepped(base + swept) - base : swept;
+            canvas.rotate(rotated, middle, angle);
+        },
         (isMoved) => (isMoved ? canvas.commit() : canvas.revert()),
     );
 }
@@ -1380,6 +1529,31 @@ function shapeOf(target: EventTarget | null): string | undefined {
     return target instanceof Element
         ? (target.closest("[data-shape]")?.getAttribute("data-shape") ?? undefined)
         : undefined;
+}
+
+/** Decide whether a gesture leaves snapping off: while Mod is held, as common drawing tools do. */
+function isUnsnapped(event: PointerEvent): boolean {
+    return event.metaKey || event.ctrlKey;
+}
+
+/** Snap a canvas point by a gesture's snapper, showing the lines it meets. */
+function snapPoint(
+    canvas: CanvasState,
+    snap: (box: CanvasBox) => CanvasSnap,
+    point: CanvasPoint,
+    step: PointerEvent,
+): CanvasPoint {
+    // leave the point where it is while Mod is held
+    if (isUnsnapped(step)) {
+        canvas.showGuides([]);
+        return point;
+    }
+
+    // snap it as a box without size
+    const snapped = snap({ ...point, width: 0, height: 0 });
+    canvas.showGuides(snapped.guides);
+
+    return { x: point.x + snapped.by.x, y: point.y + snapped.by.y };
 }
 
 /** Read a pointer's point in an element's box. */
