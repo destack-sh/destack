@@ -39,7 +39,7 @@ import {
     relation,
 } from "@destack/access";
 import { TestAccess } from "@destack/access/test";
-import { RequestId, Scope, type Subject } from "@destack/sync";
+import { ObjectReference, RequestId, Scope, type Subject } from "@destack/sync";
 import { TestDatabase } from "@destack/db/test";
 import type { DatabaseConnection } from "@destack/db/database";
 import { BrowserSimulation } from "@destack/environment/browser/simulation";
@@ -59,7 +59,6 @@ import { ObjectStore, implementPackage } from "../server/index.ts";
 import { serveNotes, spaceId } from "../../tests/fixture/device.ts";
 import { space, spacePrincipal, openSpace } from "../test/space.ts";
 import { draft, memo, memosPackage, panel, sticky, user } from "../../tests/fixture/local.ts";
-import { selection } from "../selection/index.ts";
 import { note, notebook, notesPackage } from "../test/note.ts";
 import { cycle, issue, milestone, team, trackerPackage } from "../test/tracker.ts";
 import objectPackage from "../package.ts";
@@ -178,7 +177,7 @@ test("replace a local object on conflict, at once across tabs", async () => {
 
     // open two tabs of one browser sharing one device worker
     const environment = new BrowserSimulation(simulation).environment("browser");
-    const objects = { notebook, note, selection };
+    const objects = { notebook, note, pick };
     const caller = principal.user.reference("universe", alice);
     const browser = principal.device.reference("universe", Identifier.create("device", world));
     const worker = deviceWorker({
@@ -211,9 +210,9 @@ test("replace a local object on conflict, at once across tabs", async () => {
         scope: spaceId,
         id,
     });
-    const set = (id: string) => first.selection.set({ entry: "entry-1", items: [reference(id)] });
+    const set = (id: string) => first.pick.set({ entry: "entry-1", items: [reference(id)] });
     await Promise.all([set("draft"), set("ship")]);
-    const selections = second.selection.findMany().subscribe();
+    const selections = second.pick.findMany().subscribe();
     await selections.ready;
 
     // expect the second tab to read the one selection, replaced
@@ -1191,6 +1190,30 @@ async function openOwnScope() {
         world,
     };
 }
+
+/** The objects a tab of this device picks under a key, the latest replacing the one before. */
+const pick = defineObject(
+    {
+        name: "pick",
+        plural: "picks",
+        title: t`${plural(argument("count"), { one: "Pick", other: "Picks" })}`,
+        scope: device,
+        storage: "local",
+        fields: {
+            entry: field.string().immutable(),
+            items: field.json(schema.array(ObjectReference)),
+        },
+        constraints: { entry: { kind: "index", on: ["scope", "entry"], unique: true } },
+        access: {
+            permissions: {
+                read: through("device", "use"),
+                create: through("device", "use"),
+                write: through("device", "use"),
+            },
+        },
+    },
+    (method) => ({ set: method.create({ onConflict: { key: "entry", update: ["items"] } }) }),
+);
 
 /** Cards of a space, read by whoever reads the space, nested under each other. */
 const card = defineObject(

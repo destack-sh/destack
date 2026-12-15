@@ -1432,21 +1432,6 @@
             "locations": ["src/access/relationship.ts"],
             "translation": ".input {$count :number} .match $count one {{Relação}} * {{Relações}}"
         },
-        "u75uopk2ub6u": {
-            "source": [
-                ".input {$count :number}",
-                ".match $count",
-                "one {{Selection}}",
-                "* {{Selections}}"
-            ],
-            "locations": ["src/selection/selection.ts"],
-            "translation": [
-                ".input {$count :number}",
-                ".match $count",
-                "one {{Seleção}}",
-                "* {{Seleções}}"
-            ]
-        },
         "udjcxby5ke5p": {
             "source": "today",
             "context": "option",
