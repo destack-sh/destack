@@ -302,9 +302,13 @@ export class SortableState {
         });
         this.#marked = createMemo(
             () => {
-                this.#mounts.items();
+                // follow the mounts only while a drag aims at a list
+                const aim = target();
+                if (aim?.kind === "list") {
+                    this.#mounts.items();
+                }
 
-                return this.#markedOf(target());
+                return this.#markedOf(aim);
             },
             {
                 equals: (previous, next) =>
@@ -316,10 +320,10 @@ export class SortableState {
         this.#rooms = createMemo(() => {
             // make none without a drag, and with a line
             const aim = target();
-            this.#mounts.items();
             if (manager.item() === undefined || this.properties.indicator !== "gap") {
                 return STILL;
             }
+            this.#mounts.items();
 
             return this.#roomsAt(aim);
         });
