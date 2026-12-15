@@ -308,6 +308,8 @@ export const VERBS: ReadonlySet<string> = new Set([
     "pointerUp",
     "wheel",
     "press",
+    "keyDown",
+    "keyUp",
     "type",
     "compose",
     "fill",
@@ -616,7 +618,7 @@ export const Scenario = {
                 .filter((name) => !warmed.has(name)),
         );
 
-        // set them to one, as Go's -benchtime=1x does
+        // set them to one (Go's -benchtime=1x)
         return Object.fromEntries(
             Object.entries(scenario.parameters).map(([name, value]) => [
                 name,
@@ -720,7 +722,7 @@ function requireSteps(
     when: readonly unknown[],
     interaction: Interaction | undefined,
 ): void {
-    // parse each step as its first repetition takes it, as the set step or the interaction's
+    // parse each step as its first repetition takes it
     for (const entry of when) {
         const step = Reference.repeat(Operation.step(entry), 0);
         (isSetStep(step)
