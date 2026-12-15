@@ -207,8 +207,6 @@ export interface ObjectListOptions<Row extends ObjectRow> {
     readonly groups: Accessor<readonly ObjectGroup<Row>[]>;
     /** Change the view, such as folding a group. */
     readonly onViewChange: (view: ObjectView) => void;
-    /** Move an object into a group, after another of its objects or first, none where none move. */
-    readonly onMove?: (row: Row, group: ObjectGroup<Row>, after: string | null) => void;
     /** Open an object. */
     readonly onOpen?: (row: Row) => void;
     /** Select objects, replacing the selection. */
@@ -239,6 +237,7 @@ export class ObjectListState<Row extends ObjectRow> {
         // read the person's language, the time and how the objects present themselves
         const locale = useLocale();
         const context = useActionContext();
+        const actions = useActions();
         const appearance = useAppearance(options.object);
         this.object = options.object;
         this.#options = options;
@@ -299,10 +298,30 @@ export class ObjectListState<Row extends ObjectRow> {
             return rows;
         });
 
+        // move objects into a group by the type's move action, where the type moves its objects
+        const action =
+            options.object.methods["move"] === undefined
+                ? undefined
+                : options.object.action("move");
+        const move =
+            action === undefined
+                ? undefined
+                : ({ ids, section, previous }: GridListMove) => {
+                      // give the group's values, the moved objects, and the object they go after
+                      const target = present(action.call?.target, "the move action's target");
+                      actions.apply(action, this.grid.element ?? null, {
+                          ...options.object.defaults(
+                              options.view(),
+                              context(),
+                              this.group(section),
+                          ),
+                          [target]: ids.map((id) => this.reference(id)),
+                          after: previous ?? null,
+                      });
+                  };
+
         // list each shown group's objects, none for a folded group or one with groups inside,
         //  heading each group only where the view groups
-        const groupOf = (key: string) => this.group(key);
-        const rowOf = (id: string) => this.row(id);
         const isHidden = (group: ObjectGroup<Row>): boolean =>
             group.outer !== undefined &&
             (this.isCollapsed(group.outer.key) || isHidden(group.outer));
@@ -343,16 +362,7 @@ export class ObjectListState<Row extends ObjectRow> {
             },
             reference: (id) => this.reference(id),
             onAction: (row) => options.onOpen?.(row),
-            get onMove() {
-                const move = options.onMove;
-
-                return move === undefined
-                    ? undefined
-                    : ({ id, section, next }: GridListMove) => {
-                          const group = groupOf(section);
-                          move(rowOf(id), group, group.after(id, next));
-                      };
-            },
+            onMove: move,
         });
 
         // follow the object the person is at

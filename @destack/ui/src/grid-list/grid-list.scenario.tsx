@@ -361,16 +361,14 @@ export const gridListReading = defineScenario({
             hasStickyHeadings: true,
             shouldFocusOnHover: true,
             onAction: ({ title }) => setOpened(title),
-            onMove: ({ id, section, next }) =>
+            onMove: ({ ids, section, next }) =>
                 setBooks((all) => {
-                    // take the book out, then put it before its neighbour
-                    const others = all.filter(({ title }) => title !== id);
+                    // take the books out, then put them before their neighbour
+                    const others = all.filter(({ title }) => !ids.includes(title));
                     const at = others.findIndex(({ title }) => title === next);
+                    const moved = ids.map((title) => ({ title, shelf: section }));
 
-                    return others.toSpliced(at === -1 ? others.length : at, 0, {
-                        title: id,
-                        shelf: section,
-                    });
+                    return others.toSpliced(at === -1 ? others.length : at, 0, ...moved);
                 }),
         });
 

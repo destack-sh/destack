@@ -634,15 +634,12 @@ export class GridListState<Item> {
             return;
         }
 
-        // place the first after the nearest item before that stays, and each after the one before
+        // place them after the nearest item before that stays
         const items = this.#itemsIn(section);
         const at = after === undefined ? -1 : items.indexOf(after);
         const next = items.slice(at + 1).find((key) => !moving.has(key));
-        let previous = items.slice(0, at + 1).findLast((key) => !moving.has(key));
-        for (const key of keys) {
-            this.#options.onMove?.({ id: key, section, previous, next });
-            previous = key;
-        }
+        const previous = items.slice(0, at + 1).findLast((key) => !moving.has(key));
+        this.#options.onMove?.({ ids: keys, section, previous, next });
     }
 
     /** Move an item and the selection it is in past the next item, or into the next section. */
@@ -741,6 +738,11 @@ export class GridListState<Item> {
                       (most, row) => Math.max(most, row.kind === "cells" ? row.keys.length : 0),
                       1,
                   );
+    }
+
+    /** The grid list's element, absent before it renders. */
+    get element(): HTMLElement | undefined {
+        return this.#root;
     }
 
     /** Follow the grid element, which a grid list without a viewport measures. */
@@ -931,15 +933,15 @@ interface GridListRowIndex {
 /** How a grid list orders the items of a section: by hand, or by an order its owner applies. */
 export type GridListOrder = "manual" | "sorted";
 
-/** A move a person made: the item, the section it lands in and the items it lands between. */
+/** A move a person made: the items, the section they land in and the items they land between. */
 export interface GridListMove {
-    /** The key of the moved item. */
-    readonly id: string;
-    /** The key of the section it lands in. */
+    /** The keys of the moved items, in their order. */
+    readonly ids: readonly string[];
+    /** The key of the section they land in. */
     readonly section: string;
-    /** The key of the item before it in the section, undefined at its start. */
+    /** The key of the item before them in the section, undefined at its start. */
     readonly previous: string | undefined;
-    /** The key of the item after it in the section, undefined at its end. */
+    /** The key of the item after them in the section, undefined at its end. */
     readonly next: string | undefined;
 }
 
@@ -967,7 +969,7 @@ export interface GridListOptions<Item> extends CollectionOptions<Item> {
     readonly reference?: ((key: string) => ObjectReference | undefined) | undefined;
     /** Handle an item being opened with a press or Enter. */
     readonly onAction?: ((item: Item) => void) | undefined;
-    /** Handle each item a drag or keys move, absent to leave the items in place. */
+    /** Handle the items a drag or keys move together, absent to leave the items in place. */
     readonly onMove?: ((move: GridListMove) => void) | undefined;
     /** How the sections order their items, by hand by default. */
     readonly order?: GridListOrder | undefined;

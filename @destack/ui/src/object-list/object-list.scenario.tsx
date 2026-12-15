@@ -6,12 +6,11 @@ import {
     defineObject,
     field,
     nested,
-    type ObjectGroup,
     type ObjectView,
 } from "@destack/object";
 import { defineScenario } from "@destack/scenario";
 import { schema } from "@destack/schema";
-import { Scope } from "@destack/sync";
+import { ObjectReference, Scope } from "@destack/sync";
 import { color, radius, space, stroke } from "@destack/theme/tokens.stylex";
 import { createSignal, type JSX, omit, onCleanup, useActions } from "@destack/view";
 import { viewInteraction } from "@destack/view/scenario";
@@ -106,7 +105,7 @@ const note = defineObject({
             })
             .labeled(t.context("label")`Stage`),
     },
-    traits: [nested({ in: "self", optional: true, delete: "trash", add: "write" })],
+    traits: [nested({ in: "self", optional: true, delete: "trash", add: "write", move: "write" })],
 });
 
 /** A note as the list reads it. */
@@ -202,15 +201,29 @@ function Notes(properties: { readonly notes: readonly Note[] }): JSX.Element {
         }),
     );
 
-    // move a note into a group's stage, after another note or first
-    const move = (row: Note, group: ObjectGroup<Note>, after: string | null) => {
-        // take the group's stage, then place the note after the one given
-        const stage = schema.enum(STAGES).parse(group.value);
-        const moved = { ...row, stage };
-        const others = notes().filter((each) => each.id !== row.id);
-        const index = after === null ? 0 : others.findIndex((each) => each.id === after) + 1;
-        setNotes([...others.slice(0, index), moved, ...others.slice(index)]);
-    };
+    // move notes into a group's stage, after another note or first
+    onCleanup(
+        actions.handle(note.action("move"), {
+            run: ({ values }) => {
+                // take the group's stage, then place the notes after the one given
+                const stage = schema.enum(STAGES).parse(values["stage"]);
+                const ids = new Set(
+                    schema
+                        .array(ObjectReference)
+                        .parse(values["target"])
+                        .map(({ id }) => id),
+                );
+                const after = schema.string().nullable().parse(values["after"]);
+                const moved = notes().flatMap((each) =>
+                    ids.has(each.id) ? [{ ...each, stage }] : [],
+                );
+                const others = notes().filter((each) => !ids.has(each.id));
+                const index =
+                    after === null ? 0 : others.findIndex((each) => each.id === after) + 1;
+                setNotes([...others.slice(0, index), ...moved, ...others.slice(index)]);
+            },
+        }),
+    );
 
     // list the notes by the view
     const list = new ObjectListState({
@@ -218,7 +231,6 @@ function Notes(properties: { readonly notes: readonly Note[] }): JSX.Element {
         view,
         groups,
         onViewChange: setView,
-        onMove: move,
         onOpen: (row) => setOpened(row.title),
     });
 
