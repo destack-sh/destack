@@ -88,12 +88,16 @@ test("read app and repository links", () => {
     ).toEqual([
         undefined,
         undefined,
-        { kind: "app", installation: { name: "notes", space: "home", handle: "ada" } },
+        { kind: "app", installation: { name: "notes", space: "home", handle: "ada" }, path: "" },
         { kind: "repository", handle: "ada", name: "home", path: "" },
         { kind: "repository", handle: "ada", name: "home", path: "/info/refs" },
         { kind: "repository", handle: "ada", name: "home", path: "/git-receive-pack" },
         undefined,
-        undefined,
+        {
+            kind: "app",
+            installation: { name: "notes", space: "home", handle: "ada" },
+            path: "/edit",
+        },
         undefined,
         undefined,
         undefined,

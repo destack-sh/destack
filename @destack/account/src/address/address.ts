@@ -88,10 +88,12 @@ export type UniversePath = "issuer" | "link" | "npm" | "schema" | "mcp" | "packa
 /** A link at the universe's origin: an account's app or repository. */
 export type UniverseLink =
     | {
-          /** An app, at `/@<handle>/<space>/<app>`, redirecting to its installation. */
+          /** An app's view at `/@<handle>/<space>/<app>/<path>`. */
           readonly kind: "app";
           /** The installation the link opens. */
           readonly installation: InstallationOrigin;
+          /** The path of the view below the installation's origin, such as `/board`, or empty. */
+          readonly path: string;
       }
     | {
           /** A Git repository, at `/@<handle>/<name>.git`, forwarded to its registry. */
@@ -167,7 +169,7 @@ export class UniverseOrigin {
         return undefined;
     }
 
-    /** Read the app or repository link a path holds below `/@<handle>`. */
+    /** Read the app view or repository link a path holds below `/@<handle>`. */
     static link(pathname: string): UniverseLink | undefined {
         // split the path below its `@`
         const [handle, space, name, ...rest] = pathname.replace(/\/$/u, "").split("/").slice(1);
@@ -185,16 +187,17 @@ export class UniverseOrigin {
 
             return { kind: "repository", handle: account, name: repository.data, path };
         }
-        // read an app
+        // read an app with the path of its view below it
         else if (
             isHandle &&
             space !== undefined &&
             name !== undefined &&
-            rest.length === 0 &&
             SpaceName.safeParse(space).success &&
             InstallationName.safeParse(name).success
         ) {
-            return { kind: "app", installation: { name, space, handle: account } };
+            const path = rest.length === 0 ? "" : `/${rest.join("/")}`;
+
+            return { kind: "app", installation: { name, space, handle: account }, path };
         }
 
         return undefined;
@@ -451,6 +454,32 @@ export const InstallationOrigin = {
             left.protocol === right.protocol &&
             left.port === right.port
         );
+    },
+
+    /** Write the origin of another installation of a URL's space, on its domain and port. */
+    sibling(url: URL, name: string): string {
+        // read the URL's installation
+        const [label = "", ...domain] = url.hostname.split(".");
+        const origin = present(
+            InstallationOrigin.parse(label),
+            `the installation of '${url.host}'`,
+        );
+        if (origin.digest !== undefined) {
+            throw new TypeError(`origin '${url.host}' is invalid: its branch is a digest`);
+        }
+
+        // write the other installation's label in its place
+        const { space, handle, branch } = origin;
+        const sibling = new URL(url.origin);
+        const formatted = InstallationOrigin.format({
+            space,
+            handle,
+            name,
+            ...(branch === undefined ? {} : { branch }),
+        });
+        sibling.hostname = [formatted, ...domain].join(".");
+
+        return sibling.origin;
     },
 };
 

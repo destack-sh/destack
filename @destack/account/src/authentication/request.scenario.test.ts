@@ -512,7 +512,7 @@ test("grant signed installation requests", async () => {
                 permissions: [{ entry: asked, within: "home", description }],
             },
         },
-        callback: [`${origin}/.destack/open`, "state-1", true],
+        callback: [`${origin}/.destack/callback`, "state-1", true],
         granted: [[asked], true],
         again: [`${ORIGIN}/consent`, 200],
     });
@@ -539,7 +539,7 @@ test("grant normal permissions without consent", async () => {
         grants,
         delegate: recorded?.delegate,
     }).toEqual({
-        returned: [`${origin}/.destack/open`, true],
+        returned: [`${origin}/.destack/callback`, true],
         grants: [{ permissions: [asked], sessionId: null }],
         delegate: notes,
     });
@@ -741,7 +741,7 @@ async function grantAsker(
     const parameters = {
         response_type: "code",
         client_id: origin,
-        redirect_uri: `${origin}/.destack/open`,
+        redirect_uri: `${origin}/.destack/callback`,
         scope: "openid profile",
         state: "state-1",
         code_challenge: "c".repeat(43),

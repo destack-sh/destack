@@ -287,7 +287,7 @@ export class OAuthClient {
         }
     }
 
-    /** Refuse a redirect the client did not register, its loopback or its origin's open path. */
+    /** Refuse a redirect the client did not register, its loopback or its origin's callback. */
     requireRedirect(uri: string): void {
         // match a registered redirect exactly
         const { registration } = this;
@@ -296,12 +296,12 @@ export class OAuthClient {
                 throw OAuthError.of("REQUEST_INVALID", "redirect_uri is invalid: not registered");
             }
         }
-        // match an installation origin's open path exactly
+        // match an installation origin's callback exactly
         else if (registration.kind === "installation") {
-            if (uri !== `${registration.origin}${OriginPath.open}`) {
+            if (uri !== `${registration.origin}${OriginPath.callback}`) {
                 throw OAuthError.of(
                     "REQUEST_INVALID",
-                    "redirect_uri is invalid: not the origin's open path",
+                    "redirect_uri is invalid: not the origin's callback",
                 );
             }
         }
