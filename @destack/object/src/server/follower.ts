@@ -276,7 +276,7 @@ export class Follower implements Audience {
     }
 
     /** Report whether the candidates match exactly. */
-    isExact(table: Table, permission?: string, scopes?: readonly string[]): boolean {
+    isExact(table: Table, permission?: string, scopes?: "every" | readonly string[]): boolean {
         // leave replica records and unlisted tables to their SQL conditions
         const listed = this.#listed(table, permission);
         if (listed === "query" || listed === "none") {
@@ -287,6 +287,7 @@ export class Follower implements Audience {
             this.#isElsewhere(listed.object) ||
             this.#authorization.isTarget(listed.object) ||
             scopes === undefined ||
+            scopes === "every" ||
             scopes.length === 0 ||
             !scopes.every((scope) => scope === this.#scope)
         ) {

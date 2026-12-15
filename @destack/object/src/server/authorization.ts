@@ -165,7 +165,10 @@ export class Authorization extends access.Authorization {
             required === undefined
                 ? undefined
                 : this.authorizer.exact(this.snapshot, required, this.access, table);
-        if (permissionRows === undefined || (required !== undefined && requiredRows === undefined)) {
+        if (
+            permissionRows === undefined ||
+            (required !== undefined && requiredRows === undefined)
+        ) {
             return undefined;
         }
 

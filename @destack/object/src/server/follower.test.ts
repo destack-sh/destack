@@ -29,9 +29,9 @@ import type { DatabaseConnection } from "@destack/db/database";
 import { ObjectStore } from "./index.ts";
 import { TestObjectStore, testBuiltin } from "../test/index.ts";
 import { implementPackage } from "./implementation.ts";
-import { space as fixtureSpace } from "../test/space.ts";
-import { notesPackage, notebook as fixtureNotebook } from "../test/note.ts";
-import { spaceId as fixtureSpaceId } from "../../tests/fixture/device.ts";
+import * as spaceFixture from "../test/space.ts";
+import * as noteFixture from "../test/note.ts";
+import * as deviceFixture from "../../tests/fixture/device.ts";
 import { users } from "../../tests/fixture/user.ts";
 import { TestRemote } from "../test/publisher.ts";
 import type { ObjectRemote } from "../replica/remote.ts";
@@ -1339,33 +1339,39 @@ test("report exact candidates for scope-wide access within the followed scope", 
     const alice = principal.user.reference(Scope.universe.id, users.alice);
     const bob = principal.user.reference(Scope.universe.id, users.bob);
     const served = await TestObjectStore.open({
-        packages: [await testBuiltin(implementPackage(notesPackage, {}))],
-        scope: fixtureSpace.reference(Scope.universe.id, fixtureSpaceId),
+        packages: [await testBuiltin(implementPackage(noteFixture.notesPackage, {}))],
+        scope: spaceFixture.space.reference(Scope.universe.id, deviceFixture.spaceId),
         owners: [alice],
     });
     onTestFinished(() => served[Symbol.asyncDispose]());
     const ownerFollower = await Follower.of(
         served.store,
-        fixtureSpaceId,
+        deviceFixture.spaceId,
         AccessContext.of(Caller.of(alice), served.environment.clock.now()),
     );
     const bobFollower = await Follower.of(
         served.store,
-        fixtureSpaceId,
+        deviceFixture.spaceId,
         AccessContext.of(Caller.of(bob), served.environment.clock.now()),
     );
 
     // report exact only when the caller holds the permission across the followed scope alone
     expect({
-        ownerInScope: ownerFollower.isExact(fixtureNotebook.table, undefined, [fixtureSpaceId]),
-        ownerWithoutScopes: ownerFollower.isExact(fixtureNotebook.table),
-        ownerOtherScope: ownerFollower.isExact(fixtureNotebook.table, undefined, [
+        ownerInScope: ownerFollower.isExact(noteFixture.notebook.table, undefined, [
+            deviceFixture.spaceId,
+        ]),
+        ownerWithoutScopes: ownerFollower.isExact(noteFixture.notebook.table),
+        ownerEveryScope: ownerFollower.isExact(noteFixture.notebook.table, undefined, "every"),
+        ownerOtherScope: ownerFollower.isExact(noteFixture.notebook.table, undefined, [
             Scope.universe.id,
         ]),
-        bobInScope: bobFollower.isExact(fixtureNotebook.table, undefined, [fixtureSpaceId]),
+        bobInScope: bobFollower.isExact(noteFixture.notebook.table, undefined, [
+            deviceFixture.spaceId,
+        ]),
     }).toEqual({
         ownerInScope: true,
         ownerWithoutScopes: false,
+        ownerEveryScope: false,
         ownerOtherScope: false,
         bobInScope: false,
     });
