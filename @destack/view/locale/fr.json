@@ -490,12 +490,6 @@
             "locations": ["src/setting/display.ts"],
             "translation": "Police"
         },
-        "qhdm0ccvskev": {
-            "source": "Command palette",
-            "context": "title",
-            "locations": [],
-            "translation": "Palette de commandes"
-        },
         "rweb7q2g1y90": {
             "source": "Enter a date",
             "locations": ["src/form/form.ts"],
