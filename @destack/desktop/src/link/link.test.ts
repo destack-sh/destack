@@ -49,7 +49,7 @@ test("route each universe by its scheme", () => {
 
 test("read a location's view", () => {
     // navigate from a space's origin and from a view's origin
-    const space = new URL("http://personal--florian.localhost:7470/.destack/open");
+    const space = new URL("http://personal--florian.localhost:7470/");
     const notes = new URL("http://notes--personal--florian.localhost:7470/home");
     const navigations: readonly (readonly [URL, string])[] = [
         [space, "http://notes--personal--florian.localhost:7470/editor?token=code&target=x"],
