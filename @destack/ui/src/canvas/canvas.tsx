@@ -469,10 +469,21 @@ export function CanvasViewport(properties: CanvasElementProperties): JSX.Element
             return;
         }
         event.currentTarget.focus();
+
+        // find the shape a secondary press is on
+        const id = event.button === 2 ? shapeOf(target) : undefined;
+
+        // pan by the middle button, Space or the hand
         if (event.button === 1 || isSpaceHeld || canvas.tool() === "hand") {
             panFrom(event, canvas);
-        } else if (event.button === 0) {
+        }
+        // do what the tool does with the main button
+        else if (event.button === 0) {
             pressWith(event, canvas);
+        }
+        // select a shape outside the selection with the secondary button, which its menu acts on
+        else if (event.button === 2 && id !== undefined && !canvas.selection().includes(id)) {
+            canvas.select([id]);
         }
     };
 
