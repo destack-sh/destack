@@ -363,8 +363,7 @@ async function openComputers() {
     return { world, relay, source, caller, called, calling, call };
 }
 
-// TODO #Robustness: unskip the transfer move test once it runs under CI's 60 s limit
-test.skip("move a space between computers", async () => {
+test("move a space between computers", async () => {
     // store a file in another bucket of the source space and answer a first call
     const { world, relay, source, caller, called, calling, call } = await openComputers();
     const files = await source.computer.provision(source.space, {
@@ -377,11 +376,11 @@ test.skip("move a space between computers", async () => {
     ).put("notes/a.txt", "first");
     const first = await call("/first");
 
-    // cut the source computer off the relay, so its peers neither call nor capture it
+    // cut the source computer off the relay
     const { network } = world.simulation;
     network.partition(source.node, relay.computer.node);
 
-    // move the space as its owner, stepped up to a second factor, which the caller cannot capture
+    // move the space as its owner, with a second factor
     const owner = await steppedUp(source.computer, source.space);
     const target = caller.computer.machine.id;
     const stuck = await owner.transfer.create({
@@ -482,6 +481,7 @@ test.skip("move a space between computers", async () => {
                 message: "the machine is unavailable: disconnected",
                 reason: "MACHINE_UNAVAILABLE",
                 domain: "@destack/relay",
+                retryAfter: 1000,
             },
         ],
         ended: { outcome: "cancelled" },
@@ -778,7 +778,7 @@ test("release sockets after a move", async () => {
     connection.close("the space moved");
     await source.simulation.idle();
 
-    // refuse nothing at the close, as the move released the socket on the source
+    // refuse nothing at the close
     expect(source.takeRefusals()).toEqual([]);
 });
 
@@ -1101,7 +1101,7 @@ test("move again after a cancel", async () => {
         source.machine.environment,
     );
 
-    // move the space to the target, which the owner cancels once the target took it over and before it places it
+    // move the space, and cancel it after the target takes over
     const created = await owner.transfer.create({
         spaceId: ids.space,
         id: Identifier.create("transfer", source.machine.environment),
@@ -1231,8 +1231,7 @@ test("collect snapshot blobs", async () => {
             }),
     );
 
-    // collect the stray blob a grace past its lease, then the snapshot's blob a grace after the snapshot expires,
-    //  leaving the blobs main and the revisions refer to, and the call segments' locked packs
+    // collect the stray blob, then the snapshot's blob, each a grace after it lapses
     await fixture.simulation.jump(start + blobs.leaseMilliseconds + 1);
     await fixture.simulation.jump(fixture.simulation.clock.now() + GRACE_MILLISECONDS);
     const leased = await Array.fromAsync(blobs.storage.packs());
