@@ -3,8 +3,12 @@ export const OriginPath = {
     /** The root of the reserved paths. */
     root: "/.destack",
 
-    /** Open an address, or finish a sign-in the issuer returns to with its code. */
-    open: "/.destack/open",
+    /** Finish a sign-in its authorization server returns to with a code (RFC 6749 3.1.2). */
+    callback: "/.destack/callback",
+    /** Authorize an app of the space for the person as its Home (RFC 6749 3.1). */
+    authorize: "/.destack/authorize",
+    /** Exchange the person's session for an app's session as its space's Home (RFC 8693). */
+    token: "/.destack/token",
     /** Ask for a permission or a fresh sign-in, then return to the page. */
     request: "/.destack/request",
     /** Close the window a request opened, telling the page that opened it. */
