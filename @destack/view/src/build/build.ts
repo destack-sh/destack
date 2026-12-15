@@ -71,8 +71,8 @@ const SCENARIO_ENTRYPOINT = "./scenario";
 /** The directory of the assets an output emits, as the build names them. */
 const ASSET_DIRECTORY = "asset/";
 
-/** The package's own island modules an islands page loads, as Vite globs them. */
-const ISLAND_MODULES = ["/**/islands/*.{tsx,jsx}", "!**/node_modules/**"];
+/** The island modules below a package's sources that an islands page loads, as Vite globs them. */
+const ISLAND_MODULES = ["/src/**/islands/*.{tsx,jsx}"];
 
 /** The build's StyleX rules, which each view's page links after its runtime's base styles. */
 const STYLEX = "virtual:stylex.css";

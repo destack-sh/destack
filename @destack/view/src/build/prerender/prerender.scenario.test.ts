@@ -297,6 +297,30 @@ test("prerender browser-only pages", async () => {
     });
 });
 
+test("load only the islands below a package's sources", async () => {
+    // copy the islands fixture with a nested package's island, importing a module no build resolves
+    await using islands = await PackageCopy.open(ISLANDS, compilers);
+    const { files } = simulation.environment("test");
+    const nested = join(islands.source, "tests", "fixture", "nested", "src", "islands");
+    await files.mkdir(nested, { recursive: true });
+    await files.writeTextFile(
+        join(nested, "stray.tsx"),
+        `import "@example/absent";\nexport default function Stray() {\n    return null;\n}\n`,
+    );
+
+    // build it unminified, reading which modules the page loads on demand
+    const build = await islands.build({
+        outputs: { browser: { ...OUTPUTS.browser, minify: false } },
+        mode: "release",
+    });
+    const read = async (path: string) => new TextDecoder().decode(await build.load(path));
+    const entry = present(build.manifest.outputs["browser"]?.views["site"], "the site").entrypoint;
+    const { deferred } = await imported(read, entry);
+
+    // load the package's own counter alone, the nested package's island staying out of the build
+    expect(deferred.map((path) => moduleName(path))).toEqual(["counter"]);
+});
+
 test("build a static view package as a workspace dependency", async () => {
     // copy the site into a new workspace, as a package on the engine
     const { files, process } = store.environment;
