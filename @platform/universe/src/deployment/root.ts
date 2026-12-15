@@ -38,7 +38,14 @@ const WorkerOutputs = schema.object({
 /** The outputs of a universe root, as `tofu output -json` prints them. */
 const UniverseOutputs = WorkerOutputs.extend({
     account: output(schema.string().min(1)),
-    hyperdrive: output(schema.string().min(1)),
+    server: output(
+        schema.object({
+            host: schema.string().min(1),
+            user: schema.string().min(1),
+            password: schema.string().min(1),
+            authority: schema.string().min(1),
+        }),
+    ),
     maintenance: output(schema.string().min(1)),
     files: output(schema.string().min(1)),
     files_region: output(schema.string().min(1)),
@@ -67,13 +74,25 @@ export interface WorkerOutputs {
     readonly access: AccessKey;
 }
 
+/** The universe's database server, as Hyperdrive reaches it. */
+export interface DatabaseServer {
+    /** The server's host. */
+    readonly host: string;
+    /** The user Hyperdrive connects as. */
+    readonly user: string;
+    /** The user's password. */
+    readonly password: string;
+    /** The mTLS certificate authority Hyperdrive verifies the server's certificate against. */
+    readonly authority: string;
+}
+
 /** What an applied universe root provisions. */
 export interface UniverseOutputs extends WorkerOutputs {
     /** The Cloudflare account running the universe Worker. */
     readonly account: string;
-    /** The Hyperdrive configuration the universe Worker connects through. */
-    readonly hyperdrive: string;
-    /** The Hyperdrive configuration the universe Worker creates its database through. */
+    /** The universe's database server. */
+    readonly server: DatabaseServer;
+    /** The Hyperdrive configuration the deploy creates the universe's database through. */
     readonly maintenance: string;
     /** The S3 bucket keeping the universe's files: its call events' segments and its blobs. */
     readonly files: S3Location;
@@ -282,7 +301,7 @@ export class Root {
 
         return {
             account: parsed.account.value,
-            hyperdrive: parsed.hyperdrive.value,
+            server: parsed.server.value,
             maintenance: parsed.maintenance.value,
             files: {
                 endpoint: new URL(`https://s3.${region}.amazonaws.com`),

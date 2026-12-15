@@ -31,6 +31,9 @@ const CONNECT_RETRY_MILLISECONDS = 200;
 /** The status of a Worker that cannot serve yet, such as one whose bound Worker has not started. */
 const UNAVAILABLE_STATUS = 503;
 
+/** The status workers.dev answers for a script it does not route yet. */
+const UNROUTED_STATUS = 404;
+
 /** How long a Worker may take to answer: four times the slowest local start measured, 15 s. */
 const ANSWER_MILLISECONDS = 60_000;
 
@@ -75,6 +78,7 @@ const MACHINE_MIGRATIONS = [{ tag: "v1", new_sqlite_classes: Object.values(MACHI
 
 /** The release, export and Durable Object classes each kind of script runs. */
 const SCRIPT_ENTRIES = {
+    database: { name: "@destack/universe", subpath: "./cloudflare/database", classes: [] },
     universe: {
         name: "@destack/universe",
         subpath: "./cloudflare/worker",
@@ -125,11 +129,15 @@ export interface Supply {
 /** The module the universe's bundle reads its declaration from, supplied by its deploy. */
 export const UNIVERSE_MODULE = "destack:universe";
 
-/** What a Worker script deploys: the universe, or a region's machine or its tail. */
+/** What a Worker script deploys: the universe or its database, or a region's machine or tail. */
 export type ScriptTarget =
     | {
           /** The universe's Worker. */
           readonly kind: "universe";
+      }
+    | {
+          /** The Worker a deploy runs once to create the universe's database. */
+          readonly kind: "database";
       }
     | {
           /** A managed machine's Worker, or the Tail Worker metering its traces. */
@@ -155,12 +163,13 @@ export class WorkerScript {
     static all(
         deployment: Deployment,
         universe: UniverseOutputs,
+        hyperdrive: string,
         region: (region: PlatformRegion) => RegionOutputs,
         releases: string,
     ): (readonly [WorkerScript, WranglerConfiguration])[] {
         // configure the universe binding its declaration
         const script = new WorkerScript(deployment, { kind: "universe" });
-        const scripts = [[script, script.universe(universe, releases)] as const];
+        const scripts = [[script, script.universe(universe, hyperdrive, releases)] as const];
 
         // configure each region's managed machine before the tail binding its objects
         for (const served of REGIONS) {
@@ -216,12 +225,12 @@ export class WorkerScript {
         return { modules, map };
     }
 
-    /** The service a universe prints the script's lines under: universe, or a machine's name. */
+    /** The service a universe prints the script's lines under: its kind, or a machine's name. */
     get service(): string {
-        // name the universe, a region's machine, or the Tail Worker beside it
+        // name the universe, its database Worker, a region's machine, or the Tail Worker beside it
         const { target } = this;
-        if (target.kind === "universe") {
-            return "universe";
+        if (target.kind === "universe" || target.kind === "database") {
+            return target.kind;
         } else if (target.kind === "machine") {
             return target.region.machine.name;
         } else {
@@ -233,8 +242,8 @@ export class WorkerScript {
     get name(): string {
         const target = this.target;
 
-        return target.kind === "universe"
-            ? `destack-${this.deployment.name}-universe`
+        return target.kind === "universe" || target.kind === "database"
+            ? `destack-${this.deployment.name}-${target.kind}`
             : `destack-${this.deployment.name}-${target.kind}-${target.region.code}`;
     }
 
@@ -254,9 +263,9 @@ export class WorkerScript {
         access: AccessKey,
         providers: ProviderClients,
     ): Readonly<Record<string, string>> {
-        // keep no secrets in a tail
+        // keep no keys in a tail or the database Worker
         const target = this.target;
-        if (target.kind === "tail") {
+        if (target.kind === "tail" || target.kind === "database") {
             return {};
         }
 
@@ -288,10 +297,10 @@ export class WorkerScript {
         };
     }
 
-    /** The origin the script answers at, refused for a tail. */
+    /** The origin the script answers at, refused for a tail and the database Worker. */
     get origin(): string {
         const target = this.target;
-        if (target.kind === "tail") {
+        if (target.kind === "tail" || target.kind === "database") {
             throw new Error(`'${this.name}' answers at no origin`);
         }
 
@@ -300,17 +309,18 @@ export class WorkerScript {
             : this.deployment.machineOrigin(target.region);
     }
 
-    /** Write the universe's configuration over its outputs, shipping a releases layer. */
-    universe(outputs: UniverseOutputs, releases: string): WranglerConfiguration {
+    /** Write the universe's configuration over its outputs, Hyperdrive and releases layer. */
+    universe(
+        outputs: UniverseOutputs,
+        hyperdrive: string,
+        releases: string,
+    ): WranglerConfiguration {
         return {
             ...this.#shared(),
             assets: WorkerScript.#releases(releases),
             durable_objects: { bindings: [{ name: "INSTANCE", class_name: UNIVERSE_CLASS }] },
             migrations: UNIVERSE_MIGRATIONS,
-            hyperdrive: [
-                { binding: "DATABASE", id: outputs.hyperdrive },
-                { binding: "MAINTENANCE", id: outputs.maintenance },
-            ],
+            hyperdrive: [{ binding: "DATABASE", id: hyperdrive }],
             vars: {
                 DESTACK_LOG_FORMAT: this.deployment.logFormat,
                 DESTACK_UNIVERSE: JSON.stringify(this.deployment.universe),
@@ -318,6 +328,16 @@ export class WorkerScript {
                 DESTACK_BUCKET: JSON.stringify(outputs.files),
                 DESTACK_MAIL: JSON.stringify(this.deployment.mail),
             },
+        };
+    }
+
+    /** Write the database Worker's configuration, answering on workers.dev for the deploy alone. */
+    database(outputs: UniverseOutputs, name: string): WranglerConfiguration {
+        return {
+            ...this.#shared(),
+            workers_dev: true,
+            hyperdrive: [{ binding: "MAINTENANCE", id: outputs.maintenance }],
+            vars: { DESTACK_DATABASE: name },
         };
     }
 
@@ -613,43 +633,9 @@ export class WorkerScript {
         const url = isUniverse
             ? new URL(`${issuer}/.well-known/openid-configuration`)
             : new URL("/", this.origin);
-        const { network, clock } = this.deployment.environment;
+        const { clock } = this.deployment.environment;
         const asked = clock.now();
-
-        // ask again while nothing listens yet or the script answers that it is starting, within the deadline
-        const ask = async (): Promise<{
-            readonly answered?: Response;
-            readonly retryAfter?: number;
-        }> => {
-            // request the address, a refused connection meaning workerd does not listen yet
-            const answered = await network
-                .fetch(new Request(url.href, { redirect: "manual" }))
-                .catch(() => undefined);
-            if (answered === undefined) {
-                return { retryAfter: CONNECT_RETRY_MILLISECONDS };
-            }
-
-            // ask again after the wait a starting server states, or while a Worker it binds is unavailable
-            if (answered.status === UNAVAILABLE_STATUS) {
-                const stated = HttpTransport.retryAfter(answered, clock.now());
-                await answered.body?.cancel();
-
-                return { answered, retryAfter: stated ?? CONNECT_RETRY_MILLISECONDS };
-            }
-
-            return { answered };
-        };
-        let reply = await ask();
-        while (reply.retryAfter !== undefined) {
-            if (clock.now() - asked > ANSWER_MILLISECONDS) {
-                throw new Error(
-                    `'${this.name}' did not answer '${url.href}' within ${ANSWER_MILLISECONDS} ms`,
-                );
-            }
-            await clock.sleep(reply.retryAfter);
-            reply = await ask();
-        }
-        const response = present(reply.answered, `the answer of '${this.name}'`);
+        const response = await this.ask(url.href, { redirect: "manual" });
 
         // refuse a server failure, and any failure of the universe
         if (response.status >= 500 || (isUniverse && !response.ok)) {
@@ -660,6 +646,45 @@ export class WorkerScript {
         }
 
         return clock.now() - asked;
+    }
+
+    /** Ask the script at an address until it listens and serves, within the deadline. */
+    async ask(url: string, request: RequestInit): Promise<Response> {
+        // ask until the script answers, retrying a refused connection, a starting server and an unrouted workers.dev script
+        const { network, clock } = this.deployment.environment;
+        const asked = clock.now();
+        const isRouting = this.target.kind === "database";
+        let reason = "nothing answered";
+        while (clock.now() - asked <= ANSWER_MILLISECONDS) {
+            // request the address, a refused connection meaning nothing listens yet
+            const answered = await network
+                .fetch(new Request(url, request))
+                .catch((error: unknown) => new Error(String(error)));
+            if (answered instanceof Error) {
+                reason = `the request failed with ${answered.message}`;
+                await clock.sleep(CONNECT_RETRY_MILLISECONDS);
+            }
+            // wait as long as a starting server or one with an unavailable bound Worker states
+            else if (answered.status === UNAVAILABLE_STATUS) {
+                const stated = HttpTransport.retryAfter(answered, clock.now());
+                reason = `it answered ${answered.status} with ${await answered.text()}`;
+                await clock.sleep(stated ?? CONNECT_RETRY_MILLISECONDS);
+            }
+            // wait while workers.dev does not route a new script yet
+            else if (isRouting && answered.status === UNROUTED_STATUS) {
+                reason = `it answered ${answered.status} with ${await answered.text()}`;
+                await clock.sleep(CONNECT_RETRY_MILLISECONDS);
+            }
+            // take any other answer
+            else {
+                return answered;
+            }
+        }
+
+        // refuse a script that did not answer in time
+        throw new Error(
+            `'${this.name}' did not answer '${url}' within '${ANSWER_MILLISECONDS}' ms: '${reason}'`,
+        );
     }
 
     /** Deploy the script with its configuration and its secrets. */
@@ -677,19 +702,30 @@ export class WorkerScript {
         try {
             const file = resolve(directory, "secrets.json");
             await environment.files.writeTextFile(file, JSON.stringify(secrets), { mode: 0o600 });
-            await Root.execute(
-                resolve(ROOT, "node_modules/.bin/wrangler"),
-                ["deploy", "--config", path, "--secrets-file", file],
-                {
-                    ...Root.inherited(environment.process.variables, WRANGLER_VARIABLES),
-                    ...(await CloudflareCredentials.resolve(environment)).environment,
-                    WRANGLER_SEND_METRICS: "false",
-                },
-                environment,
-            );
+            await this.#wrangler(["deploy", "--config", path, "--secrets-file", file]);
         } finally {
             await environment.files.remove(directory, { recursive: true, force: true });
         }
+    }
+
+    /** Delete the script from its account. */
+    async delete(): Promise<void> {
+        await this.#wrangler(["delete", "--name", this.name, "--force"]);
+    }
+
+    /** Run wrangler on the account with the deployment's Cloudflare credentials. */
+    async #wrangler(arguments_: readonly string[]): Promise<void> {
+        const { environment } = this.deployment;
+        await Root.execute(
+            resolve(ROOT, "node_modules/.bin/wrangler"),
+            arguments_,
+            {
+                ...Root.inherited(environment.process.variables, WRANGLER_VARIABLES),
+                ...(await CloudflareCredentials.resolve(environment)).environment,
+                WRANGLER_SEND_METRICS: "false",
+            },
+            environment,
+        );
     }
 
     /** Ship a releases layer as static assets, which the Worker reads through their binding. */

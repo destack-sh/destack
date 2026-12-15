@@ -1,10 +1,16 @@
-output "hyperdrive" {
-  description = "The Hyperdrive configuration the universe Worker connects through."
-  value       = cloudflare_hyperdrive_config.universe.id
+output "server" {
+  description = "The universe's database server as Hyperdrive reaches it: its host, user, password and certificate authority."
+  value = {
+    host      = module.database.role.host
+    user      = module.database.role.user
+    password  = module.database.role.password
+    authority = cloudflare_mtls_certificate.database.id
+  }
+  sensitive = true
 }
 
 output "maintenance" {
-  description = "The Hyperdrive configuration the universe Worker creates its database through."
+  description = "The Hyperdrive configuration the deploy creates the universe's database through."
   value       = cloudflare_hyperdrive_config.maintenance.id
 }
 

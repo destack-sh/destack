@@ -1,11 +1,36 @@
 import { resolve } from "node:path";
 import { CHECKOUT, PlatformBuild, releaseVersion } from "@platform/distribution";
 import { type PlatformRegion, REGIONS } from "../platform/index.ts";
-import { present } from "@destack/schema";
+import { present, schema } from "@destack/schema";
 import { Custody, type CustodyEnvelopes } from "../deployment/custody.ts";
 import { Deployment } from "../deployment/deployment.ts";
 import { Root, type RegionOutputs, type UniverseOutputs } from "../deployment/root.ts";
-import { WorkerScript } from "./script.ts";
+import { CloudflareApi } from "./api.ts";
+import { CloudflareCredentials } from "./credential.ts";
+import { type Supply, WorkerScript } from "./script.ts";
+
+/** The name of the universe's database on its server. */
+const UNIVERSE_DATABASE = "destack";
+
+/** The bytes of the bearer token the deploy calls the database Worker with, 256 bits. */
+const TOKEN_BYTES = 32;
+
+/** The status the database Worker answers once the database exists. */
+const CREATED_STATUS = 204;
+
+/** The port PostgreSQL listens on, as RDS serves it. */
+const POSTGRES_PORT = 5432;
+
+/** The account's workers.dev subdomain. */
+const Subdomain = schema.object({ subdomain: schema.string().min(1) }).strip();
+
+/** The account's Hyperdrive configurations, by their id and name. */
+const HyperdriveConfigurations = schema.array(
+    schema.object({ id: schema.string().min(1), name: schema.string() }).strip(),
+);
+
+/** A Hyperdrive configuration, by its id. */
+const HyperdriveConfiguration = schema.object({ id: schema.string().min(1) }).strip();
 
 /** A deployment on Cloudflare: its roots, the custody record of its keys, and its Workers. */
 export class Cloudflare {
@@ -60,16 +85,28 @@ export class Cloudflare {
             "platform.release.count": build.readers.length,
         });
 
-        // deploy every script in order, the universe first and each machine before its tail
-        const scripts = WorkerScript.all(deployment, outputs, outputsOf, releases);
+        // create the universe's database, then point its Hyperdrive at it
         const supply = await WorkerScript.supply(build, definition);
+        const { environment: credentials } = await CloudflareCredentials.resolve(environment);
+        const api = new CloudflareApi(
+            outputs.account,
+            credentials.CLOUDFLARE_API_TOKEN,
+            environment,
+        );
+        await this.#database(outputs, supply, api);
+        const hyperdrive = await this.#hyperdrive(outputs, api);
+
+        // deploy every script in order, the universe first and each machine before its tail
+        const scripts = WorkerScript.all(deployment, outputs, hyperdrive, outputsOf, releases);
         const providers = deployment.providers((id) =>
             Root.required(Deployment.providerSecret(id), environment),
         );
         for (const [script, configuration] of scripts) {
             const { target } = script;
             const access =
-                target.kind === "universe" ? outputs.access : outputsOf(target.region).access;
+                target.kind === "machine" || target.kind === "tail"
+                    ? outputsOf(target.region).access
+                    : outputs.access;
             const secrets = script.secrets(custody, access, providers);
             await script.deploy(configuration, secrets, supply);
         }
@@ -109,6 +146,69 @@ export class Cloudflare {
             "file.path": file,
         });
         print("custody", `commit ${file} before the next deploy`);
+    }
+
+    /** Create the universe's database through a Worker bound to the server's maintenance one. */
+    async #database(outputs: UniverseOutputs, supply: Supply, api: CloudflareApi): Promise<void> {
+        // deploy the Worker with a fresh bearer token
+        const { environment, scope } = this.deployment;
+        const script = new WorkerScript(this.deployment, { kind: "database" });
+        const token = environment.random.bytes(TOKEN_BYTES).toHex();
+        await script.deploy(
+            script.database(outputs, UNIVERSE_DATABASE),
+            { DESTACK_TOKEN: token },
+            supply,
+        );
+
+        // call it on workers.dev, then delete it
+        try {
+            const { subdomain } = Subdomain.parse(await api.request("GET", "workers/subdomain"));
+            const url = `https://${script.name}.${subdomain}.workers.dev/`;
+            const response = await script.ask(url, {
+                method: "POST",
+                headers: { Authorization: `Bearer ${token}` },
+            });
+
+            // require the database created
+            if (response.status !== CREATED_STATUS) {
+                const body = await response.text();
+                throw new Error(`'${script.name}' answered ${response.status}: '${body}'`);
+            }
+            scope.log.info("platform.database.created", { "db.namespace": UNIVERSE_DATABASE });
+        } finally {
+            await script.delete();
+        }
+    }
+
+    /** Create or update the universe's Hyperdrive configuration, answering its id. */
+    async #hyperdrive(outputs: UniverseOutputs, api: CloudflareApi): Promise<string> {
+        // describe the universe's database, with caching off and the server's certificate verified
+        const { server } = outputs;
+        const configuration = {
+            name: `destack-${this.deployment.name}-universe`,
+            origin: {
+                scheme: "postgres",
+                host: server.host,
+                port: POSTGRES_PORT,
+                database: UNIVERSE_DATABASE,
+                user: server.user,
+                password: server.password,
+            },
+            caching: { disabled: true },
+            mtls: { ca_certificate_id: server.authority, sslmode: "verify-full" },
+        };
+
+        // update the configuration of that name, else create it
+        const configurations = HyperdriveConfigurations.parse(
+            await api.request("GET", "hyperdrive/configs"),
+        );
+        const existing = configurations.find((found) => found.name === configuration.name);
+        const answer =
+            existing === undefined
+                ? await api.request("POST", "hyperdrive/configs", configuration)
+                : await api.request("PUT", `hyperdrive/configs/${existing.id}`, configuration);
+
+        return HyperdriveConfiguration.parse(answer).id;
     }
 
     /** Read the applied universe and region roots' outputs. */

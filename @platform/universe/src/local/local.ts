@@ -1184,7 +1184,12 @@ export class LocalUniverse {
         const releases = await build.writeAssets(join(directory, "assets"));
         const universe: UniverseOutputs = {
             account: PLACEHOLDER_IDENTIFIER,
-            hyperdrive: PLACEHOLDER_IDENTIFIER,
+            server: {
+                host: LOOPBACK,
+                user: PLACEHOLDER_IDENTIFIER,
+                password: PLACEHOLDER_IDENTIFIER,
+                authority: PLACEHOLDER_IDENTIFIER,
+            },
             maintenance: PLACEHOLDER_IDENTIFIER,
             files: { endpoint: listener.url, bucket, region: PLACEHOLDER_REGION },
             ...PLACEHOLDER_WORKER,
@@ -1195,9 +1200,13 @@ export class LocalUniverse {
             host: new URL(deployment.machineOrigin(served)).host,
             ...PLACEHOLDER_WORKER,
         });
-        const scripts = WorkerScript.all(deployment, universe, region, releases).filter(
-            ([script]) => script.target.kind !== "tail",
-        );
+        const scripts = WorkerScript.all(
+            deployment,
+            universe,
+            PLACEHOLDER_IDENTIFIER,
+            region,
+            releases,
+        ).filter(([script]) => script.target.kind !== "tail");
         const supply = await WorkerScript.supply(build, definition);
 
         // start every script at once, the universe reached through the platform region's machine
@@ -1250,11 +1259,9 @@ export class LocalUniverse {
                     { mode: 0o600 },
                 );
 
-                // connect local Hyperdrive to the universe's database and the server's maintenance one, with the password it requires
+                // connect local Hyperdrive to the universe's database, with the password it requires
                 const hyperdrive = new URL(`${SERVER}/${this.database}`);
                 hyperdrive.password ||= HYPERDRIVE_PASSWORD;
-                const maintenance = new URL(`${SERVER}/postgres`);
-                maintenance.password ||= HYPERDRIVE_PASSWORD;
 
                 // start local workerd through wrangler, the universe's on its own port, waiting until it serves or exits
                 const port =
@@ -1291,8 +1298,6 @@ export class LocalUniverse {
                                 ),
                                 CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_DATABASE:
                                     hyperdrive.href,
-                                CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_MAINTENANCE:
-                                    maintenance.href,
                                 WRANGLER_SEND_METRICS: "false",
                             },
                             print: (name, line) => {
