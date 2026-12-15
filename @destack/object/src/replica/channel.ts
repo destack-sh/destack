@@ -389,7 +389,11 @@ export class ObjectChannel implements ObjectRemote {
             this.#channel = ObjectChannel.#propagate(
                 channel,
                 (to) => to === party || to === PARTIES || this.#parties.has(to),
-                (error) => this.#refuse(error),
+                (error) => {
+                    // refuse a node of another format, and report it
+                    this.fail(error);
+                    globalThis.reportError(error);
+                },
                 TelemetryScope.of(import.meta.destack.package, environment.telemetry),
                 environment.telemetry,
             );
@@ -1167,20 +1171,22 @@ export class ObjectChannel implements ObjectRemote {
         }
     }
 
-    /** Refuse a node of another format, failing every party's open and later sends. */
-    #refuse(error: Error): void {
-        // fail the sends waiting for a node, the later sends, and the open sends of every party
-        this.#serving.reject(error);
-        this.#serving = Promise.withResolvers<void>();
-        this.#serving.reject(error);
-        this.#serving.promise.catch(() => {});
-        for (const party of [this, ...this.#parties.values()]) {
+    /** Fail every party's open and later sends. */
+    fail(error: unknown): void {
+        // fail the waiting and later sends at the joining party
+        const base = this.#base ?? this;
+        base.#serving.reject(error);
+        base.#serving = Promise.withResolvers<void>();
+        base.#serving.reject(error);
+        base.#serving.promise.catch(() => {});
+
+        // fail the open sends of every party
+        for (const party of [base, ...base.#parties.values()]) {
             for (const open of party.#open.values()) {
                 open.fail(error);
             }
             party.#open.clear();
         }
-        globalThis.reportError(error);
     }
 
     /** Take the node's presence, or an answer frame of this party's open sends. */

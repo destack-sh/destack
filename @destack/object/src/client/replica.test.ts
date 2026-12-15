@@ -1785,6 +1785,32 @@ test("show the device's connection and waiting changes in a tab", async () => {
     await tab.$close();
 });
 
+test("fail a tab's reads and writes once its device cannot open", async () => {
+    const simulation = testSimulation();
+    const environment = new BrowserSimulation(simulation).environment("browser");
+    const objects = { notebook, note };
+
+    // stand for a device whose worker cannot open its database
+    const unavailable = ObjectError.of(
+        "DATABASE_UNAVAILABLE",
+        "database 'notes' is unavailable: this browser cannot open it: quota exceeded",
+    );
+    const worker: BrowserTabWorker = () => Promise.reject(unavailable);
+    const tab = ChannelReplica.open({
+        environment,
+        name: "notes",
+        objects,
+        scope: spaceId,
+        caller: principal.user.reference("universe", users.alice),
+        election: openElection(worker, environment),
+    });
+
+    // refuse readiness and later writes with the worker's error
+    await expect(tab.$ready).rejects.toBe(unavailable);
+    await expect(tab.notebook.create({ name: "Travel" }).predicted).rejects.toBe(unavailable);
+    await tab.$close();
+});
+
 test("end an aborted undo watch", async () => {
     const simulation = testSimulation();
     const { connection } = await serveNotes({ simulation, node: "browser" });

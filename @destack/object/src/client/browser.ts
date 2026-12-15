@@ -122,9 +122,11 @@ export class ChannelReplica<
         };
         this.$undoStack = remote.undoStack(options.scope);
 
-        // be ready once the device has the scope's access rows, refusing once the election fails
-        const ready = remote.ready(options.scope);
-        this.$ready = Promise.race([ready, options.election.failed]);
+        // fail the tab's sends once the election fails
+        options.election.failed.catch((error: unknown) => remote.fail(error));
+
+        // be ready once the device has the scope's access rows
+        this.$ready = remote.ready(options.scope);
         this.$ready.catch(() => {});
 
         // give each object type its collection by key
