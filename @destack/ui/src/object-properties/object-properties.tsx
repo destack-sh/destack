@@ -14,7 +14,6 @@ import {
     ObjectViewCatalog,
     createSignal,
     Show,
-    untrack,
     useActions,
     useContext,
     useLocale,
@@ -30,11 +29,9 @@ import {
 } from "../collapsible/index.ts";
 import { addProperty } from "./actions.ts";
 import { type ElementProperties, renderElement } from "../render/index.ts";
-import { Icon } from "../icon/index.ts";
 import {
     ABSENT,
     MIXED,
-    NumberValueInput,
     ObjectFieldValue,
     sharedValue,
     ValueField,
@@ -127,10 +124,8 @@ const styles = style.create({
     },
     // set a line's values in the halves of the labels and values, as design tools pair X and Y
     line: {
-        display: "grid",
         gridColumn: "1 / -1",
         gridTemplateColumns: "subgrid",
-        paddingBlock: space[1],
     },
     // set the button under the labels, its text in their column, muted beside the values
     add: {
@@ -304,6 +299,7 @@ function ObjectPropertyInput(
                 value={shared()}
                 onValueChange={set}
                 aria-label={properties.input.title(locale())}
+                icon={properties.input.icon}
             >
                 {(input) => <ValueInput {...input} type={properties.input.type} />}
             </ValueField>
@@ -334,69 +330,22 @@ export function ObjectPropertyLine(properties: ObjectPropertyLineProperties): JS
                 />
             }
         >
-            <div data-slot="object-property-line" {...style.attrs(styles.line)}>
+            <ValueLine xstyle={styles.line}>
                 <For each={properties.names}>
                     {(name) => (
-                        <ObjectPropertyNumber
+                        <ObjectPropertyInput
                             object={properties.object}
                             rows={properties.rows}
                             name={name}
+                            input={present(
+                                ObjectProperty.input(properties.object, name),
+                                `the input of field '${name}'`,
+                            )}
                         />
                     )}
                 </For>
-            </div>
+            </ValueLine>
         </Show>
-    );
-}
-
-/** Render a number field marked by its icon, else its label, and set it on change. */
-function ObjectPropertyNumber(properties: ObjectPropertyProperties): JSX.Element {
-    // set the field through its action
-    const actions = useActions();
-    const locale = useLocale();
-    const [element, setElement] = createSignal<HTMLElement | undefined>(undefined, {
-        ownedWrite: true,
-    });
-    const set = (value: JsonValue | undefined) =>
-        actions.start(properties.object.setter(properties.name), element() ?? null, {
-            [properties.name]: value ?? null,
-        });
-
-    // read the field's input and number type once
-    const { input, type } = untrack(() => {
-        // refuse a field taking anything but a number
-        const { object, name } = properties;
-        const found = present(ObjectProperty.input(object, name), `the input of field '${name}'`);
-        const taken = found.type;
-        if (taken.kind !== "number" && taken.kind !== "duration") {
-            throw new TypeError(`field '${name}' takes no number`);
-        }
-
-        return { input: found, type: taken };
-    });
-
-    // show the value the objects share, else the mark of mixed values
-    const shared = () =>
-        sharedValue(properties.rows.map((row) => row[properties.name] ?? undefined));
-
-    return (
-        <span ref={setElement}>
-            <ValueField<JsonValue | undefined>
-                value={shared()}
-                onValueChange={set}
-                aria-label={input.title(locale())}
-            >
-                {(field) => (
-                    <NumberValueInput {...field} type={type}>
-                        {input.icon === undefined ? (
-                            input.title(locale())
-                        ) : (
-                            <Icon icon={input.icon} />
-                        )}
-                    </NumberValueInput>
-                )}
-            </ValueField>
-        </span>
     );
 }
 
