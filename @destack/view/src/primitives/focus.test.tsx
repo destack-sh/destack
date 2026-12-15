@@ -37,8 +37,8 @@ test("follow element focus", async () => {
     ]);
 });
 
-test("focus on render when asked", async () => {
-    const { simulation, tab } = testWorld();
+test("focus once settled when asked", () => {
+    const { tab } = testWorld();
     const asking = button();
     asking.setAttribute("autofocus", "");
     const silent = button();
@@ -51,9 +51,8 @@ test("focus on render when asked", async () => {
             return disposeRoot;
         }, tab);
         flush();
-        await simulation.idle();
-        dispose();
         focused.push(document.activeElement === target);
+        dispose();
     }
 
     expect(focused).toEqual([false, true]);
