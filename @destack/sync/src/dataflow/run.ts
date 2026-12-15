@@ -422,7 +422,7 @@ export class Run {
     ): Promise<{ readonly sequence: number; readonly tallies: Tally[] }> {
         // select the candidates outside the delta, a null match inside it
         const { selection, candidates, matching } = await this.#selected(node, within);
-        const isExact = this.#audience.isExact(node.table, node.permission);
+        const isExact = this.#audience.isExact(node.table, node.permission, node.scopes);
         const unchanged = delta === undefined ? sql`true` : sql`NOT coalesce(${delta}, true)`;
 
         // count exact candidates in one grouped read, else decide each as of the run like its changes
