@@ -99,8 +99,8 @@ jobs:
               uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
               with:
                   path: |
-                      target/releases/store.db*
-                      target/releases/files
+                      target/releases/v*/store.db*
+                      target/releases/v*/files
                   key: release-store-${{ needs.prepare.outputs.commit }}
                   restore-keys: release-store-
             - name: Build first-party releases
@@ -109,8 +109,8 @@ jobs:
               uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
               with:
                   path: |
-                      target/releases/store.db*
-                      target/releases/files
+                      target/releases/v*/store.db*
+                      target/releases/v*/files
                   key: release-store-${{ needs.prepare.outputs.commit }}
 
     build:
@@ -156,8 +156,8 @@ jobs:
               uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
               with:
                   path: |
-                      target/releases/store.db*
-                      target/releases/files
+                      target/releases/v*/store.db*
+                      target/releases/v*/files
                   key: release-store-${{ needs.prepare.outputs.commit }}
                   fail-on-cache-miss: true
             - name: Cache the native desktop build
@@ -481,8 +481,8 @@ jobs:
               uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
               with:
                   path: |
-                      target/releases/store.db*
-                      target/releases/files
+                      target/releases/v*/store.db*
+                      target/releases/v*/files
                   key: release-store-${{ needs.prepare.outputs.commit }}
                   fail-on-cache-miss: true
             - name: Assume deploy role
@@ -527,8 +527,8 @@ jobs:
               uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
               with:
                   path: |
-                      target/releases/store.db*
-                      target/releases/files
+                      target/releases/v*/store.db*
+                      target/releases/v*/files
                   key: release-store-${{ needs.prepare.outputs.commit }}
                   fail-on-cache-miss: true
             - name: Deploy site
@@ -571,6 +571,8 @@ jobs:
         timeout-minutes: 5
         permissions:
             contents: read
+        env:
+            DESTACK_VERSION: ${{ needs.prepare.outputs.version }}
         steps:
             - name: Check out repository
               uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
