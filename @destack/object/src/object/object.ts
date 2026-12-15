@@ -2569,10 +2569,10 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                 return ActionInput.ofSchema(name, properties[name] ?? {}, presence);
             }
 
-            // give a field's initial value as the default of a creation only
+            // give a field's initial value as the default of a creation, except a place input
             const taken = field.actionInput(field.relationAt(name), presence);
 
-            return kind === "create" ? taken : taken.withoutDefault();
+            return kind === "create" && !isLeft ? taken : taken.withoutDefault();
         });
     }
 
