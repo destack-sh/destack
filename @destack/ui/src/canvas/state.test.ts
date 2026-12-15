@@ -29,6 +29,11 @@ function rounded(value: number): number {
     return Math.round(value * 1000) / 1000;
 }
 
+/** Round a point to the precision the tests compare. */
+function pointOf({ x, y }: { readonly x: number; readonly y: number }): number[] {
+    return [rounded(x), rounded(y)];
+}
+
 /** The box form the tests draw. */
 const BOX: CanvasForm = { kind: "box", width: 40, height: 40, outline: "rectangle" };
 
@@ -551,4 +556,51 @@ test("copy shapes to a clipboard and paste them a step on, or text in the middle
         ],
         written: [{ x: -120, y: -12, label: "Ship it", form: { kind: "text", width: 240 } }],
     });
+});
+
+test("measure each outline's extent from the middle of a box", () => {
+    // read the outlines of a box 200 wide and 100 high, level, upright and at 45 degrees
+    const box = { x: 0, y: 0, width: 200, height: 100 };
+    const diagonal = { x: Math.SQRT1_2, y: Math.SQRT1_2 };
+    const extents = (["rectangle", "ellipse", "diamond", "triangle", "cloud"] as const).map(
+        (outline) => [
+            outline,
+            [{ x: 1, y: 0 }, { x: 0, y: 1 }, { x: 0, y: -1 }, diagonal].map((direction) =>
+                rounded(CanvasState.extent(box, direction, outline)),
+            ),
+        ],
+    );
+
+    // expect each line to stop at the outline, the diagonal meeting the triangle at its base
+    expect(Object.fromEntries(extents)).toEqual({
+        rectangle: [100, 50, 50, 70.711],
+        ellipse: [100, 50, 50, 63.246],
+        diamond: [100, 50, 50, 47.14],
+        triangle: [50, 50, 50, 70.711],
+        cloud: [100, 50, 50, 63.246],
+    });
+});
+
+test("cut a bent arrow where its curve leaves each outline, its middle out by the bend", () => {
+    const arrow: CanvasForm = {
+        kind: "arrow",
+        start: { kind: "bound", shape: "left", anchor: { x: 0.5, y: 0.5 } },
+        end: { kind: "bound", shape: "right", anchor: { x: 0.5, y: 0.5 } },
+        bend: 40,
+        startHead: "none",
+        endHead: "arrow",
+    };
+    const { canvas } = canvasOf([
+        shapeOf("left", null, BOX),
+        shapeOf("right", null, BOX, 200),
+        shapeOf("line", null, arrow),
+    ]);
+    const { start, middle, end } = canvas.arrow(present(canvas.byId().get("line"), "line"));
+
+    // leave each box a gap past its edge on the curve, mirrored, the middle out by the bend
+    expect([pointOf(start), pointOf(middle), pointOf(end)]).toEqual([
+        [46.573, 38.434],
+        [120, 60],
+        [193.427, 38.434],
+    ]);
 });

@@ -1,4 +1,4 @@
-import { Swatch } from "@destack/style";
+import { SwatchName } from "@destack/style";
 import { present, schema } from "@destack/schema";
 import { ObjectReference } from "@destack/sync";
 import { placeItems } from "../action/place.ts";
@@ -52,6 +52,9 @@ const LEAST_SIDE = 8;
 
 /** The canvas pixels an arrow stops short of a shape it points at. */
 const ARROW_GAP = 8;
+
+/** The halvings that cut a bent arrow at an outline, to a millionth of its curve. */
+const CUT_STEPS = 20;
 
 /** The canvas pixels of one line of a shape's text. */
 const LINE_HEIGHT = 24;
@@ -133,7 +136,7 @@ export interface CanvasBox extends CanvasPoint {
 export const CanvasStyle = schema
     .object({
         /** The swatch it is drawn in. */
-        color: Swatch,
+        color: SwatchName,
         /** How much of its swatch fills it. */
         fill: schema.enum(["none", "semi", "solid"]),
         /** How its edge is drawn. */
@@ -580,33 +583,89 @@ export class CanvasState {
         const from = target(form.start);
         const to = target(form.end);
 
-        // point at the other end's center, stopping short of a shape's turned edge
+        // run from center to center, a bound shape's center for its middle
         const centerOf = (at: CanvasPoint | CanvasShape) =>
             "form" in at ? CanvasState.center(this.box(at)) : at;
-        const edgeOf = (at: CanvasPoint | CanvasShape, toward: CanvasPoint) => {
-            // walk to the edge in the shape's own frame, then turn back to the canvas
-            if (!("form" in at)) {
-                return at;
+        const fromCenter = centerOf(from);
+        const toCenter = centerOf(to);
+
+        // meet a straight arrow's outlines exactly, where the line between the centers leaves them
+        if (form.bend === 0) {
+            const start = this.#edge(from, toCenter);
+            const end = this.#edge(to, fromCenter);
+            const middle = { x: (start.x + end.x) / 2, y: (start.y + end.y) / 2 };
+
+            return { start, middle, end };
+        }
+
+        // bend one curve from center to center, out to the side by the bend at its middle
+        const length = Math.hypot(toCenter.x - fromCenter.x, toCenter.y - fromCenter.y) || 1;
+        const across = {
+            x: -(toCenter.y - fromCenter.y) / length,
+            y: (toCenter.x - fromCenter.x) / length,
+        };
+        const pull = {
+            x: (fromCenter.x + toCenter.x) / 2 + 2 * across.x * form.bend,
+            y: (fromCenter.y + toCenter.y) / 2 + 2 * across.y * form.bend,
+        };
+        const at = (t: number): CanvasPoint => ({
+            x: (1 - t) ** 2 * fromCenter.x + 2 * t * (1 - t) * pull.x + t ** 2 * toCenter.x,
+            y: (1 - t) ** 2 * fromCenter.y + 2 * t * (1 - t) * pull.y + t ** 2 * toCenter.y,
+        });
+        const cut = (bound: CanvasShape, inside: number, outside: number) => {
+            // halve the span between a point inside and one outside, below a pixel's share
+            let [within, beyond] = [inside, outside];
+            for (let step = 0; step < CUT_STEPS; step += 1) {
+                const half = (within + beyond) / 2;
+                [within, beyond] = this.#isNear(bound, at(half)) ? [half, beyond] : [within, half];
             }
-            const box = this.box(at);
-            const middle = CanvasState.center(box);
-            const local = CanvasState.rotated(toward, middle, -at.rotation);
 
-            return CanvasState.rotated(CanvasState.edge(box, local), middle, at.rotation);
+            return beyond;
         };
-        const startCenter = centerOf(from);
-        const endCenter = centerOf(to);
-        const start = edgeOf(from, endCenter);
-        const end = edgeOf(to, startCenter);
 
-        // pass the middle out to the side by the bend
-        const length = Math.hypot(end.x - start.x, end.y - start.y) || 1;
-        const middle = {
-            x: (start.x + end.x) / 2 + (-(end.y - start.y) / length) * form.bend,
-            y: (start.y + end.y) / 2 + ((end.x - start.x) / length) * form.bend,
-        };
+        // cut the curve at each end shape's outline, its middle halfway between the cuts
+        const first = "form" in from ? cut(from, 0, 0.5) : 0;
+        const last = "form" in to ? cut(to, 1, 0.5) : 1;
+        const start = at(first);
+        const end = at(last);
+        const middle = at((first + last) / 2);
 
         return { start, middle, end };
+    }
+
+    /** Find where a line from a shape's middle toward a point leaves its outline, plus a gap. */
+    #edge(at: CanvasPoint | CanvasShape, toward: CanvasPoint): CanvasPoint {
+        // walk to the outline in the shape's own frame, then turn back to the canvas
+        if (!("form" in at)) {
+            return at;
+        }
+        const box = this.box(at);
+        const middle = CanvasState.center(box);
+        const local = CanvasState.rotated(toward, middle, -at.rotation);
+        const edge = CanvasState.edge(box, local, CanvasState.#outline(at));
+
+        return CanvasState.rotated(edge, middle, at.rotation);
+    }
+
+    /** Decide whether a point lies within a shape's outline, or within an arrow's gap of it. */
+    #isNear(shape: CanvasShape, point: CanvasPoint): boolean {
+        // measure the point from the middle in the shape's own frame
+        const box = this.box(shape);
+        const middle = CanvasState.center(box);
+        const local = CanvasState.rotated(point, middle, -shape.rotation);
+        const distance = Math.hypot(local.x - middle.x, local.y - middle.y);
+        if (distance === 0) {
+            return true;
+        }
+
+        // compare it with the outline's extent that way
+        const direction = {
+            x: (local.x - middle.x) / distance,
+            y: (local.y - middle.y) / distance,
+        };
+        const extent = CanvasState.extent(box, direction, CanvasState.#outline(shape));
+
+        return distance < extent + ARROW_GAP;
     }
 
     /** Find the topmost shape an arrow binds to at a canvas point, besides some shapes. */
@@ -773,13 +832,10 @@ export class CanvasState {
         });
     }
 
-    /** Pick what a press does, leaving the selection for another tool. */
+    /** Pick what a press does, keeping the selection. */
     use(tool: CanvasTool): void {
         this.#setTool(tool);
         this.#setEditing(undefined);
-        if (tool !== "select") {
-            this.#setSelection([]);
-        }
     }
 
     /** Select some shapes, or add them to the selection, answering the selection. */
@@ -1997,6 +2053,16 @@ export class CanvasState {
         return "width" in at ? { x: at.x + at.width / 2, y: at.y + at.height / 2 } : at;
     }
 
+    /** Decide whether two boxes, or the lack of one, are the same. */
+    static isSame(one: CanvasBox | undefined, other: CanvasBox | undefined): boolean {
+        return one === undefined || other === undefined
+            ? one === other
+            : one.x === other.x &&
+                  one.y === other.y &&
+                  one.width === other.width &&
+                  one.height === other.height;
+    }
+
     /** Decide whether a box holds a point. */
     static contains(box: CanvasBox, point: CanvasPoint): boolean {
         return (
@@ -2022,8 +2088,8 @@ export class CanvasState {
         return anchor.x === 0.5 && anchor.y === 0.5;
     }
 
-    /** Read where a line from a box's middle toward a point leaves the box, a gap further out. */
-    static edge(box: CanvasBox, toward: CanvasPoint): CanvasPoint {
+    /** Find where a line from a box's middle toward a point leaves its outline, plus a gap. */
+    static edge(box: CanvasBox, toward: CanvasPoint, outline: CanvasOutline): CanvasPoint {
         // walk from the middle toward the point
         const middle = CanvasState.center(box);
         const dx = toward.x - middle.x;
@@ -2032,15 +2098,65 @@ export class CanvasState {
         if (length === 0) {
             return middle;
         }
+
+        // stop past the outline by the gap, short of the point itself
+        const direction = { x: dx / length, y: dy / length };
+        const extent = Math.min(length, CanvasState.extent(box, direction, outline) + ARROW_GAP);
+
+        return { x: middle.x + direction.x * extent, y: middle.y + direction.y * extent };
+    }
+
+    /** Read the outline an arrow meets on a shape, a box's own, else its box's rectangle. */
+    static #outline(shape: CanvasShape): CanvasOutline {
+        return shape.form.kind === "box" ? shape.form.outline : "rectangle";
+    }
+
+    /** Measure how far a box's outline stands from its middle in a direction of length one. */
+    static extent(box: CanvasBox, direction: CanvasPoint, outline: CanvasOutline): number {
+        // measure the half sizes, and the direction's share along each axis
         const halfWidth = box.width / 2;
         const halfHeight = box.height / 2;
-        const scale = Math.min(
-            dx === 0 ? Infinity : halfWidth / Math.abs(dx),
-            dy === 0 ? Infinity : halfHeight / Math.abs(dy),
-        );
-        const reach = Math.min(length, length * scale + ARROW_GAP);
+        const x = Math.abs(direction.x);
+        const y = Math.abs(direction.y);
 
-        return { x: middle.x + (dx / length) * reach, y: middle.y + (dy / length) * reach };
+        // meet an ellipse, or a cloud whose bumps sit on one
+        if (outline === "ellipse" || outline === "cloud") {
+            return 1 / Math.hypot(x / halfWidth, y / halfHeight);
+        }
+        // meet a diamond's sides, which join the middles of the box's sides
+        else if (outline === "diamond") {
+            return 1 / (x / halfWidth + y / halfHeight);
+        }
+        // meet the nearest of a triangle's sides, its top at the middle of the box's top
+        else if (outline === "triangle") {
+            const top = { x: 0, y: -halfHeight };
+            const right = { x: halfWidth, y: halfHeight };
+            const left = { x: -halfWidth, y: halfHeight };
+
+            return Math.min(
+                CanvasState.#cross(direction, top, right),
+                CanvasState.#cross(direction, right, left),
+                CanvasState.#cross(direction, left, top),
+            );
+        }
+        // meet a rectangle's nearest side
+        else {
+            return Math.min(
+                x === 0 ? Infinity : halfWidth / x,
+                y === 0 ? Infinity : halfHeight / y,
+            );
+        }
+    }
+
+    /** Measure how far a line from the origin runs to a side, infinite where it misses. */
+    static #cross(direction: CanvasPoint, from: CanvasPoint, to: CanvasPoint): number {
+        // solve the line and the side for where they meet, by the cross products of their directions
+        const side = { x: to.x - from.x, y: to.y - from.y };
+        const turn = direction.x * side.y - direction.y * side.x;
+        const along = (from.x * side.y - from.y * side.x) / turn;
+        const share = (from.x * direction.y - from.y * direction.x) / turn;
+
+        return turn !== 0 && along > 0 && share >= 0 && share <= 1 ? along : Infinity;
     }
 }
 
