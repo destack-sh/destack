@@ -17,9 +17,9 @@ export interface DatabaseBindings {
     readonly DESTACK_TOKEN: string;
 }
 
-/** Create the universe's database byte-collated where missing, or drop it, for the deploy alone. */
+/** Create the universe's database byte-collated where missing, for the deploy alone. */
 export default {
-    /** Create the database for a POST, or drop it for a DELETE, bearing the deploy's token. */
+    /** Create the database for a request bearing the deploy's token. */
     async fetch(request: Request, bindings: DatabaseBindings): Promise<Response> {
         // refuse any caller but the deploy, comparing digests so the comparison's time tells nothing
         const environment = WorkerdEnvironment.system;
@@ -33,14 +33,12 @@ export default {
             return new Response(null, { status: UNAUTHORIZED_STATUS });
         }
 
-        // create or drop it through the maintenance database
+        // create it through the maintenance database
         const maintenance = new PostgresPool(bindings.MAINTENANCE.connectionString, environment, {
             connections: 1,
         });
         try {
-            await (request.method === "DELETE"
-                ? maintenance.drop(bindings.DESTACK_DATABASE, environment)
-                : maintenance.create(bindings.DESTACK_DATABASE, environment));
+            await maintenance.create(bindings.DESTACK_DATABASE, environment);
         } finally {
             await maintenance.end();
         }
