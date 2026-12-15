@@ -16,6 +16,7 @@ import {
     type Row,
     type Select,
     type SelectRecord,
+    Scalar,
     Table,
     Change,
     LogPosition,
@@ -34,6 +35,7 @@ import {
     type Reflection,
     replicaPosition,
     replicaSubscription,
+    replicaResult,
     replicaKey,
     type ReplicaDirection,
 } from "./table.ts";
@@ -226,6 +228,45 @@ const SCOPE_TABLES = [replicaScope[TABLE].sqlName];
 /** The SQL names of the replica metadata tables read by tables. */
 const TABLE_LIST_TABLES = [replicaScope[TABLE].sqlName, replicaSubscription[TABLE].sqlName];
 
+/** The SQL names of the replica metadata tables read by reflections and recorded. */
+const REFLECTION_TABLES = [replica[TABLE].sqlName, replicaPosition[TABLE].sqlName];
+
+/** The SQL name of the replica result table read by results. */
+const RESULT_TABLES = [replicaResult[TABLE].sqlName];
+
+/** The values of a replica aggregate group's keys. */
+const GroupValues = schema.record(schema.string(), Scalar);
+
+/** One stored aggregate group row of a replica, with its group keys parsed once. */
+export interface ReplicaResultRow {
+    /** The canonical JSON key of the group. */
+    readonly key: string;
+    /** The parsed group values. */
+    readonly group: Readonly<Record<string, Scalar>>;
+    /** The group's measures by name. */
+    readonly values: Readonly<Record<string, Scalar>>;
+    /** The rows of the group. */
+    readonly rows: number;
+    /** Each average's sum and count of present values, by measure name. */
+    readonly averages: Readonly<
+        Record<string, { readonly sum: Scalar; readonly count: number }>
+    > | null;
+}
+
+/** One replica's identity, replicated tables and source logs, as acyclicity checks read it. */
+export interface RecordedReplica {
+    /** The replica's name. */
+    readonly name: string;
+    /** The replica's scope. */
+    readonly scope: string;
+    /** The source log, absent before the first snapshot. */
+    readonly log: string | null;
+    /** The home log, absent when the source is the home. */
+    readonly originLog: string | null;
+    /** The replicated tables' SQL names. */
+    readonly tables: readonly string[];
+}
+
 /** A versioned map of cached values valid at unchanged table commit versions. */
 interface VersionedMap<Value> {
     /** The commit versions of the tables when the map was populated. */
@@ -244,6 +285,12 @@ class ReplicaCache {
     #tables:
         | VersionedMap<readonly { readonly scope: string; readonly tables: readonly string[] }[]>
         | undefined;
+    /** Cached `reflections` listings. */
+    #reflections: VersionedMap<readonly Reflection[]> | undefined;
+    /** Cached `recorded` listings for acyclicity checks. */
+    #recorded: VersionedMap<readonly RecordedReplica[]> | undefined;
+    /** Cached `results` maps by `name\0scope`, each mapping query name to its parsed group rows. */
+    #results: VersionedMap<ReadonlyMap<string, readonly ReplicaResultRow[]>> | undefined;
     /** Cached living scopes and `(scope, table)` pairs from `replicaScope`. */
     #scopes:
         | {
@@ -308,6 +355,61 @@ class ReplicaCache {
                 this.#tables = next;
             },
             key,
+            read,
+        );
+    }
+
+    /** Read or populate a `reflections` listing when the watch versions its tables. */
+    async reflections(
+        database: DatabaseConnection,
+        read: () => Promise<readonly Reflection[]>,
+    ): Promise<Reflection[]> {
+        return [
+            ...(await this.#read(
+                database,
+                REFLECTION_TABLES,
+                () => this.#reflections,
+                (next) => {
+                    this.#reflections = next;
+                },
+                "",
+                read,
+            )),
+        ];
+    }
+
+    /** Read or populate a `recorded` listing when the watch versions its tables. */
+    recorded(
+        database: DatabaseConnection,
+        read: () => Promise<readonly RecordedReplica[]>,
+    ): Promise<readonly RecordedReplica[]> {
+        return this.#read(
+            database,
+            REFLECTION_TABLES,
+            () => this.#recorded,
+            (next) => {
+                this.#recorded = next;
+            },
+            "",
+            read,
+        );
+    }
+
+    /** Read or populate `replicaResult` rows for one `(name, scope)`, grouped by query. */
+    results(
+        database: DatabaseConnection,
+        name: string,
+        scope: string,
+        read: () => Promise<ReadonlyMap<string, readonly ReplicaResultRow[]>>,
+    ): Promise<ReadonlyMap<string, readonly ReplicaResultRow[]>> {
+        return this.#read(
+            database,
+            RESULT_TABLES,
+            () => this.#results,
+            (next) => {
+                this.#results = next;
+            },
+            `${name}\0${scope}`,
             read,
         );
     }
@@ -403,23 +505,12 @@ class ReplicaCache {
             : this.#scopes.tables.has(`${scope}\0${tableName}`);
     }
 
-    /** Read commit versions for tables outside a transaction while the watch is complete. */
+    /** Read commit versions for tables while safe to cache. */
     static #versions(
         database: DatabaseConnection,
         tables: readonly string[],
     ): readonly number[] | undefined {
-        // start listening so subsequent reads can hit the cache
-        const { commits } = database.state;
-        commits.listen();
-        if (
-            database.driver.transaction !== undefined ||
-            !commits.isComplete ||
-            tables.some((table) => !commits.isVersioned(table))
-        ) {
-            return undefined;
-        }
-
-        return commits.versions(tables);
+        return database.cacheVersions(tables);
     }
 
     /** Report whether two commit version lists match element by element. */
@@ -610,16 +701,81 @@ export class ReplicaSet {
     /** List the home position and tables of each replica past its first snapshot. */
     async reflections(): Promise<Reflection[]> {
         const { database } = this;
-        const records = await database
-            .select({ tables: replica.tables, position: replicaPosition })
-            .from(replica)
-            .innerJoin(replicaPosition, POSITIONED);
 
-        return records.flatMap(({ tables, position }) => {
-            const origin = ReplicaRecord.origin(position);
+        return await ReplicaSet.#cache(database).reflections(database, async () => {
+            const records = await database
+                .select({ tables: replica.tables, position: replicaPosition })
+                .from(replica)
+                .innerJoin(replicaPosition, POSITIONED);
 
-            return origin === undefined ? [] : [{ position: origin, tables }];
+            return records.flatMap(({ tables, position }) => {
+                const origin = ReplicaRecord.origin(position);
+
+                return origin === undefined ? [] : [{ position: origin, tables }];
+            });
         });
+    }
+
+    /** List each replica's identity, source logs and replicated tables. */
+    async recorded(): Promise<readonly RecordedReplica[]> {
+        const { database } = this;
+
+        return await ReplicaSet.#cache(database).recorded(database, async () =>
+            database
+                .select({
+                    name: replica.name,
+                    scope: replica.scope,
+                    log: replicaPosition.log,
+                    originLog: replicaPosition.originLog,
+                    tables: replica.tables,
+                })
+                .from(replica)
+                .innerJoin(replicaPosition, POSITIONED),
+        );
+    }
+
+    /** Read one replica aggregate query's stored groups, cached per commit version. */
+    async results(
+        name: string,
+        scope: string,
+        query: string,
+    ): Promise<readonly ReplicaResultRow[]> {
+        // load and index all stored groups of this replica at the current commit version
+        const { database } = this;
+        const grouped = await ReplicaSet.#cache(database).results(
+            database,
+            name,
+            scope,
+            async () => {
+                // read every stored group of this replica in one statement
+                const rows = await database
+                    .select({
+                        query: replicaResult.query,
+                        group: replicaResult.group,
+                        values: replicaResult.values,
+                        rows: replicaResult.rows,
+                        averages: replicaResult.averages,
+                    })
+                    .from(replicaResult)
+                    .where(and(eq(replicaResult.name, name), eq(replicaResult.scope, scope)));
+                const map = new Map<string, ReplicaResultRow[]>();
+                for (const row of rows) {
+                    const list = map.get(row.query) ?? [];
+                    list.push({
+                        key: row.group,
+                        group: GroupValues.parse(JSON.parse(row.group)),
+                        values: row.values,
+                        rows: row.rows,
+                        averages: row.averages,
+                    });
+                    map.set(row.query, list);
+                }
+
+                return map;
+            },
+        );
+
+        return grouped.get(query) ?? [];
     }
 
     /** Match a log, or a log at an epoch, that some replica here reflects. */

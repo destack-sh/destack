@@ -292,25 +292,69 @@ export class Prediction {
         );
     }
 
+    /** The last database state whose `layer` rows were cached in memory. */
+    #layerState: DatabaseConnection["state"] | undefined;
+    /** The commit version of `layer` when `#layerTables` and `#layerChanges` were loaded. */
+    #layerVersion: number | undefined;
+    /** Cached table lists of active prediction layers. */
+    #layerTables: string[][] = [];
+    /** Cached decoded row changes of active prediction layers. */
+    #layerChanges: RowChange[] = [];
+
     /** List the tables each layer reads or writes, empty without predictions. */
     async layers(database: DatabaseConnection): Promise<string[][]> {
-        const rows = await database.select({ tables: layer.tables }).from(layer);
+        const cached = await this.#loadLayers(database);
 
-        return rows.map((row) => LayerTables.parse(JSON.parse(row.tables)));
+        return cached.tables;
     }
 
     /** Read each layer's predicted rows before and after, in the order applied. */
     async predicted(database: DatabaseConnection): Promise<RowChange[]> {
+        const cached = await this.#loadLayers(database);
+
+        return cached.changes;
+    }
+
+    /** Load and cache active prediction layers per commit version of `destack__sync__layer`. */
+    async #loadLayers(
+        database: DatabaseConnection,
+    ): Promise<{ readonly tables: string[][]; readonly changes: RowChange[] }> {
+        // reuse the decoded stack while the layer table is safe to cache and unchanged
+        const layerName = layer[TABLE].sqlName;
+        const version = database.cacheVersions([layerName])?.[0];
+        if (
+            version !== undefined &&
+            this.#layerState === database.state &&
+            this.#layerVersion === version
+        ) {
+            return { tables: this.#layerTables, changes: this.#layerChanges };
+        }
+
+        // read and decode all layers once in order
         const rows = await database
-            .select({ changes: layer.changes })
+            .select({ tables: layer.tables, changes: layer.changes })
             .from(layer)
             .orderBy(asc(layer.position));
+        const tables = rows.map((row) => LayerTables.parse(JSON.parse(row.tables)));
+        const changes = rows.flatMap((row) => this.#decode(row.changes));
+        const after = version !== undefined ? database.cacheVersions([layerName])?.[0] : undefined;
+        if (version !== undefined && after === version) {
+            this.#layerState = database.state;
+            this.#layerVersion = version;
+            this.#layerTables = tables;
+            this.#layerChanges = changes;
+        }
 
-        return rows.flatMap((row) => this.#decode(row.changes));
+        return { tables, changes };
     }
 
     /** Revert every layer, latest first, in a transaction deferring its constraints. */
     async revert(transaction: DatabaseConnection): Promise<void> {
+        // skip reverting when no prediction layers exist
+        if ((await this.#loadLayers(transaction)).tables.length === 0) {
+            return;
+        }
+
         await this.#revertFrom(transaction, 1);
     }
 

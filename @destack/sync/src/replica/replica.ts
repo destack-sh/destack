@@ -72,13 +72,7 @@ import {
     replicaKey,
     type ReplicaDirection,
 } from "./table.ts";
-import {
-    POSITIONED,
-    ReplicaRecord,
-    ReplicaSet,
-    type Layouts,
-    type ReplicaPosition,
-} from "./set.ts";
+import { ReplicaRecord, ReplicaSet, type Layouts, type ReplicaPosition } from "./set.ts";
 
 /** The staged pages a run's completion reads at once. */
 const STAGED_BATCH = 8;
@@ -398,16 +392,7 @@ export class Replica {
     /** Refuse publishing the replica to a subscriber whose rows the database replicates into it. */
     async requireAcyclic(database: DatabaseConnection, origin: string): Promise<void> {
         // read the database's replicas with the tables each replicates
-        const records = await database
-            .select({
-                name: replica.name,
-                scope: replica.scope,
-                log: replicaPosition.log,
-                originLog: replicaPosition.originLog,
-                tables: replica.tables,
-            })
-            .from(replica)
-            .innerJoin(replicaPosition, POSITIONED);
+        const records = await new ReplicaSet(database).recorded();
         // refuse a replica from the subscriber storing one of the replica's tables, with rows or without yet
         const [cyclic] = records.flatMap((record) => {
             const shared = record.tables.find((table) => this.#replicated.has(table));
@@ -723,20 +708,12 @@ export class Replica {
         prediction: Prediction | undefined,
     ): Promise<Group[]> {
         // read the source groups
-        const rows = await database
-            .select({
-                group: replicaResult.group,
-                values: replicaResult.values,
-                rows: replicaResult.rows,
-                averages: replicaResult.averages,
-            })
-            .from(replicaResult)
-            .where(and(this.#match(replicaResult), eq(replicaResult.query, node.name)));
+        const rows = await new ReplicaSet(database).results(this.name, this.scope, node.name);
         const groups = new Map<string, GroupPrediction>(
             rows.map((row) => [
-                row.group,
+                row.key,
                 {
-                    group: GroupValues.parse(JSON.parse(row.group)),
+                    group: row.group,
                     values: { ...row.values },
                     rows: row.rows,
                     averages: { ...row.averages },
