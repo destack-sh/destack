@@ -19,6 +19,9 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "../tooltip/index.ts";
 /** The most choices with icons laid out side by side as segments, past which they go in a menu. */
 export const SEGMENTS = 4;
 
+/** The most swatches in a row: six 24 pixel swatches with their gaps fill a 220 pixel panel. */
+const SWATCH_ROW = 6;
+
 /** The styles of a choice's input. */
 const styles = style.create({
     control: {
@@ -35,11 +38,13 @@ const styles = style.create({
         flexWrap: "wrap",
         columnGap: space[4],
     },
-    swatches: {
-        display: "flex",
-        flexWrap: "wrap",
-        gap: space[2],
-    },
+    // spread swatches across the width, in rows of equal length
+    swatches: (columns: number) => ({
+        display: "grid",
+        gridTemplateColumns: `repeat(${String(columns)}, ${size[1]})`,
+        justifyContent: "space-between",
+        rowGap: space[2],
+    }),
     // draw a choice as a round swatch of its color, ringed while chosen
     swatch: {
         display: "grid",
@@ -298,9 +303,13 @@ function SwatchInput(
         readonly choose: (key: string | undefined) => void;
     },
 ): JSX.Element {
+    // balance the rows: as few as the longest row allows, each as long as the others
+    const rows = () => Math.ceil(properties.choices.length / SWATCH_ROW);
+    const columns = () => Math.ceil(properties.choices.length / rows());
+
     return (
         <ToggleGroup
-            xstyle={styles.swatches}
+            xstyle={styles.swatches(columns())}
             aria-label={properties["aria-label"]}
             aria-describedby={properties["aria-describedby"]}
             disabled={properties.disabled === true}
@@ -310,19 +319,19 @@ function SwatchInput(
         >
             <For each={properties.choices}>
                 {(choice) => {
-                    // fill a colored choice with its hue's mark
-                    const hue = choice.color;
-                    const swatch = (attributes: JSX.HTMLAttributes<HTMLButtonElement> = {}) => (
+                    // fill a colored choice with its swatch's mark
+                    const swatch = choice.color;
+                    const button = (attributes: JSX.HTMLAttributes<HTMLButtonElement> = {}) => (
                         <ToggleGroupItem
                             {...attributes}
                             value={keyOf(choice.value)}
                             aria-label={choice.title}
                             xstyle={[
                                 styles.swatch,
-                                hue !== undefined && styles.fill(swatches[hue].mark),
+                                swatch !== undefined && styles.fill(swatches[swatch].mark),
                             ]}
                         >
-                            <Show when={hue === undefined}>
+                            <Show when={swatch === undefined}>
                                 <Icon icon="palette" />
                             </Show>
                         </ToggleGroupItem>
@@ -330,7 +339,7 @@ function SwatchInput(
 
                     return (
                         <Tooltip>
-                            <TooltipTrigger render={swatch} />
+                            <TooltipTrigger render={button} />
                             <TooltipContent>{choice.title}</TooltipContent>
                         </Tooltip>
                     );
