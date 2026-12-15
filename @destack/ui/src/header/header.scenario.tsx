@@ -2,7 +2,6 @@ import { t } from "@destack/locale";
 import type { ObjectView } from "@destack/object";
 import { type JSX, omit } from "@destack/view";
 import { defineScenario } from "@destack/scenario";
-import { viewInteraction } from "@destack/view/scenario";
 import * as style from "@destack/style";
 import { Button } from "../button/index.ts";
 import {
@@ -108,26 +107,6 @@ export const headerViews = defineScenario({
     render: (properties) => <ViewsHeader {...properties} width="pane" />,
 });
 
-/** Fit a list pane's views beside its title, the others in a menu. */
-export const headerFitViews = defineScenario({
-    of: Header,
-    interaction: viewInteraction,
-    name: "fitViews",
-    description: t`Fit a list pane's views beside its title, the others in a menu.`,
-    from: headerViews,
-    parameters: {},
-    when: [
-        {
-            focus: { role: "tab", name: "All tasks" },
-            then: [
-                { starts: { role: "button", name: "Views" }, is: [418] },
-                { starts: { role: "button", name: "More" }, is: [474] },
-                { starts: { role: "button", name: "New task" }, is: [517] },
-            ],
-        },
-    ],
-});
-
 /** A list pane's header in a column, too narrow for its views and actions. */
 export const headerColumn = defineScenario({
     of: Header,
@@ -135,26 +114,6 @@ export const headerColumn = defineScenario({
     description: t`A list pane's header in a column, too narrow for its views and actions.`,
     layout: "padded",
     render: (properties) => <ViewsHeader {...properties} width="column" />,
-});
-
-/** Fit a column's actions after its views, the others in a menu. */
-export const headerFitActions = defineScenario({
-    of: Header,
-    interaction: viewInteraction,
-    name: "fitActions",
-    description: t`Fit a column's actions after its views, the others in a menu.`,
-    from: headerColumn,
-    parameters: {},
-    when: [
-        {
-            focus: { role: "tab", name: "All tasks" },
-            then: [
-                { starts: { role: "button", name: "Views" }, is: [305] },
-                { starts: { role: "button", name: "More" }, is: [345] },
-                { starts: { role: "button", name: "New task" }, is: [] },
-            ],
-        },
-    ],
 });
 
 /** Render a list pane's header with its views and actions at a width. */

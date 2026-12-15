@@ -5706,7 +5706,7 @@
         },
         "2x2vd5q5m1q03": {
             "source": "Fit a column's actions after its views, the others in a menu.",
-            "locations": ["src/header/header.scenario.tsx"],
+            "locations": ["src/header/header.browser.scenario.tsx"],
             "translation": "Adattare le azioni di una colonna dopo le sue viste, le altre in un menu."
         },
         "2x54xw3hzu5vf": {
@@ -9527,7 +9527,7 @@
         },
         "ge86f5js1la8": {
             "source": "Fit a list pane's views beside its title, the others in a menu.",
-            "locations": ["src/header/header.scenario.tsx"],
+            "locations": ["src/header/header.browser.scenario.tsx"],
             "translation": "Adattare le viste di un pannello elenco accanto al suo titolo, le altre in un menu."
         },
         "gebe22wsqi7m": {

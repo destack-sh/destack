@@ -5706,7 +5706,7 @@
         },
         "2x2vd5q5m1q03": {
             "source": "Fit a column's actions after its views, the others in a menu.",
-            "locations": ["src/header/header.scenario.tsx"],
+            "locations": ["src/header/header.browser.scenario.tsx"],
             "translation": "Placer les actions d’une colonne après ses vues, les autres dans un menu."
         },
         "2x54xw3hzu5vf": {
@@ -9527,7 +9527,7 @@
         },
         "ge86f5js1la8": {
             "source": "Fit a list pane's views beside its title, the others in a menu.",
-            "locations": ["src/header/header.scenario.tsx"],
+            "locations": ["src/header/header.browser.scenario.tsx"],
             "translation": "Placer les vues d’un panneau de liste à côté de son titre, les autres dans un menu."
         },
         "gebe22wsqi7m": {
