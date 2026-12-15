@@ -1,3 +1,4 @@
+import { type Clock, HttpTransport } from "@destack/environment";
 import { Failure } from "@destack/error";
 import { schema } from "@destack/schema";
 import { DependencyName } from "../definition/package.ts";
@@ -64,6 +65,8 @@ export class ModuleRunner {
     readonly #program: Program;
     /** The directory other packages resolve from, as a build's entry resolves them. */
     readonly #directory: string;
+    /** The clock the runner waits out an unavailable server's stated waits on. */
+    readonly #clock: Pick<Clock, "now" | "sleep">;
     /** Each module's exports, set before it evaluates so circular imports read them. */
     readonly #exports = new Map<string, ModuleExports>();
     /** Each module's evaluation, by its identifier. */
@@ -77,12 +80,14 @@ export class ModuleRunner {
         environment: string,
         program: Program,
         directory: string,
+        clock: Pick<Clock, "now" | "sleep">,
     ) {
-        // set the transport, the environment and how other packages resolve
+        // set the transport, the environment, how other packages resolve, and the clock
         this.#send = send;
         this.#environment = environment;
         this.#program = program;
         this.#directory = directory;
+        this.#clock = clock;
     }
 
     /** Load at the first open of the environment's updates, then at each later open and change. */
@@ -90,35 +95,49 @@ export class ModuleRunner {
         // open before the first load, so no change between the two goes unseen
         let isLoaded = false;
         while (!signal.aborted) {
-            const body = await this.#open(signal);
+            const opened = await this.#open(signal);
 
             // load at the first open, even a refused one, then at each reconnect, as Vite reloads
-            if (body !== undefined || !isLoaded) {
+            if (typeof opened !== "number" || !isLoaded) {
                 await update();
                 isLoaded = true;
             }
 
-            // then update at each change until the stream ends
-            if (body !== undefined) {
-                await this.#read(body, update);
+            // wait out the server's stated wait
+            if (typeof opened === "number") {
+                await this.#clock.sleep(opened, signal);
+            }
+            // update at each change until the stream ends
+            else {
+                await this.#read(opened, update);
             }
         }
     }
 
-    /** Open the environment's update stream, nothing while its server is unavailable. */
-    async #open(signal: AbortSignal): Promise<ReadableStream<Uint8Array> | undefined> {
+    /** Open the environment's update stream, else the wait its unavailable server states. */
+    async #open(signal: AbortSignal): Promise<ReadableStream<Uint8Array> | number> {
         // ask for the stream, after the pauses the call already waited
         const answered = await this.#call(`${DevelopmentPath.events}${this.#environment}`, {
             signal,
         });
         const { body } = answered;
 
-        // answer nothing while its server is unavailable
-        // NOTE #Robustness: a 503 without Retry-After asks again at once; every development 503 carries one
-        if (answered.status === UNAVAILABLE_STATUS) {
+        // answer the wait an unavailable server states, as every development 503 states one
+        const wait =
+            answered.status === UNAVAILABLE_STATUS
+                ? HttpTransport.retryAfter(answered, this.#clock.now())
+                : undefined;
+        if (wait !== undefined) {
             await body?.cancel();
 
-            return undefined;
+            return wait;
+        }
+        // refuse a 503 without its wait, which would ask again at once
+        else if (answered.status === UNAVAILABLE_STATUS) {
+            throw PackageError.of(
+                "DEVELOPMENT_BROKEN",
+                "development updates answered '503' without Retry-After",
+            );
         }
         // refuse any other failed answer
         else if (!answered.ok || body === null) {
