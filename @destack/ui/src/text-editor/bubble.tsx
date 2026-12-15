@@ -234,6 +234,7 @@ function TextEditorBubbleAddress(): JSX.Element {
             <Input
                 size="sm"
                 type="url"
+                autofocus
                 value={href ?? ""}
                 placeholder={locale().render(t`Paste or type a link…`)}
                 aria-label={locale().render(t.context("label")`Address`)}
