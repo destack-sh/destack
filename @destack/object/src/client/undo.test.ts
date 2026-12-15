@@ -555,6 +555,48 @@ test("group updates per note", async () => {
     expect(device.errors).toEqual([]);
 });
 
+test("undo a mutation of several calls in one step", async () => {
+    const simulation = testSimulation();
+    const { openDevice, environment } = await serveNotes({ simulation });
+    const device = await openDevice(users.alice);
+    device.online();
+    const notes = device.client.$collection(note);
+    const titles = async () => {
+        // read each note's title, a trashed one as null
+        const rows = await device.client.$database
+            .select({ id: note.table.id, title: note.table.title, deletedAt: note.table.deletedAt })
+            .from(note.table);
+
+        return Object.fromEntries(
+            rows.map((row) => [row.id, row.deletedAt === null ? row.title : null]),
+        );
+    };
+
+    // create two notes, then pause
+    const kept = await notes.create({ title: "a" }).predicted;
+    const gone = await notes.create({ title: "b" }).predicted;
+    await simulation.jump(environment.clock.now() + 1000);
+
+    // create a third, retitle the first and delete the second in one mutation
+    const created = await device.client.$mutation(async (mutation) => {
+        const writer = mutation.collection(note);
+        const added = await writer.create({ title: "c" });
+        await writer.update({ id: kept.id, title: "a1" });
+        await writer.delete({ id: gone.id });
+
+        return added;
+    }).predicted;
+    const changed = await titles();
+
+    // undo all three calls at once
+    await device.client.$undoStack.undo();
+    expect({ changed, undone: await titles() }).toEqual({
+        changed: { [kept.id]: "a1", [gone.id]: null, [created.id]: "c" },
+        undone: { [kept.id]: "a", [gone.id]: "b" },
+    });
+    expect(device.errors).toEqual([]);
+});
+
 test("compose queued updates per group", async () => {
     const { connect, openDevice } = await serveNotes();
     const alice = connect(users.alice);
