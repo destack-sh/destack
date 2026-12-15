@@ -146,9 +146,9 @@ jobs:
                   rustup toolchain install
                   rustup default "$(rustup show active-toolchain | cut -d ' ' -f 1)"
                   rustup target add "$TARGET"
-            - name: Set up the toolchain the build compiles in
+            - name: Build the toolchain the build compiles in
               if: runner.os == 'Linux'
-              uses: ./.github/actions/setup-toolchain
+              uses: ./.github/actions/build-toolchain
             - name: Set up
               if: runner.os != 'Linux'
               uses: ./.github/actions/setup
