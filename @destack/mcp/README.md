@@ -46,7 +46,7 @@ export function createMcpHandler(
 
 ### Server
 
-`McpServer` serves seven generic tools (`spaces`, `objects`, `describe`, `find`, `get`, `query`, `call`) and `destack://{space}/{package}/{object}/{id}` resources over any `McpBackend`.
+`McpServer` serves eight generic tools (`spaces`, `objects`, `describe`, `search`, `find`, `get`, `query`, `call`) and `destack://{space}/{package}/{object}/{id}` resources over any `McpBackend`.
 
 ```ts
 import { McpServer, type McpBackend } from "@destack/mcp";

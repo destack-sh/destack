@@ -208,8 +208,8 @@ test("list objects, describe, create, find, get, and read resources over MCP", a
     ]).toEqual([
         "2025-11-25",
         true,
-        ["spaces", "objects", "describe", "find", "get", "query", "call"],
-        ["spaces", "objects", "describe", "find", "get", "query"],
+        ["spaces", "objects", "describe", "search", "find", "get", "query", "call"],
+        ["spaces", "objects", "describe", "search", "find", "get", "query"],
         true,
         true,
         true,

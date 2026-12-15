@@ -43,6 +43,34 @@ export interface McpObjectDetail {
     }[];
 }
 
+/** Input for searching across objects in a space via `search`. */
+export interface McpSearchInput {
+    /** The search text, empty for recently updated objects. */
+    readonly query: string;
+    /** Optional space identifier or address. */
+    readonly space?: string;
+    /** Optional object names to narrow the search to. */
+    readonly types?: readonly string[];
+    /** Optional maximum number of hits to return. */
+    readonly limit?: number;
+    /** Whether to correct typos when exact search finds nothing. */
+    readonly typos?: "correct" | "keep";
+    /** Optional creator or owner subject identifier. */
+    readonly creator?: string;
+    /** Optional immediate parent object identifier. */
+    readonly parent?: string;
+    /** Optional minimum updated timestamp in epoch milliseconds. */
+    readonly updatedAfter?: number;
+    /** Optional maximum updated timestamp in epoch milliseconds. */
+    readonly updatedBefore?: number;
+    /** Whether to include archived objects. */
+    readonly includeArchived?: boolean;
+    /** Whether to include trashed objects. */
+    readonly includeDeleted?: boolean;
+    /** Whether to include facet counts over matched hits. */
+    readonly facets?: boolean;
+}
+
 /** Input for listing objects via `find`. */
 export interface McpFindInput {
     /** The object name, optionally qualified as `<package>:<object>`. */
@@ -91,6 +119,8 @@ export interface McpBackend {
     readonly objects: (space?: string) => Promise<readonly McpObject[]>;
     /** Describe one object type's fields and verb schemas. */
     readonly describe: (object: string, space?: string) => Promise<McpObjectDetail>;
+    /** Search across indexed objects in a space. */
+    readonly search: (input: McpSearchInput) => Promise<JsonObject>;
     /** Find rows of an object type. */
     readonly find: (input: McpFindInput) => Promise<JsonObject>;
     /** Get one object by identifier or key. */
@@ -148,7 +178,7 @@ export const ResourceUri = {
 /** Options for an `ObjectStoreBackend` serving one space's live `ObjectStore`. */
 export interface ObjectStoreBackendOptions {
     /** The live object store serving the space. */
-    readonly store: Pick<ObjectStore, "objects" | "query" | "mutate" | "environment">;
+    readonly store: Pick<ObjectStore, "objects" | "query" | "mutate" | "search" | "environment">;
     /** The space identifier this store serves. */
     readonly spaceId: string;
     /** The human-readable space address, defaults to `spaceId`. */
@@ -228,6 +258,39 @@ export class ObjectStoreBackend implements McpBackend {
             package: type.package.name,
             fields,
             verbs,
+        };
+    }
+
+    /** Search across indexed objects in the space. */
+    async search(input: McpSearchInput): Promise<JsonObject> {
+        // verify space, resolve optional type names, and query the store's search index
+        this.#requireSpace(input.space);
+        const types = input.types?.map((name) => this.#resolve(name));
+        const result = await this.#store.search(this.#caller, this.#spaceId, input.query, {
+            limit: input.limit ?? 20,
+            ...(types === undefined ? {} : { types }),
+            ...(input.typos === undefined ? {} : { typos: input.typos }),
+            ...(input.creator === undefined ? {} : { creator: input.creator }),
+            ...(input.parent === undefined ? {} : { parent: input.parent }),
+            ...(input.updatedAfter === undefined ? {} : { updatedAfter: input.updatedAfter }),
+            ...(input.updatedBefore === undefined ? {} : { updatedBefore: input.updatedBefore }),
+            ...(input.includeArchived === undefined
+                ? {}
+                : { includeArchived: input.includeArchived }),
+            ...(input.includeDeleted === undefined ? {} : { includeDeleted: input.includeDeleted }),
+            ...(input.facets === undefined ? {} : { facets: input.facets }),
+        });
+
+        return {
+            text: result.text,
+            isCorrected: result.isCorrected,
+            hits: result.hits.map((hit) => ({
+                reference: hit.reference,
+                row: hit.row,
+                relevance: hit.relevance,
+                ...(hit.excerpt === undefined ? {} : { excerpt: hit.excerpt }),
+            })),
+            ...(result.facets === undefined ? {} : { facets: result.facets }),
         };
     }
 

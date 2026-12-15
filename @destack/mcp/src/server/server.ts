@@ -55,6 +55,38 @@ export const MCP_TOOLS: readonly McpTool[] = [
         annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
     },
     {
+        name: "search",
+        description:
+            "Search across all searchable and presentable objects in a space (titles, properties, and rich-text bodies).",
+        inputSchema: {
+            type: "object",
+            properties: {
+                query: {
+                    type: "string",
+                    description: "Search text, or empty string for recently updated objects.",
+                },
+                space: { type: "string", description: "Space address or identifier (optional)." },
+                types: {
+                    type: "array",
+                    items: { type: "string" },
+                    description: "Optional object names to narrow the search to.",
+                },
+                limit: { type: "integer", minimum: 1, maximum: 200 },
+                typos: { type: "string", enum: ["correct", "keep"] },
+                creator: { type: "string", description: "Optional creator subject identifier." },
+                parent: { type: "string", description: "Optional parent object identifier." },
+                updatedAfter: { type: "integer", description: "Minimum updatedAt epoch ms." },
+                updatedBefore: { type: "integer", description: "Maximum updatedAt epoch ms." },
+                includeArchived: { type: "boolean" },
+                includeDeleted: { type: "boolean" },
+                facets: { type: "boolean", description: "Return hit counts grouped by facet." },
+            },
+            required: ["query"],
+            additionalProperties: false,
+        },
+        annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
+    },
+    {
         name: "find",
         description: "Find objects of a type in a space with optional filter, order, and limit.",
         inputSchema: {
@@ -164,6 +196,22 @@ const ObjectsInput = schema.object({
 const DescribeInput = schema.object({
     object: schema.string().min(1),
     space: schema.string().min(1).exactOptional(),
+});
+
+/** Input schema for `search` tool input. */
+const SearchInput = schema.object({
+    query: schema.string(),
+    space: schema.string().min(1).exactOptional(),
+    types: schema.array(schema.string().min(1)).exactOptional(),
+    limit: schema.number().int().min(1).max(200).exactOptional(),
+    typos: schema.enum(["correct", "keep"]).exactOptional(),
+    creator: schema.string().min(1).exactOptional(),
+    parent: schema.string().min(1).exactOptional(),
+    updatedAfter: schema.number().int().exactOptional(),
+    updatedBefore: schema.number().int().exactOptional(),
+    includeArchived: schema.boolean().exactOptional(),
+    includeDeleted: schema.boolean().exactOptional(),
+    facets: schema.boolean().exactOptional(),
 });
 
 /** Input schema for `find` tool input. */
@@ -382,6 +430,12 @@ export class McpServer {
                         inputSchema: verb.inputSchema,
                     })),
                 });
+            }
+            // search across indexed objects in a space
+            else if (name === "search") {
+                const parsed = SearchInput.parse(toolInput);
+
+                return okResult(await this.#backend.search(parsed));
             }
             // find rows of an object type
             else if (name === "find") {
