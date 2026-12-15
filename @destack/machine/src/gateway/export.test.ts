@@ -84,7 +84,7 @@ test("export a static view", async () => {
     // export it below a fresh directory
     const directory = await host.files.makeTemporaryDirectory("destack-export-");
     try {
-        const bundle = await new Linker(store).link("browser", [image], []);
+        const bundle = await new Linker(store, "release").link("browser", [image], []);
         await new StaticExport(directory, store, host).write(image, "site", bundle);
         const paths = (await host.files.readDirectory(directory, { recursive: true }))
             .filter((entry) => entry.kind === "file")
@@ -180,7 +180,7 @@ test("refuse unexportable pages", async () => {
         const image = await store.putImage(BuildImage.of(await store.put(site)));
         const directory = await host.files.makeTemporaryDirectory("destack-export-");
         try {
-            const bundle = await new Linker(store).link("browser", [image], []);
+            const bundle = await new Linker(store, "release").link("browser", [image], []);
             await new StaticExport(directory, store, host).write(image, "site", bundle);
 
             return "exported";

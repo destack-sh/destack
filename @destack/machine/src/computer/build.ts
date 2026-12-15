@@ -113,7 +113,7 @@ export class Builder {
         const image = await workspacePackage.image(root, stamping, "root");
 
         // link the app's bundles
-        await new Linker(this.#compilers.store).app(image, this.#machine.builds);
+        await new Linker(this.#compilers.store, mode).app(image, this.#machine.builds);
 
         // push it to the space
         const endpoint = await this.#machine.options(installationPackage, input.scope);
