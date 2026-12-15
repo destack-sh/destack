@@ -210,14 +210,21 @@ export const Numbered = {
         values: Readonly<Record<string, unknown>>,
         context: MethodCall,
     ): Promise<number> {
-        // count on from the counter, which no deletion lowers, starting at the first number
+        // reuse the counter already written in this transaction before querying the database
         const numbering = Numbered.numbering(object);
         const key = {
             ...Numbered.counterKey(object, values),
             within: Numbered.within(object, values),
         };
-        const [before] = await context.read(counter).findMany({ where: key });
-        const number = before === undefined ? numbering.start : before.last + 1;
+        const written = context.transaction.changes.change(counter, key);
+        const before =
+            written === undefined
+                ? (await context.read(counter).findMany({ where: key }))[0]
+                : written.after === null
+                  ? undefined
+                  : counter[TABLE].record(written.after);
+        const last = before === undefined ? undefined : schema.number().parse(before["last"]);
+        const number = last === undefined ? numbering.start : last + 1;
 
         // raise the counter to the issued number, so no later object takes it again
         await context.write({
@@ -484,22 +491,38 @@ export const Numbered = {
         return key === undefined ? undefined : Target.nullish().parse(values[key])?.id;
     },
 
-    /** Read the key a row's identifier starts with, reading its scope's key objects. */
+    /** Read the key a row's identifier starts with, walking from its key holder by id. */
     async key(
         object: ObjectType,
         values: Readonly<Record<string, unknown>>,
         reader: Pick<Snapshot, "read"> | Pick<MethodCall, "read">,
     ): Promise<string | undefined> {
-        // read the scope's key objects, few such as projects, none for identifiers without a key
+        // read none without a key type or holder, falling back to the default key
         const keyType = Numbered.keyType(object);
-        const scope = Numbered.scope(values);
-        const rows =
-            keyType === undefined
-                ? []
-                : await reader.read(keyType.table).findMany({ where: { scope } });
-        const byId = new Map(rows.map((row) => [schema.string().parse(row["id"]), row]));
+        const holder = Numbered.keyHolder(object, values);
+        const { defaultKey } = Numbered.numbering(object);
+        if (keyType === undefined || holder === undefined) {
+            return defaultKey;
+        }
 
-        return Numbered.keyOf(object, values, byId);
+        // walk up from the key holder using primary-key reads so Transaction's IdentityMap caches them
+        let current: string | undefined = holder;
+        while (current !== undefined) {
+            const loaded: Readonly<Record<string, unknown>> | undefined = await reader
+                .read(keyType.table)
+                .findFirst({ where: { id: current } });
+            const row: Readonly<Record<string, unknown>> = present(
+                loaded,
+                `${keyType.name} '${current}'`,
+            );
+            const found = keyType.readKey(row);
+            if (found !== undefined) {
+                return found;
+            }
+            current = Target.nullish().parse(row["parent"])?.id;
+        }
+
+        return defaultKey;
     },
 
     /** Read the key a row's identifier starts with: its object's, an ancestor's, or the default. */
