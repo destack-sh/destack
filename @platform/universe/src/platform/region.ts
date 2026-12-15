@@ -8,7 +8,7 @@ export interface PlatformRegion {
     readonly code: RegionCode;
     /** The display name. */
     readonly name: string;
-    /** The jurisdiction keeping its objects and files. */
+    /** The jurisdiction keeping its Durable Objects. */
     readonly jurisdiction: Jurisdiction;
     /** The countries whose people are offered it first when signing up, ISO 3166-1 alpha-2. */
     readonly countries: readonly string[];

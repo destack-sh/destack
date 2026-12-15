@@ -55,6 +55,7 @@ const UniverseOutputs = WorkerOutputs.extend({
 const RegionOutputs = WorkerOutputs.extend({
     account: output(schema.string().min(1)),
     bucket: output(schema.string().min(1)),
+    jurisdiction: output(schema.enum(["default", "eu"])),
     host: output(schema.string().min(1)),
 });
 
@@ -104,6 +105,8 @@ export interface RegionOutputs extends WorkerOutputs {
     readonly account: string;
     /** The region's bucket, keyed by owner. */
     readonly bucket: string;
+    /** The R2 jurisdiction keeping the region's bucket. */
+    readonly jurisdiction: "default" | "eu";
     /** The managed machine's host, which its Worker's routes answer. */
     readonly host: string;
 }
@@ -319,6 +322,7 @@ export class Root {
         return {
             account: parsed.account.value,
             bucket: parsed.bucket.value,
+            jurisdiction: parsed.jurisdiction.value,
             host: parsed.host.value,
             ...workerOf(parsed),
         };

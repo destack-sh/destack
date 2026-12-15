@@ -8,7 +8,7 @@ moved {
 resource "cloudflare_r2_bucket" "region" {
   account_id    = var.account_id
   name          = "destack-${var.environment}-${var.region}"
-  jurisdiction  = var.region
+  jurisdiction  = var.jurisdiction
   storage_class = "Standard"
 
   lifecycle {
@@ -20,7 +20,7 @@ resource "cloudflare_r2_bucket" "region" {
 resource "cloudflare_r2_bucket_lock" "region" {
   account_id   = var.account_id
   bucket_name  = cloudflare_r2_bucket.region.name
-  jurisdiction = var.region
+  jurisdiction = var.jurisdiction
   rules = [for days in var.lock_days : {
     id        = "locked-${days}d"
     enabled   = true
@@ -33,7 +33,7 @@ resource "cloudflare_r2_bucket_lock" "region" {
 resource "cloudflare_r2_bucket_lifecycle" "region" {
   account_id   = var.account_id
   bucket_name  = cloudflare_r2_bucket.region.name
-  jurisdiction = var.region
+  jurisdiction = var.jurisdiction
   rules = concat(
     [for days in var.lock_days : {
       id         = "expire-locked-${days}d"

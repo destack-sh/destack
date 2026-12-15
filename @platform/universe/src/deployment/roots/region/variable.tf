@@ -10,8 +10,16 @@ variable "account_id" {
   description = "Cloudflare account containing region infrastructure."
   type        = string
 }
+variable "jurisdiction" {
+  description = "The R2 jurisdiction keeping the region's bucket."
+  type        = string
+  validation {
+    condition     = contains(["default", "eu"], var.jurisdiction)
+    error_message = "Choose default or eu."
+  }
+}
 variable "region" {
-  description = "The region's code, which is also its storage jurisdiction."
+  description = "The region's code."
   type        = string
   validation {
     condition     = contains(["eu", "us"], var.region)
