@@ -2130,6 +2130,38 @@ test("pass concurrent updates that keep an exists predicate true or false", asyn
     });
 });
 
+test("flush deletes before inserts claiming the same unique key", async () => {
+    // open a migrated database with a unique constraint on (person, place)
+    const simulation = testSimulation();
+    const storage = await TestDatabase.create([bookmark], {
+        environment: simulation.environment("test"),
+        isMigrated: true,
+    });
+    onTestFinished(() => storage.close());
+    const database = storage.database;
+
+    // insert a bookmark holding a unique (person, place) key
+    const first = { id: "a", scope: "s", person: "alice", place: { x: 1, y: 2 } };
+    await database.transaction(async (transaction) => {
+        await transaction.insert(bookmark).values(first);
+    });
+
+    // delete the old bookmark and insert a replacement with the same unique key in one commit
+    const base = await database.log.position();
+    const changes = new ChangeSet();
+    changes.write({ table: bookmark, before: first, after: null });
+    changes.write({
+        table: bookmark,
+        before: null,
+        after: { id: "b", scope: "s", person: "alice", place: { x: 1, y: 2 } },
+    });
+    await changes.commit(database, base, new ReadSet(), async () => {});
+
+    expect(await database.select().from(bookmark)).toEqual([
+        { id: "b", scope: "s", person: "alice", place: { x: 1, y: 2 } },
+    ]);
+});
+
 /** Read each change after a sequence with the begin entry before it. */
 async function identities(database: DatabaseConnection, after: number) {
     const log = sql.relation(LOG);

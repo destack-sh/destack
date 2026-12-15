@@ -504,13 +504,16 @@ export class ChangeSet {
             deletes.clear();
         };
 
-        // group each non-single change by operation and table, flushing around single updates
+        // group each non-single change by operation and table, flushing around single updates and delete-then-insert
         for (const change of changes) {
             const operation = ChangeSet.#operation(change, dialect);
             if (operation === "single") {
                 flush();
                 runs.push([change]);
                 continue;
+            }
+            if (operation === "insert" && deletes.size > 0) {
+                flush();
             }
             const target =
                 operation === "insert" ? inserts : operation === "update" ? updates : deletes;
