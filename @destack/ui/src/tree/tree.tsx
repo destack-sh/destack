@@ -10,7 +10,6 @@ import {
     type ActionRegistry,
     createContext,
     createControllableSignal,
-    createMemo,
     createUniqueId,
     type JSX,
     omit,
@@ -135,8 +134,6 @@ export class TreeState {
     readonly delegate: ListDelegate<TreeNode>;
     /** The focused item, which has the tab stop. */
     readonly focus: Focus<string>;
-    /** The item of each value. */
-    readonly #byValue: Accessor<ReadonlyMap<string, TreeNode>>;
 
     /** Create the state of a tree from its root's properties. */
     constructor(properties: TreeProperties) {
@@ -158,9 +155,9 @@ export class TreeState {
         );
 
         // list the items outside collapsed parents, found by value
-        this.nodes = new CollectionBuilder((node) => node.element());
-        this.#byValue = createMemo(
-            () => new Map(this.nodes.items().map((node) => [node.value, node])),
+        this.nodes = new CollectionBuilder(
+            (node) => node.element(),
+            (node) => node.value,
         );
         this.visible = new Collection({
             sections: () => [
@@ -186,7 +183,7 @@ export class TreeState {
 
     /** Read the item of a value, undefined for no such item. */
     node(value: string): TreeNode | undefined {
-        return this.#byValue().get(value);
+        return this.nodes.item(value);
     }
 
     /** Report whether an item shows: every parent above it expanded. */

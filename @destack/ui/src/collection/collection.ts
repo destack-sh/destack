@@ -154,6 +154,8 @@ export class CollectionBuilder<Item> {
     readonly #key: ((item: Item) => string) | undefined;
     /** The items laid out last, and the snapshot they came from. */
     #layout: CollectionLayout<Item> | undefined;
+    /** Whether an order of the items waits for the render to settle. */
+    #isOrdering = false;
 
     /** Start without items, ordering them by their elements and replacing them by their keys. */
     constructor(element?: (item: Item) => Element | undefined, key?: (item: Item) => string) {
@@ -210,9 +212,13 @@ export class CollectionBuilder<Item> {
             this.#change();
         });
 
-        // order the items again once the item's element stands in the document
-        if (this.#element !== undefined) {
-            onSettled(() => this.#change());
+        // order the items again once their elements stand in the document, once for all items added
+        if (this.#element !== undefined && !this.#isOrdering) {
+            this.#isOrdering = true;
+            onSettled(() => {
+                this.#isOrdering = false;
+                this.#change();
+            });
         }
 
         return () => this.items().indexOf(item);
