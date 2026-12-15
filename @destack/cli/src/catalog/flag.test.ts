@@ -241,10 +241,10 @@ test("take a parent flag by its identifier", () => {
         option.description,
     ]);
 
-    // describe fields by label, else by name
+    // describe fields by their labels, the parent's from its trait
     expect([options, flags.input({ title: "Draft", parent: "step-1" }, {}, filter)]).toEqual([
         [
-            ["parent", "The parent"],
+            ["parent", "Parent"],
             ["title", "Name"],
         ],
         { title: "Draft", parent: { id: "step-1" } },
