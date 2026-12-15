@@ -335,10 +335,14 @@ export class ActionInput {
 
     /** List the inputs of some a person still gives: those needed, and those they may give. */
     static asked(inputs: readonly ActionInput[], values: JsonObject): ActionInput[] {
-        return inputs.filter(
-            ({ name, presence, type }) =>
-                values[name] === undefined &&
-                (presence === "required" || (presence === "optional" && type.kind !== "json")),
+        return inputs.filter((each) => values[each.name] === undefined && each.isAsked);
+    }
+
+    /** Whether a person gives the input: a required one, or an optional one of a plain value. */
+    get isAsked(): boolean {
+        return (
+            this.presence === "required" ||
+            (this.presence === "optional" && this.type.kind !== "json")
         );
     }
 
