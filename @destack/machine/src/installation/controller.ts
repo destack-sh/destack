@@ -155,7 +155,7 @@ type Staleness =
 
 /** What an installation's grant waits for: the packages it requires or takes types from. */
 interface Ungranted {
-    /** The wait, as its deploy condition says it. */
+    /** The wait from its deploy condition. */
     readonly message: string;
     /** The packages it requires that the space does not serve yet. */
     readonly required: readonly PackageId[];
@@ -227,7 +227,7 @@ export class InstallationController {
     /** Follow each installation's channel: its package's claim, then the channel at its home. */
     static channelShapes(host: Subject): readonly RowShape[] {
         return [
-            // follow the package's claim at the universe as the host, which finds its publisher
+            // follow the package's claim at the universe as the host to find its publisher
             Shape.per(installation, {
                 parameters: async () => undefined,
                 where: CHANNEL_INSTALLATIONS,
@@ -265,7 +265,7 @@ export class InstallationController {
                         : {
                               scope: Account.home(account.identifier(claimed.owner)),
                               queries: [
-                                  // with the package and release it refers to, which its row requires
+                                  // with the package and release it refers to, required by its row
                                   channel.query({
                                       scopes: "every",
                                       where: { parent: { id: row.packageId }, name },
@@ -726,6 +726,7 @@ export class InstallationController {
                 name: name.slice(name.lastIndexOf("/") + 1),
                 source,
                 kind: "automatic",
+                trust: source.kind === "distribution" ? "trusted" : "untrusted",
             });
         });
         const removals = unrequired.map((row) =>
@@ -1093,7 +1094,7 @@ export class InstallationController {
             return ["generation"];
         }
 
-        // read the image of the revision it targets, which a moving source retargets
+        // read the image of the revision it targets, retargeted by a moving source
         const snapshot = store.database.snapshot();
         const revision = present(
             revisions.get(present(row.desired, `the target of ${row.name}`).id),
@@ -1143,7 +1144,7 @@ export class InstallationController {
         return { digest: image, isShipped: served.machine.distribution.images.has(image) };
     }
 
-    /** Report whether the space's account is entitled to every feature, as its plan decides now. */
+    /** Report whether the space's account is entitled to every feature by its plan now. */
     static async #isEntitled(
         served: SpacePartition,
         snapshot: Pick<Snapshot, "read">,
@@ -1449,7 +1450,7 @@ export class InstallationController {
             this.#describeRefusal(built.image, reader, stranded, description) !== undefined ||
             (await this.#describeDatabases(reader)) !== undefined;
 
-        // bind a refused build's selected targets alone, as it creates nothing
+        // bind a refused build's selected targets alone: it creates nothing
         const { bindings: selected } = target;
         const declared = await this.#readRequirements(reader, []);
         const unprovided = this.#options.binder.unprovided(declared);
@@ -1583,7 +1584,7 @@ export class InstallationController {
 
     /** Release a drained application's resources, delete its deployments and drop its grants. */
     async #finalize(call: InstallationCall): Promise<void> {
-        // retire every record it declares, and let go of the ones their types keep, such as retained resources
+        // retire every record it declares, and let go of the retained ones
         const target = this.#target;
         await this.#options.binder.retire(call, target, [], []);
         await this.#options.binder.disown(call, target);
@@ -1641,7 +1642,7 @@ export class InstallationController {
             return;
         }
 
-        // wait for a build this machine lacks, which a pull brings, as an image pull waits
+        // wait for a pull of a build this machine lacks
         if (!(await this.#options.space.isPulled(built.image))) {
             await call.observe(
                 installation,
@@ -1765,7 +1766,7 @@ export class InstallationController {
             return;
         }
 
-        // declare its own records again, as their parents may be provisioned since its revision
+        // declare its own records again: their parents may be provisioned since its revision
         const deferred = await this.#span("declare", () => this.#redeclare(call, revision));
 
         // wait for a deferred declaration, else for every resource its revision binds
@@ -1786,7 +1787,7 @@ export class InstallationController {
             return;
         }
 
-        // wait for the space settings its servers read at start, which its stack may set after installing it
+        // wait for the space settings its servers read at start
         const placed = (await Setting.list(build)).filter(
             (declared) => declared.definition.scope === "space",
         );
@@ -2127,7 +2128,7 @@ export class InstallationController {
         return true;
     }
 
-    /** Describe the databases a build declares, which the space's main database refuses. */
+    /** Describe the databases a build declares that the space's main database refuses. */
     async #describeDatabases(build: BuildReader): Promise<Refusal | undefined> {
         // read the database declarations
         const declarations = await build.declarations();
@@ -2304,7 +2305,7 @@ export class InstallationController {
             const compared = await this.#compare(declarations, from, next, opened);
             upgrade = Upgrade.plan(history, owner, await next.declarations(), compared);
         } catch (cause) {
-            // tell the caller why no plan reaches the release, whose author changes its declarations
+            // tell the caller why no plan reaches the release
             if (!ResourceError.is(cause, "PLAN_BLOCKED")) {
                 throw cause;
             }
@@ -2370,7 +2371,7 @@ export class InstallationController {
                 continue;
             }
 
-            // call it on the machine's preferred server runtime, as it runs the kind's package code
+            // call it on the machine's preferred server runtime for the kind's package code
             const machine = present(runtime, "a server runtime of the machine");
             const exported = present(
                 (await kind.exports(machine.name))[reference.subpath],
@@ -2396,7 +2397,7 @@ export class InstallationController {
         entries: Readonly<Record<string, DependencyRelease>>,
         packageId: PackageId,
     ): Promise<Digest> {
-        // take the builtin the machine links, as every build resolves a linked package to it
+        // take the builtin the machine links for every build's linked package
         const { builtins } = this.#options.space.machine.distribution;
         const builtin = builtins.get(packageId);
         if (builtin !== undefined) {
@@ -2510,7 +2511,7 @@ export class InstallationController {
         else if (written.length > 0 && !access.includes("write")) {
             return `${release} enables fs for reading only, refusing to grant writing ${joinPaths(written)}`;
         }
-        // refuse directories reaching the host's service sockets, which a Linux sandbox lets connect
+        // refuse directories reaching the host's service sockets
         else if (reaching.length > 0) {
             return `${release} may not be granted directories reaching the host's service sockets in /run, /var/run or all of /tmp: ${joinPaths(reaching)}`;
         }
@@ -2534,7 +2535,7 @@ export class InstallationController {
             ),
         );
 
-        // describe each of its declarations the binder binds, which its servers and workloads open
+        // describe each of its declarations the binder binds for its servers and workloads
         const requirements = declarations
             .filter((declaration) => this.#options.binder.binds(declaration))
             .map((declaration) => describeRequirement(build, declaration));
@@ -2666,7 +2667,7 @@ function describeRequirement(
     };
 }
 
-/** Find the compare function a kind's package declares for a kind, as its export and name. */
+/** Find the compare function a kind's package declares for a kind, by its export and name. */
 async function kindCompare(
     build: BuildReader,
     kind: string,

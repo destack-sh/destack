@@ -57,6 +57,7 @@ test("follow an installation until served, refusing a waiting plan", async () =>
         packageId: BuildManifest.package(build.manifest).id,
         name: "journal",
         source: { kind: "channel", channel: "latest" },
+        trust: "untrusted",
     });
     const waiting = await refusal(
         world.simulation.wait(
@@ -100,6 +101,7 @@ test("refuse a failed installation in a follow", async () => {
         packageId: BuildManifest.package(build.manifest).id,
         name: "binder",
         source: { kind: "channel", channel: "latest" },
+        trust: "untrusted",
     });
 
     // refuse the follow with the rollout's failure
@@ -145,6 +147,7 @@ test("refuse a follow whose signal aborts", async () => {
         packageId: BuildManifest.package(build.manifest).id,
         name: "journal",
         source: { kind: "channel", channel: "latest" },
+        trust: "untrusted",
     });
     const controller = new AbortController();
     const following = follow(created.id).served(controller.signal);

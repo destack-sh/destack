@@ -301,7 +301,7 @@ test("follow home installations", async () => {
         await client.$close();
     });
 
-    // follow every installation of the home, as the server lists them
+    // follow every installation of the home
     const installed = client.installation.findMany({ orderBy: { name: "asc" } }).subscribe();
     await installed.ready;
     expect((await installed.read()).map((row) => row.name)).toEqual([
@@ -411,6 +411,7 @@ async function serveInstallation() {
         packageId: ids.package,
         source: { kind: "release", version: "2026.9.0" },
         name: "notes",
+        trust: "untrusted",
     });
     const otherSpace = Identifier.create("space", fixture.environment);
     await fixture.owner.client(accountPackage).space.create({
@@ -425,7 +426,7 @@ async function serveInstallation() {
         Identifier.create("installation", fixture.environment),
     );
 
-    // read the snapshot of one scope's chain replica, with a type it propagates, as an installation with each row's scope
+    // read the snapshot of one scope's chain replica with a type it propagates
     const snapshot = async (as: Subject, scope: string, type?: ObjectTypeReference) => {
         const pages = await fixture
             .as(as)
@@ -602,7 +603,7 @@ async function openBoard(
     await computer.enroll(login, account);
     const space = await computer.space(login.id, account, "board");
 
-    // publish the board, then install it, which installs what it requires
+    // publish the board, then install it with what it requires
     const build = await TestDistribution.fixture("mention");
     await home.publish(TestDistribution.imageOf("mention"));
     const installed = await computer.install(login.id, space, build, "board");

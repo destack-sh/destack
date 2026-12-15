@@ -4,20 +4,24 @@ import { Pipe } from "@destack/environment";
 import { testHost } from "@destack/test/host";
 import { principal } from "@destack/access";
 import { Failure } from "@destack/error";
-import { OriginPath, Sandbox } from "@destack/package";
+import { OriginPath, PackageModule, Sandbox } from "@destack/package";
 import { ObjectReference, Scope } from "@destack/sync";
 import { nth, present, schema } from "@destack/schema";
 import { setting } from "@destack/setting/object";
 import { expect, refusal, test } from "@destack/test";
-import { SCENARIO_VIEW, OpenPath, ViewAddress, ViewContext } from "@destack/view/declare";
+import {
+    BUILD_PARAMETER,
+    PageHead,
+    SCENARIO_VIEW,
+    ViewAddress,
+    ViewContext,
+} from "@destack/view/declare";
 import { SESSION_COOKIE } from "./origin.ts";
 import { TestViewBuild } from "./test/view.ts";
 import {
     GREETING,
     WIDGETS,
-    notes,
     note,
-    openingNotesPackage,
     tasks,
     Identified,
     FRAME,
@@ -36,7 +40,14 @@ import {
     launch,
     MODULE_PREFIX,
     CHUNK_PATH,
+    firstCookie,
+    originOf,
+    TestHome,
 } from "./test/origin.ts";
+import { OWNER_EMAIL } from "../computer/test/index.ts";
+
+/** A build digest no page of the space runs. */
+const STALE_BUILD = "0".repeat(64);
 
 test("launch a view", async () => {
     // install notes in the owner's home
@@ -50,7 +61,7 @@ test("launch a view", async () => {
     const image = await world.distribution.image(build);
     const login = await device.session(opened.login);
 
-    // choose the owner's language and time zone, which the page renders in
+    // choose the owner's language and time zone
     const accounts = owner.client(accountPackage);
     const profile = await accounts.user.get({ id: owner.id });
     await accounts.user.update({
@@ -60,7 +71,7 @@ test("launch a view", async () => {
         locale: "en-GB",
     });
 
-    // wait until the space's replica of the profile has them, as the page reads it there
+    // wait until the space's replica of the profile has them
     const { database } = await computer.computer.machine.space(spaceId);
     await computer.waitUntil(database, async () => {
         const followed = await database
@@ -87,7 +98,7 @@ test("launch a view", async () => {
     const policy = document.headers.get("permissions-policy");
     const context = await contextOf(document);
 
-    // open the origin's root, which serves the main view
+    // open the origin's root, the main view
     const port = new URL(await device.origin()).port;
     const root = await listener.fetch(
         new Request(`http://${notesLabel(opened.address)}.space.localhost:${port}/`),
@@ -101,7 +112,7 @@ test("launch a view", async () => {
     );
     const groceries = ObjectReference.parse(note.reference(spaceId, written.id));
 
-    // open the note at a path no view names, which the main view serves
+    // open the note at a path no view names
     const unnamed = await listener.fetch(
         new Request(`http://${notesLabel(opened.address)}.space.localhost:${port}/groceries`, {
             headers: { cookie, ...FRAME },
@@ -210,69 +221,111 @@ test("launch a view", async () => {
         ],
     });
 });
-test("launch a view of the page's space for its person", async () => {
-    // install notes and the tasks board
+test("mount a trusted app in Home's page, framing the rest", async () => {
+    // install and grant the board, then sign in at Home
     const opened = await openHome();
-    const { computer, spaceId } = opened;
+    const { computer } = opened;
     const listener = computer.computer;
-    const { crypto } = computer.environment;
-    await install(opened, await notesBuild(crypto, notes, openingNotesPackage), "notes");
     const board = await installTasks(opened);
-    const page = await openPage(
-        opened,
-        ViewAddress.of({ space: opened.address, installation: "notes", view: "home", path: "/" }),
-    );
-
-    // open the board in a frame through notes, refused until its person consents to the board
-    const framed = { "sec-fetch-mode": "navigate", "sec-fetch-dest": "iframe" };
+    const login = await computer.device.session(opened.login);
     const address = ViewAddress.of({
         space: opened.address,
         installation: "tasks",
         view: "board",
         path: "/",
     });
-    const refused = await page.fetch(
-        new Request(`${page.origin}${OpenPath.of(address)}`, {
-            headers: { accept: "application/json" },
-        }),
-    );
-    await launch(computer.device, page.session, address);
-    const launched = await page.fetch(
-        new Request(`${page.origin}${OpenPath.of(address)}`, { headers: framed }),
-    );
-    const location = new URL(header(launched, "location"));
+    await launch(computer.device, login, address);
+    const home = await TestHome.signIn(opened, await computer.world.universe.signIn(OWNER_EMAIL));
 
-    // open it through a call, as the page's frame does
-    const called = await page.fetch(
-        new Request(`${page.origin}${OpenPath.of(address)}`, {
-            headers: { accept: "application/json" },
-        }),
+    // read Home's build and the board's session
+    const { build } = ViewContext.parse(await contextOf(await home.fetch("/")));
+    const session = await home.exchange("tasks", "/board");
+
+    // ask the board's head for Home's build
+    const tasksOrigin = await originOf(opened, "tasks");
+    const json = { accept: "application/json", authorization: `Bearer ${session}` };
+    const page = (from: string) =>
+        listener.fetch(
+            new Request(`${tasksOrigin}/board?${BUILD_PARAMETER}=${from}`, { headers: json }),
+        );
+    const served = async (module: string) => [
+        (await home.fetch(`${OriginPath.chunk}/${PackageModule.file(tasks.id)}`)).status,
+        (await home.fetch(module)).status,
+    ];
+
+    // trust the board, then distrust it
+    const installations = await computer.installations(opened.login, opened.spaceId);
+    const trust = async (value: "trusted" | "untrusted") => {
+        await installations.installation.update({
+            scope: opened.spaceId,
+            id: board.id,
+            trust: value,
+        });
+    };
+    const before = await page(build);
+    await trust("trusted");
+    const mounting = await page(build);
+    const { script: module, context } = PageHead.parse(await mounting.json());
+    const mounted = await served(module);
+    const stale = await page(STALE_BUILD);
+    await trust("untrusted");
+    const revoked = await page(build);
+
+    // mount only a trusted app at Home's build
+    expect({
+        before: [before.status, (await Failure.read(before)).reason],
+        mounted: [mounting.status, context?.view, CHUNK_PATH.test(module), ...mounted],
+        stale: [stale.status, (await Failure.read(stale)).reason],
+        revoked: [revoked.status, (await Failure.read(revoked)).reason, ...(await served(module))],
+    }).toEqual({
+        before: [412, "MOUNT_BLOCKED"],
+        mounted: [200, "board", true, 200, 200],
+        stale: [412, "MOUNT_BLOCKED"],
+        revoked: [412, "MOUNT_BLOCKED", 404, 404],
+    });
+});
+
+test("open a view of Home's space in a frame for its person", async () => {
+    // install the board and sign in at Home
+    const opened = await openHome();
+    const { computer, spaceId } = opened;
+    const listener = computer.computer;
+    const board = await installTasks(opened);
+    const login = await computer.device.session(opened.login);
+    const home = await TestHome.signIn(opened, await computer.world.universe.signIn(OWNER_EMAIL));
+
+    // refuse the board's frame before consent
+    const tasksOrigin = await originOf(opened, "tasks");
+    const framing = `${tasksOrigin}/board?host=${encodeURIComponent(home.origin)}`;
+    const asked = await listener.fetch(new Request(framing, { headers: FRAME }));
+    const authorizing = new URL(header(asked, "location"));
+    const silent = await listener.fetch(
+        new Request(authorizing.href, { headers: { cookie: home.cookie, ...FRAME } }),
     );
-    const located = new URL(
-        schema.object({ location: schema.url() }).parse(await called.json()).location,
+    const callback = new URL(header(silent, "location"));
+    const refused = await listener.fetch(
+        new Request(callback.href, { headers: { cookie: firstCookie(asked), ...FRAME } }),
     );
 
-    // exchange the launch for a cookie, then load the board
-    const [label] = location.hostname.split(".");
-    const local = `http://${label}.space.localhost:${new URL(page.origin).port}`;
-    const exchanged = await listener.fetch(
-        new Request(`${local}${location.pathname}${location.search}`, { headers: framed }),
-    );
-    const cookie = nth(header(exchanged, "set-cookie").split(";"), 0);
-    const loaded = new URL(header(exchanged, "location"), local);
-    const document = await listener.fetch(
-        new Request(loaded.href, { headers: { cookie, ...framed } }),
-    );
-    const granted = await page.session.granted(principal.installation.reference(spaceId, board.id));
+    // consent, then frame the board again
+    const address = ViewAddress.of({
+        space: opened.address,
+        installation: "tasks",
+        view: "board",
+        path: "/",
+    });
+    await launch(computer.device, login, address);
+    const frame = await home.frame("tasks", `/board?host=${encodeURIComponent(home.origin)}`);
+    const granted = await login.granted(principal.installation.reference(spaceId, board.id));
 
-    // load a missing screen, framed by notes and by another space
-    const missing = new URL(`${loaded.pathname}/nothing${loaded.search}`, local);
+    // load a missing screen for Home and another space
+    const missing = new URL(`${tasksOrigin}/board/nothing?host=${encodeURIComponent(home.origin)}`);
     const stranger = new URL(missing);
     stranger.searchParams.set("host", "http://elsewhere.space.localhost");
     const [same, foreign] = await Promise.all(
         [missing, stranger].map(async (url) => {
             const response = await listener.fetch(
-                new Request(url.href, { headers: { cookie, ...framed } }),
+                new Request(url.href, { headers: { cookie: frame.cookie, ...FRAME } }),
             );
 
             return [
@@ -284,43 +337,48 @@ test("launch a view of the page's space for its person", async () => {
     );
 
     expect({
-        refused: [refused.status, (await Failure.read(refused)).reason],
-        launched: [
-            launched.status,
-            location.pathname,
-            [...location.searchParams.keys()],
-            location.searchParams.get("host"),
-        ],
-        called: [called.status, located.origin, located.pathname, [...located.searchParams.keys()]],
-        exchanged: [exchanged.status, loaded.pathname, [...loaded.searchParams.keys()]],
-        document: [document.status, document.headers.get("content-security-policy")],
+        asked: [asked.status, authorizing.origin, authorizing.pathname],
+        authorizing: [...authorizing.searchParams.keys()].toSorted(),
+        silent: [silent.status, callback.pathname, callback.searchParams.get("error")],
+        refused: [refused.status, refused.headers.get("content-security-policy")],
+        document: [frame.document.status, frame.document.headers.get("content-security-policy")],
         granted: granted?.permissions,
         same,
         foreign,
     }).toEqual({
-        // refuse the board before its person consents, then launch it for them
-        refused: [403, "VIEW_GRANT_DENIED"],
-        launched: [303, "/board", ["host", "token"], page.origin],
-        called: [200, location.origin, "/board", ["host", "token"]],
-        exchanged: [303, "/board", ["host"]],
-        // framed by notes as host
-        document: [200, `frame-ancestors 'self' ${page.origin}`],
+        // send the signed-out frame to authorize at Home without a page
+        asked: [302, home.origin, OriginPath.authorize],
+        authorizing: [
+            "client_id",
+            "code_challenge",
+            "code_challenge_method",
+            "prompt",
+            "redirect_uri",
+            "resource",
+            "response_type",
+            "state",
+        ],
+        // refuse the board before its person consents, posting the failure to Home
+        silent: [303, OriginPath.callback, "consent_required"],
+        refused: [403, `frame-ancestors 'self' ${home.origin}`],
+        // framed by Home as host
+        document: [200, `frame-ancestors 'self' ${home.origin}`],
         // grant the board's space reach
         granted: [
             { permission: { packageId: tasks.id, type: "task", name: "read" }, scope: spaceId },
             { permission: { packageId: tasks.id, type: "task", name: "manage" }, scope: spaceId },
         ],
-        // post the failure to notes, and nothing to another space
-        same: [404, `frame-ancestors 'self' ${page.origin}`, refusalPage(page.origin)],
+        // post the failure to Home only
+        same: [404, `frame-ancestors 'self' ${home.origin}`, refusalPage(home.origin)],
         foreign: [404, "frame-ancestors 'self'", ""],
     });
 });
 test("serve a mounting page the view's context and module", async () => {
-    // launch notes for Home, which asks for the session as JSON
+    // install and trust notes, then exchange Home's session for it
     const opened = await openHome();
     const { computer } = opened;
     const listener = computer.computer;
-    await install(opened, await notesBuild(computer.environment.crypto), "notes");
+    const installed = await install(opened, await notesBuild(computer.environment.crypto), "notes");
     const login = await computer.device.session(opened.login);
     const address = ViewAddress.of({
         space: opened.address,
@@ -328,15 +386,20 @@ test("serve a mounting page the view's context and module", async () => {
         view: "home",
         path: "/",
     });
-    const launched = await launch(computer.device, login, address);
-    const { origin } = new URL(launched.url);
-    const host = "https://home.example";
-    const json = { origin: host, accept: "application/json" };
-    const exchanged = await listener.fetch(new Request(launched.url, { headers: json }));
-    const { session } = schema.object({ session: schema.string() }).parse(await exchanged.json());
+    await launch(computer.device, login, address);
+    const installations = await computer.installations(opened.login, opened.spaceId);
+    await installations.installation.update({
+        scope: opened.spaceId,
+        id: installed.id,
+        trust: "trusted",
+    });
+    const home = await TestHome.signIn(opened, await computer.world.universe.signIn(OWNER_EMAIL));
+    const { build } = ViewContext.parse(await contextOf(await home.fetch("/")));
+    const session = await home.exchange("notes");
 
     // read the view's entry from its document under the bearer, then ask the document as JSON
-    const bearer = { origin: host, authorization: `Bearer ${session}` };
+    const origin = await originOf(opened, "notes");
+    const bearer = { authorization: `Bearer ${session}` };
     const document = await (
         await listener.fetch(new Request(`${origin}/`, { headers: bearer }))
     ).text();
@@ -344,22 +407,18 @@ test("serve a mounting page the view's context and module", async () => {
         present(/<script type="module" src="([^"]+)"/u.exec(document), "the entry"),
         1,
     );
-    const authorized = { ...json, authorization: `Bearer ${session}` };
-    const described = await listener.fetch(new Request(`${origin}/`, { headers: authorized }));
-    const { context, module, stylesheets } = schema
-        .object({
-            context: ViewContext,
-            module: schema.string(),
-            stylesheets: schema.array(schema.string()),
-        })
-        .parse(await described.json());
+    const authorized = { ...bearer, accept: "application/json" };
+    const described = await listener.fetch(
+        new Request(`${origin}/?${BUILD_PARAMETER}=${build}`, { headers: authorized }),
+    );
+    const { context, script: module, stylesheets } = PageHead.parse(await described.json());
     const loaded = await listener.fetch(new Request(`${origin}${module}`, { headers: authorized }));
 
     // expect the home view from chunks
     expect({
         described: described.status,
-        view: context.view,
-        user: context.user.id,
+        view: context?.view,
+        user: context?.user.id,
         chunks: [entry, module].map((path) => CHUNK_PATH.test(path)),
         loaded: [loaded.status, await loaded.text()],
         stylesheets,
@@ -465,7 +524,7 @@ test("serve a view's modules and assets", async () => {
         }),
     );
 
-    // read the French catalogs neither package has, which the view's loader takes as none
+    // read the French catalogs neither package has
     const missing = await Promise.all(
         ["/locale/fr.json", `/locale/${WIDGETS.id}/fr.json`].map(async (path) => {
             const response = await page.fetch(new Request(new URL(path, address).href));
@@ -478,7 +537,7 @@ test("serve a view's modules and assets", async () => {
     // read the library's font below the asset path, cached for good under its name
     const font = await page.fetch(new Request(new URL("/.destack/asset/type.woff2", address).href));
 
-    // read the release's raw entry and hashed chunk, which it does not serve
+    // refuse the release's raw entry and hashed chunk
     const raw = async (path: string) => {
         const response = await page.fetch(new Request(new URL(path, address).href));
         await response.body?.cancel();

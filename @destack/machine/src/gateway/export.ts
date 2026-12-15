@@ -12,10 +12,10 @@ import { HEADERS_FILE, StaticHost } from "@destack/view/static/host";
 import { PageHead } from "@destack/view/declare";
 import { Catalog } from "@destack/locale";
 
-/** The headers of the bundles' chunks and assets, which never change under their names. */
+/** The headers of the bundles' chunks and assets, immutable under their names. */
 const IMMUTABLE_HEADERS = "  Cache-Control: public, max-age=31536000, immutable";
 
-/** The headers of the package module, which keeps its name across releases. */
+/** The headers of the package module, its name kept across releases. */
 const PACKAGE_MODULE_HEADERS = "  ! Cache-Control\n  Cache-Control: no-cache";
 
 /** The files whose text refers to other files of the site: pages and stylesheets. */
@@ -25,7 +25,7 @@ const REFERRING = new Set([".html", ".css"]);
 const REFERENCE =
     /(?:\b(?:href|src)=["']|url\(["']?)(file:\/\/[^"'\s)<>]+|\/\.destack\/(?:asset|chunk)\/[^"'\s)<>?#]+)/gu;
 
-/** A released static view written out as files, as a machine's origin serves it. */
+/** A released static view written out as files. */
 export class StaticExport {
     /** The directory the files are written below. */
     readonly directory: string;
@@ -33,7 +33,7 @@ export class StaticExport {
     readonly #builds: Pick<LocalBuildStore, "contents" | "get" | "image">;
     /** The environment whose file system the export writes to. */
     readonly #environment: Environment<"files">;
-    /** The media type of each written file's extension, which the host's headers declare. */
+    /** The media type of each written file's extension, for the host's headers. */
     readonly #types = new Map<string, string>();
     /** The paths written, each a file the host answers. */
     readonly #paths = new Set<string>();
@@ -71,7 +71,7 @@ export class StaticExport {
         const head = bundle.head(key, "");
         const page = async (text: string) => PageHead.inject(text, head);
 
-        // write the build's own catalogs at their paths, which pages list, then the site's files
+        // write the build's catalogs, then the site's files
         for (const file of [...files.values()].filter(
             (each) => Catalog.at(each.path) !== undefined,
         )) {
@@ -91,10 +91,11 @@ export class StaticExport {
             await this.#take(path, present(holder, `file '${path}' of the bundle`));
         }
 
-        // write the package's module beside the chunks, which its chunks import
+        // write the package's module beside its chunks
         if (await reader.has(PackageModule.path)) {
             const file = await reader.file(PackageModule.path);
-            await this.#copy(reader, file, `${OriginPath.chunk}/${PackageModule.path}`);
+            const moduleFile = PackageModule.file(BuildManifest.package(reader.manifest).id);
+            await this.#copy(reader, file, `${OriginPath.chunk}/${moduleFile}`);
         }
 
         // refuse a page or stylesheet referring to a disk path, or to a file the site lacks
@@ -156,7 +157,7 @@ export class StaticExport {
         this.#types.set(extname(path), mediaType);
     }
 
-    /** Compose the browser features the build's views allow, as an installation without grants. */
+    /** Compose the browser features the build's views allow, without grants. */
     static #policy(manifest: BuildManifest): string {
         const views = Object.values(ViewDescription.list(manifest));
 
@@ -169,7 +170,7 @@ export class StaticExport {
         const path = join(this.directory, HEADERS_FILE);
         const own = await this.#environment.files.readTextFile(path).catch(FileSystemError.absent);
 
-        // declare the builds immutable and each extension's media type, as the origin answers them
+        // declare the builds immutable, with each extension's media type
         const types = [...this.#types]
             .filter(([extension]) => extension !== "")
             .toSorted(([left], [right]) => left.localeCompare(right))
@@ -178,7 +179,7 @@ export class StaticExport {
             `/*\n  Permissions-Policy: ${policy}`,
             `${OriginPath.chunk}/*\n${IMMUTABLE_HEADERS}`,
             `${OriginPath.asset}/*\n${IMMUTABLE_HEADERS}`,
-            `${OriginPath.chunk}/${PackageModule.path}\n${PACKAGE_MODULE_HEADERS}`,
+            `${OriginPath.chunk}/${PackageModule.file("*")}\n${PACKAGE_MODULE_HEADERS}`,
             ...types,
         ];
         const text = [...(own === undefined ? [] : [own.trimEnd()]), ...rules].join("\n");

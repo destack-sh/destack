@@ -258,9 +258,7 @@ test("serve a site on a hostname", async () => {
         script: `/.destack/chunk/${digest}.js`,
     });
 
-    // serve pages and assets as Cloudflare's auto-trailing-slash does, revalidated by ETag, reads only, no source,
-    //  the site's headers below the installation's browser features, redirects staying on the origin,
-    //  and refuse a launch and a link, which the installation's own origin takes
+    // serve the site, and leave tokens and links to the installation's origin
     expect({
         root: await visit("/"),
         slashed: await visit("/blog/hello/"),

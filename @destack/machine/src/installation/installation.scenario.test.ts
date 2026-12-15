@@ -54,14 +54,14 @@ import { journalHome } from "../scenario/index.ts";
 import { HOME, TestWorld } from "../test/world.ts";
 import * as scenarios from "../scenario/home.ts";
 
-/** The board package, linked into the machine, whose cards other linked packages refer to. */
+/** The board package, linked into the machine, its cards referred to by other linked packages. */
 const BOARD = PackageVersion.parse({
     id: "package-01996ab0-0000-7000-8000-0000000000e3",
     name: "@example/board",
     version: "2026.9.0",
 });
 
-/** The pins package, linked into the machine, whose pins refer to the board's cards. */
+/** The pins package, linked into the machine, its pins referring to the board's cards. */
 const PINS = PackageVersion.parse({
     id: "package-01996ab0-0000-7000-8000-0000000000e4",
     name: "@example/pins",
@@ -167,6 +167,7 @@ test("install as the owner", async () => {
                 packageId: ids.package,
                 ...version,
                 name,
+                trust: "untrusted",
             });
 
     // install the package as an unmanaged application under its name, rolled out from the start
@@ -196,7 +197,7 @@ test("install as the owner", async () => {
 });
 
 test("uninstall an installation waiting for its channel", async () => {
-    // install notes following a channel with no release, which leaves it waiting
+    // install notes following a channel with no release, to leave it waiting
     const fixture = await TestSpace.open();
     await fixture.serve();
     const installer = fixture.as(fixture.owner.subject).client(installationPackage);
@@ -205,6 +206,7 @@ test("uninstall an installation waiting for its channel", async () => {
         packageId: ids.package,
         name: "notes",
         source: { kind: "channel", channel: "beta" },
+        trust: "untrusted",
     });
     await fixture.simulation.idle();
     const waiting = await readInstalled(fixture.database, created.id);
@@ -255,10 +257,11 @@ test("deploy each release its channel moves to", async () => {
         packageId: ids.package,
         name: "notes",
         source: { kind: "channel", channel: "latest" },
+        trust: "untrusted",
     });
     await approve(created.id);
 
-    // publish the next release, which moves latest to it
+    // publish the next release, to move latest to it
     const next = await publish("2026.12.2");
     const applied = await approve(created.id);
 
@@ -266,7 +269,7 @@ test("deploy each release its channel moves to", async () => {
 });
 
 test("answer ready while an installation waits", async () => {
-    // install notes following a channel with no release, which leaves them waiting
+    // install notes following a channel with no release, to leave them waiting
     const fixture = await TestSpace.open();
     await fixture.serve();
     const installer = fixture.as(fixture.owner.subject).client(installationPackage);
@@ -275,6 +278,7 @@ test("answer ready while an installation waits", async () => {
         packageId: ids.package,
         name: "notes",
         source: { kind: "channel", channel: "beta" },
+        trust: "untrusted",
     });
     await fixture.simulation.idle();
 
@@ -312,6 +316,7 @@ test("record a person's update as its submitter", async () => {
         packageId: ids.package,
         name: "notes",
         source: { kind: "release", version: "2026.9.0" },
+        trust: "untrusted",
     });
     await fixture.simulation.idle();
     const installed = await owner.installation.get({ scope: ids.space, id: created.id });
@@ -436,6 +441,7 @@ test("roll an installation back", async () => {
                       packageId: ids.package,
                       name: "notes",
                       ...row,
+                      trust: "untrusted",
                   })
                 : await installer.installation.update({
                       scope: ids.space,
@@ -475,7 +481,7 @@ test("roll an installation back", async () => {
                 .where(eq(installationRevision.table.id, present(id, "the revision")))
         )[0]?.buildId;
 
-    // follow an earlier revision's build, as a roll back does
+    // follow an earlier revision's build to roll back
     const rollBack = async (
         id: Identifier<"installation">,
         revisionId: Identifier<"installation-revision"> | null,
@@ -561,7 +567,7 @@ test("relate an installation to its bucket", async () => {
     const bound = { target: nth(present(revision, "its revision").bindings, 0).target };
     const serving = await consumed();
 
-    // uninstall it, which stops serving it
+    // uninstall it to stop serving it
     await fixture
         .person(fixture.owner)
         .client(installationPackage)
@@ -678,7 +684,7 @@ test("observe databases from their provisioner alone", async () => {
 });
 
 test("wait for a granted type", async () => {
-    // install the pins granted the board's cards, which waits for a space serving the board
+    // install the pins granted the board's cards, waiting for a space serving the board
     const { fixture, builds } = await openLinked(grantedPinsPackage);
     const installed = await fixture.install(builds.pins);
     const waiting = await readRolled(fixture, installed);
@@ -693,6 +699,7 @@ test("wait for a granted type", async () => {
             packageId: BOARD.id,
             source: { kind: "distribution" },
             name: "board",
+            trust: "untrusted",
         });
     await fixture.simulation.idle();
 
@@ -700,7 +707,7 @@ test("wait for a granted type", async () => {
     const deployed = await readRolled(fixture, installed);
     const { target } = waiting;
     expect({ waiting, waits, deployed }).toEqual({
-        // wait for the board's installation to serve a revision, which serves the cards
+        // wait for the board's installation to serve a revision with the cards
         waits: [
             {
                 table: object.installation.table[TABLE].sqlName,
@@ -734,7 +741,7 @@ test("wait for a granted type", async () => {
 });
 
 test("install a package with its settings in one mutation", async () => {
-    // open a space of the owner's, and publish the regional fixture, which requires a region
+    // open a space of the owner's, and publish the regional fixture that requires a region
     const world = await TestWorld.open(scenarios.home);
     const home = await world.computer(HOME);
     const regional = await TestComputer.serve(world, world.owner.account, "regional");
@@ -767,6 +774,7 @@ test("install a package with its settings in one mutation", async () => {
         packageId: released.id,
         source: { kind: "release", version: released.version },
         name: "regional",
+        trust: "untrusted",
     });
     const region = (value: string) =>
         settingObject.setting.call("create", {
@@ -785,8 +793,7 @@ test("install a package with its settings in one mutation", async () => {
     await mutate([install, region("eu")]);
     const installed = await installations();
 
-    // refuse a value for a package the space neither runs nor installs in the same mutation,
-    //  and a value the installing release refuses along with its install
+    // refuse a value for a package the space neither runs nor installs, and one its release refuses
     expect({ alone, refused, refusedInstallations, installed }).toEqual({
         alone: [
             "NOT_FOUND",
@@ -827,7 +834,7 @@ test("serve around failing installations", async () => {
         { name: "region", mode: "set", value: "eu", edition: 1 },
     ]);
 
-    // remove the region, which the installation's start then cannot read
+    // remove the region, unreadable at the installation's start
     const [region] = await settings.setting.findMany({
         scope: regionalSpace,
         where: { packageId: released.id, name: "region" },
@@ -840,7 +847,7 @@ test("serve around failing installations", async () => {
     await world.simulation.idle();
     const removed = world.telemetry.take().map((captured) => captured.message);
 
-    // restart the computer, which starts the space, then wait until it serves the rest without the installation
+    // restart the computer, then wait until it serves the rest without the installation
     const restarted = await owned.restart();
     await world.simulation.wait(restarted.machine.health.waitUp());
     const started = await world.simulation.wait(restarted.machine.space(regionalSpace));
@@ -872,7 +879,7 @@ test("serve around failing installations", async () => {
     await world.simulation.idle();
     const installed = await read();
 
-    // ask the installation, which answers at once that it serves nothing, with when to retry
+    // ask the installation, answering at once that it serves nothing, with when to retry
     const asked = world.simulation.clock.now();
     const answered = await world.simulation.wait(
         restarted.machine.serve(
@@ -882,7 +889,7 @@ test("serve around failing installations", async () => {
         ),
     );
 
-    // serve the rest, naming the installation that fails to start, which refuses calls with a retry
+    // serve the rest, naming the installation that fails to start and refuses calls with a retry
     expect({
         removed,
         status: settled.status,
@@ -906,7 +913,7 @@ test("serve around failing installations", async () => {
 });
 
 test("restart with a channel's release installed", async () => {
-    // serve the home, whose forge holds the journal's channel, and a space of the owner's on another computer
+    // serve the home with the journal's channel, and a space of the owner's on another computer
     const world = await TestWorld.open(journalHome);
     await world.computer(HOME);
     const served = await TestComputer.serve(world, world.owner.account, "journal");
@@ -927,6 +934,7 @@ test("restart with a channel's release installed", async () => {
         packageId: BuildManifest.package(build.manifest).id,
         name: "journal",
         source: { kind: "channel", channel: "latest" },
+        trust: "untrusted",
     });
     await computer.waitUntil((await computer.machine.space(spaceId)).database, async () => {
         const row = await installer.installation.get({ scope: spaceId, id: created.id });

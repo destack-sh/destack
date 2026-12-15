@@ -156,7 +156,7 @@ const WORLD_OPTIONS = [
     "releases",
 ] as const satisfies readonly (keyof TestSpaceOptions)[];
 
-/** How each option shapes a fixture world, as its image's name tells worlds apart. */
+/** How each option shapes a fixture world, by the name of its image. */
 const FIXTURE_DESCRIPTIONS: {
     readonly [Key in keyof Required<SpaceFixtureOptions>]: (
         options: SpaceFixtureOptions,
@@ -203,7 +203,7 @@ const FIXTURE_DESCRIPTIONS: {
     releases: ({ releases }) => (releases === undefined ? null : refuseWorldOption("releases")),
 };
 
-/** The version of the empty Home every fixture space installs, which machines ship. */
+/** The version of the empty Home every fixture space installs, shipped by machines. */
 const HOME_VERSION = "2026.9.0";
 
 /** Describe a space world's state outside its databases: keys, files and its own world. */
@@ -262,9 +262,9 @@ export const PLATFORM_HOME: SpaceWorldWrite<null> = {
 
 /** A fixture world a space writes on its born space, and its copies share. */
 export interface SpaceWorldWrite<World extends JsonValue> {
-    /** The world's name, which also names its fixture world. */
+    /** The world's name, also the name of its fixture world. */
     readonly name: string;
-    /** What the world's copies share, as its JSON form crosses to the tests. */
+    /** What the world's copies share, sent to the tests as JSON. */
     readonly value: schema.Schema<World>;
     /** The spaces the world hosts on one machine, the born space first. */
     readonly spaces?: readonly WorldSpace[];
@@ -370,13 +370,13 @@ export const ids = {
         .parse("reference-01996ab0-0000-7000-8000-00000000000c"),
 };
 
-/** The fixture repository's main branch at its home's forge, which installations follow. */
+/** The fixture repository's main branch at its home's forge, followed by installations. */
 export const FIXTURE_BRANCH = reference.reference(ids.forge, ids.reference);
 
-/** The fixture's account, which its spaces belong to. */
+/** The fixture's account, owner of its spaces. */
 const FIXTURE_ACCOUNT = { id: ids.account, handle: "example" } as const;
 
-/** The commit every fixture release names, as no checkout built it. */
+/** The commit every fixture release names, built by no checkout. */
 const FIXTURE_COMMIT = "0".repeat(40);
 
 /** The fixture repository's commit at a package directory, the source of the fixture's builds. */
@@ -389,7 +389,7 @@ export function fixtureSource(directory = ".") {
     };
 }
 
-/** The fixture's space, which a world hosts alone unless it lists others. */
+/** The fixture's space, hosted alone by a world without others listed. */
 const FIXTURE_SPACE: WorldSpace = { id: ids.space, account: ids.account, name: "space" };
 
 /** A space of a test universe, hosted on a managed machine over a test database. */
@@ -406,9 +406,9 @@ export class TestSpace implements AsyncDisposable, TestScope {
     readonly #machineId: Identifier<"machine">;
     /** The test machine the space's machine runs as. */
     readonly #test: TestMachine;
-    /** The world the universe, the machine and the space run in, which tests move through. */
+    /** The world the universe, the machine and the space run in. */
     readonly simulation: Simulation;
-    /** The opener of the fixtures' home with its forge, which the world's first space sets. */
+    /** The opener of the fixtures' home with its forge, set by the world's first space. */
     readonly fixtures: { opener: (() => Promise<TestSpace>) | undefined };
     /** The world's machines answering at their origins, this space's machine among them. */
     readonly gateway: TestGateway;
@@ -421,9 +421,9 @@ export class TestSpace implements AsyncDisposable, TestScope {
             changes: Pick<TestSpaceOptions, "roles" | "isEnforcingEntitlements" | "runtimes">,
         ) => Promise<Machine>
     >;
-    /** The failures the world captured, which its disposal refuses untaken. */
+    /** The failures the world captured, refused at disposal when untaken. */
     readonly telemetry: TestTelemetry;
-    /** The servers the world's spaces run in process, which its machines load by builtin image. */
+    /** The servers the world's spaces run in process, loaded by builtin image. */
     readonly servers: PackageImplementation[];
     /** The function stopping each running machine's follow of its directory, by machine. */
     readonly stops: Map<Identifier<"machine">, () => Promise<void>>;
@@ -431,7 +431,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
     readonly images: SpaceWorld<null>["images"];
     /** The index of the builds, opened once. */
     #index: Promise<BunGraphStorage> | undefined;
-    /** The store of the start the space served at its last serve, whose types callers call. */
+    /** The store of the start the space served at its last serve. */
     #store: ObjectStore | undefined;
     /** Run a cleanup once the test or the fixture world's write ends. */
     readonly #defer: Defer;
@@ -484,7 +484,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
         this.#defer = fields.defer;
     }
 
-    /** The account the space belongs to, as a reference in its owner's scope. */
+    /** The account the space belongs to, referenced in its owner's scope. */
     get accountReference(): accountObject.AccountReference {
         return accountObject.account.reference(this.owner.subject.id, this.account);
     }
@@ -519,7 +519,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
         return join(TestSpace.#volumes(this.machine).directory, RESOURCES);
     }
 
-    /** Read a test machine's volumes, which every machine of a test world stores in. */
+    /** Read a test machine's volumes, shared by every machine of a test world. */
     static #volumes(machine: Machine): TestSpaceStorage {
         const { storage } = machine;
         if (!(storage instanceof TestSpaceStorage)) {
@@ -531,7 +531,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
 
     /** Open a space made at the universe, the fixture's account and space by default, hosted. */
     static async open(options: TestSpaceOptions = {}): Promise<TestSpace> {
-        // copy the fixture world of the born space, unless the test gives a world
+        // copy the fixture world of the born space, if the test gives no world
         const isWorld = WORLD_OPTIONS.every((name) => options[name] === undefined);
         if (isWorld) {
             const fixture = TestSpace.fixture(options, BORN_SPACE);
@@ -638,7 +638,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
         options: TestSpaceOptions,
         world: SpaceWorldWrite<World>,
     ): SpaceFixture<World> {
-        // leave out the runtimes, which start its machine and leave its world as it is
+        // leave out the runtimes: they start its machine and leave its world as it is
         const { runtimes, ...shaping } = options;
 
         // read the spaces' tables and its world's start
@@ -773,7 +773,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
                 spaces.set(fixture.id, fixture);
                 states.push({ ...fixture.#state(), owner: OPERATOR_EMAIL });
             }
-            // host a person's personal home, which their sign-up created, the owner's or another's
+            // host a person's personal home from their sign-up, the owner's or another's
             else if ("home" in listed) {
                 const person =
                     listed.home === OWNER_EMAIL ? owner : await universe.signIn(listed.home);
@@ -1047,7 +1047,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
         owner: TestPerson,
         created: { readonly id: Identifier<"account">; readonly handle: string } = FIXTURE_ACCOUNT,
     ): Promise<ObjectClient<ObjectsOf<typeof accountPackage>>> {
-        // create the account once, as the fixtures' forge creates the fixture's first
+        // create the account once, like the fixtures' forge creates the fixture's first
         const accounts = owner.client(accountPackage);
         const [existing] = await universe.storage.database
             .select({ id: accountObject.account.table.id })
@@ -1151,7 +1151,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
         // open the universe, its spaces installing the empty Home the machines ship
         const fixtures = { opener: undefined };
         const universe = await TestUniverse.open({
-            // ship the forge's and the space's builtin builds, as a deploy ships its distribution
+            // ship the forge's and the space's builtin builds, like a deploy's distribution
             ...(await TestSpace.#distribution(TestSpace.#builtins(options, builtins), environment)),
             ...(storage === undefined ? {} : { storage }),
             ...(world === undefined ? {} : { world }),
@@ -1238,7 +1238,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
             environment,
             credentials: async () => BUCKET_CREDENTIALS,
         });
-        // ship the system releases and the servers' builtin builds in the machine's layer, as a deploy does
+        // ship the system releases and the servers' builtin builds in the machine's layer
         await using store = await testStore(environment);
         const read = (image: Digest) => store.root(image);
         const system = {
@@ -1310,7 +1310,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
             image: world.images.home,
         };
 
-        // read the machine's row at the universe, which says how it enrolled
+        // read the machine's row at the universe with how it enrolled
         const enrolledAs = async () =>
             (
                 await universe.storage.database
@@ -1370,7 +1370,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
                     };
                 },
                 describe: async () => {
-                    // report a self-hosted machine's hardware, as it enrolled with it
+                    // report a self-hosted machine's hardware from its enrollment
                     const row = await enrolledAs();
                     const host =
                         row?.kind === "self" && row.platform !== null && row.architecture !== null
@@ -1427,7 +1427,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
                 authorizeSpace: async () => {},
             });
 
-            // run it as the world's machine, answering at its origin before it follows, as its spaces' starts call it
+            // run it as the world's machine, answering at its origin before it follows
             world.machines.set(test.id, machine);
             await world.gateway.serve(machine);
 
@@ -1653,7 +1653,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
         return await TestSpace.#hostHome(this, owner, accountId, {}, hosting);
     }
 
-    /** Open the fixtures' account's home with its forge, which the fixtures publish to. */
+    /** Open the fixtures' account's home with its forge, the target of their publishes. */
     #openedHome(): Promise<TestSpace> {
         return TestSpace.#home(this, {}, { machine: this.#test, defer: this.#defer }, this);
     }
@@ -1817,7 +1817,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
         return image;
     }
 
-    /** Store builds in a machine's build store one after another, as releases of their packages. */
+    /** Store builds in a machine's build store in turn, each a release of its package. */
     static async #ship(
         builds: TestBuildStore,
         packages: readonly BuildReader[],
@@ -1852,7 +1852,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
         const setting = await testBuild(settingPackage, crypto);
         const workflow = await testBuild(workflowPackage, crypto);
 
-        // build the object package's release, which machines link, its kinds' exports loading in process
+        // build the object package's release for machines to link, loading its kinds' exports in process
         const files = new Map([
             ["destack.json", new TextEncoder().encode(JSON.stringify(objectDefinition))],
         ]);
@@ -1898,7 +1898,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
         return [...given, ...others];
     }
 
-    /** Write a layer of builtin builds once per process, as a deploy ships its distribution. */
+    /** Write a layer of builtin builds once per process, like a deploy's distribution. */
     static async #distribution(
         builtins: readonly BuildReader[],
         environment: Environment<"files" | "process" | "host">,
@@ -1977,7 +1977,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
         };
     }
 
-    /** Read the forge's row of a package's release, which an installation's version names. */
+    /** Read the forge's row of a package's release, named by an installation's version. */
     async releaseRow(packageId: PackageId, version: string): Promise<ObjectReference> {
         // open the forge's home, then find the release there
         await this.#openedHome();
@@ -2015,7 +2015,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
         await stop?.();
     }
 
-    /** Restart the machine hosting the space with some options changed, as a process restarts. */
+    /** Restart the machine hosting the space with some options changed. */
     async restart(
         changes: Pick<
             TestSpaceOptions,
@@ -2051,7 +2051,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
         expect(this.takeRefusals()).toEqual(refusals);
     }
 
-    /** Take the failures the world captured since the last take, as their refusals. */
+    /** Take the refusals of the failures the world captured since the last take. */
     #takeFailures(): Refusal[] {
         return Refusal.take(this.telemetry);
     }
@@ -2082,7 +2082,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
         );
     }
 
-    /** Read each captured refusal once, as the stack retries a refused apply. */
+    /** Read each captured refusal once, while the stack retries a refused apply. */
     static #distinct(failures: readonly unknown[]): Refusal[] {
         const refusals = new Map<string, Refusal>();
         for (const each of failures) {
@@ -2095,7 +2095,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
         return [...refusals.values()];
     }
 
-    /** Suspend or resume the space at the universe as its owner, as its machine follows. */
+    /** Suspend or resume the space at the universe as its owner, followed by its machine. */
     async change(action: "suspend" | "resume"): Promise<void> {
         // call the universe as the owner
         await this.owner.client(accountPackage).space[action]({
@@ -2152,7 +2152,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
         const { fetch } = runner.endpoint(installationPackage);
         const uploaded: Digest[] = [];
         const pushing = new RemoteBuildStore(`${SPACE_URL}${PUSH_PATH}/`, async (request) => {
-            // record the objects the space lacks, which the push writes next
+            // record the objects the space lacks, for the push to write next
             const asked = request.clone();
             const answer = await fetch(request);
             if (new URL(request.url).pathname.endsWith("/has")) {
@@ -2172,7 +2172,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
         await store.attachGraph(root, await fixtureGraph(reader));
         await pushing.push(store, [image]);
 
-        // complete the build's compile with the image and the outputs it asked for, as its runner
+        // complete the build's compile with the image and the outputs it asked for
         const built = await this.database
             .snapshot()
             .read(object.build.table)
@@ -2186,7 +2186,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
         return uploaded;
     }
 
-    /** Wait for a build's open compile step, which its runner completes or fails. */
+    /** Wait for a build's open compile step until its runner completes or fails it. */
     async compileStep(buildId: Identifier<"build">) {
         // read the build's compile run and its open placed job
         const open = async () => {
@@ -2308,7 +2308,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
         // link its bundles
         await new Linker(packages).app(image, this.machine.builds);
 
-        // record it succeeded now, as the build of a commit its identifier writes
+        // record it succeeded now, like the build of a commit
         const id = Identifier.create("build", this.machine.environment);
         const now = this.machine.clock.now();
         const digits = id.slice(id.indexOf("-") + 1).replaceAll("-", "");
@@ -2338,13 +2338,13 @@ export class TestSpace implements AsyncDisposable, TestScope {
                 }),
         );
 
-        // insert the build's own scope inside its space's, as its creation does
+        // insert the build's own scope inside its space's, like its creation
         await insertBuildScope(database, this.id, id);
 
         return { kind: "build", build: id };
     }
 
-    /** Put a package's fixture release in the build store, as the space's build of it. */
+    /** Put a package's fixture release in the build store as the space's build of it. */
     async release(
         packageId: PackageId,
         version: string,
@@ -2372,7 +2372,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
         return { ...inserted, recorded: { release: version, declarations } };
     }
 
-    /** The space's socket registry, which its starts share. */
+    /** The space's socket registry, shared by its starts. */
     async sockets(): Promise<SocketRegistry> {
         return (await this.space).volume.sockets;
     }
@@ -2471,7 +2471,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
         );
     }
 
-    /** Sign a request as a test caller by its bearer, as the world's machines authenticate it. */
+    /** Sign a request as a test caller by its bearer, like the world's machines. */
     async sign(request: Request, signer: TestSigner): Promise<Request> {
         const headers = new Headers(request.headers);
         for (const [name, value] of Object.entries(
@@ -2505,6 +2505,8 @@ export class TestSpace implements AsyncDisposable, TestScope {
             readonly bindings?: Installation["bindings"];
             /** The builds of the packages it requires, none by default. */
             readonly builds?: readonly BuildReader[];
+            /** Whether the space lets its views run in Home's page, untrusted by default. */
+            readonly trust?: Installation["trust"];
         } = {},
     ): Promise<Identifier<"installation">> {
         // follow a release the machine ships, else publish the build with those it requires at the region's forge
@@ -2525,6 +2527,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
                 ? { kind: "distribution" }
                 : { kind: "release", version: released.version },
             bindings: options.bindings ?? {},
+            trust: options.trust ?? "untrusted",
         });
 
         // approve the plan it waits on and wait until the machine serves it
@@ -2716,7 +2719,7 @@ export type TestSpaceWorld = Pick<
     | "images"
 >;
 
-/** The options shaping a fixture's world: all but the runtimes, which only start its machine. */
+/** The options shaping a fixture's world: all but the runtimes, used only by its machine. */
 export type SpaceFixtureOptions = Omit<TestSpaceOptions, "runtimes">;
 
 /** How a test opens a space and the machine hosting it. */
@@ -2732,9 +2735,9 @@ export interface TestSpaceOptions {
         readonly scheduler: Scheduler;
         readonly builds: Pick<BuildStore, "root">;
     }) => readonly Runtime[];
-    /** The packages the space serves in addition to the stack's, whose tables its database adds. */
+    /** The packages the space serves beside the stack's, with tables in its database. */
     readonly packages?: readonly Pick<Package, "objects" | "tables" | "protocols">[];
-    /** The types the space follows in addition to its own, whose replicas its database adds. */
+    /** The types the space follows beside its own, with replicas in its database. */
     readonly follows?: readonly ObjectType[];
     /** The host's tables in addition to the space's. */
     readonly tables?: readonly Table[];
@@ -2750,13 +2753,13 @@ export interface TestSpaceOptions {
     readonly origin?: string;
     /** The machine hosting the space, the managed machine by default. */
     readonly machine?: TestMachine;
-    /** The servers the store runs, whose packages' installations run in its process. */
+    /** The servers the store runs, with their packages' installations in its process. */
     readonly servers?: readonly PackageImplementation[];
     /** The builds the machine links of its servers' packages, fixed before the space serves. */
     readonly builtins?: readonly BuildReader[];
     /** The providers the machine's volumes offer beside its database host. */
     readonly providers?: readonly (SpaceProvider | StoreProvider)[];
-    /** The moment a fixture world starts at, which a restoring simulation's clock reads. */
+    /** The moment a fixture world starts at, read by a restoring simulation's clock. */
     readonly start?: number;
     /** The machine's connectors of bound resources such as mail, none by default. */
     readonly connectors?: readonly Connector[];
@@ -2784,7 +2787,7 @@ export interface TestSpaceOptions {
     readonly isPublishingFixtures?: boolean;
 }
 
-/** Refuse an option a fixture world leaves unset, as it makes another space or universe. */
+/** Refuse an option a fixture world leaves unset: it makes another space or universe. */
 function refuseWorldOption(key: (typeof WORLD_OPTIONS)[number]): never {
     throw new TypeError(`fixture world is invalid: option '${key}' makes another world`);
 }

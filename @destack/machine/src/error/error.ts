@@ -50,7 +50,6 @@ const machineError = defineErrorFamily({
         VERSION_INVALID: {},
 
         // required
-        LAUNCH_TOKEN_REQUIRED: {},
         OBJECTS_REQUIRED: {},
         SPACE_REQUIRED: {},
 
@@ -86,6 +85,7 @@ const machineError = defineErrorFamily({
         ENROLLMENT_BLOCKED: {},
         LOGIN_BLOCKED: {},
         MACHINE_BLOCKED: {},
+        MOUNT_BLOCKED: {},
         PERSON_BLOCKED: {},
         RELEASE_BLOCKED: {},
         SIGN_IN_BLOCKED: {},

@@ -1,3 +1,4 @@
+import { Failure } from "@destack/error";
 import { HOME_INSTALLATION } from "@destack/account/object";
 import { describedBuild, testIdentity } from "@destack/object/test";
 import { KNOWN_TYPES } from "@destack/installation/stack";
@@ -53,7 +54,7 @@ export const SPACE_INSTALLATIONS = [
     "vault",
 ];
 
-/** The greeting package, whose view reads its own catalogs and its widget library's. */
+/** The greeting package, its view reading its own catalogs and its widget library's. */
 export const GREETING = PackageVersion.parse({
     id: "package-01996ab0-0000-7000-8000-0000000000d2",
     name: "@example/greeting",
@@ -74,7 +75,7 @@ export const notes = PackageVersion.parse({
     version: "2026.9.0",
 });
 
-/** A note in a space, which the notes package's views list and edit. */
+/** A note in a space, listed and edited by the notes package's views. */
 export const note = defineObject(
     {
         name: "note",
@@ -154,7 +155,7 @@ export const openingNotesPackage = definePackage(
     { package: notes },
 );
 
-/** The drafts package, whose editor view also opens notes. */
+/** The drafts package, its editor view also opening notes. */
 export const drafts = PackageVersion.parse({
     id: "package-01996ab0-0000-7000-8000-0000000000e2",
     name: "@example/drafts",
@@ -164,7 +165,7 @@ export const drafts = PackageVersion.parse({
 /** The drafts package, declaring no objects of its own. */
 export const draftsPackage = definePackage({ ...testIdentity, objects: [] }, { package: drafts });
 
-/** The tasks package, whose objects its own installation serves: tasks their owner completes. */
+/** The tasks package, its objects served by its own installation: tasks their owner completes. */
 export const tasks = PackageVersion.parse({
     id: "package-01996ab0-0000-7000-8000-0000000000c4",
     name: "@example/tasks",
@@ -221,7 +222,7 @@ export const tasksPackage = definePackage(
     { package: tasks },
 );
 
-/** The tasks package asking to read tasks in the account, where tasks are never read. */
+/** The tasks package asking to read tasks in the account, with no task ever read. */
 export const misplacedTasksPackage = definePackage(
     {
         ...testIdentity,
@@ -351,7 +352,7 @@ export function draftsBuild(crypto: Crypto): Promise<BuildReader> {
     );
 }
 
-/** Write the tasks build with its board view, which declares the stack service. */
+/** Write the tasks build with its board view, declaring the stack service. */
 export function tasksBuild(
     crypto: Crypto,
     described: typeof tasksPackage = tasksPackage,
@@ -418,14 +419,14 @@ export function tasksBuild(
     return MemoryBuild.of(tasks, declared, crypto, {
         files: new Map([
             [board.entrypoint, new TextEncoder().encode("export {};\n")],
-            [board.render.module, new TextEncoder().encode("export {};\n")],
+            [board.render.module, new TextEncoder().encode('export const view = "board";\n')],
         ]),
         ...describedBuild(declared, tasks.id, KNOWN_TYPES, outputs),
         outputs,
     });
 }
 
-/** The articles package, whose articles their owner publishes through links. */
+/** The articles package, its articles published by their owner through links. */
 export const articles = PackageVersion.parse({
     id: "package-01996ab0-0000-7000-8000-0000000000c5",
     name: "@example/articles",
@@ -561,7 +562,7 @@ export function articlesBuild(crypto: Crypto): Promise<BuildReader> {
 export interface Served {
     /** The computer serving the space. */
     readonly computer: TestComputer;
-    /** The region's cloud computer, which serves the forge of its home. */
+    /** The region's cloud computer, serving the forge of its home. */
     readonly cloud: TestComputer;
     /** The owner's login on the computer's device. */
     readonly login: Identifier<"login">;
@@ -666,7 +667,7 @@ export async function installTasks(served: Served) {
     return install(served, await tasksBuild(served.computer.environment.crypto), "tasks");
 }
 
-/** Open a view as the signed-in owner, as a browser opens its launch. */
+/** Open a view as the signed-in owner, like a browser opening its launch. */
 export async function openPage(served: Served, address: Address) {
     // launch it, then exchange its token
     const { device, computer } = served.computer;
@@ -714,7 +715,7 @@ export async function openPage(served: Served, address: Address) {
     return { session, signedIn, grant, launched, exchanged, cookie, origin, fetch, connect };
 }
 
-/** Describe the refusal an origin answers with, as its JSON body states it. */
+/** Describe the refusal an origin answers with in its JSON body. */
 export function answered(
     code: string,
     reason: string,
@@ -761,7 +762,7 @@ export function registerClient(
     );
 }
 
-/** Read the first cookie a response sets, as a browser sends it back. */
+/** Read the first cookie a response sets. */
 export function firstCookie(response: Response): string {
     return nth(header(response, "set-cookie").split(";"), 0);
 }
@@ -797,40 +798,91 @@ export async function originOf(served: Served, name: string): Promise<string> {
     return `http://${label}.space.localhost:${port}`;
 }
 
-/** Sign a person in at a space's Home, answering its origin and session cookie. */
-export async function signInHome(served: Served, person: TestPerson) {
-    // load Home's start signed out, then approve at the issuer until Home answers its own page
-    const { universe } = served.computer.world;
-    const listener = served.computer.computer;
-    const origin = await originOf(served, HOME_INSTALLATION);
-    let response = await listener.fetch(new Request(`${origin}/`, { headers: DOCUMENT }));
-    while (URL.canParse(header(response, "location"))) {
-        const approved = await universe.approve(header(response, "location"), person);
-        const cookie = firstCookie(response);
-        response = await listener.fetch(new Request(approved, { headers: { cookie } }));
+/** A person's Home page in a served space: signed in, calling its origin and framing its apps. */
+export class TestHome {
+    /** The space Home serves. */
+    readonly served: Served;
+    /** Home's origin. */
+    readonly origin: string;
+    /** Home's session cookie. */
+    readonly cookie: string;
+
+    /** Address Home's page of a space with its session cookie. */
+    constructor(served: Served, origin: string, cookie: string) {
+        this.served = served;
+        this.origin = origin;
+        this.cookie = cookie;
     }
 
-    return { origin, cookie: firstCookie(response) };
-}
+    /** Sign a person in at a space's Home through the issuer. */
+    static async signIn(served: Served, person: TestPerson): Promise<TestHome> {
+        // load Home, approving each issuer redirect until Home answers its page
+        const { universe } = served.computer.world;
+        const listener = served.computer.computer;
+        const origin = await originOf(served, HOME_INSTALLATION);
+        let response = await listener.fetch(new Request(`${origin}/`, { headers: DOCUMENT }));
+        while (URL.canParse(header(response, "location"))) {
+            const approved = await universe.approve(header(response, "location"), person);
+            const cookie = firstCookie(response);
+            response = await listener.fetch(new Request(approved, { headers: { cookie } }));
+        }
 
-/** Load a view Home launched in a frame, answering its origin, cookie and document. */
-export async function loadFrame(served: Served, location: string) {
-    // exchange the launch at the view's origin on the listener, then load the page it sends to
-    const listener = served.computer.computer;
-    const launched = new URL(location);
-    const [label] = launched.hostname.split(".");
-    const { port } = new URL(await served.computer.device.origin());
-    const origin = `http://${label}.space.localhost:${port}`;
-    const exchanged = await listener.fetch(
-        new Request(`${origin}${launched.pathname}${launched.search}`, { headers: FRAME }),
-    );
-    const cookie = firstCookie(exchanged);
-    const loaded = new URL(header(exchanged, "location"), origin);
-    const document = await listener.fetch(
-        new Request(loaded.href, { headers: { cookie, ...FRAME } }),
-    );
+        return new TestHome(served, origin, firstCookie(response));
+    }
 
-    return { origin, cookie, document };
+    /** Fetch a path of Home's origin as its page. */
+    fetch(path: string, init: RequestInit = {}): Promise<Response> {
+        // send Home's cookie from Home's page
+        const headers = new Headers(init.headers);
+        headers.set("cookie", this.cookie);
+        headers.set("sec-fetch-site", "same-origin");
+
+        return this.served.computer.computer.fetch(
+            new Request(`${this.origin}${path}`, { ...init, headers }),
+        );
+    }
+
+    /** Exchange the person's session for an app's view at Home's token endpoint (RFC 8693). */
+    async exchange(name: string, path = "/"): Promise<string> {
+        // ask for the view's URL as the resource
+        const form = new URLSearchParams({
+            grant_type: "urn:ietf:params:oauth:grant-type:token-exchange",
+            resource: `${await originOf(this.served, name)}${path}`,
+        });
+        const response = await this.fetch(OriginPath.token, { method: "POST", body: form });
+        if (!response.ok) {
+            throw Failure.error(await Failure.read(response));
+        }
+
+        return schema.looseObject({ access_token: schema.string() }).parse(await response.json())
+            .access_token;
+    }
+
+    /** Load an app's view in a frame of Home's page. */
+    async frame(name: string, path = "/") {
+        // load the view signed out
+        const listener = this.served.computer.computer;
+        const origin = await originOf(this.served, name);
+        const asked = await listener.fetch(new Request(`${origin}${path}`, { headers: FRAME }));
+        const attempt = firstCookie(asked);
+
+        // authorize at Home and return the code
+        const authorized = await listener.fetch(
+            new Request(header(asked, "location"), { headers: { cookie: this.cookie, ...FRAME } }),
+        );
+        const returned = await listener.fetch(
+            new Request(header(authorized, "location"), { headers: { cookie: attempt, ...FRAME } }),
+        );
+
+        // load the view with the app's session
+        const cookie = firstCookie(returned);
+        const loaded = new URL(header(returned, "location"), origin);
+        const document = await listener.fetch(
+            new Request(loaded.href, { headers: { cookie, ...FRAME } }),
+        );
+
+        return { origin, cookie, document };
+    }
 }
 
 /** Write the hostname label of the notes installation of a space. */

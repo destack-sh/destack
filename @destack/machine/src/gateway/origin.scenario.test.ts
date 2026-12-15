@@ -1,3 +1,4 @@
+import { OWNER_EMAIL } from "../computer/test/index.ts";
 import { TEST_UNIVERSE } from "@destack/universe/test";
 import { WebSocketUpgrade } from "@destack/environment";
 import accountPackage from "@destack/account/package";
@@ -26,7 +27,7 @@ import * as stackObject from "@destack/installation/object";
 import objectPackage from "@destack/object/package";
 import installationPackage from "@destack/installation/package";
 import { expect, refusal, test } from "@destack/test";
-import { OpenPath, ViewAddress, ViewState } from "@destack/view/declare";
+import { ViewAddress, ViewState } from "@destack/view/declare";
 import { LINK_COOKIE } from "./origin.ts";
 import {
     MEMBER_EMAIL,
@@ -54,13 +55,13 @@ import {
     header,
     firstCookie,
     viewOf,
-    signInHome,
-    loadFrame,
+    TestHome,
+    originOf,
     launch,
 } from "./test/origin.ts";
 
 test("serve another origin by bearer", async () => {
-    // launch notes for another origin, which asks for the session as JSON
+    // consent to notes, then exchange Home's session for it
     const opened = await openHome();
     const { computer, spaceId } = opened;
     const { device } = computer;
@@ -73,13 +74,11 @@ test("serve another origin by bearer", async () => {
         view: "home",
         path: "/",
     });
-    const launched = await launch(device, login, address);
-    const origin = new URL(launched.url).origin;
-    const host = "https://home.example";
-    const exchanged = await listener.fetch(
-        new Request(launched.url, { headers: { origin: host, accept: "application/json" } }),
-    );
-    const { session } = schema.object({ session: schema.string() }).parse(await exchanged.json());
+    await launch(device, login, address);
+    const home = await TestHome.signIn(opened, await computer.world.universe.signIn(OWNER_EMAIL));
+    const session = await home.exchange("notes");
+    const origin = await originOf(opened, "notes");
+    const host = home.origin;
 
     // ask whether it may call with the bearer
     const preflight = await listener.fetch(
@@ -117,7 +116,6 @@ test("serve another origin by bearer", async () => {
     const listed = (await mounted.list(note)).map((row) => row["title"]);
 
     expect({
-        exchanged: [exchanged.status, exchanged.headers.get("access-control-allow-origin")],
         preflight: [
             preflight.status,
             preflight.headers.get("access-control-allow-origin"),
@@ -127,7 +125,6 @@ test("serve another origin by bearer", async () => {
         ],
         listed,
     }).toEqual({
-        exchanged: [200, "*"],
         preflight: [204, "*", "POST", "authorization, content-type", "7200"],
         listed: ["Groceries"],
     });
@@ -183,25 +180,12 @@ test("ask for consent at Home", async () => {
     const listener = computer.computer;
     const launched = await install(opened, await notesBuild(computer.environment.crypto), "notes");
     const member = await universe.signIn(MEMBER_EMAIL);
-    const home = await signInHome(opened, member);
+    const home = await TestHome.signIn(opened, member);
 
-    // open notes through Home's page, as its frame does, before the member allowed notes anything
-    const notesHome = ViewAddress.of({
-        space: opened.address,
-        installation: "notes",
-        view: "home",
-        path: "/",
-    });
-    const open = () =>
-        listener.fetch(
-            new Request(`${home.origin}${OpenPath.of(notesHome)}`, {
-                headers: { accept: "application/json", cookie: home.cookie },
-            }),
-        );
-    const opening = await open();
-    const refused = await Failure.read(opening);
+    // exchange the member's session for notes through Home's page before the member grants anything
+    const refused = Failure.of(await home.exchange("notes").catch((error: unknown) => error));
 
-    // request what lifts the refusal at Home, which sends the member to the issuer signed as notes
+    // request the missing grant at Home
     const lift = ViewState.request(refused);
     const query = new URLSearchParams({ return: "/notes", ...lift });
     const follow = async (from: Response, cookie: string) => {
@@ -209,21 +193,16 @@ test("ask for consent at Home", async () => {
 
         return listener.fetch(new Request(approved, { headers: { cookie } }));
     };
-    const requested = await listener.fetch(
-        new Request(`${home.origin}${OriginPath.request}?${query.toString()}`, {
-            headers: { cookie: home.cookie },
-        }),
-    );
+    const requested = await home.fetch(`${OriginPath.request}?${query.toString()}`);
     const location = new URL(header(requested, "location"));
     const detail = await pushedGrant(universe.storage.database, location);
 
-    // consent at the issuer, which returns to Home, then open notes again and load it in its frame
+    // consent at the issuer, then open notes again in its frame
     const consented = await follow(requested, firstCookie(requested));
-    const reopened = await open();
-    const reopening = schema.object({ location: schema.string() }).parse(await reopened.json());
-    const frame = await loadFrame(opened, reopening.location);
+    await home.exchange("notes");
+    const frame = await home.frame("notes", "/home");
 
-    // ask for writing the member's settings, which the package declares optional, returning to the editor
+    // ask for the optional settings grant
     const optional = new URLSearchParams({
         package: setting.package.id,
         type: setting.name,
@@ -235,36 +214,48 @@ test("ask for consent at Home", async () => {
             headers: { cookie: frame.cookie },
         }),
     );
-    const merging = await follow(asked, firstCookie(asked));
+    const authorizing = await listener.fetch(
+        new Request(header(asked, "location"), { headers: { cookie: home.cookie } }),
+    );
 
     // read the request's grant before the issuer spends it: writing alone
     const merged = await pushedGrant(
         universe.storage.database,
-        new URL(header(merging, "location")),
+        new URL(header(authorizing, "location")),
     );
-    const returned = await follow(merging, firstCookie(merging));
+
+    // consent at the issuer, authorize at Home again, and return the code to notes
+    const merging = await follow(authorizing, firstCookie(authorizing));
+    const reauthorized = await listener.fetch(
+        new Request(new URL(header(merging, "location"), home.origin).href, {
+            headers: { cookie: home.cookie },
+        }),
+    );
+    const returned = await listener.fetch(
+        new Request(header(reauthorized, "location"), { headers: { cookie: firstCookie(asked) } }),
+    );
 
     // refuse, request, consent, then merge into the grant
     expect({
-        refused: [opening.status, refused.reason, ViewState.of(refused), lift],
+        refused: [refused.reason, ViewState.of(refused), lift],
         requested: [requested.status, location.pathname],
         signed: [detail.installation, detail.title?.source, detail.delegate],
         consented: [consented.status, header(consented, "location")],
-        reopened: reopened.status,
         frame: [frame.document.status, await viewOf(frame.document)],
         asked: [asked.status, new URL(header(asked, "location")).pathname],
+        authorizing: [authorizing.status, new URL(header(authorizing, "location")).pathname],
         permissions: merged.permissions.map(({ entry }) =>
             entry.permission === "*" ? "*" : entry.permission.name,
         ),
         returned: new URL(header(returned, "location"), frame.origin).pathname,
     }).toEqual({
-        refused: [403, "VIEW_GRANT_DENIED", "ungranted", { installation: "notes" }],
+        refused: ["VIEW_GRANT_DENIED", "ungranted", { installation: "notes" }],
         requested: [302, "/oauth/oauth2/authorize"],
         signed: ["notes", "Test", principal.installation.reference(spaceId, launched.id)],
         consented: [303, "/notes"],
-        reopened: 200,
         frame: [200, "home"],
-        asked: [302, "/oauth/oauth2/authorize"],
+        asked: [302, OriginPath.authorize],
+        authorizing: [302, "/oauth/oauth2/authorize"],
         permissions: ["write", "write"],
         returned: "/editor",
     });
@@ -457,7 +448,7 @@ test("serve the tasks board's calls", async () => {
     await remote.run(task, "complete", { id: created.id });
     const listed = await remote.list(task);
 
-    // read the installation through the space's stack, which the grant does not give
+    // refuse reading the installation through the space's stack
     const outside = await page.fetch(
         new Request(
             `${page.origin}${ScopePath.of(home.spaceId)}${PackageMount.path(installationPackage.id)}/installations/${installation.id}?scope=${home.spaceId}`,
@@ -641,7 +632,7 @@ test("call a space on another machine", async () => {
     });
 });
 
-/** Read the grant a pushed request asks for, as the issuer stored it. */
+/** Read the grant a pushed request asks for at the issuer. */
 async function pushedGrant(database: TestDatabase["database"], location: URL) {
     // read the request its reference points to
     const reference = present(

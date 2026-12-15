@@ -21,8 +21,8 @@ const VISITOR_LABEL = { label: "@destack/machine/visitor", context: "" } as cons
 /** The bytes of an anonymous visitor's HMAC key prefix. */
 const VISITOR_KEY_BYTES = 16;
 
-/** Handles origin cookie signing, visitor keying, bearer extraction and same-origin checks. */
-export class OriginSession {
+/** The signer of a space's origin tokens. */
+export class OriginSigner {
     /** The space whose keys sign and verify origin cookies. */
     readonly #space: SpacePartition;
     /** Cached derived HMAC session signing key for this space. */
@@ -30,7 +30,7 @@ export class OriginSession {
     /** Cached imported HMAC CryptoKey for anonymous visitor keying. */
     #visitorCryptoKey: Promise<CryptoKey> | undefined;
 
-    /** Create an origin session helper bound to a space's keystore and environment. */
+    /** Create the signer of a space's origins. */
     constructor(space: SpacePartition) {
         this.#space = space;
     }
@@ -170,7 +170,7 @@ export class OriginSession {
     /** Refuse a cookie-authenticated call from any origin other than its own. */
     static requireSameOrigin(request: Request, url: URL): void {
         // allow bearer calls, which browsers never attach automatically
-        if (OriginSession.bearer(request.headers) !== undefined) {
+        if (OriginSigner.bearer(request.headers) !== undefined) {
             return;
         }
 

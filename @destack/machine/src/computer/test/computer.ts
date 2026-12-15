@@ -70,7 +70,7 @@ const BROWSER_NODE = "browser";
 /** The node of the computers' state directories, over the host's files. */
 export const FILES_NODE = "files";
 
-/** The port HTTPS origins answer at, which the universe's origin leaves implicit. */
+/** The port HTTPS origins answer at, implicit in the universe's origin. */
 const HTTPS_PORT = 443;
 
 /** The node the region's relay runs as in the simulated network. */
@@ -94,7 +94,7 @@ const INSTALL_MILLISECONDS = 45_000;
 /** What a test computer's resources live as long as: the test, or a scenario's build. */
 type Defer = (cleanup: () => Promise<void> | void) => void;
 
-/** The organization publishing the tests' packages, which the home's world creates. */
+/** The organization publishing the tests' packages, created by the home's world. */
 const PUBLISHER = { handle: "example", name: "Example" } as const;
 
 /** What a test computer runs with beside its world. */
@@ -105,7 +105,7 @@ export interface TestComputerOptions {
     readonly region?: RegionCode;
     /** The relay the computer tunnels through once enrolled, none by default. */
     readonly relay?: ComputerOptions["relay"];
-    /** Run the machine's instances through an egress, as Bun processes by default. */
+    /** Run the machine's instances through an egress, like Bun processes by default. */
     readonly runtime?: ComputerOptions["runtime"];
     /** The installed distribution the machine stages and activates, none by default. */
     readonly distribution?: ComputerOptions["distribution"];
@@ -135,7 +135,7 @@ export interface TestRegionRelay {
 export class TestComputer implements AsyncDisposable {
     /** The world the computer runs in. */
     readonly world: TestWorld;
-    /** The options the computer was opened with, which a restart opens it with again. */
+    /** The options the computer was opened with, for a restart to open it with again. */
     readonly #options: TestComputerOptions;
     /** The computer. */
     readonly computer: Computer;
@@ -213,9 +213,9 @@ export class TestComputer implements AsyncDisposable {
         return `${prefix}-${id.slice(-NAME_SUFFIX_LENGTH)}`;
     }
 
-    /** Start the region's managed machine, which hosts the region's relay. */
+    /** Start the region's managed machine, the host of the region's relay. */
     static async relay(world: TestWorld, defer: Defer = onTestFinished): Promise<TestRegionRelay> {
-        // host the relay on the region's managed machine, as its Worker does
+        // host the relay on the region's managed machine, like its Worker
         const computer = await TestComputer.open(
             { world, region: REGION, node: RELAY_NODE },
             defer,
@@ -235,7 +235,7 @@ export class TestComputer implements AsyncDisposable {
         return { url: `${region.relay}${TUNNEL_PATH}`, computer: this };
     }
 
-    /** Start a computer in a world, a new one by default, as its process composes it. */
+    /** Start a computer in a world, a new one by default, composed like its process. */
     static async open(
         options: TestComputerOptions & { readonly world?: TestWorld } = {},
         defer: Defer = onTestFinished,
@@ -283,7 +283,7 @@ export class TestComputer implements AsyncDisposable {
             listening === undefined ? unavailable() : listening.fetch(request);
         const sockets = () => present(listening, "the computer's sockets").websocket;
 
-        // publish the listener on the host as well for sandboxed runners, which are host processes, keeping the computer's sockets
+        // publish the listener on the host too for sandboxed runners, keeping the computer's sockets
         const serving = {
             hostname: "127.0.0.1",
             port: 0,
@@ -320,7 +320,7 @@ export class TestComputer implements AsyncDisposable {
             throw new TypeError(`the universe declares no origin of '${cloud.id}'`);
         }
         if (declared !== undefined) {
-            // answer its origin, its region's relay and the names DNS sends it, as its Worker's routes do
+            // answer its origin, its region's relay and the names DNS sends it, like its Worker's routes
             const region = present(
                 universe.universe.definition.regions.find((entry) => entry.code === options.region),
                 `the region '${String(options.region)}'`,
@@ -357,7 +357,7 @@ export class TestComputer implements AsyncDisposable {
             );
         }
 
-        // start the computer, which captures the failures no caller sees in the world's telemetry
+        // start the computer, capturing the failures no caller sees in the world's telemetry
         const enrollment: MachineEnrollment | undefined =
             options.region === undefined
                 ? undefined
@@ -402,7 +402,7 @@ export class TestComputer implements AsyncDisposable {
             (request) => computer.fetch(request),
         );
 
-        // publish where local clients call the computer, as its process does
+        // publish where local clients call the computer, like its process
         const published: LoopbackEndpoint = {
             format: ENDPOINT_FORMAT.tag,
             port,
@@ -523,7 +523,7 @@ export class TestComputer implements AsyncDisposable {
         return { directory: state, keychains: this.secrets() };
     }
 
-    /** Read the secrets of the computer's keychains by service, as a restart starts with them. */
+    /** Read the secrets of the computer's keychains by service, for a restart to start with. */
     secrets(): Record<string, Record<string, string>> {
         return Object.fromEntries(
             [...this.keychains].map(([service, keychain]) => [
@@ -533,7 +533,7 @@ export class TestComputer implements AsyncDisposable {
         );
     }
 
-    /** Open a keychain of the computer's by service, as the system stores it, empty when new. */
+    /** Open a keychain of the computer's by service, empty when new. */
     keychain(service: string): MemoryKeychain {
         const keychain = this.keychains.get(service) ?? new MemoryKeychain();
         this.keychains.set(service, keychain);
@@ -575,7 +575,7 @@ export class TestComputer implements AsyncDisposable {
         return started.verify(code.otp);
     }
 
-    /** Send a request as the owner's browser over the world's network, as a launch opens. */
+    /** Send a request as the owner's browser over the world's network. */
     browse(request: Request): Promise<Response> {
         return this.world.simulation.environment(BROWSER_NODE).network.fetch(request);
     }
@@ -669,7 +669,7 @@ export class TestComputer implements AsyncDisposable {
             readonly package: Pick<PackageVersion, "id" | "version">;
         },
     ): Promise<Identifier<"bucket">> {
-        // request the bucket in the space, as an installation declares it
+        // request the bucket in the space, like an installation's declaration
         const database = (await this.machine.space(spaceId)).database;
         const id = Identifier.create("bucket", this.environment);
         const now = this.clock.now();
@@ -776,7 +776,7 @@ export class TestComputer implements AsyncDisposable {
         const connection = session.connection(installationPackage, spaceId, async () => host);
         const placed = { scope: spaceId, packageId: released.id };
         const calls = [
-            installation.call("create", { ...placed, source, name }),
+            installation.call("create", { ...placed, source, name, trust: "untrusted" }),
             ...settings.map((value) => setting.call("create", { ...placed, ...value })),
         ];
         const { results } = await ObjectRemote.mutate(connection, spaceId, {
@@ -786,7 +786,7 @@ export class TestComputer implements AsyncDisposable {
 
         // wait until the space applies it
         const created = CREATED.parse(nth(results, 0));
-        const service = await this.#objects(login, spaceId);
+        const service = await this.installations(login, spaceId);
         await this.#waitInstalled(login, spaceId, created.id, name);
 
         return await service.installation.get({ scope: spaceId, id: created.id });
@@ -801,7 +801,7 @@ export class TestComputer implements AsyncDisposable {
     ): Promise<InstanceOf<typeof installation>> {
         // select the release for the named installation as the person, until the space applies it
         const { version } = BuildManifest.package(build.manifest);
-        const service = await this.#objects(login, spaceId);
+        const service = await this.installations(login, spaceId);
         const items = await service.installation.findMany({ scope: spaceId });
         const installed = present(
             items.find((each) => each.name === name),
@@ -817,8 +817,8 @@ export class TestComputer implements AsyncDisposable {
         return await service.installation.get({ scope: spaceId, id: installed.id });
     }
 
-    /** Call the object package of a space as a person signed in on this computer's device. */
-    async #objects(login: Identifier<"login">, spaceId: Identifier<"space">) {
+    /** Call the installation package of a space as a person signed in on this computer's device. */
+    async installations(login: Identifier<"login">, spaceId: Identifier<"space">) {
         const { device } = this;
 
         return ObjectCollection.http(
@@ -841,7 +841,7 @@ export class TestComputer implements AsyncDisposable {
         name: string,
     ): Promise<void> {
         // follow the installation over its watch stream until served
-        const stack = await this.#objects(login, spaceId);
+        const stack = await this.installations(login, spaceId);
         const follow = new InstallationFollow(installationId, spaceId, stack);
 
         // follow it until served, describing the world past the deadline
@@ -850,7 +850,7 @@ export class TestComputer implements AsyncDisposable {
             throw deadline.aborted ? this.#failure(`${name} did not apply`, error) : error;
         });
 
-        // wait until no instance of it still starts, as a rollout's status waits for its pods
+        // wait until no instance of it still starts
         const served = await this.machine.space(spaceId);
         const isStarted = async () =>
             (await Instance.pending(served.database, installationId)).length === 0;
@@ -925,7 +925,7 @@ export class TestComputer implements AsyncDisposable {
         );
     }
 
-    /** Stop the computer and start it again over its directory and keychains, as a restart does. */
+    /** Stop the computer and start it again over its directory and keychains. */
     async restart(
         options: Pick<TestComputerOptions, "bundle"> = {},
         defer: Defer = onTestFinished,
@@ -951,7 +951,7 @@ export class TestComputer implements AsyncDisposable {
         );
     }
 
-    /** Stop the computer and its listener, as its process stops. */
+    /** Stop the computer and its listener. */
     async close(): Promise<void> {
         await this.#stack.disposeAsync();
     }

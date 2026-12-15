@@ -47,7 +47,7 @@ import { Failure } from "@destack/error";
 import { Scheduler } from "../machine/scheduler.ts";
 import type { TelemetryScope } from "@destack/telemetry";
 
-/** An assignment's placement, whose space its change touches. */
+/** An assignment's placement, the space of which its change touches. */
 const ASSIGNMENT_PLACEMENT: Relation = {
     table: accountObject.placement.table,
     cardinality: "one",
@@ -116,7 +116,7 @@ function limit(options: Parameters<typeof implementSpace>[0]): ObjectController<
                 "destack.space.is_recorded": isRecorded,
             });
 
-            // report the status to the universe as the space itself, unless its row has it already
+            // report the status to the universe as the space itself if its row lacks it
             if (!isRecorded) {
                 await send(options.remote, row, report, store, signal);
             }
@@ -124,7 +124,7 @@ function limit(options: Parameters<typeof implementSpace>[0]): ObjectController<
     };
 }
 
-/** Suspend or resume the scope of a space at its home here, as the space's row asks. */
+/** Suspend or resume the scope of a space at its home here, from the space's row. */
 async function mirrorSuspension(
     row: Space,
     reconciliation: Pick<ObjectReconciliation<typeof space>, "database" | "store" | "now">,
@@ -193,7 +193,7 @@ async function remove(
         return;
     }
 
-    // remove its row at the universe as this machine, which a repeated removal finds gone
+    // remove its row at the universe as this machine; a repeated removal finds it gone
     const finalize = space.call("finalize", {
         accountId: row.scope,
         id: row.id,
@@ -218,7 +218,7 @@ function observe(
     placed: Decision,
     allowed: Partial<Readonly<Record<SpaceResource, Decision>>>,
 ): Report {
-    // take the placement's reason, else a pending plan's, as what keeps the space from current
+    // take the placement's reason, else a pending plan's, for what keeps the space from current
     const decided = SPACE_RESOURCES.flatMap((resource) => {
         const decision = allowed[resource];
 
@@ -474,6 +474,7 @@ export class SpacePlacement {
                         packageId: home.packageId,
                         source: home.source,
                         name: HOME_INSTALLATION,
+                        trust: "trusted",
                     }),
                 ],
             },

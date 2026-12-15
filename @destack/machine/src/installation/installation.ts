@@ -469,7 +469,8 @@ async function open(
     const built = await Build.require(context, Installation.space(target), revision.build.id);
     const reader = await options.space.root(target.packageId, built.image);
     const views = ViewDescription.list(reader.manifest);
-    const name = view ?? ViewDescription.main(views);
+    const [, segment = ""] = path.split(/[/?]/u);
+    const name = view ?? (Object.hasOwn(views, segment) ? segment : ViewDescription.main(views));
     const mounted = name === undefined ? undefined : views[name];
     if (name === undefined || mounted === undefined) {
         throw InstallationError.of(

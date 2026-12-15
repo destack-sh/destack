@@ -50,7 +50,7 @@ const SOURCE = "database-01996ab0-0000-7000-8000-00000000e005";
 /** The database the second installation's object restores the first's copy into. */
 const TARGET = "database-01996ab0-0000-7000-8000-00000000e006";
 
-/** The release row the scenario's installations follow, which the scenario never resolves. */
+/** The release row the scenario's installations follow, never resolved. */
 const MODULE_RELEASE = release.reference(
     Scope.universe.id,
     "release-01996ab0-0000-7000-8000-00000000e007",
@@ -264,7 +264,7 @@ class Space {
             reference: null,
         };
         await this.records.transaction(async (transaction) => {
-            // record the application installation managing it once, as its rollout would
+            // record the application installation managing it once, like its rollout
             await transaction
                 .insert(installation.table)
                 .values(
@@ -277,6 +277,7 @@ class Space {
                             name: `app-${name}`,
                             source: { kind: "release", version: MODULE.package.version },
                             version: MODULE_RELEASE,
+                            trust: "untrusted",
                             createdAt: 0,
                             updatedAt: 0,
                         }),
@@ -322,7 +323,7 @@ class Space {
     }
 }
 
-/** The space's object, which hosts its installations' databases in their facets. */
+/** The space's object, the host of its installations' databases in their facets. */
 export class Partition {
     /** The space the object serves. */
     readonly #space: Space;

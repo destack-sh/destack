@@ -5,7 +5,7 @@ import { Digest, schema, type Identifier, present, Uuid } from "@destack/schema"
 import { InstallationOrigin, SpaceAddress } from "@destack/account/address";
 import { bearer, type Credential, Issuer, Session, UserIdentity } from "@destack/account/client";
 import { ConsentRequest, type GrantDetail, OAuthError } from "@destack/account/authentication";
-import { type ExchangeSubject, PersonCredential, TokenCache } from "@destack/access/token";
+import { type ExchangeSubject, PersonCredential, Pkce, TokenCache } from "@destack/access/token";
 import {
     InstallationMount,
     InstallationName,
@@ -57,8 +57,6 @@ import {
     LINK_PARAMETER,
     RELOAD_EVENT,
     TOKEN_PARAMETER,
-    ADDRESS_PARAMETER,
-    OpenPath,
     ViewAddress,
     type ViewAddressParts,
     PageHead,
@@ -75,16 +73,16 @@ import machinePackage from "../package.ts";
 import { OriginCookie } from "./cookie.ts";
 import { StaticHost, AssetIndex } from "@destack/view/static/host";
 
-/** The cookie with the origin's session, as a backend for frontend. */
+/** The cookie with the origin's session (backend for frontend). */
 export const SESSION_COOKIE = "destack-session";
 
 /** How long a browser caches a preflight: two hours, the most Chromium keeps. */
 const PREFLIGHT_SECONDS = 2 * 60 * 60;
 
-/** The server-sent event a reload stream ends with, as live reload servers send it. */
+/** The server-sent event a reload stream ends with. */
 const RELOAD_FRAME = `event: ${RELOAD_EVENT}\ndata:\n\n`;
 
-/** The comment a reload stream sends to keep its idle connection open, which readers skip. */
+/** The comment a reload stream sends to keep its idle connection open. */
 const KEEPALIVE_FRAME = ":\n\n";
 
 /** How often a reload stream sends its comment: half the machine's idle timeout of 31 s. */
@@ -96,13 +94,13 @@ const IMMUTABLE = "public, max-age=31536000, immutable";
 /** The cookie remembering a sign-in an origin started at the issuer, until it returns. */
 const SIGN_IN_COOKIE = "destack-sign-in";
 
-/** How long a sign-in waits for the person: ten minutes, as the issuer keeps the request. */
+/** How long a sign-in waits for the person: ten minutes, the issuer's request lifetime. */
 const SIGN_IN_SECONDS = 10 * 60;
 
 /** The scopes an origin signs a person in with: who they are and their profile. */
 const ORIGIN_SCOPES = ["openid", "profile"];
 
-import { LINK_COOKIE, OriginSession } from "./session.ts";
+import { LINK_COOKIE, OriginSigner } from "./signer.ts";
 import { OriginView } from "./view.ts";
 export { LINK_COOKIE };
 
@@ -112,19 +110,25 @@ const REGISTRATION_BYTES = 16 * 1024;
 /** The status a bind of a client the person removed answers, RFC 9110 15.5.11. */
 const GONE = 410;
 
-/** The most bytes of a posted launch form, which has one token: 16 KiB. */
-const LAUNCH_FORM_BYTES = 16 * 1024;
+/** The most bytes of a token exchange's form: 16 KiB. */
+const TOKEN_FORM_BYTES = 16 * 1024;
 
-/** How long an origin's session lasts from its launch: two weeks, as GitHub's sign-in. */
+/** The grant type of a token exchange (RFC 8693 2.1). */
+const TOKEN_EXCHANGE = "urn:ietf:params:oauth:grant-type:token-exchange";
+
+/** The type of the token an exchange issues (RFC 8693 3). */
+const ACCESS_TOKEN_TYPE = "urn:ietf:params:oauth:token-type:access_token";
+
+/** How long an origin's session lasts from its launch: two weeks. */
 const SESSION_SECONDS = 14 * 24 * 60 * 60;
 
-/** The lifetime of a launch token in seconds: one redirect on a slow network. */
-const LAUNCH_SECONDS = 60;
+/** The lifetime of Home's authorization code in seconds: one redirect on a slow network. */
+const CODE_SECONDS = 60;
 
 /** The most link secrets a visitor's cookie has: 32 secrets of 65 bytes fit its 4 KiB. */
 const MAX_LINKS = 32;
 
-/** The methods a page's files and documents answer, as static hosts answer them. */
+/** The methods a page's files and documents answer. */
 const FILE_METHODS = "GET, HEAD";
 
 /** Default path below the machine package serving development checkouts. */
@@ -140,13 +144,15 @@ export class Origin {
         "serve" | "record" | "exchange" | "act" | "render" | "refuse" | "primary"
     >;
     /** Origin cookie signing, visitor keying, bearer extraction and same-origin checks. */
-    readonly #sessions: OriginSession;
+    readonly #sessions: OriginSigner;
     /** Origin bundle asset description, heads, ETag/gzip responses and path helpers. */
     readonly #views: OriginView;
     /** The static site of each build served so far, none for a build without, by build and view. */
     readonly #sites = new Memo<StaticHost | undefined>();
-    /** The build of each revision served so far, which a revision never changes, by revision. */
+    /** The build of each revision served so far, by revision. */
     readonly #builds = new Memo<Pick<Page, "image" | "reader">>();
+    /** Whether an image imports only bundles a page's image imports, by both images. */
+    readonly #compatibility = new Memo<boolean>();
     /** The module URLs of each image's builds, by image and base. */
     readonly #resolutions = new Memo<ModuleResolution>();
     /** The builds each image's page loads, its own and its map's, by image and base. */
@@ -169,11 +175,11 @@ export class Origin {
         // bind the space, gateway, session handler and view asset server
         this.#space = space;
         this.#gateway = gateway;
-        this.#sessions = new OriginSession(space);
+        this.#sessions = new OriginSigner(space);
         this.#views = new OriginView(space);
     }
 
-    /** Serve an installation's origin to any other origin, as bearer sessions need no cookies. */
+    /** Serve an installation's origin to any other origin with bearer sessions. */
     async serve(given: Request, found: Installation, at: ServedAt): Promise<Response> {
         // answer a preflight with the method and headers it asks
         const method = given.headers.get("access-control-request-method");
@@ -209,10 +215,9 @@ export class Origin {
             const request = OriginView.below(given, mount);
             const url = new URL(request.url);
 
-            // complete a sign-in the issuer returns to the open path with its code
-            const code = url.searchParams.get("code");
-            if (request.method === "GET" && url.pathname === OriginPath.open && code !== null) {
-                return await this.#complete(request, url, code, found, mount);
+            // complete a sign-in its authorization server returns to the callback
+            if (request.method === "GET" && url.pathname === OriginPath.callback) {
+                return await this.#complete(request, url, found, mount);
             }
 
             // close a request's window
@@ -220,11 +225,11 @@ export class Origin {
                 return this.#close();
             }
 
-            // take a launch's token outside development paths
+            // take a device's token outside development paths
             const isDevelopment = url.pathname.startsWith(`${OriginPath.development}/`);
-            const launch = isDevelopment ? undefined : await this.#launchToken(request, url);
-            if (launch !== undefined) {
-                return await this.#exchange(request, url, found, launch, mount);
+            const token = isDevelopment ? null : url.searchParams.get(TOKEN_PARAMETER);
+            if (token !== null) {
+                return await this.#exchange(request, url, found, token, mount);
             }
 
             // store a link's secret in the origin's cookie, sending the visitor on without it
@@ -243,6 +248,14 @@ export class Origin {
             else if (url.pathname === OriginPath.request) {
                 return await this.#request(url, page);
             }
+            // authorize an app of the space for the page's person
+            else if (url.pathname === OriginPath.authorize) {
+                return await this.#authorize(url, page);
+            }
+            // exchange the page's person's session for an app's
+            else if (url.pathname === OriginPath.token) {
+                return await this.#token(request, url, page);
+            }
             // register or bind the page's client
             else if (
                 url.pathname === OriginPath.session ||
@@ -258,12 +271,8 @@ export class Origin {
             else if (OtlpSignal.at(url.pathname) !== undefined) {
                 return await this.#pageTelemetry(request, url, page);
             }
-            // open another installation's view, or a space's front, at its own origin
-            else if (url.pathname === OriginPath.open && url.searchParams.has(ADDRESS_PARAMETER)) {
-                return await this.#open(request, url, page);
-            }
 
-            // serve a file of the installation's build, else the document of the view its path names
+            // serve a file of the build, else the document of the path's view
             return await this.#view(request, url, page);
         } catch (error) {
             // refuse, clearing a session cookie the space did not sign
@@ -278,7 +287,6 @@ export class Origin {
             return refused;
         }
     }
-
     /** Serve the page that closes a request's window: one script that tells its opener first. */
     #close(): Response {
         // allow the page's one script alone
@@ -298,65 +306,73 @@ export class Origin {
         );
     }
 
-    /** Answer the address of a view at its origin, launched for the page's person. */
-    async #open(request: Request, url: URL, page: Page): Promise<Response> {
-        // read the installation's view, else the space, the path's address names
-        const address = OpenPath.read(url);
-        const view = address === undefined ? undefined : ViewAddress.parts(address);
-        const front = SpaceAddress.safeParse(address);
-        const space = view?.space ?? (front.success ? front.data : undefined);
-        if (space === undefined) {
-            throw MachineError.of(
-                "REQUEST_INVALID",
-                "request is invalid: must address a space, or an installation's view in a space",
-            );
-        }
-
-        // find the machine serving the space, then the installation's origin on it
+    /** Report whether Home's image can mount an installation's views. */
+    async #isMountable(image: Digest, row: Installation): Promise<boolean> {
+        // frame an installation the space does not trust
         const { machine } = this.#space;
-        const name = view?.installation ?? accountObject.HOME_INSTALLATION;
-        const located = await machine.directory.resolve(
-            accountObject.space,
-            space,
-            machine.clock.now(),
-        );
-        const origin = this.#space.universe.installation(
-            { ...SpaceAddress.origin(space), name },
-            located.url,
-        );
-
-        // open the view, else the main installation, and host it at the asking origin unless the universe asks
-        const opened = new URL(view === undefined ? `${origin}/` : ViewAddress.url(view, origin));
-        if (url.origin !== this.#space.universe.origin) {
-            opened.searchParams.set(HOST_PARAMETER, url.origin);
+        if (row.trust === "untrusted") {
+            return false;
         }
 
-        // launch a view of this space as the page's person
-        const { visitor } = page;
-        const isHere = located.placement.space === this.#space.id;
-        if (view !== undefined && visitor.kind === "person" && isHere) {
-            const session = this.#session(page, visitor);
-            const launched = await this.#launch(view, session, visitor).catch((error: unknown) => {
-                // pass on any failure but a missing grant
-                if (ConsentRequest.grant(error) === undefined) {
-                    throw error;
-                }
+        // mount it where the page imports each bundle it imports
+        const served = (await this.#image(row)).image;
 
-                throw MachineError.of(
-                    "VIEW_GRANT_DENIED",
-                    `view of '${view.installation}' is forbidden: its person has not granted it`,
-                    { data: { installation: view.installation }, cause: error },
-                );
-            });
-            opened.searchParams.set(TOKEN_PARAMETER, launched);
+        return await this.#compatibility.read(`${image} ${served}`, async () => {
+            const [pageBundle, viewBundle] = await Promise.all([
+                machine.cache.bundle(image, "browser"),
+                machine.cache.bundle(served, "browser"),
+            ]);
+            const imports = new Set(pageBundle.dependencies.map((each) => each.digest));
+
+            return viewBundle.dependencies.every((each) => imports.has(each.digest));
+        });
+    }
+    /** Read the build of the package module a path names: the page's own, else a mount's. */
+    async #package(page: Page, pathname: string): Promise<BuildReader | undefined> {
+        // read package module files alone
+        const prefix = `${OriginPath.chunk}/`;
+        const name = pathname.slice(prefix.length);
+        if (!pathname.startsWith(prefix) || !PackageModule.isFile(name)) {
+            return undefined;
         }
-        const location = opened.href;
-        const headers = { "cache-control": "no-store" };
 
-        // answer a call with the address, and redirect a page load to it
-        return request.headers.get("accept") === "application/json"
-            ? Response.json({ location }, { headers })
-            : new Response(null, { status: 303, headers: { ...headers, location } });
+        // read the page's own
+        if (name === PackageModule.file(page.installation.packageId)) {
+            return page.reader;
+        }
+        // read a mounted installation's
+        else {
+            const mounts = await this.#mounts(page);
+
+            return mounts.find((each) => name === PackageModule.file(each.packageId))?.reader;
+        }
+    }
+
+    /** Read the space's installations a page runs in itself, with their images and readers. */
+    async #mounts(page: Page): Promise<
+        {
+            readonly packageId: PackageId;
+            readonly image: Digest;
+            readonly reader: BuildReader;
+        }[]
+    > {
+        // decide each other installation the space serves
+        const installations = await Installation.read(
+            this.#space.database.snapshot(),
+            this.#space.id,
+        );
+        const others = installations.filter(
+            (each) => each.id !== page.installation.id && each.current !== null,
+        );
+        const mounts = await Promise.all(
+            others.map(async (each) =>
+                (await this.#isMountable(page.image, each))
+                    ? [{ packageId: each.packageId, ...(await this.#image(each)) }]
+                    : [],
+            ),
+        );
+
+        return mounts.flat();
     }
 
     /** Open the space's stack package as a session's person. */
@@ -369,13 +385,13 @@ export class Origin {
         });
     }
 
-    /** Sign a person's launch of a view. */
-    async #launch(
+    /** Grant a person's session for a view, as the claims of its origin's session. */
+    async #grant(
         view: ViewAddressParts,
         session: Session,
         person: PagePerson,
         further: readonly PermissionReference[] = [],
-    ): Promise<string> {
+    ): Promise<Omit<OriginSession, "exp">> {
         // open the view through the session
         const spaceId = this.#space.id;
         const { machine } = this.#space;
@@ -403,49 +419,21 @@ export class Origin {
                 requested,
             });
         }
-        const now = machine.clock.now();
         const verified = await machine.verifier.verify(token, {
             audience,
             partition: spaceId,
-            now,
+            now: machine.clock.now(),
         });
         const [grant] = verified.caller.grants;
 
-        // sign a short launch session for the installation's origin
-        return await this.#sessions.sign(OriginSessionClaims, {
+        return {
             sub: schema.identifier("user").parse(person.subject.id),
             credential: person.credential,
             grant: present(grant, "the person's grant to the installation"),
             installation: found.id,
             revision: found.current === null ? null : found.current.id,
-            exp: Math.floor(now / 1000) + LAUNCH_SECONDS,
-        });
+        };
     }
-
-    /** Read a launch's token from its address, or from a form a remote sign-in posts. */
-    async #launchToken(request: Request, url: URL): Promise<string | undefined> {
-        // take the token in a launch's address
-        const addressed = url.searchParams.get(TOKEN_PARAMETER);
-        if (addressed !== null) {
-            return addressed;
-        }
-
-        // take the token a sign-in posts to the open path as a form (OpenID form_post)
-        if (request.method !== "POST" || url.pathname !== OriginPath.open) {
-            return undefined;
-        }
-        const form = await RequestBody.text(request, "a launch form", LAUNCH_FORM_BYTES);
-        const posted = new URLSearchParams(form).get(TOKEN_PARAMETER);
-        if (posted === null) {
-            throw MachineError.of(
-                "LAUNCH_TOKEN_REQUIRED",
-                `launch request '${TOKEN_PARAMETER}' is required`,
-            );
-        }
-
-        return posted;
-    }
-
     /** Request a page's person's declared permission or a fresh sign-in, then return. */
     async #request(url: URL, page: Page): Promise<Response> {
         // read where to return, refusing another origin's address
@@ -457,30 +445,14 @@ export class Origin {
             );
         }
 
-        // request a permission by its package, type and name, or a fresh sign-in at an assurance
+        // request a permission or a fresh sign-in, else the grant of an installation's view
         const query = Object.fromEntries(url.searchParams);
-        const permission = PermissionReference.safeParse({
-            packageId: query["package"],
-            type: query["type"],
-            name: query["name"],
-        });
-        const stepUp = StepUp.schema.safeParse({
-            assurance: Number(query["assurance"]),
-            ...(query["max-age"] === undefined ? {} : { maxAge: Number(query["max-age"]) }),
-        });
+        const asked = Origin.#readAsk(query);
         const launched = InstallationName.safeParse(query["installation"]);
-        // request a permission
-        if (permission.success) {
-            return this.#signIn(url.origin, back.data, page, { requested: [permission.data] });
+        if (asked.requested.length > 0 || asked.stepUp !== undefined) {
+            return this.#signIn(url.origin, back.data, page, asked);
         }
-        // request a fresh sign-in
-        else if (stepUp.success) {
-            return this.#signIn(url.origin, back.data, page, {
-                requested: [],
-                stepUp: stepUp.data,
-            });
-        }
-        // request the grant a launch of the installation's view asks its person for
+        // request the grant an installation's view asks its person for
         else if (launched.success && page.visitor.kind === "person") {
             const view = { space: await this.#address(), installation: launched.data, path: "/" };
             const stack = this.#stack(this.#session(page, page.visitor));
@@ -501,21 +473,220 @@ export class Origin {
         }
     }
 
-    /** Send a page load to the issuer, signed by the space, asking for a grant or a step-up. */
+    /** Authorize an app of the space at its Home (RFC 6749 4.1). */
+    async #authorize(url: URL, page: Page): Promise<Response> {
+        // refuse a malformed authorization or one outside Home
+        const asked = AuthorizationRequest.safeParse(Object.fromEntries(url.searchParams));
+        if (page.installation.name !== accountObject.HOME_INSTALLATION || !asked.success) {
+            throw MachineError.of(
+                "REQUEST_INVALID",
+                "authorization is invalid: must ask Home for a code under an S256 challenge",
+            );
+        }
+        const { client_id: client, redirect_uri: redirect, resource, state, prompt } = asked.data;
+
+        // refuse a foreign client or callback (RFC 6749 3.1.2)
+        const app = new URL(client);
+        const callback = new URL(redirect);
+        const opened = new URL(resource);
+        const name = Origin.#app(app, url);
+        const isCallback =
+            callback.origin === app.origin && callback.pathname === OriginPath.callback;
+        if (name === undefined || opened.origin !== app.origin || !isCallback) {
+            throw MachineError.of(
+                "REQUEST_INVALID",
+                `authorization is invalid: '${client}' must be an app of this space at its callback`,
+            );
+        }
+        const answer = (parameters: Readonly<Record<string, string>>) => {
+            // return to the callback with the answer and the state (RFC 6749 4.1.2)
+            for (const [key, value] of Object.entries({ ...parameters, state })) {
+                callback.searchParams.set(key, value);
+            }
+
+            return new Response(null, {
+                status: 303,
+                headers: { location: callback.href, "cache-control": "no-store" },
+            });
+        };
+
+        // sign the person in at Home first
+        const { visitor } = page;
+        const here = `${url.pathname}${url.search}`;
+        if (visitor.kind !== "person" && prompt === "none") {
+            return answer({ error: "login_required" });
+        } else if (visitor.kind !== "person") {
+            return this.#signIn(url.origin, here, page, { requested: [] });
+        }
+
+        // ask the issuer for a fresh sign-in, returning here without it
+        const view = {
+            space: await this.#address(),
+            installation: name,
+            path: `${opened.pathname}${opened.search}`,
+        };
+        const session = this.#session(page, visitor);
+        const { requested, stepUp } = Origin.#readAsk(Object.fromEntries(url.searchParams));
+        if (stepUp !== undefined) {
+            const again = new URL(url);
+            for (const key of Object.keys(Origin.#writeAsk([], stepUp))) {
+                again.searchParams.delete(key);
+            }
+
+            return this.#signIn(url.origin, `${again.pathname}${again.search}`, page, {
+                requested: [],
+                stepUp,
+            });
+        }
+
+        // answer a code for the app's session
+        try {
+            const claims = await this.#grant(view, session, visitor, requested);
+            const exp = Math.floor(this.#space.machine.clock.now() / 1000) + CODE_SECONDS;
+            const challenge = asked.data.code_challenge;
+            const code = await this.#sessions.sign(AuthorizationCode, {
+                session: claims,
+                challenge,
+                redirect,
+                exp,
+            });
+
+            return answer({ code });
+        } catch (error) {
+            const grant = ConsentRequest.grant(error);
+            if (grant === undefined) {
+                throw error;
+            } else if (prompt === "none") {
+                return answer({ error: "consent_required" });
+            }
+
+            return this.#signIn(url.origin, here, page, { grant, requested: [] });
+        }
+    }
+
+    /** Read the name of an app of this origin's space at a URL, absent for any other URL. */
+    static #app(target: URL, url: URL): string | undefined {
+        const [label = ""] = target.hostname.split(".");
+        const name = InstallationOrigin.parse(label)?.name;
+
+        return InstallationOrigin.isSameSpace(target, url) ? name : undefined;
+    }
+
+    /** Exchange Home's session for an app's (RFC 8693). */
+    async #token(request: Request, url: URL, page: Page): Promise<Response> {
+        // require a POST from Home's page
+        if (request.method !== "POST") {
+            return new Response(null, { status: 405, headers: { allow: "POST" } });
+        }
+        OriginSigner.requireSameOrigin(request, url);
+        const { visitor } = page;
+        if (
+            page.installation.name !== accountObject.HOME_INSTALLATION ||
+            visitor.kind !== "person"
+        ) {
+            throw MachineError.of(
+                "PERSON_DENIED",
+                "token exchange is forbidden: only Home's person exchanges their session",
+            );
+        }
+
+        // read the app the exchange is for (RFC 8707)
+        const form = await RequestBody.text(request, "a token exchange", TOKEN_FORM_BYTES);
+        const asked = new URLSearchParams(form);
+        const resource = URL.parse(asked.get("resource") ?? "");
+        const name = resource === null ? undefined : Origin.#app(resource, url);
+        if (asked.get("grant_type") !== TOKEN_EXCHANGE || resource === null || name === undefined) {
+            throw MachineError.of(
+                "REQUEST_INVALID",
+                "token exchange is invalid: must ask for an app of this space as its resource",
+            );
+        }
+
+        // exchange Home's session for the app's
+        const view = {
+            space: await this.#address(),
+            installation: name,
+            path: `${resource.pathname}${resource.search}`,
+        };
+        const claims = await this.#grant(view, this.#session(page, visitor), visitor).catch(
+            (error: unknown) => {
+                if (ConsentRequest.grant(error) === undefined) {
+                    throw error;
+                }
+
+                throw MachineError.of(
+                    "VIEW_GRANT_DENIED",
+                    `view of '${name}' is forbidden: its person has not granted it`,
+                    { data: { installation: name }, cause: error },
+                );
+            },
+        );
+        const session = await this.#sign(claims);
+
+        return Response.json(
+            {
+                access_token: session,
+                issued_token_type: ACCESS_TOKEN_TYPE,
+                token_type: "Bearer",
+                expires_in: SESSION_SECONDS,
+            },
+            { headers: { "cache-control": "no-store" } },
+        );
+    }
+
+    /** Read the permission or the fresh sign-in a request's query asks for. */
+    static #readAsk(query: Readonly<Record<string, string>>): {
+        readonly requested: readonly PermissionReference[];
+        readonly stepUp?: StepUp;
+    } {
+        const permission = PermissionReference.safeParse({
+            packageId: query["package"],
+            type: query["type"],
+            name: query["name"],
+        });
+        const stepUp = StepUp.schema.safeParse({
+            assurance: Number(query["assurance"]),
+            ...(query["max-age"] === undefined ? {} : { maxAge: Number(query["max-age"]) }),
+        });
+
+        return {
+            requested: permission.success ? [permission.data] : [],
+            ...(stepUp.success ? { stepUp: stepUp.data } : {}),
+        };
+    }
+
+    /** Write the query asking for a permission or a fresh sign-in, as a request reads it. */
+    static #writeAsk(
+        requested: readonly PermissionReference[],
+        stepUp: StepUp | undefined,
+    ): Record<string, string> {
+        const [permission] = requested;
+        const age = stepUp?.maxAge === undefined ? {} : { "max-age": String(stepUp.maxAge) };
+
+        return {
+            ...(permission === undefined
+                ? {}
+                : { package: permission.packageId, type: permission.type, name: permission.name }),
+            ...(stepUp === undefined ? {} : { assurance: String(stepUp.assurance), ...age }),
+        };
+    }
+    /** Send a page load to sign its person in at its authorization server. */
     async #signIn(
         origin: string,
         path: string,
         page: Page,
         requesting: {
-            /** The grant the view's launch needs, signed into the request. */
+            /** The grant an app's view needs, signed into Home's request. */
             readonly grant?: GrantDetail;
             /** The permissions the page's calls request beyond its view's. */
             readonly requested: readonly PermissionReference[];
             /** The fresh sign-in a call requests. */
             readonly stepUp?: StepUp;
+            /** The app's ask to sign in without a page (OpenID Connect `prompt`). */
+            readonly prompt?: "none";
         },
     ): Promise<Response> {
-        // require the installation's own origin, as a route serves anonymous visitors
+        // require the installation's own origin
         if (page.mount !== ROOT) {
             throw MachineError.of(
                 "INSTALLATION_ORIGIN_DENIED",
@@ -523,25 +694,56 @@ export class Origin {
             );
         }
 
-        // start an authorization as the origin's own client, signed by its space, proven by PKCE
-        const { grant, requested, stepUp } = requesting;
+        // return to the callback with the frame's host
+        const { grant, requested, stepUp, prompt } = requesting;
         const { environment } = this.#space.machine;
         const state = Uuid.v4(environment.random);
-        const issuer = this.#issuer();
-        const own = principal.installation.reference(this.#space.id, page.installation.id);
-        const identity = this.#space.identityOf(grant?.delegate ?? own);
-        const details = grant === undefined ? {} : { authorization_details: [grant] };
-        const authorization = await issuer.authorizeSigned(
-            origin,
-            `${origin}${OriginPath.open}`,
-            state,
-            ORIGIN_SCOPES,
-            environment.clock.now(),
-            (parameters) => identity.request(issuer.url, { ...parameters, ...details }),
-            stepUp,
-        );
+        const callback = new URL(OriginPath.callback, origin);
+        const host = new URL(path, origin).searchParams.get(HOST_PARAMETER);
+        if (host !== null) {
+            callback.searchParams.set(HOST_PARAMETER, host);
+        }
+        let authorization: { readonly url: string; readonly verifier: string };
 
-        // remember the attempt in the origin's cookie, then send the browser to the issuer
+        // authorize Home at the issuer as its own client, signed by its space
+        if (page.installation.name === accountObject.HOME_INSTALLATION) {
+            const issuer = this.#issuer();
+            const own = principal.installation.reference(this.#space.id, page.installation.id);
+            const identity = this.#space.identityOf(grant?.delegate ?? own);
+            const details = grant === undefined ? {} : { authorization_details: [grant] };
+            authorization = await issuer.authorizeSigned(
+                origin,
+                callback.href,
+                state,
+                ORIGIN_SCOPES,
+                environment.clock.now(),
+                (parameters) => identity.request(issuer.url, { ...parameters, ...details }),
+                stepUp,
+            );
+        }
+        // authorize an app at Home with PKCE
+        else {
+            const verifier = Pkce.verifier(environment.random);
+            const home = InstallationOrigin.sibling(
+                new URL(origin),
+                accountObject.HOME_INSTALLATION,
+            );
+            const authorize = new URL(OriginPath.authorize, home);
+            authorize.search = new URLSearchParams({
+                response_type: "code",
+                client_id: origin,
+                redirect_uri: callback.href,
+                resource: new URL(path, origin).href,
+                state,
+                code_challenge: await Pkce.challenge(verifier, environment.crypto),
+                code_challenge_method: "S256",
+                ...(prompt === undefined ? {} : { prompt }),
+                ...Origin.#writeAsk(requested, stepUp),
+            }).toString();
+            authorization = { url: authorize.href, verifier };
+        }
+
+        // remember the attempt in the origin's cookie, then send the browser to authorize
         const attempt = await this.#sessions.sign(SignInAttempt, {
             state,
             verifier: authorization.verifier,
@@ -561,15 +763,14 @@ export class Origin {
         });
     }
 
-    /** Complete a sign-in the issuer returns with a code: launch the asked page as the person. */
+    /** Complete a sign-in at the origin's callback. */
     async #complete(
         request: Request,
         url: URL,
-        code: string,
         found: Installation,
         mount: ViewMount | undefined,
     ): Promise<Response> {
-        // read the attempt the origin's cookie remembers, refusing another state and the issuer's refusal
+        // read the sign-in attempt from its cookie
         const cookie = new OriginCookie(SIGN_IN_COOKIE, url);
         const remembered = cookie.read(request);
         const attempt =
@@ -577,30 +778,108 @@ export class Origin {
                 ? undefined
                 : await this.#sessions.read(SignInAttempt, remembered);
         const refused = url.searchParams.get("error");
+        const code = url.searchParams.get("code");
         if (attempt === undefined || attempt.state !== url.searchParams.get("state")) {
             throw MachineError.of(
                 "SIGN_IN_UNAUTHENTICATED",
                 "authentication required: the sign-in returned without the attempt this origin started",
             );
-        } else if (refused !== null) {
+        }
+        // refuse a silent sign-in without the grant
+        else if (refused === "consent_required") {
+            throw MachineError.of(
+                "VIEW_GRANT_DENIED",
+                `view of '${found.name}' is forbidden: its person has not granted it`,
+                { data: { installation: found.name } },
+            );
+        }
+        // refuse a frame whose person is signed out of Home
+        else if (refused === "login_required") {
+            throw MachineError.of(
+                "FRAME_UNAUTHENTICATED",
+                "authentication required: the frame's person is signed out of its space's Home",
+            );
+        }
+        // refuse any other refusal, and a return without its code
+        else if (refused !== null || code === null) {
+            const reason = url.searchParams.get("error_description") ?? refused ?? "no code";
             throw MachineError.of(
                 "SIGN_IN_UNAUTHENTICATED",
-                `authentication required: the issuer refused the sign-in with '${url.searchParams.get("error_description") ?? refused}'`,
+                `authentication required: the sign-in returned '${reason}'`,
             );
         }
 
-        // redeem the code for the person's account token, which lives within their session at the issuer
+        // redeem the issuer's code at Home
+        const page = await this.#page(request, url, found, mount);
+        let claims: Omit<OriginSession, "exp">;
+        if (found.name === accountObject.HOME_INSTALLATION) {
+            const { session, person } = await this.#redeem(url, code, attempt.verifier);
+            const view = await this.#resolve(found, page, attempt.path);
+            try {
+                claims = await this.#grant(view, session, person, attempt.requested);
+            } catch (error) {
+                const grant = ConsentRequest.grant(error);
+                if (grant === undefined) {
+                    throw error;
+                }
+
+                return await this.#signIn(url.origin, attempt.path, page, {
+                    grant,
+                    requested: attempt.requested,
+                });
+            }
+        }
+        // verify Home's code at an app (RFC 7636 4.6)
+        else {
+            const { crypto } = this.#space.machine.environment;
+            const redeemed = await this.#sessions.read(AuthorizationCode, code);
+            const challenge = await Pkce.challenge(attempt.verifier, crypto);
+            const isProven =
+                redeemed !== undefined &&
+                redeemed.session.installation === found.id &&
+                redeemed.challenge === challenge &&
+                new URL(redeemed.redirect).origin === url.origin;
+            if (redeemed === undefined || !isProven) {
+                throw MachineError.of(
+                    "SIGN_IN_UNAUTHENTICATED",
+                    "authentication required: Home's code is invalid, expired or another app's",
+                );
+            }
+            claims = redeemed.session;
+        }
+
+        // set the session cookie and send the person on
+        const session = await this.#sign(claims);
+
+        return new Response(null, {
+            status: 303,
+            headers: [
+                ["location", OriginView.location(attempt.path)],
+                ["cache-control", "no-store"],
+                ...new OriginCookie(SESSION_COOKIE, url).write(session, SESSION_SECONDS),
+                ...cookie.clear(),
+            ],
+        });
+    }
+
+    /** Redeem the issuer's code for Home's person, with a session calling as them. */
+    async #redeem(
+        url: URL,
+        code: string,
+        verifier: string,
+    ): Promise<{ readonly session: Session; readonly person: PagePerson }> {
+        // redeem the code for the person's account token
         const issuer = this.#issuer();
-        const redirect = `${url.origin}${OriginPath.open}`;
-        const signedIn = await issuer.redeem(url.origin, code, attempt.verifier, redirect);
-        const { environment } = this.#space.machine;
+        const redirect = new URL(OriginPath.callback, url.origin).href;
+        const signedIn = await issuer.redeem(url.origin, code, verifier, redirect);
+        const { machine } = this.#space;
+        const { environment } = machine;
         const user = new UserIdentity(
             signedIn.userId,
             issuer,
             { cache: new TokenCache(), issue: () => Promise.resolve(signedIn.tokens.accessToken) },
             environment,
         );
-        const { machine } = this.#space;
         const session = new Session(user, {
             universe: new URL(issuer.url).origin,
             // serve this machine's own hosts in process, and send to any other
@@ -624,34 +903,8 @@ export class Origin {
             credential: PersonCredential.parse(verified.credential.id),
         };
 
-        // launch the view, then exchange its token
-        const page = await this.#page(request, url, found, mount);
-        try {
-            const view = await this.#resolve(found, page, attempt.path);
-            const token = await this.#launch(view, session, person, attempt.requested);
-            const address = new URL(ViewAddress.url(view, url.origin));
-            const response = await this.#exchange(request, address, found, token, mount);
-
-            // forget the attempt
-            for (const [name, value] of cookie.clear()) {
-                response.headers.append(name, value);
-            }
-
-            return response;
-        } catch (error) {
-            // ask the person for a grant the view needs, signed in already
-            const grant = ConsentRequest.grant(error);
-            if (grant === undefined) {
-                throw error;
-            }
-
-            return await this.#signIn(url.origin, attempt.path, page, {
-                grant,
-                requested: attempt.requested,
-            });
-        }
+        return { session, person };
     }
-
     /** Call the issuer of the machine's universe through the machine's network. */
     #issuer(): Issuer {
         const { universe, machine } = this.#space;
@@ -667,7 +920,7 @@ export class Origin {
     /** Resolve a path's view. */
     async #resolve(found: Installation, page: Page, asked: string): Promise<ViewAddressParts> {
         // read the path's view
-        const url = new URL(asked, LAUNCH_BASE);
+        const url = new URL(asked, PATH_BASE);
         const views = ViewDescription.list(page.reader.manifest);
         const [, segment = ""] = url.pathname.split("/");
         const isNamed = Object.hasOwn(views, segment);
@@ -691,7 +944,7 @@ export class Origin {
         return SpaceAddress.of({ space: space.name, handle: owner.handle });
     }
 
-    /** Exchange a launch's token for the origin's session: a bearer for JSON, else a cookie. */
+    /** Exchange a device's universe token for the origin's session cookie. */
     async #exchange(
         request: Request,
         url: URL,
@@ -699,7 +952,7 @@ export class Origin {
         token: string,
         mount: ViewMount | undefined,
     ): Promise<Response> {
-        // require the installation's own origin, as a route's hostname serves other installations too
+        // require the installation's own origin
         if (mount !== undefined) {
             throw MachineError.of(
                 "INSTALLATION_ORIGIN_DENIED",
@@ -707,42 +960,35 @@ export class Origin {
             );
         }
 
-        // take a launch or a universe token
-        const launched = await this.#sessions.read(OriginSessionClaims, token);
-        const claims =
-            launched?.installation === found.id
-                ? launched
-                : await this.#granted(request, token, found);
-
-        // wait for the person's profile, which the space follows through their grant and every page reads
-        await this.#profile(claims.sub);
-
-        // sign the origin's session
-        const now = Math.floor(this.#space.machine.clock.now() / 1000);
-        const session = await this.#sessions.sign(OriginSessionClaims, {
-            ...claims,
-            exp: now + SESSION_SECONDS,
-        });
-
-        // answer a fetch asking JSON with the session as its bearer
-        if (request.headers.get("accept") === "application/json") {
-            return Response.json({ session }, { headers: { "cache-control": "no-store" } });
-        }
+        // sign the origin's session for the token's person
+        const session = await this.#sign(await this.#granted(request, token, found));
 
         // set it in the origin's cookie and send the person on without the token
         url.searchParams.delete(TOKEN_PARAMETER);
-        const path = url.pathname === OriginPath.open ? "/" : `${url.pathname}${url.search}`;
 
         return new Response(null, {
             status: 303,
             headers: [
-                ["location", OriginView.location(path)],
+                ["location", OriginView.location(`${url.pathname}${url.search}`)],
                 ["cache-control", "no-store"],
                 ...new OriginCookie(SESSION_COOKIE, url).write(session, SESSION_SECONDS),
             ],
         });
     }
 
+    /** Sign the origin's session for a person's grant. */
+    async #sign(claims: Omit<OriginSession, "exp">): Promise<string> {
+        // wait for the person's profile
+        await this.#profile(claims.sub);
+
+        // sign the session
+        const now = Math.floor(this.#space.machine.clock.now() / 1000);
+
+        return await this.#sessions.sign(OriginSession, {
+            ...claims,
+            exp: now + SESSION_SECONDS,
+        });
+    }
     /** Read a person's profile once the space follows it, within the request's deadline. */
     async #profile(id: Identifier<"user">): Promise<accountObject.User> {
         // read the profile, waiting while it is still on its way
@@ -765,7 +1011,7 @@ export class Origin {
         request: Request,
         token: string,
         found: Installation,
-    ): Promise<Omit<OriginSessionClaims, "exp">> {
+    ): Promise<Omit<OriginSession, "exp">> {
         // require one grant
         const { caller, credential } = await this.#verify(request, token, found);
         const [grant, ...further] = caller.grants;
@@ -800,10 +1046,10 @@ export class Origin {
         found: Installation,
         mount: ViewMount | undefined,
     ): Promise<Page> {
-        // serve a route's visitors anonymously, else the person whose session the cookie has
+        // serve a route's visitors anonymously, else the cookie's person
         const visitor =
             mount === undefined ? await this.#visitor(request, url, found) : ANONYMOUS_VISITOR;
-        const linkSecrets = mount === undefined ? OriginSession.linkSecrets(request, url) : [];
+        const linkSecrets = mount === undefined ? OriginSigner.linkSecrets(request, url) : [];
 
         // serve the image of the revision the installation follows
         const { image, reader } = await this.#image(found);
@@ -824,7 +1070,7 @@ export class Origin {
             );
         }
 
-        // read the revision's image and its root once per revision, as revisions never change
+        // read the revision's image and root once per revision
         const followed = following.id;
 
         return await this.#builds.read(followed, async () => {
@@ -913,16 +1159,16 @@ export class Origin {
 
     /** Read the person of the origin's session, anonymous on a page load without a valid one. */
     async #visitor(request: Request, url: URL, found: Installation): Promise<PageVisitor> {
-        // serve an anonymous visitor without a session, as Kubernetes serves a request without credentials
+        // serve an anonymous visitor without a session
         const token =
-            OriginSession.bearer(request.headers) ??
+            OriginSigner.bearer(request.headers) ??
             new OriginCookie(SESSION_COOKIE, url).read(request);
         if (token === undefined) {
             return ANONYMOUS_VISITOR;
         }
 
         // read the session the space signed for this installation
-        const session = await this.#sessions.read(OriginSessionClaims, token);
+        const session = await this.#sessions.read(OriginSession, token);
         const isForeign = session === undefined || session.installation !== found.id;
         const revision = found.current?.id ?? null;
         const isOutdated = session !== undefined && session.revision !== revision;
@@ -981,8 +1227,8 @@ export class Origin {
         page: Page,
         scoped: { readonly scope: string; readonly path: string },
     ): Promise<Response> {
-        // require the page's origin, and drop the page's bearer, which ends here
-        OriginSession.requireSameOrigin(request, url);
+        // require the page's origin
+        OriginSigner.requireSameOrigin(request, url);
         const headers = new Headers(request.headers);
         headers.delete("authorization");
         BearerProtocol.remove(headers);
@@ -994,10 +1240,10 @@ export class Origin {
             : await this.#primary(called, url, page);
     }
 
-    /** Call the space's store or one of its packages in-process, as the page's person. */
+    /** Call the space's store or one of its packages in-process as the page's person. */
     async #local(request: Request, url: URL, page: Page, path: string): Promise<Response> {
         // act as the visitor toward the package, with the links they opened the page by
-        const headers = OriginSession.linked(request.headers, page.linkSecrets);
+        const headers = OriginSigner.linked(request.headers, page.linkSecrets);
         headers.delete("cookie");
         const called = copyRequest(request, { headers }, `${url.origin}${path}${url.search}`);
         const installed = InstallationMount.of(called);
@@ -1052,9 +1298,9 @@ export class Origin {
         }
     }
 
-    /** Forward a page's call below a scope's path to that scope's primary, as its person. */
+    /** Forward a page's call below a scope's path to that scope's primary as its person. */
     async #primary(request: Request, url: URL, page: Page): Promise<Response> {
-        // forward to the primary of the scope the path names, as the page's visitor
+        // forward to the primary of the path's scope as the visitor
         const scope = ScopePrimary.scopeOf(url);
         const { visitor } = page;
         const subject = visitor.kind === "person" ? visitor : { subject: ANONYMOUS, grants: [] };
@@ -1069,7 +1315,7 @@ export class Origin {
         if (request.method !== "POST") {
             return new Response(null, { status: 405, headers: { allow: "POST" } });
         }
-        OriginSession.requireSameOrigin(request, url);
+        OriginSigner.requireSameOrigin(request, url);
 
         // act as the page's person, refusing a visitor
         const { visitor } = page;
@@ -1082,7 +1328,7 @@ export class Origin {
         const accounts = this.#session(page, visitor).client(accountPackage);
         const userId = schema.identifier("user").parse(visitor.subject.id);
 
-        // bind the origin's session to a client by a proof of its key, which has no body
+        // bind the origin's session to a client by its key
         if (url.pathname === OriginPath.bind) {
             return await this.#bind(request, url, accounts, userId);
         }
@@ -1094,7 +1340,7 @@ export class Origin {
                 client: parent,
                 publicKey,
                 proof,
-            } = OriginSession.registration(accountObject.KeyRegistration, body);
+            } = OriginSigner.registration(accountObject.KeyRegistration, body);
             await accounts.key.create({
                 scope: userId,
                 parent: { ...accountObject.client.typeReference, id: parent },
@@ -1113,7 +1359,7 @@ export class Origin {
         }
 
         // register the browser as a client of the person
-        const { id, name, platform } = OriginSession.registration(
+        const { id, name, platform } = OriginSigner.registration(
             accountObject.ClientRegistration,
             body,
         );
@@ -1154,7 +1400,7 @@ export class Origin {
                 request: { method: request.method, url: url.href },
             });
         } catch (error) {
-            if (OriginSession.isGone(error)) {
+            if (OriginSigner.isGone(error)) {
                 return new Response(null, { status: GONE });
             }
             throw error;
@@ -1164,12 +1410,12 @@ export class Origin {
         const cookie = new OriginCookie(SESSION_COOKIE, url);
         const session = present(
             await this.#sessions.read(
-                OriginSessionClaims,
+                OriginSession,
                 present(cookie.read(request), "the origin's session cookie"),
             ),
             "the origin's session",
         );
-        const bound = await this.#sessions.sign(OriginSessionClaims, {
+        const bound = await this.#sessions.sign(OriginSession, {
             ...session,
             credential: client,
         });
@@ -1189,7 +1435,7 @@ export class Origin {
         if (request.method !== "POST") {
             return new Response(null, { status: 405, headers: { allow: "POST" } });
         }
-        OriginSession.requireSameOrigin(request, url);
+        OriginSigner.requireSameOrigin(request, url);
 
         // record it as the installation, under the build the page serves
         const signal = OtlpSignal.at(url.pathname);
@@ -1301,7 +1547,7 @@ export class Origin {
 
     /** Serve a file of the installation's build, else the document of the view its path names. */
     async #view(request: Request, url: URL, page: Page): Promise<Response> {
-        // answer reads only, as static hosts answer their files and documents
+        // answer reads only
         if (request.method !== "GET" && request.method !== "HEAD") {
             return new Response(null, { status: 405, headers: { allow: FILE_METHODS } });
         }
@@ -1321,11 +1567,12 @@ export class Origin {
             return await this.#developmentFile(request, url, found, policy);
         }
 
-        // serve the release's package module, revalidated on each load
-        if (pathname === `${OriginPath.chunk}/${PackageModule.path}`) {
-            const file = await reader.file(PackageModule.path);
+        // serve the release's package module, else a mounted one's
+        const moduleReader = await this.#package(page, pathname);
+        if (moduleReader !== undefined) {
+            const file = await moduleReader.file(PackageModule.path);
 
-            return this.#views.file(request, file, () => reader.load(file.path), {
+            return this.#views.file(request, file, () => moduleReader.load(file.path), {
                 "cache-control": "no-cache",
                 "permissions-policy": policy,
             });
@@ -1336,7 +1583,9 @@ export class Origin {
             !pathname.startsWith(`${OriginPath.chunk}/${BuildBundle.published("")}`)
         ) {
             const path = pathname.slice(`${OriginPath.chunk}/`.length);
-            const { file, load } = await this.#views.describe(page.image, path);
+            const { file, load } = await this.#views.describe(page.image, path, () =>
+                this.#mounts(page),
+            );
 
             return this.#views.file(request, file, load, {
                 "cache-control": IMMUTABLE,
@@ -1389,7 +1638,7 @@ export class Origin {
             });
         }
 
-        // read the view a route serves, which picks the static site and the page
+        // read the view a route serves
         const routed = page.mount.kind === "view" ? page.mount.view : undefined;
 
         // redirect as the static site's host configuration has it, before serving any file
@@ -1412,7 +1661,7 @@ export class Origin {
             });
         }
 
-        // serve the build's own catalog, which the page's context lists, with the browser features
+        // serve the build's own catalog
         const headers = { "cache-control": "no-cache", "permissions-policy": policy };
         const own = Catalog.at(pathname.slice(1));
         const file =
@@ -1446,7 +1695,7 @@ export class Origin {
             }
         }
 
-        // refuse a catalog the builds lack, as a package without one has none
+        // refuse a catalog the builds lack
         if (catalog !== undefined) {
             throw MachineError.of(
                 "VIEW_NOT_FOUND",
@@ -1454,7 +1703,7 @@ export class Origin {
             );
         }
 
-        // answer a development build's scenario page at its reserved path, as a view serving people
+        // answer a development build's scenario page at its reserved path
         const opened = { request, url, page, policy, builds };
         if (pathname === OriginPath.scenario) {
             const scenario = reader.manifest.outputs["browser"]?.scenario;
@@ -1475,7 +1724,7 @@ export class Origin {
             });
         }
 
-        // find the routed view, else the view the path names, else the main view at a path it shows
+        // find the routed view, else the path's view, else the main view
         const [, segment = ""] = pathname.split("/");
         const views = ViewDescription.list(reader.manifest);
         const isNamed = routed !== undefined || Object.hasOwn(views, segment);
@@ -1487,7 +1736,7 @@ export class Origin {
         const missing = site?.missing;
         const isMounted = view?.render.mode === "client";
 
-        // answer a checkout's site path live, one its site has or no mounted view serves, as its build's pages go stale
+        // answer a checkout's site path live
         const resolved = site?.resolve(pathname);
         const staticView = ViewDescription.site(reader.manifest.outputs, routed);
         const isLive = found.source.kind === "checkout" && staticView !== undefined;
@@ -1522,7 +1771,7 @@ export class Origin {
             return new Response(null, { status: 307, headers: { location } });
         }
 
-        // serve the package's public file at its path, as a static site serves its own above
+        // serve the package's public file at its path
         const publicFile =
             site === undefined
                 ? Object.values(reader.manifest.outputs)
@@ -1594,7 +1843,7 @@ export class Origin {
         const { name } = shown;
         const view = shown;
 
-        // send a person's own page load of an app to its address in the space's Home, which frames it
+        // send a person's page load of an app to its address in Home
         const navigation = ViewState.navigation(request);
         const isApp = found.name !== accountObject.HOME_INSTALLATION && name !== SCENARIO_VIEW;
         if (
@@ -1606,19 +1855,20 @@ export class Origin {
             return this.#redirect(url, page, view);
         }
 
-        // refuse a signed-out frame
+        // sign a framed app's visitor in at Home
         const isSignedOut = view.audience === "person" && page.visitor.kind === "anonymous";
-        if (isSignedOut && navigation === "frame") {
+        const asked = `${url.pathname}${url.search}`;
+        if (isSignedOut && navigation === "frame" && isApp) {
+            return await this.#signIn(url.origin, asked, page, { requested: [], prompt: "none" });
+        } else if (isSignedOut && navigation === "frame") {
             throw MachineError.of(
                 "FRAME_UNAUTHENTICATED",
-                "authentication required: a framed view opens through its host's launch",
+                "authentication required: a framed view of Home opens in Home itself",
             );
         }
         // sign a visitor in
         else if (isSignedOut && navigation === "document") {
-            return await this.#signIn(url.origin, `${url.pathname}${url.search}`, page, {
-                requested: [],
-            });
+            return await this.#signIn(url.origin, asked, page, { requested: [] });
         }
 
         // refuse a path no screen reads, leaving its objects to the page
@@ -1635,7 +1885,7 @@ export class Origin {
             this.#catalogPaths(reader, builds),
         );
 
-        // render in the person's language and time zone, else in the visitor's best served language in UTC
+        // render in the person's language and time zone, else the visitor's in UTC
         const locales = [
             SOURCE_LOCALE,
             ...catalogs.map((path) => present(Catalog.at(path), `the catalog at '${path}'`).locale),
@@ -1677,7 +1927,7 @@ export class Origin {
             ? OriginView.live(base, name)
             : await this.#views.head(page.image, shown.entrypoint, base);
 
-        // answer a mounting page as JSON
+        // answer a mounting Home the view's head
         if (request.headers.get("accept") === "application/json") {
             if (isLive || shown.module === null) {
                 throw MachineError.of(
@@ -1685,21 +1935,32 @@ export class Origin {
                     `page of view '${name}' of '${found.name}' not found: only a built view has one`,
                 );
             }
+            const home = await Installation.requireServed(this.#space.database, {
+                spaceId: this.#space.id,
+                installation: accountObject.HOME_INSTALLATION,
+            });
+            const build = url.searchParams.get(BUILD_PARAMETER);
+            const homeImage = (await this.#image(home)).image;
+            if (build !== homeImage || !(await this.#isMountable(homeImage, found))) {
+                throw MachineError.of(
+                    "MOUNT_BLOCKED",
+                    `cannot mount view '${name}' of '${found.name}': the space does not trust it, or Home's build '${build ?? "none"}' runs other bundles`,
+                );
+            }
 
-            // read the mount module
+            // answer the mount module's head
             const mounted = await this.#views.head(page.image, shown.module, base);
+            const answer: PageHead = {
+                script: mounted.script,
+                stylesheets: head.stylesheets.map((path) => new URL(path, url).href),
+                preloads: mounted.preloads,
+                context,
+            };
 
-            return Response.json(
-                {
-                    context,
-                    module: mounted.script,
-                    stylesheets: head.stylesheets.map((path) => new URL(path, url).href),
-                },
-                { headers: { "cache-control": "no-store" } },
-            );
+            return Response.json(answer, { headers: { "cache-control": "no-store" } });
         }
 
-        // prerender links to the origins beside an installation's own, which sit one label below a domain
+        // prerender links to the sibling origins of the installation
         const [, ...below] = url.hostname.split(".");
         const port = url.port === "" ? "" : `:${url.port}`;
         const domain =
@@ -1761,7 +2022,7 @@ export class Origin {
         name: string,
         headers: Readonly<Record<string, string>>,
     ): Promise<Response> {
-        // render the path with the view's live module, as its build prerenders it
+        // render the path with the view's live module
         const { base } = page.mount;
         const rendered = await this.#gateway.render(page.installation.id, {
             view: name,
@@ -1791,7 +2052,11 @@ export class Origin {
     ): Promise<Response> {
         // read the asset by its name from the bundles
         const name = pathname.slice(`${OriginPath.asset}/`.length);
-        const { file, load } = await this.#views.describe(page.image, BuildBundle.published(name));
+        const { file, load } = await this.#views.describe(
+            page.image,
+            BuildBundle.published(name),
+            () => this.#mounts(page),
+        );
         const headers = { "cache-control": IMMUTABLE, "permissions-policy": policy };
 
         return this.#views.file(request, file, load, headers);
@@ -1900,7 +2165,7 @@ export class Origin {
                 .catch(refuseSession);
         }
 
-        // tell an anonymous visitor apart by their address, so limits count each one
+        // tell anonymous visitors apart by their address
         const key = await this.#sessions.visitorKey(request);
         const now = this.#space.machine.environment.clock.now();
 
@@ -1916,7 +2181,7 @@ export class Origin {
         secret: string,
         mount: ViewMount | undefined,
     ): Promise<Response> {
-        // require the installation's own origin, as a route's hostname serves other installations too
+        // require the installation's own origin
         if (mount !== undefined) {
             throw MachineError.of(
                 "INSTALLATION_ORIGIN_DENIED",
@@ -1926,7 +2191,7 @@ export class Origin {
 
         // refuse a malformed secret, then store it with the newest others once
         await LinkSecret.digest(secret, this.#space.machine.environment.crypto);
-        const others = OriginSession.linkSecrets(request, url).filter((each) => each !== secret);
+        const others = OriginSigner.linkSecrets(request, url).filter((each) => each !== secret);
         const secrets = [...others, secret].slice(-MAX_LINKS);
 
         // send the visitor on without it, out of the address and its referrers
@@ -1995,13 +2260,13 @@ type PageVisitor = PagePerson | { readonly kind: "anonymous" };
 /** The anonymous visitor, whom a route and an origin without a session serve. */
 const ANONYMOUS_VISITOR: PageVisitor = { kind: "anonymous" };
 
-/** The base a launch's path is read against, a reserved name per RFC 2606 that nothing answers. */
-const LAUNCH_BASE = "https://launch.invalid";
+/** The base a sign-in's path is read against, a reserved name per RFC 2606 that nothing answers. */
+const PATH_BASE = "https://path.invalid";
 
 /** The mount of an installation's own origin, its pages at the root. */
 const ROOT: ViewMount = { kind: "origin", base: "" };
 
-/** A sign-in an origin started at the issuer, as its cookie remembers it until it returns. */
+/** A sign-in an origin started at the issuer, remembered by its cookie until it returns. */
 const SignInAttempt = schema.object({
     /** The value the issuer returns, binding the return to this browser (RFC 6749 10.12). */
     state: schema.string().min(1),
@@ -2016,22 +2281,54 @@ const SignInAttempt = schema.object({
 });
 
 /** A person's session at an installation's origin: their grant and their credential. */
-const OriginSessionClaims = schema.object({
+const OriginSession = schema.object({
     /** The person (RFC 7519 sub). */
     sub: schema.identifier("user"),
-    /** The person's session or client that launched the page, which its tokens live within. */
+    /** The person's session or client that opened the page. */
     credential: PersonCredential,
     /** The person's grant to the installation. */
     grant: schema.identifier("grant"),
     /** The installation whose origin sets the session. */
     installation: schema.identifier("installation"),
-    /** The installation's applied revision at launch, whose package asked for the grant. */
+    /** The installation's applied revision at launch, the package of which asked for the grant. */
     revision: schema.identifier("installation-revision").nullable(),
     /** When the session expires, in seconds since the epoch (RFC 7519 exp). */
     exp: schema.number().int(),
 });
 /** A person's session at an installation's origin. */
-type OriginSessionClaims = schema.Infer<typeof OriginSessionClaims>;
+type OriginSession = schema.Infer<typeof OriginSession>;
+
+/** Home's authorization code: the app's session, bound to its PKCE challenge. */
+const AuthorizationCode = schema.object({
+    /** The app's session the code redeems for. */
+    session: OriginSession.omit({ exp: true }),
+    /** The PKCE challenge the app's redemption proves (RFC 7636 4.6). */
+    challenge: schema.string().min(43).max(128),
+    /** The callback the code returns to (RFC 6749 4.1.3). */
+    redirect: schema.url(),
+    /** When the code expires, in seconds since the epoch (RFC 7519 exp). */
+    exp: schema.number().int(),
+});
+
+/** An app's authorization request at its space's Home (RFC 6749 4.1.1, RFC 7636 4.3). */
+const AuthorizationRequest = schema.looseObject({
+    /** The code flow. */
+    response_type: schema.literal("code"),
+    /** The app's origin. */
+    client_id: schema.url(),
+    /** The app's callback. */
+    redirect_uri: schema.url(),
+    /** The URL of the view the app opens (RFC 8707 2). */
+    resource: schema.url(),
+    /** The value Home returns, binding the return to the app's attempt. */
+    state: schema.string().min(1),
+    /** The S256 hash of the app's verifier. */
+    code_challenge: schema.string().min(43).max(128),
+    /** The hash of the challenge. */
+    code_challenge_method: schema.literal("S256"),
+    /** The app's ask to answer without showing its person a page (OpenID Connect Core 3.1.2.1). */
+    prompt: schema.literal("none").exactOptional(),
+});
 
 /** Refuse a person whose grant ended as unauthenticated. */
 function refuseSession(error: unknown): never {

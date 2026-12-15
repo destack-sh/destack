@@ -114,6 +114,7 @@ export async function insertInstallation(
                         name,
                         source,
                         version: version ?? null,
+                        trust: "untrusted",
                     }),
                 ),
             )
@@ -141,7 +142,7 @@ export function refusedWith(reason: string, message: string): readonly [string, 
     return [reason, `@destack/installation ${reason}: ${message}`];
 }
 
-/** Read the space's Home, which its creation installs. */
+/** Read the space's Home, installed at its creation. */
 export async function readHome(database: DatabaseConnection): Promise<Installation> {
     const [home] = await database
         .select()
@@ -151,7 +152,7 @@ export async function readHome(database: DatabaseConnection): Promise<Installati
     return Table.record(installation.table, present(home, "the space's Home"));
 }
 
-/** Record a release as a space's build, pulled and succeeded, as creating a release build does. */
+/** Record a release as a space's build, pulled and succeeded. */
 export async function insertRelease(
     database: DatabaseConnection,
     scope: Identifier<"space">,
@@ -159,7 +160,7 @@ export async function insertRelease(
     outputs: readonly string[],
     machine: Machine,
 ): Promise<{ readonly id: Identifier<"build">; readonly image: Digest }> {
-    // answer the space's live build of the release, as creating one does
+    // answer the space's live build of the release
     const { image } = released;
     const source = { kind: "release" as const, ...released };
     const live = await Build.find(database.snapshot(), scope, {
@@ -201,7 +202,7 @@ export async function insertRelease(
     return { id, image };
 }
 
-/** Insert a build's own scope inside its space's, as creating a build does. */
+/** Insert a build's own scope inside its space's. */
 export async function insertBuildScope(
     database: DatabaseConnection,
     spaceId: Identifier<"space">,
@@ -225,7 +226,7 @@ export async function insertBuildScope(
     );
 }
 
-/** A release row of the notes package, which tests of a database alone follow and never resolve. */
+/** A release row of the notes package, followed and never resolved by database tests. */
 export const NOTES_RELEASE = release.reference(
     Scope.universe.id,
     "release-01996ab0-0000-7000-8000-0000000000e3",

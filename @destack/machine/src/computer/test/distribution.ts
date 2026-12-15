@@ -91,13 +91,13 @@ export const PLATFORM_PACKAGES = [
     "@destack/universe",
 ] as const;
 
-/** The package the test computers run, whose release a distribution ships as their own. */
+/** The package the test computers run, its release shipped by a distribution. */
 export const RUNTIME_PACKAGE = "@destack/machine";
 
-/** The program people's computers run, which a distribution ships beside the runtime. */
+/** The program people's computers run, shipped by a distribution beside the runtime. */
 export const DESKTOP_PACKAGE = "@destack/desktop";
 
-/** The fixture Home every space installs, which installs the services it depends on. */
+/** The fixture Home every space installs, with the services it depends on. */
 export const START_FIXTURE = "start";
 
 /** How long a machine's directory may take to list a new organization: 30 s, a few syncs. */
@@ -106,7 +106,7 @@ const DIRECTORY_MILLISECONDS = 30_000;
 /** The commit a test publish releases at, the all-zero SHA-1. */
 const TEST_COMMIT = "0".repeat(40);
 
-/** How long a region home may take to serve its forge: 30 s, as a fresh home deploys it. */
+/** How long a region home may take to serve its forge: 30 s for a fresh home's deploy. */
 const FORGE_MILLISECONDS = 30_000;
 
 /** The most bytes `TestDistribution.warm` keeps in the shared build store: 900 MiB. */
@@ -125,7 +125,7 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
     readonly manifest: DistributionManifest;
     /** The platform the manifest has the images of, the host's. */
     readonly platform: DistributionPlatform;
-    /** The builds with what they run, as a machine ships them in place. */
+    /** The builds with what they run, shipped in place. */
     readonly layer: BuildLayer;
     /** The dependency trees the run's computers and worlds share. */
     readonly trees: string;
@@ -327,7 +327,7 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
 
     /** Make this distribution with a newer release of one package no other release builds over. */
     async with(packageId: PackageId, version: string): Promise<TestDistribution> {
-        // refuse a package another release builds over, which a real release would rebuild too
+        // refuse a package another release builds over
         const { platform } = this;
         const imageOf = (release: DistributionManifest["releases"][number]) =>
             present(release.images[platform], `the image of ${release.package.name}`);
@@ -424,7 +424,7 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
             compilers,
         );
 
-        // stamp every shipped build alike, so a member several packages reach is one build
+        // stamp every shipped build alike: a member several packages reach is one build
         const { version: release } = import.meta.destack.package;
         const start = await workspace.package(new TestFixture(START_FIXTURE).directory, "release");
         const bundled = Object.fromEntries(
@@ -558,7 +558,7 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
         return schema.record(schema.string(), Digest).parse(built);
     }
 
-    /** Open the layer every computer ships, which the run's setup writes. */
+    /** Open the layer every computer ships, written by the run's setup. */
     static async shipped(
         variables: Readonly<Record<string, string>>,
         environment: Environment<"files" | "host">,
@@ -571,7 +571,7 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
 
     /** Read the dependency trees the run's computers and worlds share, beside the run's images. */
     static async trees(): Promise<string> {
-        // make them once, at their real path, as builds link into them
+        // make them once at their real path, for builds to link into
         const { files } = testHost();
         const trees = join((await testImageStore()).directory, TREES_DIRECTORY);
         await files.mkdir(trees, { recursive: true });
@@ -579,7 +579,7 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
         return await files.realPath(trees);
     }
 
-    /** Read the images of the packages only scenarios install, which no distribution ships. */
+    /** Read the images of the packages only scenarios install, absent from distributions. */
     static scenarios(
         variables: Readonly<Record<string, string>> = {},
     ): Readonly<Record<string, Digest>> {
@@ -598,7 +598,7 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
         );
     }
 
-    /** Put a build with its fixture graph attached once, as a builder images what it ships. */
+    /** Put a build with its fixture graph attached once. */
     static async #putIndexed(store: LocalBuildStore, reader: BuildReader): Promise<Digest> {
         const digest = await store.put(reader);
         if (!(await store.isIndexed(digest))) {
@@ -626,7 +626,7 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
         return await this.#store.putImage(image);
     }
 
-    /** Install the forge in a home as a person once, as a first publish does, until served. */
+    /** Install the forge in a home as a person once, until served. */
     static async forge(
         home: Identifier<"space">,
         person: TestPublisher,
@@ -655,6 +655,7 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
                 packageId: forgePackage.id,
                 name: FORGE_INSTALLATION,
                 source: { kind: "distribution" },
+                trust: "untrusted",
             });
         }
 
@@ -681,7 +682,7 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
         const located = Account.home(accountId);
         const home = schema.identifier("space").parse(located);
 
-        // install the forge in the home as the publisher, as a first publish does
+        // install the forge in the home as the publisher
         const endpoint = await directory.locate(home, environment.clock.now());
         await TestDistribution.forge(home, publisher, machine);
 
@@ -717,7 +718,7 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
         const named = [RUNTIME_PACKAGE, ...PLATFORM_PACKAGES, DESKTOP_PACKAGE, START_FIXTURE];
         const images = [...named.map((name) => imageOf(name)), ...given];
 
-        // ship every builtin's and library's image too, as a platform build does
+        // ship every builtin's and library's image too
         for (const image of Object.values(built)) {
             const root = await store.get((await store.image(image)).root);
             if (PackageRole.isEngine(root.role)) {
@@ -741,7 +742,7 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
             })();
         TestDistribution.#distributed.set(key, writing);
 
-        // wait in a span of the world's trace, which the host's steps are absent from
+        // wait in a span of the world's trace
         const { span } = TelemetryScope.of(
             import.meta.destack.package,
             store.environment.telemetry,
@@ -770,7 +771,7 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
         return await step("layer", () => store.cacheLayer(releases, bundles));
     }
 
-    /** The releases the distribution ships, which a scope runs of a package it installs none of. */
+    /** The releases the distribution ships. */
     get distribution(): readonly PackageRelease[] {
         return DistributionManifest.releases(this.manifest, this.platform);
     }

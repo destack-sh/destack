@@ -5,14 +5,7 @@ import * as accountObject from "@destack/account/object";
 import { user } from "@destack/account/object";
 import { ANONYMOUS } from "@destack/access";
 import { InstallationOrigin, SpaceAddress } from "@destack/account/address";
-import {
-    PackageMount,
-    PART_BYTES,
-    ObjectFilePart,
-    CallError,
-    Address,
-    ScopePath,
-} from "@destack/object";
+import { PackageMount, PART_BYTES, ObjectFilePart, CallError, ScopePath } from "@destack/object";
 import { ObjectCollection } from "@destack/object/client";
 import { OriginPath, PackageId } from "@destack/package";
 import { RequestId } from "@destack/sync";
@@ -23,7 +16,6 @@ import { expect, test } from "@destack/test";
 import {
     BUILD_PARAMETER,
     CONTEXT_ELEMENT,
-    OpenPath,
     RELOAD_EVENT,
     TOKEN_PARAMETER,
     ViewAddress,
@@ -116,13 +108,13 @@ test("refuse a frame's stale session", async () => {
     await reloading;
     const after = await listener.fetch(new Request(page, { headers: navigate }));
 
-    // serve the frame under the launched revision, then refuse it for the next one, which its host launches again
+    // serve the frame at its revision, then sign it in at Home again for the next one
     expect({
         before: before.status,
-        after: after.status,
+        after: [after.status, new URL(header(after, "location")).pathname],
     }).toEqual({
         before: 200,
-        after: 401,
+        after: [302, OriginPath.authorize],
     });
 });
 test("open an address signed in at Home's origin", async () => {
@@ -247,7 +239,7 @@ test("serve notes' origin by session", async () => {
         }),
     );
 
-    // refuse a frame with that cookie
+    // send a frame with that cookie to sign in at Home without a page
     const framed = await listener.fetch(
         new Request(`${origin}/home`, {
             headers: {
@@ -293,19 +285,6 @@ test("serve notes' origin by session", async () => {
         }),
     );
 
-    // open notes' view through the open path of an installation's origin, at its own origin
-    const path = OpenPath.of(
-        ViewAddress.of({ space: opened.address, installation: "notes", view: "home", path: "/" }),
-    );
-    const redirected = await listener.fetch(new Request(`${origin}${path}`));
-
-    // open the space's front, and refuse an object's address, which only a person's resolver resolves
-    const front = await listener.fetch(
-        new Request(`${origin}${OpenPath.of(Address.parse(opened.address))}`),
-    );
-    const invalid = await listener.fetch(
-        new Request(`${origin}${OpenPath.of(Address.parse("TRK-214"))}`),
-    );
     const home = InstallationOrigin.format({
         ...SpaceAddress.origin(opened.address),
         name: HOME_INSTALLATION,
@@ -317,7 +296,7 @@ test("serve notes' origin by session", async () => {
         forgedToken: forgedToken.status,
         forgedSession: [...(await summary(forgedSession)), ...forgedSession.headers.getSetCookie()],
         foreign: [foreign.status, header(foreign, "location")],
-        framed: framed.status,
+        framed: [framed.status, new URL(header(framed, "location")).pathname],
         close: [
             close.status,
             (await close.text()).replaceAll(nonce, "nonce"),
@@ -338,9 +317,6 @@ test("serve notes' origin by session", async () => {
             completed.headers.getSetCookie().slice(-2),
         ],
         page: [page.status, await viewOf(page)],
-        redirected: [redirected.status, header(redirected, "location")],
-        front: [front.status, header(front, "location")],
-        invalid: invalid.status,
     }).toEqual({
         unopened: [
             200,
@@ -372,7 +348,7 @@ test("serve notes' origin by session", async () => {
             `${SESSION_COOKIE}.1=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`,
         ],
         foreign: [303, `https://${home}.destack.space/notes`],
-        framed: 401,
+        framed: [302, OriginPath.authorize],
         close: [
             200,
             `<!doctype html><title>Destack</title><script nonce="nonce">opener?.postMessage({"destack":"destack-authorize"}, location.origin); close();</script>`,
@@ -385,7 +361,7 @@ test("serve notes' origin by session", async () => {
             ["client_id", "request_uri"],
             start,
         ],
-        back: `${start}/.destack/open`,
+        back: `${start}${OriginPath.callback}`,
         asking: [302, "/oauth/oauth2/authorize"],
         completed: [
             303,
@@ -396,14 +372,6 @@ test("serve notes' origin by session", async () => {
             ],
         ],
         page: [200, "start"],
-        // at the space's origin, with the asking origin as host
-        redirected: [
-            303,
-            `https://${notesLabel(opened.address)}.destack.space/home?host=${encodeURIComponent(origin)}`,
-        ],
-        // at the root of the space's main installation, which serves its main view
-        front: [303, `https://${home}.destack.space/?host=${encodeURIComponent(origin)}`],
-        invalid: 400,
     });
 });
 test("retain sessions across restarts", async () => {

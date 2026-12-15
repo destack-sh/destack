@@ -69,7 +69,7 @@ const echoPackage = definePackage(
     { package: echo },
 );
 
-/** The echo package's workload, which answers each call with its path and caller. */
+/** The echo package's workload, answering each call with its path and caller. */
 const echoWorkload = defineWorkload(
     {
         name: "main",
@@ -99,10 +99,10 @@ const visitor = PackageVersion.parse({
     version: "2026.10.0",
 });
 
-/** The visitor's binding of an echo installation, which a space binds across spaces. */
+/** The visitor's binding of an echo installation across spaces. */
 const peerBinding = defineInstallationBinding("peer", echoPackage, {}, { package: visitor });
 
-/** The visitor's workload, which serves nothing and calls its peer through its machine's egress. */
+/** The visitor's workload, serving nothing and calling its peer through its machine's egress. */
 const visitorWorkload = defineWorkload(
     { name: "main", start: () => ({ packages: [] }) },
     { package: visitor },
@@ -228,6 +228,7 @@ async function install(served: Echo, release: BuildReader, name: string, peer?: 
         packageId: released.id,
         source: { kind: "release", version: released.version },
         name,
+        trust: "untrusted",
     });
 
     // bind its peer declaration and wait for the instances of its workloads
@@ -279,7 +280,7 @@ interface Peer {
     readonly targetSpaceId: Identifier<"space">;
 }
 
-/** Bind an installation's peer declaration to an installation of another space, as a stack does. */
+/** Bind an installation's peer declaration to an installation of another space. */
 async function bind(
     served: Echo,
     installationId: Identifier<"installation">,
@@ -999,7 +1000,7 @@ test("stop instances at the fence", async () => {
 });
 
 test("cancel a fenced transfer", async () => {
-    // let the space's owner move it to the target, whose machine is stopped so the test acts for it
+    // let the space's owner move it to the target, its machine stopped so the test acts for it
     const { source: fixture, target, targetId, universe } = await openMove();
     const { database } = fixture;
     await target.stop();
@@ -1286,13 +1287,13 @@ async function openMove() {
     };
 }
 
-/** Move the space as its owner to another machine, which stands by until placed there. */
+/** Move the space as its owner to another machine, standing by until placed there. */
 async function moveSpace(
     source: TestSpace,
     target: TestSpace,
     targetId: Identifier<"machine">,
 ): Promise<void> {
-    // ask for the move as the space's owner on its source, once it follows the space's chain
+    // ask for the move as the space's owner on its source after it follows the space's chain
     const isFollowed = async () =>
         (await Scope.read(source.database.snapshot(), [ids.account])).length > 0;
     await source.simulation.idle();
@@ -1351,7 +1352,7 @@ async function runMove(
     return refused;
 }
 
-/** Wait until a target's directory shows the space moving to it, as its machine starts it then. */
+/** Wait until a target's directory shows the space moving to it. */
 async function targeted(target: TestSpace, targetId: Identifier<"machine">): Promise<void> {
     const { snapshot } = target.machine.directory;
     await snapshot.database.log.waitUntil(
