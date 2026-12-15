@@ -3,7 +3,7 @@ import type { DeclarationReference } from "@destack/package/declare";
 import { t } from "@destack/locale";
 import type { ViewPanel, ViewPath } from "@destack/package/manifest";
 import type { ObjectReference } from "@destack/sync";
-import { type JsonObject, present } from "@destack/schema";
+import { canonicalize, type JsonObject, present } from "@destack/schema";
 import { createContext, useContext } from "../solid/context.ts";
 import { type Accessor, createEffect, createSignal } from "../solid/reactive.ts";
 import type { ActionAnswer, ActionRegistry } from "../page/action.ts";
@@ -231,8 +231,9 @@ export class Frame {
 
     /** Show the app an entry of its history. */
     show(entry: FrameEntry): void {
-        // skip the shown entry, else keep it and tell this channel
-        const isSame = this.#entry?.path === entry.path && this.#entry.index === entry.index;
+        // skip the same entry, else keep it and tell this channel
+        const isSame =
+            this.#entry !== undefined && canonicalize(this.#entry) === canonicalize(entry);
         this.#entry = entry;
         if (!isSame && this.#isOpen) {
             this.#channel.promise

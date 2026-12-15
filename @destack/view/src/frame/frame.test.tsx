@@ -284,7 +284,7 @@ test("prompt across the frame both ways", async () => {
     });
 });
 
-test("show an app each entry once, and the last one again to its next document", async () => {
+test("show an app each entry once, its objects too, and the last one again to its next document", async () => {
     // show an entry before the app connects, then two more, the last one twice
     const { element, frame, closing } = frameApp();
     frame.show({ key: "entry-1", path: "/", index: 0, state: null, type: "replace" });
@@ -311,7 +311,16 @@ test("show an app each entry once, and the last one again to its next document",
         state: null,
         type: "replace",
     });
-    await expect.poll(() => first.called.entries.length).toBe(3);
+
+    // show the same entry with its looked up objects
+    frame.show({
+        key: "entry-2",
+        path: "/task-1?tab=activity",
+        index: 1,
+        state: { objects: { task: TASK } },
+        type: "replace",
+    });
+    await expect.poll(() => first.called.entries.length).toBe(4);
 
     // open the channel of the app's next document
     const next = connect(element.contentWindow, APP_ORIGIN, closing.signal);
@@ -334,13 +343,20 @@ test("show an app each entry once, and the last one again to its next document",
                 state: null,
                 type: "replace",
             },
+            {
+                key: "entry-2",
+                path: "/task-1?tab=activity",
+                index: 1,
+                state: { objects: { task: TASK } },
+                type: "replace",
+            },
         ],
         next: [
             {
                 key: "entry-2",
                 path: "/task-1?tab=activity",
                 index: 1,
-                state: null,
+                state: { objects: { task: TASK } },
                 type: "replace",
             },
         ],
