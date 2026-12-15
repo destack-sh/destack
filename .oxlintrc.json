@@ -637,6 +637,7 @@
                 "@destack/machine/src/computer/process/test/exit.ts",
                 "@destack/object/src/bun/host.ts",
                 "@destack/object/src/cloudflare/host.ts",
+                "@destack/object/src/cloudflare/test/trace.ts",
                 "@destack/package/src/bun/test/linked.ts",
                 "@destack/sandbox/src/main.ts",
                 "@destack/test/src/bench/main.ts",
