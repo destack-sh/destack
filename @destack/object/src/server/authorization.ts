@@ -149,6 +149,29 @@ export class Authorization extends access.Authorization {
         return held === undefined ? permitted : and(permitted, held);
     }
 
+    /** Match exactly the rows the caller has a permission on, when SQL alone decides it. */
+    exact(object: ObjectType, permission: Permission, required?: Permission): SQL | undefined {
+        // match durable storage without uncommitted access writes
+        const table = object.table;
+        const isDeciding =
+            this.transaction.changes.writes(this.authorizer.schema.decidingTables) > 0;
+        if (object.storage !== "durable" || isDeciding) {
+            return undefined;
+        }
+
+        // require SQL to decide both the permission and any required permission
+        const permissionRows = this.authorizer.exact(this.snapshot, permission, this.access, table);
+        const requiredRows =
+            required === undefined
+                ? undefined
+                : this.authorizer.exact(this.snapshot, required, this.access, table);
+        if (permissionRows === undefined || (required !== undefined && requiredRows === undefined)) {
+            return undefined;
+        }
+
+        return requiredRows === undefined ? permissionRows : and(permissionRows, requiredRows);
+    }
+
     /** Match exactly the rows the caller may have a permission on, for reads of related rows. */
     async readable(
         object: ObjectType,
@@ -158,19 +181,9 @@ export class Authorization extends access.Authorization {
     ): Promise<SQL> {
         // match exactly where SQL decides
         const table = object.table;
-        const isDeciding =
-            this.transaction.changes.writes(this.authorizer.schema.decidingTables) > 0;
-        const exact = (each: Permission) =>
-            object.storage === "durable" && !isDeciding
-                ? this.authorizer.exact(this.snapshot, each, this.access, table)
-                : undefined;
-        const permissionRows = exact(permission);
-        const requiredRows = required === undefined ? undefined : exact(required);
-        if (
-            permissionRows !== undefined &&
-            (required === undefined || requiredRows !== undefined)
-        ) {
-            return requiredRows === undefined ? permissionRows : and(permissionRows, requiredRows);
+        const exact = this.exact(object, permission, required);
+        if (exact !== undefined) {
+            return exact;
         }
 
         // decide the candidates as a list does, one past the bound

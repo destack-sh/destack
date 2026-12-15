@@ -276,10 +276,27 @@ export class Follower implements Audience {
     }
 
     /** Report whether the candidates match exactly. */
-    isExact(table: Table, permission?: string): boolean {
+    isExact(table: Table, permission?: string, scopes?: readonly string[]): boolean {
+        // leave replica records and unlisted tables to their SQL conditions
         const listed = this.#listed(table, permission);
+        if (listed === "query" || listed === "none") {
+            return true;
+        }
+        // decide elsewhere rows, published targets, and reads outside the followed scope in memory
+        else if (
+            this.#isElsewhere(listed.object) ||
+            this.#authorization.isTarget(listed.object) ||
+            scopes === undefined ||
+            scopes.length === 0 ||
+            !scopes.every((scope) => scope === this.#scope)
+        ) {
+            return false;
+        }
 
-        return listed === "query" || listed === "none";
+        // report whether SQL alone decides the listing and required permission
+        return (
+            this.#authorization.exact(listed.object, listed.listing, listed.required) !== undefined
+        );
     }
 
     /** Match exactly the rows of a table the caller may list, for reads of related rows. */

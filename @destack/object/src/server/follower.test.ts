@@ -27,6 +27,12 @@ import { argument, plural, t } from "@destack/locale";
 import type { Environment } from "@destack/environment";
 import type { DatabaseConnection } from "@destack/db/database";
 import { ObjectStore } from "./index.ts";
+import { TestObjectStore, testBuiltin } from "../test/index.ts";
+import { implementPackage } from "./implementation.ts";
+import { space as fixtureSpace } from "../test/space.ts";
+import { notesPackage, notebook as fixtureNotebook } from "../test/note.ts";
+import { spaceId as fixtureSpaceId } from "../../tests/fixture/device.ts";
+import { users } from "../../tests/fixture/user.ts";
 import { TestRemote } from "../test/publisher.ts";
 import type { ObjectRemote } from "../replica/remote.ts";
 
@@ -1326,6 +1332,43 @@ test("replicate each person once", async () => {
             await transaction.delete(accessRelationship).where(eq(accessRelationship.id, joined)),
     );
     expect(await replicated()).toEqual([bob, cy]);
+});
+
+test("report exact candidates for scope-wide access within the followed scope", async () => {
+    // open a notes space where alice is an owner and bob has no scope-wide access
+    const alice = principal.user.reference(Scope.universe.id, users.alice);
+    const bob = principal.user.reference(Scope.universe.id, users.bob);
+    const served = await TestObjectStore.open({
+        packages: [await testBuiltin(implementPackage(notesPackage, {}))],
+        scope: fixtureSpace.reference(Scope.universe.id, fixtureSpaceId),
+        owners: [alice],
+    });
+    onTestFinished(() => served[Symbol.asyncDispose]());
+    const ownerFollower = await Follower.of(
+        served.store,
+        fixtureSpaceId,
+        AccessContext.of(Caller.of(alice), served.environment.clock.now()),
+    );
+    const bobFollower = await Follower.of(
+        served.store,
+        fixtureSpaceId,
+        AccessContext.of(Caller.of(bob), served.environment.clock.now()),
+    );
+
+    // report exact only when the caller holds the permission across the followed scope alone
+    expect({
+        ownerInScope: ownerFollower.isExact(fixtureNotebook.table, undefined, [fixtureSpaceId]),
+        ownerWithoutScopes: ownerFollower.isExact(fixtureNotebook.table),
+        ownerOtherScope: ownerFollower.isExact(fixtureNotebook.table, undefined, [
+            Scope.universe.id,
+        ]),
+        bobInScope: bobFollower.isExact(fixtureNotebook.table, undefined, [fixtureSpaceId]),
+    }).toEqual({
+        ownerInScope: true,
+        ownerWithoutScopes: false,
+        ownerOtherScope: false,
+        bobInScope: false,
+    });
 });
 
 /** Follow a server's replicas until they are at the home database's position, until test end. */
