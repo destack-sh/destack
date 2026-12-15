@@ -120,14 +120,29 @@ export class Cloudflare {
         const providers = deployment.providers((id) =>
             Root.required(Deployment.providerSecret(id), environment),
         );
-        for (const script of scripts) {
+        const planned = scripts.map((script) => {
             const { target } = script;
-            const configuration = script.configure(outputs, hyperdrive, outputsOf, releases);
             const access =
                 target.kind === "machine" || target.kind === "tail"
                     ? outputsOf(target.region).access
                     : outputs.access;
-            const secrets = script.secrets(custody, access, providers);
+
+            return {
+                script,
+                configuration: script.configure(outputs, hyperdrive, outputsOf, releases),
+                secrets: script.secrets(custody, access, providers),
+            };
+        });
+
+        // create each script after a reset without its bindings first, as the scripts bind each other
+        if (isReset) {
+            for (const { script, configuration, secrets } of planned) {
+                await script.deploy(WorkerScript.unbound(configuration), secrets, supply);
+            }
+        }
+
+        // deploy every script with its bindings
+        for (const { script, configuration, secrets } of planned) {
             await script.deploy(configuration, secrets, supply);
         }
 

@@ -163,6 +163,13 @@ export class WorkerScript {
         this.target = target;
     }
 
+    /** Remove the bindings, to create a script before the scripts it binds. */
+    static unbound(configuration: WranglerConfiguration): WranglerConfiguration {
+        const { services, tail_consumers, durable_objects, ...rest } = configuration;
+
+        return rest;
+    }
+
     /** List a universe's scripts in deploy order: the universe, then each machine and tail. */
     static all(deployment: Deployment): WorkerScript[] {
         return [
