@@ -53,6 +53,7 @@ test("describe declared notifications", () => {
                         {
                             kind: "object",
                             name: "documents",
+                            label: document.title,
                             presence: "required",
                             source: "selected",
                             types: [document.typeReference],

@@ -1,8 +1,8 @@
 import { type Localization, Message } from "@destack/locale";
-import { MethodCall, type MethodCallOf, type ResultOf } from "@destack/object";
+import { ActionCall, MethodCall, type MethodCallOf, type ResultOf } from "@destack/object";
 import { defineKind, PackageVersion } from "@destack/package";
 import { DeclarationReference } from "@destack/package/declare";
-import { Duration, JsonValue, present, schema, toJsonSchema, zip } from "@destack/schema";
+import { Duration, JsonValue, schema, toJsonSchema, zip } from "@destack/schema";
 import { NotificationError } from "../error/error.ts";
 import { ObjectReference, ObjectTypeReference, Subject } from "@destack/sync";
 import {
@@ -327,14 +327,8 @@ export class NotificationType<Payload extends schema.Schema = schema.Schema> {
         // find the type the action calls among the served ones
         const row = context.target;
         const { call } = declared;
-        const typeOf = (reference: ObjectTypeReference) =>
-            context.objects.find(
-                (object) =>
-                    ObjectTypeReference.key(object.typeReference) ===
-                    ObjectTypeReference.key(reference),
-            );
         const key = ObjectTypeReference.key(call);
-        const called = typeOf(call);
+        const called = context.objects.find((object) => object.isTypeOf(call));
         if (called === undefined) {
             throw NotificationError.of(
                 "ACTION_TYPE_NOT_FOUND",
@@ -342,13 +336,8 @@ export class NotificationType<Payload extends schema.Schema = schema.Schema> {
             );
         }
 
-        // perform the action as the person acting, on the target the payload identifies, else on the source
-        const action = {
-            name,
-            call: called.describedCall(name, call, (reference) =>
-                present(typeOf(reference), `the type ${ObjectTypeReference.key(reference)}`),
-            ),
-        };
+        // read the action's call and its target
+        const action = { name, call: ActionCall.from(name, called, call) };
         const id = NotificationType.#target(row, declared);
         const values = {
             ...(call.target === undefined
@@ -356,6 +345,8 @@ export class NotificationType<Payload extends schema.Schema = schema.Schema> {
                 : { [call.target]: { ...called.typeReference, scope: row.scope, id } }),
             ...(text === undefined ? {} : { text }),
         };
+
+        // run it as the person acting
         await context.perform(context.caller, action, { values });
 
         return row;
