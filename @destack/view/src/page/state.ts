@@ -5,7 +5,7 @@ import {
     Choice,
     type ValuesOf,
 } from "@destack/object";
-import { type JsonValue, mapValues } from "@destack/schema";
+import { canonicalize, type JsonValue, mapValues } from "@destack/schema";
 import { ObjectReference } from "@destack/sync";
 import { type Accessor, createEffect, createMemo, createSignal, untrack } from "solid-js";
 import { useActions } from "./action.ts";
@@ -122,7 +122,10 @@ export function useAction<Inputs extends ActionInputs>(
             const listed = untrack(() =>
                 actions.choices(own.action, own.input, own.element, own.text, own.localization),
             );
-            void listed.then((found) => isCurrent && setChoices(found), reportError);
+            void listed.then(
+                (found) => isCurrent && setChoices((earlier) => Choice.reuse(earlier, found)),
+                reportError,
+            );
 
             return () => {
                 isCurrent = false;
@@ -164,12 +167,15 @@ export function useAction<Inputs extends ActionInputs>(
                   ),
     );
 
-    // read the rows of the subject followed now, none until they come
-    const values = () => {
-        const current = stored();
+    // read the rows of the subject followed now, none until they come, anew only when they differ
+    const values = createMemo(
+        () => {
+            const current = stored();
 
-        return handled() ?? (current.subject === subject() ? current.values : []);
-    };
+            return handled() ?? (current.subject === subject() ? current.values : []);
+        },
+        { equals: (one, other) => canonicalize(one) === canonicalize(other) },
+    );
     const keys = createMemo(() => new Set(values().map((value) => JSON.stringify(value))));
 
     // title each chosen value
@@ -190,7 +196,7 @@ export function useAction<Inputs extends ActionInputs>(
                 set.map((value) => actions.choice(own.action, asked, own.element, value, locale())),
             );
         },
-        { equals: (one, other) => Choice.isSame(one, other) },
+        { equals: (one, other) => Choice.reuse(one, other) === one },
     );
 
     return {
