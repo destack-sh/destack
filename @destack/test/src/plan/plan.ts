@@ -74,8 +74,8 @@ interface TestSuffix {
     readonly suffix: RegExp;
     /** How it costs. */
     readonly tier: TestTier;
-    /** Where it runs. */
-    readonly kind: TestKind;
+    /** Where it runs, "view" for the kind a run picks for view scenarios. */
+    readonly kind: TestKind | "view";
     /** Whether the bench tier measures it too. */
     readonly isBenched: boolean;
 }
@@ -100,7 +100,7 @@ const SUFFIXES: readonly TestSuffix[] = [
         kind: "browser",
         isBenched: true,
     },
-    { suffix: /\.scenario\.tsx$/u, tier: "scenario", kind: "dom", isBenched: true },
+    { suffix: /\.scenario\.tsx$/u, tier: "scenario", kind: "view", isBenched: true },
     { suffix: /\.scenario\.ts$/u, tier: "scenario", kind: "bun", isBenched: true },
     { suffix: /\.node\.test\.ts$/u, tier: "unit", kind: "node", isBenched: false },
     {
@@ -185,7 +185,7 @@ export class TestPlan {
             if (suffix === undefined) {
                 return [];
             }
-            const kind = suffix.kind === "dom" && suffix.tier === "scenario" ? view : suffix.kind;
+            const kind = suffix.kind === "view" ? view : suffix.kind;
             const placed = { tier: suffix.tier, kind, file };
 
             return suffix.isBenched ? [placed, { ...placed, tier: "bench" as const }] : [placed];

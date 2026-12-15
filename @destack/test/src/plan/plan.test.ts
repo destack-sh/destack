@@ -92,6 +92,20 @@ test("play view scenarios in a browser only to screenshot or open them", () => {
     ]);
 });
 
+test("keep scenario tests in the DOM", () => {
+    const targets = TestPlan.derive(
+        ["src/note/note.scenario.tsx", "tests/component.scenario.test.tsx"],
+        { databases: ["sqlite"] },
+        {},
+        "browser",
+    );
+    expect(targets.map((target) => [target.name, target.files])).toEqual([
+        ["scenario:browser:sqlite", ["src/note/note.scenario.tsx"]],
+        ["bench:browser:sqlite", ["src/note/note.scenario.tsx"]],
+        ["scenario:dom:sqlite", ["tests/component.scenario.test.tsx"]],
+    ]);
+});
+
 test("attach scenario setup only to scenario and bench targets", () => {
     // plan unit and scenario files with a scenario setup
     const targets = TestPlan.derive(
