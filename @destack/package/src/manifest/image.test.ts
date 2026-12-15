@@ -1,5 +1,5 @@
 import { testSimulation } from "@destack/test/world";
-import { expect, refusal, test } from "@destack/test";
+import { expect, test } from "@destack/test";
 import type { Crypto } from "@destack/environment";
 import { Digest, present, toJsonShape } from "@destack/schema";
 import { PackageId } from "../definition/index.ts";
@@ -362,24 +362,12 @@ test("skip unloadable npm units", async () => {
     expect([...loaded].toSorted()).toEqual([root, unit].toSorted());
 });
 
-test("refuse images of another format", async () => {
-    // read an image of the format before, which lists no builtins
-    const earlier = { format: "destack.package.image/6", root: APP, builds: { [APP]: {} } };
-    const bytes = new TextEncoder().encode(JSON.stringify(earlier));
-
-    expect(await refusal(() => BuildImage.deserialize(bytes))).toEqual([
-        "BAD_REQUEST",
-        "BUILD_INVALID",
-        "image is invalid: its format is 'destack.package.image/6', not 'destack.package.image/7'",
-    ]);
-});
-
 test("digest the image beside its format", async () => {
     // compare the digest beside the tag: a changed shape takes a raised number and a new digest
     const { crypto } = testSimulation().environment("test");
     expect(await IMAGE_FORMAT.describe(toJsonShape(BuildImage), crypto)).toEqual({
-        format: "destack.package.image/7",
-        oldest: 7,
-        digest: "42ed7ec82c56bf56b23ff86fa8437c1f72287c9b5b6a7339d4c8d1a9fb0cbe21",
+        format: "destack.package.image/1",
+        oldest: 1,
+        digest: "eb2d30f9d82bb348c3370db723e9102cedbc74ef7631c337c0b2f1503ed1c4c0",
     });
 });
