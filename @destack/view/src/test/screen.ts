@@ -234,6 +234,16 @@ export class BrowserScreen {
 
     /** Read one observation: the served document, a screenshot, or what the screen reads. */
     async observe(observation: Observation): Promise<JsonValue> {
+        // read the observation in its own span
+        const attributes = { "destack.test.observation": Object.keys(observation).join(", ") };
+
+        return await this.#telemetry.span("destack.test.screen.observe", attributes, async () =>
+            this.#observe(observation),
+        );
+    }
+
+    /** Read one observation from the page, its frames or the load. */
+    async #observe(observation: Observation): Promise<JsonValue> {
         // read the markup the server sent for the load
         if ("document" in observation) {
             return await this.#load.text();
@@ -412,10 +422,15 @@ export class BrowserScreen {
         target: Locator,
         position: { readonly x: number; readonly y: number } | undefined,
     ): Promise<void> {
-        // read the point of the element in the page, add the offset of the frame, and move there
-        const { frame, locator, offset } = await this.#enter(target);
-        const point = Point.parse(await this.#call(frame, "screen", "point", [locator, position]));
-        const to = { x: offset.x + point.x, y: offset.y + point.y };
+        // locate the element's point in its frame, add the frame's offset, and move there
+        const to = await this.#telemetry.span("destack.test.screen.locate", {}, async () => {
+            const { frame, locator, offset } = await this.#enter(target);
+            const point = Point.parse(
+                await this.#call(frame, "screen", "point", [locator, position]),
+            );
+
+            return { x: offset.x + point.x, y: offset.y + point.y };
+        });
 
         // refuse a point outside the viewport, where a pointer reaches no element
         const isShown = to.x >= 0 && to.y >= 0 && to.x < VIEWPORT.width && to.y < VIEWPORT.height;
