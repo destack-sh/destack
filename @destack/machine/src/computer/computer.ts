@@ -481,8 +481,8 @@ export class Computer implements AsyncDisposable {
                                   },
                               },
                           }),
-                    authenticate: (request, audience, partition) =>
-                        authenticator.authenticate(request, audience, partition),
+                    authenticate: (request, audience, partition, resource) =>
+                        authenticator.authenticate(request, audience, partition, resource),
                     authorizeSpace: (served) => authenticator.authorizeSpace(served),
                 });
 

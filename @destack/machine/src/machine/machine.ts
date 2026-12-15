@@ -248,6 +248,7 @@ export class Machine {
         request: Request,
         audience: PackageId,
         partition?: PartitionId,
+        resource?: string | readonly string[],
     ) => Promise<Authentication | undefined>;
     /** Enforce the host's requirements on a call to a space's packages. */
     readonly authorizeSpace: (call: ProcedureContext<RequestContext>) => Promise<void>;
@@ -866,16 +867,18 @@ export class Machine {
         request: Request,
         audience: PackageId,
         partition?: PartitionId,
+        resource?: string | readonly string[],
     ): Promise<Authentication> {
         // refuse callers as unavailable while unenrolled, as tokens verify against the universe's issuer
         if ((await this.#enrollment()) === undefined) {
             throw present(this.health.refusal(), "the refusal of an unenrolled machine");
         }
 
-        // verify the token toward the package
+        // verify the token toward the package or RFC 8707 resource
         const verified = await this.verifier.authenticate(request, {
             audience,
             now: this.clock.now(),
+            ...(resource === undefined ? {} : { resource }),
         });
 
         // place another space's caller inside its account's chain, as the space records it

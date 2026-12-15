@@ -86,7 +86,7 @@ export async function isReady(partition: SpacePartition, spaceId: Identifier<"sp
 }
 ```
 
-`SpacePartition.fetch` serves the `/livez` and `/readyz` probes; the `Gateway` routes every other call to the deployment that its `Destack-Version` header matches.
+`SpacePartition.fetch` serves the `/livez` and `/readyz` probes; the `Gateway` serves `/mcp` (Streamable HTTP and RFC 9728 metadata) and routes every other call to the deployment that its `Destack-Version` header matches.
 
 ```ts excerpt src/space/partition.ts
 export class SpacePartition {

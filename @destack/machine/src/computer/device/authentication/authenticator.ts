@@ -96,6 +96,7 @@ export class Authenticator {
         request: Request,
         audience: PackageId,
         partition?: PartitionId,
+        resource?: string | readonly string[],
     ): Promise<Authentication | undefined> {
         // take a call without a bearer credential as anonymous, access deciding what it reaches
         const token = Bearer.read(request.headers);
@@ -105,7 +106,7 @@ export class Authenticator {
 
         // verify a caller on another machine by the universe's token, a local client by its proof
         if (token.split(".").length === JWT_PARTS && !Proof.is(token)) {
-            return this.#authenticateRemote(request, audience, partition);
+            return this.#authenticateRemote(request, audience, partition, resource);
         }
 
         // take the owner from this machine outside any browser, comparing the credentials' digests
@@ -182,9 +183,10 @@ export class Authenticator {
         request: Request,
         audience: PackageId,
         partition: PartitionId | undefined,
+        resource?: string | readonly string[],
     ): Promise<Authentication> {
         // require a token bound to the partition a call goes into, a peer machine's own calls unbound
-        const verified = await this.#machine.verify(request, audience, partition);
+        const verified = await this.#machine.verify(request, audience, partition, resource);
         const { credential } = verified;
         const isPeer = credential.kind === "machine-key";
         if (credential.scope === undefined && (partition !== undefined || !isPeer)) {

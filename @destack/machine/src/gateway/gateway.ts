@@ -1,3 +1,6 @@
+import { AccessContext } from "@destack/access";
+import { MCP_PACKAGE_ID, McpServer, ObjectStoreBackend } from "@destack/mcp";
+import { MCP_PATH, MCP_READONLY_PATH, StreamableHttp } from "@destack/mcp/http";
 import type { ServerRuntime } from "@destack/package/runtime";
 import { installation, type Endpoint, Instance, Installation } from "@destack/installation/object";
 import type { RenderRequest } from "@destack/view/declare";
@@ -238,6 +241,12 @@ export class Gateway {
     /** Serve a request to the space: its routes, origins, package mounts and installations. */
     async serve(request: Request, voucher?: Voucher): Promise<Response> {
         try {
+            // serve MCP Streamable HTTP and RFC 9728 protected resource metadata
+            const pathname = new URL(request.url).pathname;
+            if (StreamableHttp.handles(pathname)) {
+                return await this.#mcp(request, voucher);
+            }
+
             // mount an origin's request below its installation, else a route's below its mount
             const origin =
                 InstallationMount.of(request) === undefined
@@ -293,6 +302,57 @@ export class Gateway {
 
             return this.refuse(request, failure);
         }
+    }
+
+    /** Serve MCP Streamable HTTP and RFC 9728 metadata for this space. */
+    async #mcp(request: Request, voucher: Voucher | undefined): Promise<Response> {
+        // authenticate via voucher or bearer token and serve live space objects
+        const http = new StreamableHttp({
+            authorizationServers: [this.#space.universe.issuer],
+            authenticate: async (incoming, { isReadOnly }) => {
+                // skip unauthenticated requests so StreamableHttp returns the RFC 9728 challenge
+                const hasBearer = incoming.headers.get("authorization") !== null;
+                if (voucher === undefined && !hasBearer) {
+                    return undefined;
+                }
+                const mcpPath = isReadOnly ? MCP_READONLY_PATH : MCP_PATH;
+                const resources = [
+                    PackageId.resource(installationPackage.id),
+                    PackageId.resource(MCP_PACKAGE_ID),
+                    `${new URL(incoming.url).origin}${mcpPath}`,
+                ];
+                const authentication =
+                    voucher === undefined
+                        ? await this.#space.machine.authenticate(
+                              incoming,
+                              installationPackage.id,
+                              this.#space.id,
+                              resources,
+                          )
+                        : await voucher(incoming);
+                if (authentication === undefined) {
+                    return undefined;
+                }
+                const store = await this.#space.store();
+                const origin = await this.#space.machine.directory.origin(this.#space.id);
+                const spaceAddress =
+                    origin === undefined ? this.#space.id : SpaceAddress.of(origin);
+                const caller = AccessContext.of(
+                    authentication.caller,
+                    this.#space.machine.clock.now(),
+                );
+                const backend = new ObjectStoreBackend({
+                    store,
+                    spaceId: this.#space.id,
+                    spaceAddress,
+                    caller,
+                });
+
+                return new McpServer(backend, { isReadOnly });
+            },
+        });
+
+        return await http.fetch(request);
     }
 
     /** Refuse a request with a failure's call error, a page load through its origin's page. */

@@ -539,13 +539,17 @@ export class PartitionObject {
             distribution: DistributionManifest.distribution(bundled, "workerd"),
             endpoint: bindings.DESTACK_ORIGIN,
             destack: machinePackage.version,
-            authenticate: async (request, audience, partition) => {
-                // verify the universe's or a space's token for the package
+            authenticate: async (request, audience, partition, resource) => {
+                // verify the universe's or a space's token for the package or RFC 8707 resource
                 const verified = await accountObject.Identity.authenticate(
                     directory.snapshot,
                     request,
                     verifier,
-                    { audience, now: cloud.environment.clock.now() },
+                    {
+                        audience,
+                        now: cloud.environment.clock.now(),
+                        ...(resource === undefined ? {} : { resource }),
+                    },
                 );
                 if (verified === undefined) {
                     return undefined;

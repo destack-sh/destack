@@ -1422,8 +1422,8 @@ export class TestSpace implements AsyncDisposable, TestScope {
                 endpoint:
                     options.origin ?? (await test.directory.answering(test.id, test.clock.now())),
                 destack: DESTACK_VERSION,
-                authenticate: (request, audience, partition) =>
-                    TestSpace.#authenticate(machine, request, audience, partition),
+                authenticate: (request, audience, partition, resource) =>
+                    TestSpace.#authenticate(machine, request, audience, partition, resource),
                 authorizeSpace: async () => {},
             });
 
@@ -1483,6 +1483,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
         request: Request,
         audience: PackageId,
         partition: string | undefined,
+        resource?: string | readonly string[],
     ): Promise<Authentication | undefined> {
         // serve a request without a bearer as no one
         const header = request.headers.get("authorization");
@@ -1496,7 +1497,11 @@ export class TestSpace implements AsyncDisposable, TestScope {
                 machine.directory.snapshot,
                 request,
                 machine.verifier,
-                { audience, now: machine.clock.now() },
+                {
+                    audience,
+                    now: machine.clock.now(),
+                    ...(resource === undefined ? {} : { resource }),
+                },
             );
             if (verified !== undefined && partition !== undefined) {
                 const space = await machine.space(schema.identifier("space").parse(partition));
