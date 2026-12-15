@@ -199,6 +199,13 @@ export class BrowserScreen {
             await (SCROLL_KEYS.has(key)
                 ? this.#scroll(() => keyboard.press(key))
                 : keyboard.press(key));
+        }
+        // hold or let go of a modifier, which the mouse's events carry
+        // NOTE #Incomplete: a pen's and a finger's protocol events leave the held modifiers out
+        else if ("keyDown" in step) {
+            await keyboard.down(step.keyDown);
+        } else if ("keyUp" in step) {
+            await keyboard.up(step.keyUp);
         } else if ("fill" in step) {
             await this.#focus(step.fill, true);
             await (step.value === "" ? keyboard.press("Delete") : keyboard.insertText(step.value));

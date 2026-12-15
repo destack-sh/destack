@@ -1,4 +1,5 @@
 import { present } from "@destack/schema";
+import type { KeyboardDriver } from "./keyboard.ts";
 
 /** The id of the one pointer a driver points with. */
 const POINTER_ID = 1;
@@ -18,11 +19,14 @@ export class PointerDriver {
     y: number;
     /** The pressed element and its button, absent while no button is down. */
     pressed: { readonly element: HTMLElement; readonly button: number } | undefined;
+    /** The keyboard whose held modifiers its events carry. */
+    readonly keyboard: KeyboardDriver;
 
-    /** Create a pointer of a kind that has not moved yet. */
-    constructor(kind: PointerDriver["kind"]) {
+    /** Create a pointer of a kind that has not moved yet, beside a keyboard. */
+    constructor(kind: PointerDriver["kind"], keyboard: KeyboardDriver) {
         // start off every element with no button down
         this.kind = kind;
+        this.keyboard = keyboard;
         this.element = undefined;
         this.x = 0;
         this.y = 0;
@@ -72,6 +76,7 @@ export class PointerDriver {
             deltaY,
             clientX: this.x,
             clientY: this.y,
+            ...this.keyboard.modifiers(),
             bubbles: true,
             cancelable: true,
         });
@@ -105,6 +110,7 @@ export class PointerDriver {
         const isFocusing = element.dispatchEvent(
             new MouseEvent("mousedown", {
                 button: pressed.button,
+                ...this.keyboard.modifiers(),
                 bubbles: true,
                 cancelable: true,
             }),
@@ -125,7 +131,12 @@ export class PointerDriver {
         this.pressed = undefined;
         target.dispatchEvent(this.#event("pointerup", pressed.button, true, 0));
         target.dispatchEvent(
-            new MouseEvent("mouseup", { button: pressed.button, bubbles: true, cancelable: true }),
+            new MouseEvent("mouseup", {
+                button: pressed.button,
+                ...this.keyboard.modifiers(),
+                bubbles: true,
+                cancelable: true,
+            }),
         );
 
         // open the context menu or click
@@ -133,6 +144,7 @@ export class PointerDriver {
             target.dispatchEvent(
                 new MouseEvent("contextmenu", {
                     button: 2,
+                    ...this.keyboard.modifiers(),
                     clientX: this.x,
                     clientY: this.y,
                     bubbles: true,
@@ -173,6 +185,7 @@ export class PointerDriver {
             clientY: this.y,
             width: 1,
             height: 1,
+            ...this.keyboard.modifiers(),
             bubbles,
             cancelable: true,
         });

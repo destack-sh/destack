@@ -105,7 +105,7 @@ export class SyntheticScreen {
         this.#frame = frame;
         this.#mode = mode;
         this.#pointer = pointer;
-        this.#keyboard = new KeyboardDriver(container.ownerDocument);
+        this.#keyboard = pointer.keyboard;
         this.#sleep = async (milliseconds) => wait(clock.sleep(milliseconds));
 
         // settle the screen once the world has no task in flight, including those the finished ones started
@@ -217,7 +217,10 @@ export class SyntheticScreen {
             mounted,
             frame,
             globals.action ?? "control",
-            new PointerDriver(globals.pointer ?? "mouse"),
+            new PointerDriver(
+                globals.pointer ?? "mouse",
+                new KeyboardDriver(container.ownerDocument),
+            ),
             tasks,
             environment.scheduler,
             environment.clock,
@@ -260,6 +263,10 @@ export class SyntheticScreen {
                 flush();
             }
             this.#keyboard.press(step.press);
+        } else if ("keyDown" in step) {
+            this.#keyboard.down(step.keyDown);
+        } else if ("keyUp" in step) {
+            this.#keyboard.up(step.keyUp);
         } else if ("fill" in step) {
             this.#keyboard.fill(await this.screen.find(step.fill), step.value);
         }
