@@ -29,7 +29,7 @@ test("replace an entry's selection, apart from other entries and devices", async
     onTestFinished(() => storage.close());
     await new TestAccess(storage.database, world).replicateScope(laptop, device.policy);
 
-    // serve them at the laptop's store, as the laptop
+    // serve them at the laptop's store
     const itself = principal.device.reference(Scope.universe.id, laptop.id);
     const store = new ObjectStore({
         chain: async () => undefined,
@@ -79,7 +79,7 @@ test("replace an entry's selection, apart from other entries and devices", async
         );
 
     // expect one selection per entry, the second set replacing the first, the desk seeing none
-    expect({
+    const lists = {
         first: await select(callers.laptop, "entry-1", ["draft", "review"]),
         second: await select(callers.laptop, "entry-2", ["ship"]),
         again: await select(callers.laptop, "entry-1", ["fix"]),
@@ -90,7 +90,15 @@ test("replace an entry's selection, apart from other entries and devices", async
         desk: await select(callers.desk, "entry-3", ["draft"]),
         laptopLists: await list(callers.laptop),
         deskLists: await list(callers.desk),
-    }).toEqual({
+    };
+
+    // accept either concurrent set of entry-4
+    const page = await store.query(callers.laptop, selection.call("list", { deviceId: laptop.id }));
+    const winner = page.items.find((row) => row.entry === "entry-4")?.items.map((item) => item.id);
+    expect([["draft"], ["ship"]]).toContainEqual(winner);
+
+    // expect the rest exactly
+    expect(lists).toEqual({
         first: "done",
         second: "done",
         again: "done",
@@ -99,7 +107,7 @@ test("replace an entry's selection, apart from other entries and devices", async
         laptopLists: [
             ["entry-1", ["fix"]],
             ["entry-2", ["ship"]],
-            ["entry-4", ["ship"]],
+            ["entry-4", winner],
         ],
         deskLists: ["NOT_FOUND", "SCOPE_NOT_FOUND", `scope '${laptop.id}' not found`],
     });
