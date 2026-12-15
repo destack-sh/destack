@@ -1,5 +1,5 @@
 import { type Column, index, type OpenCondition, TABLE, type TableConstraint } from "@destack/db";
-import { present } from "@destack/schema";
+import { type JsonObject, present, schema } from "@destack/schema";
 import { field } from "../field/field.ts";
 import { FractionalIndex } from "../field/fractional-index.ts";
 import type { ObjectDefinition, ObjectType } from "../object/object.ts";
@@ -104,6 +104,31 @@ export const Orderable = {
         }
 
         return declared.keys(within);
+    },
+
+    /** Place an object where an input says: at its position, after a sibling, first or last. */
+    async at(
+        object: ObjectType,
+        values: Readonly<Record<string, unknown>>,
+        input: JsonObject,
+        context: MethodCall,
+    ): Promise<string> {
+        // take an exact position as given, refusing a place given twice
+        const { after, position } = input;
+        if (after !== undefined && position !== undefined) {
+            throw ObjectError.of(
+                "MOVE_INVALID",
+                `move of ${object.name} is invalid: takes either after or position`,
+            );
+        } else if (position !== undefined) {
+            return FractionalIndex.parse(position);
+        }
+
+        // place it after the given sibling, else last
+        const placement: Placement =
+            after === undefined ? "last" : { after: schema.string().nullable().parse(after) };
+
+        return await Orderable.place(object, values, placement, context);
     },
 
     /** Place an object with some values among its siblings there. */
