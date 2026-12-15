@@ -5,7 +5,7 @@ import { TOKEN_LIFETIME_MILLISECONDS, Pkce } from "@destack/access/token";
 import { Account, account, space } from "@destack/account/object";
 import { AccessContext, Authentication, Caller, principal, relation } from "@destack/access";
 import { TestAccess } from "@destack/access/test";
-import { HOME } from "@destack/account/test";
+import { INSTALLATIONS } from "@destack/account/test";
 import { TestDatabase } from "@destack/db/test";
 import {
     defineObject,
@@ -820,7 +820,7 @@ export class TestConnection {
                     scope: schema.identifier("account").parse(holder.id),
                     name: isPrimary ? "home" : "connections",
                     title: isPrimary ? "home" : "connections",
-                    home: HOME,
+                    installations: INSTALLATIONS,
                     createdAt: 0,
                     updatedAt: 0,
                 }),
@@ -892,7 +892,7 @@ export class TestConnection {
                     scope: accountId,
                     name: "connections",
                     title: "connections",
-                    home: HOME,
+                    installations: INSTALLATIONS,
                     createdAt: 0,
                     updatedAt: 0,
                 }),
