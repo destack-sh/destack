@@ -2268,7 +2268,7 @@
         "1s9oaibuw6ich": {
             "source": "Off",
             "context": "option",
-            "locations": ["src/player/player.tsx"],
+            "locations": ["src/player/player.tsx", "src/value-field/value-field.tsx"],
             "translation": "Aus"
         },
         "1s9x02ac13q06": {
@@ -3787,6 +3787,12 @@
             "locations": ["src/dropdown-menu/dropdown-menu.scenario.tsx"],
             "translation": "Die Aktionen einer Notiz hinter einer Schaltfläche, die die ausgeführte Aktion meldet."
         },
+        "2a34mt5rg6t0l": {
+            "source": "On",
+            "context": "option",
+            "locations": ["src/value-field/value-field.tsx"],
+            "translation": "An"
+        },
         "2a59gicb2vrmq": {
             "source": "This device",
             "context": "option",
@@ -3835,11 +3841,6 @@
             "context": "label",
             "locations": ["src/motion-field/track.tsx"],
             "translation": "Versatz"
-        },
-        "2ahucb0bdppbs": {
-            "source": "The hue the initials show on, where there is no picture.",
-            "locations": ["src/avatar/avatar.tsx"],
-            "translation": "Der Farbton hinter dem Kürzel, wo es kein Bild gibt."
         },
         "2aj25xcx5qdew": {
             "source": "Syncing",
@@ -10391,6 +10392,11 @@
             "source": "A conversation in bubbles, one's own at the end, with whether it was read.",
             "locations": ["src/message/message.scenario.tsx"],
             "translation": "Ein Gespräch in Blasen, die eigenen am Ende, mit der Angabe, ob gelesen."
+        },
+        "r4greimtdj22": {
+            "source": "The swatch the initials show on, where there is no picture.",
+            "locations": ["src/avatar/avatar.tsx"],
+            "translation": "Das Farbfeld hinter dem Kürzel, wo es kein Bild gibt."
         },
         "r5fwzrt3wtka": {
             "source": "What sent messages answer, over their words, which leads there.",

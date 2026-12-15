@@ -2268,8 +2268,8 @@
         "1s9oaibuw6ich": {
             "source": "Off",
             "context": "option",
-            "locations": ["src/player/player.tsx"],
-            "translation": "Desativadas"
+            "locations": ["src/player/player.tsx", "src/value-field/value-field.tsx"],
+            "translation": "Desativado"
         },
         "1s9x02ac13q06": {
             "source": "What an agent thought, ran, failed to run and used, each with its detail.",
@@ -3787,6 +3787,12 @@
             "locations": ["src/dropdown-menu/dropdown-menu.scenario.tsx"],
             "translation": "As ações de uma nota atrás de um botão, que indica a ação executada."
         },
+        "2a34mt5rg6t0l": {
+            "source": "On",
+            "context": "option",
+            "locations": ["src/value-field/value-field.tsx"],
+            "translation": "Ativado"
+        },
         "2a59gicb2vrmq": {
             "source": "This device",
             "context": "option",
@@ -3835,11 +3841,6 @@
             "context": "label",
             "locations": ["src/motion-field/track.tsx"],
             "translation": "Deslocamento"
-        },
-        "2ahucb0bdppbs": {
-            "source": "The hue the initials show on, where there is no picture.",
-            "locations": ["src/avatar/avatar.tsx"],
-            "translation": "A tonalidade sobre a qual aparecem as iniciais quando não há imagem."
         },
         "2aj25xcx5qdew": {
             "source": "Syncing",
@@ -10391,6 +10392,11 @@
             "source": "A conversation in bubbles, one's own at the end, with whether it was read.",
             "locations": ["src/message/message.scenario.tsx"],
             "translation": "Uma conversa em bolhas, as próprias no fim, com a indicação de leitura."
+        },
+        "r4greimtdj22": {
+            "source": "The swatch the initials show on, where there is no picture.",
+            "locations": ["src/avatar/avatar.tsx"],
+            "translation": "A amostra de cor atrás das iniciais, quando não há imagem."
         },
         "r5fwzrt3wtka": {
             "source": "What sent messages answer, over their words, which leads there.",
