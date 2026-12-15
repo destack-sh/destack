@@ -4,7 +4,7 @@ import { OriginPath, PackageId, PackageModule, Sandbox } from "@destack/package"
 import { Digest, schema, type Identifier, present, Uuid } from "@destack/schema";
 import { InstallationOrigin, SpaceAddress } from "@destack/account/address";
 import { bearer, type Credential, Issuer, Session, UserIdentity } from "@destack/account/client";
-import { ConsentRequest, type GrantDetail } from "@destack/account/authentication";
+import { ConsentRequest, type GrantDetail, OAuthError } from "@destack/account/authentication";
 import { type ExchangeSubject, PersonCredential, TokenCache } from "@destack/access/token";
 import {
     InstallationMount,
@@ -1960,7 +1960,9 @@ export class Origin {
                     partition === undefined
                         ? {}
                         : { scope: schema.identifier("space").parse(partition) };
-                const token = await this.#gateway.exchange(actor, person, { audience, ...scope });
+                const token = await this.#gateway
+                    .exchange(actor, person, { audience, ...scope })
+                    .catch(refuseSession);
 
                 return bearer(request, token);
             },
@@ -1991,10 +1993,9 @@ export class Origin {
         // act as a person through the installation, as the universe vouches
         const { visitor } = page;
         if (visitor.kind === "person") {
-            return await this.#gateway.act(this.#actor(page), visitor, {
-                audience,
-                scope: this.#space.id,
-            });
+            return await this.#gateway
+                .act(this.#actor(page), visitor, { audience, scope: this.#space.id })
+                .catch(refuseSession);
         }
 
         // tell an anonymous visitor apart by their address, so limits count each one
@@ -2129,3 +2130,14 @@ const OriginSessionClaims = schema.object({
 });
 /** A person's session at an installation's origin. */
 type OriginSessionClaims = schema.Infer<typeof OriginSessionClaims>;
+
+/** Refuse a page's person as unauthenticated once the universe refuses their grant or sign-in. */
+function refuseSession(error: unknown): never {
+    throw OAuthError.is(error, "GRANT_INVALID")
+        ? MachineError.of(
+              "SESSION_UNAUTHENTICATED",
+              "authentication required: the person's grant or sign-in ended",
+              { cause: error },
+          )
+        : error;
+}
