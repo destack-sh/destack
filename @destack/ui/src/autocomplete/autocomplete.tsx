@@ -141,8 +141,8 @@ export class AutocompleteState {
         this.target()?.focus.reset();
     }
 
-    /** Report whether an item matches the search. */
-    matches(value: string, keywords: readonly string[]): boolean {
+    /** Report whether an item matches the search, reading its words only while a search filters. */
+    matches(value: () => string, keywords: () => readonly string[]): boolean {
         // show every item without a search or filtering
         const filter = this.#properties.filter;
         if (filter === null || this.search().isEmpty) {
@@ -151,10 +151,10 @@ export class AutocompleteState {
 
         // match by the owner's filter, else by the item's words
         if (filter !== undefined) {
-            return filter(value, this.value().trim(), keywords);
+            return filter(value(), this.value().trim(), keywords());
         }
 
-        return this.search().score([value, ...keywords]) !== undefined;
+        return this.search().score([value(), ...keywords()]) !== undefined;
     }
 
     /** Move the collection's focus on the keys its layout takes. */

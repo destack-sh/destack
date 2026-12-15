@@ -490,7 +490,11 @@ export class MenuState<Payload = unknown> {
             isLooping: true,
             isTypeahead: search === undefined,
             mode: search === undefined ? "roving" : "virtual",
-            isShown: (item) => search?.matches(item.text(), []) ?? true,
+            isShown: (item) =>
+                search?.matches(
+                    () => item.text(),
+                    () => [],
+                ) ?? true,
         });
         this.onCross = undefined;
         this.#anchor = undefined;

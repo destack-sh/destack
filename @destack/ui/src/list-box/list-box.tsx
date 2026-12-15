@@ -719,7 +719,10 @@ function sectioned(
         if (
             autocomplete !== undefined &&
             !option.isForced() &&
-            !autocomplete.matches(option.value(), [option.text(), ...option.keywords()])
+            !autocomplete.matches(
+                () => option.value(),
+                () => [option.text(), ...option.keywords()],
+            )
         ) {
             continue;
         }

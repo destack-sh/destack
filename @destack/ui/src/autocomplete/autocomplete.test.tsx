@@ -18,9 +18,18 @@ function createAutocomplete(
 /** Read whether three fruits match an autocomplete's search. */
 function matched(state: AutocompleteState): boolean[] {
     return [
-        state.matches("Mango", []),
-        state.matches("Banana", ["tropical"]),
-        state.matches("Apple", ["smash"]),
+        state.matches(
+            () => "Mango",
+            () => [],
+        ),
+        state.matches(
+            () => "Banana",
+            () => ["tropical"],
+        ),
+        state.matches(
+            () => "Apple",
+            () => ["smash"],
+        ),
     ];
 }
 
@@ -37,13 +46,32 @@ test("match items by search", () => {
         words: matched(words),
         filtered: matched(filtered),
         unfiltered: matched(unfiltered),
-        empty: createAutocomplete({}).matches("Apple", []),
+        empty: createAutocomplete({}).matches(
+            () => "Apple",
+            () => [],
+        ),
     }).toEqual({
         words: [true, false, true],
         filtered: [false, false, false],
         unfiltered: [true, true, true],
         empty: true,
     });
+});
+
+test("read no words without a search", () => {
+    // match against an empty search and an unfiltered one
+    const reads: string[] = [];
+    const word = (text: string) => () => {
+        reads.push(text);
+
+        return text;
+    };
+    createAutocomplete({}).matches(word("empty"), () => []);
+    createAutocomplete({ defaultValue: "ma", filter: null }).matches(word("unfiltered"), () => []);
+    createAutocomplete({ defaultValue: "ma" }).matches(word("searched"), () => []);
+
+    // only the search that filters reads the item's words
+    expect(reads).toEqual(["searched"]);
 });
 
 test("drive the list from the field", () => {
