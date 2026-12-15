@@ -50,9 +50,9 @@ function show(
     path: string,
     Part: () => JSX.Element,
     open: () => Promise<never> = refuse,
+    tab = testBrowser(),
 ): HTMLElement {
     // move the tab to the address
-    const tab = testBrowser();
     tab.navigation.assign(new URL(path, tab.navigation.currentEntry.url).href);
 
     // render the part
@@ -200,4 +200,100 @@ test("read the address while its screen's object loads", async () => {
         () => new Promise<never>(() => {}),
     );
     expect(element.textContent).toEqual("/:note groceries");
+});
+
+test("keep the objects a path alone opens in its entry, rendering its screen once", async () => {
+    // declare notes, and count each render of a note's screen
+    const note = defineObject({
+        name: "note",
+        plural: "notes",
+        title: t`Notes`,
+        scope: space,
+        fields: {},
+        access: { permissions: { read: none() } },
+    });
+    let renders = 0;
+    const opened = defineScreen("/:note", {
+        parameters: { note },
+        component: async () => ({
+            default: () => {
+                renders += 1;
+
+                return <p>Note</p>;
+            },
+        }),
+    });
+    const main = defineView({
+        name: "main",
+        title: t`Main`,
+        categories: ["main"],
+        objects: [note],
+        screens: [opened],
+        component: async () => ({ default: () => <Outlet view={main} /> }),
+    });
+    await main.preload();
+
+    // open a note by its path alone
+    const id = "note-01996ab0-0000-7000-8000-000000000004";
+    const tab = testBrowser();
+    const element = show(main, `/${id}`, () => <ViewContent view={main} />, refuse, tab);
+    await expect.poll(() => element.textContent).toBe("Note");
+
+    // keep the note in the entry without a new screen
+    await expect
+        .poll(() => tab.navigation.currentEntry.state)
+        .toEqual({
+            objects: {
+                note: {
+                    packageId: import.meta.destack.package.id,
+                    type: "note",
+                    scope: "space-01996ab0-0000-7000-8000-000000000005",
+                    id,
+                },
+            },
+        });
+    expect({ renders, url: tab.navigation.currentEntry.url }).toEqual({
+        renders: 1,
+        url: new URL(`/${id}`, tab.navigation.currentEntry.url).href,
+    });
+});
+
+test("show each path's own objects, moving between paths alone", async () => {
+    // declare notes, their screen showing the note's identifier
+    const note = defineObject({
+        name: "note",
+        plural: "notes",
+        title: t`Notes`,
+        scope: space,
+        fields: {},
+        access: { permissions: { read: none() } },
+    });
+    const opened = defineScreen("/:note", {
+        parameters: { note },
+        component: async () => ({
+            default: (properties: {
+                readonly parameters: { readonly note: { readonly id: string } };
+            }) => <p>{properties.parameters.note.id}</p>,
+        }),
+    });
+    const main = defineView({
+        name: "main",
+        title: t`Main`,
+        categories: ["main"],
+        objects: [note],
+        screens: [opened],
+        component: async () => ({ default: () => <Outlet view={main} /> }),
+    });
+    await main.preload();
+
+    // open one note by its path, then another by its path alone
+    const first = "note-01996ab0-0000-7000-8000-000000000004";
+    const second = "note-01996ab0-0000-7000-8000-000000000006";
+    const tab = testBrowser();
+    const element = show(main, `/${first}`, () => <ViewContent view={main} />, refuse, tab);
+    await expect.poll(() => element.textContent).toBe(first);
+    tab.navigation.navigate(new URL(`/${second}`, tab.navigation.currentEntry.url).href);
+
+    // show the second note
+    await expect.poll(() => element.textContent).toBe(second);
 });

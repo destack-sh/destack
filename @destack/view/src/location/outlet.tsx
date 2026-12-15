@@ -9,6 +9,7 @@ import {
     createEffect,
     createMemo,
     onCleanup,
+    untrack,
     useContext,
 } from "solid-js";
 import type { View } from "../declare/view.ts";
@@ -16,13 +17,13 @@ import { ViewBoundary } from "../page/mount.ts";
 import { onBrowser } from "../solid/browser.ts";
 import { useActions } from "../page/action.ts";
 import { ViewError } from "../error/error.ts";
-import { ObjectLookupContext } from "../page/context.ts";
+import { ObjectLookupContext, useEnvironment } from "../page/context.ts";
 import type { ObjectLookup } from "../scope/lookup.ts";
 import { type Shell, useShell } from "../frame/shell.tsx";
 import { useLocale } from "../page/locale.ts";
 import { useObject } from "../scope/lookup.ts";
 import { useActionContext } from "../scope/query.ts";
-import { type Navigate, useLocation, type ViewLocation } from "./location.ts";
+import { LocationState, type Navigate, useLocation, type ViewLocation } from "./location.ts";
 
 /** The properties of an outlet. */
 export interface OutletProperties<State extends schema.Object> {
@@ -58,11 +59,10 @@ export function Outlet<State extends schema.Object>(
         }),
     );
 
-    // show the screen's component with the parameters of its own location
+    // show the screen's component, anew for each screen
+    const screen = createMemo(() => location().screen);
     const shown = createMemo(() =>
-        createComponent(screenComponent(location().screen.component), {
-            parameters: parameters(),
-        }),
+        createComponent(screenComponent(screen().component), { parameters: parameters() }),
     );
 
     // reset focus once each move to another path settles, as the Navigation API's focusReset does
@@ -74,6 +74,19 @@ export function Outlet<State extends schema.Object>(
             return document.activeElement;
         };
         createEffect(focusedAtMove, resetFocus, { defer: true });
+    });
+
+    // keep the path's looked up objects in its entry for the panels
+    const { navigation } = useEnvironment();
+    onBrowser(() => {
+        createEffect(parameters, (values) => {
+            const kept = untrack(location);
+            const addressed = kept.screen.objects(values);
+            if (Object.keys(addressed).some((name) => kept.objects[name] === undefined)) {
+                const state = { objects: addressed } satisfies LocationState;
+                navigation.navigate(navigation.currentEntry.url, { history: "replace", state });
+            }
+        });
     });
 
     // tell the shell framing the app what it shows, and show the objects it asks for
@@ -121,34 +134,46 @@ function useParameters<State extends schema.Object>(
 ): Accessor<Readonly<Record<string, unknown>>> {
     const lookup = useContext(ObjectLookupContext);
 
-    return createMemo(() => {
-        // read the parameters once every object is known
-        const { path, screen, texts, objects } = location();
-        const read = (found: Readonly<Record<string, ObjectReference>>) =>
-            present(screen.read(path, found), `the parameters of '${path}'`);
-        const missing = Object.entries(screen.parameters).flatMap(([name, parameter]) =>
-            parameter instanceof ObjectType && objects[name] === undefined
-                ? [[name, parameter] as const]
-                : [],
-        );
-        if (missing.length === 0) {
-            return read(objects);
-        }
+    // read them anew only when they change
+    return createMemo(
+        () => {
+            // read the parameters once every object is known
+            const { path, screen, texts, objects } = location();
+            const read = (found: Readonly<Record<string, ObjectReference>>) =>
+                present(screen.read(path, found), `the parameters of '${path}'`);
+            const missing = Object.entries(screen.parameters).flatMap(([name, parameter]) =>
+                parameter instanceof ObjectType && objects[name] === undefined
+                    ? [[name, parameter] as const]
+                    : [],
+            );
+            if (missing.length === 0) {
+                return read(objects);
+            }
 
-        // look up the rest
-        const controller = new AbortController();
-        onCleanup(() => controller.abort());
-        const lookups = missing.map(async ([name, type]) => {
-            const text = present(texts[name], `the text of '${name}'`);
-            const found = await requireLookup(lookup, path).resolve(type, text, controller.signal);
+            // look up the rest
+            const controller = new AbortController();
+            onCleanup(() => controller.abort());
+            const lookups = missing.map(async ([name, type]) => {
+                const text = present(texts[name], `the text of '${name}'`);
+                const found = await requireLookup(lookup, path).resolve(
+                    type,
+                    text,
+                    controller.signal,
+                );
 
-            return [name, found] as const;
-        });
+                return [name, found] as const;
+            });
 
-        return Promise.all(lookups).then((found) =>
-            read({ ...objects, ...Object.fromEntries(found) }),
-        );
-    });
+            return Promise.all(lookups).then((found) =>
+                read({ ...objects, ...Object.fromEntries(found) }),
+            );
+        },
+        // compare them once they have a value
+        {
+            equals: (before, after) =>
+                before !== undefined && canonicalize(before) === canonicalize(after),
+        },
+    );
 }
 
 /** Take the object lookup, failing outside a mounted view. */
