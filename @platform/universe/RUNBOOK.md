@@ -46,7 +46,7 @@ Each run creates what is missing and updates what changed, and it refuses a chan
 ## Local universe
 
 `just local` runs a universe on loopback, with its database on `just postgres up`.
-A fresh local universe signs the operator in, seeds the platform's home and publishes Home and Tasks from `~/Destack/destack.app/`.
+A fresh local universe signs the operator in, accredits the platform's publishers, seeds the platform's home, and publishes Home, Tasks and Pages from `~/Destack/destack.app/`.
 
 | Command                                 | What it does                                                   |
 | --------------------------------------- | -------------------------------------------------------------- |

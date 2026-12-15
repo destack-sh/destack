@@ -76,7 +76,7 @@ import { LocalPorts, LOCAL_DOMAIN } from "./ports.ts";
 /** The local PostgreSQL server, the test server of `just postgres up`. */
 export const SERVER = "postgres://postgres@127.0.0.1:55432";
 
-/** The person a local universe declares as its organization's owner, as they sign up. */
+/** The person a local universe declares as its organization's owner. */
 export const OPERATOR = {
     email: "operator@destack.test",
     handle: "florian",
@@ -84,11 +84,11 @@ export const OPERATOR = {
     region: "eu",
 } as const;
 
-/** The root keys of the local universe, which only this computer uses. */
+/** The root keys of the local universe, used only on this computer. */
 const UNIVERSE_ROOT_KEY =
     '{"active":1,"keys":{"1":"DHDaqs60kZjIDOmpchcC6lggMf8L+sHPgayD5fqCuN0="}}';
 
-/** The root keys of the local managed machines, which only this computer uses, by region code. */
+/** The root keys of the local managed machines by region code, used only on this computer. */
 const MACHINE_ROOT_KEYS: ReadonlyMap<string, string> = new Map([
     ["eu", '{"active":1,"keys":{"1":"TO1o+AlghKysP7TyW2QfPhOJOOBa/NRh7/a02fsCgQs="}}'],
     ["us", '{"active":1,"keys":{"1":"w20+AFE9NraWIlc9hkKZfGfhO062wFMYkoG5HJo8K2o="}}'],
@@ -98,10 +98,10 @@ const MACHINE_ROOT_KEYS: ReadonlyMap<string, string> = new Map([
 export const USAGE =
     "use local <universe|reset|publish|seed|desktop> [--runtime <bun|workerd>] [--universe <name>], a name of a-z, 0-9 and _";
 
-/** The default local universe's universe port, which its other ports follow. */
+/** The default local universe's universe port, followed by its other ports. */
 const UNIVERSE_PORT = 4100;
 
-/** The package receiving a space's telemetry, which the operator's space installs. */
+/** The package receiving a space's telemetry, installed in the operator's space. */
 const OBSERVABILITY = "@destack/observability";
 
 /** The local universe without `--universe`: database destack_local, target/local. */
@@ -119,7 +119,7 @@ const UNIVERSES_SUFFIX = "-universes.json";
 /** The file with a served universe's variables for `just local cli`. */
 const VARIABLES_FILE = "variables.env";
 
-/** Each local universe's universe port by its stored name, which its other services follow. */
+/** Each local universe's universe port by its stored name, followed by its other services. */
 const Universes = schema.record(schema.string(), schema.number().int().positive());
 
 /** The runtimes of a local universe's managed machines: Bun, or workerd as production. */
@@ -131,7 +131,7 @@ export type LocalRuntime = (typeof LOCAL_RUNTIMES)[number];
 /** The packages a fresh universe publishes from their checkouts' HEADs in the main universe. */
 const PACKAGES = ["@destack/home", "@destack/tasks", "@destack/pages"] as const;
 
-/** The invitations the cli's `invited --json` lists, as the operator's login reads them. */
+/** The invitations the cli's `invited --json` lists for the operator's login. */
 const Invited = schema.array(
     schema.looseObject({
         /** The invitation's identifier. */
@@ -152,7 +152,7 @@ const WORKERD_DIRECTORY = "workerd";
 /** The directory of the clones of the checkouts' HEADs a fresh universe publishes. */
 const RELEASES_DIRECTORY = "releases";
 
-/** The directories of a local universe's state, which a reset removes. */
+/** The directories of a local universe's state, removed by a reset. */
 const STATE_DIRECTORIES = ["universe", "machines", WORKERD_DIRECTORY, RELEASES_DIRECTORY] as const;
 
 /** The directory holding a quiescent seeded snapshot for fast local resets. */
@@ -175,10 +175,10 @@ const LOCAL_REGIONS = REGIONS.filter((region) => region.code === PLATFORM.region
 /** How long the local universe's machine may take to answer after it starts, in milliseconds. */
 const MACHINE_START_MILLISECONDS = 30_000;
 
-/** The machine's liveness probe, which answers once it runs. */
+/** The machine's liveness probe, answering after it runs. */
 const LIVENESS = "/livez";
 
-/** The machine's readiness probe, which answers once it serves every space. */
+/** The machine's readiness probe, answering after it serves every space. */
 const READINESS = "/readyz";
 
 /** How long the universe's machines may take to serve every space. */
@@ -211,7 +211,7 @@ const INSPECTOR_OFFSET = 5000;
 /** The configuration keys a run under workerd leaves out: routes and tails. */
 const DEPLOYED_KEYS = new Set(["routes", "tail_consumers"]);
 
-/** The password local Hyperdrive requires, which the trusting local server ignores. */
+/** The password local Hyperdrive requires, ignored by the trusting local server. */
 const HYPERDRIVE_PASSWORD = "local";
 
 /** The prefix of wrangler's own information lines, such as its access log. */
@@ -223,7 +223,7 @@ const PLACEHOLDER_REGION = "local";
 /** The access key a local run binds in place of a provisioned one. */
 const PLACEHOLDER_KEY = { accessKeyId: "local", secretAccessKey: "local" };
 
-/** What a local run's roots provision for a Worker, whose local custody envelopes nothing. */
+/** What a local run's roots provision for a Worker, with a local custody envelope of nothing. */
 const PLACEHOLDER_WORKER: WorkerOutputs = { envelope: { kind: "local" }, access: PLACEHOLDER_KEY };
 
 /** Where a local publish goes: the forge only, or also the distribution serve rolls onto. */
@@ -247,7 +247,7 @@ export class LocalUniverse {
     readonly deployment: Deployment;
     /** The host the universe and the machines run on. */
     readonly environment: Environment<HostCapability>;
-    /** The universe's telemetry, whose records print as status lines. */
+    /** The universe's telemetry, its records printed as status lines. */
     readonly scope: TelemetryScope;
 
     /** Lay a local universe out, its workerd state apart from the Bun state of its name. */
@@ -392,7 +392,7 @@ export class LocalUniverse {
             },
         };
 
-        // reuse a shared device when given, else open and dispose one for this command
+        // reuse a shared device, else open one for this command
         await using opened = new AsyncDisposableStack();
         let own: ComputerDevice | undefined;
         const open = async () => {
@@ -440,7 +440,7 @@ export class LocalUniverse {
         const custody = await this.custody();
         await using stack = new AsyncDisposableStack();
 
-        // issue the local release client's assertions, as the release workflow's issuer does
+        // issue the local release client's assertions
         const publisher = await this.#publisher();
         const issuing = environment.server.http({
             hostname: LOOPBACK,
@@ -472,7 +472,7 @@ export class LocalUniverse {
             initial = { version, build };
         }
 
-        // watch the distribution before starting, so a publish while it starts rolls it too
+        // watch the distribution before starting
         const watching = new AbortController();
         stack.defer(() => watching.abort());
         const watched = await environment.files.watch(this.distribution, {
@@ -498,7 +498,7 @@ export class LocalUniverse {
                 if (!isFresh) {
                     yield;
 
-                    // wait for a manifest that ships other releases, which rolls the universe, until the watch ends
+                    // wait for a manifest that ships other releases
                     const next = await this.#nextManifest(changes, shipped);
                     if (next === undefined) {
                         break;
@@ -510,7 +510,7 @@ export class LocalUniverse {
                 }
             }
 
-            // snapshot the quiescent seeded state once before serving, so future resets restore in seconds
+            // snapshot the seeded state once before serving
             if (isFresh && !signal.aborted) {
                 await this.#saveSnapshot();
             }
@@ -526,7 +526,7 @@ export class LocalUniverse {
         custody: Custody,
         mail: LocalTransport,
     ): Promise<AsyncDisposableStack> {
-        // start the universe and its machines in full, even when a signal comes, so the stack stops them
+        // start the universe and its machines in full, even on a signal
         await using stack = new AsyncDisposableStack();
         stack.use(
             this.runtime === "bun"
@@ -545,7 +545,7 @@ export class LocalUniverse {
         signal: AbortSignal,
         initial?: { readonly version: string; readonly build: PlatformBuild },
     ): Promise<boolean> {
-        // keep a universe someone signed in on, else wait until the regions' machines answer
+        // skip a signed-in universe, else wait for the regions' machines
         if (await this.#isSignedIn()) {
             return false;
         }
@@ -644,7 +644,7 @@ export class LocalUniverse {
         }
     }
 
-    /** Install the forges, publish to them, then seed what the releases grant, as the operator. */
+    /** Install the forges, publish to them, then seed what the releases grant as the operator. */
     async #seed(
         device: ComputerDevice<LoopbackCredential>,
         initial?: {
@@ -730,7 +730,7 @@ export class LocalUniverse {
         return { version, mode: "development", platform };
     }
 
-    /** Read the version of the distribution's releases, which all share it. */
+    /** Read the version all the distribution's releases share. */
     async #version(): Promise<string> {
         const { releases } = await BunDistribution.read(this.distribution, this.environment.files);
 
@@ -756,7 +756,7 @@ export class LocalUniverse {
         target: PublishTarget,
         initial?: { readonly version: string; readonly build: PlatformBuild },
     ): Promise<boolean> {
-        // sign in as the local release client, whose issuer the serving universe answers
+        // sign in as the local release client
         const { deployment, environment } = this;
         const publisher = await this.#publisher();
         const send = (request: Request) => environment.network.fetch(request);
@@ -765,7 +765,7 @@ export class LocalUniverse {
             { universe: deployment.universe.origin, send, bookmark: new Bookmark(), environment },
         );
 
-        // reuse the initial build on a fresh universe, else build one for the next release version
+        // reuse the initial build on a fresh universe, else build the next version
         await using owned = new AsyncDisposableStack();
         let build: PlatformBuild;
         if (initial !== undefined) {
@@ -1014,7 +1014,7 @@ export class LocalUniverse {
             environment,
         );
 
-        // start the universe, which the platform region's machine serves at its origin
+        // start the universe
         const universe = stack.use(
             await BunUniverse.start({
                 environment,
@@ -1145,13 +1145,13 @@ export class LocalUniverse {
         return started;
     }
 
-    /** Start the universe and managed machines as Workers under workerd, as production does. */
+    /** Start the universe and managed machines as Workers under workerd, like production. */
     async #startWorkerd(
         definition: UniverseDefinition,
         custody: Custody,
         mail: LocalTransport,
     ): Promise<AsyncDisposableStack> {
-        // build the checkout at the distribution's version, which the Workers bundle and ship
+        // build the checkout at the distribution's version
         const { deployment, environment } = this;
         await using build = await PlatformBuild.build(
             CHECKOUT,
@@ -1180,7 +1180,7 @@ export class LocalUniverse {
         });
         stack.defer(() => listener.stop(true));
 
-        // configure the scripts over placeholder outputs, leaving out the tails, which only Cloudflare runs
+        // configure the scripts over placeholder outputs, without the tails
         const releases = await build.writeAssets(join(directory, "assets"));
         const universe: UniverseOutputs = {
             account: PLACEHOLDER_IDENTIFIER,
@@ -1219,7 +1219,7 @@ export class LocalUniverse {
         mail: LocalTransport,
         stack: AsyncDisposableStack,
     ): Promise<void> {
-        // start it in a span, which records the start once the Worker answers
+        // start it in a span
         const { deployment, environment } = this;
         const storage = join(this.directory, WORKERD_DIRECTORY, "storage");
         await this.scope.span(
@@ -1231,7 +1231,7 @@ export class LocalUniverse {
                     Object.entries(configuration).filter(([key]) => !DEPLOYED_KEYS.has(key)),
                 );
 
-                // log at this process's level, as the servers of a universe on Bun do
+                // log at this process's level
                 const level = environment.process.variables[LOG_LEVEL_VARIABLE];
                 const vars = schema.record(schema.string(), schema.unknown()).parse(local["vars"]);
                 const leveled =
@@ -1296,7 +1296,7 @@ export class LocalUniverse {
                                 WRANGLER_SEND_METRICS: "false",
                             },
                             print: (name, line) => {
-                                // print every line but wrangler's access log, which spans record
+                                // print every line but wrangler's access log
                                 if (!line.startsWith(WRANGLER_INFO_PREFIX)) {
                                     this.print(name, line);
                                 }
@@ -1329,7 +1329,7 @@ export class LocalUniverse {
 
     /** Start this computer's machine on loopback against the universe, until it answers. */
     async #startMachine(): Promise<LocalProcess> {
-        // stop a machine a client started on the universe's directory, which outlives a universe that stopped hard
+        // stop a machine a client started on the universe's directory
         const { environment } = this;
         const { home } = this;
         const machine = new MachineProcess(home.directory, environment);
@@ -1410,7 +1410,7 @@ export class LocalUniverse {
                   );
         };
 
-        // take each socket's events where it was accepted: the universe, else the computer
+        // take each socket's events where it was accepted
         const accepted = new WeakSet<object>();
         const handler = (attachment: object) =>
             universe !== undefined && accepted.has(attachment)
@@ -1419,7 +1419,7 @@ export class LocalUniverse {
 
         return {
             fetch: async (request) => {
-                // hand a request at the universe's origin to the universe, as its binding does on Workers
+                // send a request at the universe's origin to the universe
                 if (
                     universe !== undefined &&
                     this.deployment.universe.serves(request.url) !== undefined
@@ -1483,7 +1483,7 @@ export class LocalUniverse {
             return recorded;
         }
 
-        // take the default port for the default universe, else the first block no other holds
+        // take the default port for the default universe, else the first free block
         const taken = new Set(Object.values(universes));
         let port = UNIVERSE_PORT;
         if (stored !== DEFAULT_NAME) {

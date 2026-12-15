@@ -1,4 +1,5 @@
 import { TelemetryScope } from "@destack/telemetry";
+import { Scope } from "@destack/sync";
 import { DeclarationReference } from "@destack/package/declare";
 import { CREDIT_PRICES, PLANS, UNIT_SKUS } from "@platform/pricing";
 import {
@@ -64,7 +65,7 @@ type RouteInput = Pick<
 /** The universe the platform deploys to Cloudflare. */
 const PRODUCTION = "production";
 
-/** The local universe, which runs on this computer and deploys nothing. */
+/** The local universe, running on this computer and deploying nothing. */
 const LOCAL = "local";
 
 /** The loopback interface the local universe's processes listen on. */
@@ -80,7 +81,7 @@ const PRODUCTION_DOMAINS = {
 /** The origin of the universe on Cloudflare. */
 const PRODUCTION_ORIGIN = "https://destack.app";
 
-/** The local universe's domains beside its origin's, which resolve to loopback by RFC 6761. */
+/** The local universe's domains beside its origin's, resolving to loopback (RFC 6761). */
 const LOCAL_DOMAINS = {
     space: "space.localhost",
     machine: "computer.localhost",
@@ -104,7 +105,7 @@ const PROVIDER_CLIENT_IDS: Readonly<Record<ProviderId, string>> = {
     microsoft: "13d4b01a-bf0e-4ede-8fa6-1fcced42ad05",
 };
 
-/** The AWS region SES sends Destack's mail from, where the global root verifies destack.app. */
+/** The AWS region SES sends Destack's mail from, verified for destack.app by the global root. */
 const MAIL_REGION = "eu-central-2";
 
 /** The mailbox Destack's mail comes from, on the domain SES verifies. */
@@ -112,7 +113,7 @@ const MAIL_FROM = "Destack <notices@destack.app>";
 
 /** The platform deployed at a universe: its origins, its mail and the settings its home places. */
 export class Deployment {
-    /** The universe's name, which names its roots, scripts, custody record and state. */
+    /** The universe's name for its roots, scripts, custody record and state. */
     readonly name: string;
     /** The universe's address: its origin, such as https://destack.app, and its domains. */
     readonly universe: UniverseOrigin;
@@ -120,7 +121,7 @@ export class Deployment {
     readonly regions: readonly PlatformRegion[];
     /** Each region's managed machine's origin, by region code. */
     readonly machines: Readonly<Record<RegionCode, string>>;
-    /** Each region's relay origin, where machines open their tunnels, by region code. */
+    /** Each region's relay origin for machines' tunnels, by region code. */
     readonly relays: Readonly<Record<RegionCode, string>>;
     /** The jurisdiction keeping each region's objects and files, by region code. */
     readonly jurisdictions: Readonly<Record<RegionCode, Jurisdiction>>;
@@ -132,7 +133,7 @@ export class Deployment {
     readonly logFormat: LogFormat;
     /** The host the deployment's tools run on. */
     readonly environment: Environment<HostCapability>;
-    /** The deployment's telemetry, whose records print as status lines. */
+    /** The deployment's telemetry, its records printed as status lines. */
     readonly scope: TelemetryScope;
 
     /** Create a deployment from its values and its host. */
@@ -250,17 +251,18 @@ export class Deployment {
         return present(this.jurisdictions[region.code], `the jurisdiction of ${region.code}`);
     }
 
-    /** Install the forge in each publishing account's home, for the first publish. */
+    /** Install the forge in each publishing account's home, and accredit the account. */
     async forge(device: ComputerDevice<LoopbackCredential>): Promise<void> {
         // act as the operator signed in on the device
         const login = present(await device.login(), "a login on the device");
         const session = await device.session(login.id);
 
-        // install each one in parallel, which Home brings later
+        // install each one in parallel, Home later, and accredit its account as a publisher
         await Promise.all(
-            [PLATFORM.handle, ...PLATFORM.publishers].map((handle) =>
-                Deployment.#forge(device, session, handle),
-            ),
+            [PLATFORM.handle, ...PLATFORM.publishers].map(async (handle) => {
+                await Deployment.#forge(device, session, handle);
+                await Deployment.#accredit(session, await Deployment.#owner(session, handle));
+            }),
         );
     }
 
@@ -275,7 +277,7 @@ export class Deployment {
         const home = Account.home(owner.id);
         const host = PlacementEndpoint.host(await device.locate(home));
 
-        // find Home, which the space installed at its creation
+        // find Home, installed at the space's creation
         const stack = session.client(installationPackage, host);
         const [found] = await stack.installation.findMany({
             scope: home,
@@ -341,6 +343,20 @@ export class Deployment {
         return account.reference(found.owner, account.identifier(found.objectId));
     }
 
+    /** Accredit an account as a publisher once. */
+    static async #accredit(session: Session<UserIdentity>, owner: AccountReference): Promise<void> {
+        // find its accreditation, and create it when absent
+        const accreditations = session.client(accountPackage).accreditation;
+        const [found] = await accreditations.findMany({
+            scope: Scope.universe.id,
+            where: { account: { id: owner.id } },
+            limit: 1,
+        });
+        if (found === undefined) {
+            await accreditations.create({ account: owner });
+        }
+    }
+
     /** Install a package in a space once, under a name, at the machine's release. */
     static async #install(
         stack: ObjectClient<ObjectsOf<typeof installationPackage>>,
@@ -367,6 +383,7 @@ export class Deployment {
                 name,
                 source: { kind: "distribution" },
                 bindings,
+                trust: "trusted",
             }))
         );
     }
@@ -396,6 +413,7 @@ export class Deployment {
                 packageId: forgePackage.id,
                 name: FORGE_INSTALLATION,
                 source: { kind: "distribution" },
+                trust: "trusted",
             }));
 
         // follow the forge until it serves its current revision, refusing its failure, or the wait runs out
@@ -446,7 +464,7 @@ export class Deployment {
         return { connection, webhook };
     }
 
-    /** Wait for the vault the connections keep their keys in, once their installation applies. */
+    /** Wait for the vault of the connections' keys after their installation applies. */
     static async #connectionVault(
         session: Session<UserIdentity>,
         host: SessionHost,
