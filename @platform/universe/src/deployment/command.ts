@@ -57,17 +57,15 @@ export async function diffPlatform(
     await new Root(arguments_, environment).operate("diff");
 }
 
-/** Apply one root, or deploy a whole environment, reset first with `--reset`. */
+/** Apply one root, or deploy a whole environment: its roots in order, then its Workers. */
 export async function deployPlatform(
     environment: Environment<HostCapability>,
     arguments_: readonly string[],
 ): Promise<void> {
-    // deploy a whole environment, resetting its state first if asked
-    const [name, flag] = arguments_;
-    const isReset = flag === "--reset";
-    const isWhole = arguments_.length === (isReset ? 2 : 1);
-    if (isWhole && name !== undefined && !Root.isShared(name)) {
-        await new Cloudflare(Deployment.cloudflare(name, environment)).deploy(isReset);
+    // deploy a whole environment
+    const [name] = arguments_;
+    if (arguments_.length === 1 && name !== undefined && !Root.isShared(name)) {
+        await new Cloudflare(Deployment.cloudflare(name, environment)).deploy();
     }
     // apply one root
     else {
@@ -104,23 +102,6 @@ export async function publishPlatform(
         mode: "release",
     });
     await build.publish(session, { commit });
-}
-
-/** Install the publishers' forges as this computer's operator: `platform forge <universe>`. */
-export async function forgePlatform(
-    environment: Environment<HostCapability>,
-    arguments_: readonly string[],
-): Promise<void> {
-    // refuse arguments beyond the universe
-    const [name, ...rest] = arguments_;
-    if (rest.length > 0) {
-        throw new Error(`platform forge takes a universe, then nothing more: '${rest.join(" ")}'`);
-    }
-
-    // install them as the person the device signed in, before the release workflow publishes
-    const deployment = Deployment.cloudflare(name, environment);
-    await using device = await ComputerDevice.current(environment);
-    await deployment.forge(device);
 }
 
 /** Set up the platform's home as this computer's operator: `platform seed <universe>`. */

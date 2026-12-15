@@ -2,7 +2,6 @@ import { expect, test } from "@destack/test";
 import { testSimulation } from "@destack/test/world";
 import { Deployment } from "../deployment/index.ts";
 import { LocalPorts } from "../local/ports.ts";
-import { REGIONS } from "../platform/index.ts";
 import { WorkerScript } from "./script.ts";
 
 test("ask a starting script in one span carrying its trace", async () => {
@@ -48,39 +47,4 @@ test("ask a starting script in one span carrying its trace", async () => {
         ],
         traces: [traceId, traceId],
     });
-});
-
-test("create a machine and its tail without bindings", () => {
-    // configure the first region's machine and tail in production
-    const host = testSimulation().environment("deployment");
-    const deployment = Deployment.cloudflare("production", host);
-    const [region] = REGIONS;
-    if (region === undefined) {
-        throw new Error("the platform has no region");
-    }
-    const outputs = {
-        account: "account",
-        bucket: "bucket",
-        host: "machine.test",
-        envelope: { kind: "local" },
-        access: { accessKeyId: "id", secretAccessKey: "secret" },
-    } as const;
-    const machine = new WorkerScript(deployment, { kind: "machine", region });
-    const tail = new WorkerScript(deployment, { kind: "tail", region });
-
-    // drop the services, tails and objects, keeping the machine's migrations
-    const dropped = [machine.machine(outputs, region, "releases"), tail.tail(region)].map(
-        (configuration) => {
-            const unbound = WorkerScript.unbound(configuration);
-
-            return {
-                dropped: Object.keys(configuration).filter((key) => !(key in unbound)),
-                isMigrated: "migrations" in unbound,
-            };
-        },
-    );
-    expect(dropped).toEqual([
-        { dropped: ["durable_objects", "tail_consumers", "services"], isMigrated: true },
-        { dropped: ["durable_objects"], isMigrated: false },
-    ]);
 });

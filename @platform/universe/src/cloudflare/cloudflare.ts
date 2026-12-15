@@ -52,7 +52,7 @@ export class Cloudflare {
     }
 
     /** Apply the roots in dependency order, then release the Workers onto them. */
-    async deploy(isReset: boolean): Promise<void> {
+    async deploy(): Promise<void> {
         // apply every root in dependency order
         const { name, environment } = this.deployment;
         for (const root of Root.all(name, environment)) {
@@ -60,11 +60,11 @@ export class Cloudflare {
         }
 
         // release the Workers onto the applied roots
-        await this.release(isReset);
+        await this.release();
     }
 
-    /** Deploy the universe's and every managed machine's Workers, reset first if asked. */
-    async release(isReset: boolean): Promise<void> {
+    /** Deploy the universe's and every managed machine's Workers onto the applied roots. */
+    async release(): Promise<void> {
         // read the operator, the roots' outputs and the custody record the operator sealed
         const { deployment } = this;
         const { environment } = deployment;
@@ -97,18 +97,9 @@ export class Cloudflare {
             credentials.CLOUDFLARE_API_TOKEN,
             environment,
         );
-        const scripts = WorkerScript.all(deployment);
-
-        // reset if asked: delete the scripts with their Durable Objects, then drop the database
-        if (isReset) {
-            for (const script of scripts.toReversed()) {
-                await script.delete(api);
-            }
-            await this.#database(outputs, supply, api, "DELETE");
-        }
 
         // create the universe's database, then point its Hyperdrive at it
-        await this.#database(outputs, supply, api, "POST");
+        await this.#database(outputs, supply, api);
         const hyperdrive = await this.#hyperdrive(outputs, api);
 
         // lock and expire each region's locked packs
@@ -117,32 +108,18 @@ export class Cloudflare {
         }
 
         // deploy every script in order, the universe first and each machine before its tail
+        const scripts = WorkerScript.all(deployment);
         const providers = deployment.providers((id) =>
             Root.required(Deployment.providerSecret(id), environment),
         );
-        const planned = scripts.map((script) => {
+        for (const script of scripts) {
             const { target } = script;
+            const configuration = script.configure(outputs, hyperdrive, outputsOf, releases);
             const access =
                 target.kind === "machine" || target.kind === "tail"
                     ? outputsOf(target.region).access
                     : outputs.access;
-
-            return {
-                script,
-                configuration: script.configure(outputs, hyperdrive, outputsOf, releases),
-                secrets: script.secrets(custody, access, providers),
-            };
-        });
-
-        // create each script after a reset without its bindings first, as the scripts bind each other
-        if (isReset) {
-            for (const { script, configuration, secrets } of planned) {
-                await script.deploy(WorkerScript.unbound(configuration), secrets, supply);
-            }
-        }
-
-        // deploy every script with its bindings
-        for (const { script, configuration, secrets } of planned) {
+            const secrets = script.secrets(custody, access, providers);
             await script.deploy(configuration, secrets, supply);
         }
 
@@ -183,13 +160,8 @@ export class Cloudflare {
         print("custody", `commit ${file} before the next deploy`);
     }
 
-    /** Create or drop the universe's database through a Worker bound to the maintenance one. */
-    async #database(
-        outputs: UniverseOutputs,
-        supply: Supply,
-        api: CloudflareApi,
-        method: "POST" | "DELETE",
-    ): Promise<void> {
+    /** Create the universe's database through a Worker bound to the server's maintenance one. */
+    async #database(outputs: UniverseOutputs, supply: Supply, api: CloudflareApi): Promise<void> {
         // deploy the Worker with a fresh bearer token
         const { environment, scope } = this.deployment;
         const script = new WorkerScript(this.deployment, { kind: "database" });
@@ -205,19 +177,16 @@ export class Cloudflare {
             const { subdomain } = Subdomain.parse(await api.request("GET", "workers/subdomain"));
             const url = `https://${script.name}.${subdomain}.workers.dev/`;
             const response = await script.ask(url, {
-                method,
+                method: "POST",
                 headers: { Authorization: `Bearer ${token}` },
             });
 
-            // require the database created or dropped
+            // require the database created
             if (response.status !== NO_CONTENT_STATUS) {
                 const body = await response.text();
                 throw new Error(`'${script.name}' answered ${response.status}: '${body}'`);
             }
-            scope.log.info("platform.database.changed", {
-                "db.namespace": UNIVERSE_DATABASE,
-                "http.request.method": method,
-            });
+            scope.log.info("platform.database.created", { "db.namespace": UNIVERSE_DATABASE });
         } finally {
             await script.delete(api);
         }
