@@ -731,6 +731,12 @@
             "locations": ["src/event-calendar/state.ts", "src/timeline/header.tsx"],
             "translation": "Maand"
         },
+        "1acil6alkgvws": {
+            "source": "Eraser",
+            "context": "option",
+            "locations": ["src/canvas/action.ts"],
+            "translation": "Gum"
+        },
         "1ad64rdiae6bd": {
             "source": "Ada's message with its actions in view.",
             "locations": ["src/message/message.scenario.tsx"],
@@ -1383,6 +1389,12 @@
             "locations": ["src/value-field/paint.tsx"],
             "translation": "Overvloeimodus"
         },
+        "1ht3xbsqgafk9": {
+            "source": "Middle",
+            "context": "option",
+            "locations": ["src/canvas/action.ts"],
+            "translation": "Verticaal midden"
+        },
         "1hubuhl84bqih": {
             "source": "Loading",
             "context": "label",
@@ -1553,7 +1565,11 @@
         "1keao8q2dypf1": {
             "source": "Left",
             "context": "option",
-            "locations": ["src/action/action.ts", "src/position/position.ts"],
+            "locations": [
+                "src/action/action.ts",
+                "src/canvas/action.ts",
+                "src/position/position.ts"
+            ],
             "translation": "Links"
         },
         "1kevv9f2j9rxt": {
@@ -1799,6 +1815,7 @@
             "source": "Center",
             "context": "option",
             "locations": [
+                "src/canvas/action.ts",
                 "src/cluster/cluster.tsx",
                 "src/data-list/data-list.tsx",
                 "src/position/position.ts"
@@ -2427,6 +2444,12 @@
             "context": "action",
             "locations": ["src/canvas/action.ts"],
             "translation": "{$order} verplaatsen"
+        },
+        "1uba3bk865ehh": {
+            "source": "Vertically",
+            "context": "option",
+            "locations": ["src/canvas/action.ts"],
+            "translation": "Verticaal"
         },
         "1uhbuooqqtsl8": {
             "source": "Open",
@@ -3074,7 +3097,11 @@
         "22fpzvo0ihvku": {
             "source": "Line",
             "context": "option",
-            "locations": ["src/collapsible/collapsible.tsx", "src/tabs/tabs.tsx"],
+            "locations": [
+                "src/canvas/action.ts",
+                "src/collapsible/collapsible.tsx",
+                "src/tabs/tabs.tsx"
+            ],
             "translation": "Lijn"
         },
         "22hbhxms7d0yb": {
@@ -4840,6 +4867,12 @@
             "locations": ["src/event-calendar/agenda.tsx"],
             "translation": "Geen afspraken deze week"
         },
+        "2mbtg7ww9nom": {
+            "source": "Distribute",
+            "context": "action",
+            "locations": ["src/canvas/action.ts"],
+            "translation": "Verdelen"
+        },
         "2mcdunnhkioqm": {
             "source": "Draw",
             "context": "option",
@@ -5390,6 +5423,12 @@
             "locations": ["src/emoji-picker/emoji-picker.scenario.tsx"],
             "translation": "Een reactie gekozen uit alle emoji per categorie, met een zoekveld, de huidskleuren, een balk met de categorieën en een melding als niets overeenkomt."
         },
+        "2tdufvpj9yo2f": {
+            "source": "Zoom to 100%",
+            "context": "action",
+            "locations": ["src/action/action.ts"],
+            "translation": "Zoomen naar 100%"
+        },
         "2tejryy4imy9e": {
             "source": "Go to the pane on the left",
             "locations": ["src/pane/actions.ts"],
@@ -5442,6 +5481,12 @@
             "source": "A function's changes in its language's colors.",
             "locations": ["src/diff/diff.scenario.tsx"],
             "translation": "De wijzigingen van een functie in de kleuren van haar taal."
+        },
+        "2ucdtvjw9hsep": {
+            "source": "Text size",
+            "context": "label",
+            "locations": ["src/canvas/canvas.tsx"],
+            "translation": "Tekstgrootte"
         },
         "2ujiei0acqrta": {
             "source": "purple",
@@ -5740,7 +5785,11 @@
         "2yeixdqqz03uw": {
             "source": "Zoom",
             "context": "label",
-            "locations": ["src/cropper/cropper.tsx", "src/timeline/header.tsx"],
+            "locations": [
+                "src/canvas/canvas.tsx",
+                "src/cropper/cropper.tsx",
+                "src/timeline/header.tsx"
+            ],
             "translation": "Zoom"
         },
         "2yfkssadswp5": {
@@ -5881,12 +5930,6 @@
             "locations": ["src/combobox/combobox.scenario.tsx"],
             "translation": "De notitieboeken waar een notitie heen gaat, het archief apart ingesteld."
         },
-        "30buphijo6shk": {
-            "source": "Zoom to fit",
-            "context": "action",
-            "locations": ["src/canvas/canvas.tsx"],
-            "translation": "Passend zoomen"
-        },
         "30cjmcsf7gij5": {
             "source": "Up to {$p0}",
             "locations": ["src/file-item/limits.ts"],
@@ -5902,6 +5945,12 @@
             "source": "A password a person gives.",
             "locations": ["src/password-field/password-field.scenario.tsx"],
             "translation": "Een wachtwoord dat iemand opgeeft."
+        },
+        "30hbmw4wjf0us": {
+            "source": "Group",
+            "context": "action",
+            "locations": ["src/canvas/action.ts"],
+            "translation": "Groeperen"
         },
         "30k072pz9kp8h": {
             "source": "the text",
@@ -6218,6 +6267,12 @@
             "locations": ["src/diff/diff.tsx"],
             "translation": "Verwijderd"
         },
+        "35837c5t7jnb9": {
+            "source": "Ungroup",
+            "context": "action",
+            "locations": ["src/canvas/action.ts"],
+            "translation": "Groep opheffen"
+        },
         "3596uuqgh2q2o": {
             "source": "An answer as an agent writes it, its finished blocks staying as they are.",
             "locations": ["src/text/text.scenario.tsx"],
@@ -6361,6 +6416,7 @@
             "context": "option",
             "locations": [
                 "src/bubble/bubble.tsx",
+                "src/canvas/action.ts",
                 "src/message/message.tsx",
                 "src/position/position.ts"
             ],
@@ -6591,6 +6647,12 @@
             "locations": ["src/motion-field/track.tsx"],
             "translation": "Keyframe op {$p0}"
         },
+        "398vt2l2atg83": {
+            "source": "Distribute {$axis}",
+            "context": "action",
+            "locations": ["src/canvas/action.ts"],
+            "translation": "{$axis} verdelen"
+        },
         "39c23h59lrcyp": {
             "source": "A page to edit: its title and its body, the caret passing between them by keys.",
             "locations": ["src/text-editor/text-editor.scenario.tsx"],
@@ -6706,6 +6768,12 @@
             "context": "option",
             "locations": ["src/cluster/cluster.tsx"],
             "translation": "Ertussen"
+        },
+        "3awujibt3gr8j": {
+            "source": "Horizontally",
+            "context": "option",
+            "locations": ["src/canvas/action.ts"],
+            "translation": "Horizontaal"
         },
         "3ay4mvka2hdfb": {
             "source": "Move the highlight with the arrow keys past disabled options, stopping at the ends, and choose with Enter.",
@@ -6875,6 +6943,12 @@
             "source": "Two notes mentioned in a sentence, tinted and plain.",
             "locations": ["src/object-chip/object-chip.browser.scenario.tsx"],
             "translation": "Twee notities genoemd in een zin, getint en eenvoudig."
+        },
+        "3chpg1x910ze1": {
+            "source": "Lock or unlock",
+            "context": "action",
+            "locations": ["src/canvas/action.ts"],
+            "translation": "Vergrendelen of ontgrendelen"
         },
         "3ciyci5wa1wun": {
             "source": "An agent's run, each step's time beside its bar.",
@@ -7965,6 +8039,12 @@
             "locations": ["src/action/action-menu.scenario.tsx"],
             "translation": "In de kast zetten"
         },
+        "3plvmnoflh5o3": {
+            "source": "Highlighter",
+            "context": "option",
+            "locations": ["src/canvas/action.ts"],
+            "translation": "Markeerstift"
+        },
         "3pq4idxzld35e": {
             "source": "Open a combobox's list with the down arrow key and close it with Escape, then clear the input.",
             "locations": ["src/combobox/combobox.scenario.tsx"],
@@ -7973,7 +8053,7 @@
         "3ps2pc8f7xils": {
             "source": "Alignment",
             "context": "label",
-            "locations": ["src/value-field/layout.tsx"],
+            "locations": ["src/canvas/action.ts", "src/value-field/layout.tsx"],
             "translation": "Uitlijning"
         },
         "3ps3oqlonjjrh": {
@@ -8122,6 +8202,12 @@
             "context": "option",
             "locations": ["src/filter/filter.scenario.tsx"],
             "translation": "Bezig"
+        },
+        "3scmvnplhj806": {
+            "source": "Align",
+            "context": "action",
+            "locations": ["src/canvas/action.ts"],
+            "translation": "Uitlijnen"
         },
         "3sidx0g38xopr": {
             "source": "{$p0} sizing",
@@ -8942,6 +9028,12 @@
             "locations": ["src/number-field/state.ts"],
             "translation": "Kies {$p0} of meer."
         },
+        "b4q6u8hekrdd": {
+            "source": "Align {$alignment}",
+            "context": "action",
+            "locations": ["src/canvas/action.ts"],
+            "translation": "Uitlijnen: {$alignment}"
+        },
         "b5hcj0a8pw76": {
             "source": "Flags",
             "context": "title",
@@ -9069,6 +9161,7 @@
             "context": "option",
             "locations": [
                 "src/bubble/bubble.tsx",
+                "src/canvas/action.ts",
                 "src/message/message.tsx",
                 "src/position/position.ts"
             ],
@@ -9527,6 +9620,12 @@
             "locations": ["src/date-segment/format.ts"],
             "translation": "AM/PM"
         },
+        "hsi877040iob": {
+            "source": "Flip {$axis}",
+            "context": "action",
+            "locations": ["src/canvas/action.ts"],
+            "translation": "{$axis} spiegelen"
+        },
         "ht6sk2drjv7": {
             "source": "Centers the text inside too.",
             "locations": ["src/center/center.tsx"],
@@ -9841,6 +9940,12 @@
             "locations": ["src/overflow/overflow.tsx"],
             "translation": "Of de items dwars of omlaag op een rij staan."
         },
+        "m9v0uj0uzi35": {
+            "source": "Zoom to selection",
+            "context": "action",
+            "locations": ["src/action/action.ts"],
+            "translation": "Zoomen naar selectie"
+        },
         "mfsljuqji2l9": {
             "source": "Time",
             "context": "option",
@@ -9910,7 +10015,11 @@
         "n86zgfxn6nc6": {
             "source": "Right",
             "context": "option",
-            "locations": ["src/action/action.ts", "src/position/position.ts"],
+            "locations": [
+                "src/action/action.ts",
+                "src/canvas/action.ts",
+                "src/position/position.ts"
+            ],
             "translation": "Rechts"
         },
         "na0w4lht1ix4": {
@@ -10795,7 +10904,7 @@
         "xng0093w5ho2": {
             "source": "Axis",
             "context": "label",
-            "locations": ["src/motion-field/animation.tsx"],
+            "locations": ["src/canvas/action.ts", "src/motion-field/animation.tsx"],
             "translation": "As"
         },
         "xom68mtefy7z": {
@@ -10878,6 +10987,12 @@
             "context": "label",
             "locations": ["src/dimension-field/dimension-field.tsx"],
             "translation": "Eenheid"
+        },
+        "z081jl546vf2": {
+            "source": "Flip",
+            "context": "action",
+            "locations": ["src/canvas/action.ts"],
+            "translation": "Spiegelen"
         },
         "z2st5ebguck5": {
             "source": "Takes nothing, as an archived channel does.",

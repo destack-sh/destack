@@ -1,4 +1,5 @@
 import { t } from "@destack/locale";
+import { present } from "@destack/schema";
 import { defineScenario } from "@destack/scenario";
 import { createSignal, type JSX } from "@destack/view";
 import { viewInteraction } from "@destack/view/scenario";
@@ -14,10 +15,22 @@ import {
 import type { CanvasShape, CanvasStyle } from "./state.ts";
 
 /** The look of the plan's steps. */
-const STEP: CanvasStyle = { color: "blue", fill: "semi", dash: "solid", stroke: "medium" };
+const STEP: CanvasStyle = {
+    color: "blue",
+    fill: "semi",
+    dash: "solid",
+    stroke: "medium",
+    text: "medium",
+};
 
 /** The look of the plan's arrows. */
-const LINK: CanvasStyle = { color: "gray", fill: "none", dash: "solid", stroke: "medium" };
+const LINK: CanvasStyle = {
+    color: "gray",
+    fill: "none",
+    dash: "solid",
+    stroke: "medium",
+    text: "medium",
+};
 
 /** A release plan: a frame of steps joined by arrows, a decision, a note and a sketch. */
 const PLAN: readonly CanvasShape[] = [
@@ -183,6 +196,7 @@ const PLAN: readonly CanvasShape[] = [
             kind: "stroke",
             points: [0, 0, 0.5, 30, 18, 0.5, 70, 22, 0.5, 120, 8, 0.5, 170, 26, 0.5, 200, 10, 0.5],
             isClosed: false,
+            pen: "ink",
         },
     },
 ];
@@ -195,36 +209,41 @@ function Plan(properties: { readonly children?: JSX.Element }): JSX.Element {
     return (
         <Canvas
             shapes={shapes()}
-            onShapeCreate={(draft) => {
-                // number the shape and keep it
+            newId={() => {
+                // number the shape
                 count += 1;
-                const id = `shape-${String(count)}`;
-                setShapes((all) => [...all, { ...draft, id }]);
 
-                return id;
+                return `shape-${String(count)}`;
             }}
-            onShapeChange={(shape) =>
-                setShapes((all) => all.map((each) => (each.id === shape.id ? shape : each)))
-            }
-            onShapeOrder={(id, after) =>
+            onShapesChange={(change) =>
                 setShapes((all) => {
-                    // take the shape out, and put it back after its new sibling, first for none
-                    const moved = all.find((each) => each.id === id);
-                    const rest = all.filter((each) => each.id !== id);
-                    const index =
-                        after === null ? 0 : rest.findIndex((each) => each.id === after) + 1;
+                    // add and update the shapes
+                    const updated = new Map(change.updated.map((shape) => [shape.id, shape]));
+                    let next = [...all, ...change.added].map(
+                        (each) => updated.get(each.id) ?? each,
+                    );
 
-                    return moved === undefined ? all : rest.toSpliced(index, 0, moved);
-                })
-            }
-            onShapeDelete={(identifiers) =>
-                setShapes((all) =>
-                    all.filter(
+                    // take each moved shape out, and put it back after its sibling, first for none
+                    for (const { id, after } of change.moves) {
+                        const moved = present(
+                            next.find((each) => each.id === id),
+                            `shape '${id}'`,
+                        );
+                        const rest = next.filter((each) => each.id !== id);
+                        const index =
+                            after === null ? 0 : rest.findIndex((each) => each.id === after) + 1;
+                        next = rest.toSpliced(index, 0, moved);
+                    }
+
+                    // remove the shapes and the shapes inside them
+                    const removed = new Set(change.removed);
+
+                    return next.filter(
                         (each) =>
-                            !identifiers.includes(each.id) &&
-                            (each.parent === null || !identifiers.includes(each.parent)),
-                    ),
-                )
+                            !removed.has(each.id) &&
+                            (each.parent === null || !removed.has(each.parent)),
+                    );
+                })
             }
         >
             <CanvasViewport>
@@ -306,7 +325,7 @@ export const canvasDuplicate = defineScenario({
         { click: { text: "Reviewed?" } },
         { press: "ControlOrMeta+d", then: [{ count: { text: "Reviewed?" }, is: 2 }] },
         { press: "]" },
-        { press: "ArrowRight", then: [{ count: { css: "[data-handle]" }, is: 8 }] },
+        { press: "ArrowRight", then: [{ count: { css: "[data-handle]" }, is: 9 }] },
         { press: "Escape", then: [{ count: { css: "[data-handle]" }, is: 0 }] },
     ],
 });

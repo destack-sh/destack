@@ -11,7 +11,10 @@ export const TOOLS = {
     note: { title: t.context("option")`Note`, icon: "sticky-note" },
     text: { title: t.context("option")`Text`, icon: "type" },
     arrow: { title: t.context("option")`Arrow`, icon: "move-up-right" },
+    line: { title: t.context("option")`Line`, icon: "slash" },
     draw: { title: t.context("option")`Draw`, icon: "pencil" },
+    highlighter: { title: t.context("option")`Highlighter`, icon: "highlighter" },
+    eraser: { title: t.context("option")`Eraser`, icon: "eraser" },
     frame: { title: t.context("option")`Frame`, icon: "frame" },
 } as const satisfies Record<CanvasTool, { readonly title: unknown; readonly icon: string }>;
 
@@ -46,7 +49,10 @@ export const useTool = defineAction({
         { keys: "n", input: { tool: "note" } },
         { keys: "t", input: { tool: "text" } },
         { keys: "a", input: { tool: "arrow" } },
+        { keys: "l", input: { tool: "line" } },
         { keys: "d", input: { tool: "draw" } },
+        { keys: "shift+d", input: { tool: "highlighter" } },
+        { keys: "e", input: { tool: "eraser" } },
         { keys: "f", input: { tool: "frame" } },
     ],
     input: { tool: field.enum(TOOLS).labeled(t.context("label")`Tool`) },
@@ -92,4 +98,91 @@ export const editShape = defineAction({
     title: t.context("action")`Edit text`,
     category: t.context("title")`Canvas`,
     keybinding: "enter",
+});
+
+/** The edges and middles shapes line up along. */
+export const ALIGNMENTS = field
+    .enum({
+        left: { title: t.context("option")`Left`, icon: "align-start-vertical" },
+        center: { title: t.context("option")`Center`, icon: "align-center-vertical" },
+        right: { title: t.context("option")`Right`, icon: "align-end-vertical" },
+        top: { title: t.context("option")`Top`, icon: "align-start-horizontal" },
+        middle: { title: t.context("option")`Middle`, icon: "align-center-horizontal" },
+        bottom: { title: t.context("option")`Bottom`, icon: "align-end-horizontal" },
+    })
+    .labeled(t.context("label")`Alignment`);
+
+/** The axes shapes spread out along. */
+export const AXES = field
+    .enum({
+        horizontal: {
+            title: t.context("option")`Horizontally`,
+            icon: "align-horizontal-distribute-center",
+        },
+        vertical: {
+            title: t.context("option")`Vertically`,
+            icon: "align-vertical-distribute-center",
+        },
+    })
+    .labeled(t.context("label")`Axis`);
+
+/** Gather the selected shapes into a group. */
+export const groupShapes = defineAction({
+    name: "canvas.group",
+    title: t.context("action")`Group`,
+    icon: "group",
+    category: t.context("title")`Canvas`,
+    keybinding: "mod+g",
+});
+
+/** Break the selected groups up into their shapes. */
+export const ungroupShapes = defineAction({
+    name: "canvas.ungroup",
+    title: t.context("action")`Ungroup`,
+    icon: "ungroup",
+    category: t.context("title")`Canvas`,
+    keybinding: "mod+shift+g",
+});
+
+/** Lock the selected shapes where they are, or unlock them once all are locked. */
+export const lockShapes = defineAction({
+    name: "canvas.lock",
+    title: t.context("action")`Lock or unlock`,
+    icon: "lock",
+    category: t.context("title")`Canvas`,
+    keybinding: "mod+shift+l",
+});
+
+/** Line the selected shapes up along an edge or middle of the box around them. */
+export const alignShapes = defineAction({
+    name: "canvas.align",
+    title: t.context("action")`Align`,
+    summary: t.context("action")`Align ${argument("alignment")}`,
+    icon: "align-start-vertical",
+    category: t.context("title")`Canvas`,
+    input: { alignment: ALIGNMENTS },
+});
+
+/** Spread the selected shapes out with equal gaps along an axis. */
+export const distributeShapes = defineAction({
+    name: "canvas.distribute",
+    title: t.context("action")`Distribute`,
+    summary: t.context("action")`Distribute ${argument("axis")}`,
+    icon: "align-horizontal-distribute-center",
+    category: t.context("title")`Canvas`,
+    input: { axis: AXES },
+});
+
+/** Mirror the selected shapes across the middle of the box around them. */
+export const flipShapes = defineAction({
+    name: "canvas.flip",
+    title: t.context("action")`Flip`,
+    summary: t.context("action")`Flip ${argument("axis")}`,
+    icon: "flip-horizontal",
+    category: t.context("title")`Canvas`,
+    keybinding: [
+        { keys: "shift+h", input: { axis: "horizontal" } },
+        { keys: "shift+v", input: { axis: "vertical" } },
+    ],
+    input: { axis: AXES },
 });

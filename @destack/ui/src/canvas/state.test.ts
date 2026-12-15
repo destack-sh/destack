@@ -1,38 +1,89 @@
+import { present } from "@destack/schema";
 import { expect, test } from "@destack/test";
+import { ObjectReference } from "@destack/sync";
 import { createRoot } from "@destack/view";
-import { type CanvasDraft, type CanvasForm, type CanvasShape, CanvasState } from "./state.ts";
+import {
+    type CanvasChange,
+    type CanvasDraft,
+    type CanvasForm,
+    type CanvasShape,
+    CanvasState,
+} from "./state.ts";
 
 /** The look every shape of these tests takes. */
-const LOOK = { color: "gray", fill: "none", dash: "solid", stroke: "medium" } as const;
+const LOOK = {
+    color: "gray",
+    fill: "none",
+    dash: "solid",
+    stroke: "medium",
+    text: "medium",
+} as const;
 
 /** Build a shape at the top or in a parent. */
 function shapeOf(id: string, parent: string | null, form: CanvasForm, x = 0): CanvasShape {
     return { id, parent, x, y: 0, rotation: 0, isLocked: false, style: LOOK, label: id, form };
 }
 
+/** Round a length or angle to thousandths, past the drift of turning by sines. */
+function rounded(value: number): number {
+    return Math.round(value * 1000) / 1000;
+}
+
 /** The box form the tests draw. */
 const BOX: CanvasForm = { kind: "box", width: 40, height: 40, outline: "rectangle" };
 
-/** Run a canvas over some shapes, recording what it tells its owner. */
+/** Run a canvas over some shapes, recording each change it tells its owner, and its parts. */
 function canvasOf(shapes: readonly CanvasShape[]) {
+    const writes: CanvasChange[] = [];
     const orders: [string, string | null][] = [];
     const drafts: CanvasDraft[] = [];
     const changes: CanvasShape[] = [];
+    const deletes: (readonly string[])[] = [];
+    const identifiers = [1, 2, 3, 4, 5, 6, 7, 8].map((count) => `copy-${String(count)}`);
     const canvas = createRoot(
         () =>
             new CanvasState({
                 shapes,
-                onShapeOrder: (id, after) => orders.push([id, after]),
-                onShapeCreate: (draft) => {
-                    drafts.push(draft);
-
-                    return `copy-${String(drafts.length)}`;
+                newId: () => present(identifiers.shift(), "a new shape identifier"),
+                onShapesChange: (change) => {
+                    // record the change, and each of its parts
+                    writes.push(change);
+                    orders.push(
+                        ...change.moves.map(({ id, after }): [string, string | null] => [
+                            id,
+                            after,
+                        ]),
+                    );
+                    drafts.push(...change.added.map(({ id: _id, ...draft }) => draft));
+                    changes.push(...change.updated);
+                    if (change.removed.length > 0) {
+                        deletes.push(change.removed);
+                    }
                 },
-                onShapeChange: (shape) => changes.push(shape),
             }),
     );
 
-    return { canvas, orders, drafts, changes };
+    return { canvas, writes, orders, drafts, changes, deletes };
+}
+
+/** Lock shapes once selected, answering each change's lock. */
+function lockedOf(shapes: readonly CanvasShape[]) {
+    // select them all and lock
+    const { canvas, changes } = canvasOf(shapes);
+    canvas.select(shapes.map(({ id }) => id));
+    canvas.lock();
+
+    return changes.map(({ id, isLocked }) => [id, isLocked]);
+}
+
+/** Act on shapes once selected, answering each change's left edge. */
+function movedOf(shapes: readonly CanvasShape[], act: (canvas: CanvasState) => void) {
+    // select them all and act
+    const { canvas, changes } = canvasOf(shapes);
+    canvas.select(shapes.map(({ id }) => id));
+    act(canvas);
+
+    return changes.map(({ id, x }) => [id, x]);
 }
 
 test("arrange the selection forward, backward, and to either end among its siblings", () => {
@@ -67,6 +118,23 @@ test("arrange the selection forward, backward, and to either end among its sibli
         lastForward: [],
         firstBack: [],
     });
+});
+
+test("duplicate an embed with the whole reference of its object", () => {
+    // embed a task and copy it
+    const object = ObjectReference.parse({
+        packageId: "package-01996ab0-0000-7000-8000-000000000001",
+        type: "task",
+        scope: "space-01996ab0-0000-7000-8000-000000000320",
+        id: "task-01996ab0-0000-7000-8000-000000000002",
+    });
+    const embed: CanvasForm = { kind: "embed", width: 240, height: 80, object };
+    const { canvas, drafts } = canvasOf([shapeOf("card", null, embed)]);
+    canvas.select(["card"]);
+    canvas.duplicate();
+
+    // the copy embeds the same object
+    expect(drafts.map(({ form }) => form)).toEqual([embed]);
 });
 
 test("duplicate a frame with its shapes, binding a copied arrow to the copies", () => {
@@ -152,4 +220,335 @@ test("settle drawn and moved shapes on whole canvas pixels", () => {
         { x: 10, y: 21, form: { kind: "box", width: 259, height: 91, outline: "rectangle" } },
     ]);
     expect(changes.map(({ id, x, y }) => ({ id, x, y }))).toEqual([{ id: "a", x: 4, y: -1 }]);
+});
+
+test("snap a moved box to the edges and middles of another, showing the lines it meets", () => {
+    const { canvas } = canvasOf([shapeOf("a", null, BOX)]);
+
+    // move a box beside the other, then far from it
+    const snap = canvas.snapper(new Set());
+    const near = snap({ x: 46, y: 3, width: 40, height: 40 });
+    const far = snap({ x: 200, y: 200, width: 40, height: 40 });
+
+    // the near box meets the other's right edge and all its level lines, the far one nothing
+    expect({ near, far }).toEqual({
+        near: {
+            by: { x: -6, y: -3 },
+            guides: [
+                { axis: "x", at: 40, from: 0, to: 40 },
+                { axis: "y", at: 0, from: 0, to: 80 },
+                { axis: "y", at: 20, from: 0, to: 80 },
+                { axis: "y", at: 40, from: 0, to: 80 },
+            ],
+        },
+        far: { by: { x: 0, y: 0 }, guides: [] },
+    });
+});
+
+test("turn a shape around a point, its bounds around its turned corners", () => {
+    const { canvas, changes } = canvasOf([shapeOf("a", null, BOX)]);
+
+    // read the box turned an eighth, then turn it a quarter around the origin
+    const bounds = canvas.bounds({ ...shapeOf("a", null, BOX), rotation: Math.PI / 4 });
+    canvas.rotate([shapeOf("a", null, BOX)], { x: 0, y: 0 }, Math.PI / 2);
+    canvas.commit();
+
+    // the eighth spans the box's diagonal, and the quarter carries the box left of the origin
+    const diagonal = 40 * Math.SQRT2;
+    expect({
+        bounds: { width: rounded(bounds.width), height: rounded(bounds.height) },
+        changes: changes.map(({ x, y, rotation }) => ({ x, y, rotation: rounded(rotation) })),
+    }).toEqual({
+        bounds: { width: rounded(diagonal), height: rounded(diagonal) },
+        changes: [{ x: -40, y: 0, rotation: rounded(Math.PI / 2) }],
+    });
+});
+
+test("resize from a corner, keeping the ratio with Shift and the turned shape's far corner", () => {
+    const wide: CanvasForm = { kind: "box", width: 40, height: 20, outline: "rectangle" };
+    const resized = (rotation: number, point: { x: number; y: number }, isKept: boolean) => {
+        const shape = { ...shapeOf("a", null, wide), rotation };
+        const { canvas, changes } = canvasOf([shape]);
+        canvas.resize(shape, canvas.box(shape), "bottom-right", point, isKept);
+        canvas.commit();
+
+        return changes.map(({ x, y, form }) => ({ x, y, form }));
+    };
+
+    // drag the corner of an upright box freely, then keeping its ratio, then of a box half turned
+    expect({
+        free: resized(0, { x: 100, y: 30 }, false),
+        kept: resized(0, { x: 100, y: 30 }, true),
+        turned: resized(Math.PI, { x: -10, y: -10 }, false),
+    }).toEqual({
+        free: [{ x: 0, y: 0, form: { ...wide, width: 100, height: 30 } }],
+        kept: [{ x: 0, y: 0, form: { ...wide, width: 100, height: 50 } }],
+        // the turned box keeps its far corner at (40, 20) and grows up and left
+        turned: [{ x: -10, y: -10, form: { ...wide, width: 50, height: 30 } }],
+    });
+});
+
+test("group shapes in their place, and ungroup them where they stood", () => {
+    // group two boxes in front of a third
+    const back = shapeOf("back", null, BOX, 300);
+    const grouped = canvasOf([shapeOf("a", null, BOX, 20), shapeOf("b", null, BOX, 100), back]);
+    grouped.canvas.select(["a", "b"]);
+    grouped.canvas.group();
+
+    // ungroup a group standing at (10, 20)
+    const group = { ...shapeOf("g", null, { kind: "group" }, 10), y: 20 };
+    const ungrouped = canvasOf([group, shapeOf("c", "g", BOX, 5)]);
+    ungrouped.canvas.select(["g"]);
+    ungrouped.canvas.ungroup();
+
+    // the group starts at the boxes' top left, which move inside it, drawn at the back
+    expect({
+        grouped: {
+            drafts: grouped.drafts.map(({ parent, x, y, form }) => ({ parent, x, y, form })),
+            changes: grouped.changes.map(({ id, parent, x }) => ({ id, parent, x })),
+            orders: grouped.orders,
+        },
+        ungrouped: {
+            changes: ungrouped.changes.map(({ id, parent, x, y }) => ({ id, parent, x, y })),
+            deletes: ungrouped.deletes,
+        },
+    }).toEqual({
+        grouped: {
+            drafts: [{ parent: null, x: 20, y: 0, form: { kind: "group" } }],
+            changes: [
+                { id: "a", parent: "copy-1", x: 0 },
+                { id: "b", parent: "copy-1", x: 80 },
+            ],
+            orders: [["copy-1", null]],
+        },
+        ungrouped: {
+            changes: [{ id: "c", parent: null, x: 15, y: 20 }],
+            deletes: [["g"]],
+        },
+    });
+});
+
+test("write each gesture as one change", () => {
+    const shapes = ["a", "b", "c"].map((id, index) => shapeOf(id, null, BOX, 40 * index));
+    const count = (act: (canvas: CanvasState) => void) => {
+        // select both boxes and act, counting the changes told
+        const { canvas, writes } = canvasOf(shapes);
+        canvas.select(["a", "b"]);
+        act(canvas);
+
+        return writes.length;
+    };
+
+    // group, duplicate, flip, remove and raise two of three shapes, each in one change
+    expect([
+        count((canvas) => canvas.group()),
+        count((canvas) => canvas.duplicate()),
+        count((canvas) => canvas.flip("horizontal")),
+        count((canvas) => canvas.remove(["a", "b"])),
+        count((canvas) => canvas.arrange("front")),
+    ]).toEqual([1, 1, 1, 1, 1]);
+});
+
+test("scale a selection by the box around it, a group's shapes and a stroke's points with it", () => {
+    // select a box, a stroke and a group of one box side by side, 240 wide
+    const stroke: CanvasForm = {
+        kind: "stroke",
+        points: [0, 0, 0.5, 40, 40, 0.5],
+        isClosed: false,
+        pen: "ink",
+    };
+    const { canvas, changes } = canvasOf([
+        shapeOf("a", null, BOX),
+        shapeOf("s", null, stroke, 100),
+        shapeOf("g", null, { kind: "group" }, 200),
+        shapeOf("c", "g", BOX),
+    ]);
+    canvas.select(["a", "s", "g"]);
+    const from = canvas.movable(canvas.selection());
+    const before = { x: 0, y: 0, width: 240, height: 40 };
+
+    // drag the right side twice as far
+    canvas.scale(from, before, "right", { x: 480, y: 20 }, false);
+    canvas.commit();
+
+    // each place and width doubles across, the heights stay
+    expect(changes.map(({ id, x, form }) => ({ id, x, form }))).toEqual([
+        { id: "a", x: 0, form: { ...BOX, width: 80 } },
+        { id: "s", x: 200, form: { ...stroke, points: [0, 0, 0.5, 80, 40, 0.5] } },
+        { id: "g", x: 400, form: { kind: "group" } },
+        { id: "c", x: 0, form: { ...BOX, width: 80 } },
+    ]);
+});
+
+test("erase a shape by its outermost group, past locked ones, and remove them at the end", () => {
+    // draw a group of one box in a group, a locked box and a free box
+    const { canvas, deletes } = canvasOf([
+        shapeOf("outer", null, { kind: "group" }),
+        shapeOf("inner", "outer", { kind: "group" }),
+        shapeOf("a", "inner", BOX),
+        { ...shapeOf("held", null, BOX), isLocked: true },
+        shapeOf("b", null, BOX),
+    ]);
+
+    // pass over the grouped box twice, the locked box and the free box
+    for (const id of ["a", "a", "held", "b"]) {
+        canvas.erase(id);
+    }
+    const erasing = canvas.erasing();
+    canvas.remove(erasing);
+
+    // the outer group and the free box go, once each
+    expect({ erasing, deletes, after: canvas.erasing() }).toEqual({
+        erasing: ["outer", "b"],
+        deletes: [["outer", "b"]],
+        after: [],
+    });
+});
+
+test("flip a selection across its middle, mirroring strokes, arrow ends and bends", () => {
+    // draw two boxes 140 apart joined by a bent arrow, and a stroke between them
+    const arrow: CanvasForm = {
+        kind: "arrow",
+        start: { kind: "bound", shape: "a", anchor: { x: 1, y: 0.5 } },
+        end: { kind: "bound", shape: "b", anchor: { x: 0, y: 0.5 } },
+        bend: 10,
+        startHead: "none",
+        endHead: "arrow",
+    };
+    const stroke: CanvasForm = {
+        kind: "stroke",
+        points: [0, 0, 0.5, 20, 0, 0.5],
+        isClosed: false,
+        pen: "ink",
+    };
+    const { canvas, changes } = canvasOf([
+        shapeOf("a", null, BOX),
+        shapeOf("b", null, BOX, 100),
+        shapeOf("line", null, arrow),
+        shapeOf("s", null, stroke, 60),
+    ]);
+    canvas.select(["a", "b", "line", "s"]);
+    canvas.flip("horizontal");
+
+    // the boxes swap sides, the stroke runs back from its mirrored start, the arrow bends the other way
+    expect(changes.map(({ id, x, form }) => ({ id, x, form }))).toEqual([
+        { id: "a", x: 100, form: BOX },
+        { id: "b", x: 0, form: BOX },
+        {
+            id: "line",
+            x: 140,
+            form: {
+                ...arrow,
+                start: { kind: "bound", shape: "a", anchor: { x: 0, y: 0.5 } },
+                end: { kind: "bound", shape: "b", anchor: { x: 1, y: 0.5 } },
+                bend: -10,
+            },
+        },
+        { id: "s", x: 80, form: { ...stroke, points: [0, 0, 0.5, -20, 0, 0.5] } },
+    ]);
+});
+
+test("show a box in the middle of the view, no closer than its own size", () => {
+    const { canvas } = canvasOf([]);
+    const view = { x: 0, y: 0, width: 1000, height: 800 };
+
+    // show a small box at its size, and a wide one shrunk to the view
+    canvas.show({ x: 100, y: 100, width: 40, height: 40 }, view);
+    const small = canvas.camera();
+    canvas.show({ x: 0, y: 0, width: 4000, height: 100 }, view);
+    const wide = canvas.camera();
+
+    // the small box's middle lands in the view's, the wide one fits its width within the margins
+    expect({
+        small,
+        wide: { x: rounded(wide.x), y: rounded(wide.y), zoom: rounded(wide.zoom) },
+    }).toEqual({
+        small: { x: 380, y: 280, zoom: 1 },
+        wide: { x: 64, y: 389.1, zoom: 0.218 },
+    });
+});
+
+test("lock the selection, and unlock it once all of it is locked", () => {
+    const free = shapeOf("free", null, BOX);
+    const held = { ...shapeOf("held", null, BOX), isLocked: true };
+
+    // a mixed selection locks, a locked one unlocks
+    expect({ mixed: lockedOf([free, held]), all: lockedOf([held]) }).toEqual({
+        mixed: [["free", true]],
+        all: [["held", false]],
+    });
+});
+
+test("align the selection to an edge or middle, and spread it with equal gaps", () => {
+    const pair = [shapeOf("a", null, BOX), shapeOf("b", null, BOX, 100)];
+    const row = [
+        shapeOf("a", null, BOX),
+        shapeOf("b", null, BOX, 30),
+        shapeOf("c", null, BOX, 200),
+    ];
+
+    // right edges meet at 140, middles at 70, and the middle box lands 60 after the first
+    expect({
+        right: movedOf(pair, (canvas) => canvas.align("right")),
+        center: movedOf(pair, (canvas) => canvas.align("center")),
+        spread: movedOf(row, (canvas) => canvas.distribute("horizontal")),
+    }).toEqual({
+        right: [["a", 100]],
+        center: [
+            ["a", 50],
+            ["b", 50],
+        ],
+        spread: [["b", 100]],
+    });
+});
+
+test("copy shapes to a clipboard and paste them a step on, or text in the middle", () => {
+    // copy a box and an arrow from it to a shape left behind
+    const arrow: CanvasForm = {
+        kind: "arrow",
+        start: { kind: "bound", shape: "a", anchor: { x: 0.5, y: 0.5 } },
+        end: { kind: "bound", shape: "o", anchor: { x: 0.5, y: 0.5 } },
+        bend: 0,
+        startHead: "none",
+        endHead: "arrow",
+    };
+    const shapes = [shapeOf("a", null, BOX, 10), shapeOf("o", null, BOX, 200)];
+    const { canvas } = canvasOf([...shapes, shapeOf("line", null, arrow)]);
+    const clipboard = new Map<string, string>();
+    const transfer = {
+        setData: (type: string, value: string) => void clipboard.set(type, value),
+        getData: (type: string) => clipboard.get(type) ?? "",
+    };
+    canvas.select(["a", "line"]);
+    const isCopied = canvas.copy(transfer);
+
+    // paste them into another canvas, then paste plain text
+    const pasted = canvasOf([]);
+    pasted.canvas.paste(transfer);
+    const written = canvasOf([]);
+    written.canvas.paste({ getData: (type) => (type === "text/plain" ? " Ship it \n" : "") });
+
+    // the box lands a step on, its arrow bound to the copy and freed where it met the other
+    expect({
+        isCopied,
+        text: clipboard.get("text/plain"),
+        pasted: pasted.drafts.map(({ x, y, form }) => ({ x, y, form })),
+        written: written.drafts.map(({ x, y, label, form }) => ({ x, y, label, form })),
+    }).toEqual({
+        isCopied: true,
+        text: "a\nline",
+        pasted: [
+            { x: 18, y: 8, form: BOX },
+            {
+                x: 8,
+                y: 8,
+                form: {
+                    ...arrow,
+                    start: { kind: "bound", shape: "copy-1", anchor: { x: 0.5, y: 0.5 } },
+                    end: { kind: "free", point: { x: 192, y: 20 } },
+                },
+            },
+        ],
+        written: [{ x: -120, y: -12, label: "Ship it", form: { kind: "text", width: 240 } }],
+    });
 });

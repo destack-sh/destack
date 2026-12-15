@@ -1,16 +1,18 @@
-import type { CanvasPoint } from "./state.ts";
+import type { CanvasPen, CanvasPoint } from "./state.ts";
 
 /** How far each point eases toward the pen, of the way left, 0.5 smoothing a hand's jitter. */
 const STREAMLINE = 0.5;
 
-/** How much pressure thins the pen: 0 keeps its size, 1 takes it to nothing at no pressure. */
-const THINNING = 0.6;
-
 /** How fast a simulated pressure follows the pen's speed, per point. */
 const PRESSURE_RATE = 0.275;
 
-/** The distance in pen sizes over which each end tapers to a point. */
-const TAPER = 2;
+/** Each pen's width in lines, its thinning and its taper, as common whiteboard pens draw. */
+const PENS = {
+    // ink two lines wide, thinned by pressure, each end tapered over two pen sizes
+    ink: { width: 2, thinning: 0.6, taper: 2 },
+    // a highlighter four times as wide, even under any pressure, with round untapered ends
+    highlighter: { width: 8, thinning: 0, taper: 0 },
+} as const satisfies Record<CanvasPen, { width: number; thinning: number; taper: number }>;
 
 /** The share of its radius a pen keeps at the tip of a taper, so each end stays visible. */
 const TIP = 0.15;
@@ -22,10 +24,18 @@ const CAP_STEPS = 8;
 export class Ink {
     /** The pen's width at half pressure. */
     readonly size: number;
+    /** How much pressure thins the pen, 0 keeping its size. */
+    readonly thinning: number;
+    /** The distance in pen sizes over which each end tapers, 0 for flat ends. */
+    readonly taper: number;
 
-    /** Make a pen of a width. */
-    constructor(size: number) {
-        this.size = size;
+    /** Make a pen of a kind for lines of a width. */
+    constructor(line: number, pen: CanvasPen) {
+        // take the pen's width, thinning and taper
+        const { width, thinning, taper } = PENS[pen];
+        this.size = line * width;
+        this.thinning = thinning;
+        this.taper = taper;
     }
 
     /** Read the outline a stroke's points leave, as x, y and pressure triples. */
@@ -118,15 +128,17 @@ export class Ink {
             along.push((along.at(-1) ?? 0) + step);
         }
         const length = along.at(-1) ?? 0;
-        const taper = this.size * TAPER;
+        const taper = this.size * this.taper;
+        const eased = (distance: number) =>
+            taper === 0 ? 1 : easeOut(Math.min(1, distance / taper));
 
         // thin by pressure, then ease to a point over each end's taper
         return points.map((point, index) => {
             // thin the half width by pressure, and ease it by distance from either end
-            const thinned = (this.size / 2) * (1 - THINNING * (1 - point.pressure * 2) * 0.5);
+            const thinned = (this.size / 2) * (1 - this.thinning * (1 - point.pressure * 2) * 0.5);
             const distance = along[index] ?? 0;
-            const fromStart = easeOut(Math.min(1, distance / taper));
-            const fromEnd = easeOut(Math.min(1, (length - distance) / taper));
+            const fromStart = eased(distance);
+            const fromEnd = eased(length - distance);
 
             return thinned * Math.max(TIP, Math.min(fromStart, fromEnd));
         });
