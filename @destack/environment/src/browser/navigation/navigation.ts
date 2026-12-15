@@ -38,6 +38,8 @@ export interface Navigation {
     readonly currentEntry: NavigationEntry;
     /** Go to a URL within the document, adding or replacing an entry. */
     readonly navigate: (url: string, options?: NavigateOptions) => void;
+    /** Replace the current entry's state at the same URL and key, as `updateCurrentEntry`. */
+    readonly updateCurrentEntry: (options: { readonly state: unknown }) => void;
     /** Load a URL as a new document, as `Location.assign`. */
     readonly assign: (url: string) => void;
     /** Load a URL as a new document in place of the current entry, as `Location.replace`. */
@@ -92,6 +94,13 @@ class BrowserNavigation implements Navigation {
             history.pushState(pushed, "", url);
         }
         this.#emit(options.history ?? "push");
+    }
+
+    /** Replace the current entry's state at the same URL, key and position. */
+    updateCurrentEntry(options: { readonly state: unknown }): void {
+        const { key, index } = BrowserNavigation.#read();
+        history.replaceState({ key, index, state: options.state }, "");
+        this.#emit("replace");
     }
 
     /** Load a URL as a new document. */
@@ -227,6 +236,13 @@ export class MemoryNavigation implements Navigation {
         this.#emit(options.history ?? "push");
     }
 
+    /** Replace the current entry's state at the same URL and key. */
+    updateCurrentEntry(options: { readonly state: unknown }): void {
+        const entry = present(this.#entries[this.#index], "the current history entry");
+        this.#entries[this.#index] = { ...entry, state: options.state };
+        this.#emit("replace");
+    }
+
     /** Load a URL as a new document: a new entry, recorded among the loads. */
     assign(url: string): void {
         this.navigate(url);
@@ -331,6 +347,7 @@ export const Navigation = {
         return {
             currentEntry: { url, key: RENDERED_KEY, index: 0, state: undefined },
             navigate: refuse,
+            updateCurrentEntry: refuse,
             assign: refuse,
             replace: refuse,
             reload: refuse,
