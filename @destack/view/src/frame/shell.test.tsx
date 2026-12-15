@@ -288,7 +288,7 @@ test("answer the shell's prompt through the page's own", async () => {
     });
 });
 
-test("show a mounted panel the entry its frame kept before it connected", async () => {
+test("show a mounted panel the entry its frame kept, and the objects kept in it later", async () => {
     // keep the tab's entry on a panel's frame, then connect the mounted panel over a port
     const element = document.createElement("div");
     document.body.append(element);
@@ -328,9 +328,23 @@ test("show a mounted panel the entry its frame kept before it connected", async 
 
     // follow the kept entry, as the screens of the same tab do
     await vi.waitFor(() => expect(shell.navigation.currentEntry.key).toBe("entry-2"));
-    expect(shell.navigation.currentEntry.url).toBe(
-        "https://tasks.example.test/main/task-1?category=main&panel=inspector",
-    );
+
+    // follow the objects the tab's screen kept in the same entry afterwards
+    const changes: unknown[] = [];
+    using _listening = shell.navigation.on((change) => void changes.push(change.entry.state));
+    frame.show({
+        key: "entry-2",
+        path: "/task-1",
+        index: 1,
+        state: { objects: { task: TASK } },
+        type: "replace",
+    });
+    await vi.waitFor(() => expect(changes).toHaveLength(1));
+
+    expect({ changes, url: shell.navigation.currentEntry.url }).toEqual({
+        changes: [{ objects: { task: TASK } }],
+        url: "https://tasks.example.test/main/task-1?category=main&panel=inspector",
+    });
 });
 
 test("connect a mounted app to its frame over a port, focus staying in its element", async () => {

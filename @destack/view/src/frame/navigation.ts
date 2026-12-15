@@ -5,6 +5,7 @@ import type {
     NavigationEntry,
 } from "@destack/environment/browser";
 import type { ViewPath } from "@destack/package/manifest";
+import { canonicalize } from "@destack/schema";
 import { LocationState } from "../location/location.ts";
 import { ViewHost } from "../page/context.ts";
 import type { FrameEntry } from "./method.ts";
@@ -114,10 +115,10 @@ export class FrameNavigation implements Navigation {
             url.searchParams.set(name, value);
         }
 
-        // tell each listener, unless it is the entry shown
-        const isSame =
-            url.href === this.#entry.url && key === this.#entry.key && index === this.#entry.index;
-        this.#entry = { url: url.href, key, index, state };
+        // tell each listener, unless it is the entry shown with the same objects
+        const next = { url: url.href, key, index, state };
+        const isSame = canonicalize(next) === canonicalize(this.#entry);
+        this.#entry = next;
         if (!isSame) {
             for (const listener of this.#listeners) {
                 listener({ entry: this.#entry, type });
