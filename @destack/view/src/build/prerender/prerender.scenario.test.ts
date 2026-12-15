@@ -135,22 +135,22 @@ test("prerender static pages", async () => {
         }),
     );
 
-    // list the browser scripts carrying the site's origin, which only its build reads
+    // list the browser scripts that contain the site's origin
     const browserScripts = [...distributed].filter(
         (path) => path.startsWith("output/browser/") && path.endsWith(".js"),
     );
-    const carrying = [];
+    const withOrigin = [];
     for (const path of browserScripts) {
         const text = new TextDecoder().decode(await build.load(path));
         if (text.includes("https://example.test")) {
-            carrying.push(path);
+            withOrigin.push(path);
         }
     }
     expect({
         outputs: Object.keys(build.manifest.outputs).toSorted(),
         render: view?.render,
         isEntryDistributed: view === undefined ? false : distributed.has(view.entrypoint),
-        carrying,
+        withOrigin,
         pages,
         sitemap: await read("sitemap.xml"),
         favicon: new TextDecoder().decode(await build.load("output/browser/public/favicon.svg")),
@@ -162,9 +162,8 @@ test("prerender static pages", async () => {
         outputs: ["browser", "bun"],
         render: { mode: "static" },
         isEntryDistributed: true,
-        carrying: [],
-        // render each page in German below its tag, as the package ships a German catalog,
-        //  the not-found title from the view library's catalog
+        withOrigin: [],
+        // render each page again in German below /de
         pages: [
             {
                 path: "index.html",
