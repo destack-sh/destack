@@ -7,7 +7,7 @@ import { Loading } from "../solid/loading.ts";
 import type { Localization } from "@destack/locale";
 import { DEFAULT_DISPLAY, type Display, Theme } from "@destack/theme";
 import { destackTheme } from "@destack/theme/declare";
-import { type Accessor, createMemo } from "solid-js";
+import { type Accessor, createEffect, createMemo } from "solid-js";
 import { keybindings, sources } from "../palette/setting.ts";
 import { useSetting } from "../scope/scope.ts";
 import {
@@ -93,13 +93,30 @@ export function ViewRoot(properties: ViewRootProperties): JSX.Element {
         createComponent(LocaleContext, {
             value: properties.localization,
             get children() {
-                // show a failure of the page's parts, such as an ended session
+                // show a page failure in the package's theme
+                const isMounted = properties.mount?.host?.kind === "mount";
                 return createComponent(Errored, {
-                    fallback: (thrown: () => unknown, reset: () => void) =>
-                        createComponent(ViewErrored, {
-                            failure: ViewState.report(thrown()),
-                            retry: reset,
-                        }),
+                    fallback: (thrown: () => unknown, reset: () => void) => {
+                        // style the document in the package's theme when the page owns it
+                        createEffect(
+                            () => properties.theme,
+                            (shown) => {
+                                if (!isMounted) {
+                                    shown.apply(document.documentElement.style, DEFAULT_DISPLAY);
+                                }
+                            },
+                        );
+
+                        return createComponent(ThemeContext, {
+                            value: () => properties.theme,
+                            get children() {
+                                return createComponent(ViewErrored, {
+                                    failure: ViewState.report(thrown()),
+                                    retry: reset,
+                                });
+                            },
+                        });
+                    },
                     get children() {
                         return style();
                     },

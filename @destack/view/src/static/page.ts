@@ -7,13 +7,14 @@ import type { Theme } from "@destack/theme";
 import { IconLibrary, IconSprite, type IconSpriteTarget } from "@destack/icon";
 import type { PageDeclarations } from "../page/view.ts";
 import { themeOf } from "@destack/theme/declare";
-import { createComponent, lazy, NoHydration } from "solid-js";
+import { createComponent, createEffect, lazy, NoHydration } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import type { LazyComponent, View } from "../declare/view.ts";
 import type { ViewMount } from "../page/context.ts";
 import { LOG_PARAMETER } from "../declare/context.ts";
 import { ActionRegistry } from "../page/action.ts";
 import { ViewContent, ViewRoot, type ViewRootProperties } from "../page/mount.ts";
+import { useDisplay, useTheme } from "../page/theme.ts";
 import { ViewDocument } from "./document.tsx";
 import { IslandContext, IslandPage } from "./island.tsx";
 
@@ -72,6 +73,14 @@ export class ViewPage {
             ...root,
             mount,
             get children() {
+                // style the document in the shown theme and display
+                const theme = useTheme();
+                const display = useDisplay();
+                createEffect(
+                    () => ({ shown: theme(), at: display() }),
+                    ({ shown, at }) => shown.apply(document.documentElement.style, at),
+                );
+
                 return createComponent(ViewContent, { view });
             },
         });
