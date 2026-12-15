@@ -1058,7 +1058,7 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
         const { source } = this;
         const target = this.type === "reference" ? this.target?.() : undefined;
         if (target !== undefined) {
-            return { kind: "object", types: [target] };
+            return { kind: "object", types: [target.typeReference] };
         } else if (this.types !== undefined) {
             return { kind: "object", types: Field.#objectTypes(this.types) };
         } else if (this.choices !== undefined) {
@@ -1126,13 +1126,21 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
             this.type === "reference" && this.target !== undefined ? this.within : undefined;
         const type: ActionType =
             valueType.kind === "object"
-                ? { ...valueType, source: "picked", where: undefined, within, under: undefined }
+                ? {
+                      ...valueType,
+                      source: "picked",
+                      where: undefined,
+                      within,
+                      under: undefined,
+                      initial: undefined,
+                  }
                 : valueType;
         const declared = this.isDefault ? "default" : this.required ? "required" : "optional";
+        const target = this.type === "reference" ? this.target?.() : undefined;
 
         return new ActionInput({
             name,
-            label: this.label,
+            label: this.label ?? target?.title,
             presence: presence ?? declared,
             type,
             icon: this.icon,
@@ -1882,7 +1890,9 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
     }
 
     /** Read the object types a reference to several types names, any type for none. */
-    static #objectTypes(declared: readonly (ObjectType | Policy)[]): readonly ObjectType[] | "any" {
+    static #objectTypes(
+        declared: readonly (ObjectType | Policy)[],
+    ): readonly ObjectTypeReference[] | "any" {
         // refuse a type known only by its policy, whose objects an input cannot read
         const types = declared.map((each) => {
             if (each instanceof Policy) {
@@ -1891,7 +1901,7 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
                 );
             }
 
-            return each;
+            return each.typeReference;
         });
 
         return types.length === 0 ? "any" : types;

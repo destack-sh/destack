@@ -12,7 +12,7 @@ import type { ObjectTypeReference } from "@destack/sync";
 import { Casing } from "../object/name.ts";
 import { type MethodMessage, TITLE_MESSAGES } from "../method/message.ts";
 import type { ObjectType } from "../object/object.ts";
-import type { ActionCall } from "./call.ts";
+import { ActionCall } from "./call.ts";
 import type { ActionContext } from "./template.ts";
 import type { ActionDescription } from "./description.ts";
 import { ActionInput } from "./input.ts";
@@ -237,11 +237,16 @@ export class Action<Inputs extends ActionInputs = ActionInputs> {
         description: ActionDescription,
         typeOf: (reference: ObjectTypeReference) => ObjectType,
     ): Action {
-        // find the type it calls, and the types its inputs take
+        // read its call on the type it calls
         const { package: owner, call, inputs = [], keybindings = [], ...definition } = description;
-        const type =
-            call === undefined ? undefined : typeOf({ packageId: call.packageId, type: call.type });
-        const described = call === undefined ? undefined : type?.describedCall(name, call, typeOf);
+        const actionCall =
+            call === undefined
+                ? undefined
+                : ActionCall.from(
+                      name,
+                      typeOf({ packageId: call.packageId, type: call.type }),
+                      call,
+                  );
 
         return new Action(
             owner,
@@ -253,8 +258,8 @@ export class Action<Inputs extends ActionInputs = ActionInputs> {
                     input,
                 })),
             },
-            described,
-            described?.inputs ?? inputs.map((each) => ActionInput.from(each, typeOf)),
+            actionCall,
+            actionCall?.inputs ?? inputs.map((each) => ActionInput.from(each)),
         );
     }
 }

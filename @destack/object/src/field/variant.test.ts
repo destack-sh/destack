@@ -1,8 +1,8 @@
 import { principal } from "@destack/access";
 import { eq } from "@destack/db";
 import { argument, plural, t } from "@destack/locale";
-import { present, schema } from "@destack/schema";
-import { ObjectTypeReference, Scope } from "@destack/sync";
+import { schema } from "@destack/schema";
+import { Scope } from "@destack/sync";
 import { expect, test } from "@destack/test";
 import { ActionInput, defineObject, definePackage, field, shareable } from "../index.ts";
 import objectPackage from "../package.ts";
@@ -236,7 +236,7 @@ test("take structs and variants as inputs of their members", () => {
     // describe the position and the form as clients read them, and read them back
     const position = shape.fields.position.actionInput("position");
     const form = shape.fields.form.actionInput("form");
-    const back = [position, form].map((input) => ActionInput.from(input.describe(), typeOf));
+    const back = [position, form].map((input) => ActionInput.from(input.describe()));
 
     // take members of their kinds, the kind's own members, and the required ones
     expect({
@@ -319,13 +319,3 @@ test("refuse members without a JSON column or a camelCase key", () => {
         "member 'Width' is invalid: must be a camelCase identifier",
     ]);
 });
-
-/** Find a shape's or a note's type by its reference. */
-function typeOf(reference: ObjectTypeReference) {
-    const key = ObjectTypeReference.key(reference);
-
-    return present(
-        [note, shape].find((each) => ObjectTypeReference.key(each.typeReference) === key),
-        "a type",
-    );
-}

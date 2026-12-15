@@ -83,7 +83,8 @@ import {
 
 import type { AuditAction } from "../audit/action.ts";
 import { Action } from "../declare/action.ts";
-import { ActionCall, type ActionCallDescription } from "../declare/call.ts";
+import { type ActionKeysDefinition, METHOD_KEYBINDINGS } from "../declare/keybinding.ts";
+import { ActionCall } from "../declare/call.ts";
 import { ActionInput } from "../declare/input.ts";
 import { Comparison } from "../filter/comparison.ts";
 import { ObjectFilter } from "../filter/filter.ts";
@@ -196,7 +197,7 @@ import {
     type VerifiableMethodMap,
 } from "../trait/verifiable.ts";
 import { archivable, type ArchivableMethodMap } from "../trait/archivable.ts";
-import { templated } from "../trait/templated.ts";
+import { Templated, type TemplatedMethodMap, templated } from "../trait/templated.ts";
 import {
     numbered,
     Numbered,
@@ -2282,11 +2283,12 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                 presence: "optional",
                 type: {
                     kind: "object",
-                    types: [reference.target],
+                    types: [reference.target.typeReference],
                     source: "picked",
                     where: undefined,
                     within: undefined,
                     under: undefined,
+                    initial: undefined,
                 },
             });
 
@@ -2434,6 +2436,11 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return this.policy.typeReference;
     }
 
+    /** The title of one object of the type, as inputs of its objects read. */
+    get title(): Message {
+        return { ...this.declared.title, values: { count: 1 } };
+    }
+
     /** Whether an identifier identifies one of the type's objects. */
     identifies(id: string): boolean {
         return this.idSchema.safeParse(id).success;
@@ -2533,15 +2540,27 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             TARGET_FIELD,
             ...(route === undefined ? [] : [route]),
         ]);
-        const { kind, key } = this.method(method);
-        const fields = WRITING_KINDS.has(kind) || key !== undefined ? this.fields : {};
+        const { kind, key, inputFields = {} } = this.method(method);
+        const written = WRITING_KINDS.has(kind) || key !== undefined ? this.fields : {};
+        const fields = { ...written, ...inputFields };
         const names = Object.keys(properties).filter((name) => !left.has(name));
 
         return names.map((name) => {
-            // take what the field it writes takes, else what its schema does
+            // take the input of the field it writes, a creation's template, else its schema
             const field = fields[name];
-            const presence = required.includes(name) ? "required" : "optional";
-            if (field === undefined) {
+            // leave a copy's fields to the source's
+            const presence = required.includes(name)
+                ? "required"
+                : kind === "copy"
+                  ? "default"
+                  : "optional";
+            if (
+                name === "template" &&
+                kind === "create" &&
+                this.lifecycle.templated !== undefined
+            ) {
+                return Templated.input(this, presence);
+            } else if (field === undefined) {
                 return ActionInput.ofSchema(name, properties[name] ?? {}, presence);
             }
 
@@ -2572,16 +2591,6 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         template: ActionTemplate,
     ): ActionCall {
         return ActionCall.prepared(name, inputs, template);
-    }
-
-    /** Read the call of an action on the type from its description, finding its inputs' types. */
-    describedCall(
-        this: ObjectType,
-        name: string,
-        description: ActionCallDescription,
-        typeOf: (reference: ObjectTypeReference) => ObjectType,
-    ): ActionCall {
-        return ActionCall.from(name, this, description, typeOf);
     }
 
     /** Prepare an action's call of a method, its values variables where it reads them. */
@@ -2720,15 +2729,16 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         // take the selected objects as the parents, and every other input the method takes
         const parents = new ActionInput({
             name: this.plural,
-            label: undefined,
+            label: this.title,
             presence: "required",
             type: {
                 kind: "object",
-                types: [this],
+                types: [this.typeReference],
                 source: "selected",
                 where: undefined,
                 within: undefined,
                 under: undefined,
+                initial: undefined,
             },
         });
         const { inputs, template } =
@@ -2778,15 +2788,16 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         // pick one of the attachments under the selected objects
         const picked = new ActionInput({
             name: attachment.name,
-            label: undefined,
+            label: attachment.title,
             presence: "required",
             type: {
                 kind: "object",
-                types: [attachment],
+                types: [attachment.typeReference],
                 source: "picked",
                 where: undefined,
                 within: undefined,
                 under: "parent",
+                initial: undefined,
             },
         });
 
@@ -2886,9 +2897,9 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
 
     /** Build a titled method's action, under each selected object of a host where given. */
     action(this: ObjectType, method: string, host?: ObjectType): Action {
-        // call the method on its own, by its title
+        // call the method on its own, by its declared title, else by its kind
         if (host === undefined) {
-            const { title } = this.method(method);
+            const { title = METHOD_TITLES[this.method(method).kind] } = this.method(method);
             if (title === undefined) {
                 throw new TypeError(`method '${method}' of object '${this.name}' has no title`);
             }
@@ -2917,10 +2928,10 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
     }
 
     /** Read the types this host takes at an attachment's field, undefined for any type. */
-    narrowed(attachment: ObjectType, field: string): readonly ObjectType[] | undefined {
+    narrowed(attachment: ObjectType, field: string): readonly ObjectTypeReference[] | undefined {
         const types = this.attachments.find(({ object }) => object.same(attachment))?.types[field];
 
-        return types?.map((type) => (type === "self" ? this : type));
+        return types?.map((type) => (type === "self" ? this : type).typeReference);
     }
 
     /** List the actions calling the attachments' titled methods under each selected object. */
@@ -2995,9 +3006,16 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
 
     /** Build a method's own action, with the method's name on the type. */
     #action(this: ObjectType, method: string, title: Message): Action {
+        // bind the keys of the method's kind, as item actions bind them
         const name = Action.nameOf(this, method);
+        const bindings: Partial<Record<MethodKind, ActionKeysDefinition>> = METHOD_KEYBINDINGS;
+        const keybinding = bindings[this.method(method).kind];
 
-        return new Action(this.package, { name, title }, ActionCall.of(this, method));
+        return new Action(
+            this.package,
+            { name, title, ...(keybinding === undefined ? {} : { keybinding }) },
+            ActionCall.of(this, method),
+        );
     }
 
     /** Report whether a method removes its target for good, which people confirm first. */
@@ -3381,11 +3399,11 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return validated.value;
     }
 
-    /** Decide whether a call is of one of this type's methods. */
-    isTypeOf(call: Pick<Call, "type">): boolean {
+    /** Report whether a reference names this type. */
+    isTypeOf(reference: ObjectTypeReference): boolean {
         return (
-            this.typeReference.packageId === call.type.packageId &&
-            this.typeReference.type === call.type.type
+            this.typeReference.packageId === reference.packageId &&
+            this.typeReference.type === reference.type
         );
     }
 
@@ -3968,7 +3986,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
 
     /** Find the type of a call's method among some types. */
     static find(types: readonly ObjectType[], call: Pick<Call, "type">): ObjectType | undefined {
-        return types.find((type) => type.isTypeOf(call));
+        return types.find((type) => type.isTypeOf(call.type));
     }
 
     /** Resolve a recorded call against the served types, converting input to the served release. */
@@ -5783,6 +5801,7 @@ export type TraitMethods<
 > = TransitionMethodMap<Fields> &
     TrashableMethodMap<TraitOf<Traits, "trashable">> &
     ArchivableMethodMap<TraitPermissionOf<TraitOf<Traits, "archivable">>> &
+    TemplatedMethodMap<TraitOf<Traits, "templated">> &
     ControlledMethodMap<TraitOf<Traits, "controlled">> &
     MoveMethodMap<Fields, TraitOf<Traits, "nested">, TraitOf<Traits, "orderable">> &
     ShareableMethodMap<SharingGateOf<TraitOf<Traits, "shareable">>> &

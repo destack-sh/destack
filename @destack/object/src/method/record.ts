@@ -62,6 +62,7 @@ export const ObjectRecord = {
         const shared = schemas.scope.extend({
             ...schemas.created,
             ...schemas.parent,
+            ...schemas.template,
             ...schemas.replay,
             ...written,
             ...LabelFields,

@@ -5,7 +5,7 @@ import { StateMachine, type StateStage } from "../field/field.ts";
 import { TimeUnit } from "../field/unit.ts";
 import type { ActionInput } from "../declare/input.ts";
 import type { NumberInput } from "../declare/number.ts";
-import type { ObjectType } from "../object/object.ts";
+import type { ObjectTypeReference } from "@destack/sync";
 import { TextSpan } from "../sequence/mark.ts";
 import type { TextSchema } from "../sequence/schema.ts";
 import { Choice } from "./choice.ts";
@@ -41,7 +41,7 @@ export type ValueType =
     | {
           readonly kind: "object";
           /** The types the objects are of, any type for a reference that names none. */
-          readonly types: readonly ObjectType[] | "any";
+          readonly types: readonly ObjectTypeReference[] | "any";
       }
     | {
           readonly kind: "struct";

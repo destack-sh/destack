@@ -1,12 +1,19 @@
 import { type Keyboard, Shortcut, type ShortcutText } from "@destack/locale";
 import { DeclarationKey, DeclarationReference } from "@destack/package/declare";
 import { canonicalize, type JsonObject, JsonValue, schema } from "@destack/schema";
+import type { MethodKind } from "../method/kind.ts";
 
 /** A literal key combination the compiler checks, any for one known at runtime alone. */
 type KeyText<Keys extends string> = string extends Keys ? Shortcut : Keys & ShortcutText<Keys>;
 
 /** One key combination or several, the first shown. */
 type KeyTexts<Keys extends string> = KeyText<Keys> | readonly KeyText<Keys>[];
+
+/** The keys of the built-in methods people run on objects, which item actions share. */
+export const METHOD_KEYBINDINGS = {
+    copy: "mod+d",
+    delete: { key: "delete", mac: ["backspace", "delete"] },
+} as const satisfies Partial<Record<MethodKind, ActionKeysDefinition>>;
 
 /** The key combinations of one binding as a package writes them, the same on Macs unless given. */
 export type ActionKeysDefinition<Keys extends string = Shortcut, Mac extends string = Keys> =

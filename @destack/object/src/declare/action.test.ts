@@ -12,7 +12,7 @@ import {
     schema,
     toJsonSchema,
 } from "@destack/schema";
-import { ObjectReference, Scope } from "@destack/sync";
+import { ObjectReference, ObjectTypeReference, Scope } from "@destack/sync";
 import { expect, expectTypeOf, onTestFinished, refusal, test } from "@destack/test";
 import { ObjectRemote } from "../client/index.ts";
 import { DeviceReplica } from "../device/index.ts";
@@ -45,7 +45,7 @@ import type { CallInput } from "../method/index.ts";
 import type { ConditionOf } from "../query/index.ts";
 import type { ObjectType } from "../object/index.ts";
 import { definePackage } from "./package.ts";
-import { archivable, controlled, nested, presentable, trashable } from "../index.ts";
+import { archivable, controlled, nested, presentable, templated, trashable } from "../index.ts";
 
 /** The declaring package. */
 const notes = PackageVersion.parse({
@@ -218,6 +218,7 @@ test("roundtrip action descriptions", () => {
                     inputs: [
                         {
                             name: "notes",
+                            label: note.title,
                             presence: "required",
                             kind: "object",
                             types: [note.typeReference],
@@ -731,6 +732,26 @@ const issue = defineObject(
     }),
 );
 
+/** Find a type of this file by its reference, as a runner finds its served types. */
+function typeOf(reference: ObjectTypeReference): ObjectType {
+    const types: readonly ObjectType[] = [
+        note,
+        draft,
+        job,
+        task,
+        project,
+        folder,
+        issue,
+        review,
+        team,
+    ];
+
+    return present(
+        types.find((type) => type.isTypeOf(reference)),
+        `the type ${reference.type}`,
+    );
+}
+
 /** Write the calls of an action on values for the person, reading each object's row from some. */
 function invoked(
     action: Action,
@@ -742,6 +763,7 @@ function invoked(
         { values },
         {
             context,
+            typeOf,
             read: async (_type, references) =>
                 rows.filter((row) => references.some(({ id }) => id === row.id)),
         },
@@ -1018,7 +1040,7 @@ test("label method inputs", () => {
     expect(
         ActionCall.of(issue, "edit").inputs.map((each) => [each.name, each.label, each.type.kind]),
     ).toEqual([
-        ["target", undefined, "object"],
+        ["target", issue.title, "object"],
         ["title", t`Title`, "text"],
         ["status", t`Status`, "choice"],
         ["assignee", t`Assignee`, "person"],
@@ -1199,6 +1221,7 @@ test("read variables by name", async () => {
         resolved,
         calls: await call.calls(resolved, {
             context: PERSON,
+            typeOf,
             read: async () => [row],
         }),
     }).toEqual({
@@ -1242,6 +1265,67 @@ test("keep prepared nulls", () => {
     expect(template.bind({ values: { last: "z" }, rows: new Map(), context: PERSON })).toEqual({
         order: ["a", null, "z"],
     });
+});
+
+test("bind item keys on derived actions", () => {
+    // list the keys of each derived action of a page that copies and deletes
+    const page = defineObject(
+        {
+            name: "page",
+            plural: "pages",
+            title: t`${plural(argument("count"), { one: "Page", other: "Pages" })}`,
+            scope: device,
+            fields: { title: field.string() },
+            access: { permissions: { write: none() } },
+        },
+        (method) => ({ create: method.create(), copy: method.copy(), delete: method.delete() }),
+    );
+    const keys = page
+        .actions([{ id: "page-1" }], [], PERSON)
+        .map(({ name, keybindings }) => [name, keybindings.map(({ key, mac }) => [key, mac])]);
+
+    expect(keys).toEqual([
+        ["page.copy", [[["mod+d"], ["mod+d"]]]],
+        ["page.delete", [[["delete"], ["backspace", "delete"]]]],
+    ]);
+});
+
+test("offer saving a templated object as a template", () => {
+    // list the actions of a templated page and the inputs each asks for
+    const page = defineObject(
+        {
+            name: "page",
+            plural: "pages",
+            title: t`${plural(argument("count"), { one: "Page", other: "Pages" })}`,
+            scope: device,
+            fields: { title: field.string() },
+            access: { permissions: { write: none() } },
+            traits: [templated({ by: "write" })],
+        },
+        (method) => ({ create: method.create(), copy: method.copy() }),
+    );
+    const actions = page
+        .actions([{ id: "page-1" }], [], PERSON)
+        .map(({ name, inputs }) => [name, inputs.map((input) => [input.name, input.presence])]);
+
+    // duplicate without asking, and ask a template's title
+    expect(actions).toEqual([
+        [
+            "page.copy",
+            [
+                ["target", "required"],
+                ["title", "default"],
+            ],
+        ],
+        [
+            "page.saveTemplate",
+            [
+                ["target", "required"],
+                ["title", "required"],
+                ["values", "optional"],
+            ],
+        ],
+    ]);
 });
 
 test("offer by object state", () => {
@@ -1551,7 +1635,7 @@ test("read declared variables", async () => {
                 refusal(() =>
                     ActionCall.of(issue, "edit").calls(
                         { values: { target: values.issues } },
-                        { context: PERSON, read: async () => [] },
+                        { context: PERSON, typeOf, read: async () => [] },
                     ),
                 ),
             ),

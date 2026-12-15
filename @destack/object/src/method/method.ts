@@ -1,5 +1,5 @@
 import { Caller, type Creation } from "@destack/access";
-import type { InputObject, InputSchema } from "./input.ts";
+import type { InputFields, InputObject, InputSchema } from "./input.ts";
 import { schema } from "@destack/schema";
 import { type Expression, type JsonCondition, Row, type Table } from "@destack/db";
 import type * as sync from "@destack/sync";
@@ -193,7 +193,7 @@ export type MethodSource =
           readonly arguments: readonly [
               definition: CustomDefinition<
                   string,
-                  InputSchema,
+                  InputSchema | InputFields,
                   schema.Schema,
                   schema.Schema,
                   MethodVisibility,
@@ -250,6 +250,8 @@ export interface Method<Configuration extends MethodConfiguration = MethodConfig
     readonly variants?: OptionOf<Configuration, "variants", never>;
     /** The caller-supplied values beyond columns. */
     readonly input?: OptionOf<Configuration, "input", never>;
+    /** The fields of the input, which label what people give, none for an input of a schema. */
+    readonly inputFields?: InputFields;
     /** The input fields each release computes from earlier input, by introducing release. */
     readonly convert?: Readonly<Record<number, Readonly<Record<string, Expression>>>>;
     /** How often the method runs per key, and whose limit a call counts against. */

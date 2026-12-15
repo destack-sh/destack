@@ -27,11 +27,12 @@ import {
     PageFields,
     RevisionFields,
     type CustomSchema,
-    type InputFields,
+    type InputShape,
     type ColumnFields,
     type WriteFields,
     type IdSchema,
     type ParentFields,
+    type TemplateFields,
     type RowIdSchema,
     type RowParentFields,
     type Procedure,
@@ -42,7 +43,7 @@ import {
     type TargetFields,
     type VariantSchema,
 } from "./procedure.ts";
-import { type InputObject, InputSchema } from "./input.ts";
+import { type InputFields, type InputObject, type InputOf, InputSchema } from "./input.ts";
 import { Casing } from "../object/name.ts";
 import { get, list } from "../query/list.ts";
 import { EventLog } from "../query/event.ts";
@@ -282,7 +283,7 @@ export type MethodTarget = "object" | "id" | "scope";
 /** A custom method's permission, input, output and inverse. */
 export interface CustomDefinition<
     Permission extends string,
-    Input extends InputSchema,
+    Input extends InputSchema | InputFields,
     Output extends schema.Schema,
     Prepared extends schema.Schema,
     Visibility extends MethodVisibility = "client",
@@ -294,7 +295,7 @@ export interface CustomDefinition<
     readonly permission: Permission;
     /** Whether the method stays off public routes, run only by the principals' code. */
     readonly visibility?: Visibility;
-    /** The caller-supplied fields. */
+    /** The caller-supplied fields, as a schema or as labeled fields. */
     readonly input?: Input;
     /** The result, the updated object when absent. */
     readonly output?: Output;
@@ -363,7 +364,7 @@ export type RecordProcedures<Object extends ObjectType, Declaration extends Meth
                 typeof RevisionFields &
                 WriteFields<Object, Declaration, true> &
                 typeof LabelFields &
-                InputFields<Declaration>
+                InputShape<Declaration>
         >,
         RowSchema<Object>
     >;
@@ -418,14 +419,15 @@ type CustomOutput<Object extends ObjectType, Declaration extends Method> = [
     ? RowSchema<Object>
     : NonNullable<Declaration["output"]>;
 
-/** The fields of every creation: scope, chosen identifier, parent, replay, fields and input. */
+/** The fields of every creation: scope, identifier, parent, template, replay, fields and input. */
 type CreateFields<Object extends ObjectType, Declaration extends Method> = ScopeFields<Object> &
     CreationFields<Object> &
     ParentFields<Object> &
+    TemplateFields<Object> &
     ReplayFields<Object> &
     WriteFields<Object, Declaration, false> &
     typeof LabelFields &
-    InputFields<Declaration>;
+    InputShape<Declaration>;
 
 /** The items of a bulk creation, each a creation's chosen identifier, parent and fields. */
 type ItemsSchema<
@@ -1007,7 +1009,7 @@ export class MethodBuilder<
     /** Declare a method reading one object, as tRPC's `query`. */
     query<
         const Permission extends Granted,
-        Input extends InputSchema = never,
+        Input extends InputSchema | InputFields = never,
         Output extends schema.Schema = never,
         Prepared extends schema.Schema = never,
         const Visibility extends MethodVisibility = "client",
@@ -1016,7 +1018,7 @@ export class MethodBuilder<
         return defineMethod<{
             kind: "custom";
             permission: Permission;
-            input: NoInfer<Input>;
+            input: NoInfer<InputOf<Input>>;
             output: NoInfer<Output>;
             prepared: NoInfer<Prepared>;
             mutates: false;
@@ -1030,7 +1032,7 @@ export class MethodBuilder<
     /** Declare a method changing one object, as tRPC's `mutation`. */
     mutation<
         const Permission extends Granted,
-        Input extends InputSchema = never,
+        Input extends InputSchema | InputFields = never,
         Output extends schema.Schema = never,
         Prepared extends schema.Schema = never,
         const Visibility extends MethodVisibility = "client",
@@ -1039,7 +1041,7 @@ export class MethodBuilder<
         return defineMethod<{
             kind: "custom";
             permission: Permission;
-            input: NoInfer<Input>;
+            input: NoInfer<InputOf<Input>>;
             output: NoInfer<Output>;
             prepared: NoInfer<Prepared>;
             mutates: true;
@@ -1053,7 +1055,7 @@ export class MethodBuilder<
     /** Declare a method streaming values from one object or scope over an event iterator. */
     stream<
         const Permission extends Granted,
-        Input extends InputSchema = never,
+        Input extends InputSchema | InputFields = never,
         Output extends schema.Schema = never,
         Prepared extends schema.Schema = never,
         const Visibility extends MethodVisibility = "client",
@@ -1062,7 +1064,7 @@ export class MethodBuilder<
         return defineMethod<{
             kind: "custom";
             permission: Permission;
-            input: NoInfer<Input>;
+            input: NoInfer<InputOf<Input>>;
             output: NoInfer<Output>;
             prepared: NoInfer<Prepared>;
             mutates: false;
@@ -1076,7 +1078,7 @@ export class MethodBuilder<
     /** Describe a custom method on one object, reading, streaming or changing it. */
     #custom<
         const Permission extends string,
-        Input extends InputSchema,
+        Input extends InputSchema | InputFields,
         Output extends schema.Schema,
         Prepared extends schema.Schema,
         const Mutates extends boolean,
@@ -1090,7 +1092,7 @@ export class MethodBuilder<
     ): MethodDefinition<{
         kind: "custom";
         permission: Permission;
-        input: Input;
+        input: InputOf<Input>;
         output: Output;
         prepared: Prepared;
         mutates: Mutates;
@@ -1100,7 +1102,7 @@ export class MethodBuilder<
         target: Target;
     }> {
         // act in the scope for a method without a target
-        const { inverse, selected, ...declared } = definition;
+        const { inverse, selected, input, ...declared } = definition;
         const isScoped = definition.target === "scope";
         const builder = isStreaming ? "stream" : mutates ? "mutation" : "query";
 
@@ -1108,6 +1110,14 @@ export class MethodBuilder<
             kind: "custom",
             source: { builder, arguments: [definition] },
             ...declared,
+            // derive the schema of an input of fields, which the method's type states
+            ...(input === undefined
+                ? {}
+                : {
+                      // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- each field's schema is the one InputOf states
+                      input: InputSchema.of(input) as InputOf<Input>,
+                      inputFields: InputSchema.fieldsOf(input),
+                  }),
             ...(isScoped
                 ? {
                       authorize: (context: MethodCall) => context.authorizeScoped(selected),
@@ -1142,8 +1152,13 @@ export class MethodBuilder<
                         method: "POST",
                         path: isScoped ? `/${Casing.kebab(name)}` : `/{id}/${Casing.kebab(name)}`,
                     },
-                    input: InputSchema.map(definition.input ?? schema.object({}), (input) =>
-                        selection.extend({ ...(mutates ? schemas.replay : {}), ...input.shape }),
+                    input: InputSchema.map(
+                        input === undefined ? schema.object({}) : InputSchema.of(input),
+                        (object) =>
+                            selection.extend({
+                                ...(mutates ? schemas.replay : {}),
+                                ...object.shape,
+                            }),
                     ),
                     output: definition.output ?? schemas.row,
                 };

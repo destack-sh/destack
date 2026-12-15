@@ -192,6 +192,14 @@ const nestedTrait: TraitBehavior<NestedDefinition> = {
             }
         }
 
+        // require a copied child of a templated parent to be templated, which marks the copies
+        const isUntemplated = object.isCopyable && object.lifecycle.templated === undefined;
+        if (parent !== "any" && parent.lifecycle.templated !== undefined && isUntemplated) {
+            throw new TypeError(
+                `object '${object.name}' is copied into templates of '${parent.name}', so it must be templated`,
+            );
+        }
+
         // require the receive permission on the parent type
         if (parent !== "any" && !parent.permissions.includes(options.add)) {
             throw new TypeError(

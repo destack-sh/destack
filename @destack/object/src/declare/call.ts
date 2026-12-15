@@ -1,6 +1,6 @@
 import { PackageError, PackageId } from "@destack/package";
 import { type JsonObject, JsonValue, present, schema } from "@destack/schema";
-import { ObjectReference, type ObjectTypeReference } from "@destack/sync";
+import { ObjectReference, ObjectTypeReference } from "@destack/sync";
 import { ObjectError, refuseInput } from "../error/error.ts";
 import type { Field } from "../field/index.ts";
 import type { ObjectType, PermissionOf } from "../object/object.ts";
@@ -55,6 +55,8 @@ export interface ActionArguments<Inputs extends ActionInputs = ActionInputs> {
 export interface ActionRunner {
     /** What the action reads where it runs. */
     readonly context: ActionContext;
+    /** Find a type the action reads objects of, among those served where it runs. */
+    readonly typeOf: (reference: ObjectTypeReference) => ObjectType;
     /** Read some objects' rows of a type, leaving out those gone or that the person cannot read. */
     readonly read: (
         type: ObjectType,
@@ -158,15 +160,16 @@ export class ActionCall {
             .filter(({ name }) => !isCreation || object.fields[name]?.access?.write === undefined);
         const target = new ActionInput({
             name: TARGET_INPUT,
-            label: undefined,
+            label: object.title,
             presence: "required",
             type: {
                 kind: "object",
-                types: [object],
+                types: [object.typeReference],
                 source: "selected",
                 where: undefined,
                 within: undefined,
                 under: undefined,
+                initial: undefined,
             },
         });
         const isTargeted = object.method(method).target !== "scope";
@@ -187,15 +190,16 @@ export class ActionCall {
         // take the selected objects and the one field's value
         const target = new ActionInput({
             name: TARGET_INPUT,
-            label: undefined,
+            label: object.title,
             presence: "required",
             type: {
                 kind: "object",
-                types: [object],
+                types: [object.typeReference],
                 source: "selected",
                 where: undefined,
                 within: undefined,
                 under: undefined,
+                initial: undefined,
             },
         });
         const input = present(
@@ -218,15 +222,16 @@ export class ActionCall {
         // take the selected objects and the property's value, written under the object's properties
         const target = new ActionInput({
             name: TARGET_INPUT,
-            label: undefined,
+            label: object.title,
             presence: "required",
             type: {
                 kind: "object",
-                types: [object],
+                types: [object.typeReference],
                 source: "selected",
                 where: undefined,
                 within: undefined,
                 under: undefined,
+                initial: undefined,
             },
         });
         const input = field.actionInput(key, "optional");
@@ -328,7 +333,7 @@ export class ActionCall {
             (each): [string, JsonValue][] => {
                 // read the current object of the input's types, but none of the created type
                 const types = each.objects?.types ?? "any";
-                const isOwn = types !== "any" && types.some((type) => type.same(this.object));
+                const isOwn = types !== "any" && types.some((type) => this.object.isTypeOf(type));
                 const value = isOwn ? undefined : each.current(places);
                 const reference = ObjectReference.safeParse(value).data;
                 const isTaken =
@@ -442,19 +447,14 @@ export class ActionCall {
         };
     }
 
-    /** Read a call from its description, finding the types of its objects. */
-    static from(
-        name: string,
-        object: ObjectType,
-        description: ActionCallDescription,
-        typeOf: (reference: ObjectTypeReference) => ObjectType,
-    ): ActionCall {
+    /** Read a call from its description. */
+    static from(name: string, object: ObjectType, description: ActionCallDescription): ActionCall {
         const { method, input, target, parent, inputs } = description;
 
         return new ActionCall(name, {
             object,
             method,
-            inputs: inputs.map((each) => ActionInput.from(each, typeOf)),
+            inputs: inputs.map((each) => ActionInput.from(each)),
             template: new Template(input),
             target,
             parent,
@@ -478,12 +478,21 @@ export class ActionCall {
 
         // read each type's rows at once, and refuse one that is gone or does not meet the condition
         const references = ActionCall.#references(values[name]);
-        const types = objects.types === "any" ? [] : objects.types;
-        const typeOf = (reference: ObjectReference) =>
-            present(
-                types.find((type) => type.policy.is(reference)),
-                `the type of ${reference.type} '${reference.id}'`,
-            );
+        const keys = new Set(
+            objects.types === "any"
+                ? []
+                : objects.types.map((each) => ObjectTypeReference.key(each)),
+        );
+        const typeOf = (reference: ObjectReference) => {
+            // refuse an object of a type the input does not take
+            if (!keys.has(ObjectTypeReference.key(reference))) {
+                throw new TypeError(
+                    `the input '${name}' takes no ${reference.type} '${reference.id}'`,
+                );
+            }
+
+            return runner.typeOf(reference);
+        };
         for (const [type, group] of Map.groupBy(references, typeOf)) {
             const read = await runner.read(type, group);
             for (const reference of group) {

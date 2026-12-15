@@ -13,7 +13,6 @@ import {
     toJsonSchema,
 } from "@destack/schema";
 import { ObjectReference, ObjectTypeReference } from "@destack/sync";
-import type { ObjectType } from "../object/object.ts";
 import { FieldChoice } from "../field/choice.ts";
 import { TimeUnit } from "../field/unit.ts";
 import { TextSchema } from "../sequence/schema.ts";
@@ -123,6 +122,8 @@ export interface ActionObjects {
     readonly within: string | undefined;
     /** The field referring to the objects the action is on, absent for none. */
     readonly under: string | undefined;
+    /** The condition of the object a form starts at, absent for none. */
+    readonly initial: JsonCondition | undefined;
 }
 
 /** One input of an action, as people and programs give it: its name, its label, what it takes. */
@@ -162,7 +163,7 @@ export class ActionInput {
     }
 
     /** Narrow an input of objects to some types, unchanged for undefined. */
-    narrow(types: readonly ObjectType[] | undefined): ActionInput {
+    narrow(types: readonly ObjectTypeReference[] | undefined): ActionInput {
         return types === undefined || this.type.kind !== "object"
             ? this
             : new ActionInput({
@@ -177,18 +178,9 @@ export class ActionInput {
               });
     }
 
-    /** Read what people call the input: its label, else its objects' type, else its name. */
+    /** Read what people call the input: its label, else its name. */
     title(localization: Localization): string {
-        return this.label !== undefined
-            ? localization.render(this.label)
-            : this.type.kind === "object" &&
-                this.type.types !== "any" &&
-                this.type.types.length === 1
-              ? localization.render(
-                    present(this.type.types[0], "the input's type").declared.title,
-                    { count: 1 },
-                )
-              : this.name;
+        return this.label === undefined ? this.name : localization.render(this.label);
     }
 
     /** Read a non-object value the input takes as a choice, titled in a locale. */
@@ -235,15 +227,16 @@ export class ActionInput {
 
             return new ActionInput({
                 name,
-                label: undefined,
+                label: type.title,
                 presence: isOptional ? "default" : "required",
                 type: {
                     kind: "object",
-                    types: [type],
+                    types: [type.typeReference],
                     source,
                     where: where === undefined ? undefined : type.condition(where),
                     within: undefined,
                     under: undefined,
+                    initial: undefined,
                 },
             });
         } else if (definition instanceof ContextVariable) {
@@ -324,9 +317,7 @@ export class ActionInput {
         const types = this.objects?.types ?? "any";
 
         return (types === "any" ? [] : types).flatMap((type) =>
-            new ObjectInput({ object: type, source, where: undefined, isOptional: false }).read(
-                places,
-            ),
+            ObjectInput.nearest(places, source, type),
         );
     }
 
@@ -357,7 +348,11 @@ export class ActionInput {
             return (
                 references?.every(
                     (each) =>
-                        taken.types === "any" || taken.types.some((type) => type.policy.is(each)),
+                        taken.types === "any" ||
+                        taken.types.some(
+                            (type) =>
+                                ObjectTypeReference.key(type) === ObjectTypeReference.key(each),
+                        ),
                 ) === true
             );
         } else if (taken.kind === "choice") {
@@ -403,7 +398,7 @@ export class ActionInput {
         if (taken.kind === "object") {
             return taken.types === "any"
                 ? "any object"
-                : taken.types.map((type) => type.name).join(" or ");
+                : taken.types.map((type) => type.type).join(" or ");
         } else if (taken.kind === "choice") {
             return `one of ${taken.choices.map((each) => JSON.stringify(each.value)).join(", ")}`;
         }
@@ -445,11 +440,12 @@ export class ActionInput {
         } else if (type.kind === "object") {
             return {
                 ...shared,
-                types: type.types === "any" ? "any" : type.types.map((each) => each.typeReference),
+                types: type.types === "any" ? "any" : [...type.types],
                 source: type.source,
                 ...(type.where === undefined ? {} : { where: type.where }),
                 ...(type.within === undefined ? {} : { within: type.within }),
                 ...(type.under === undefined ? {} : { under: type.under }),
+                ...(type.initial === undefined ? {} : { initial: type.initial }),
             };
         }
         // describe a text's form, and a time's or a duration's unit
@@ -465,17 +461,14 @@ export class ActionInput {
     }
 
     /** Read an input from its description, finding the type of its objects. */
-    static from(
-        description: ActionInputDescription,
-        typeOf: (reference: ObjectTypeReference) => ObjectType,
-    ): ActionInput {
+    static from(description: ActionInputDescription): ActionInput {
         const { name, label, presence, icon } = description;
 
         return new ActionInput({
             name,
             label,
             presence,
-            type: ActionInput.#type(description, typeOf),
+            type: ActionInput.#type(description),
             variable: description.variable,
             icon,
             description: description.description,
@@ -484,10 +477,7 @@ export class ActionInput {
     }
 
     /** Read what a described input takes, finding the type of its objects. */
-    static #type(
-        description: ActionInputDescription,
-        typeOf: (reference: ObjectTypeReference) => ObjectType,
-    ): ActionType {
+    static #type(description: ActionInputDescription): ActionType {
         // read choices, objects, numbers and a schema
         const { name, kind } = description;
         if (kind === "choice") {
@@ -495,14 +485,12 @@ export class ActionInput {
         } else if (kind === "object") {
             return {
                 kind,
-                types: ActionInput.#typesOf(
-                    present(description.types, `the types of input '${name}'`),
-                    typeOf,
-                ),
+                types: present(description.types, `the types of input '${name}'`),
                 source: present(description.source, `the source of input '${name}'`),
                 where: description.where,
                 within: description.within,
                 under: description.under,
+                initial: description.initial,
             };
         } else if (kind === "number") {
             return { kind, ...description.numbers };
@@ -513,7 +501,7 @@ export class ActionInput {
         else if (kind === "struct") {
             const members = present(description.members, `the members of input '${name}'`);
 
-            return { kind, members: ActionInput.#members(members, typeOf) };
+            return { kind, members: ActionInput.#members(members) };
         } else if (kind === "variant") {
             const kinds = present(description.kinds, `the kinds of input '${name}'`);
 
@@ -522,7 +510,7 @@ export class ActionInput {
                 tag: present(description.tag, `the tag of input '${name}'`),
                 kinds: kinds.map(({ members, ...choice }) => ({
                     ...choice,
-                    members: ActionInput.#members(members, typeOf),
+                    members: ActionInput.#members(members),
                 })),
             };
         }
@@ -544,22 +532,9 @@ export class ActionInput {
         return { kind };
     }
 
-    /** Find the types a description's objects are of, keeping any type as it is. */
-    static #typesOf(
-        types: "any" | readonly ObjectTypeReference[],
-        typeOf: (reference: ObjectTypeReference) => ObjectType,
-    ): readonly ObjectType[] | "any" {
-        return types === "any" ? "any" : types.map((each) => typeOf(each));
-    }
-
     /** Read the inputs of a struct's or a kind's described members. */
-    static #members(
-        members: readonly JsonObject[],
-        typeOf: (reference: ObjectTypeReference) => ObjectType,
-    ): ActionInput[] {
-        return members.map((member) =>
-            ActionInput.from(ActionInputDescription.parse(member), typeOf),
-        );
+    static #members(members: readonly JsonObject[]): ActionInput[] {
+        return members.map((member) => ActionInput.from(ActionInputDescription.parse(member)));
     }
 
     /** Report whether each member takes its value in an object, an absent one where optional. */
@@ -676,6 +651,8 @@ export const ActionInputDescription = schema.object({
     within: schema.string().exactOptional(),
     /** The field of an object referring to the objects the action is on. */
     under: schema.string().exactOptional(),
+    /** The condition of the object a form starts at. */
+    initial: Condition.schema.exactOptional(),
     /** The icon beside its name. */
     icon: IconName.exactOptional(),
     /** One sentence on what it takes and when to change it. */

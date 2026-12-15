@@ -1,13 +1,53 @@
 import { type JsonValue, schema } from "@destack/schema";
+import type { Field } from "../field/field.ts";
 
 /** An input's object of fields, each parsing to a JSON value. */
-export type InputObject = schema.Object<{ readonly [Field in string]: schema.Schema<JsonValue> }>;
+export type InputObject = schema.Object<{ readonly [Name in string]: schema.Schema<JsonValue> }>;
 
 /** A method's complete input: an object of fields, or one per sum type variant by one field. */
 export type InputSchema = InputObject | schema.DiscriminatedUnion<readonly InputObject[]>;
 
+/** A method's input as fields, each labeled for the people giving it. */
+export type InputFields = Readonly<Record<string, Field>>;
+
+/** The schema of an input given as a schema or as fields. */
+export type InputOf<Input> = Input extends InputSchema
+    ? Input
+    : schema.Object<{ readonly [Name in keyof Input]: FieldSchema<Input[Name]> }>;
+
+/** The schema of a field's value as an input, absent where the field is optional. */
+type FieldSchema<Member> =
+    Member extends Field<infer Configuration>
+        ? Configuration["required"] extends true
+            ? schema.Schema<Exclude<Configuration["input"], undefined>>
+            : schema.ExactOptional<schema.Schema<Exclude<Configuration["input"], undefined>>>
+        : never;
+
 /** What every method input answers. */
 export const InputSchema = {
+    /** Read the schema of an input given as a schema or as fields. */
+    of(input: InputSchema | InputFields): InputSchema {
+        // take a schema as it is, else each field's value schema, optional where the field is
+        if (input instanceof schema.Object || input instanceof schema.DiscriminatedUnion) {
+            return input;
+        }
+        const shape = Object.fromEntries(
+            Object.entries(input).map(([name, field]) => [
+                name,
+                field.required ? field.json : field.json.exactOptional(),
+            ]),
+        );
+
+        return schema.object(shape);
+    },
+
+    /** Read the fields of an input given as fields, none for a schema. */
+    fieldsOf(input: InputSchema | InputFields): InputFields {
+        return input instanceof schema.Object || input instanceof schema.DiscriminatedUnion
+            ? {}
+            : input;
+    },
+
     /** Read every field an input takes, each variant's included. */
     fields(input: InputSchema): InputObject {
         return input instanceof schema.Object

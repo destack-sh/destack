@@ -331,7 +331,7 @@ test("set a property through its action", async () => {
     };
     const calls = await call.calls(
         { values: { target, customer: "Initech" } },
-        { context, read: async () => [row] },
+        { context, typeOf: () => deal, read: async () => [row] },
     );
 
     expect({

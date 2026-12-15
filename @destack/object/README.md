@@ -807,7 +807,7 @@ const issue = defineObject(
         name: "issue",
         plural: "issues",
         title: t`Issues`,
-        fields: { title: field.string() },
+        fields: { title: field.string(), assignee: field.reference().optional() },
         access: { permissions: ["read", "write"] },
         traits: [nested({ in: "self", optional: true, add: "write" }), templated({ by: "write" })],
     },
@@ -823,18 +823,18 @@ declare const launch: { readonly id: string };
 await issues.issue.copy({ scope, id: launch.id, title: "Launch v2" });
 ```
 
-`template.save` copies an object of a `templated` type and its children into a template, out of lists and numbers.
-`template.use` copies them back as live objects, over the template's `values` with each `{ variable }` bound.
+`saveTemplate` on a `templated` type copies an object and its children into a template, out of lists and numbers.
+`create` with a `template` copies them back as live objects, over the template's `values` with each `{ variable }` bound and the given fields over both.
 
 ```ts
-// save an issue as a template whose title each use asks for, then use it
-const plan = await issues.template.save({
+// save an issue as a template each use assigns to its creator, then create from it
+const plan = await issues.issue.saveTemplate({
     scope,
-    object: issue.reference(scope, launch.id),
+    id: launch.id,
     title: "Launch plan",
-    values: { title: { placeholder: "name" } },
+    values: { assignee: { placeholder: "me" } },
 });
-await issues.template.use({ scope, id: plan.id, values: { name: "Launch v3" } });
+await issues.issue.create({ scope, template: plan, title: "Launch v3" });
 ```
 
 ### Controllers

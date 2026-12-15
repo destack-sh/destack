@@ -66,6 +66,8 @@ export interface ObjectSchema {
     readonly created: InputObject["shape"];
     /** The parent a created object belongs to. */
     readonly parent: InputObject["shape"];
+    /** The template a creation of a templated object copies. */
+    readonly template: InputObject["shape"];
     /** The parent a moved object moves to. */
     readonly destination: InputObject["shape"];
     /** The place among its siblings a moved object of an ordered type takes. */
@@ -220,6 +222,10 @@ export function objectSchema(object: ObjectType): ObjectSchema {
                 ? { id, time: object.table[TABLE].column("time").definition.json }
                 : { id: id.exactOptional() },
         ...ObjectProcedure.parentShapes(object),
+        template:
+            object.lifecycle.templated === undefined
+                ? {}
+                : { template: ObjectReference.exactOptional() },
         placement: {
             after: id.nullable().exactOptional(),
             position: FractionalIndex.exactOptional(),
@@ -470,6 +476,13 @@ type IsOrphanable<Rows extends Table> = null extends SelectRecord<Rows>["parent"
 /** A child's parent-selecting field. */
 export type ParentFields<Object extends ObjectType> = RowParentFields<Object["table"]>;
 
+/** The template a creation of a templated object copies. */
+export type TemplateFields<Object extends ObjectType> = "templateId" extends keyof SelectRecord<
+    Object["table"]
+>
+    ? { template: schema.ExactOptional<typeof ObjectReference> }
+    : {};
+
 /** A child row's parent-selecting field, by its table. */
 export type RowParentFields<Rows extends Table> = "parent" extends keyof SelectRecord<Rows>
     ? {
@@ -622,7 +635,7 @@ export type ColumnFields<
 };
 
 /** A method's input fields. */
-export type InputFields<Declaration extends Method> = [NonNullable<Declaration["input"]>] extends [
+export type InputShape<Declaration extends Method> = [NonNullable<Declaration["input"]>] extends [
     never,
 ]
     ? {}

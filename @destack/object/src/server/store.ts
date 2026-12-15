@@ -2589,7 +2589,7 @@ export class ObjectStore {
                 }),
             { duration: { attributes } },
         );
-        const isLocal = this.objects.some((served) => served.isTypeOf(call));
+        const isLocal = this.objects.some((served) => served.isTypeOf(call.type));
         const [result] = MethodCall.results(callable, [call], [answer], isLocal);
 
         return result;
@@ -2836,7 +2836,7 @@ export class ObjectStore {
         const isLocal =
             this.outbox === undefined &&
             transaction.calls.every((entry) =>
-                this.objects.some((served) => served.isTypeOf(entry)),
+                this.objects.some((served) => served.isTypeOf(entry.type)),
             );
 
         return MethodCall.results(

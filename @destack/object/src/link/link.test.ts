@@ -155,7 +155,7 @@ test("offer tasks as link targets", () => {
     const inputs = link.action("create", task).call?.inputs ?? [];
     const types = inputs.flatMap(({ name, type }) =>
         type.kind === "object" && type.types !== "any"
-            ? [[name, type.types.map((each) => each.name)]]
+            ? [[name, type.types.map((each) => each.type)]]
             : type.kind === "object"
               ? [[name, "any"]]
               : [],

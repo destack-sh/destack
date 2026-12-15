@@ -94,7 +94,7 @@ export const ObjectReplica = {
 
     /** Run an action's call: ephemeral and local calls one by one, any other as one mutation. */
     perform<Inputs extends ActionInputs>(
-        replica: Pick<ObjectReplica, "$context" | "$collection" | "$call">,
+        replica: Pick<ObjectReplica, "$context" | "$collection" | "$call" | "$objects">,
         action: Action<Inputs>,
         { values, initial = {} }: ActionArguments<Inputs>,
         mutation: ObjectReplica["$mutation"],
@@ -105,6 +105,11 @@ export const ObjectReplica = {
             { values: JsonValue.object(values), initial },
             {
                 context: replica.$context(),
+                typeOf: (reference) =>
+                    present(
+                        replica.$objects.value.find((each) => each.isTypeOf(reference)),
+                        `the type ${reference.type}`,
+                    ),
                 read: async (type, references) => {
                     // get the referenced objects in one read, from the replica when it has them all
                     const rows = await replica.$collection(type).getMany(references);

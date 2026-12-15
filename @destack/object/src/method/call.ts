@@ -1,6 +1,6 @@
 import type { Environment } from "@destack/environment";
 import { type ObjectPhase, PHASE_REASONS } from "../object/lifecycle.ts";
-import { ObjectReference, type ObjectTypeReference, Subject } from "@destack/sync";
+import { ObjectReference, ObjectTypeReference, Subject } from "@destack/sync";
 import { ObjectError } from "../error/error.ts";
 import {
     AccessContext,
@@ -59,7 +59,7 @@ import {
 import { trace } from "@destack/telemetry";
 import type { Action } from "../declare/action.ts";
 import type { ActionArguments } from "../declare/call.ts";
-import type { ActionContext } from "../declare/template.ts";
+import { type ActionContext, Template } from "../declare/template.ts";
 import type { ActionInputs } from "../declare/variable.ts";
 import type { Kind, graph, PackageId } from "@destack/package";
 import type { BuildReader } from "@destack/package/manifest";
@@ -96,6 +96,7 @@ import { EventLog } from "../query/event.ts";
 import { Transitions } from "../trait/transition.ts";
 import { Orderable } from "../trait/orderable.ts";
 import { Property } from "../property/property.ts";
+import { template } from "../template/template.ts";
 import { ObjectRecord, BatchItem, MATCH, UPDATED_ITEM } from "./record.ts";
 
 /** The values of a draw: the integers a double represents exactly, 2^53. */
@@ -318,6 +319,11 @@ export class MethodCall<
             { values: JsonValue.object(values), initial },
             {
                 context: this.#contextOf(caller),
+                typeOf: (reference) =>
+                    present(
+                        this.objects.find((each) => each.isTypeOf(reference)),
+                        `the type ${reference.type}`,
+                    ),
                 read: async (type, references) => {
                     const ids = references.map((reference) => reference.id);
                     const rows = await this.read(type).findMany({ where: { id: { in: ids } } });
@@ -490,7 +496,7 @@ export class MethodCall<
         return calls.map((entry, index) => {
             // trust built-in answers formatted locally by this store, parsing custom and remote ones
             const type = present(
-                objects.find((each) => each.isTypeOf(entry)),
+                objects.find((each) => each.isTypeOf(entry.type)),
                 sync.Call.label(entry),
             );
             if (isLocal && type.method(entry.method).kind !== "custom") {
@@ -1458,10 +1464,16 @@ export class MethodCall<
             for (const name of Object.keys(attachment.types)) {
                 const reference = this.referenced(name);
                 const types = present(host.narrowed(this.object, name), `the types at '${name}'`);
-                if (reference !== undefined && !types.some((type) => type.policy.is(reference))) {
+                const isTaken =
+                    reference === undefined ||
+                    types.some(
+                        (type) =>
+                            ObjectTypeReference.key(type) === ObjectTypeReference.key(reference),
+                    );
+                if (!isTaken) {
                     throw ObjectError.of(
                         "REFERENCE_INVALID",
-                        `'${name}' ${reference.type} is invalid: ${parent.type} takes '${types.map((type) => type.name).join(", ")}'`,
+                        `'${name}' ${reference.type} is invalid: ${parent.type} takes '${types.map((type) => type.type).join(", ")}'`,
                     );
                 }
             }
@@ -1810,6 +1822,12 @@ export class MethodCall<
             return this.#updateConflict(existing, columns, conflict);
         }
 
+        // copy a template the call gives, predicting a plain object
+        const given = this.input["template"];
+        if (given !== undefined && !this.isPredicted) {
+            return await this.#createFrom(ObjectReference.parse(given).id);
+        }
+
         // write the row, record a number its caller assigned, then record its access
         const written = await this.build();
         const row = Table.complete(this.object.table, written);
@@ -1833,6 +1851,80 @@ export class MethodCall<
         return row;
     }
 
+    /** Create the object as a live copy of a template's root, the given fields over the copy. */
+    async #createFrom(this: MethodCall, templateId: string): Promise<Select<Table>> {
+        // read the template as the caller reads it, refusing one of another type
+        const get = this.with({ object: template, name: "get", method: template.method("get") });
+        const saved = await get.authorization.read(get, templateId);
+        const root = ObjectReference.parse(saved["root"]);
+        if (!this.object.isTypeOf(ObjectTypeReference.parse(saved["of"]))) {
+            throw ObjectError.of(
+                "TEMPLATE_INVALID",
+                `template '${templateId}' is invalid: its root must be a '${this.object.name}'`,
+            );
+        }
+
+        // read its root as the caller copies it
+        const copy = this.with({
+            object: this.object,
+            name: "copy",
+            method: this.object.method("copy"),
+        });
+        const row = await copy.authorization.read(copy, root.id);
+
+        // bind the template's values the call leaves out
+        const given = Object.fromEntries(
+            [...this.object.created, "parent"].flatMap((name) =>
+                name !== "id" && Object.hasOwn(this.input, name) ? [[name, this.input[name]]] : [],
+            ),
+        );
+        const values = Object.fromEntries(
+            Object.entries(JsonValue.object(saved["values"])).filter(
+                ([name]) => !Object.hasOwn(given, name),
+            ),
+        );
+        const bound = new Template(values).bind({
+            values: {},
+            rows: new Map(),
+            context: this.action,
+        });
+
+        return await this.copy(
+            this.object,
+            row,
+            { ...bound, ...given },
+            present(this.id, "the identifier of the creation"),
+        );
+    }
+
+    // NOTE #Architecture: template verbs live here, as object.ts imports template.ts through traits
+    /** Save a copy of the target as a new template's root, under a title and values. */
+    async saveTemplate(
+        this: MethodCall,
+        title: string,
+        values: Readonly<Record<string, JsonValue>>,
+    ): Promise<ObjectReference> {
+        // copy the target under a fresh template
+        const templateId = schema.identifier("template").parse(await this.generateId(template));
+        const target = present(this.target, "the object to save");
+        const id = await this.generateId(this.object);
+        const root = await this.copy(this.object, target, { templateId }, id);
+
+        // create the template over the copy, as its package's code allows
+        const reference = this.object.reference(this.scope, schema.string().parse(root["id"]));
+        await this.mutate(this.self, [
+            template.call("create", {
+                ...template.in(this.scope),
+                id: templateId,
+                title,
+                root: reference,
+                values,
+            }),
+        ]);
+
+        return template.reference(this.scope, templateId);
+    }
+
     /** Copy the target with its children, the given fields over its own. */
     async copyObject(this: MethodCall<{ readonly table: Table }, unknown>): Promise<Select<Table>> {
         // take the given fields over the target's, the routing and replay fields left out
@@ -1842,7 +1934,12 @@ export class MethodCall<
             ),
         );
 
-        return await this.copy(this.object, this.target, fields);
+        return await this.copy(
+            this.object,
+            this.target,
+            fields,
+            await this.generateId(this.object),
+        );
     }
 
     /** Copy an object with its children, pointing the references inside the tree at the copies. */
@@ -1851,9 +1948,10 @@ export class MethodCall<
         type: ObjectType,
         source: Row,
         overrides: JsonObject,
+        id: string,
     ): Promise<Select<Table>> {
-        // plan the tree under fresh identifiers
-        const plan = await this.#plan(type, source, null);
+        // plan the root under its identifier and the rest of the tree under fresh ones
+        const plan = await this.#plan(type, source, null, id);
         const ids = new Map(
             plan.map((copy) => [
                 ObjectReference.key(copy.type.reference(this.scope, copy.sourceId)),
@@ -1883,10 +1981,10 @@ export class MethodCall<
         type: ObjectType,
         source: Row,
         parent: Copy["parent"],
+        id: string,
     ): Promise<Copy[]> {
-        // plan the object under a fresh identifier
+        // plan the object under its identifier
         const sourceId = RowRevision.parse(source).id;
-        const id = await this.generateId(type);
         const plan: Copy[] = [{ type, source, sourceId, id, parent }];
 
         // plan the children whose types copy, from the source's own phases
@@ -1898,7 +1996,10 @@ export class MethodCall<
             };
             const children = await this.read<Table>(child.table).findMany({ where });
             for (const each of children) {
-                plan.push(...(await this.#plan(child, Row.parse(each), { type, sourceId })));
+                const childId = await this.generateId(child);
+                plan.push(
+                    ...(await this.#plan(child, Row.parse(each), { type, sourceId }, childId)),
+                );
             }
         }
 
@@ -1948,10 +2049,17 @@ export class MethodCall<
             target: undefined,
             constraints: "deferred",
         });
-        await creation.authorizeCreate();
-        const { row } = await creation.insertAuthorized((call) => call.createObject());
+        // predict it under its identifier, whose home authorizes it
+        if (this.isPredicted) {
+            return Row.parse(await creation.createObject());
+        }
+        // authorize it, then insert it
+        else {
+            await creation.authorizeCreate();
+            const { row } = await creation.insertAuthorized((call) => call.createObject());
 
-        return Row.parse(row);
+            return Row.parse(row);
+        }
     }
 
     /** Read the identifier of an object's copy. */

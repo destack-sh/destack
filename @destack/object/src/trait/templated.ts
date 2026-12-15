@@ -1,9 +1,45 @@
 import { identifier } from "@destack/db";
-import type { TraitBehavior, TraitPermission } from "./trait.ts";
+import { t } from "@destack/locale";
+import { schema } from "@destack/schema";
+import { ObjectReference } from "@destack/sync";
+import { field } from "../field/field.ts";
+import { method } from "../method/builder.ts";
+import type { InputOf } from "../method/input.ts";
+import type { Method } from "../method/method.ts";
+import { ActionInput, type InputPresence } from "../declare/input.ts";
+import type { ObjectType } from "../object/object.ts";
+import type { TraitBehavior, TraitPermission, TraitPermissionOf } from "./trait.ts";
 import { callableTrait } from "./trait.ts";
+
+/** The name of the type of templates, declared in this package. */
+export const TEMPLATE = "template";
+
+/** The longest template title, as long as a short phrase such as Weekly review. */
+export const TEMPLATE_TITLE_LENGTH = 100;
+
+/** The input of saving an object as a template. */
+const SAVE_TEMPLATE_INPUT = {
+    /** What people pick the template by. */
+    title: field
+        .string(schema.string().min(1).max(TEMPLATE_TITLE_LENGTH))
+        .labeled(t.context("label")`Title`),
+    /** The fields each use computes, as an input with variables. */
+    values: field.json(schema.record(schema.string(), schema.json())).optional(),
+};
 
 /** The columns of a templated object. */
 export type TemplateBuilderMap<Options> = Options extends undefined ? {} : TemplateColumns;
+
+/** The methods templated objects take, none without the trait. */
+export type TemplatedMethodMap<Definition> = {
+    readonly [Name in "saveTemplate" as Definition extends TraitPermission ? Name : never]: Method<{
+        kind: "custom";
+        permission: NonNullable<TraitPermissionOf<Definition>>;
+        input: InputOf<typeof SAVE_TEMPLATE_INPUT>;
+        output: typeof ObjectReference;
+        mutates: true;
+    }>;
+};
 
 /** Objects saved as templates, which lists leave out and each use copies. */
 const templatedTrait: TraitBehavior<TraitPermission> = {
@@ -12,16 +48,52 @@ const templatedTrait: TraitBehavior<TraitPermission> = {
     options: (definition) => definition.templated,
     columns: () => Templated.columns(),
     constraints: () => [],
-    methods: () => ({}),
+    methods: (options) => ({ saveTemplate: Templated.saveTemplate(options.by) }),
 };
 
 /** Let objects be saved as templates, which each use copies. */
 export const templated = callableTrait("templated", templatedTrait);
 
-/** The column between an object in use and one of a template. */
+/** The column between an object in use and one of a template, and the method saving one. */
 export const Templated = {
     /** Build the column of the template an object belongs to. */
     columns: templateColumns,
+
+    /** Build the input of a creation picking one of the type's templates to copy. */
+    input(object: ObjectType, presence: InputPresence): ActionInput {
+        return new ActionInput({
+            name: "template",
+            label: t.context("label")`Template`,
+            presence,
+            type: {
+                kind: "object",
+                types: [{ packageId: import.meta.destack.package.id, type: TEMPLATE }],
+                source: "picked",
+                where: { of: object.typeReference },
+                within: undefined,
+                under: undefined,
+                initial: { of: object.typeReference, isDefault: true },
+            },
+        });
+    },
+
+    /** Declare saving a copy of an object as a new template's root. */
+    saveTemplate<const Permission extends string>(permission: Permission) {
+        return method
+            .mutation({
+                title: t.context("action")`Save as template`,
+                permission,
+                isPredicted: false,
+                input: SAVE_TEMPLATE_INPUT,
+                output: ObjectReference,
+            })
+            .replace((call) => {
+                // save the target under the given title and values
+                const { title, values = {} } = call.input;
+
+                return call.saveTemplate(title, values);
+            });
+    },
 };
 
 /** Build the column of the template an object belongs to. */

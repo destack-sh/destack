@@ -75,6 +75,11 @@
             "locations": ["src/trait/verifiable.ts"],
             "translation": "Marcado por"
         },
+        "16xhp5160wt0g": {
+            "source": "Could not duplicate {$objects}",
+            "locations": ["src/method/message.ts"],
+            "translation": "No se pudo duplicar {$objects}"
+        },
         "17z3uazwb3f3u": {
             "source": "Restore {$objects}?",
             "locations": ["src/method/message.ts"],
@@ -242,7 +247,7 @@
         "1lrjzcbp0prpr": {
             "source": "Title",
             "context": "label",
-            "locations": ["src/template/template.ts"],
+            "locations": ["src/template/template.ts", "src/trait/templated.ts"],
             "translation": "Título"
         },
         "1mb3v1cg9ut5o": {
@@ -344,7 +349,7 @@
         "1taaztfxvw9q2": {
             "source": "Save as template",
             "context": "action",
-            "locations": ["src/template/template.ts"],
+            "locations": ["src/trait/templated.ts"],
             "translation": "Guardar como plantilla"
         },
         "1tfylemza9420": {
@@ -454,6 +459,12 @@
             "locations": ["src/object/former.scenario.ts"],
             "translation": "Renombrar las claves de los equipos y obtener los equipos por sus claves anteriores, cada verbo dentro de sus sentencias."
         },
+        "1zohy2q3lt1t1": {
+            "source": "Template",
+            "context": "label",
+            "locations": ["src/trait/templated.ts"],
+            "translation": "Plantilla"
+        },
         "20p5zjts0vbyx": {
             "source": "Archive issues, list them from the archive and unarchive them, each verb within its statements.",
             "locations": ["src/trait/archivable.scenario.ts"],
@@ -550,6 +561,11 @@
                 "one {{Vínculo}}",
                 "* {{Vínculos}}"
             ]
+        },
+        "273q061hxi0os": {
+            "source": "duplicated {$objects}",
+            "locations": ["src/method/message.ts"],
+            "translation": "duplicó {$objects}"
         },
         "27h4fkaiul71u": {
             "source": "Read owner",
@@ -695,6 +711,12 @@
             "locations": ["src/method/message.ts"],
             "translation": "No se pudo revertir {$objects}"
         },
+        "2jchenuomnk4h": {
+            "source": "Use as default",
+            "context": "action",
+            "locations": ["src/template/template.ts"],
+            "translation": "Usar como predeterminada"
+        },
         "2jfjx3huglf9o": {
             "source": "{$objects} edited",
             "locations": ["src/method/message.ts"],
@@ -817,6 +839,11 @@
             "locations": ["src/method/message.ts"],
             "translation": "¿Mover {$objects} a la papelera?"
         },
+        "2u37whqdcbrea": {
+            "source": "{$objects} duplicated",
+            "locations": ["src/method/message.ts"],
+            "translation": "Duplicado: {$objects}"
+        },
         "2u5v60th7t4cf": {
             "source": "Declare object types with access, methods and sync, and call them from anywhere.",
             "locations": ["src/package.ts"],
@@ -890,6 +917,11 @@
             "source": "Revoke access to {$objects}?",
             "locations": ["src/method/message.ts"],
             "translation": "¿Revocar el acceso a {$objects}?"
+        },
+        "36vq813soaxyl": {
+            "source": "Duplicate {$objects}?",
+            "locations": ["src/method/message.ts"],
+            "translation": "¿Duplicar {$objects}?"
         },
         "386e8a40bouoq": {
             "source": "Create, get, list, update, nest and delete notebooks as one person, each verb within its statements.",
@@ -1048,6 +1080,12 @@
             "context": "label",
             "locations": ["src/dictionary/term.ts"],
             "translation": "Equivalencias"
+        },
+        "3nlx42cdlx666": {
+            "source": "Stop using as default",
+            "context": "action",
+            "locations": ["src/template/template.ts"],
+            "translation": "Dejar de usar como predeterminada"
         },
         "3o5srklfmx4am": {
             "source": [
@@ -1230,12 +1268,6 @@
             "context": "option",
             "locations": ["src/filter/comparison.ts"],
             "translation": "es el"
-        },
-        "dhzl9qitfjfy": {
-            "source": "Use template",
-            "context": "action",
-            "locations": ["src/template/template.ts"],
-            "translation": "Usar plantilla"
         },
         "dwxbqdnf87v8": {
             "source": "Could not delete {$objects} for good",

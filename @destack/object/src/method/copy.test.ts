@@ -14,8 +14,10 @@ import {
     tag,
     RICH_TEXT,
     tagging,
+    template,
     templated,
 } from "../index.ts";
+import { ActionCall } from "../declare/call.ts";
 import objectPackage from "../package.ts";
 import { TestObjectStore, testIdentity } from "../test/index.ts";
 import { users } from "../../tests/fixture/user.ts";
@@ -133,7 +135,7 @@ test("copy a task with its sub-tasks, tags and text", async () => {
     });
 });
 
-test("save a task as a template and use it", async () => {
+test("save a task as a template and create from it", async () => {
     // serve alice's space with a task and its two sub-tasks
     await using objects = await TestObjectStore.open({
         packages: [workPackage],
@@ -146,16 +148,16 @@ test("save a task as a template and use it", async () => {
     await work.task.create({ scope, title: "Draft", parent });
     await work.task.create({ scope, title: "Review", parent });
 
-    // save it as a template whose title each use asks for
-    const plan = await work.template.save({
+    // save it as a template whose uses wait on the person creating them
+    const plan = await work.task.saveTemplate({
         scope,
-        object: task.reference(scope, launch.id),
+        id: launch.id,
         title: "Launch plan",
-        values: { title: { placeholder: "name" } },
+        values: { waitsOn: { placeholder: "me" } },
     });
 
-    // use it for a second launch
-    const launch2 = await work.template.use({ scope, id: plan.id, values: { name: "Launch v2" } });
+    // create a second launch from it, under a title of its own
+    const launch2 = await work.task.create({ scope, template: plan, title: "Launch v2" });
 
     // list the tasks people see, numbered in order, and the template's own, unnumbered
     const read = async (templates: "exclude" | "only") => {
@@ -166,7 +168,9 @@ test("save a task as a template and use it", async () => {
     expect({
         tasks: await read("exclude"),
         templates: await read("only"),
-        launch2: (await work.task.get({ scope, id: launch2.id })).title,
+        launch2: await work.task
+            .get({ scope, id: launch2.id })
+            .then(({ title, waitsOn }) => ({ title, waitsOn })),
     }).toEqual({
         tasks: [
             ["Draft", 2],
@@ -181,6 +185,84 @@ test("save a task as a template and use it", async () => {
             ["Launch", null],
             ["Review", null],
         ],
-        launch2: "Launch v2",
+        launch2: {
+            title: "Launch v2",
+            waitsOn: principal.user.reference(Scope.universe.id, users.alice),
+        },
     });
 });
+
+test("keep one default template per type", async () => {
+    // serve alice's space with two templates of tasks
+    await using objects = await TestObjectStore.open({
+        packages: [workPackage],
+        owners: [principal.user.reference(Scope.universe.id, users.alice)],
+    });
+    const work = objects.as(users.alice).client(workPackage);
+    const templates = objects.as(users.alice).client(objectPackage).template;
+    const scope = objects.scope;
+    const launch = await work.task.create({ scope, title: "Launch" });
+    const plan = await work.task.saveTemplate({ scope, id: launch.id, title: "Plan" });
+    const brief = await work.task.saveTemplate({ scope, id: launch.id, title: "Brief" });
+
+    // make each the default in turn, then clear it
+    const defaults = async () => {
+        const found = await templates.findMany({ scope, where: { isDefault: true } });
+
+        return found.map(({ title }) => title);
+    };
+    await templates.setDefault({ scope, id: plan.id });
+    const first = await defaults();
+    await templates.setDefault({ scope, id: brief.id });
+    const second = await defaults();
+    await templates.clearDefault({ scope, id: brief.id });
+
+    expect({ first, second, cleared: await defaults() }).toEqual({
+        first: ["Plan"],
+        second: ["Brief"],
+        cleared: [],
+    });
+});
+
+test("refuse untemplated children of templated types", () => {
+    expect(() => declareChecklist(true)).not.toThrow();
+    expect(() => declareChecklist(false)).toThrow(
+        new TypeError(
+            "object 'checklist' is copied into templates of 'task', so it must be templated",
+        ),
+    );
+});
+
+test("pick a template of the created type", () => {
+    // read the template input of a task's creation
+    const input = ActionCall.of(task, "create").inputs.find(({ name }) => name === "template");
+
+    expect(input?.type).toEqual({
+        kind: "object",
+        types: [template.typeReference],
+        source: "picked",
+        where: { of: task.typeReference },
+        within: undefined,
+        under: undefined,
+        initial: { of: task.typeReference, isDefault: true },
+    });
+});
+
+/** Declare a copied checklist under tasks, templated or not. */
+function declareChecklist(isTemplated: boolean) {
+    return defineObject(
+        {
+            name: "checklist",
+            plural: "checklists",
+            title: t`${plural(argument("count"), { one: "Checklist", other: "Checklists" })}`,
+            scope: [principal.space],
+            fields: { title: field.string() },
+            access: { permissions: ["create", "write"] },
+            traits: [
+                nested({ in: task, add: "write" }),
+                ...(isTemplated ? [templated({ by: "write" })] : []),
+            ],
+        },
+        (method) => ({ create: method.create(), copy: method.copy() }),
+    ).requireValid();
+}

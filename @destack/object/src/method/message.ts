@@ -26,6 +26,12 @@ export const KIND_MESSAGES: Readonly<
         failure: t`Could not edit ${argument("objects")}`,
         event: t`edited ${argument("objects")}`,
     },
+    copy: {
+        question: t`Duplicate ${argument("objects")}?`,
+        success: t`${argument("objects")} duplicated`,
+        failure: t`Could not duplicate ${argument("objects")}`,
+        event: t`duplicated ${argument("objects")}`,
+    },
     delete: {
         question: t`Delete ${argument("objects")}?`,
         success: t`${argument("objects")} deleted`,

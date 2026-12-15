@@ -15,11 +15,7 @@ test("read default values", () => {
         ActionInput.of("ratio", schema.number().default(0.5)),
         ActionInput.of("count", field.integer()),
     ];
-    const back = inputs.map((input) =>
-        ActionInput.from(input.describe(), () => {
-            throw new TypeError("no input takes objects");
-        }),
-    );
+    const back = inputs.map((input) => ActionInput.from(input.describe()));
 
     // keep each default through a description and back
     expect([inputs, back].map((each) => each.map((input) => input.default))).toEqual([
@@ -139,9 +135,7 @@ test("roundtrip JSON fields", () => {
     expect(
         Object.entries(inputs).map(([name, each]) => {
             const input = ActionInput.of(name, each);
-            const back = ActionInput.from(input.describe(), () => {
-                throw new TypeError("no input takes objects");
-            });
+            const back = ActionInput.from(input.describe());
 
             return [name, input.type, back.type];
         }),
@@ -156,9 +150,7 @@ test("validate JSON input", () => {
     const accent = ActionInput.of("accent", field.json(Color.schema));
     const pair = ActionInput.of("pair", field.json(PAIR));
     const ramp = ActionInput.of("ramp", field.json(Gradient.schema)).describe();
-    const back = ActionInput.from(ramp, () => {
-        throw new TypeError("no input takes objects");
-    });
+    const back = ActionInput.from(ramp);
 
     expect({
         accent: ["#f76b15", "orange", 3].map((value) => accent.takes(value)),

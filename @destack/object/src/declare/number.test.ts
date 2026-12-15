@@ -8,9 +8,7 @@ import { ActionInput } from "./input.ts";
 function read(inputs: Readonly<Record<string, Parameters<typeof ActionInput.of>[1]>>) {
     return Object.entries(inputs).map(([name, each]) => {
         const input = ActionInput.of(name, each);
-        const back = ActionInput.from(input.describe(), () => {
-            throw new TypeError("no input takes objects");
-        });
+        const back = ActionInput.from(input.describe());
 
         return [name, input.type, back.type];
     });

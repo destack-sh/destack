@@ -176,7 +176,7 @@ test("offer tag actions", async () => {
         (
             await present(action.call, "the action's call").calls(
                 { values },
-                { context, read: async () => [] },
+                { context, typeOf: () => task, read: async () => [] },
             )
         ).map((invocation) => Tagged.parse(invocation.input));
     const healthy = async () =>
@@ -200,7 +200,7 @@ test("offer tag actions", async () => {
     const picked = present(taggings[0], "a tagging of Health");
     const removals = await present(remove.call, "the removal's call").calls(
         { values: { tasks: values.tasks, tagging: tagging.reference(spaceId, picked.id) } },
-        { context, read: async () => [picked] },
+        { context, typeOf: () => tagging, read: async () => [picked] },
     );
     for (const removal of removals) {
         await work.tagging.untag({ scope: spaceId, ...Tagged.parse(removal.input) });

@@ -132,21 +132,29 @@ export class ObjectInput<
 
     /** List the nearest objects some places give: those selected, or the current one alone. */
     read(places: readonly Place[]): readonly ObjectReference[] {
+        return ObjectInput.nearest(places, this.source, this.object.typeReference);
+    }
+
+    /** List the nearest objects of a type some places give from a source. */
+    static nearest(
+        places: readonly Place[],
+        source: ActionSource,
+        type: ObjectTypeReference,
+    ): readonly ObjectReference[] {
         // leave one a person picks to them
-        if (this.source === "picked") {
+        if (source === "picked") {
             return [];
         }
 
         // take several where the source does, else a lone one
-        const { typeReference } = this.object;
         const nearest = Place.nearest(places, [
-            ObjectInput.keyOf("selected", typeReference),
-            ObjectInput.keyOf("current", typeReference),
+            ObjectInput.keyOf("selected", type),
+            ObjectInput.keyOf("current", type),
         ]);
         const listed = Array.isArray(nearest) ? nearest : [nearest];
         const found = nearest === undefined ? [] : schema.array(ObjectReference).parse(listed);
 
-        return this.source === "selected" || found.length === 1 ? found : [];
+        return source === "selected" || found.length === 1 ? found : [];
     }
 
     /** Key the objects of a type from a source. */
