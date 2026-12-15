@@ -5,7 +5,7 @@ import {
     Choice,
     type ValuesOf,
 } from "@destack/object";
-import { canonicalize, type JsonValue, mapValues } from "@destack/schema";
+import { JsonValue, mapValues } from "@destack/schema";
 import { ObjectReference } from "@destack/sync";
 import { type Accessor, createEffect, createMemo, createSignal, untrack } from "solid-js";
 import { useActions } from "./action.ts";
@@ -140,12 +140,7 @@ export function useAction<Inputs extends ActionInputs>(
 
             return own === undefined ? [] : actions.chosen(own.action, own.input, own.element);
         },
-        {
-            equals: (one, other) =>
-                one === undefined || other === undefined
-                    ? one === other
-                    : canonicalize(one) === canonicalize(other),
-        },
+        { equals: sameJsonValues },
     );
 
     // follow the rows of the targets, again once the places around give others
@@ -182,7 +177,7 @@ export function useAction<Inputs extends ActionInputs>(
 
             return handled() ?? (current.subject === subject() ? current.values : []);
         },
-        { equals: (one, other) => canonicalize(one) === canonicalize(other) },
+        { equals: sameJsonValues },
     );
     const keys = createMemo(() => new Set(values().map((value) => JSON.stringify(value))));
 
@@ -260,4 +255,25 @@ function isSameSubject(
         subject?.targets.map((target) => ObjectReference.key(target)).join(" ");
 
     return before?.input === after?.input && keysOf(before) === keysOf(after);
+}
+
+/** Report whether two JSON value lists are structurally equal without serializing. */
+function sameJsonValues(
+    left: readonly JsonValue[] | undefined,
+    right: readonly JsonValue[] | undefined,
+): boolean {
+    if (left === right) {
+        return true;
+    } else if (left === undefined || right === undefined || left.length !== right.length) {
+        return false;
+    }
+    for (let index = 0; index < left.length; index++) {
+        const first = left[index];
+        const second = right[index];
+        if (first === undefined || second === undefined || !JsonValue.equals(first, second)) {
+            return false;
+        }
+    }
+
+    return true;
 }
