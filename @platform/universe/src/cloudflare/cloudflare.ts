@@ -1,6 +1,7 @@
 import { resolve } from "node:path";
 import { CHECKOUT, PlatformBuild, releaseVersion } from "@platform/distribution";
 import { type PlatformRegion, REGIONS } from "../platform/index.ts";
+import { LOCKED_RETENTION_DAYS } from "@destack/event";
 import { present, schema } from "@destack/schema";
 import { Custody, type CustodyEnvelopes } from "../deployment/custody.ts";
 import { Deployment } from "../deployment/deployment.ts";
@@ -20,6 +21,12 @@ const CREATED_STATUS = 204;
 
 /** The port PostgreSQL listens on, as RDS serves it. */
 const POSTGRES_PORT = 5432;
+
+/** The seconds of a day. */
+const DAY_SECONDS = 86_400;
+
+/** The age after which R2 aborts an unfinished multipart upload, its default of a week. */
+const UPLOAD_SECONDS = 7 * DAY_SECONDS;
 
 /** The account's workers.dev subdomain. */
 const Subdomain = schema.object({ subdomain: schema.string().min(1) }).strip();
@@ -95,6 +102,11 @@ export class Cloudflare {
         );
         await this.#database(outputs, supply, api);
         const hyperdrive = await this.#hyperdrive(outputs, api);
+
+        // lock and expire each region's locked packs
+        for (const region of REGIONS) {
+            await this.#bucket(region, outputsOf(region), api);
+        }
 
         // deploy every script in order, the universe first and each machine before its tail
         const scripts = WorkerScript.all(deployment, outputs, hyperdrive, outputsOf, releases);
@@ -209,6 +221,43 @@ export class Cloudflare {
                 : await api.request("PUT", `hyperdrive/configs/${existing.id}`, configuration);
 
         return HyperdriveConfiguration.parse(answer).id;
+    }
+
+    /** Set a region bucket's lock and lifecycle rules for each lock class of its locked packs. */
+    async #bucket(
+        region: PlatformRegion,
+        outputs: RegionOutputs,
+        api: CloudflareApi,
+    ): Promise<void> {
+        // refuse deleting a locked pack for its class's days after upload
+        const path = `r2/buckets/${outputs.bucket}`;
+        const headers = { "cf-r2-jurisdiction": this.deployment.jurisdiction(region) };
+        const lock = LOCKED_RETENTION_DAYS.map((days) => ({
+            id: `locked-${days}d`,
+            enabled: true,
+            prefix: `locked/${days}d/`,
+            condition: { type: "Age", maxAgeSeconds: days * DAY_SECONDS },
+        }));
+        await api.request("PUT", `${path}/lock`, { rules: lock }, headers);
+
+        // delete locked packs a day after their lock ends
+        const expiry = LOCKED_RETENTION_DAYS.map((days) => ({
+            id: `expire-locked-${days}d`,
+            enabled: true,
+            conditions: { prefix: `locked/${days}d/` },
+            deleteObjectsTransition: {
+                condition: { type: "Age", maxAge: (days + 1) * DAY_SECONDS },
+            },
+        }));
+
+        // abort unfinished uploads after a week
+        const uploads = {
+            id: "abort-uploads",
+            enabled: true,
+            conditions: { prefix: "" },
+            abortMultipartUploadsTransition: { condition: { type: "Age", maxAge: UPLOAD_SECONDS } },
+        };
+        await api.request("PUT", `${path}/lifecycle`, { rules: [...expiry, uploads] }, headers);
     }
 
     /** Read the applied universe and region roots' outputs. */

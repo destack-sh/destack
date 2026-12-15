@@ -1,5 +1,4 @@
 import { basename, resolve } from "node:path";
-import { LOCKED_RETENTION_DAYS } from "@destack/event";
 import type { Environment, HostCapability } from "@destack/environment";
 import { CloudflareCredentials } from "../cloudflare/credential.ts";
 import type { EnvelopeConfiguration } from "@destack/identity/aws";
@@ -55,7 +54,6 @@ const UniverseOutputs = WorkerOutputs.extend({
 const RegionOutputs = WorkerOutputs.extend({
     account: output(schema.string().min(1)),
     bucket: output(schema.string().min(1)),
-    jurisdiction: output(schema.enum(["default", "eu"])),
     host: output(schema.string().min(1)),
 });
 
@@ -105,8 +103,6 @@ export interface RegionOutputs extends WorkerOutputs {
     readonly account: string;
     /** The region's bucket, keyed by owner. */
     readonly bucket: string;
-    /** The R2 jurisdiction keeping the region's bucket. */
-    readonly jurisdiction: "default" | "eu";
     /** The managed machine's host, which its Worker's routes answer. */
     readonly host: string;
 }
@@ -163,11 +159,8 @@ export class Root {
             );
         }
 
-        // derive paths after validating the deployment selection, giving a region its lock classes
-        const file = `-var-file=${resolve(ROOT, "deployment", `${this.name}.tfvars`)}`;
-        const isRegion = !Root.isShared(universe) && scope !== "universe";
-        const locks = `-var=lock_days=${JSON.stringify(LOCKED_RETENTION_DAYS)}`;
-        this.variables = isRegion ? [file, locks] : [file];
+        // derive paths after validating the deployment selection
+        this.variables = [`-var-file=${resolve(ROOT, "deployment", `${this.name}.tfvars`)}`];
         this.cache = resolve(ROOT, ".terraform", this.name);
         this.environment = environment;
     }
@@ -322,7 +315,6 @@ export class Root {
         return {
             account: parsed.account.value,
             bucket: parsed.bucket.value,
-            jurisdiction: parsed.jurisdiction.value,
             host: parsed.host.value,
             ...workerOf(parsed),
         };

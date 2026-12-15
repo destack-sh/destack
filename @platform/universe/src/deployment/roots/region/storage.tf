@@ -8,7 +8,7 @@ moved {
 resource "cloudflare_r2_bucket" "region" {
   account_id    = var.account_id
   name          = "destack-${var.environment}-${var.region}"
-  jurisdiction  = var.jurisdiction
+  jurisdiction  = var.region
   storage_class = "Standard"
 
   lifecycle {
@@ -16,40 +16,19 @@ resource "cloudflare_r2_bucket" "region" {
   }
 }
 
-# refuse deleting a locked pack for its class's days after upload
-resource "cloudflare_r2_bucket_lock" "region" {
-  account_id   = var.account_id
-  bucket_name  = cloudflare_r2_bucket.region.name
-  jurisdiction = var.jurisdiction
-  rules = [for days in var.lock_days : {
-    id        = "locked-${days}d"
-    enabled   = true
-    prefix    = "locked/${days}d/"
-    condition = { type = "Age", max_age_seconds = days * 86400 }
-  }]
+# hand the lock and lifecycle rules to Cloudflare.release
+removed {
+  from = cloudflare_r2_bucket_lock.region
+
+  lifecycle {
+    destroy = false
+  }
 }
 
-# delete locked packs a day after their lock ends, and abort uploads after R2's default of a week
-resource "cloudflare_r2_bucket_lifecycle" "region" {
-  account_id   = var.account_id
-  bucket_name  = cloudflare_r2_bucket.region.name
-  jurisdiction = var.jurisdiction
-  rules = concat(
-    [for days in var.lock_days : {
-      id         = "expire-locked-${days}d"
-      enabled    = true
-      conditions = { prefix = "locked/${days}d/" }
-      delete_objects_transition = {
-        condition = { type = "Age", max_age = (days + 1) * 86400 }
-      }
-    }],
-    [{
-      id         = "abort-uploads"
-      enabled    = true
-      conditions = { prefix = "" }
-      abort_multipart_uploads_transition = {
-        condition = { type = "Age", max_age = 604800 }
-      }
-    }],
-  )
+removed {
+  from = cloudflare_r2_bucket_lifecycle.region
+
+  lifecycle {
+    destroy = false
+  }
 }

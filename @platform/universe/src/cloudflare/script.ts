@@ -347,9 +347,9 @@ export class WorkerScript {
         region: PlatformRegion,
         releases: string,
     ): WranglerConfiguration {
-        // bind the bucket in its jurisdiction
-        const jurisdiction =
-            outputs.jurisdiction === "default" ? {} : { jurisdiction: outputs.jurisdiction };
+        // keep the objects, the files and the builds in the region's jurisdiction
+        const kept = this.deployment.jurisdiction(region);
+        const jurisdiction = kept === "none" ? {} : { jurisdiction: kept };
         const universe = new WorkerScript(this.deployment, { kind: "universe" });
         const tail = new WorkerScript(this.deployment, { kind: "tail", region });
 
@@ -390,7 +390,7 @@ export class WorkerScript {
             vars: {
                 DESTACK_LOG_FORMAT: this.deployment.logFormat,
                 DESTACK_UNIVERSE: JSON.stringify(this.deployment.universe),
-                DESTACK_JURISDICTION: this.deployment.jurisdiction(region),
+                DESTACK_JURISDICTION: kept,
                 DESTACK_BUCKET: outputs.bucket,
                 DESTACK_MAIL: JSON.stringify(this.deployment.mail),
                 DESTACK_MACHINE_ID: region.machine.id,

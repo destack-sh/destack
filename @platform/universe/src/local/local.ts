@@ -1197,7 +1197,6 @@ export class LocalUniverse {
         const region = (served: PlatformRegion): RegionOutputs => ({
             account: PLACEHOLDER_IDENTIFIER,
             bucket: `destack-${deployment.name}-${served.code}`,
-            jurisdiction: "default",
             host: new URL(deployment.machineOrigin(served)).host,
             ...PLACEHOLDER_WORKER,
         });

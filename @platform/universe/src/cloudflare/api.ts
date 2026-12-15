@@ -30,13 +30,19 @@ export class CloudflareApi {
     }
 
     /** Send a request on the account's path, refusing a failed answer, and answer its result. */
-    async request(method: string, path: string, body?: unknown): Promise<unknown> {
+    async request(
+        method: string,
+        path: string,
+        body?: unknown,
+        headers: Readonly<Record<string, string>> = {},
+    ): Promise<unknown> {
         // send the request with the token
         const { network, clock } = this.environment;
         const response = await network.fetch(
             new Request(`https://api.cloudflare.com/client/v4/accounts/${this.account}/${path}`, {
                 method,
                 headers: {
+                    ...headers,
                     Authorization: `Bearer ${this.token}`,
                     "Content-Type": "application/json",
                 },
