@@ -149,7 +149,7 @@ import { ObjectController } from "../object/controller.ts";
 import { Chunk } from "../text/chunk.ts";
 import type { SearchOptions, SearchResult } from "../client/search.ts";
 import { SearchIndex } from "../search/index.ts";
-import { CHUNKS } from "../text/table.ts";
+import { CHUNKS, textChunkTable } from "../text/table.ts";
 import { Authorization } from "./authorization.ts";
 import { Reservation } from "../claim/reservation.ts";
 import type { UniverseDirectory } from "./directory.ts";
@@ -566,6 +566,8 @@ export class ObjectStore {
     readonly directory: UniverseDirectory | undefined;
     /** The unified space-wide search index, created on first use. */
     #search: SearchIndex | undefined;
+    /** Tables confirmed empty at their current commit version, avoiding repeated scans. */
+    readonly #emptyTables = new Map<string, number>();
     /** The memory store with the served ephemeral objects. */
     readonly ephemeral: EphemeralStorage | undefined;
     /** Open a principal's live link for one of its streams, absent without links. */
@@ -5514,6 +5516,23 @@ export class ObjectStore {
         );
     }
 
+    /** Report whether a table is confirmed empty at its current commit version. */
+    async isTableEmpty(table: Table): Promise<boolean> {
+        // reuse the cached empty check while this table's commit version has not advanced
+        const name = table[TABLE].sqlName;
+        const { commits } = this.database.state;
+        const version = commits.isVersioned(name) ? commits.versions([name])[0] : undefined;
+        if (version !== undefined && this.#emptyTables.get(name) === version) {
+            return true;
+        }
+        const rows = await this.database.select().from(table).limit(1);
+        if (rows.length === 0 && version !== undefined) {
+            this.#emptyTables.set(name, version);
+        }
+
+        return rows.length === 0;
+    }
+
     /** Redact and encode a call's result: a value, an object page, or an object with its texts. */
     async #format(
         view: Snapshot,
@@ -5580,8 +5599,18 @@ export class ObjectStore {
                 }
             }
             const id = requireIdentifier(row["id"]);
+            // skip reading text_chunk when no text chunks exist for this object
+            const hasNoTextChunks =
+                object.text.length > 0 &&
+                authorization.transaction.changes.writes([textChunkTable]) === 0 &&
+                ((method.kind === "create" && method.onConflict === undefined) ||
+                    (await this.isTableEmpty(textChunkTable)));
             const texts =
-                object.text.length === 0 ? undefined : await Chunk.texts(view, object, scope, [id]);
+                object.text.length === 0
+                    ? undefined
+                    : hasNoTextChunks
+                      ? new Map([[id, Object.fromEntries(object.text.map((field) => [field, []]))]])
+                      : await Chunk.texts(view, object, scope, [id]);
             const formatted = table[TABLE].encodeRecord(row);
             if (texts !== undefined) {
                 Object.assign(formatted, texts.get(id));

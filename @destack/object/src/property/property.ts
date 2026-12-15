@@ -137,6 +137,13 @@ export const Property = {
         context: MethodCall,
         keys?: readonly string[],
     ): Promise<readonly Property[]> {
+        // skip reading when no custom properties exist in this database
+        if (
+            context.execution.transaction.changes.writes([property.table]) === 0 &&
+            (await context.execution.store.isTableEmpty(property.table))
+        ) {
+            return [];
+        }
         const where = keys === undefined ? {} : { key: { in: [...keys] } };
 
         return await context

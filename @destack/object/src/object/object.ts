@@ -2677,9 +2677,10 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
 
         // derive an action setting each input people set, left out by the declared ones
         const named = new Set(declared.map((action) => action.name));
+        const setters = this.derived.setters();
         const set = [...this.#settable()].flatMap(([input, method]) => {
             // take a setter no declared action replaces, running on every selected object
-            const action = this.#setter(input, method);
+            const action = setters.get(input) ?? this.#setter(input, method);
             const isOffered =
                 !named.has(action.name) &&
                 rows.every((row) => this.#runsOn(method, row, context.moment.now));
