@@ -1,5 +1,5 @@
 import * as style from "@destack/style";
-import { createEffect, createSignal, type JSX, Show } from "@destack/view";
+import { createEffect, createMemo, createSignal, type JSX, Show } from "@destack/view";
 import { type Anchor, type AnchorBox, Position } from "./position.ts";
 
 /** Place an overlay beside an element, or beside a box through an element that stands there. */
@@ -10,8 +10,10 @@ export function PositionAnchor(properties: {
     readonly onAnchor: (element: HTMLElement | undefined) => void;
 }): JSX.Element {
     // follow the element, or the one that stands where the box is
-    const box = (): AnchorBox | undefined =>
-        isElement(properties.anchor) ? undefined : properties.anchor;
+    const box = createMemo(
+        (): AnchorBox | undefined => (isElement(properties.anchor) ? undefined : properties.anchor),
+        { equals: (one, other) => Position.isSameBox(one, other) },
+    );
     const [stand, setStand] = createSignal<HTMLElement | undefined>(undefined, {
         ownedWrite: true,
     });

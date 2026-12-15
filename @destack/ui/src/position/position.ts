@@ -361,6 +361,16 @@ export const Position = {
         };
     },
 
+    /** Report whether two boxes stand in the same place at the same size, or both are absent. */
+    isSameBox(one: AnchorBox | undefined, other: AnchorBox | undefined): boolean {
+        return one === undefined || other === undefined
+            ? one === other
+            : one.x === other.x &&
+                  one.y === other.y &&
+                  one.width === other.width &&
+                  one.height === other.height;
+    },
+
     /** Return the StyleX styles of an element that stands where a box is. */
     box({ x, y, width, height }: AnchorBox): style.Styles {
         const [left, top, across, down] = [x, y, width, height].map((each) => `${String(each)}px`);
