@@ -5,8 +5,8 @@ import { Hue, HUES } from "../hue/hue.ts";
 /** The swatches people pick a color from: the text and page colors, then the hues. */
 export const SWATCHES = ["foreground", "background", ...HUES] as const;
 
-/** A swatch people pick, such as a drawing's or a tag's color, with its choice in pickers. */
-export const Swatch = Object.assign(schema.enum(SWATCHES), {
+/** The name of a swatch people pick, such as a drawing's or a tag's color, with its choices. */
+export const SwatchName = Object.assign(schema.enum(SWATCHES), {
     /** Each swatch as a picker offers it: its name in the person's language, shown in its color. */
     choices: {
         foreground: { title: t.context("option")`Text`, color: "foreground" },
@@ -18,4 +18,4 @@ export const Swatch = Object.assign(schema.enum(SWATCHES), {
     >,
 });
 /** The name of a swatch people pick. */
-export type Swatch = schema.Infer<typeof Swatch>;
+export type SwatchName = schema.Infer<typeof SwatchName>;
