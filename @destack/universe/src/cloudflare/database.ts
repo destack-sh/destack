@@ -4,8 +4,8 @@ import { WorkerdEnvironment } from "@destack/environment/workerd";
 /** The status answering a caller without the deploy's token. */
 const UNAUTHORIZED_STATUS = 401;
 
-/** The status answering the deploy once the database exists. */
-const CREATED_STATUS = 204;
+/** The status answering the deploy once done, No Content (RFC 9110 15.3.5). */
+const NO_CONTENT_STATUS = 204;
 
 /** The bindings of the Worker a deploy runs once to create the universe's database. */
 export interface DatabaseBindings {
@@ -17,9 +17,9 @@ export interface DatabaseBindings {
     readonly DESTACK_TOKEN: string;
 }
 
-/** Create the universe's database byte-collated where missing, for the deploy alone. */
+/** Create the universe's database byte-collated where missing, or drop it, for the deploy alone. */
 export default {
-    /** Create the database for a request bearing the deploy's token. */
+    /** Create the database for a POST, or drop it for a DELETE, bearing the deploy's token. */
     async fetch(request: Request, bindings: DatabaseBindings): Promise<Response> {
         // refuse any caller but the deploy, comparing digests so the comparison's time tells nothing
         const environment = WorkerdEnvironment.system;
@@ -33,16 +33,18 @@ export default {
             return new Response(null, { status: UNAUTHORIZED_STATUS });
         }
 
-        // create it through the maintenance database
+        // create or drop it through the maintenance database
         const maintenance = new PostgresPool(bindings.MAINTENANCE.connectionString, environment, {
             connections: 1,
         });
         try {
-            await maintenance.create(bindings.DESTACK_DATABASE, environment);
+            await (request.method === "DELETE"
+                ? maintenance.drop(bindings.DESTACK_DATABASE, environment)
+                : maintenance.create(bindings.DESTACK_DATABASE, environment));
         } finally {
             await maintenance.end();
         }
 
-        return new Response(null, { status: CREATED_STATUS });
+        return new Response(null, { status: NO_CONTENT_STATUS });
     },
 };
