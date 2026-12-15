@@ -13,6 +13,14 @@ export interface StyleAttributes {
     readonly style?: string;
 }
 
+/** The class and inline style of elements, compared. */
+export const StyleAttributes = {
+    /** Report whether two elements take the same class and inline style. */
+    isSame(one: StyleAttributes, other: StyleAttributes): boolean {
+        return one.class === other.class && one.style === other.style;
+    },
+};
+
 /** An inline style as JSX `style` takes it: CSS text, or an object of properties by CSS name. */
 export type InlineStyle = string | object;
 
