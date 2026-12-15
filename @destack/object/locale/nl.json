@@ -1285,6 +1285,12 @@
             "locations": ["src/method/message.ts"],
             "translation": "{$action}: klaar"
         },
+        "g1375d1xuvyf": {
+            "source": "Parent",
+            "context": "label",
+            "locations": ["src/trait/nested.ts"],
+            "translation": "Bovenliggend item"
+        },
         "gwc92ejrm96u": {
             "source": "Edit {$objects}?",
             "locations": ["src/method/message.ts"],
