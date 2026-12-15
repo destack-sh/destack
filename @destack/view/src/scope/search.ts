@@ -12,7 +12,7 @@ import { zip } from "@destack/schema";
 import { useContext } from "solid-js";
 import { ActionRegistryContext, useEnvironment } from "../page/context.ts";
 import { useLocale } from "../page/locale.ts";
-import { debounce, leadingAndTrailing } from "../primitives/scheduled.ts";
+import { debounce } from "../primitives/scheduled.ts";
 import {
     type Accessor,
     createDeferred,
@@ -51,25 +51,44 @@ export function useSearch(
         readonly scope?: Accessor<string> | undefined;
     },
 ): SearchState {
-    // start with nothing found
+    // settle the first text right after mount, debounce typing pauses, and clear immediately
     const actions = useContext(ActionRegistryContext);
     const locale = useLocale();
     const { clock } = useEnvironment();
-    const [settled, setSettled] = createSignal<string | undefined>(undefined, { ownedWrite: true });
-
-    // settle the first text at once and the next once typing pauses, and clear it at once
-    const settle = leadingAndTrailing(debounce, (typed: string) => setSettled(typed), PAUSE, clock);
+    const [debounced, setDebounced] = createSignal<string | undefined>(undefined, {
+        ownedWrite: true,
+    });
+    const settle = debounce((typed: string) => setDebounced(typed), PAUSE, clock);
+    let isLeading = true;
+    let isDisposed = false;
+    let generation = 0;
+    onCleanup(() => {
+        isDisposed = true;
+        settle.clear();
+    });
     createEffect(text, (typed) => {
-        // drop the text at once
+        const current = ++generation;
+        // drop any pending timer when the text clears
         if (typed === undefined) {
             settle.clear();
-            setSettled(undefined);
+            isLeading = true;
         }
-        // wait out the typing
+        // settle the leading text on a microtask to avoid synchronous effect-relay tears
+        else if (isLeading) {
+            isLeading = false;
+            settle.clear();
+            queueMicrotask(() => {
+                if (!isDisposed && generation === current) {
+                    setDebounced(typed);
+                }
+            });
+        }
+        // wait out the typing pause
         else {
             settle(typed);
         }
     });
+    const settled = () => (text() === undefined ? undefined : debounced());
 
     // follow the settled text in the scopes it searches until either changes
     const { scope, types, where, ...rest } = options;
@@ -92,7 +111,7 @@ export function useSearch(
         const { typed, replicas, where: condition } = search;
         const searches = replicas.map((replica) => {
             const held =
-                types === "any"
+                types === "any" || types === undefined
                     ? actions.searchable("any", replica)
                     : types.filter((type) =>
                           replica.$objects.value.some((each) => each.same(type)),
