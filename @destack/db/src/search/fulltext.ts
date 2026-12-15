@@ -58,8 +58,20 @@ const JSON_STRINGS = '$.* ? (@.type() == "string")';
 /** The JSON path to an array's string items, which a searched JSON column contributes. */
 const JSON_ITEMS = '$[*] ? (@.type() == "string")';
 
-/** A row's logged image: its values by SQL column name. */
-const LoggedRow = schema.jsonObject();
+/** Parse a logged row JSON string into its column map without schema re-validation. */
+function parseLoggedRow(raw: string): Record<string, JsonValue> {
+    // decode the JSON object written by the log trigger directly
+    const parsed: unknown = JSON.parse(raw);
+    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+        throw new TypeError("logged row is not a JSON object");
+    }
+    const row: Record<string, JsonValue> = {};
+    for (const [key, value] of Object.entries(parsed)) {
+        row[key] = JsonValue.of(value);
+    }
+
+    return row;
+}
 
 /** A word an index has. */
 export const Term = schema.object({
@@ -347,7 +359,7 @@ export class FullTextIndex {
         // insert the tokens of each row still there
         const kept = [...rows]
             .filter(([, change]) => change.operation !== "delete")
-            .map(([key, change]) => [key, LoggedRow.parse(JSON.parse(change.row))] as const);
+            .map(([key, change]) => [key, parseLoggedRow(change.row)] as const);
         await insertTokens(session, this.table, columns, this.json, kept, namespace);
     }
 

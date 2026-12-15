@@ -260,7 +260,12 @@ export class Composite<Value extends JsonObject = JsonObject, Columns extends st
     ): Row {
         // clear every column for no value
         if (value === null || value === undefined) {
-            return Object.fromEntries(this.columns.map((column) => [column, null]));
+            const cleared: Record<string, null> = {};
+            for (const column of this.columns) {
+                cleared[column] = null;
+            }
+
+            return cleared;
         }
 
         // refuse a shared part other than the row's
@@ -275,19 +280,29 @@ export class Composite<Value extends JsonObject = JsonObject, Columns extends st
             }
         }
 
-        // take each stored part of a valid value that keeps the constant ones
-        const stored = Object.fromEntries(
-            Object.entries(given).filter(([part]) => !Object.hasOwn(this.shared, part)),
-        );
-        this.input.parse({ ...this.constants, ...stored });
+        // build stored parts for schema validation without intermediate entries arrays
+        const stored: Record<string, JsonValue> = { ...this.constants };
+        for (const part in given) {
+            if (Object.hasOwn(given, part) && !Object.hasOwn(this.shared, part)) {
+                const entry = given[part];
+                if (entry !== undefined) {
+                    stored[part] = entry;
+                }
+            }
+        }
+        this.input.parse(stored);
 
-        return Object.fromEntries(
-            Object.entries(this.parts).flatMap(([part, column]): [string, Row[string]][] =>
-                typeof column === "string"
-                    ? [[column, given[part] ?? null]]
-                    : Object.entries(column.write(`${name}.${part}`, given[part], row)),
-            ),
-        );
+        // write each part directly into the output row
+        const written: Record<string, Row[string]> = {};
+        for (const [part, column] of Object.entries(this.parts)) {
+            if (typeof column === "string") {
+                written[column] = given[part] ?? null;
+            } else {
+                Object.assign(written, column.write(`${name}.${part}`, given[part], row));
+            }
+        }
+
+        return written;
     }
 
     /** Report whether a condition compares the value itself, not its related object. */
