@@ -1,0 +1,109 @@
+import * as style from "@destack/style";
+import { media } from "@destack/style/media.stylex";
+import {
+    color,
+    motion,
+    radius,
+    size,
+    space,
+    stroke,
+    swatch,
+    weight,
+} from "../token/tokens.stylex.ts";
+
+/** The look every button shares, after shadcn/ui. */
+export const button = style.create({
+    /** A button's box: its icon and words in a row, at the control radius. */
+    base: {
+        display: "inline-flex",
+        flexShrink: 0,
+        verticalAlign: "middle",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: space[2],
+        borderWidth: stroke.border,
+        borderColor: "transparent",
+        borderRadius: radius[3],
+        fontWeight: weight.medium,
+        whiteSpace: "nowrap",
+        transitionProperty:
+            "color, background-color, border-color, outline-color, opacity, transform",
+        transitionDuration: motion.durationShort,
+        transitionTimingFunction: motion.easingStandard,
+    },
+    /** A round button, such as a lone send icon. */
+    round: {
+        borderRadius: radius.full,
+    },
+    /** A link set in the line it sits in, as text. */
+    flush: {
+        height: "auto",
+        paddingInline: 0,
+        verticalAlign: "baseline",
+    },
+});
+
+/** The colors of each variant. */
+export const buttonColors = style.create({
+    default: {
+        backgroundColor: {
+            default: swatch.accentSolid,
+            ":hover": {
+                default: null,
+                [media.hover]: `color-mix(in oklab, ${swatch.accentSolid} 90%, transparent)`,
+            },
+        },
+        color: swatch.accentLabel,
+    },
+    destructive: {
+        backgroundColor: {
+            default: swatch.destructiveSolid,
+            ":hover": {
+                default: null,
+                [media.hover]: `color-mix(in oklab, ${swatch.destructiveSolid} 90%, transparent)`,
+            },
+        },
+        color: swatch.destructiveLabel,
+        outlineColor: `color-mix(in oklab, ${swatch.destructiveSolid} 40%, transparent)`,
+    },
+    outline: {
+        color: color.foreground,
+        borderColor: color.input,
+    },
+    secondary: {
+        backgroundColor: {
+            default: color.muted,
+            ":hover": {
+                default: null,
+                [media.hover]: `color-mix(in oklab, ${color.muted} 80%, transparent)`,
+            },
+        },
+        color: color.foreground,
+    },
+    ghost: {
+        color: color.foreground,
+    },
+    link: {
+        backgroundColor: "transparent",
+        color: swatch.accentText,
+        textDecoration: {
+            default: "none",
+            ":hover": { default: null, [media.hover]: "underline" },
+        },
+        textUnderlineOffset: "0.25em",
+    },
+});
+
+/** The height and padding of each size, the border counted inside the padding. */
+export const buttonSizes = style.create({
+    sm: { height: size[1], paddingInline: `calc(${space.controlSm} - ${stroke.border})` },
+    default: { height: size[2], paddingInline: `calc(${space.controlBase} - ${stroke.border})` },
+    lg: { height: size[3], paddingInline: `calc(${space.controlLg} - ${stroke.border})` },
+});
+
+/** The square of each size, for a button showing only its icon. */
+export const buttonSquares = style.create({
+    sm: { width: size[1], height: size[1], paddingInline: 0 },
+    default: { width: size[2], height: size[2], paddingInline: 0 },
+    lg: { width: size[3], height: size[3], paddingInline: 0 },
+});
