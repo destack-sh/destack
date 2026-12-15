@@ -421,7 +421,10 @@ export class Theme {
     }
 
     /** Write the theme's variables for a display onto a style declaration. */
-    apply(style: Pick<CSSStyleDeclaration, "setProperty">, display: Display): void {
+    apply(
+        style: { readonly setProperty: (name: string, value: string) => void },
+        display: Display,
+    ): void {
         for (const [name, value] of Object.entries(this.variables(display))) {
             style.setProperty(name, value);
         }
