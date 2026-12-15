@@ -1,7 +1,7 @@
 import { included, ReplicaSet } from "@destack/sync";
 import { Caller } from "@destack/access";
 import { ObjectError } from "../error/error.ts";
-import { TABLE, Table, type OpenCondition } from "@destack/db";
+import { Search, TABLE, Table, type OpenCondition } from "@destack/db";
 import type { Snapshot } from "@destack/db/database";
 import { nth, canonicalize, present, schema, type JsonObject } from "@destack/schema";
 import { type Audience, Dataflow, EVERYONE, Run } from "@destack/sync/dataflow";
@@ -178,12 +178,12 @@ async function compile(
         ? await replicas.scopes(call.object.table)
         : await replicas.scopes(call.object.table, call.scope, Caller.principal(call.caller));
 
-    // rewrite text-backed SEARCH clauses via the async search_document index
+    // rewrite text-backed SEARCH clauses (including text-bearing extensions) via search_document
     const resolvedOptions =
-        !call.isPredicted && call.object.text.length > 0 && options.where !== undefined
+        !call.isPredicted && hasTextSearch(call.object) && options.where !== undefined
             ? {
                   ...options,
-                  where: await rewriteTextSearch(call, options.where),
+                  where: await rewriteTextSearch(call, call.object, options.where),
               }
             : options;
 
@@ -193,9 +193,21 @@ async function compile(
     };
 }
 
-/** Rewrite `SEARCH` clauses on text-bearing objects into `id IN (...)` via `search_document`. */
+/** Report whether an object or any of its searchable extensions searches rich-text fields. */
+function hasTextSearch(object: ObjectType): boolean {
+    if (object.text.length > 0) {
+        return true;
+    }
+
+    return object.extensions.some(
+        (extension) => extension.search !== undefined && hasTextSearch(extension),
+    );
+}
+
+/** Rewrite `SEARCH` clauses on text-bearing objects and extensions via `search_document`. */
 async function rewriteTextSearch(
     call: MethodCall,
+    object: ObjectType,
     condition: OpenCondition,
 ): Promise<OpenCondition> {
     // resolve any direct SEARCH clause and recurse through logical combinators
@@ -203,31 +215,57 @@ async function rewriteTextSearch(
     const next: Record<string, OpenCondition[string]> = { ...rest };
     const extra: OpenCondition[] = [];
     if (typeof search === "string") {
-        const ids = await call.execution.store.searchIndex.matchIds(
-            call.scope,
-            call.object,
-            search,
-        );
-        extra.push({ id: { in: [...ids] } });
+        const extensions = object.extensions.filter((extension) => extension.search !== undefined);
+        // match via search_document directly when there are no searchable extensions
+        if (extensions.length === 0) {
+            const ids = await call.execution.store.searchIndex.matchIds(call.scope, object, search);
+            extra.push({ id: { in: [...ids] } });
+        }
+        // expand each word across the object and its searchable extensions via search_document
+        else {
+            for (const word of Search.parse(search).words) {
+                const branches: OpenCondition[] = [];
+                const ids = await call.execution.store.searchIndex.matchIds(
+                    call.scope,
+                    object,
+                    word,
+                );
+                branches.push({ id: { in: [...ids] } });
+                for (const extension of extensions) {
+                    const extensionIds = await call.execution.store.searchIndex.matchIds(
+                        call.scope,
+                        extension,
+                        word,
+                    );
+                    branches.push({ [extension.name]: { id: { in: [...extensionIds] } } });
+                }
+                extra.push(branches.length === 1 ? (branches[0] ?? {}) : { OR: branches });
+            }
+        }
     }
     if (Array.isArray(all)) {
         const mapped = await Promise.all(
-            Searchable.readConditions(all).map((entry) => rewriteTextSearch(call, entry)),
+            Searchable.readConditions(all).map((entry) => rewriteTextSearch(call, object, entry)),
         );
         next["AND"] = [...mapped, ...extra];
     } else if (extra.length > 0) {
-        if (Object.keys(rest).length === 0 && any === undefined && negated === undefined) {
+        if (
+            extra.length === 1 &&
+            Object.keys(rest).length === 0 &&
+            any === undefined &&
+            negated === undefined
+        ) {
             return extra[0] ?? {};
         }
         next["AND"] = extra;
     }
     if (Array.isArray(any)) {
         next["OR"] = await Promise.all(
-            Searchable.readConditions(any).map((entry) => rewriteTextSearch(call, entry)),
+            Searchable.readConditions(any).map((entry) => rewriteTextSearch(call, object, entry)),
         );
     }
     if (Searchable.isCondition(negated)) {
-        next["NOT"] = await rewriteTextSearch(call, negated);
+        next["NOT"] = await rewriteTextSearch(call, object, negated);
     }
 
     return next;

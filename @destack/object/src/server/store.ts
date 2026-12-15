@@ -566,6 +566,13 @@ export class ObjectStore {
     readonly directory: UniverseDirectory | undefined;
     /** The unified space-wide search index, created on first use. */
     #search: SearchIndex | undefined;
+    /** Cached resolved `Access` per `(scope, subject)` keyed by deciding-table commit versions. */
+    readonly #accessCache = new Map<
+        string,
+        { readonly versions: string; readonly access: Access }
+    >();
+    /** SQL names of tables whose commits invalidate cached access resolutions. */
+    #accessTables: readonly string[] | undefined;
     /** The memory store with the served ephemeral objects. */
     readonly ephemeral: EphemeralStorage | undefined;
     /** Open a principal's live link for one of its streams, absent without links. */
@@ -4242,12 +4249,50 @@ export class ObjectStore {
             ...(request === undefined ? {} : { request }),
         };
 
-        // resolve its access, reading the scopes its principal's row places it inside unless given
-        const snapshot = transaction.view();
+        // prepare the scope-chain reader and check the deciding-table versioned access cache
         const reader =
             within === undefined
                 ? (view: Snapshot) => this.source.within(caller.subject, view)
                 : async () => [];
+        const accessTables =
+            this.#accessTables ??
+            (this.#accessTables = [
+                ...new Set([
+                    ...this.authorizer.schema.decidingTables.map((table) => table[TABLE].sqlName),
+                    Scope.table[TABLE].sqlName,
+                    ...this.objects
+                        .filter((object) => object.represents !== undefined)
+                        .map((object) => object.table[TABLE].sqlName),
+                ]),
+            ]);
+        const { commits } = this.database.state;
+        const isCacheable =
+            transaction.isReading &&
+            within === undefined &&
+            request === undefined &&
+            caller.grants.length === 0 &&
+            caller.actors.length === 0 &&
+            accessTables.every((name) => commits.isVersioned(name));
+        const cacheKey = isCacheable ? `${scope}\0${Subject.key(caller.subject)}` : undefined;
+        const versions = isCacheable ? commits.versions(accessTables).join(",") : undefined;
+        if (cacheKey !== undefined && versions !== undefined) {
+            const cached = this.#accessCache.get(cacheKey);
+            if (cached !== undefined && cached.versions === versions) {
+                return new Authorization(
+                    this.authorizer,
+                    transaction,
+                    () => placed,
+                    this.environment,
+                    {
+                        resolved: cached.access,
+                        within: reader,
+                    },
+                );
+            }
+        }
+
+        // resolve its access, reading the scopes its principal's row places it inside unless given
+        const snapshot = transaction.view();
         const resolve = () => this.authorizer.resolve(snapshot, scope, placed, { within: reader });
 
         // wait for stale access replicas in a reading transaction, then resolve again
@@ -4259,6 +4304,21 @@ export class ObjectStore {
 
             return await resolve();
         });
+
+        // cache non-expiring access entries keyed by deciding-table commit versions
+        if (
+            cacheKey !== undefined &&
+            versions !== undefined &&
+            access.bindings.every((binding) => binding.expiresAt === null)
+        ) {
+            if (this.#accessCache.size >= 256) {
+                const oldest = this.#accessCache.keys().next().value;
+                if (oldest !== undefined) {
+                    this.#accessCache.delete(oldest);
+                }
+            }
+            this.#accessCache.set(cacheKey, { versions, access });
+        }
 
         return new Authorization(this.authorizer, transaction, () => placed, this.environment, {
             resolved: access,

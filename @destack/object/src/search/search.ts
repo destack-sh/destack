@@ -21,12 +21,12 @@ const EXCERPT_LENGTH = 160;
 /** Matches a word containing a digit, which typo correction preserves verbatim. */
 const DIGIT = /\d/u;
 
-/** One authorized object row resolved for a candidate search document. */
+/** One authorized candidate resolved for a search document. */
 interface PermittedCandidate {
     /** The candidate's object type. */
     readonly type: ObjectType;
-    /** The candidate's authorized row. */
-    readonly row: Row;
+    /** The candidate's live row when loaded for hit rendering, absent for facet-only tallies. */
+    readonly row: Row | undefined;
 }
 
 /** Space-wide and type-scoped full-text search over `search_document`. */
@@ -151,6 +151,14 @@ export class SearchIndex {
         text: string,
         options: SearchOptions,
     ): Promise<{ readonly hits: Hit[]; readonly facets?: SearchFacets }> {
+        // return empty immediately when an explicit type filter names no types
+        if (options.types !== undefined && options.types.length === 0) {
+            return {
+                hits: [],
+                ...(options.facets === true ? { facets: {} } : {}),
+            };
+        }
+
         // build the filter on scope, lifecycle, universal filters, optional types, and full-text
         const limit = options.limit;
         const trimmed = text.trim();
@@ -208,6 +216,7 @@ export class SearchIndex {
                 authorization,
                 scope,
                 candidates.map(({ document }) => document),
+                limit - hits.length,
             );
             for (const { document, score } of candidates) {
                 const match = permitted.get(document.id);
@@ -218,7 +227,7 @@ export class SearchIndex {
                     recordFacets(facetCounts, document);
                     tallied += 1;
                 }
-                if (hits.length < limit) {
+                if (hits.length < limit && match.row !== undefined) {
                     const excerpt = excerptOf(document, parsed.words);
                     hits.push({
                         type: match.type,
@@ -318,8 +327,23 @@ export class SearchIndex {
             clauses.push({ updatedAt: { lte: options.updatedBefore } });
         }
         if (options.types !== undefined && options.types.length > 0) {
-            const typeNames = [...new Set(options.types.map((type) => type.name))];
-            clauses.push({ type: { in: typeNames } });
+            const packageIds = [
+                ...new Set(options.types.map((type) => type.policy.definition.packageId)),
+            ];
+            // use a simple IN filter when all requested types belong to one package
+            if (packageIds.length === 1 && packageIds[0] !== undefined) {
+                const typeNames = [...new Set(options.types.map((type) => type.name))];
+                clauses.push({ packageId: packageIds[0], type: { in: typeNames } });
+            }
+            // pair packageId and type per entry across multiple packages to avoid name collisions
+            else {
+                clauses.push({
+                    OR: options.types.map((type) => ({
+                        packageId: type.policy.definition.packageId,
+                        type: type.name,
+                    })),
+                });
+            }
         }
         if (!parsed.isEmpty) {
             clauses.push({ SEARCH: trimmed });
@@ -334,6 +358,7 @@ export class SearchIndex {
         authorization: Authorization,
         scope: string,
         candidates: readonly SearchDocument[],
+        neededRows: number,
     ): Promise<Map<string, PermittedCandidate>> {
         // group candidates by object type
         const byType = new Map<ObjectType, SearchDocument[]>();
@@ -351,11 +376,40 @@ export class SearchIndex {
         const permitted = new Map<string, PermittedCandidate>();
         await Promise.all(
             [...byType.entries()].map(async ([object, documents]) => {
-                // load candidate rows for this type and filter by read permission
+                // fast-path types where the caller already has scope-wide read permission
                 const permission = object.reading;
                 if (permission === undefined) {
                     return;
                 }
+                if (authorization.access.hasEverywhere(permission)) {
+                    // only load live rows for the documents needed to fill the page
+                    const displayDocuments = neededRows > 0 ? documents.slice(0, neededRows) : [];
+                    const loadedById = new Map<string, Row>();
+                    if (displayDocuments.length > 0) {
+                        const displayIds = displayDocuments.map((document) => document.objectId);
+                        const rows = await snapshot.ordered(object.table, {
+                            where: { scope, id: { in: displayIds } },
+                            orderBy: { id: "asc" },
+                            limit: displayIds.length,
+                        });
+                        for (const row of rows) {
+                            const id = row["id"];
+                            if (typeof id === "string") {
+                                loadedById.set(id, row);
+                            }
+                        }
+                    }
+                    for (const document of documents) {
+                        permitted.set(document.id, {
+                            type: object,
+                            row: loadedById.get(document.objectId),
+                        });
+                    }
+
+                    return;
+                }
+
+                // load candidate rows for row-level authorization
                 const ids = documents.map((document) => document.objectId);
                 const rows = await snapshot.ordered(object.table, {
                     where: { scope, id: { in: ids } },

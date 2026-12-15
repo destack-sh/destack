@@ -142,7 +142,14 @@ export const Searchable = {
                 ...(isColumnSearched ? [{ SEARCH: word }] : []),
                 ...(texts.length === 0
                     ? []
-                    : [{ [CHUNKS]: { field: { in: [...texts] }, SEARCH: word } }]),
+                    : [
+                          {
+                              [CHUNKS]: {
+                                  field: { in: [...texts] },
+                                  text: { ilike: `%${escapeLike(word)}%` },
+                              },
+                          },
+                      ]),
                 ...extensions.map((extension) => ({
                     [extension.name]: Searchable.expand(extension, { SEARCH: word }),
                 })),
@@ -214,3 +221,8 @@ const searchableTrait: TraitBehavior<SearchFields> = {
 
 /** Find objects by text, and index the fields callers filter and sort by. */
 export const searchable = callableTrait("searchable", searchableTrait);
+
+/** Escape `%`, `_` and `\` for a SQL `ilike` substring match. */
+function escapeLike(text: string): string {
+    return text.replaceAll(/[\\%_]/gu, (character) => `\\${character}`);
+}

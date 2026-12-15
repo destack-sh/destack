@@ -1591,6 +1591,7 @@ export class DeviceReplica<
         // build the live local/predicted subscription first
         const local = this.#localSearch(text, resolved);
         if (
+            resolved.types.length === 0 ||
             resolved.where !== undefined ||
             this.#connections.connection.value.status !== "online" ||
             this.#remote.searchStore === undefined

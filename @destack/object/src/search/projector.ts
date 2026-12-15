@@ -104,10 +104,19 @@ export class SearchProjector {
         if (this.#watched.length === 0) {
             return;
         }
+        // skip all SQL when in-memory commit state already confirms we are at the log head
+        const known = this.#database.state.commits.position;
+        if (this.#isInitialized && known !== undefined && known.sequence <= this.#sequence) {
+            return;
+        }
         if (this.#inflight !== undefined) {
             await this.#inflight;
             // re-check once after the previous pass in case new writes landed while it ran
             if (this.#inflight === undefined) {
+                const refreshed = this.#database.state.commits.position;
+                if (refreshed !== undefined && refreshed.sequence <= this.#sequence) {
+                    return;
+                }
                 const head = await this.#database.log.position();
                 if (head.sequence <= this.#sequence) {
                     return;
@@ -377,7 +386,7 @@ function buildDocument(
     const subtitleField = presentable?.subtitle;
     const titleSegments: string[] = [];
     const keyText = textOf(row["key"]);
-    const titleText = textOf(row[titleField]);
+    const titleText = readFieldText(object, row, chunks, titleField);
     if (titleText !== "") {
         titleSegments.push(titleText);
     }
@@ -389,7 +398,7 @@ function buildDocument(
     // extract subtitle and labels for weight B
     const subtitleSegments: string[] = [];
     if (subtitleField !== undefined) {
-        const subtitleText = textOf(row[subtitleField]);
+        const subtitleText = readFieldText(object, row, chunks, subtitleField);
         if (subtitleText !== "") {
             subtitleSegments.push(subtitleText);
         }
@@ -412,19 +421,9 @@ function buildDocument(
             continue;
         }
         seenFields.add(fieldName);
-        if (object.text.includes(fieldName)) {
-            const fieldText = chunks
-                .filter((chunk) => chunk.field === fieldName)
-                .map((chunk) => chunk.text)
-                .join("");
-            if (fieldText !== "") {
-                bodySections.push(fieldText);
-            }
-        } else {
-            const valueText = textOf(row[fieldName]);
-            if (valueText !== "") {
-                bodySections.push(valueText);
-            }
+        const valueText = readFieldText(object, row, chunks, fieldName);
+        if (valueText !== "") {
+            bodySections.push(valueText);
         }
     }
     const rawBody = bodySections.join("\n");
@@ -486,6 +485,23 @@ function referenceIdOf(value: unknown): string | null {
     }
 
     return null;
+}
+
+/** Read searchable plain text for one field from either text chunks or the object row. */
+function readFieldText(
+    object: ObjectType,
+    row: Row,
+    chunks: readonly RecordImage<typeof textChunkTable>[],
+    fieldName: string,
+): string {
+    if (object.text.includes(fieldName)) {
+        return chunks
+            .filter((chunk) => chunk.field === fieldName)
+            .map((chunk) => chunk.text)
+            .join("");
+    }
+
+    return textOf(row[fieldName]);
 }
 
 /** Extract searchable plain text from a row column value. */
