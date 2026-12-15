@@ -160,6 +160,12 @@
             "locations": ["src/object/object.ts"],
             "translation": "«{$title}»"
         },
+        "1dg6iomp8qqxm": {
+            "source": "Untitled",
+            "context": "title",
+            "locations": ["src/presentation/appearance.ts"],
+            "translation": "Senza titolo"
+        },
         "1dvnsqh9hlv05": {
             "source": "contains",
             "context": "option",
