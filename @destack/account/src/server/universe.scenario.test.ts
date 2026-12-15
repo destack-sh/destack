@@ -21,6 +21,7 @@ import {
     machine,
     client,
     organization,
+    accreditation,
     Account,
     Region,
 } from "../object/index.ts";
@@ -100,7 +101,7 @@ test("apply the platform organization", async () => {
     const first = await new Platform(fixture.store, PLATFORM).apply(fixture.clock.now());
     const second = await new Platform(fixture.store, PLATFORM).apply(fixture.clock.now());
 
-    // store the organization's accounts once, and the publisher's account alone in the directory
+    // store the organization's accounts once, accredit each once, and the publisher's account alone in the directory
     const accounts = await fixture.database
         .select({ id: account.table.id, handle: account.table.handle })
         .from(account.table)
@@ -110,13 +111,24 @@ test("apply the platform organization", async () => {
         accounts.find((entry) => entry.handle === "app"),
         "the publisher's account",
     );
+    const accredited = await fixture.database
+        .snapshot()
+        .read(accreditation.table)
+        .findMany({ where: { scope: Scope.universe.id } });
     const directory = new Directory(fixture.database.snapshot());
     expect([
         second,
         accounts.map((entry) => entry.handle),
+        accredited.map((entry) => entry.account.id).toSorted(),
         await directory.account("admin"),
         await directory.account("app"),
-    ]).toEqual([first, ["app", "destack"], undefined, publisher.id]);
+    ]).toEqual([
+        first,
+        ["app", "destack"],
+        accounts.map((entry) => entry.id).toSorted(),
+        undefined,
+        publisher.id,
+    ]);
 });
 
 test("answer reserved handles as taken", async () => {

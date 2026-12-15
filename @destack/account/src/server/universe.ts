@@ -441,7 +441,7 @@ export class Platform {
         });
     }
 
-    /** Claim the reserved handles, transfer the transferred ones, and create the publishers. */
+    /** Claim and transfer the reserved handles, then create and accredit the publishers. */
     async reserveNames(now: number): Promise<void> {
         // claim each reserved handle the organization keeps, which lives in the universe
         const organizationId = await this.#organization();
@@ -645,6 +645,25 @@ export class Platform {
                 }
             }
         });
+
+        // accredit each publishing account the universe does not accredit yet
+        const accredited = await this.store.database
+            .snapshot()
+            .read(accreditation.table)
+            .findMany({ where: { account: { id: { in: publishing.map((row) => row.id) } } } });
+        const unaccredited = publishing.filter(
+            (row) => !accredited.some((entry) => entry.account.id === row.id),
+        );
+        if (unaccredited.length > 0) {
+            await this.#mutate(
+                unaccredited.map((row) =>
+                    accreditation.call("create", {
+                        ...accreditation.in(Scope.universe.id),
+                        account: account.reference(organizationId, row.id),
+                    }),
+                ),
+            );
+        }
     }
 
     /** Declare the organization's domains verified, keeping the ones it holds already. */
