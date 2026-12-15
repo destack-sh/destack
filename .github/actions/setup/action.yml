@@ -1,22 +1,28 @@
 name: Set up
-description: Install Bun's canary, the Node the oxlint rule tests need, and the workspace's dependencies.
+description: Install the Node the oxlint rule tests need, the Bun package.json pins, and the workspace's dependencies.
 
 runs:
     using: composite
     steps:
-        - name: Install Bun
-          uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-          with:
-              # NOTE #Robustness: canary until Bun 1.4.6 ships the async context fix the checks need, then read package.json
-              bun-version: canary
-        - name: Read Bun version
-          id: version
-          shell: bash
-          run: echo "bun=$(bun --revision)" >> "${GITHUB_OUTPUT}"
         - name: Install Node
           uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
           with:
               node-version-file: package.json
+        - name: Install Bun
+          id: version
+          shell: bash
+          env:
+              # the npm release of the Bun build package.json pins, as npm keeps every canary build immutable
+              BUN_PACKAGE: 1.4.5-canary.20261214.1
+          run: |
+              # install the pinned build from npm, then refuse it unless it is the build package.json pins
+              npm install --global --no-audit --no-fund "bun@${BUN_PACKAGE}"
+              pinned="$(jq --raw-output .packageManager package.json)"
+              if [ "bun@$(bun --revision)" != "$pinned" ]; then
+                  echo "bun is invalid: npm's bun@${BUN_PACKAGE} is bun@$(bun --revision), not ${pinned}" >&2
+                  exit 1
+              fi
+              echo "bun=$(bun --revision)" >> "${GITHUB_OUTPUT}"
         - name: Cache Bun dependencies
           uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
           with:
