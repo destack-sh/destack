@@ -93,7 +93,7 @@ const SCHEMA = schema.looseObject({
 /** A property of a method's input as JSON Schema: its type and its choices. */
 const PROPERTY = schema.looseObject({
     type: schema.unknown().exactOptional(),
-    enum: schema.array(schema.string()).exactOptional(),
+    enum: schema.array(schema.union([schema.string(), schema.number()])).exactOptional(),
     default: schema.json().exactOptional(),
 });
 

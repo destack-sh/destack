@@ -50,6 +50,18 @@ test("take an integer field's choices, and tell what it takes otherwise", () => 
     }).toEqual({ takes: [true, true, false, false], expected: "one of 1, 2" });
 });
 
+test("read a JSON Schema's text and number choices", () => {
+    const inputs = [
+        ActionInput.ofSchema("size", { type: "string", enum: ["sm", "md"] }, "optional"),
+        ActionInput.ofSchema("priority", { type: "integer", enum: [0, 1] }, "optional"),
+    ];
+
+    expect(inputs.map((input) => input.type)).toEqual([
+        { kind: "choice", choices: [{ value: "sm" }, { value: "md" }], machine: undefined },
+        { kind: "choice", choices: [{ value: 0 }, { value: 1 }], machine: undefined },
+    ]);
+});
+
 test("read what a list's items take", () => {
     // read choices, a named time and a registered list, and read items of lists only
     const channels = ActionInput.of("channels", schema.array(schema.enum(["push", "email"])));
