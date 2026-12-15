@@ -7,6 +7,7 @@ import { ACTION_KIND } from "@destack/object";
 import { VIEW_KIND } from "../declare/view.ts";
 import { PackageVersion, type DeclarationDescription } from "@destack/package";
 import type { Compilation, Plugin, PluginOption } from "@destack/package/build";
+import { DEFAULT_DISPLAY } from "@destack/theme";
 import { destackTheme } from "@destack/theme/declare";
 import { ICON_KIND } from "@destack/icon/declare";
 import { viewExtension } from "./build.ts";
@@ -208,6 +209,23 @@ test("bundle an app's image", async () => {
             "@destack/view/runtime",
         ],
     });
+
+    // expect the client page to link Destack's theme once among its sheets, as notes declares none
+    const exported = present(bundle.exports.get("@example/notes/view/notebooks"), "the page");
+    const sheets = await Promise.all(
+        exported.stylesheets.map(async (path) => {
+            const files = bundle.stack().map((each) => each.file(path));
+            const bytes = await present(files.find(Boolean), `stylesheet '${path}'`);
+
+            return new TextDecoder().decode(bytes);
+        }),
+    );
+    expect(sheets.map((sheet) => sheet === destackTheme.stylesheet(DEFAULT_DISPLAY))).toEqual([
+        true,
+        false,
+        false,
+        false,
+    ]);
 });
 
 test("generate a view's mount", async () => {

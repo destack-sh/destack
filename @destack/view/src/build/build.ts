@@ -27,7 +27,8 @@ import { WorkloadModule } from "@destack/object/workload";
 import { ACTION_KIND, ActionDescription, OBJECT_KIND } from "@destack/object";
 import { OBJECTS_ENTRYPOINT } from "@destack/object/build";
 import { present } from "@destack/schema";
-import { THEME_KIND } from "@destack/theme/declare";
+import { DEFAULT_DISPLAY, ThemeDescription } from "@destack/theme";
+import { THEME_KIND, themeOf } from "@destack/theme/declare";
 import { ICON_KIND, IconDescription } from "@destack/icon/declare";
 import { fontPlugin } from "./font.ts";
 import { imagePlugin } from "./image.ts";
@@ -488,6 +489,9 @@ export function entryPlugin(views: readonly LocatedView[], compilation: ViewPack
     );
     const generated = new RegExp(`^\\0${RegExp.escape(GENERATED)}`, "u");
 
+    // the theme sheet the last build linked, which a warm rebuild replaces
+    let added: string | undefined;
+
     return {
         name: VIEW_PACKAGE,
         config: () => ({
@@ -500,6 +504,42 @@ export function entryPlugin(views: readonly LocatedView[], compilation: ViewPack
                 ],
             },
         }),
+        generateBundle(_options, bundle) {
+            // find the entry chunks of the client views
+            const entries = new Set(
+                views
+                    .filter((view) => view.render.mode !== "static")
+                    .map((view) => `\0${ViewEntry.entrypoint(view.name)}`),
+            );
+            const pages = Object.values(bundle).filter(
+                (output) =>
+                    output.type === "chunk" &&
+                    output.facadeModuleId !== null &&
+                    entries.has(output.facadeModuleId),
+            );
+            if (pages.length === 0) {
+                return;
+            }
+
+            // link the package's theme in the default display as each page's stylesheet
+            const shown = theme === undefined ? undefined : ThemeDescription.parse(theme);
+            const source = themeOf(shown).stylesheet(DEFAULT_DISPLAY);
+            const sheet = this.getFileName(
+                this.emitFile({ type: "asset", name: "theme.css", source }),
+            );
+            for (const page of pages) {
+                // replace the sheet of an earlier warm build
+                const { importedCss } = present(
+                    page.viteMetadata,
+                    `the stylesheets of chunk '${page.fileName}'`,
+                );
+                if (added !== undefined) {
+                    importedCss.delete(added);
+                }
+                importedCss.add(sheet);
+            }
+            added = sheet;
+        },
         resolveId: {
             filter: {
                 id: new RegExp(`^\0?${RegExp.escape(GENERATED)}`, "u"),
