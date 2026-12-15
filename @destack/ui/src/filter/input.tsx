@@ -164,10 +164,10 @@ export function FilterInput(properties: FilterInputProperties): JSX.Element {
                             ref={(element) => (words = element)}
                             {...style.attrs(styles.words)}
                         >
-                            <For each={segments()}>
+                            <For each={segments()} keyed={false}>
                                 {(segment) => (
-                                    <span {...style.attrs(styles[segment.kind])}>
-                                        {segment.text}
+                                    <span {...style.attrs(styles[segment().kind])}>
+                                        {segment().text}
                                     </span>
                                 )}
                             </For>
@@ -201,11 +201,11 @@ export function FilterInput(properties: FilterInputProperties): JSX.Element {
                 {/* Completions */}
                 <PopoverContent>
                     <ListBox aria-label={label()} onAction={(option) => complete(option.value())}>
-                        <For each={completion().choices}>
+                        <For each={completion().choices} keyed={(choice) => choice.text}>
                             {(choice) => (
-                                <ListBoxItem value={choice.text} textValue={choice.title}>
-                                    <ChoiceIcon choice={choice} />
-                                    {choice.title}
+                                <ListBoxItem value={choice().text} textValue={choice().title}>
+                                    <ChoiceIcon choice={choice()} />
+                                    {choice().title}
                                 </ListBoxItem>
                             )}
                         </For>
