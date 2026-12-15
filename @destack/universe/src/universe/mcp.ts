@@ -13,6 +13,7 @@ import {
     type McpObject,
     type McpObjectDetail,
     type McpResourceContent,
+    type McpSearchInput,
     type McpSpace,
     ResourceUri,
 } from "@destack/mcp";
@@ -190,6 +191,27 @@ export class UniverseMcpBackend implements McpBackend {
         };
 
         return await this.#forwardTool("find", argumentsObject, input.space);
+    }
+
+    /** Search across indexed objects in the target space. */
+    async search(input: McpSearchInput): Promise<JsonObject> {
+        const argumentsObject: JsonObject = {
+            query: input.query,
+            ...(input.types === undefined ? {} : { types: [...input.types] }),
+            ...(input.limit === undefined ? {} : { limit: input.limit }),
+            ...(input.typos === undefined ? {} : { typos: input.typos }),
+            ...(input.creator === undefined ? {} : { creator: input.creator }),
+            ...(input.parent === undefined ? {} : { parent: input.parent }),
+            ...(input.updatedAfter === undefined ? {} : { updatedAfter: input.updatedAfter }),
+            ...(input.updatedBefore === undefined ? {} : { updatedBefore: input.updatedBefore }),
+            ...(input.includeArchived === undefined
+                ? {}
+                : { includeArchived: input.includeArchived }),
+            ...(input.includeDeleted === undefined ? {} : { includeDeleted: input.includeDeleted }),
+            ...(input.facets === undefined ? {} : { facets: input.facets }),
+        };
+
+        return await this.#forwardTool("search", argumentsObject, input.space);
     }
 
     /** Get one object by identifier in the target space. */
