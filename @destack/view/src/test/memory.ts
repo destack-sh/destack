@@ -352,7 +352,11 @@ class ScenarioServer {
 
             // link the page's bundle, preloads and stylesheets
             const resolved = clock.now();
-            const bundle = await new Linker(store).link("browser", [imageDigest], []);
+            const bundle = await new Linker(store, "development").link(
+                "browser",
+                [imageDigest],
+                [],
+            );
             const head = await this.#head(imageDigest, page, bundle);
             const siteView = ViewDescription.site(reader.manifest.outputs, undefined);
             const siteHead =
