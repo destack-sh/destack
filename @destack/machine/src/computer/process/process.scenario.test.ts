@@ -2,7 +2,7 @@ import { join } from "node:path";
 import { expect, refusal, test } from "@destack/test";
 import { testHost } from "@destack/test/host";
 import { LOCK_FILE } from "./endpoint.ts";
-import { MachineProcess } from "./process.ts";
+import { MachineProcess, START_LOCK_FILE } from "./process.ts";
 
 /** A machine program that publishes its endpoint and stays up. */
 const READY = join(import.meta.dirname, "test/ready.ts");
@@ -61,15 +61,15 @@ test("start on the ready socket", async () => {
     await files.remove(exited, { recursive: true });
 });
 
-test("listen in a home made at start", async () => {
-    // listen for a machine in a home that does not exist yet
+test("replace in a home made at start", async () => {
+    // start a machine in a home that does not exist yet
     const environment = testHost();
     const { clock, files, process } = environment;
     const temporary = await files.makeTemporaryDirectory("process-");
     const directory = join(temporary, "home");
     const machine = new MachineProcess(directory, environment);
     let child: ReturnType<typeof process.spawn> | undefined;
-    await machine.listen(clock.timeout(START_MILLISECONDS), undefined, async () => {
+    await machine.replace(clock.timeout(START_MILLISECONDS), undefined, async () => {
         child = process.spawn([process.executable, "run", READY], {
             isDetached: true,
             stdin: "ignore",
@@ -111,5 +111,45 @@ test("start once a stopping machine lets its lock go", async () => {
     // expect the start to wait for the lock, so the machine takes it
     expect(await starting).toEqual("done");
 
+    await files.remove(directory, { recursive: true });
+});
+
+test("replace once a launching client lets the startup lock go", async () => {
+    // hold the startup lock as a client that launches a machine
+    const environment = testHost();
+    const { clock, files, process } = environment;
+    const directory = await files.makeTemporaryDirectory("process-");
+    const launching = await files.lock(join(directory, START_LOCK_FILE), "exclusive");
+
+    // replace the machine with a spawned one, then let the client go
+    const events: string[] = [];
+    let child: ReturnType<typeof process.spawn> | undefined;
+    const replacing = refusal(
+        new MachineProcess(directory, environment).replace(
+            clock.timeout(START_MILLISECONDS),
+            undefined,
+            async () => {
+                events.push("spawned");
+                child = process.spawn([process.executable, "run", READY], {
+                    isDetached: true,
+                    stdin: "ignore",
+                    variables: { DESTACK_DIRECTORY: directory },
+                });
+
+                return undefined;
+            },
+        ),
+    );
+    await clock.sleep(STOPPING_MILLISECONDS);
+    events.push("released");
+    await launching.close();
+
+    // expect the replace to spawn only once the client let the lock go
+    expect({ replaced: await replacing, events }).toEqual({
+        replaced: "done",
+        events: ["released", "spawned"],
+    });
+
+    child?.kill();
     await files.remove(directory, { recursive: true });
 });

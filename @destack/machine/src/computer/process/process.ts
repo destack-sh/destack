@@ -3,7 +3,7 @@ import { TelemetryScope } from "@destack/telemetry";
 import { Bookmark } from "@destack/object/client";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { Environment } from "@destack/environment";
+import type { Environment, FileLock } from "@destack/environment";
 import { Release } from "@destack/update/release";
 import { MachineHome } from "./home.ts";
 import { waitAborted } from "@destack/environment";
@@ -54,6 +54,9 @@ const STOP_TIMEOUT_MILLISECONDS = 15000;
 
 /** The socket a starting client listens at for the machine's notification that it serves. */
 const READY_SOCKET = "ready.sock";
+
+/** The file whose lock lets one launcher at a time start the directory's machine. */
+export const START_LOCK_FILE = "machine.start.lock";
 
 /** The file in the machine's directory its output goes to. */
 const LOG_FILE = "machine.log";
@@ -139,42 +142,57 @@ export class MachineProcess {
             return;
         }
 
-        // serialize concurrent client launches and recheck after acquiring ownership
-        await this.createDirectory();
-        const startup = await this.environment.files.lock(
-            join(this.directory, "machine.start.lock"),
-            "exclusive",
-            { signal },
-        );
-        try {
-            // recheck once the startup lock is ours
-            const running = await this.#version(signal);
+        // recheck once the startup lock is ours
+        await using _startup = await this.#startup(signal);
+        const running = await this.#version(signal);
 
-            // reuse a machine of this version
-            if (running === VERSION) {
-                return;
-            }
-            // stop a machine of another version
-            else if (running !== undefined) {
-                await this.stop();
-            }
-
-            // let the OS supervisor start a registered machine
-            const autostart = await Autostart.of(this.directory, this.environment);
-            if (autostart.isSupervised && (await autostart.isRegistered())) {
-                await this.listen(signal, this.log, async () => {
-                    await autostart.start();
-
-                    return undefined;
-                });
-            }
-            // launch one detached otherwise
-            else {
-                await this.#launch(isStandalone ? undefined : program, executable, signal);
-            }
-        } finally {
-            await startup.close();
+        // reuse a machine of this version
+        if (running === VERSION) {
+            return;
         }
+        // stop a machine of another version
+        else if (running !== undefined) {
+            await this.stop();
+        }
+
+        // let the OS supervisor start a registered machine
+        const autostart = await Autostart.of(this.directory, this.environment);
+        if (autostart.isSupervised && (await autostart.isRegistered())) {
+            await this.#listen(signal, this.log, async () => {
+                await autostart.start();
+
+                return undefined;
+            });
+        }
+        // launch one detached otherwise
+        else {
+            await this.#launch(isStandalone ? undefined : program, executable, signal);
+        }
+    }
+
+    /** Stop a running machine and start one in its place, one launch at a time. */
+    async replace(
+        signal: AbortSignal,
+        log: string | undefined,
+        start: () => Promise<AbortSignal | undefined>,
+    ): Promise<void> {
+        // stop the running machine once the startup lock is ours
+        await using _startup = await this.#startup(signal);
+        if ((await this.#version(signal)) !== undefined) {
+            await this.stop();
+        }
+
+        // start the caller's machine
+        await this.#listen(signal, log, start);
+    }
+
+    /** Take the lock that lets one launcher at a time start a machine in the directory. */
+    async #startup(signal: AbortSignal): Promise<FileLock> {
+        await this.createDirectory();
+
+        const path = join(this.directory, START_LOCK_FILE);
+
+        return await this.environment.files.lock(path, "exclusive", { signal });
     }
 
     /** Stop the machine and wait until it releases its database and process lock. */
@@ -305,7 +323,7 @@ export class MachineProcess {
         const output = { file: this.log };
         let child: ReturnType<typeof process.spawn> | undefined;
         try {
-            await this.listen(signal, this.log, async () => {
+            await this.#listen(signal, this.log, async () => {
                 // spawn it writing its output to its log, independently of the launching terminal
                 const spawned = process.spawn([executable, ...runArguments], {
                     isDetached: true,
@@ -336,7 +354,7 @@ export class MachineProcess {
      *
      * The log is the file the machine's output goes to, absent when it goes to the caller's output.
      */
-    async listen(
+    async #listen(
         signal: AbortSignal,
         log: string | undefined,
         start: () => Promise<AbortSignal | undefined>,
