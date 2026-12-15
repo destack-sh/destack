@@ -134,8 +134,8 @@ test("leave hidden members out of a struct's inputs", () => {
     const struct = drawKind({ kind: "struct", members: [width, points] }, { points: [0, 0] });
     struct.type("3");
     const inputs = [
-        ...struct.container.querySelectorAll(":is(input, textarea):not([aria-hidden])"),
-    ].map((each) => each.getAttribute("aria-label"));
+        ...struct.container.querySelectorAll<HTMLInputElement>("input:not([aria-hidden])"),
+    ].map((each) => each.getAttribute("aria-label") ?? each.labels?.[0]?.textContent);
 
     expect({ inputs, given: struct.given }).toEqual({
         inputs: ["width"],
