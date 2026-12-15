@@ -668,6 +668,7 @@ export class MenuState<Payload = unknown> {
         this.#timer.clear();
         this.polygon.stop();
         this.#isReturningFocus = isReturningFocus;
+        this.list.focus.leave();
         this.state.set(false, change);
         this.search?.type("");
         if (this.parent !== null) {
