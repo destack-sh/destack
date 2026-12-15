@@ -241,9 +241,11 @@ export class SqliteWorkQueue {
         const queuing = context.active();
         if (this.#pending === 0) {
             this.#waitTime.record(0, this.#poolAttributes);
-            SpanPath.add(queuing, { [WAIT]: 0 });
+            if (SpanPath.of(queuing) !== undefined) {
+                SpanPath.add(queuing, { [WAIT]: 0 });
+            }
             this.#pending = 1;
-            const running = this.#start(work, environment.scheduler, SpanPath.of(queuing));
+            const running = this.#start(work, environment.scheduler, SpanPath.of(queuing), false);
             const result = running.finally(() => {
                 this.#pending -= 1;
             });
@@ -260,8 +262,8 @@ export class SqliteWorkQueue {
         const path = SpanPath.of(queuing);
         const start = () =>
             context.active() === queuing
-                ? this.#start(work, environment.scheduler, path)
-                : context.with(queuing, () => this.#start(work, environment.scheduler, path));
+                ? this.#start(work, environment.scheduler, path, true)
+                : context.with(queuing, () => this.#start(work, environment.scheduler, path, true));
         const queued = this.#measureWait(() => this.#turn(turn, environment, path)).then(start);
         this.#pending += 1;
 
@@ -285,9 +287,12 @@ export class SqliteWorkQueue {
         work: () => Promise<Value>,
         scheduler: Scheduler,
         path: string | undefined,
+        isContended: boolean,
     ): Promise<Value> {
-        // run the work, remembering its world and counting the connection used until it ends
-        this.#use();
+        // run the work, counting connection usage on contended turns to avoid per-statement metric hashing
+        if (isContended) {
+            this.#use();
+        }
         const running = work();
         const settled = running.then(
             () => undefined,
@@ -296,7 +301,9 @@ export class SqliteWorkQueue {
         this.#running = { scheduler, settled, path };
         settled
             .then(() => {
-                this.#release();
+                if (isContended) {
+                    this.#release();
+                }
                 if (this.#running?.settled === settled) {
                     this.#running = undefined;
                 }

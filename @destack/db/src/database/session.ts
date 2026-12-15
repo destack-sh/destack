@@ -150,14 +150,28 @@ export class SqliteSession implements Session {
         }
     }
 
+    /** Cached turn session reused across standalone turns on the same turn client. */
+    #turnSession: { readonly turn: SqliteTurn; readonly session: SqliteSession } | undefined;
+
     /** Run work in the connection's turn, or at once within it or a transaction. */
     turn<Value>(work: (session: Session) => Promise<Value>): Promise<Value> {
+        // run immediately inside a turn or transaction, else enter the opener's turn
         const opener = this.#opener;
         const scheduler = this.#scheduler;
+        if (opener === undefined || "transact" in opener) {
+            return work(this);
+        }
 
-        return opener !== undefined && !("transact" in opener)
-            ? opener.turn((turn) => work(new SqliteSession(turn, scheduler)))
-            : work(this);
+        return opener.turn((turn) => {
+            // reuse the turn session when the client reuses its turn handle
+            let cached = this.#turnSession;
+            if (cached?.turn !== turn) {
+                cached = { turn, session: new SqliteSession(turn, scheduler) };
+                this.#turnSession = cached;
+            }
+
+            return work(cached.session);
+        });
     }
 }
 

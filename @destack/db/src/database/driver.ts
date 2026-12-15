@@ -97,17 +97,7 @@ export class DatabaseDriver {
         const active = context.active();
         const target = this.#context(active);
         const invoke = (session: Session) =>
-            this.#measure(
-                statement,
-                async () => {
-                    try {
-                        return await operation(session);
-                    } catch (error) {
-                        throw classifyError(error, this.state.declared);
-                    }
-                },
-                session,
-            );
+            this.#measure(statement, () => operation(session), session);
         const measured =
             this.transaction !== undefined && target === active
                 ? invoke
@@ -127,7 +117,7 @@ export class DatabaseDriver {
     /** Run a statement measured on its owner's span, a transaction outside any on its own. */
     #measure<Value>(
         statement: DriverStatement,
-        run: () => Promise<Value>,
+        run: () => PromiseLike<Value>,
         session?: Session,
     ): Promise<Value> {
         // reuse the connection's cached attributes for this operation and table
@@ -147,18 +137,19 @@ export class DatabaseDriver {
         const measured = () => {
             // count a transaction's statements in its own context, and bind a SQLite statement's work directly
             const entered = context.active();
+            const isSpanned = SpanPath.of(entered) !== undefined;
             const counted = isTransaction ? new StatementTime() : undefined;
-            const work = isTransaction ? undefined : new StatementWork();
             const statements =
                 !isTransaction && session instanceof SqliteSession
                     ? session.client.statements
                     : undefined;
+            const work = statements === undefined ? undefined : new StatementWork();
             const execute = () =>
                 state.scope.measure(
                     DURATION,
                     attributes,
                     async () => {
-                        // run it, counting its rows, none for a transaction
+                        // run it, classifying driver errors and counting its rows, none for a transaction
                         const previous = statements?.work;
                         if (statements !== undefined) {
                             statements.work = work;
@@ -166,6 +157,8 @@ export class DatabaseDriver {
                         let value: Value;
                         try {
                             value = await run();
+                        } catch (error) {
+                            throw classifyError(error, state.declared);
                         } finally {
                             if (statements !== undefined) {
                                 statements.work = previous;
@@ -185,15 +178,26 @@ export class DatabaseDriver {
                         // split a transaction's time into its statements' and the time between them
                         StatementTime.of(entered)?.add(seconds);
 
-                        // add the run to the running spans' totals
-                        SpanPath.add(entered, {
-                            "db.client.operation.count": 1,
-                            [WRITES]: WRITE_OPERATIONS.has(statement.operation) ? 1 : 0,
-                            [counted !== undefined ? IDLE : DURATION]:
-                                counted !== undefined ? seconds - counted.seconds : seconds,
-                            "db.response.returned_rows": rows,
-                        });
-                        state.rows.add(rows, attributes);
+                        // add the run to the running spans' totals when inside a span
+                        if (isSpanned) {
+                            SpanPath.add(entered, {
+                                "db.client.operation.count": 1,
+                                [WRITES]: WRITE_OPERATIONS.has(statement.operation) ? 1 : 0,
+                                [counted !== undefined ? IDLE : DURATION]:
+                                    counted !== undefined ? seconds - counted.seconds : seconds,
+                                "db.response.returned_rows": rows,
+                            });
+                            if (!isTransaction) {
+                                SpanPath.count(
+                                    entered,
+                                    STATEMENT_SHAPES_ATTRIBUTE,
+                                    StatementShape.key(attributes),
+                                );
+                            }
+                        }
+                        if (rows > 0) {
+                            state.rows.add(rows, attributes);
+                        }
 
                         // record the engine work of a statement its engine reports: its execution, and each prepare
                         if (work !== undefined && work.isExecuted) {
@@ -207,15 +211,6 @@ export class DatabaseDriver {
                                     attributes,
                                 );
                             }
-                        }
-
-                        // count a statement on its own span by its operation and table
-                        if (!isTransaction) {
-                            SpanPath.count(
-                                entered,
-                                STATEMENT_SHAPES_ATTRIBUTE,
-                                StatementShape.key(attributes),
-                            );
                         }
 
                         // span a slow statement over its time, showing its text except for scripts

@@ -177,6 +177,35 @@ export class DatabaseConnection<
         return this.state.replicated.has(table[TABLE].sqlName);
     }
 
+    /** Read stable commit versions for tables when safe to cache, absent when uncacheable. */
+    cacheVersions(tables: readonly string[]): readonly number[] | undefined {
+        // start listening so subsequent reads can hit commit-versioned caches
+        const { commits } = this.state;
+        commits.listen();
+        if (!commits.isComplete || tables.some((table) => !commits.isVersioned(table))) {
+            return undefined;
+        }
+        const { transaction } = this.driver;
+        if (transaction !== undefined) {
+            // allow inside-transaction reads only on exclusive SQLite when this transaction did not write the tables
+            const isExclusiveSqlite =
+                this.dialect === "sqlite" &&
+                (commits.isSole ||
+                    this.state.name === "memory" ||
+                    this.driver.session.isExclusive === true);
+            if (
+                !isExclusiveSqlite ||
+                tables.some(
+                    (table) => transaction.written.has(table) || transaction.scripted.has(table),
+                )
+            ) {
+                return undefined;
+            }
+        }
+
+        return commits.versions(tables);
+    }
+
     /** The database's SQL dialect. */
     get dialect(): Dialect {
         return this.driver.dialect;

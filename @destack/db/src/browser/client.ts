@@ -29,6 +29,14 @@ const CHECKPOINT_REST_MILLISECONDS = 250;
 /** The prefix of SQLite's warning for a failed step. */
 const STEP_WARNING = "sqlite3_step() rc=";
 
+/** One prepared WASM SQLite statement with its cached column names for object reads. */
+interface WasmStatement {
+    /** The underlying SQLite WASM prepared statement. */
+    readonly statement: PreparedStatement;
+    /** Cached column names, populated once on first `all()` read. */
+    columnNames: readonly string[] | undefined;
+}
+
 /** Statements over one SQLite WebAssembly database, prepared once per text. */
 export class WasmQuery implements SqliteQueryClient {
     /** The most values one statement binds, as SQLite binds by default. */
@@ -38,7 +46,7 @@ export class WasmQuery implements SqliteQueryClient {
     /** The database. */
     readonly database: Database;
     /** The prepared statements. */
-    readonly statements: SqliteStatementCache<PreparedStatement>;
+    readonly statements: SqliteStatementCache<WasmStatement>;
     /** The work queue and the environment each turn waits in, absent within a transaction. */
     readonly queue:
         | { readonly work: SqliteWorkQueue; readonly environment: DatabaseEnvironment }
@@ -47,7 +55,7 @@ export class WasmQuery implements SqliteQueryClient {
     /** Create the client. */
     constructor(
         database: Database,
-        statements: SqliteStatementCache<PreparedStatement>,
+        statements: SqliteStatementCache<WasmStatement>,
         queue?: { readonly work: SqliteWorkQueue; readonly environment: DatabaseEnvironment },
     ) {
         this.database = database;
@@ -57,30 +65,26 @@ export class WasmQuery implements SqliteQueryClient {
 
     /** Read every row as an array of values. */
     values(sql: string, parameters: readonly DriverValue[]): Promise<unknown[][]> {
-        return this.#schedule(async () =>
-            this.#rows(sql, parameters, (statement) => statement.get([])),
-        );
+        return this.#scheduleSync(() => this.#values(sql, parameters));
     }
 
     /** Read every row by column name. */
     all(sql: string, parameters: readonly DriverValue[]): Promise<unknown[]> {
-        return this.#schedule(async () =>
-            this.#rows(sql, parameters, (statement) => statement.get({})),
-        );
+        return this.#scheduleSync(() => this.#all(sql, parameters));
     }
 
     /** Run a statement for its effect, answering how many rows it changed. */
-    async run(sql: string, parameters: readonly DriverValue[]): Promise<number> {
-        return await this.#schedule(async () => {
-            this.#rows(sql, parameters, () => undefined);
+    run(sql: string, parameters: readonly DriverValue[]): Promise<number> {
+        return this.#scheduleSync(() => {
+            this.#execute(sql, parameters);
 
             return this.database.changes();
         });
     }
 
     /** Run a script. */
-    async exec(script: string): Promise<void> {
-        await this.#schedule(async () => {
+    exec(script: string): Promise<void> {
+        return this.#scheduleSync(() => {
             this.database.exec(script);
         });
     }
@@ -93,22 +97,17 @@ export class WasmQuery implements SqliteQueryClient {
         return SqliteSavepoint.run(this, depth, operation);
     }
 
-    /** Run a text's statement, preparing it the first time, and read each row it steps to. */
-    #rows<Row>(
-        sql: string,
-        parameters: readonly DriverValue[],
-        read: (statement: PreparedStatement) => Row,
-    ): Row[] {
-        return this.statements.run(sql, (statement) => {
-            // bind the values, step through the rows, and reset the statement for its next run
+    /** Step a statement and collect each row as a value array. */
+    #values(sql: string, parameters: readonly DriverValue[]): unknown[][] {
+        return this.statements.run(sql, ({ statement }) => {
             const bind = bindings(parameters);
             try {
                 if (bind !== undefined) {
                     statement.bind(bind);
                 }
-                const rows: Row[] = [];
+                const rows: unknown[][] = [];
                 while (statement.step()) {
-                    rows.push(read(statement));
+                    rows.push(statement.get([]));
                 }
 
                 return rows;
@@ -118,11 +117,67 @@ export class WasmQuery implements SqliteQueryClient {
         });
     }
 
-    /** Run work behind the queue, or at once within a transaction. */
-    #schedule<Value>(work: () => Promise<Value>): Promise<Value> {
+    /** Step a statement and collect each row as an object using cached column names. */
+    #all(sql: string, parameters: readonly DriverValue[]): Record<string, unknown>[] {
+        return this.statements.run(sql, (cached) => {
+            const { statement } = cached;
+            const bind = bindings(parameters);
+            try {
+                if (bind !== undefined) {
+                    statement.bind(bind);
+                }
+                const names = (cached.columnNames ??= statement.getColumnNames());
+                const width = names.length;
+                const rows: Record<string, unknown>[] = [];
+                while (statement.step()) {
+                    const values = statement.get([]);
+                    const row: Record<string, unknown> = {};
+                    for (let index = 0; index < width; index++) {
+                        const name = names[index];
+                        if (name !== undefined) {
+                            row[name] = values[index];
+                        }
+                    }
+                    rows.push(row);
+                }
+
+                return rows;
+            } finally {
+                statement.reset(true);
+            }
+        });
+    }
+
+    /** Step a write statement to completion without allocating row objects. */
+    #execute(sql: string, parameters: readonly DriverValue[]): void {
+        this.statements.run(sql, ({ statement }) => {
+            const bind = bindings(parameters);
+            try {
+                if (bind !== undefined) {
+                    statement.bind(bind);
+                }
+                while (statement.step()) {
+                    // drain any returned rows
+                }
+            } finally {
+                statement.reset(true);
+            }
+        });
+    }
+
+    /** Run synchronous work directly when in a turn or transaction, else queued on the client. */
+    #scheduleSync<Value>(work: () => Value): Promise<Value> {
+        const execute = (): Promise<Value> => {
+            try {
+                return Promise.resolve(work());
+            } catch (error) {
+                return Promise.reject(error);
+            }
+        };
+
         return this.queue === undefined
-            ? work()
-            : this.queue.work.run(work, this.queue.environment);
+            ? execute()
+            : this.queue.work.run(execute, this.queue.environment);
     }
 }
 
@@ -137,15 +192,17 @@ export class WasmClient extends WasmQuery implements SqliteImageClient {
     readonly #environment: DatabaseEnvironment;
     /** The timer checkpointing once commits rest, absent while none waits. */
     #checkpoint: number | undefined;
+    /** The reusable turn handle for this client. */
+    #turn: WasmTurn | undefined;
 
     /** Create the client, its turns waited for in an environment. */
     constructor(database: Database, environment: DatabaseEnvironment) {
         // queue the database's work, each turn waited for in the client's environment
         const queue = new SqliteWorkQueue(environment.telemetry, MEMORY_POOL);
-        const statements = new SqliteStatementCache(
+        const statements = new SqliteStatementCache<WasmStatement>(
             environment,
-            (sql) => database.prepare(sql),
-            (statement: PreparedStatement) => statement.finalize(),
+            (sql) => ({ statement: database.prepare(sql), columnNames: undefined }),
+            ({ statement }) => statement.finalize(),
         );
         super(database, statements, {
             work: queue,
@@ -260,7 +317,9 @@ export class WasmClient extends WasmQuery implements SqliteImageClient {
 
     /** Run work in the database's turn, with the connection to itself. */
     turn<Value>(work: (turn: SqliteTurn) => Promise<Value>): Promise<Value> {
-        return this.#queue.run(() => work(new WasmTurn(this)), this.#environment);
+        const turn = (this.#turn ??= new WasmTurn(this));
+
+        return this.#queue.run(() => work(turn), this.#environment);
     }
 
     /** Move the write-ahead log into the file once commits rest, off every write's path. */

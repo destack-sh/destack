@@ -71,7 +71,7 @@ export class BunQuery implements SqliteQueryClient {
 
     /** Read every row as an array of values, integers exact. */
     values(sql: string, parameters: readonly DriverValue[]): Promise<unknown[][]> {
-        return this.#schedule(async () =>
+        return this.#scheduleSync(() =>
             this.statements.run(sql, (cached) => {
                 if (!cached.isSafe) {
                     cached.statement.safeIntegers(true);
@@ -85,7 +85,7 @@ export class BunQuery implements SqliteQueryClient {
 
     /** Read every row by column name. */
     all(sql: string, parameters: readonly DriverValue[]): Promise<unknown[]> {
-        return this.#schedule(async () =>
+        return this.#scheduleSync(() =>
             this.statements.run(sql, (cached) => {
                 if (cached.isSafe) {
                     cached.statement.safeIntegers(false);
@@ -99,14 +99,14 @@ export class BunQuery implements SqliteQueryClient {
 
     /** Run a statement for its effect, answering how many rows it changed. */
     run(sql: string, parameters: readonly DriverValue[]): Promise<number> {
-        return this.#schedule(async () =>
+        return this.#scheduleSync(() =>
             this.statements.run(sql, (cached) => cached.statement.run(...parameters).changes),
         );
     }
 
     /** Run a script statement by statement, since Bun reports only a script's last failure. */
     exec(script: string): Promise<void> {
-        return this.#schedule(async () => {
+        return this.#scheduleSync(() => {
             for (const statement of SqliteScript.statements(script)) {
                 this.database.run(statement);
             }
@@ -121,11 +121,19 @@ export class BunQuery implements SqliteQueryClient {
         return SqliteSavepoint.run(this, depth, operation);
     }
 
-    /** Run work behind the queue, or at once within a transaction. */
-    #schedule<Value>(work: () => Promise<Value>): Promise<Value> {
+    /** Run synchronous work directly when in a turn or transaction, else queued on the client. */
+    #scheduleSync<Value>(work: () => Value): Promise<Value> {
+        const execute = (): Promise<Value> => {
+            try {
+                return Promise.resolve(work());
+            } catch (error) {
+                return Promise.reject(error);
+            }
+        };
+
         return this.queue === undefined
-            ? work()
-            : this.queue.work.run(work, this.queue.environment);
+            ? execute()
+            : this.queue.work.run(execute, this.queue.environment);
     }
 }
 
@@ -139,6 +147,8 @@ export class BunClient extends BunQuery implements SqliteImageClient {
     readonly #configure: ((database: Database) => void) | undefined;
     /** Whether the current SQLite handle is open. */
     #isOpen = true;
+    /** The reusable turn handle for the current SQLite database handle. */
+    #turn: BunTurn | undefined;
 
     /** Create the client, its turns waited for in an environment. */
     constructor(
@@ -231,6 +241,7 @@ export class BunClient extends BunQuery implements SqliteImageClient {
                 }
                 this.database.close();
                 this.replaceDatabase(replacement);
+                this.#turn = undefined;
                 this.#isOpen = true;
             }
             // replace a file database atomically via a temporary file, then reopen and configure it
@@ -267,6 +278,7 @@ export class BunClient extends BunQuery implements SqliteImageClient {
                     throw error;
                 }
                 this.replaceDatabase(replacement);
+                this.#turn = undefined;
                 this.#isOpen = true;
             }
         }, this.#environment);
@@ -298,10 +310,9 @@ export class BunClient extends BunQuery implements SqliteImageClient {
 
     /** Run work in the file's turn, with the connection to itself. */
     turn<Value>(work: (turn: SqliteTurn) => Promise<Value>): Promise<Value> {
-        return this.#queue.run(
-            () => work(new BunTurn(this.database, this.statements)),
-            this.#environment,
-        );
+        const turn = (this.#turn ??= new BunTurn(this.database, this.statements));
+
+        return this.#queue.run(() => work(turn), this.#environment);
     }
 }
 

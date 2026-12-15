@@ -1546,10 +1546,7 @@ export class ControlLoop {
         // take the images the watch reads, skipping tables confirmed empty at their current version
         const { fields: keyFields, table } = job;
         const tableName = table[TABLE].sqlName;
-        const { commits } = this.database.state;
-        const tableVersion = commits.isVersioned(tableName)
-            ? commits.versions([tableName])[0]
-            : undefined;
+        const tableVersion = this.database.cacheVersions([tableName])?.[0];
         if (tableVersion !== undefined && this.#emptyTables.get(tableName) === tableVersion) {
             return [];
         }
