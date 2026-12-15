@@ -24,7 +24,7 @@ export class Profile {
     }
 
     /** Read a profile by its name, refusing any other. */
-    static of(name: string | undefined): Profile {
+    static of(name: string): Profile {
         const found = NAMES.find((candidate) => candidate === name);
         if (found === undefined) {
             throw UpdateError.of("PROFILE_INVALID", `profile '${name}' is invalid: unknown`);
@@ -35,7 +35,16 @@ export class Profile {
 
     /** Read the profile the build selected from the process's variables. */
     static current(environment: Environment<"process">): Profile {
-        return Profile.of(environment.process.variables["DESTACK_PROFILE"]);
+        // refuse a process without one, as every built executable sets it
+        const name = environment.process.variables["DESTACK_PROFILE"];
+        if (name === undefined) {
+            throw UpdateError.of(
+                "PROFILE_INVALID",
+                `profile is invalid: DESTACK_PROFILE is unset, as only a built executable sets it to '${NAMES.join("' or '")}'`,
+            );
+        }
+
+        return Profile.of(name);
     }
 
     /** The origin of the universe the profile signs people in at by default. */
