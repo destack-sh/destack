@@ -1879,9 +1879,11 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         );
         const where = conditions.length <= 1 ? conditions[0] : { AND: conditions };
 
-        // order by its groups, outer first, then its own order
+        // order by its groups, outer first, then by its own order, else by the type's order
         const grouped = Object.fromEntries((view.groupBy ?? []).map((by) => [by, "asc"]));
-        const orderBy = { ...grouped, ...view.orderBy, ...query.orderBy };
+        const own = { ...view.orderBy, ...query.orderBy };
+        const isDefault = Object.keys(own).length === 0 && Object.keys(grouped).length > 0;
+        const orderBy = { ...grouped, ...(isDefault ? this.order : own) };
         const ordered = {
             ...query,
             ...(where === undefined ? {} : { where }),
