@@ -144,11 +144,13 @@ export class ActionInput {
     readonly description: Message | undefined;
     /** The value in force while none is given, absent where none is declared. */
     readonly default: JsonValue | undefined;
+    /** Whether people never give it by hand, so no form shows it. */
+    readonly isHidden: boolean;
 
     /** Create an input. */
     constructor(
         definition: Pick<ActionInput, "name" | "label" | "presence" | "type"> &
-            Partial<Pick<ActionInput, "icon" | "description" | "default">> &
+            Partial<Pick<ActionInput, "icon" | "description" | "default" | "isHidden">> &
             Partial<Pick<ActionInput, "variable">>,
     ) {
         // take the name, the label, the presence and the value
@@ -160,13 +162,23 @@ export class ActionInput {
         this.icon = definition.icon;
         this.description = definition.description;
         this.default = definition.default;
+        this.isHidden = definition.isHidden ?? false;
     }
 
     /** Copy the input without its default. */
     withoutDefault(): ActionInput {
-        const { name, label, presence, type, variable, icon, description } = this;
+        const { name, label, presence, type, variable, icon, description, isHidden } = this;
 
-        return new ActionInput({ name, label, presence, type, variable, icon, description });
+        return new ActionInput({
+            name,
+            label,
+            presence,
+            type,
+            variable,
+            icon,
+            description,
+            isHidden,
+        });
     }
 
     /** Narrow an input of objects to some types, unchanged for undefined. */
@@ -182,6 +194,7 @@ export class ActionInput {
                   icon: this.icon,
                   description: this.description,
                   default: this.default,
+                  isHidden: this.isHidden,
               });
     }
 
@@ -338,11 +351,12 @@ export class ActionInput {
         return inputs.filter((each) => values[each.name] === undefined && each.isAsked);
     }
 
-    /** Whether a person gives the input: required, or optional with a plain value. */
+    /** Whether a person gives the input: shown, and required or optional with a plain value. */
     get isAsked(): boolean {
         return (
-            this.presence === "required" ||
-            (this.presence === "optional" && this.type.kind !== "json")
+            !this.isHidden &&
+            (this.presence === "required" ||
+                (this.presence === "optional" && this.type.kind !== "json"))
         );
     }
 
@@ -420,7 +434,8 @@ export class ActionInput {
     /** Describe the input by its name, its label, its presence and what it takes. */
     describe(): ActionInputDescription {
         // describe what each kind needs: choices, numbers, a schema, objects, a form or a unit
-        const { name, label, presence, type, variable, icon, description, default: given } = this;
+        const { name, label, presence, type, variable, icon, description, isHidden } = this;
+        const given = this.default;
         const shared = {
             name,
             ...(label === undefined ? {} : { label }),
@@ -430,6 +445,7 @@ export class ActionInput {
             ...(icon === undefined ? {} : { icon }),
             ...(description === undefined ? {} : { description }),
             ...(given === undefined ? {} : { default: given }),
+            ...(isHidden ? { isHidden } : {}),
         };
         if (type.kind === "choice") {
             return { ...shared, choices: [...type.choices] };
@@ -484,6 +500,7 @@ export class ActionInput {
             icon,
             description: description.description,
             default: description.default,
+            isHidden: description.isHidden ?? false,
         });
     }
 
@@ -632,6 +649,8 @@ export const ActionInputDescription = schema.object({
     kind: schema.enum(VALUE_KINDS),
     /** The key of the variable places give it by. */
     variable: schema.string().min(1).exactOptional(),
+    /** Whether people never give it by hand, so no form shows it. */
+    isHidden: schema.literal(true).exactOptional(),
     /** How a text is stored: plain, or as a text's spans. */
     form: schema.enum(["plain", "spans"]).exactOptional(),
     /** The unit a time or a duration counts in. */
