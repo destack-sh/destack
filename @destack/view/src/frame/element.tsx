@@ -228,8 +228,7 @@ function useView(
     const { network } = useEnvironment();
     const frame = untrack(() => properties.frame);
     const [shown, setShown] = createSignal<Shown>();
-    const [refusal, setRefusal] = createSignal<Failure>();
-    const failure = () => refusal() ?? frame.failure() ?? undefined;
+    const failure = () => frame.failure() ?? undefined;
     let loading = new AbortController();
     const load = () => {
         // end the last load and clear the failure
@@ -258,16 +257,13 @@ function useView(
                 if (panel !== undefined) {
                     at.searchParams.set(PANEL_PARAMETER, panel);
                 }
-                setRefusal(undefined);
                 setShown({ ...opened, location: at.href });
             },
             (error: unknown) => {
-                // show and log a refused view
+                // fail the frame on a refused view, which its shell reads too
                 if (!loadSignal.aborted) {
-                    const refused = Failure.of(error);
-                    log.info("destack.frame.refused", Failure.attributes(refused));
                     setShown(undefined);
-                    setRefusal(refused);
+                    frame.fail(error, log);
                 }
             },
         );

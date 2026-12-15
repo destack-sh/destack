@@ -2,11 +2,12 @@ import { CONSENT_EVENT } from "../page/context.ts";
 import { principal } from "@destack/access";
 import { Failure } from "@destack/error";
 import { InstallationOrigin, SpaceAddress } from "@destack/account/address";
-import { Digest } from "@destack/schema";
+import { Digest, present } from "@destack/schema";
 import { Scope } from "@destack/sync";
 import { expect, test } from "@destack/test";
 import { ViewAddress } from "../declare/address.ts";
 import { ViewContext } from "../declare/context.ts";
+import { ViewState } from "../declare/state.ts";
 import { ViewMount } from "../page/context.ts";
 import { MountRoot } from "../page/mount.ts";
 import { changed, render } from "../test/dom.ts";
@@ -131,7 +132,7 @@ function showBoard(options: {
         </MountRoot>
     ));
 
-    return { container, calls };
+    return { container, calls, frame };
 }
 
 /** Wait until a container shows a frame, and read its source. */
@@ -197,14 +198,18 @@ test("draw a refused exchange in the element's styles", async () => {
 
 test("leave a panel's missing grant to its view's screens", async () => {
     // refuse the board's inspector until its person grants the view
-    const { container } = showBoard({
+    const { container, frame } = showBoard({
         answers: [Response.json(UNGRANTED, { status: 403 })],
         panel: "inspector",
     });
     await changed(container, () => container.firstElementChild !== null, RENDER_MILLISECONDS);
 
-    // leave the panel's place empty, since its view's screens ask for the grant once
-    expect([container.querySelector("iframe"), container.innerHTML]).toEqual([null, "<div></div>"]);
+    // leave the panel's place empty, and tell its shell the frame waits on the grant
+    expect([
+        container.querySelector("iframe"),
+        container.innerHTML,
+        ViewState.of(present(frame.failure(), "the panel's failure")),
+    ]).toEqual([null, "<div></div>", "ungranted"]);
 });
 
 test("exchange again on continue", async () => {
@@ -220,7 +225,11 @@ test("exchange again on continue", async () => {
 
     // continue to exchange again
     container.querySelector("button")?.click();
-    await changed(container, () => container.textContent !== asked, RENDER_MILLISECONDS);
+    await changed(
+        container,
+        () => ![asked, ""].includes(container.textContent),
+        RENDER_MILLISECONDS,
+    );
 
     // show both refusals in turn
     expect({ asked, calls: calls.length, shown: container.textContent }).toEqual({
