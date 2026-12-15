@@ -17,6 +17,13 @@ const notes = PackageVersion.parse({
     version: "2026.9.0",
 });
 
+test("write a theme's root as a stylesheet", () => {
+    // declare every custom property of the display on the document's root, in order
+    const variables = destackTheme.variables(DEFAULT_DISPLAY);
+    const declarations = Object.entries(variables).map(([name, value]) => `${name}: ${value};`);
+    expect(destackTheme.stylesheet(DEFAULT_DISPLAY)).toEqual(`:root { ${declarations.join(" ")} }`);
+});
+
 test("describe a declared theme", () => {
     const theme = defineTheme(
         { name: "notes", base: "#8d8d86", accent: "orange", radius: "large" },

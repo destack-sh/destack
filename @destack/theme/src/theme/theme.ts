@@ -411,6 +411,15 @@ export class Theme {
         return style;
     }
 
+    /** Write a theme root's custom properties for a display as a stylesheet on `:root`. */
+    stylesheet(display: Display): string {
+        const declarations = Object.entries(this.variables(display)).map(
+            ([name, value]) => `${name}: ${value};`,
+        );
+
+        return `:root { ${declarations.join(" ")} }`;
+    }
+
     /** Refuse text below its APCA floor and labels below 4.5 to 1, at each contrast level. */
     requireContrast(levels: readonly number[] = LEVELS): void {
         // check each appearance at each level
