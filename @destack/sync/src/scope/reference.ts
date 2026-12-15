@@ -33,6 +33,13 @@ export const ObjectReference = Object.assign(objectReference, {
         return JSON.stringify([reference.packageId, reference.type, reference.scope, reference.id]);
     },
 
+    /** Report whether two references point to the same object, or both to none. */
+    isSame(one: ObjectReference | undefined, other: ObjectReference | undefined): boolean {
+        return one === undefined || other === undefined
+            ? one === other
+            : ObjectReference.key(one) === ObjectReference.key(other);
+    },
+
     /** Read the object a key refers to, refusing a malformed key. */
     read(key: string): ObjectReference {
         const [packageId, type, scope, id] = OBJECT_KEY.parse(JSON.parse(key));
