@@ -5,7 +5,7 @@ import { MILLISECONDS_PER_SECOND, RETRY_AFTER_HEADER } from "../network/retry.ts
 import type { SocketListener, SocketListenOptions } from "../network/socket/socket.ts";
 import { ENVIRONMENT_SCOPE, SpanRunner } from "../telemetry/runner.ts";
 import { Telemetry } from "../telemetry/telemetry.ts";
-import type { Listener, ServeOptions, Server } from "./server.ts";
+import type { Listener, ServeOptions, Server, ServerUpgrade } from "./server.ts";
 
 /** The lowest status a server counts as its own failure: any 5xx, as OpenTelemetry sets. */
 const SERVER_ERROR_STATUS = 500;
@@ -17,20 +17,13 @@ const SWITCHING_PROTOCOLS = 101;
 export class HttpServer implements Server {
     /** The server that accepts the connections. */
     readonly source: Server;
-    /** The telemetry the spans, durations and trace headers come from. */
-    readonly #telemetry: Telemetry;
-    /** The runner of the requests' spans. */
-    readonly #span: SpanRunner;
+    /** The handler answering each request in its span. */
+    readonly handler: HttpHandler;
 
     /** Trace a server's requests on a telemetry, as OpenTelemetry's HTTP server conventions do. */
     constructor(source: Server, telemetry: Telemetry) {
         this.source = source;
-        this.#telemetry = telemetry;
-        this.#span = SpanRunner.of(
-            telemetry.tracers.getTracer(ENVIRONMENT_SCOPE),
-            telemetry.meters.getMeter(ENVIRONMENT_SCOPE),
-            telemetry,
-        );
+        this.handler = new HttpHandler(telemetry);
     }
 
     /** Write the wait before a retry on headers, in whole seconds (RFC 9110 10.2.3). */
@@ -48,60 +41,81 @@ export class HttpServer implements Server {
     readonly http = <Attachment>(options: ServeOptions<Attachment>): Listener =>
         this.source.http({
             ...options,
-            fetch: (request, peer) => {
-                // describe the request by its method and scheme, its path and peer on the span alone
-                const url = new URL(request.url);
-                const method = HttpMethod.of(request.method);
-                const bounded = {
-                    "http.request.method": method,
-                    "url.scheme": url.protocol.slice(0, -1),
-                };
-                const attributes = {
-                    ...bounded,
-                    "url.path": url.pathname,
-                    ...(peer === undefined ? {} : { "client.address": peer }),
-                };
-                let outcome: Attributes = {};
-
-                // read the caller's timeout, at most the server's
-                const timeout = Math.min(
-                    Deadline.read(request.headers) ?? REQUEST_TIMEOUT_MILLISECONDS,
-                    REQUEST_TIMEOUT_MILLISECONDS,
-                );
-                const deadline = Deadline.after(timeout, this.#telemetry.clock, request.signal);
-
-                // answer it below its trace and deadline, noting the status or the upgrade
-                const parent = Deadline.set(
-                    Telemetry.extract(request.headers, this.#telemetry),
-                    deadline,
-                );
-                const answer = () =>
-                    this.#span(
-                        method,
-                        attributes,
-                        async (span) => {
-                            // answer the request, an accepted upgrade answering no response
-                            const answered = await options.fetch(request, peer);
-                            const response =
-                                answered instanceof Response ? answered : SWITCHING_PROTOCOLS;
-                            outcome = HttpTransport.answered(span, response, SERVER_ERROR_STATUS);
-
-                            return answered;
-                        },
-                        {
-                            kind: "server",
-                            duration: {
-                                name: "http.server.request.duration",
-                                attributes: () => ({ ...bounded, ...outcome }),
-                            },
-                        },
-                    );
-
-                return this.#telemetry.context.with(parent, answer);
-            },
+            fetch: (request, peer) => this.handler.answer(request, peer, options.fetch),
         });
 
     /** Accept stream sockets through the source server. */
     readonly socket = (options: SocketListenOptions): Promise<SocketListener> =>
         this.source.socket(options);
+}
+
+/** A handler answering each request in an `http.server` span below the trace it carries. */
+export class HttpHandler {
+    /** The telemetry the spans, durations and trace headers come from. */
+    readonly #telemetry: Telemetry;
+    /** The runner of the requests' spans. */
+    readonly #span: SpanRunner;
+
+    /** Trace requests on a telemetry, as OpenTelemetry's HTTP server conventions do. */
+    constructor(telemetry: Telemetry) {
+        this.#telemetry = telemetry;
+        this.#span = SpanRunner.of(
+            telemetry.tracers.getTracer(ENVIRONMENT_SCOPE),
+            telemetry.meters.getMeter(ENVIRONMENT_SCOPE),
+            telemetry,
+        );
+    }
+
+    /** Answer a request from its peer in its span below the trace its headers carry. */
+    answer<Answer extends Response | ServerUpgrade<Attachment>, Attachment = unknown>(
+        request: Request,
+        peer: string | undefined,
+        fetch: (request: Request, peer: string | undefined) => Answer | Promise<Answer>,
+    ): Promise<Answer> {
+        // describe the request by its method and scheme, its path and peer on the span alone
+        const url = new URL(request.url);
+        const method = HttpMethod.of(request.method);
+        const bounded = {
+            "http.request.method": method,
+            "url.scheme": url.protocol.slice(0, -1),
+        };
+        const attributes = {
+            ...bounded,
+            "url.path": url.pathname,
+            ...(peer === undefined ? {} : { "client.address": peer }),
+        };
+        let outcome: Attributes = {};
+
+        // read the caller's timeout, at most the server's
+        const timeout = Math.min(
+            Deadline.read(request.headers) ?? REQUEST_TIMEOUT_MILLISECONDS,
+            REQUEST_TIMEOUT_MILLISECONDS,
+        );
+        const deadline = Deadline.after(timeout, this.#telemetry.clock, request.signal);
+
+        // answer it below its trace and deadline, noting the status or the upgrade
+        const parent = Deadline.set(Telemetry.extract(request.headers, this.#telemetry), deadline);
+        const answer = () =>
+            this.#span(
+                method,
+                attributes,
+                async (span) => {
+                    // answer the request, an accepted upgrade answering no response
+                    const answered = await fetch(request, peer);
+                    const response = answered instanceof Response ? answered : SWITCHING_PROTOCOLS;
+                    outcome = HttpTransport.answered(span, response, SERVER_ERROR_STATUS);
+
+                    return answered;
+                },
+                {
+                    kind: "server",
+                    duration: {
+                        name: "http.server.request.duration",
+                        attributes: () => ({ ...bounded, ...outcome }),
+                    },
+                },
+            );
+
+        return this.#telemetry.context.with(parent, answer);
+    }
 }
