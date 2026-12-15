@@ -288,11 +288,71 @@ test("answer the shell's prompt through the page's own", async () => {
     });
 });
 
+test("show a mounted panel the entry its frame kept, and the objects kept in it later", async () => {
+    // connect a mounted panel to the tab's kept entry
+    const element = document.createElement("div");
+    document.body.append(element);
+    const closing = new AbortController();
+    onTestFinished(() => void [closing.abort(), element.remove()]);
+    const { port1, port2 } = new MessageChannel();
+    const frame = new Frame({
+        navigate: ignore,
+        traverse: ignore,
+        open: ignore,
+        run: ignore,
+        blur: ignore,
+        prompt: async () => null,
+    });
+    frame.show({ key: "entry-2", path: "/task-1", index: 1, state: null, type: "push" });
+    frame.connect(
+        port1,
+        element,
+        closing.signal,
+        TelemetryScope.of(import.meta.destack.package, testHost().telemetry).log,
+    );
+    const shell = new Shell(
+        {
+            kind: "mount",
+            origin: "https://home.example.test",
+            port: port2,
+            element,
+            url: "https://tasks.example.test/main?category=main&panel=inspector",
+            category: "main",
+            panel: "inspector",
+        },
+        { base: "", view: "main" },
+        new ActionRegistry(),
+        { navigation: new MemoryNavigation("https://home.example.test/tasks") },
+        closing.signal,
+    );
+
+    // follow the kept entry
+    await vi.waitFor(() => expect(shell.navigation.currentEntry.key).toBe("entry-2"));
+
+    // follow the objects the tab's screen keeps later
+    const changes: unknown[] = [];
+    using _listening = shell.navigation.on((change) => void changes.push(change.entry.state));
+    frame.show({
+        key: "entry-2",
+        path: "/task-1",
+        index: 1,
+        state: { objects: { task: TASK } },
+        type: "replace",
+    });
+    await vi.waitFor(() => expect(changes).toHaveLength(1));
+
+    expect({ changes, url: shell.navigation.currentEntry.url }).toEqual({
+        changes: [{ objects: { task: TASK } }],
+        url: "https://tasks.example.test/main/task-1?category=main&panel=inspector",
+    });
+});
+
 test("connect a mounted app to its frame over a port, focus staying in its element", async () => {
     // mount an app beside a button
     const element = document.createElement("div");
     const inside = document.createElement("button");
     const outside = document.createElement("button");
+    element.ariaLabel = "Tasks";
     element.append(inside);
     document.body.append(outside, element);
     const closing = new AbortController();
@@ -308,11 +368,9 @@ test("connect a mounted app to its frame over a port, focus staying in its eleme
         blur: ignore,
         prompt: async () => null,
     });
-    frame.connect(
-        port1,
-        closing.signal,
-        TelemetryScope.of(import.meta.destack.package, testHost().telemetry).log,
-    );
+    const { log } = TelemetryScope.of(import.meta.destack.package, testHost().telemetry);
+    const logged = vi.spyOn(log, "info");
+    frame.connect(port1, element, closing.signal, log);
     const shell = new Shell(
         {
             kind: "mount",
@@ -338,8 +396,10 @@ test("connect a mounted app to its frame over a port, focus staying in its eleme
     frame.focus("first");
     await expect.poll(() => document.activeElement).toBe(inside);
 
-    expect({ navigated, opened }).toEqual({
+    // log the opened channel under the region's label
+    expect({ navigated, opened, logged: logged.mock.calls[0] }).toEqual({
         navigated: [TASK],
         opened: [{ object: NOTE, placement: BESIDE }],
+        logged: ["destack.frame.opened", { "destack.frame.title": "Tasks" }],
     });
 });
