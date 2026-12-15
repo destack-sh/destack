@@ -18,6 +18,7 @@ import {
 import {
     type Accessor,
     createContext,
+    createMemo,
     createSignal,
     flush,
     createControllableSignal,
@@ -237,6 +238,8 @@ export class SliderState {
     readonly field: FieldState | null;
     /** The values of the thumbs. */
     readonly values: Accessor<readonly number[]>;
+    /** The number of thumbs, which changes only as thumbs come or go. */
+    readonly count: Accessor<number>;
     /** The thumb a pointer drags, undefined without one. */
     readonly dragged: Accessor<number | undefined>;
     /** The thumbs in document order, by their elements. */
@@ -267,6 +270,7 @@ export class SliderState {
         this.properties = properties;
         this.field = fieldState;
         this.values = values;
+        this.count = createMemo(() => values().length);
         this.#thumbs = new CollectionBuilder((element) => element());
         this.#setValues = setValues;
         this.#locale = locale;
@@ -595,7 +599,7 @@ export const Slider = defineComponent({
                                             <SliderIndicator />
                                         </SliderTrack>
                                         <SliderMarks />
-                                        <Repeat count={state.values().length}>
+                                        <Repeat count={state.count()}>
                                             {(index) => <SliderThumb index={index} />}
                                         </Repeat>
                                     </>
@@ -754,7 +758,7 @@ export function SliderThumb(properties: SliderThumbProperties): JSX.Element {
     const place = state.addThumb(() => element);
     const index = (): number => properties.index ?? place();
     const rest = omit(properties, "index", "xstyle", "style");
-    const isRange = () => state.values().length === 2;
+    const isRange = () => state.count() === 2;
 
     return (
         <input
