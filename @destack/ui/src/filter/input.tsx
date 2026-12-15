@@ -198,8 +198,8 @@ export function FilterInput(properties: FilterInputProperties): JSX.Element {
                     </div>
                 </PopoverAnchor>
 
-                {/* Completions */}
-                <PopoverContent>
+                {/* Completions, leaving the focus in the field */}
+                <PopoverContent popover="manual">
                     <ListBox aria-label={label()} onAction={(option) => complete(option.value())}>
                         <For each={completion().choices} keyed={(choice) => choice.text}>
                             {(choice) => (
