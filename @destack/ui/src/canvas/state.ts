@@ -1,4 +1,4 @@
-import { Hue } from "@destack/style";
+import { Swatch } from "@destack/style";
 import { present, schema } from "@destack/schema";
 import { ObjectReference } from "@destack/sync";
 import { placeItems } from "../action/place.ts";
@@ -102,7 +102,7 @@ const CLIP_TYPE = "application/x-destack-canvas";
 
 /** The look of new shapes until a person picks another. */
 const FIRST_STYLE: CanvasStyle = {
-    color: "gray",
+    color: "foreground",
     fill: "none",
     dash: "solid",
     stroke: "medium",
@@ -132,9 +132,9 @@ export interface CanvasBox extends CanvasPoint {
 /** How a shape is drawn, the same across its kinds. */
 export const CanvasStyle = schema
     .object({
-        /** The hue it is drawn in. */
-        color: Hue,
-        /** How much of its hue fills it. */
+        /** The swatch it is drawn in. */
+        color: Swatch,
+        /** How much of its swatch fills it. */
         fill: schema.enum(["none", "semi", "solid"]),
         /** How its edge is drawn. */
         dash: schema.enum(["solid", "dashed", "dotted"]),
