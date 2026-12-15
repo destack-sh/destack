@@ -291,6 +291,13 @@ export class GridListState<Item> {
             delegate: this.delegate,
             mode: options.autocomplete === undefined ? "roving" : "virtual",
             reveal: (key) => this.#reveal(key),
+            onChange: (key) => {
+                // tell the owner of the item that takes the focus, as it takes it
+                const item = this.collection.item(key);
+                if (item !== undefined) {
+                    options.onActiveChange?.(item);
+                }
+            },
         });
         options.autocomplete?.connect({
             id: this.id,
@@ -967,6 +974,8 @@ export interface GridListOptions<Item> extends CollectionOptions<Item> {
     readonly selection?: SelectionProperties | undefined;
     /** Read the object an item stands for, which actions on its type take, absent for none. */
     readonly reference?: ((key: string) => ObjectReference | undefined) | undefined;
+    /** Handle another item taking the focus. */
+    readonly onActiveChange?: ((item: Item) => void) | undefined;
     /** Handle an item being opened with a press or Enter. */
     readonly onAction?: ((item: Item) => void) | undefined;
     /** Handle the items a drag or keys move together, absent to leave the items in place. */
