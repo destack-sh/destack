@@ -153,15 +153,12 @@ export class TextDocument {
             edits,
         });
 
-        // rebase once the prediction lands, and drop the edits once the server settles them
+        // drop the edits once the server settles them, relying on watch for predicted updates
         const settled = async () => {
             this.#pending = this.#pending.filter((pending) => pending !== edits);
             await this.#refresh();
         };
-        void submission.predicted.then(
-            () => this.#refresh(),
-            () => this.#refresh(),
-        );
+        void submission.predicted.catch(() => this.#refresh());
         void Promise.resolve(submission).then(settled, async () => {
             this.#renew();
             await settled();

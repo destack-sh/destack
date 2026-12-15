@@ -1640,16 +1640,19 @@ export class ObjectChannel implements ObjectRemote {
             | undefined;
 
         return (found) => {
-            // key each row by its object, keeping its JSON to tell a changed row from a sent one
-            const keyed = found.map((row) => ({
-                key: ObjectChannel.#key(row),
-                item: JsonValue.object(row),
-                json: JSON.stringify(row),
-            }));
-            const order = keyed.map(({ key }) => key);
-            const rows = keyed
-                .filter(({ key, json }) => sent?.rows.get(key) !== json)
-                .map(({ item }) => item);
+            // key each row and clone only the rows whose JSON changed since the last send
+            const order: string[] = [];
+            const rows: JsonObject[] = [];
+            const next = new Map<string, string>();
+            for (const row of found) {
+                const key = ObjectChannel.#key(row);
+                const json = JSON.stringify(row);
+                order.push(key);
+                next.set(key, json);
+                if (sent?.rows.get(key) !== json) {
+                    rows.push(JsonValue.object(row));
+                }
+            }
 
             // send nothing for the same rows in the same order
             const isSame =
@@ -1657,7 +1660,7 @@ export class ObjectChannel implements ObjectRemote {
                 rows.length === 0 &&
                 sent.order.length === order.length &&
                 sent.order.every((key, index) => key === order[index]);
-            sent = { order, rows: new Map(keyed.map(({ key, json }) => [key, json])) };
+            sent = { order, rows: next };
 
             return isSame ? undefined : { order, rows };
         };
