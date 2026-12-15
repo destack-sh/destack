@@ -230,6 +230,45 @@ test("append and move under parents", async () => {
     ]);
 });
 
+test("create first, after a sibling, or last", async () => {
+    // run in a world of its own
+    const world = testSimulation().environment("test");
+
+    const store = await serve(world);
+    const context = userContext(users.frank, spaceId, { environment: world });
+    const create = (name: string, after?: string | null) =>
+        store
+            .mutate(context.access(), {
+                id: RequestId.create(store.environment),
+                calls: [
+                    item.call("create", {
+                        spaceId,
+                        name,
+                        ...(after === undefined ? {} : { after }),
+                    }),
+                ],
+            })
+            .then(([written]) => written);
+
+    // add one last, one first, and one after the first
+    const last = await create("last");
+    await create("first", null);
+    await create("second", last.id);
+    const listed = await store.query(context.access(), item.call("list", { spaceId }));
+
+    // refuse a sibling missing from the place
+    const refused = await refusal(create("lost", "item-019f0000-0000-7000-8000-000000000000"));
+
+    expect({ order: listed.items.map((row) => row.name), refused }).toEqual({
+        order: ["first", "last", "second"],
+        refused: [
+            "BAD_REQUEST",
+            "PLACE_INVALID",
+            "place of item is invalid: 'item-019f0000-0000-7000-8000-000000000000' is not its sibling",
+        ],
+    });
+});
+
 test("move between field values", async () => {
     // run in a world of its own
     const world = testSimulation().environment("test");

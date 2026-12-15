@@ -33,6 +33,7 @@ import {
     type IdSchema,
     type ParentFields,
     type TemplateFields,
+    type AnchorFields,
     type RowIdSchema,
     type RowParentFields,
     type Procedure,
@@ -419,11 +420,12 @@ type CustomOutput<Object extends ObjectType, Declaration extends Method> = [
     ? RowSchema<Object>
     : NonNullable<Declaration["output"]>;
 
-/** The fields of every creation: scope, identifier, parent, template, replay, fields and input. */
+/** The fields of every creation: scope, identifier, parent, template, place, fields and input. */
 type CreateFields<Object extends ObjectType, Declaration extends Method> = ScopeFields<Object> &
     CreationFields<Object> &
     ParentFields<Object> &
     TemplateFields<Object> &
+    AnchorFields<Object> &
     ReplayFields<Object> &
     WriteFields<Object, Declaration, false> &
     typeof LabelFields &

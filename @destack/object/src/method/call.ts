@@ -2169,13 +2169,13 @@ export class MethodCall<
 
     /** Build the row a creation writes, requiring the caller's grant to allow it at the home. */
     async build(this: MethodCall): Promise<Row> {
-        // place an ordered object after its last sibling unless the caller placed it
+        // place an ordered object where the caller says, else last
         const { object } = this;
         const columns = this.#columns();
         const position =
-            object.ordering === undefined || this.input["position"] !== undefined
+            object.ordering === undefined
                 ? undefined
-                : await Orderable.place(object, columns, "last", this);
+                : await Orderable.at(object, columns, this.input, this);
 
         // number a numbered object, unless its creator assigned the number or a later method issues it
         const numbered =
