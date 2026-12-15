@@ -218,6 +218,7 @@
         "@destack/installation": "workspace:*",
         "@destack/locale": "workspace:*",
         "@destack/machine": "workspace:*",
+        "@destack/mcp": "workspace:*",
         "@destack/object": "workspace:*",
         "@destack/observability": "workspace:*",
         "@destack/package": "workspace:*",
@@ -661,6 +662,7 @@
         "@destack/installation": "workspace:*",
         "@destack/locale": "workspace:*",
         "@destack/mail": "workspace:*",
+        "@destack/mcp": "workspace:*",
         "@destack/object": "workspace:*",
         "@destack/package": "workspace:*",
         "@destack/registry": "workspace:*",
@@ -807,6 +809,24 @@
       "devDependencies": {
         "@destack/locale": "workspace:*",
         "@destack/object": "workspace:*",
+        "@destack/test": "workspace:*",
+        "@types/bun": "1.4.4",
+      },
+    },
+    "@destack/mcp": {
+      "name": "@destack/mcp",
+      "dependencies": {
+        "@destack/access": "workspace:*",
+        "@destack/environment": "workspace:*",
+        "@destack/error": "workspace:*",
+        "@destack/object": "workspace:*",
+        "@destack/schema": "workspace:*",
+        "@destack/sync": "workspace:*",
+      },
+      "devDependencies": {
+        "@destack/account": "workspace:*",
+        "@destack/locale": "workspace:*",
+        "@destack/package": "workspace:*",
         "@destack/test": "workspace:*",
         "@types/bun": "1.4.4",
       },
@@ -1362,6 +1382,7 @@
         "@destack/identity": "workspace:*",
         "@destack/locale": "workspace:*",
         "@destack/mail": "workspace:*",
+        "@destack/mcp": "workspace:*",
         "@destack/object": "workspace:*",
         "@destack/package": "workspace:*",
         "@destack/registry": "workspace:*",
@@ -1889,6 +1910,8 @@
     "@destack/machine-start-fixture": ["@destack/machine-start-fixture@workspace:@destack/machine/tests/fixture/start"],
 
     "@destack/mail": ["@destack/mail@workspace:@destack/mail"],
+
+    "@destack/mcp": ["@destack/mcp@workspace:@destack/mcp"],
 
     "@destack/message": ["@destack/message@workspace:@destack/message"],
 

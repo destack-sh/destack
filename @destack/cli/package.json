@@ -18,6 +18,7 @@
         "@destack/installation": "workspace:*",
         "@destack/locale": "workspace:*",
         "@destack/machine": "workspace:*",
+        "@destack/mcp": "workspace:*",
         "@destack/object": "workspace:*",
         "@destack/observability": "workspace:*",
         "@destack/package": "workspace:*",

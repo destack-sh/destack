@@ -39,7 +39,7 @@ destack switch work
 
 | Journey  | Verbs                                                                |
 | -------- | -------------------------------------------------------------------- |
-| you      | `login`, `logout`, `whoami`, `self`, `completion`                    |
+| you      | `login`, `logout`, `whoami`, `status`, `mcp`, `self`, `completion`   |
 | spaces   | `switch`                                                             |
 | apps     | `install`, `uninstall`, `open`, `apply`, `plan`, `approve`, `reject` |
 | share    | `share`, `invited`, `accept`                                         |

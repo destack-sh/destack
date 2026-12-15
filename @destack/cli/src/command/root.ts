@@ -4,7 +4,10 @@ import { completionCommand } from "../device/completion.ts";
 
 /** The journeys the root's help lists its commands under, in the order a person meets them. */
 const JOURNEYS = [
-    { title: "you", commands: ["login", "logout", "whoami", "status", "self", "completion"] },
+    {
+        title: "you",
+        commands: ["login", "logout", "whoami", "status", "mcp", "self", "completion"],
+    },
     { title: "spaces", commands: ["switch"] },
     {
         title: "apps",
@@ -53,6 +56,11 @@ const COMMANDS = {
         description: "Show this computer's machine status, signed-in account, and active space",
         load: async (context) =>
             (await context.module(() => import("../device/status.ts"))).statusCommand,
+    },
+    mcp: {
+        description: "Serve the Model Context Protocol over stdio for the active space",
+        load: async (context) =>
+            (await context.module(() => import("../device/mcp.ts"))).mcpCommand,
     },
     switch: {
         description:
