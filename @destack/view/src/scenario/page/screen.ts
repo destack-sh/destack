@@ -292,17 +292,18 @@ function readText(element: Element): string {
         .trim();
 }
 
-/** Read the value of a field. */
+/** Read the value of a field as a person reads it, a select's by its chosen options. */
 function readValue(element: HTMLElement): string {
-    const isField =
-        element instanceof HTMLInputElement ||
-        element instanceof HTMLTextAreaElement ||
-        element instanceof HTMLSelectElement;
-    if (!isField) {
-        throw new TypeError("only a field has a value");
+    // read the text of a select's chosen options
+    if (element instanceof HTMLSelectElement) {
+        return [...element.selectedOptions].map((option) => option.text).join(", ");
+    }
+    // read the text of an input or a text area
+    else if (element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement) {
+        return element.value;
     }
 
-    return element.value;
+    throw new TypeError("only a field has a value");
 }
 
 /** Report whether an element is in the accessibility tree. */
