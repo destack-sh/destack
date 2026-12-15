@@ -1,5 +1,5 @@
 import { type Localization, t } from "@destack/locale";
-import { Choice } from "@destack/object";
+import { Choice, type ObjectType } from "@destack/object";
 import {
     Subscription,
     type ObjectReplica,
@@ -44,7 +44,7 @@ export function useSearch(
     text: Accessor<string | undefined>,
     options: Omit<SearchOptions, "where" | "types"> & {
         /** The types it finds, or every searchable one of each scope. */
-        readonly types: SearchOptions["types"] | "any";
+        readonly types: readonly ObjectType[] | "any";
         /** The condition the objects meet, any when absent. */
         readonly where?: Accessor<JsonCondition> | undefined;
         /** The scope the objects are in, any of the view when absent. */
