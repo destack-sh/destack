@@ -455,7 +455,10 @@ class ScenarioServer {
             return PageHead.document(build.context, build.head, null);
         }
         // answer the package module a bundle leaves to its installation, as an origin does
-        else if (pathname === `${OriginPath.chunk}/${PackageModule.path}`) {
+        else if (
+            pathname ===
+            `${OriginPath.chunk}/${PackageModule.file(BuildManifest.package(build.reader.manifest).id)}`
+        ) {
             return await serve(build.reader, PackageModule.path);
         }
         // answer a file of the page's bundle, a published asset at the asset path alone

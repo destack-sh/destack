@@ -96,6 +96,16 @@ export const OpenPath = {
     },
 };
 
+/** How a page runs an installation's view: in a frame on its own origin, or mounted in the page. */
+export const ViewIsolation = schema.enum(["frame", "mount"]);
+/** How a page runs an installation's view. */
+export type ViewIsolation = schema.Infer<typeof ViewIsolation>;
+
+/** A page origin's answer to an open call: the view's address at its origin, and how it runs. */
+export const Opened = schema.object({ location: schema.url(), isolation: ViewIsolation });
+/** A page origin's answer to an open call. */
+export type Opened = schema.Infer<typeof Opened>;
+
 /** The path at Home's origin showing an object in its package's app, under Home's reserved name. */
 export const ObjectPath = {
     /** The pattern of Home's screen showing objects. */

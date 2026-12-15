@@ -80,8 +80,8 @@ export class Frame {
     readonly sync: Accessor<FrameSync>;
     /** The height of the app's content, null until it says. */
     readonly size: Accessor<number | null>;
-    /** Why the app failed to load or its connect was refused, null once a channel opens. */
-    readonly failure: Accessor<Error | null>;
+    /** Why the app failed to load, connect or attach, null once a channel opens. */
+    readonly failure: Accessor<Failure | null>;
     /** Whether the app painted its first content since it last opened a channel. */
     readonly isShown: Accessor<boolean>;
     /** What the shell does for the app. */
@@ -92,7 +92,7 @@ export class Frame {
         readonly actions: (actions: readonly FrameAction[]) => void;
         readonly sync: (sync: FrameSync) => void;
         readonly size: (height: number | null) => void;
-        readonly failure: (failure: Error | null) => void;
+        readonly failure: (failure: Failure | null) => void;
         readonly isShown: (isShown: boolean) => void;
     };
     /** How present the shell shows the app, which a new channel learns. */
@@ -117,7 +117,7 @@ export class Frame {
         const [actions, setActions] = createSignal<readonly FrameAction[]>([], owned);
         const [sync, setSync] = createSignal<FrameSync>(ObjectSync.connecting, owned);
         const [size, setSize] = createSignal<number | null>(null, owned);
-        const [failure, setFailure] = createSignal<Error | null>(null, owned);
+        const [failure, setFailure] = createSignal<Failure | null>(null, owned);
         const [isShown, setShown] = createSignal(false, owned);
         this.document = document;
         this.actions = actions;
@@ -143,7 +143,7 @@ export class Frame {
             this.#handlers(log),
             signal,
             (channel) => this.#open(channel, log),
-            (failure) => this.#fail(failure, log),
+            (failure) => this.fail(failure, log),
         );
     }
 
@@ -188,9 +188,9 @@ export class Frame {
     }
 
     /** Show and log why the frame shows no app, reporting an unexpected failure. */
-    #fail(error: Error, log: Log): void {
+    fail(error: unknown, log: Log): void {
         const failure = ViewState.report(error);
-        this.#set.failure(error);
+        this.#set.failure(failure);
         log.info("destack.frame.failed", { ...this.#attributes(), ...Failure.attributes(failure) });
     }
 

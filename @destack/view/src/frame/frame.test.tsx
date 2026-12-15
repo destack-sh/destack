@@ -413,7 +413,7 @@ test("fail a view whose page shows no app, until the app connects", async () => 
     const source = element.contentWindow;
     window.dispatchEvent(new MessageEvent("message", { data, source, origin: APP_ORIGIN }));
     flush();
-    const shown = Failure.of(frame.failure());
+    const shown = frame.failure();
     connect(element.contentWindow, APP_ORIGIN, closing.signal);
     flush();
 
