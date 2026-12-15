@@ -207,24 +207,6 @@ export class ObjectGroup<Row extends JsonObject = ObjectRow> {
             })
         );
     }
-
-    /** Read the row a row moved into it lands after, before the next row or at the end. */
-    after(
-        this: ObjectGroup<JsonObject & { readonly id: string }>,
-        id: string,
-        next: string | undefined,
-    ): string | null {
-        // find the place among the other rows, at the end without a next row
-        const others = this.rows.filter((row) => row.id !== id);
-        const at = next === undefined ? others.length : others.findIndex((row) => row.id === next);
-
-        // refuse a next row the group does not have
-        if (at === -1) {
-            throw new TypeError(`row '${next}' is missing: the group has no such row`);
-        }
-
-        return at === 0 ? null : (others[at - 1]?.id ?? null);
-    }
 }
 
 /** One way of looking at a type's objects. */

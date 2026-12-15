@@ -42,23 +42,6 @@ test("chain no field for the one group of every object", () => {
     expect(ObjectGroup.all([]).chain).toEqual([]);
 });
 
-test("place a moved row after the row before the next", () => {
-    // move b before d, to the end, and to the start
-    const rows = ["a", "b", "c", "d"].map((id) => ({ id }));
-    const group = ObjectGroup.all(rows);
-    const places = [group.after("b", "d"), group.after("b", undefined), group.after("b", "a")];
-
-    expect(places).toEqual(["c", "d", null]);
-});
-
-test("refuse a next row the group does not have", () => {
-    const group = ObjectGroup.all([{ id: "a" }]);
-
-    expect(() => group.after("a", "z")).toThrow(
-        new TypeError("row 'z' is missing: the group has no such row"),
-    );
-});
-
 test("arrange a view in place of its own arrangement", () => {
     // read the view's own arrangement, then a person's without grouping or folds
     const view = ObjectView.parse({
