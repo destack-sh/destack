@@ -4,10 +4,14 @@
     "role": "builtin",
     "language": "typescript",
     "runtimes": ["bun", "workerd"],
-    "entrypoints": ["src/cloudflare/worker.ts"],
+    "entrypoints": ["src/cloudflare/database.ts", "src/cloudflare/worker.ts"],
     "exports": {
         "./bun": {
             "runtimes": ["bun"],
+            "internal": true
+        },
+        "./cloudflare/database": {
+            "runtimes": ["workerd"],
             "internal": true
         },
         "./cloudflare/worker": {
