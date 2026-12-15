@@ -1,7 +1,7 @@
 import { styleText } from "node:util";
 import type { Environment } from "@destack/environment";
 import { Localization, LocaleTag } from "@destack/locale";
-import { DEFAULT_HUES, type Swatch } from "@destack/style";
+import { DEFAULT_HUES, type SwatchName } from "@destack/style";
 import type { KeyPress } from "@destack/locale";
 import { Prompt } from "./prompt.ts";
 
@@ -95,7 +95,7 @@ export class Terminal implements AsyncDisposable {
     /** Paint text in a colour only when standard output is a terminal accepting colour. */
     readonly tone: (tone: Tone, text: string) => string;
     /** Paint text in a swatch: a hue in its color, the text and page colors as plain text. */
-    readonly swatch: (swatch: Swatch, text: string) => string;
+    readonly swatch: (swatch: SwatchName, text: string) => string;
     /** Whether standard output is a terminal, which tables align for, else tab-separated. */
     readonly isTerminal: boolean;
     /** The answers a person types or a script pipes on standard input, read by one reader. */
