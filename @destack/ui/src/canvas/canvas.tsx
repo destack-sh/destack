@@ -22,7 +22,10 @@ import {
 } from "@destack/view";
 import { HUES } from "@destack/style";
 import { present } from "@destack/schema";
+import { resetZoom, zoomIn, zoomOut, zoomToFit, zoomToSelection } from "../action/action.ts";
 import { Button } from "../button/index.ts";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "../dropdown-menu/index.ts";
+import { MenuAction } from "../menu/index.ts";
 import { Icon } from "../icon/index.ts";
 import { type ElementProperties, renderElement } from "../render/index.ts";
 import { ToggleGroup, ToggleGroupItem } from "../toggle-group/index.ts";
@@ -1193,14 +1196,24 @@ export function CanvasZoom(properties: CanvasElementProperties): JSX.Element {
                     >
                         <Icon icon="minus" />
                     </Button>
-                    <Button
-                        variant="ghost"
-                        xstyle={styles.percent}
-                        aria-label={locale().render(t.context("action")`Zoom to fit`)}
-                        onClick={() => canvas.fit()}
-                    >
-                        {locale().number(canvas.camera().zoom, { style: "percent" })}
-                    </Button>
+                    {/* Zoom menu */}
+                    <DropdownMenu>
+                        <DropdownMenuTrigger
+                            render={(trigger) => (
+                                <Button variant="ghost" xstyle={styles.percent} {...trigger} />
+                            )}
+                            aria-label={locale().render(t.context("label")`Zoom`)}
+                        >
+                            {locale().number(canvas.camera().zoom, { style: "percent" })}
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="center" side="top">
+                            <MenuAction action={zoomIn} />
+                            <MenuAction action={zoomOut} />
+                            <MenuAction action={resetZoom} />
+                            <MenuAction action={zoomToFit} />
+                            <MenuAction action={zoomToSelection} />
+                        </DropdownMenuContent>
+                    </DropdownMenu>
                     <Button
                         variant="ghost"
                         isIconOnly

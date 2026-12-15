@@ -5429,6 +5429,12 @@
             "locations": ["src/emoji-picker/emoji-picker.scenario.tsx"],
             "translation": "Une réaction choisie parmi tous les emoji par catégorie, avec une recherche, les teintes de peau, une barre des catégories et une note quand rien ne correspond."
         },
+        "2tdufvpj9yo2f": {
+            "source": "Zoom to 100%",
+            "context": "action",
+            "locations": ["src/action/action.ts"],
+            "translation": "Zoomer à 100 %"
+        },
         "2tejryy4imy9e": {
             "source": "Go to the pane on the left",
             "locations": ["src/pane/actions.ts"],
@@ -5779,7 +5785,11 @@
         "2yeixdqqz03uw": {
             "source": "Zoom",
             "context": "label",
-            "locations": ["src/cropper/cropper.tsx", "src/timeline/header.tsx"],
+            "locations": [
+                "src/canvas/canvas.tsx",
+                "src/cropper/cropper.tsx",
+                "src/timeline/header.tsx"
+            ],
             "translation": "Zoom"
         },
         "2yfkssadswp5": {
@@ -5919,12 +5929,6 @@
             "source": "The notebooks a note moves to, the archive set on its own.",
             "locations": ["src/combobox/combobox.scenario.tsx"],
             "translation": "Les carnets vers lesquels va une note, l'archive réglée à part."
-        },
-        "30buphijo6shk": {
-            "source": "Zoom to fit",
-            "context": "action",
-            "locations": ["src/canvas/canvas.tsx"],
-            "translation": "Ajuster à l’écran"
         },
         "30cjmcsf7gij5": {
             "source": "Up to {$p0}",

@@ -142,6 +142,13 @@ export const toggleZoom = defineAction({
     keybinding: "z",
 });
 
+/** Show the view at its own size, a zoom of 100%. */
+export const resetZoom = defineAction({
+    name: "view.resetZoom",
+    title: t.context("action")`Zoom to 100%`,
+    category: t.context("title")`View`,
+});
+
 /** Show all of what the person sees. */
 export const zoomToFit = defineAction({
     name: "view.zoomToFit",

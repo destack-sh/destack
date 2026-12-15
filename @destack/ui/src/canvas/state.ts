@@ -10,6 +10,7 @@ import {
     zoomIn,
     zoomOut,
     zoomToFit,
+    resetZoom,
     zoomToSelection,
 } from "../action/action.ts";
 import {
@@ -992,6 +993,7 @@ export class CanvasState {
             handle(zoomIn, { run: () => this.step(1) }),
             handle(zoomOut, { run: () => this.step(-1) }),
             handle(zoomToFit, { run: () => this.fit() }),
+            handle(resetZoom, { run: () => this.zoomBy(1 / untrack(this.camera).zoom) }),
             handle(zoomToSelection, {
                 isEnabled: isSelected,
                 run: () => {
