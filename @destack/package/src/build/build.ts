@@ -1,3 +1,4 @@
+import type { Catalog } from "@destack/locale";
 import type { Environment } from "@destack/environment";
 import type { Plugin, PluginOption } from "vite";
 import type { Digest } from "@destack/schema";
@@ -44,6 +45,8 @@ export interface PrerenderContext {
     readonly directory: string;
     /** The build directory, its module outputs written and its dependency builds linked. */
     readonly build: string;
+    /** The catalogs of the package and of each Destack build in its tree. */
+    readonly catalogs: readonly Catalog[];
     /** The package's own declarations. */
     readonly declarations: readonly DeclarationDescription[];
     /** The compiled module outputs, by name. */
