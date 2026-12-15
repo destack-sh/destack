@@ -703,7 +703,16 @@ export class WorkerScript {
         try {
             const file = resolve(directory, "secrets.json");
             await environment.files.writeTextFile(file, JSON.stringify(secrets), { mode: 0o600 });
-            await this.#wrangler(["deploy", "--config", path, "--secrets-file", file]);
+            await Root.execute(
+                resolve(ROOT, "node_modules/.bin/wrangler"),
+                ["deploy", "--config", path, "--secrets-file", file],
+                {
+                    ...Root.inherited(environment.process.variables, WRANGLER_VARIABLES),
+                    ...(await CloudflareCredentials.resolve(environment)).environment,
+                    WRANGLER_SEND_METRICS: "false",
+                },
+                environment,
+            );
         } finally {
             await environment.files.remove(directory, { recursive: true, force: true });
         }
@@ -712,21 +721,6 @@ export class WorkerScript {
     /** Delete the script from its account. */
     async delete(api: CloudflareApi): Promise<void> {
         await api.request("DELETE", `workers/scripts/${this.name}?force=true`);
-    }
-
-    /** Run wrangler on the account with the deployment's Cloudflare credentials. */
-    async #wrangler(arguments_: readonly string[]): Promise<void> {
-        const { environment } = this.deployment;
-        await Root.execute(
-            resolve(ROOT, "node_modules/.bin/wrangler"),
-            arguments_,
-            {
-                ...Root.inherited(environment.process.variables, WRANGLER_VARIABLES),
-                ...(await CloudflareCredentials.resolve(environment)).environment,
-                WRANGLER_SEND_METRICS: "false",
-            },
-            environment,
-        );
     }
 
     /** Ship a releases layer as static assets, which the Worker reads through their binding. */
