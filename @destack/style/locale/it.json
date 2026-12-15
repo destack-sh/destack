@@ -393,6 +393,12 @@
             "locations": ["src/color/color.ts"],
             "translation": "Per la sua luminosità e due colori opposti, come li misura la CIE."
         },
+        "27whwt0s6c2mz": {
+            "source": "Text",
+            "context": "option",
+            "locations": ["src/swatch/swatch.ts"],
+            "translation": "Testo"
+        },
         "27zsd5q21ck8h": {
             "source": "Shadows",
             "context": "option",
@@ -902,6 +908,12 @@
             "context": "option",
             "locations": ["src/position/position.ts"],
             "translation": "In alto"
+        },
+        "ds7vyn3ozh93": {
+            "source": "Page",
+            "context": "option",
+            "locations": ["src/swatch/swatch.ts"],
+            "translation": "Pagina"
         },
         "dz0ta8q08amg": {
             "source": "Soft light",

@@ -2,6 +2,7 @@ export * from "./reference/index.ts";
 export * from "./quantity/index.ts";
 export * from "./color/index.ts";
 export * from "./hue/index.ts";
+export * from "./swatch/index.ts";
 export * from "./gradient/index.ts";
 export * from "./palette/index.ts";
 export * from "./paint/index.ts";

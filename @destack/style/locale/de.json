@@ -393,6 +393,12 @@
             "locations": ["src/color/color.ts"],
             "translation": "Nach seiner Helligkeit und zwei Gegenfarben, wie die CIE sie misst."
         },
+        "27whwt0s6c2mz": {
+            "source": "Text",
+            "context": "option",
+            "locations": ["src/swatch/swatch.ts"],
+            "translation": "Text"
+        },
         "27zsd5q21ck8h": {
             "source": "Shadows",
             "context": "option",
@@ -902,6 +908,12 @@
             "context": "option",
             "locations": ["src/position/position.ts"],
             "translation": "Oben"
+        },
+        "ds7vyn3ozh93": {
+            "source": "Page",
+            "context": "option",
+            "locations": ["src/swatch/swatch.ts"],
+            "translation": "Seite"
         },
         "dz0ta8q08amg": {
             "source": "Soft light",
