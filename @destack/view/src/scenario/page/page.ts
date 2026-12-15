@@ -486,8 +486,7 @@ export class ScenarioPage {
             LineExporter.options({ [LOG_LEVEL_VARIABLE]: level }),
         );
 
-        // send the page's metrics and spans to its host
-        const time = ScreenTime.parse(url.searchParams.get(TIME_PARAMETER) ?? "paused");
+        // send the page's metrics and spans to its host, on paused time too
         const spans = new SpanBuffer();
         const reader = new ManualReader();
         TestGlobal.expose("telemetry", {
@@ -499,7 +498,7 @@ export class ScenarioPage {
         const telemetry = exporter.telemetry(
             system.clock,
             system.telemetry.context,
-            time === "real" ? [spans] : [],
+            [spans],
             [reader],
         );
         const environment = Environment.instrument(system, telemetry);
