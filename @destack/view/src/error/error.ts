@@ -12,6 +12,7 @@ export const ViewError = defineErrorFamily({
         ISLAND_PROPERTIES_INVALID: {},
         MULTIPLE_THEMES_INVALID: {},
         OBJECT_INVALID: {},
+        MUTATION_INVALID: {},
         PAGE_INVALID: {},
         PANEL_INVALID: {},
         PRERENDER_INVALID: {},
