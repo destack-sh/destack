@@ -214,18 +214,18 @@ test("append and move under parents", async () => {
     expect(refused).toEqual([
         [
             "BAD_REQUEST",
-            "MOVE_INVALID",
-            `move of item is invalid: '${alpha.id}' is not its sibling`,
+            "PLACE_INVALID",
+            `place of item is invalid: '${alpha.id}' is not its sibling`,
         ],
         [
             "BAD_REQUEST",
-            "MOVE_INVALID",
-            `move of item is invalid: '${gamma.id}' is not its sibling`,
+            "PLACE_INVALID",
+            `place of item is invalid: '${gamma.id}' is not its sibling`,
         ],
         [
             "BAD_REQUEST",
-            "MOVE_INVALID",
-            "move of item is invalid: takes either after or position",
+            "PLACE_INVALID",
+            "place of item is invalid: takes either after or position",
         ],
     ]);
 });

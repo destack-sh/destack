@@ -117,8 +117,8 @@ export const Orderable = {
         const { after, position } = input;
         if (after !== undefined && position !== undefined) {
             throw ObjectError.of(
-                "MOVE_INVALID",
-                `move of ${object.name} is invalid: takes either after or position`,
+                "PLACE_INVALID",
+                `place of ${object.name} is invalid: takes either after or position`,
             );
         } else if (position !== undefined) {
             return FractionalIndex.parse(position);
@@ -176,8 +176,8 @@ export const Orderable = {
         });
         if (anchor === undefined) {
             throw ObjectError.of(
-                "MOVE_INVALID",
-                `move of ${object.name} is invalid: '${placement.after}' is not its sibling`,
+                "PLACE_INVALID",
+                `place of ${object.name} is invalid: '${placement.after}' is not its sibling`,
             );
         }
         const position = FractionalIndex.parse(anchor["position"]);
