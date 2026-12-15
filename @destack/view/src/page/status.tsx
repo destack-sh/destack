@@ -1,6 +1,8 @@
 import { Failure } from "@destack/error";
 import { t } from "@destack/locale";
 import * as style from "@destack/style";
+import { button, buttonColors, buttonSizes } from "@destack/theme/button";
+import { state } from "@destack/theme/state";
 import { color, space } from "@destack/theme/tokens.stylex";
 import { ViewState } from "../declare/state.ts";
 import type { ViewErroredProperties } from "../declare/view.ts";
@@ -34,7 +36,15 @@ const styles = style.create({
         margin: 0,
         color: color.mutedForeground,
     },
+    // set the way out below the description
+    action: {
+        marginBlockStart: space[2],
+        font: "inherit",
+    },
 });
+
+/** The way out of a failure, as the main action. */
+const ACTION = [button.base, buttonColors.default, buttonSizes.default, styles.action];
 
 /** Hold a view's place while its code or data is pending, empty as most loads are local. */
 export function ViewLoading(): JSX.Element {
@@ -46,8 +56,8 @@ export function ViewErrored(properties: ViewErroredProperties): JSX.Element {
     // read the state the failure left, and how it reads
     const locale = useLocale();
     const environment = useEnvironment();
-    const state = () => ViewState.of(properties.failure);
-    const described = () => ViewState.describe(state());
+    const shown = () => ViewState.of(properties.failure);
+    const described = () => ViewState.describe(shown());
 
     // retry a passing failure once the wait it asks for passes
     const wait = properties.failure.retryAfter;
@@ -72,16 +82,24 @@ export function ViewErrored(properties: ViewErroredProperties): JSX.Element {
             <p {...style.attrs(styles.description)}>{locale().render(described().description)}</p>
 
             {/* Ask for the grant, sign in, or retry */}
-            {state() === "ungranted" ? (
-                <button type="button" onClick={() => properties.retry()}>
+            {shown() === "ungranted" ? (
+                <button
+                    type="button"
+                    onClick={() => properties.retry()}
+                    {...style.attrs(state.focus, ...ACTION)}
+                >
                     {locale().render(t.context("action")`Continue`)}
                 </button>
-            ) : state() === "unauthorized" ? (
-                <button type="button" onClick={signIn}>
+            ) : shown() === "unauthorized" ? (
+                <button type="button" onClick={signIn} {...style.attrs(state.focus, ...ACTION)}>
                     {locale().render(t.context("action")`Sign in`)}
                 </button>
             ) : Failure.isTransient(properties.failure) ? (
-                <button type="button" onClick={() => properties.retry()}>
+                <button
+                    type="button"
+                    onClick={() => properties.retry()}
+                    {...style.attrs(state.focus, ...ACTION)}
+                >
                     {locale().render(t.context("action")`Try again`)}
                 </button>
             ) : undefined}
@@ -91,7 +109,7 @@ export function ViewErrored(properties: ViewErroredProperties): JSX.Element {
     return (
         <div
             role="alert"
-            data-state={state()}
+            data-state={shown()}
             data-reason={properties.failure.reason}
             {...style.attrs(styles.place)}
         >
