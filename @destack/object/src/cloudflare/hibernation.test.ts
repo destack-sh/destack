@@ -44,7 +44,7 @@ test("answer hibernated closes", () => {
         ["opened", "socket-a"],
         ["closed", "socket-a", 4000, "bye"],
         ["answered", 4000, "bye"],
-        ["answered", 1001, ""],
+        ["answered", 1011, ""],
     ]);
 });
 
