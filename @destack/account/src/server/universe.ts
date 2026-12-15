@@ -24,6 +24,7 @@ import { endpoint } from "../object/endpoint.ts";
 import { identity } from "../object/identity.ts";
 import { machine, ProviderCode } from "../object/machine.ts";
 import { claim } from "../object/claim.ts";
+import { accreditation } from "../object/accreditation.ts";
 import { notarization } from "../object/notarization.ts";
 import { placement } from "../object/placement.ts";
 import { REGION_MERCHANT, Region, region, RegionCode } from "../object/region.ts";
@@ -40,11 +41,12 @@ import { AccountError } from "../error/error.ts";
 const OPERATOR_ROLE = {
     name: "operator",
     description:
-        "Operate the managed machines serving Destack's regions, suspend people, and notarize releases",
+        "Operate the managed machines serving Destack's regions, suspend people, accredit publishers and notarize releases",
     permissions: [
         region.permission("operate"),
         user.permission("manage"),
         notarization.permission("notarize"),
+        accreditation.permission("accredit"),
     ],
 } as const satisfies RoleRequest;
 

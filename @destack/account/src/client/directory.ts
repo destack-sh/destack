@@ -248,7 +248,7 @@ export class Directory<View extends Pick<Snapshot, "read"> = Snapshot> {
                 : undefined;
         };
         const connect = (located: PlacementEndpoint) => {
-            // reuse the connection to where the space is, else open one and follow its state
+            // reuse the connection to the space's machine, else open one
             const mounted = `${SpaceMount.url(located.url, spaceId)}${PackageMount.path(packageId)}`;
             const url = ObjectConnection.url(mounted);
             if (current?.url !== url) {
@@ -307,12 +307,12 @@ export class Directory<View extends Pick<Snapshot, "read"> = Snapshot> {
                 currentVersions = undefined;
                 yield* objects.stream(followed, signal);
             },
-            // request only after a stream, once the space is placed
+            // request only after the space is placed
             request: async (subscription) => {
                 const objects = await ensure();
                 await objects.request(subscription);
             },
-            // push, apply, call and send where the space is placed now, as their signer
+            // push, apply, call and send at the space's machine
             push: async (home, push, signal) => (await ensure()).push(home, push, signal),
             apply: async (subscription, pages, signer) =>
                 (await ensure()).apply(subscription, pages, signer),
