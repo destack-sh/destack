@@ -308,6 +308,8 @@ export const VERBS: ReadonlySet<string> = new Set([
     "pointerUp",
     "wheel",
     "press",
+    "keyDown",
+    "keyUp",
     "type",
     "compose",
     "fill",
