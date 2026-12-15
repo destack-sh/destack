@@ -16,6 +16,7 @@ import {
     type JSX,
     Show,
     useLocale,
+    untrack,
 } from "@destack/view";
 import { Icon } from "../icon/index.ts";
 import { Toolbar, ToolbarButton } from "../toolbar/index.ts";
@@ -326,41 +327,42 @@ function useDrawn<Range extends Placed>(
         return () => observer.disconnect();
     });
 
-    // measure each range once the text renders
-    createEffect(
-        () => ({
-            element: overlay(),
-            rope: editor.rope(),
-            lines: editor.lines(),
-            ranges: ranges(),
-            resized: resized(),
-        }),
-        ({ element, rope, ranges: shown }) => {
-            if (element === undefined) {
-                return;
-            }
-            const corner = element.getBoundingClientRect();
-            const moved = (box: AnchorBox): AnchorBox => ({
-                x: box.x - corner.x,
-                y: box.y - corner.y,
-                width: box.width,
-                height: box.height,
-            });
-            setDrawn(
-                shown.map((range) => {
-                    // read the offsets, then measure rows and head
-                    const from = rope.offset(range.anchor);
-                    const to = rope.offset(range.head);
-                    const caret = editor.box(to, to);
+    // measure each range relative to the overlay
+    const measure = (): readonly Drawn<Range>[] => {
+        // measure nothing before the overlay mounts
+        const element = overlay();
+        if (element === undefined) {
+            return [];
+        }
 
-                    return {
-                        range,
-                        rows: editor.rects(Math.min(from, to), Math.max(from, to)).map(moved),
-                        caret: caret === undefined ? undefined : moved(caret),
-                    };
-                }),
-            );
-        },
+        // offset each box by the overlay's corner
+        const rope = editor.rope();
+        const corner = element.getBoundingClientRect();
+        const moved = (box: AnchorBox): AnchorBox => ({
+            x: box.x - corner.x,
+            y: box.y - corner.y,
+            width: box.width,
+            height: box.height,
+        });
+
+        return ranges().map((range) => {
+            // read the offsets, then measure rows and head
+            const from = rope.offset(range.anchor);
+            const to = rope.offset(range.head);
+            const caret = editor.box(to, to);
+
+            return {
+                range,
+                rows: editor.rects(Math.min(from, to), Math.max(from, to)).map(moved),
+                caret: caret === undefined ? undefined : moved(caret),
+            };
+        });
+    };
+
+    // measure again as the text, the ranges or the sizes change
+    createEffect(
+        () => [overlay(), editor.rope(), editor.lines(), ranges(), resized()],
+        () => void setDrawn(untrack(measure)),
     );
 
     return { setOverlay: (element) => void setOverlay(element), drawn };
