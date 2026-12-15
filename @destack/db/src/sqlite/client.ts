@@ -23,6 +23,8 @@ const TURN_WAIT_MILLISECONDS = 30_000;
 export interface SqliteQueryClient {
     /** The limits the engine sets on one statement. */
     readonly limits: SqlLimits;
+    /** Whether no other connection can write to this SQLite database (e.g. `:memory:` or DO). */
+    readonly isExclusive?: boolean;
     /** The prepared statement cache, when the engine reports statement work directly. */
     readonly statements?: { work: StatementWork | undefined };
     /** Read every row as an array of values, integers exact where the engine stores them. */
@@ -173,6 +175,8 @@ export class SqliteWorkQueue {
     readonly #usedAttributes: Readonly<Record<string, string>>;
     /** The connections idle and in use. */
     readonly #connectionStates;
+    /** The wait-time histogram recorded on each turn. */
+    readonly #waitTime;
 
     /** Queue a named file's work, failing work whose turn does not come within the wait. */
     constructor(telemetry: Environment["telemetry"], name: string, wait = TURN_WAIT_MILLISECONDS) {
@@ -189,6 +193,12 @@ export class SqliteWorkQueue {
         };
         this.#scope = TelemetryScope.of(import.meta.destack.package, telemetry);
         this.#telemetry = telemetry;
+        this.#waitTime = this.#scope.metric.histogram(WAIT, {
+            unit: "s",
+            attributes: {
+                "db.client.connection.pool.name": [this.#pool],
+            },
+        });
         this.#connectionStates = this.#scope.metric.upDownCounter("db.client.connection.count", {
             unit: "{connection}",
             attributes: {
@@ -226,21 +236,33 @@ export class SqliteWorkQueue {
         work: () => Promise<Value>,
         environment: Pick<DatabaseEnvironment, "clock" | "scheduler">,
     ): Promise<Value> {
-        // take the turn, at once on an idle queue and a bounded time behind earlier work, timing every take
-        const turn = this.#tail;
+        // run immediately without a wait hop when the queue is idle
         const { context } = this.#telemetry;
         const queuing = context.active();
+        if (this.#pending === 0) {
+            this.#waitTime.record(0, this.#poolAttributes);
+            SpanPath.add(queuing, { [WAIT]: 0 });
+            this.#pending = 1;
+            const running = this.#start(work, environment.scheduler, SpanPath.of(queuing));
+            const result = running.finally(() => {
+                this.#pending -= 1;
+            });
+            this.#tail = result.then(
+                () => undefined,
+                () => undefined,
+            );
+
+            return result;
+        }
+
+        // wait for the turn behind earlier work, then start
+        const turn = this.#tail;
         const path = SpanPath.of(queuing);
         const start = () =>
             context.active() === queuing
                 ? this.#start(work, environment.scheduler, path)
                 : context.with(queuing, () => this.#start(work, environment.scheduler, path));
-
-        // wait for the turn behind earlier work, then start
-        const isIdle = this.#pending === 0;
-        const queued = this.#measureWait(() =>
-            isIdle ? turn : this.#turn(turn, environment, path),
-        ).then(start);
+        const queued = this.#measureWait(() => this.#turn(turn, environment, path)).then(start);
         this.#pending += 1;
 
         // count it done before its caller continues, so the caller's next work finds the queue idle
@@ -248,12 +270,12 @@ export class SqliteWorkQueue {
             this.#pending -= 1;
         });
 
-        // queue later work behind this one, and behind earlier work when contended
+        // queue later work behind this one and earlier work
         const settled = result.then(
             () => undefined,
             () => undefined,
         );
-        this.#tail = isIdle ? settled : Promise.all([turn, settled]);
+        this.#tail = Promise.all([turn, settled]);
 
         return result;
     }

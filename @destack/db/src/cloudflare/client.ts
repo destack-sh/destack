@@ -60,6 +60,8 @@ export type DurableObjectMode =
 export class DurableObjectQuery implements SqliteQueryClient {
     /** The most values one statement binds, as Durable Object storage binds. */
     readonly limits = DURABLE_OBJECT_LIMITS;
+    /** Durable Object SQLite storage has a single exclusive writer. */
+    readonly isExclusive = true;
     /** The object's one storage host, which the object's clients share. */
     readonly host: DurableObjectDatabaseHost;
     /** How the statements run. */

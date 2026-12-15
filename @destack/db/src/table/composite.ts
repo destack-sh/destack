@@ -40,6 +40,19 @@ export class Composite<Value extends JsonObject = JsonObject, Columns extends st
     #required: readonly Columns[] | undefined;
     /** The schema each written value meets, built once on the first write. */
     #input: schema.Object<Record<string, schema.Schema<JsonValue | undefined>>> | undefined;
+    /** The cached key column, resolved once on first read. */
+    #keyColumn: Columns | undefined;
+    /** The cached list of stored columns, resolved once on first read. */
+    #columns: readonly Columns[] | undefined;
+    /** The precompiled read steps in schema order, built once on first read. */
+    #readSteps:
+        | readonly {
+              readonly part: string;
+              readonly column: string | undefined;
+              readonly nested: Stored<Columns> | undefined;
+              readonly constant: string | undefined;
+          }[]
+        | undefined;
 
     /** Store a value's parts in columns, some shared with the row, its constants in none. */
     constructor(definition: {
@@ -111,19 +124,24 @@ export class Composite<Value extends JsonObject = JsonObject, Columns extends st
     /** Read the column whose absence is the value's absence. */
     get keyColumn(): Columns {
         // key a value by its key part's column, or the key column of the value stored there
-        const part = this.parts[present(this.key, "the key part of a composite")];
-        if (part === undefined) {
-            throw new TypeError(`composite part '${this.key}' is invalid: stored in no column`);
+        if (this.#keyColumn === undefined) {
+            const part = this.parts[present(this.key, "the key part of a composite")];
+            if (part === undefined) {
+                throw new TypeError(`composite part '${this.key}' is invalid: stored in no column`);
+            }
+            this.#keyColumn = typeof part === "string" ? part : part.keyColumn;
         }
 
-        return typeof part === "string" ? part : part.keyColumn;
+        return this.#keyColumn;
     }
 
     /** List the columns the value is stored in, each value within it by its own. */
     get columns(): readonly Columns[] {
-        return Object.values(this.parts).flatMap((part) =>
+        this.#columns ??= Object.values(this.parts).flatMap((part) =>
             typeof part === "string" ? [part] : part.columns,
         );
+
+        return this.#columns;
     }
 
     /** List the row's own columns the value reads its shared parts from, those within too. */
@@ -146,28 +164,40 @@ export class Composite<Value extends JsonObject = JsonObject, Columns extends st
             }
         }
 
-        // gather the parts in the schema's order, leaving out an absent optional one
-        const columns: Readonly<Record<string, CompositePart<Columns> | string>> = {
-            ...this.shared,
-            ...this.parts,
-        };
-        const { constants } = this;
-        const parts = this.#order.flatMap((part) => {
-            // read the part from its column or the value within, a constant over both
-            const column = columns[part];
-            const stored =
-                column === undefined
-                    ? undefined
-                    : typeof column === "string"
-                      ? row[column]
-                      : column.read(row);
-            const value = constants[part] ?? stored;
-
-            return value === null || value === undefined ? [] : [[part, value]];
-        });
+        // build the flat read steps once, then fill the result object directly
+        this.#readSteps ??= this.#buildReadSteps();
+        const result: Record<string, unknown> = {};
+        for (const step of this.#readSteps) {
+            const value =
+                step.constant ??
+                (step.column !== undefined
+                    ? row[step.column]
+                    : step.nested !== undefined
+                      ? step.nested.read(row)
+                      : undefined);
+            if (value !== null && value !== undefined) {
+                result[step.part] = value;
+            }
+        }
 
         // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- stored parts met the schema when written
-        return Object.fromEntries(parts) as Value;
+        return result as Value;
+    }
+
+    /** Precompute the ordered read steps for `read(row)`. */
+    #buildReadSteps() {
+        const constants = this.constants;
+
+        return this.#order.map((part) => {
+            const target = this.parts[part] ?? this.shared[part];
+
+            return {
+                part,
+                column: typeof target === "string" ? target : undefined,
+                nested: typeof target === "string" ? undefined : target,
+                constant: constants[part],
+            };
+        });
     }
 
     /** List the columns every value stores a part in, each required value within it by its own. */

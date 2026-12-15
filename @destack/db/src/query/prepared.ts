@@ -21,6 +21,7 @@ import type { Dialect } from "../dialect/dialect.ts";
 import type { ColumnCipher } from "../database/encryption.ts";
 import { Projection, type Selection } from "./selection.ts";
 import type { DatabaseConnection } from "../database/connection.ts";
+import type { Namespace } from "./namespace.ts";
 import { Cache } from "../cache/cache.ts";
 
 /**
@@ -126,7 +127,9 @@ export class PreparedQueryCache {
     readonly #fragments = new WeakMap<SQLWrapper, string | undefined>();
     /** A number for each table definition, so a table defined anew prepares its own queries. */
     readonly #tables = new WeakMap<Table, number>();
-    /** The number of the next table definition. */
+    /** A number for each namespace instance, so rollup reads reuse prepared queries. */
+    readonly #namespaces = new WeakMap<Namespace, number>();
+    /** The number of the next table or namespace definition. */
     #next = 0;
 
     /** Create the prepared queries of a connection, counted as the prepared query cache. */
@@ -135,7 +138,12 @@ export class PreparedQueryCache {
     }
 
     /** Take a table's prepared query of a shape, preparing it the first time. */
-    take(table: Table, shape: string, prepare: () => PreparedQuery): PreparedQuery {
+    take(
+        table: Table,
+        shape: string,
+        prepare: () => PreparedQuery,
+        namespace?: Namespace,
+    ): PreparedQuery {
         // number the table's definition once
         let number = this.#tables.get(table);
         if (number === undefined) {
@@ -143,8 +151,19 @@ export class PreparedQueryCache {
             this.#next += 1;
             this.#tables.set(table, number);
         }
+        if (namespace === undefined) {
+            return this.#queries.take(`${String(number)} ${shape}`, prepare);
+        }
 
-        return this.#queries.take(`${String(number)} ${shape}`, prepare);
+        // number the namespace once so rollup reads reuse prepared queries
+        let namespaceNumber = this.#namespaces.get(namespace);
+        if (namespaceNumber === undefined) {
+            namespaceNumber = this.#next;
+            this.#next += 1;
+            this.#namespaces.set(namespace, namespaceNumber);
+        }
+
+        return this.#queries.take(`${String(number)} ${shape} ${String(namespaceNumber)}`, prepare);
     }
 
     /** Read a fragment's text for a shape key once, absent when it binds values. */

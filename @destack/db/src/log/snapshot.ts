@@ -38,6 +38,9 @@ const RANK = "destack_rank";
 /** The head columns a tuple read selects before each row's columns. */
 const HEAD_COLUMNS = ["epoch", "logged", "logStart"] as const;
 
+/** Empty set of concealed columns reused by plain snapshot decodes. */
+const EMPTY_CONCEALED: ReadonlySet<string> = new Set();
+
 /** A read of the first matching rows in an order. */
 export interface WindowRead<Read = Row> extends QueryOptions<Read> {
     /** The condition the rows meet. */
@@ -468,13 +471,20 @@ export class Snapshot {
                 : Table.image(table, remembered);
         }
 
-        // read the row and its earlier image
-        const { rows, sequence } = hasExtras
-            ? await this.#read(table, Key.match(table, key), undefined, undefined, namespace)
-            : await this.#readKey(table, key);
+        // read the row and its earlier image via cached prepared statement
+        const { rows, sequence } = await this.#readKey(
+            table,
+            key,
+            hasExtras ? namespace : undefined,
+        );
         const images = await this.#since(table, sequence);
-        const name = Key.name(table, key);
-        const row = images.has(name) ? images.get(name) : rows[0];
+        let row: Row | null | undefined = rows[0];
+        if (images.size > 0) {
+            const name = Key.name(table, key);
+            if (images.has(name)) {
+                row = images.get(name);
+            }
+        }
 
         return row === undefined || row === null ? null : Table.image(table, row);
     }
@@ -845,8 +855,9 @@ export class Snapshot {
     async #readKey(
         table: Table,
         key: Key,
+        namespace?: Namespace,
     ): Promise<{ readonly rows: Row[]; readonly sequence: number | undefined }> {
-        // key the read's shape by the key's missing parts, collecting its present values in JSON form
+        // key the read's shape by the key's missing parts and optional namespace identity
         const values = Key.tuple(table, key);
         const missing = values.map((value) => (value === null ? "null" : "?")).join(" ");
         const literals = values.filter((value) => value !== null);
@@ -863,8 +874,9 @@ export class Snapshot {
                         return sql.placeholder(`s${String(slots.length - 1)}`);
                     });
 
-                    return this.#prepare(table, where, slots, isHead);
+                    return this.#prepare(table, where, slots, isHead, namespace);
                 },
+                namespace,
             );
 
         // read without a head join while the head is unchanged
@@ -882,9 +894,10 @@ export class Snapshot {
         where: SQL,
         slots: readonly (Column | JsonKey | undefined)[],
         isHead: boolean,
+        namespace?: Namespace,
     ): PreparedQuery {
-        // select the logged columns, beside the head when requested, rendered once
-        const fields = this.#fields(table, { extras: {} });
+        // select the logged columns and optional computed fields, beside the head when requested
+        const fields = this.#fields(table, namespace ?? { extras: {} });
         const query = this.database.select(fields).from(table).where(where);
         const statement = isHead
             ? selectBesideHead(query.numbered(), this.database.dialect)
@@ -900,7 +913,7 @@ export class Snapshot {
             prepared.bind(literals, dialect, state.cipher),
         );
 
-        return prepared.projection.decode(read, dialect, new Set(), state.cipher);
+        return prepared.projection.decode(read, dialect, EMPTY_CONCEALED, state.cipher);
     }
 
     /** Run a plain read while the log head stays unchanged, else absent. */
@@ -939,7 +952,10 @@ export class Snapshot {
         const { commits, name } = this.database.state;
         if (this.database.dialect !== "sqlite") {
             return commits.isSole ? commits.position : undefined;
-        } else if (commits.isSole && name === "memory") {
+        } else if (
+            commits.isSole &&
+            (name === "memory" || this.database.driver.session.isExclusive === true)
+        ) {
             return commits.position;
         }
 
@@ -1029,7 +1045,7 @@ export class Snapshot {
         const { dialect, state } = this.database;
         if (this.position === undefined) {
             return {
-                rows: projection.decode(read, dialect, new Set(), state.cipher),
+                rows: projection.decode(read, dialect, EMPTY_CONCEALED, state.cipher),
                 sequence: undefined,
             };
         }
@@ -1038,7 +1054,7 @@ export class Snapshot {
         const { epoch, sequence, rows } = splitHead(read);
 
         return {
-            rows: projection.decode(rows, dialect, new Set(), state.cipher),
+            rows: projection.decode(rows, dialect, EMPTY_CONCEALED, state.cipher),
             sequence: this.#require(epoch, sequence),
         };
     }

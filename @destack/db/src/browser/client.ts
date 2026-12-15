@@ -33,6 +33,8 @@ const STEP_WARNING = "sqlite3_step() rc=";
 export class WasmQuery implements SqliteQueryClient {
     /** The most values one statement binds, as SQLite binds by default. */
     readonly limits = SQLITE_LIMITS;
+    /** Browser WebAssembly SQLite has a single exclusive connection. */
+    readonly isExclusive = true;
     /** The database. */
     readonly database: Database;
     /** The prepared statements. */

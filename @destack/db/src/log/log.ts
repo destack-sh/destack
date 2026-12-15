@@ -264,10 +264,18 @@ export class Log {
         const { commits } = this.database.state;
         const { transaction } = this.database.driver;
         const isSqlite = this.database.dialect === "sqlite";
-        const version = isSqlite ? await this.#dataVersion() : undefined;
         const isUnwritten =
             transaction === undefined ||
             (transaction.written.size === 0 && transaction.scripted.size === 0);
+        const isExclusiveSqlite =
+            isSqlite &&
+            commits.isSole &&
+            (this.database.state.name === "memory" ||
+                this.database.driver.session.isExclusive === true);
+        if (isExclusiveSqlite) {
+            return { watched: isUnwritten ? commits.position : undefined, version: 0 };
+        }
+        const version = isSqlite ? await this.#dataVersion() : undefined;
         const sqlite = version !== undefined && isUnwritten ? commits.peek(version) : undefined;
 
         // take a complete PostgreSQL watch outside a transaction

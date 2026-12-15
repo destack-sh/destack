@@ -37,6 +37,8 @@ export interface Session {
     readonly dialect: Dialect;
     /** The limits the engine sets on one statement. */
     readonly limits: SqlLimits;
+    /** Whether no other connection can write to this SQLite database. */
+    readonly isExclusive?: boolean;
     /** Read every row as an array of values, integers exact. */
     readonly values: (text: string, parameters: readonly DriverValue[]) => Promise<unknown[][]>;
     /** Read every row by column name. */
@@ -87,6 +89,11 @@ export class SqliteSession implements Session {
         this.#opener = isOpener ? client : undefined;
         this.#depth = depth ?? 0;
         this.#scheduler = scheduler;
+    }
+
+    /** Whether no other connection can write to this SQLite database. */
+    get isExclusive(): boolean {
+        return this.client.isExclusive === true;
     }
 
     /** Read every row as an array of values, integers exact. */

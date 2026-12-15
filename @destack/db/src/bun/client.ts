@@ -54,6 +54,11 @@ export class BunQuery implements SqliteQueryClient {
         this.queue = queue;
     }
 
+    /** Whether no other connection can write to this SQLite database (`:memory:`). */
+    get isExclusive(): boolean {
+        return this.#database.filename === MEMORY_POOL || this.#database.filename === "";
+    }
+
     /** The database handle. */
     get database(): Database {
         return this.#database;

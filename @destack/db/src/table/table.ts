@@ -420,6 +420,14 @@ export class TableDefinition<
     readonly #compositeEntries: readonly (readonly [string, Stored])[];
     /** The column names stored inside composite fields. */
     readonly #storedColumns: ReadonlySet<string>;
+    /** The columns written by `encodeRecord`, prefiltered and classified once. */
+    #encodeColumns:
+        | readonly {
+              readonly property: string;
+              readonly isIdentity: boolean;
+              readonly column: Column;
+          }[]
+        | undefined;
     /** The primary key properties, read on first use. */
     #key: readonly string[] | undefined;
     /** The unique keys, read on first use. */
@@ -821,7 +829,7 @@ export class TableDefinition<
 
     /** Fill a row's omitted columns in memory: each default, else null in a nullable column. */
     defaults(row: Row): Row {
-        const filled: [string, ColumnValue][] = [];
+        const result: Record<string, ColumnValue> = { ...row };
         for (const [property, { definition }] of this.entries) {
             // take a given value and leave out a computed one
             if (
@@ -833,20 +841,20 @@ export class TableDefinition<
             }
             // take the default
             else if (definition.default !== undefined) {
-                filled.push([property, definition.default]);
+                result[property] = definition.default;
             }
             // take null in a nullable column
             else if (definition.nullable) {
-                filled.push([property, null]);
+                result[property] = null;
             }
         }
 
-        return { ...row, ...Object.fromEntries(filled) };
+        return result;
     }
 
     /** Refuse a written row that stores a composite's key without a part every value has. */
     requireStored(row: Readonly<Record<string, unknown>>): void {
-        for (const [name, composite] of Object.entries(this.composites)) {
+        for (const [name, composite] of this.#compositeEntries) {
             composite.requireStored(name, row);
         }
     }
@@ -862,14 +870,55 @@ export class TableDefinition<
 
         // copy non-composite columns and replace each composite's columns with its value
         const result: Record<string, Value | JsonObject | null> = {};
-        for (const [property, value] of Object.entries(row)) {
-            if (!this.#storedColumns.has(property)) {
-                result[property] = value;
+        for (const property in row) {
+            if (Object.hasOwn(row, property) && !this.#storedColumns.has(property)) {
+                const value = row[property];
+                if (value !== undefined) {
+                    result[property] = value;
+                }
             }
         }
         for (const [name, composite] of this.#compositeEntries) {
             if (Object.hasOwn(row, composite.keyColumn)) {
                 result[name] = composite.read(row);
+            }
+        }
+
+        return result;
+    }
+
+    /** Encode a decoded row directly into a JSON record in one pass. */
+    encodeRecord(row: Row): Record<string, JsonValue> {
+        // build the prefiltered column list once, then encode directly into the record
+        this.#encodeColumns ??= this.entries
+            .filter(([property]) => !this.#storedColumns.has(property))
+            .map(([property, column]) => ({
+                property,
+                isIdentity: Column.isPlain(column) || column.definition.kind === "json",
+                column,
+            }));
+        const result: Record<string, JsonValue> = {};
+        for (const { property, isIdentity, column } of this.#encodeColumns) {
+            const value = row[property];
+            if (value !== undefined) {
+                result[property] =
+                    value === null ||
+                    (isIdentity &&
+                        (typeof value === "string" ||
+                            typeof value === "number" ||
+                            typeof value === "boolean"))
+                        ? value
+                        : column.definition.toJson(value);
+            }
+        }
+        for (const [name, composite] of this.#compositeEntries) {
+            if (Object.hasOwn(row, composite.keyColumn)) {
+                result[name] = composite.read(row);
+            } else if (Object.hasOwn(row, name)) {
+                const value = row[name];
+                if (value !== undefined) {
+                    result[name] = JsonValue.of(value);
+                }
             }
         }
 
@@ -898,9 +947,12 @@ export class TableDefinition<
         // take a table without composites as it is, its absent values left out
         if (this.#compositeEntries.length === 0) {
             const result: Record<string, Value | ColumnValue> = {};
-            for (const [property, value] of Object.entries(record)) {
-                if (value !== undefined) {
-                    result[property] = value;
+            for (const property in record) {
+                if (Object.hasOwn(record, property)) {
+                    const value = record[property];
+                    if (value !== undefined) {
+                        result[property] = value;
+                    }
                 }
             }
 
@@ -909,7 +961,11 @@ export class TableDefinition<
 
         // spread each composite's value into its columns, leaving out absent values
         const result: Record<string, Value | ColumnValue> = {};
-        for (const [property, value] of Object.entries(record)) {
+        for (const property in record) {
+            if (!Object.hasOwn(record, property)) {
+                continue;
+            }
+            const value = record[property];
             if (value === undefined) {
                 continue;
             }
