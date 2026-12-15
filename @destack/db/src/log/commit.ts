@@ -1,11 +1,11 @@
-import { nth, canonicalize, present } from "@destack/schema";
+import { type JsonValue, nth, canonicalize, present } from "@destack/schema";
 import type { DatabaseConnection } from "../database/connection.ts";
 import type { Dialect } from "../dialect/dialect.ts";
 import { elementValue, jsonElements, jsonOf, Statement } from "../query/statement.ts";
 import { ColumnCipher, ENCRYPTED_DIALECT } from "../database/encryption.ts";
 import { sql, type SQL } from "../sql/index.ts";
 import { PreparedQuery } from "../query/prepared.ts";
-import type { Column } from "../table/column.ts";
+import { Column, type ColumnValue } from "../table/column.ts";
 import { DatabaseError } from "../error/error.ts";
 import { Failure } from "@destack/error";
 import { type Comparable, Condition, Scalar } from "../query/condition.ts";
@@ -266,15 +266,19 @@ export class ChangeSet {
     overlay(): Overlay {
         return {
             rows: async (table) => {
-                // index the table's latest images by key name
+                // skip scanning when this transaction has not written the table
                 const name = table[TABLE].sqlName;
                 const keyed = new Map<string, Row | null>();
-                for (const change of this.#rows.values()) {
-                    const image = change.after ?? change.before;
-                    if (change.table[TABLE].sqlName === name && image !== null) {
+                if ((this.#writes.get(name) ?? 0) === 0) {
+                    return keyed;
+                }
+
+                // index the table's latest images by their existing key name
+                for (const [key, change] of this.#rows) {
+                    if (change.table[TABLE].sqlName === name) {
                         const after =
                             change.after === null ? null : table[TABLE].image(change.after);
-                        keyed.set(Key.name(change.table, image), after);
+                        keyed.set(key, after);
                     }
                 }
 
@@ -286,8 +290,13 @@ export class ChangeSet {
 
     /** List a table's changed rows as images, before the set's first write and after its last. */
     #changed(table: Table): RowChange[] {
-        // take the table's rows that differ from their first image, each image as the table reads it
+        // skip scanning when this transaction has not written the table
         const name = table[TABLE].sqlName;
+        if ((this.#writes.get(name) ?? 0) === 0) {
+            return [];
+        }
+
+        // take the table's rows that differ from their first image, each image as the table reads it
         const image = (row: Row | null) => (row === null ? null : table[TABLE].image(row));
 
         return [...this.#rows.values()]
@@ -320,6 +329,11 @@ export class ChangeSet {
             this.#rows.set(name, change);
         }
         this.#changes = undefined;
+    }
+
+    /** Read the set's row change for a key, absent if unwritten. */
+    change(table: Table, key: Row): RowChange | undefined {
+        return this.#rows.get(Key.name(table, key));
     }
 
     /** Read the set's row for a key: its latest image, null once removed, absent if unwritten. */
@@ -1310,21 +1324,57 @@ function covering(table: Table, key: UniqueKey): (row: Row) => boolean {
 
 /** Decide whether a row change differs from the row before: a creation, removal or change. */
 function isChanged(change: RowChange): boolean {
-    return (
-        changedColumns(change).length > 0 || (change.before === null) !== (change.after === null)
-    );
+    // a creation or removal always differs from its other image
+    if (change.before === null || change.after === null) {
+        return change.before !== change.after;
+    }
+
+    // stop at the first column whose encoded canonical value differs
+    for (const [property, column] of change.table[TABLE].entries) {
+        const left = change.before[property];
+        const right = change.after[property];
+        if (left !== right && isColumnChanged(column, left, right)) {
+            return true;
+        }
+    }
+
+    return false;
 }
 
 /** List the columns whose values differ between a row's images, comparing their canonical JSON. */
 function changedColumns({ table, before, after }: RowChange): string[] {
-    // encode both images and compare each column either has
-    const left = before === null ? {} : table[TABLE].encode(before);
-    const right = after === null ? {} : table[TABLE].encode(after);
-    const columns = new Set([...Object.keys(left), ...Object.keys(right)]);
+    // compare each declared column, skipping columns that are identical on both sides
+    const changed: string[] = [];
+    for (const [property, column] of table[TABLE].entries) {
+        const left = before === null ? undefined : before[property];
+        const right = after === null ? undefined : after[property];
+        if (left !== right && isColumnChanged(column, left, right)) {
+            changed.push(property);
+        }
+    }
 
-    return [...columns].filter(
-        (column) => canonicalColumn(left[column]) !== canonicalColumn(right[column]),
-    );
+    return changed;
+}
+
+/** Report whether one column's encoded canonical value differs between two row values. */
+function isColumnChanged(
+    column: Column,
+    left: ColumnValue | undefined,
+    right: ColumnValue | undefined,
+): boolean {
+    const encodedLeft = left === undefined ? undefined : encodeValue(column, left);
+    const encodedRight = right === undefined ? undefined : encodeValue(column, right);
+
+    return canonicalColumn(encodedLeft) !== canonicalColumn(encodedRight);
+}
+
+/** Encode one column value as JSON, passing plain scalars through directly. */
+function encodeValue(column: Column, value: ColumnValue): JsonValue {
+    return value === null ||
+        (Column.isPlain(column) &&
+            (typeof value === "string" || typeof value === "number" || typeof value === "boolean"))
+        ? value
+        : column.definition.toJson(value);
 }
 
 /** Write a column's value comparably: JSON canonically, scalars as they are. */
