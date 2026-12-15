@@ -238,6 +238,41 @@ test("forward close codes between a client and its instance", async () => {
     ]);
 });
 
+test("close an instance's sockets as a restart once it stops", async () => {
+    const simulation = testSimulation({ seed: 1, start: Date.UTC(2026, 9, 16) });
+    const host = new HibernationHost(
+        async () => new Response(null, { status: 204 }),
+        simulation.environment("host").telemetry,
+    );
+
+    // accept a socket under the instance
+    simulation.network.server("host").http({
+        hostname: "host.test",
+        port: 80,
+        fetch: () =>
+            host.accept(
+                new Response(null, {
+                    headers: {
+                        [SOCKET_HEADER]: JSON.stringify({ id: "socket-1", attachment: null }),
+                        [SOCKET_INSTANCE_HEADER]: INSTANCE,
+                    },
+                }),
+            ),
+        websocket: host.websocket,
+    });
+    const socket = simulation.network.of("client").websocket("ws://host.test/socket-1");
+    await simulation.waitUntil(() => socket.readyState === WebSocket.OPEN);
+
+    // release the instance, which its client reads as a restart to open anew
+    const closed = new Promise<[number, string]>((resolve) => {
+        socket.addEventListener("close", (event) => resolve([event.code, event.reason]));
+    });
+    host.release(INSTANCE);
+    await simulation.idle();
+
+    expect(await closed).toEqual([WebSocketClosure.restart, "the instance stopped: open anew"]);
+});
+
 test("close without a code for no status, going away for a reported-only code", () => {
     expect([
         SocketMessage.close(WebSocketClosure.noStatus, ""),

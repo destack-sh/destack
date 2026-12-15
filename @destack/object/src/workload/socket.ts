@@ -697,10 +697,10 @@ export class HibernationHost {
         return new Response(null, { status: 204 });
     }
 
-    /** Close every socket hibernated for an instance, as it stops. */
+    /** Close every socket of a stopping instance as a restart, for its clients to resume. */
     release(instanceId: string): void {
         for (const socket of this.#sockets(instanceId).values()) {
-            socket.close();
+            socket.close(WebSocketClosure.restart, "the instance stopped: open anew");
         }
         this.#hibernated.delete(instanceId);
     }

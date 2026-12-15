@@ -977,12 +977,16 @@ class ObjectConnectionSocket {
 
     /** Fail a call or follow whose socket closed, for its caller to resume. */
     static #lost(url: string, closed: CloseEvent): Error {
+        // state the close and its reason
         const { code, reason } = closed;
         const message =
             reason === ""
                 ? `connection is unavailable: the socket to '${url}' closed with '${code}'`
                 : `connection is unavailable: the socket to '${url}' closed with '${code}': '${reason}'`;
 
-        return SyncError.of("CONNECTION_UNAVAILABLE", message);
+        // resume at once after a restart, which a server closes with by design
+        const isRestart = code === WebSocketClosure.restart;
+
+        return SyncError.of("CONNECTION_UNAVAILABLE", message, isRestart ? { retryAfter: 0 } : {});
     }
 }

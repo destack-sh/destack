@@ -1,5 +1,10 @@
 import { TOKEN_LIFETIME_MILLISECONDS } from "@destack/access/token";
-import { type ClientSocket, REFUSAL_PROTOCOL, WebSocketUpgrade } from "@destack/environment";
+import {
+    type ClientSocket,
+    REFUSAL_PROTOCOL,
+    WebSocketClosure,
+    WebSocketUpgrade,
+} from "@destack/environment";
 import { FOLLOWER_REVISION } from "@destack/sync/test";
 import { type Page, RequestId, type Subscription } from "@destack/sync";
 import { present, schema } from "@destack/schema";
@@ -239,6 +244,30 @@ test("fail follows of a dropped socket", async () => {
         sockets: 2,
         log: first.done === true ? undefined : first.value.position.log,
     });
+});
+
+test("resume follows at once after their server restarts", async () => {
+    const { connection, opened } = await connect();
+    const stopping = new AbortController();
+
+    // follow, then close the socket under the follow as a restarting server does
+    const pages = connection.stream(access("restarted"), stopping.signal)[Symbol.asyncIterator]();
+    await pages.next();
+    opened[0]?.close(WebSocketClosure.restart, "the instance stopped: open anew");
+    const restarted = await complete({ [Symbol.asyncIterator]: () => pages }).then(
+        () => {
+            throw new Error("the follow ended without its loss");
+        },
+        (error: unknown) => Failure.of(error),
+    );
+    stopping.abort();
+
+    // state a wait of none, which telemetry reads as a resume and not a fault
+    expect([restarted.code, restarted.retryAfter, restarted.message]).toEqual([
+        "SERVICE_UNAVAILABLE",
+        0,
+        `connection is unavailable: the socket to '${TEST_CONNECTION_URL}' closed with '1012': 'the instance stopped: open anew'`,
+    ]);
 });
 
 test("reopen after a failed open", async () => {
