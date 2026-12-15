@@ -351,6 +351,7 @@ export const Driver = {
         await watched.read(driver, scenario, 0);
         let cost = await Driver.cost(driver);
         let ending: "complete" | "broken" | "halted" = "complete";
+        const saved: string[] = [];
         for (const [index, entry] of when.entries()) {
             // take the step within its limit, the step limit for each take
             const failed = failures.length;
@@ -380,6 +381,15 @@ export const Driver = {
                         `${labelOf(entry)}: did not finish within ${limit} ms\n${halted}`,
                     );
                     ending = "halted";
+
+                    // save what the page shows, within a step's limit as the page may hang
+                    //  a late save answers each file's failure as a line, so it never rejects
+                    const saving = Driver.saveFailure(driver, scenario, index, files);
+                    saved.push(
+                        ...((await within(saving, options.limit)) ?? [
+                            `step ${index + 1} could not save within ${options.limit} ms`,
+                        ]),
+                    );
                     break;
                 }
 
@@ -390,7 +400,7 @@ export const Driver = {
                 }
             } catch (error) {
                 failures.push(`${labelOf(entry)}: ${Failure.of(error).message}`);
-                failures.push(...(await Driver.saveFailure(driver, scenario, index, files)));
+                saved.push(...(await Driver.saveFailure(driver, scenario, index, files)));
                 ending = "broken";
                 break;
             }
@@ -399,7 +409,7 @@ export const Driver = {
 
             // save what the page shows after a step whose checks failed
             if (failures.length > failed) {
-                failures.push(...(await Driver.saveFailure(driver, scenario, index, files)));
+                saved.push(...(await Driver.saveFailure(driver, scenario, index, files)));
             }
             fingerprints.push(driver.fingerprint());
         }
@@ -409,7 +419,7 @@ export const Driver = {
 
         // save what the page shows once the end fails
         if (ended.length > 0) {
-            ended.push(...(await Driver.saveFailure(driver, scenario, when.length, files)));
+            saved.push(...(await Driver.saveFailure(driver, scenario, when.length, files)));
         }
 
         // check the play's telemetry, then read the error records, past the halted driver's flush
@@ -424,6 +434,13 @@ export const Driver = {
             ...when.flatMap((entry) => (Operation.is(entry) ? (entry.then ?? []) : [])),
         ];
         const errors = played.undeclaredErrors(declared);
+
+        // save what the page shows once a play that saved nothing failed, by its telemetry too
+        const isFailed = failures.length > 0 || errors.length > 0;
+        if (isFailed && saved.length === 0 && ending !== "halted") {
+            saved.push(...(await Driver.saveFailure(driver, scenario, when.length, files)));
+        }
+        failures.push(...saved);
 
         // dump the world's telemetry when benched
         const telemetry =

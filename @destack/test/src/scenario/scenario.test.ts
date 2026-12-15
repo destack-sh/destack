@@ -376,6 +376,74 @@ test("halt a step past its limit", async () => {
     expect(failures).toEqual(['{"mark":{}}: did not finish within 50 ms\nthe tally ran: mark']);
 });
 
+test("save what a halted step's page shows", async () => {
+    // hang on the second mark, and refuse observations once halted to record each save
+    await using started = await Driver.start(createTallyMarkTwice, TallyDriver);
+    let marks = 0;
+    let isHalted = false;
+    const driver: Driver<Marking, Marks> = {
+        ...started,
+        async act(step) {
+            // count the marks, and hang on the second
+            if ("mark" in step) {
+                marks += 1;
+            }
+            if (marks === 2) {
+                return await new Promise<void>(() => {});
+            }
+
+            return await started.act(step);
+        },
+        async halt() {
+            isHalted = true;
+
+            return "the tally ran: mark";
+        },
+        async observe(observation) {
+            // refuse once halted, as a hung page does
+            if (isHalted) {
+                throw new Error("the tally is unobservable");
+            }
+
+            return await started.observe(observation);
+        },
+    };
+    const { failures } = await Driver.play(driver, createTallyMarkTwice, {
+        tier: "scenario",
+        files: { "marks.json": { count: "marks" } },
+        limit: 50,
+    });
+
+    // save the files of the hung step after its halt
+    expect(failures).toEqual([
+        '{"mark":{}}: did not finish within 50 ms\nthe tally ran: mark',
+        "step 2 could not save 'marks.json': the tally is unobservable",
+    ]);
+});
+
+test("save what the page shows once only a play's error records fail it", async () => {
+    // set a tally below zero without checks, which logs an undeclared error, refusing observations
+    await using started = await Driver.start(createTallyMarkTwice, TallyDriver);
+    const negative = { ...createTallyMarkTwice, when: [{ set: { marks: -1 } }], then: [] } as const;
+    const driver: Driver<Marking, Marks> = {
+        ...started,
+        async observe() {
+            throw new Error("the tally is unobservable");
+        },
+    };
+    const { failures, errors } = await Driver.play(driver, negative, {
+        tier: "scenario",
+        files: { "marks.json": { count: "marks" } },
+        limit: STEP_LIMIT,
+    });
+
+    // save the files at the end, as the steps and checks passed
+    expect({ failures, errors }).toEqual({
+        failures: ["step 2 could not save 'marks.json': the tally is unobservable"],
+        errors: ["negative marks"],
+    });
+});
+
 test("count statements and wakes", () => {
     // record two selects of one table, a transaction, and a job woken twice by a table
     const select = { "db.operation.name": "SELECT", "db.collection.name": "note" };
