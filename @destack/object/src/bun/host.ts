@@ -117,6 +117,7 @@ export class BunWorkload {
             development.environment,
             program,
             development.directory,
+            environment.clock,
         );
         const entry = `${DevelopmentPath.entry}${development.entrypoint}`;
         const load = async () => {
