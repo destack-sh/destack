@@ -30,6 +30,7 @@ import {
     ObjectPropertiesValues,
     ObjectProperty,
 } from "../object-properties/index.ts";
+import { ObjectTitleInput } from "../object-header/index.ts";
 
 /** The styles of an inspector. */
 const styles = style.create({
@@ -150,7 +151,9 @@ function InspectorTitle(properties: { readonly object: LookupObject }): JSX.Elem
                     </HeaderIcon>
                 )}
             </Show>
-            <HeaderTitle>{shown().title}</HeaderTitle>
+            <HeaderTitle>
+                <ObjectTitleInput object={properties.object.type} row={properties.object.row} />
+            </HeaderTitle>
         </>
     );
 }

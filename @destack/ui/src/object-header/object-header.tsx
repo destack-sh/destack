@@ -17,7 +17,6 @@ import {
     Show,
     untrack,
     useActions,
-    useAppearance,
     useClient,
     useContext,
     useLocale,
@@ -25,6 +24,7 @@ import {
 import { Editable } from "../editable/index.ts";
 import { Glyph } from "../glyph/index.ts";
 import { ObjectText } from "./text.tsx";
+import { ObjectTitleInput } from "./title.tsx";
 import {
     PageCover,
     PageDescription,
@@ -85,9 +85,8 @@ export type ObjectHeaderProperties = PageElementProperties & {
 export function ObjectHeader(properties: ObjectHeaderProperties): JSX.Element {
     // read how the type presents its objects, which stays for the header's lifetime
     const object = untrack(() => properties.object);
-    const { title, subtitle, icon, cover } = object.presentation;
+    const { subtitle, icon, cover } = object.presentation;
     const locale = useLocale();
-    const appearance = useAppearance(object);
 
     // set each field through its action where the header is, the object's place
     const actions = useActions();
@@ -142,23 +141,9 @@ export function ObjectHeader(properties: ObjectHeaderProperties): JSX.Element {
                 </PageIcon>
             )}
 
-            {/* Title: the derived one, else its field, an optional one over the derived one */}
+            {/* Title */}
             <PageTitle>
-                {title === undefined ? (
-                    appearance(properties.row).title
-                ) : object.fields[title]?.required === false ? (
-                    <Editable
-                        placeholder={appearance(properties.row).title}
-                        value={schema.string().nullish().parse(properties.row[title]) ?? ""}
-                        onValueCommitted={(value) => write(title, value === "" ? null : value)}
-                    />
-                ) : (
-                    <Editable
-                        required
-                        value={schema.string().parse(properties.row[title])}
-                        onValueCommitted={(value) => write(title, value)}
-                    />
-                )}
+                <ObjectTitleInput object={object} row={properties.row} />
             </PageTitle>
 
             {/* Description: a text field's characters, else a string */}
