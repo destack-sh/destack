@@ -5,9 +5,9 @@ import { ActionInput, type ActionType, Choice, ValueType } from "@destack/object
 import { canonicalize, type JsonValue, PlainDate, SchemaReference } from "@destack/schema";
 import * as style from "@destack/style";
 import {
+    createMemo,
     createSignal,
     flush,
-    For,
     Show,
     type JSX,
     untrack,
@@ -17,14 +17,6 @@ import {
 import { useSchemaInputs } from "./inputs.tsx";
 import { ListInput } from "./list.tsx";
 import { StructInput, VariantInput } from "./structure.tsx";
-import { ChoiceIcon } from "../choice-icon/index.ts";
-import {
-    Combobox,
-    ComboboxContent,
-    ComboboxEmpty,
-    ComboboxInput,
-    ComboboxItem,
-} from "../combobox/index.ts";
 import { DateField } from "../date-field/index.ts";
 import { DateTimeField } from "../date-time-field/index.ts";
 import {
@@ -51,6 +43,8 @@ import {
     type ValueState,
 } from "./state.tsx";
 import { ValueLineContext } from "./line.tsx";
+import { FoundInput } from "./found.tsx";
+import { ObjectValueInput } from "./object.tsx";
 import { NumberFieldInput, NumberFieldPrefix } from "../number-field/index.ts";
 
 /** The styles of inputs of values. */
@@ -267,13 +261,16 @@ export function ValueInput(properties: ValueInputProperties): JSX.Element {
     // choose among an app's listed choices, or else the type's active choices and the value
     const locale = useLocale();
     const type = untrack(() => properties.type);
+    const options = createMemo(() =>
+        type.kind === "choice"
+            ? type.choices.map((each) => ({ each, choice: Choice.of(each, locale()) }))
+            : [],
+    );
     const listed = (): readonly Choice[] =>
         properties.choices ??
-        (properties.type.kind === "choice"
-            ? properties.type.choices
-                  .filter((each) => Choice.isOffered(each, properties.value))
-                  .map((each) => Choice.of(each, locale()))
-            : []);
+        options()
+            .filter(({ each }) => Choice.isOffered(each, properties.value))
+            .map(({ choice }) => choice);
     const isListed = (): boolean =>
         (properties.choices ?? []).length > 0 &&
         !FOUND.has(type.kind) &&
@@ -310,8 +307,9 @@ function KindInput(
         case "choice":
             return <ChoiceInput {...properties} choices={properties.choices} />;
         case "person":
-        case "object":
             return <FoundInput {...properties} />;
+        case "object":
+            return <ObjectValueInput {...properties} type={type} />;
         case "json":
             return <SchemaValueInput {...properties} type={type} />;
         case "struct":
@@ -440,41 +438,6 @@ function DateInput(properties: ValueInputProperties): JSX.Element {
     );
 }
 
-/** Render the input of a person or an object, found by typing. */
-function FoundInput(properties: ValueInputProperties): JSX.Element {
-    const locale = useLocale();
-
-    return (
-        <Combobox
-            value={properties.value === undefined ? undefined : keyOf(properties.value)}
-            onValueChange={(key: string | undefined) =>
-                properties.onValueChange(valueOf(properties, key))
-            }
-            {...(properties.onSearch === undefined ? {} : { filter: null })}
-            onInputValueChange={(text) => properties.onSearch?.(text)}
-        >
-            <ComboboxInput
-                aria-label={properties["aria-label"]}
-                aria-describedby={properties["aria-describedby"]}
-                required={properties.required}
-                disabled={properties.disabled}
-                placeholder={locale().render(t.context("label")`Choose…`)}
-            />
-            <ComboboxContent>
-                <ComboboxEmpty>{locale().render(t.context("title")`No results.`)}</ComboboxEmpty>
-                <For each={properties.choices ?? []}>
-                    {(choice) => (
-                        <ComboboxItem value={keyOf(choice.value)} textValue={choice.title}>
-                            <ChoiceIcon choice={choice} />
-                            {choice.title}
-                        </ComboboxItem>
-                    )}
-                </For>
-            </ComboboxContent>
-        </Combobox>
-    );
-}
-
 /** Render the input of a number or a duration behind a mark that a pointer drags to scrub it. */
 export function NumberValueInput(
     properties: ValueInputProperties<
@@ -513,11 +476,6 @@ function formatOf({ format, step }: ActionType & { readonly kind: "number" }): N
         ...(step === 1 && format?.style === undefined ? { maximumFractionDigits: 0 } : {}),
         ...format,
     };
-}
-
-/** Read the value of the choice a key is of, undefined for none. */
-function valueOf(properties: ValueInputProperties, key: string | undefined): JsonValue | undefined {
-    return properties.choices?.find((choice) => keyOf(choice.value) === key)?.value;
 }
 
 /** The kinds a person finds by typing, however many there are. */
