@@ -1872,9 +1872,9 @@ export class MethodCall<
         });
         const row = await copy.authorization.read(copy, root.id);
 
-        // bind the template's values the call leaves out
+        // bind the template's values the call leaves out, and give its place to the copy
         const given = Object.fromEntries(
-            [...this.object.created, "parent"].flatMap((name) =>
+            [...this.object.created, "parent", "after", "position"].flatMap((name) =>
                 name !== "id" && Object.hasOwn(this.input, name) ? [[name, this.input[name]]] : [],
             ),
         );

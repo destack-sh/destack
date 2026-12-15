@@ -10,6 +10,7 @@ import {
     field,
     nested,
     numbered,
+    orderable,
     shareable,
     tag,
     RICH_TEXT,
@@ -37,6 +38,7 @@ const task = defineObject(
         attachments: [tagging.attach({ by: "write", label: t.context("label")`Tags` })],
         traits: [
             nested({ in: "self", optional: true, add: "write" }),
+            orderable(),
             numbered({ defaultKey: "TASK" }),
             templated({ by: "write" }),
             shareable({}),
@@ -190,6 +192,26 @@ test("save a task as a template and create from it", async () => {
             waitsOn: principal.user.reference(Scope.universe.id, users.alice),
         },
     });
+});
+
+test("create from a template first among its siblings", async () => {
+    // serve alice's space with two tasks and a template of the first
+    await using objects = await TestObjectStore.open({
+        packages: [workPackage],
+        owners: [principal.user.reference(Scope.universe.id, users.alice)],
+    });
+    const work = objects.as(users.alice).client(workPackage);
+    const scope = objects.scope;
+    const launch = await work.task.create({ scope, title: "Launch" });
+    await work.task.create({ scope, title: "Ship" });
+    const plan = await work.task.saveTemplate({ scope, id: launch.id, title: "Plan" });
+
+    // create one from the template first, and one last
+    await work.task.create({ scope, template: plan, title: "Brief", after: null });
+    await work.task.create({ scope, template: plan, title: "Close" });
+    const tasks = await work.task.findMany({ scope, orderBy: { position: "asc" } });
+
+    expect(tasks.map((each) => each.title)).toEqual(["Brief", "Launch", "Ship", "Close"]);
 });
 
 test("keep one default template per type", async () => {
