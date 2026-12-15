@@ -77,7 +77,7 @@ function rootOf(elements: readonly Element[]): Node {
 }
 
 /** Report whether elements stand in their order, comparing each with the one before it. */
-function isInOrder(elements: readonly Element[]): boolean {
+export function isInOrder(elements: readonly Element[]): boolean {
     return elements.every((element, index) => {
         const before = index === 0 ? undefined : nth(elements, index - 1);
 

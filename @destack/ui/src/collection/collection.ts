@@ -8,8 +8,9 @@ import {
     isServer,
     onCleanup,
     onSettled,
+    untrack,
 } from "@destack/view";
-import { inDocumentOrder, observeDocumentOrder } from "./order.ts";
+import { inDocumentOrder, isInOrder, observeDocumentOrder } from "./order.ts";
 
 /** A section of a collection: its items under an optional heading. */
 export interface CollectionSection<Item> {
@@ -58,7 +59,9 @@ export class Collection<Item> {
     constructor(options: CollectionOptions<Item>) {
         // lay the items out by key and place
         this.#options = options;
-        this.#index = createMemo(() => layOut(options.sections(), options.key));
+        this.#index = createMemo(() => layOut(options.sections(), options.key), {
+            equals: isSameIndex,
+        });
 
         // mark each key, so a change reruns only the items that come or go
         let previous: ReadonlyMap<string, number> | undefined;
@@ -213,11 +216,16 @@ export class CollectionBuilder<Item> {
         });
 
         // order the items again once their elements stand in the document, once for all items added
-        if (this.#element !== undefined && !this.#isOrdering) {
+        const element = this.#element;
+        if (element !== undefined && !this.#isOrdering) {
             this.#isOrdering = true;
             onSettled(() => {
+                // lay them out again where an element was missing or moved
                 this.#isOrdering = false;
-                this.#change();
+                const { items, isInDocument } = untrack(() => this.#layOut());
+                if (!isInDocument || !isInOrder(items.flatMap((each) => element(each) ?? []))) {
+                    this.#change();
+                }
             });
         }
 
@@ -253,10 +261,13 @@ export class CollectionBuilder<Item> {
         }
 
         // order the items as their elements stand in the document
-        if (this.#element !== undefined) {
-            items = inDocumentOrder(items, this.#element);
+        const element = this.#element;
+        if (element !== undefined) {
+            items = inDocumentOrder(items, element);
         }
-        this.#layout = { snapshot, items, byKey };
+        const isInDocument =
+            element === undefined || items.every((item) => element(item)?.isConnected === true);
+        this.#layout = { snapshot, items, byKey, isInDocument };
 
         return this.#layout;
     }
@@ -286,6 +297,25 @@ interface CollectionLayout<Item> {
     readonly items: readonly Item[];
     /** The latest item of each key. */
     readonly byKey: ReadonlyMap<string, Item>;
+    /** Whether every item's element was in the document, so the order is the document's. */
+    readonly isInDocument: boolean;
+}
+
+/** Report whether two layouts have the same sections, each with the same items in order. */
+function isSameIndex<Item>(one: CollectionIndex<Item>, other: CollectionIndex<Item>): boolean {
+    return (
+        one.sections.length === other.sections.length &&
+        one.sections.every((section, index) => {
+            const next = other.sections[index];
+
+            return (
+                section.key === next?.key &&
+                section.label === next.label &&
+                section.items.length === next.items.length &&
+                section.items.every((item, place) => item === next.items[place])
+            );
+        })
+    );
 }
 
 /** Lay sections out by key and place. */
