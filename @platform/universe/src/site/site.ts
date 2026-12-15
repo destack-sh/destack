@@ -74,7 +74,7 @@ async function writeSite(environment: Environment<HostCapability>): Promise<stri
         ),
         "the platform's browser bundle",
     );
-    const bundle = await new Linker(store).link("browser", [image], [platformBundle]);
+    const bundle = await new Linker(store, "release").link("browser", [image], [platformBundle]);
 
     // export the site's view into a fresh directory, as a machine's origin serves a release
     const directory = resolve(ROOT, ".wrangler", "site");
