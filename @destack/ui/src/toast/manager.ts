@@ -1,4 +1,4 @@
-import { type Accessor, createSignal, type Setter } from "@destack/view";
+import { type Accessor, createSignal, type Setter, untrack } from "@destack/view";
 
 /** The kind of a toast, which picks its icon. */
 export type ToastType = "default" | "success" | "error" | "warning" | "info" | "loading";
@@ -125,9 +125,10 @@ export class ToastManager {
 
     /** Dismiss a toast, or every toast without an id, sliding each out and telling it. */
     dismiss(id?: string): void {
-        // leave a toast alone that is already sliding out
-        const dismissed = this.toasts().filter(
-            (entry) => (id === undefined || entry.id === id) && !this.leaving().has(entry.id),
+        // skip toasts already sliding out
+        const leaving = untrack(this.leaving);
+        const dismissed = untrack(this.toasts).filter(
+            (entry) => (id === undefined || entry.id === id) && !leaving.has(entry.id),
         );
         this.#setLeaving((ids) => new Set([...ids, ...dismissed.map((entry) => entry.id)]));
         for (const entry of dismissed) {

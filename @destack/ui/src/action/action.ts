@@ -1,5 +1,5 @@
 import { argument, t } from "@destack/locale";
-import { defineAction, defineVariable, field } from "@destack/object";
+import { defineAction, defineVariable, field, METHOD_KEYBINDINGS } from "@destack/object";
 import { schema } from "@destack/schema";
 
 /** The items a person is on in a list: the selection the one they are at is in, else that one. */
@@ -163,7 +163,7 @@ export const duplicateItems = defineAction({
     name: "item.duplicate",
     title: t.context("action")`Duplicate`,
     category: t.context("title")`Edit`,
-    keybinding: "mod+d",
+    keybinding: METHOD_KEYBINDINGS.copy,
     input: { items },
 });
 
@@ -172,7 +172,7 @@ export const removeItems = defineAction({
     name: "item.remove",
     title: t.context("action")`Delete`,
     category: t.context("title")`Edit`,
-    keybinding: { key: "delete", mac: ["backspace", "delete"] },
+    keybinding: METHOD_KEYBINDINGS.delete,
     isDestructive: true,
     input: { items },
 });

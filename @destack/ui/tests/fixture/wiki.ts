@@ -7,6 +7,8 @@ import {
     presentable,
     property,
     searchable,
+    template,
+    templated,
     term,
 } from "@destack/object";
 import { schema } from "@destack/schema";
@@ -28,11 +30,16 @@ export const note = defineObject(
         access: {
             permissions: { read: through("scope", "read"), write: through("scope", "write") },
         },
-        traits: [presentable({ color: true }), searchable({ text: ["title"], sort: ["title"] })],
+        traits: [
+            presentable({ color: true }),
+            searchable({ text: ["title"], sort: ["title"] }),
+            templated({ by: "write" }),
+        ],
     },
     (method) => ({
-        create: method.create(),
+        create: method.create({ title: t.context("action")`New note` }),
         update: method.update(),
+        copy: method.copy({ permission: "write" }),
         delete: method.delete(),
     }),
 );
@@ -41,7 +48,7 @@ export const note = defineObject(
 export const wiki = defineView({
     name: "wiki",
     title: t.context("title")`Wiki`,
-    objects: [note, term, objectView, property],
+    objects: [note, term, template, objectView, property],
     component: async () => ({ default: () => null }),
 });
 

@@ -383,6 +383,7 @@ test("resolve the objects a condition names", async () => {
         where: undefined,
         within: undefined,
         under: undefined,
+        initial: undefined,
     });
     const filter = new FilterState(
         { filters: [person], defaultValue: { owner: { id: "ada" } } },

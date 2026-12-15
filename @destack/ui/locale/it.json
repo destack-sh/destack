@@ -1968,6 +1968,11 @@
             "locations": ["src/alert/alert.tsx"],
             "translation": "Avviso"
         },
+        "1os3f25hd5kq": {
+            "source": "Two notes, each to duplicate or save as a template, and a new note.",
+            "locations": ["src/action/action.browser.scenario.tsx"],
+            "translation": "Due note, ognuna da duplicare o salvare come modello, e una nuova nota."
+        },
         "1ossujacxklma": {
             "source": "Offline",
             "context": "title",
@@ -4506,6 +4511,11 @@
             "source": "{$p0} is another kind of file",
             "locations": ["src/file-item/limits.ts"],
             "translation": "{$p0} è di un altro tipo di file"
+        },
+        "2hqbvwjcjtieg": {
+            "source": "Save a note as a template, then make it the default.",
+            "locations": ["src/action/action.browser.scenario.tsx"],
+            "translation": "Salvare una nota come modello, poi renderla il predefinito."
         },
         "2hqljne24dxe9": {
             "source": "Voice messages, of which one plays at a time.",
@@ -9573,6 +9583,11 @@
             "locations": ["src/action/action.scenario.tsx"],
             "translation": "Le proprietà di un pulsante, ognuna in una riga con nome e campo."
         },
+        "intskz3i9vxc": {
+            "source": "Duplicate a note beside it.",
+            "locations": ["src/action/action.browser.scenario.tsx"],
+            "translation": "Duplicare una nota accanto a essa."
+        },
         "ipi1bwleaiik": {
             "source": "Move a splitter with Home and End to its panel's limits in pixels.",
             "locations": ["src/resizable/resizable.scenario.tsx"],
@@ -10814,6 +10829,11 @@
             "context": "title",
             "locations": ["src/sortable/sortable.tsx"],
             "translation": "elenco"
+        },
+        "y4sdv3zz4st0": {
+            "source": "Create a note from the default template, which the form starts at.",
+            "locations": ["src/action/action.browser.scenario.tsx"],
+            "translation": "Creare una nota dal modello predefinito, da cui parte il modulo."
         },
         "y7im51gpa82": {
             "source": "Press a toggle on with Space and off again with Enter.",

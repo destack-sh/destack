@@ -440,14 +440,14 @@ function ActionChoices(properties: ActionChoicesProperties): JSX.Element {
 /** Render the objects the picker around it found, numbered while short, then creating one. */
 function ActionObjects(properties: ActionChoicesProperties): JSX.Element {
     // number the objects found while few
-    const { found } = useObjectPicker();
+    const { found, types } = useObjectPicker();
     const digits = numbered(() => found.choices() ?? [], properties.onPick);
 
     // offer to create an object of the input's one type by its titled creation
     const actions = useActions();
     const locale = useLocale();
     const context = useActionContext();
-    const creating = creationType(untrack(() => properties.input));
+    const creating = creationType(types);
     const create = async (type: ObjectType, title: string) => {
         // run the creation with the text as its title, and leave it once canceled
         const { element } = properties.asking.question;
@@ -1139,14 +1139,12 @@ function referencesOf(
     return first === undefined ? undefined : [first, ...rest];
 }
 
-/** Read the one object type an input picks, where it creates objects by their title. */
-function creationType(input: ActionInput): ObjectType | undefined {
-    // take the input's one object type, with a creation and a title field
-    const taken = input.type;
-    const [only] = taken.kind === "object" && taken.types.length === 1 ? taken.types : [];
-    const type = typeof only === "object" ? only : undefined;
+/** Read the one object type a picker offers, where it creates objects by their title. */
+function creationType(types: readonly ObjectType[]): ObjectType | undefined {
+    // take the one type, with a creation and a title field
+    const [only] = types.length === 1 ? types : [];
 
-    return type?.creation() === undefined || type.presentation.title === undefined
+    return only?.creation() === undefined || only.presentation.title === undefined
         ? undefined
-        : type;
+        : only;
 }
