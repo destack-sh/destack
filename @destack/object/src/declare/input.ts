@@ -162,6 +162,13 @@ export class ActionInput {
         this.default = definition.default;
     }
 
+    /** Copy the input without its default. */
+    withoutDefault(): ActionInput {
+        const { name, label, presence, type, variable, icon, description } = this;
+
+        return new ActionInput({ name, label, presence, type, variable, icon, description });
+    }
+
     /** Narrow an input of objects to some types, unchanged for undefined. */
     narrow(types: readonly ObjectTypeReference[] | undefined): ActionInput {
         return types === undefined || this.type.kind !== "object"
@@ -328,10 +335,14 @@ export class ActionInput {
 
     /** List the inputs of some a person still gives: those needed, and those they may give. */
     static asked(inputs: readonly ActionInput[], values: JsonObject): ActionInput[] {
-        return inputs.filter(
-            ({ name, presence, type }) =>
-                values[name] === undefined &&
-                (presence === "required" || (presence === "optional" && type.kind !== "json")),
+        return inputs.filter((each) => values[each.name] === undefined && each.isAsked);
+    }
+
+    /** Whether a person gives the input: required, or optional with a plain value. */
+    get isAsked(): boolean {
+        return (
+            this.presence === "required" ||
+            (this.presence === "optional" && this.type.kind !== "json")
         );
     }
 
