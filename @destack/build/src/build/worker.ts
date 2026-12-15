@@ -1134,6 +1134,8 @@ export class CompilerWorker implements AsyncDisposable {
         const { rendering } = opened;
 
         // link the dependency builds and the outputs' npm packages, as installed beside the package
+        // NOTE #Architecture: the package's own name is not linked, so its pages importing it by name
+        //  run its raw source without stamps, while a dependency's name runs its stamped build
         const { files: system } = this.environment;
         const modules = join(files.directory, "node_modules");
         const linked = await BuildTree.read(tree, system, [], this.#treePackages);
