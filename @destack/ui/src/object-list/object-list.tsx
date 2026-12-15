@@ -20,7 +20,6 @@ import { color, icon, radius, size, space, weight } from "@destack/theme/tokens.
 import {
     type Accessor,
     createContext,
-    createEffect,
     createMemo,
     type JSX,
     merge,
@@ -28,6 +27,7 @@ import {
     onCleanup,
     place,
     Show,
+    untrack,
     useActionContext,
     useActions,
     useAppearance,
@@ -463,24 +463,9 @@ export function ObjectList<Row extends ObjectRow>(
     // move into the list with j and k from anywhere on the page, while it has rows
     const actions = useActions();
     const grid = properties.state.grid;
-    createEffect(
-        () => grid.collection.size() > 0,
-        (isFilled) => {
-            // skip an empty list
-            if (!isFilled) {
-                return undefined;
-            }
-
-            // handle j and k until the list empties
-            const stopNext = actions.handle(nextItem, { run: () => grid.enter(1) });
-            const stopPrevious = actions.handle(previousItem, { run: () => grid.enter(-1) });
-
-            return () => {
-                stopNext();
-                stopPrevious();
-            };
-        },
-    );
+    const hasRows = () => untrack(() => grid.collection.size()) > 0;
+    onCleanup(actions.handle(nextItem, { isEnabled: hasRows, run: () => grid.enter(1) }));
+    onCleanup(actions.handle(previousItem, { isEnabled: hasRows, run: () => grid.enter(-1) }));
 
     // create the list's objects with the values its view shows, from the list,
     //  and from the page where no part nearer starts any
