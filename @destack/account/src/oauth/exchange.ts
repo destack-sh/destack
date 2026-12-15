@@ -27,7 +27,7 @@ import { Placement } from "../object/placement.ts";
 import { machine } from "../object/machine.ts";
 import { space } from "../object/space.ts";
 import accountPackage from "../package.ts";
-import { OAuthError } from "../authentication/token.ts";
+import { OAuthError, type OAuthReason } from "../authentication/token.ts";
 import { GrantDetail } from "../authentication/request.ts";
 import { TokenEndpoint, type GrantType } from "./token.ts";
 import { PackageResource } from "./resource.ts";
@@ -67,13 +67,13 @@ const ExchangeRequest = schema.looseObject({
     resource: schema.string().min(1),
     /** The partition the token acts in, absent toward a universe package. */
     partition: PartitionId.exactOptional(),
-    /** The person to act as, or for under their grant to the caller, as a subject key. */
+    /** The person to act as or for, as a subject key. */
     subject: schema.string().min(1).exactOptional(),
-    /** The person's session or client the token lives within, refused once it ends. */
+    /** The person's session or client the token ends with. */
     credential: schema
         .union([schema.identifier("session"), schema.identifier("client")])
         .exactOptional(),
-    /** The grant the calling installation asks its person for, as one authorization detail. */
+    /** The grant the installation asks its person for. */
     authorization_details: schema
         .string()
         .min(1)
@@ -87,7 +87,7 @@ const ExchangeRequest = schema.looseObject({
         .transform((value) => value.split(" "))
         .pipe(schema.array(schema.identifier("grant")))
         .exactOptional(),
-    /** What the token lets its caller do: read alone, absent for what the subject token allows. */
+    /** What the token allows: read only, else what the subject token allows. */
     access: schema.literal("read").exactOptional(),
 });
 
@@ -97,9 +97,9 @@ export interface ExchangeOptions {
     readonly database: DatabaseConnection;
     /** The policies expanding memberships. */
     readonly authorizer: Authorizer;
-    /** The universe's issuer, which the exchanged access tokens include. */
+    /** The universe's issuer of the access tokens. */
     readonly issuer: string;
-    /** The clock tokens are verified at, and the WebCrypto and network verifying them. */
+    /** The clock, WebCrypto and network to verify tokens with. */
     readonly environment: Environment;
 }
 
@@ -138,15 +138,9 @@ export function exchangeGrant(options: ExchangeOptions): GrantType {
             asked,
             audience,
             now,
-        ).catch((error: unknown) => {
-            // refuse a subject token that no longer authenticates as an invalid request (RFC 8693 2.2.2)
-            const refused = CallError.refusal(error);
-            throw refused?.code === "UNAUTHORIZED"
-                ? OAuthError.of("REQUEST_INVALID", refused.message, { cause: error })
-                : error;
-        });
+        ).catch(refuseUnauthorized("REQUEST_INVALID"));
 
-        // end the credential at its session's or grants' lapse, narrowed to reading when asked, never widened
+        // end the credential with its session or grants, read only when asked
         const access = asked.access ?? authentication.credential.access;
         const ended = {
             ...authentication,
@@ -169,7 +163,7 @@ export function exchangeGrant(options: ExchangeOptions): GrantType {
     };
 }
 
-/** Describe the caller a token exchange asks a token for, and when its session or grant lapses. */
+/** Describe the caller of a token exchange and when its credential lapses. */
 async function describe(
     options: ExchangeOptions,
     verifier: TokenVerifier,
@@ -177,14 +171,14 @@ async function describe(
     audience: PackageId,
     now: number,
 ): Promise<{ readonly authentication: Authentication; readonly lapse?: number }> {
-    // verify the subject token before the transaction, a session or a token lapsing with its credential
+    // verify the subject token before the transaction
     const verified = await subjectOf(options, verifier, asked, now);
     const isAccessToken = asked.subject_token_type === ACCESS_TOKEN_TYPE;
     const lapses = isAccessToken ? [] : [verified.credential.expiresAt];
     const subject = asked.subject === undefined ? undefined : Subject.read(asked.subject);
 
     return options.database.transaction(async (transaction) => {
-        // describe a person acting through a delegate under a grant, outside a space toward a universe package
+        // describe a person acting through a delegate toward a universe package
         const isDelegate = Delegate.is(verified.caller.subject);
         const granted = await readGrants(
             transaction,
@@ -198,7 +192,7 @@ async function describe(
             },
             isDelegate,
             now,
-        );
+        ).catch(refuseUnauthorized("GRANT_INVALID"));
         const expiries = granted.map((each) => each.expiresAt ?? Number.POSITIVE_INFINITY);
         const boundEnds =
             asked.credential === undefined
@@ -209,10 +203,10 @@ async function describe(
                           asked.credential,
                           subject ?? verified.caller.subject,
                           now,
-                      ),
+                      ).catch(refuseUnauthorized("GRANT_INVALID")),
                   ];
 
-        // refuse a token whose device client was revoked, as offline renewals rest on it
+        // refuse a token of a revoked device client
         const presented = verified.credential;
         if (presented.client !== undefined && client.identifies(presented.client)) {
             await requireClient(transaction, client.identifier(presented.client));
@@ -239,7 +233,7 @@ async function describe(
                 ...lapsing,
             };
         }
-        // describe the caller toward a universe package, outside any space
+        // describe the caller toward a universe package
         else if (asked.partition === undefined) {
             if (subject !== undefined) {
                 throw AccountError.of(
@@ -258,7 +252,7 @@ async function describe(
             };
         }
 
-        // describe the caller in the partition, a person it impersonates, or a person acting through a delegate
+        // describe the caller in the partition
         const verification = new PartitionVerification(
             asked.partition,
             audience,
@@ -289,6 +283,16 @@ async function describe(
     });
 }
 
+/** Refuse an unauthorized call as an OAuth reason (RFC 8693 2.2.2, RFC 6749 5.2). */
+function refuseUnauthorized(reason: OAuthReason): (error: unknown) => never {
+    return (error) => {
+        const refusal = CallError.refusal(error);
+        throw refusal?.code === "UNAUTHORIZED"
+            ? OAuthError.of(reason, refusal.message, { cause: error })
+            : error;
+    };
+}
+
 /** Verify a subject token: an access token the endpoint issued, or a personal access token. */
 async function subjectOf(
     options: ExchangeOptions,
@@ -308,7 +312,7 @@ async function subjectOf(
         );
     }
 
-    // verify an access token for the account package, refusing a machine's, which asks with its assertion
+    // verify an access token for the account package, refusing a machine's
     const verified = await verifier.verify(token, { audience: accountPackage.id, now });
     if (principal.machine.is(verified.caller.subject)) {
         throw AccountError.of(
@@ -343,7 +347,7 @@ class PartitionVerification {
         now: number,
         environment: Environment,
     ) {
-        // store the partition, the audience, the transaction, the time and the environment
+        // store the partition, audience, transaction, time and environment
         this.partition = partition;
         this.audience = audience;
         this.transaction = transaction;
@@ -351,12 +355,12 @@ class PartitionVerification {
         this.environment = environment;
     }
 
-    /** Describe a user, a space of the account or an installation in one, in the space. */
+    /** Describe a user, space or installation in the space. */
     async authentication(
         verified: Authentication,
         subject: Subject = verified.caller.subject,
     ): Promise<Authentication> {
-        // select the account the space belongs to, of which a delegate acting as itself is part
+        // read the space's account
         const { caller, credential } = verified;
         const acting = caller.subject;
         const accountId = await this.#account();
@@ -364,10 +368,10 @@ class PartitionVerification {
             await this.#requireInAccount(acting, accountId);
         }
 
-        // stamp the verification, which lapses with its credential
+        // stamp the verification
         const verifiedAt = this.now;
 
-        // store what the acting caller proved and its actors only for itself, not for a person it acts as
+        // give the caller's actors only to the caller itself
         const isSelf = subject === acting;
 
         return {
@@ -479,10 +483,10 @@ class PartitionVerification {
 
     /** Describe a person acting through a chain of delegates under their grants in the space. */
     async delegation(verified: Authentication, chain: readonly Grant[]): Promise<Authentication> {
-        // describe the first delegator within the space's account, without what it proved elsewhere
+        // describe the first delegator in the space's account
         const represented = await this.authentication(verified, nth(chain, 0).delegator);
 
-        // act through the delegates under the grants, until the first grant lapses
+        // act through the delegates until the first grant lapses
         const { credential } = represented;
         const lapse = Math.min(...chain.map((each) => each.expiresAt ?? credential.expiresAt));
         const actors = chain.map((each) => each.delegate);
@@ -545,7 +549,7 @@ class PartitionVerification {
         return selected.accountId;
     }
 
-    /** Read the account a partition belongs to: a space's placement's, or a machine's row's. */
+    /** Read a partition's account from a space's placement or a machine's row. */
     async #owning(): Promise<string> {
         const snapshot = this.transaction.snapshot();
         const { partition } = this;
@@ -583,7 +587,7 @@ class PartitionVerification {
 
             return row.scope;
         }
-        // refuse a partition no account owns, such as a device's
+        // refuse a partition without an account
         else {
             throw AccountError.of(
                 "PARTITION_DENIED",
@@ -721,7 +725,7 @@ async function readGrants(
 
         return [Grant.require(only, only.id, parties, now)];
     }
-    // read the caller's chain to a delegate, as the caller acting as itself
+    // read the caller's own chain
     else if (input.grants !== undefined) {
         if (Caller.isDelegated(caller)) {
             throw AccountError.of(
@@ -746,7 +750,7 @@ async function requireChain(
 ): Promise<Grant[]> {
     const chain: Grant[] = [];
     for (const [index, id] of ids.entries()) {
-        // link each grant from the prior grant's delegate, the last one to the given delegate
+        // link each grant to the prior grant's delegate
         const found = await Grant.read(snapshot, id);
         const from = index === 0 ? delegator : nth(chain, index - 1).delegate;
         const last = index === ids.length - 1 ? delegate : undefined;
@@ -771,7 +775,7 @@ async function requireClient(transaction: DatabaseConnection, clientId: string):
     return found;
 }
 
-/** Read when a person's session or client ends, refusing one that ended or is another person's. */
+/** Read when a person's session or client ends, refusing an ended or foreign one. */
 async function credentialEnd(
     transaction: DatabaseConnection,
     credential: Identifier<"session"> | Identifier<"client">,
@@ -800,7 +804,7 @@ async function credentialEnd(
     }
 }
 
-/** Read when a person's session ends, refusing one that ended or is another person's. */
+/** Read when a person's session ends, refusing an ended or foreign one. */
 async function sessionEnd(
     transaction: DatabaseConnection,
     sessionId: Identifier<"session">,

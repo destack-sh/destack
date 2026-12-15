@@ -96,8 +96,8 @@ test("act under a person's grant", async () => {
         forgotten: [{ push: null }],
         unlinked: [
             "BAD_REQUEST",
-            "REQUEST_INVALID",
-            `the token endpoint refused the request: invalid_request: authentication required: grant '${unknown}' is revoked`,
+            "GRANT_INVALID",
+            `the token endpoint refused the request: invalid_grant: authentication required: grant '${unknown}' is revoked`,
         ],
         exchanged: [
             "BAD_REQUEST",
@@ -155,8 +155,8 @@ test("bind grant tokens to the session", async () => {
         position: { ...grantedPosition, scope: Scope.universe.id },
         ended: [
             "BAD_REQUEST",
-            "REQUEST_INVALID",
-            "the token endpoint refused the request: invalid_request: authentication required: the person's session ended",
+            "GRANT_INVALID",
+            "the token endpoint refused the request: invalid_grant: authentication required: the person's session ended",
         ],
     });
     expect(sequence).toBeGreaterThanOrEqual(grantedAt);
