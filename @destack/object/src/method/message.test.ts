@@ -27,6 +27,7 @@ const card = defineObject(
             success: t`${argument("objects")} verified`,
         }),
         ping: method.mutation({ title: t`Ping`, permission: "write" }),
+        remove: method.delete({ title: t`Remove` }),
     }),
 );
 
@@ -73,6 +74,7 @@ test("read custom messages as declared, else around the title", () => {
     expect({
         verify: rendered(card, "verify", 2),
         ping: rendered(card, "ping", 2),
+        remove: rendered(card, "remove", 1),
     }).toEqual({
         verify: {
             title: "Verify",
@@ -87,6 +89,14 @@ test("read custom messages as declared, else around the title", () => {
             success: "⁨Ping⁩: done",
             failure: "“⁨Ping⁩” did not work",
             event: "ran “⁨Ping⁩”",
+        },
+        // a deletion with its own title reads around the title, over the kind's messages
+        remove: {
+            title: "Remove",
+            question: "⁨Remove⁩?",
+            success: "⁨Remove⁩: done",
+            failure: "“⁨Remove⁩” did not work",
+            event: "ran “⁨Remove⁩”",
         },
     });
 });

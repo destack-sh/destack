@@ -2870,7 +2870,12 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             method.kind === "delete" && this.lifecycle.trashable !== undefined
                 ? "trash"
                 : method.kind;
-        const known = KIND_MESSAGES[KIND_ALIASES[kind] ?? kind]?.[which];
+
+        // read the kind's message for a method titled by its kind, else the message around its title
+        const known =
+            method.title === undefined
+                ? KIND_MESSAGES[KIND_ALIASES[kind] ?? kind]?.[which]
+                : undefined;
         const message = method[which] ?? known ?? TITLE_MESSAGES[which];
 
         return {
