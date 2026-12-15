@@ -1,10 +1,11 @@
 import { defineErrorFamily, type FamilyError, type ReasonOf } from "@destack/error";
 import { HttpTransport } from "@destack/environment";
+import { t } from "@destack/locale";
 import { schema } from "@destack/schema";
 import { AccountError, type AccountReason } from "../error/error.ts";
 import { GrantDetail } from "./request.ts";
 
-/** The milliseconds in a second, as OAuth and JWT count times and durations in seconds. */
+/** The milliseconds in a second, the unit of OAuth and JWT times. */
 export const SECOND_MILLISECONDS = 1000;
 
 /** The media type of a JSON answer (RFC 8259 11). */
@@ -15,10 +16,10 @@ export const REQUEST_OBJECT_TYPE = "oauth-authz-req+jwt";
 
 /** The schema of what a person must grant before a token carries it. */
 const consentRequest = schema.object({
-    /** The part of the installation's grant no live grant gives, none for a sign-in's consent. */
+    /** The part of the installation's grant that no live grant gives. */
     authorization_details: schema.array(GrantDetail).max(1),
 });
-/** What a person must grant before a token carries it: the grant an installation asks, if any. */
+/** What a person must grant before a token includes it. */
 export const ConsentRequest = Object.assign(consentRequest, {
     /** Read the grant a refused exchange asks its person for, absent for any other failure. */
     grant(error: unknown): GrantDetail | undefined {
@@ -30,21 +31,25 @@ export const ConsentRequest = Object.assign(consentRequest, {
 /** The permissions a person must grant before a delegate's token carries them. */
 export type ConsentRequest = schema.Infer<typeof consentRequest>;
 
-/** The OAuth refusals, each reason the wire code its RFC spells, transcribed in upper case. */
+/** The OAuth refusals, by their RFC wire codes in upper case. */
 export const OAuthError = defineErrorFamily(
     {
         reasons: {
             // invalid
             AUTHENTICATION_INVALID: {},
             AUTHORIZATION_INVALID: {},
-            CLIENT_INVALID: {},
+            CLIENT_INVALID: { description: t`This app may not sign you in with Destack.` },
             CONSENT_INVALID: {},
             GRANT_INVALID: {},
             GRANT_TYPE_INVALID: {},
             POLLING_INVALID: {},
-            REQUEST_INVALID: {},
+            REQUEST_INVALID: {
+                description: t`This sign-in link is broken. Go back to the app and try again.`,
+            },
             REQUEST_OBJECT_INVALID: {},
-            REQUEST_URI_INVALID: {},
+            REQUEST_URI_INVALID: {
+                description: t`This sign-in expired. Go back to the app and try again.`,
+            },
             RESPONSE_TYPE_INVALID: {},
             SCOPE_INVALID: {},
             TARGET_INVALID: {},
@@ -56,7 +61,7 @@ export const OAuthError = defineErrorFamily(
             LOGIN_REQUIRED: {},
 
             // unauthenticated
-            CLIENT_UNAUTHENTICATED: {},
+            CLIENT_UNAUTHENTICATED: { description: t`This app is unknown to Destack.` },
             TOKEN_UNAUTHENTICATED: {},
         },
     },
@@ -65,7 +70,7 @@ export const OAuthError = defineErrorFamily(
 /** An OAuth refusal's reason. */
 export type OAuthReason = ReasonOf<typeof OAuthError>;
 
-/** The wire code of each OAuth refusal, as its RFC or OpenID Connect spells it. */
+/** The wire code of each OAuth refusal (RFC 6749, OpenID Connect). */
 export const OAUTH_ERROR_CODES = {
     AUTHENTICATION_INVALID: "unmet_authentication_requirements",
     AUTHORIZATION_INVALID: "authorization_pending",
@@ -90,7 +95,7 @@ export const OAUTH_ERROR_CODES = {
 
 /** Read OAuth wire codes. */
 export const OAuthErrorCode = {
-    /** Read the refusal a wire code spells, absent for a code no refusal has. */
+    /** Read the refusal of a wire code, absent for an unknown code. */
     reason(code: string): OAuthReason | undefined {
         const found = Object.entries(OAUTH_ERROR_CODES).find(([, wire]) => wire === code);
         const parsed = OAuthError.reason.safeParse(found?.[0]);
@@ -112,7 +117,7 @@ export const TokenResponse = Object.assign(
     schema.looseObject({
         /** The access token. */
         access_token: schema.string().min(1),
-        /** The access token's type, which Destack issues as bearer tokens (RFC 6750). */
+        /** The access token's type, always bearer (RFC 6750). */
         token_type: schema.string().regex(/^bearer$/iu),
         /** The seconds the access token lasts from the answer. */
         expires_in: schema.number().int().nonnegative(),
@@ -124,7 +129,7 @@ export const TokenResponse = Object.assign(
         scope: schema.string().exactOptional(),
     }),
     {
-        /** Read the granted access token and when it lapses, counted from its receipt now. */
+        /** Read the access token and when it lapses, counted from now. */
         granted(
             response: { readonly access_token: string; readonly expires_in: number },
             now: number,
@@ -157,7 +162,7 @@ export const TokenResponse = Object.assign(
                 );
             }
 
-            // refuse with the OAuth error and its description, a consent with the permissions it needs
+            // refuse with the OAuth error, a consent with its permissions
             const { error, error_description: description } = oauth.data;
             const message =
                 description === undefined
