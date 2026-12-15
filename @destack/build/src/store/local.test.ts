@@ -154,15 +154,15 @@ test("reopen one store", async () => {
     const versions = await files.readDirectory(directory);
     const entries = await files.readDirectory(reopened.directory);
     expect({
-        versions: versions.map((entry) => entry.name),
+        versions: versions.map((entry) => entry.name).toSorted(),
         entries: entries
             .map((entry) => entry.name)
             .filter((name) => !name.startsWith("store.db-"))
             .toSorted(),
         isStored: (await reopened.has([marker]))[0],
     }).toEqual({
-        versions: [LocalBuildStore.version],
-        entries: ["files", "open.lock", "store.db", "store.lock", "tmp", "trees"],
+        versions: [LocalBuildStore.version, `${LocalBuildStore.version}.lock`],
+        entries: ["files", "store.db", "store.lock", "tmp", "trees"],
         isStored: true,
     });
 });
@@ -1053,7 +1053,36 @@ test("remove other versions' idle stores", async () => {
 
     // remove only the idle store of another version
     const names = (await files.readDirectory(root)).map((entry) => entry.name).toSorted();
-    expect(names).toEqual([LocalBuildStore.version, "other", "v2.1"].toSorted());
+    expect(names).toEqual(
+        [
+            LocalBuildStore.version,
+            `${LocalBuildStore.version}.lock`,
+            "other",
+            "v2.1",
+            "v2.1.lock",
+        ].toSorted(),
+    );
+});
+
+test("open a store that a collection removes meanwhile", async () => {
+    // hold the store's lock as a collection of another version does
+    const simulation = testSimulation();
+    const environment = simulation.environment("test");
+    const { files } = environment;
+    const root = await files.makeTemporaryDirectory("test-stores-");
+    const directory = join(root, LocalBuildStore.version);
+    await files.mkdir(directory);
+    const removing = await files.lock(`${directory}.lock`, "exclusive");
+
+    // open the store meanwhile, then remove its directory and its lock, and release
+    const opening = LocalBuildStore.open(root, environment);
+    await files.remove(directory, { recursive: true });
+    await files.remove(`${directory}.lock`);
+    await removing.close();
+
+    // open it in a new directory
+    await using opened = await opening;
+    expect(opened.directory).toBe(await files.realPath(directory));
 });
 
 test("delete dead processes' temp dirs", async () => {

@@ -61,8 +61,8 @@ const RealizedTree = schema.object({
 /** The directory below a store's directory with each process's temporary files, by process. */
 const TEMPORARY_DIRECTORY = "tmp";
 
-/** The suffix of the file a process locks while its temporary directory lives. */
-const TEMPORARY_LOCK_SUFFIX = ".lock";
+/** The suffix of the file beside a directory that a process locks while it uses the directory. */
+const LOCK_SUFFIX = ".lock";
 
 /** The directory below a store's directory with its whole builds, by digest. */
 const POOL_DIRECTORY = "pool";
@@ -81,9 +81,6 @@ const PLACE_BATCH = 64;
 
 /** The file every process using a store locks shared. */
 const STORE_LOCK = "store.lock";
-
-/** The file a store's directory locks while one process opens and collects the store. */
-const OPEN_LOCK = "open.lock";
 
 /** The file with the time an idle open last collected the store, in milliseconds. */
 const COLLECTED_FILE = "collected";
@@ -225,13 +222,9 @@ export class LocalBuildStore
         await files.mkdir(dirname(this.#temporary), { recursive: true });
         await this.#deleteEndedTemporaries();
 
-        // lock this process's temporary directory again should a prune have deleted its lock first
-        const lock = `${this.#temporary}${TEMPORARY_LOCK_SUFFIX}`;
-        let held = await files.lock(lock, "exclusive");
-        while (!(await files.exists(lock))) {
-            await held.close();
-            held = await files.lock(lock, "exclusive");
-        }
+        // lock this process's temporary directory
+        const lock = `${this.#temporary}${LOCK_SUFFIX}`;
+        const held = await files.lock(lock, "exclusive");
 
         // create it once locked, removing both on disposal
         await files.mkdir(this.#temporary);
@@ -252,8 +245,8 @@ export class LocalBuildStore
         const temporaries = dirname(this.#temporary);
         for (const name of await LocalBuildStore.#entries(temporaries, files)) {
             // delete a directory without a lock, as a live process locks before creating its directory
-            if (!name.endsWith(TEMPORARY_LOCK_SUFFIX)) {
-                const lock = join(temporaries, `${name}${TEMPORARY_LOCK_SUFFIX}`);
+            if (!name.endsWith(LOCK_SUFFIX)) {
+                const lock = join(temporaries, `${name}${LOCK_SUFFIX}`);
                 if (!(await files.exists(lock))) {
                     await files.remove(join(temporaries, name), { recursive: true, force: true });
                 }
@@ -262,10 +255,7 @@ export class LocalBuildStore
             else {
                 const ended = await files.tryLock(join(temporaries, name), "exclusive");
                 if (ended !== undefined) {
-                    const directory = join(
-                        temporaries,
-                        name.slice(0, -TEMPORARY_LOCK_SUFFIX.length),
-                    );
+                    const directory = join(temporaries, name.slice(0, -LOCK_SUFFIX.length));
                     await files.remove(directory, { recursive: true, force: true });
                     await files.remove(join(temporaries, name), { force: true });
                     await ended.close();
@@ -1222,12 +1212,12 @@ export class LocalBuildStore
         root: string,
         environment: Environment<"files" | "process" | "host">,
     ): Promise<LocalBuildStore> {
-        // lock the directory while one process opens or collects the store
+        // lock the directory while one process opens, collects or removes the store
         const { files } = environment;
-        const location = await LocalBuildStore.#location(root, files);
-        const held = await files.lock(join(location, OPEN_LOCK), "exclusive");
+        const held = await files.lock(await LocalBuildStore.#lockFile(root, files), "exclusive");
         try {
             // open the store sharing its image
+            const location = await LocalBuildStore.#location(root, files);
             const disposables = new AsyncDisposableStack();
             try {
                 const shared = await files.lock(join(location, STORE_LOCK), "shared");
@@ -1264,11 +1254,14 @@ export class LocalBuildStore
         }
 
         // skip the collection while another process opens, collects or has the store open
-        const location = await LocalBuildStore.#location(root, files);
-        const opening = await files.tryLock(join(location, OPEN_LOCK), "exclusive");
+        const opening = await files.tryLock(
+            await LocalBuildStore.#lockFile(root, files),
+            "exclusive",
+        );
         if (opening === undefined) {
             return;
         }
+        const location = await LocalBuildStore.#location(root, files);
         const idle = await files.tryLock(join(location, STORE_LOCK), "exclusive");
         try {
             // collect the store alone, when forced or a day after its last collection
@@ -1287,22 +1280,32 @@ export class LocalBuildStore
         }
     }
 
-    /** Remove a store's directory unless a process opens, collects or has the store open. */
+    /** Remove a store's directory and its lock unless a process opens, collects or has it open. */
     static async #removeIdle(directory: string, files: FileSystem): Promise<void> {
         // lock it as opens and collections do, and skip a store in use
-        const opening = await files.tryLock(join(directory, OPEN_LOCK), "exclusive");
+        const lock = `${directory}${LOCK_SUFFIX}`;
+        const opening = await files.tryLock(lock, "exclusive");
         const idle =
             opening === undefined
                 ? undefined
                 : await files.tryLock(join(directory, STORE_LOCK), "exclusive");
         try {
+            // remove the directory, then its lock, which a waiting open locks again
             if (idle !== undefined) {
                 await files.remove(directory, { recursive: true, force: true });
+                await files.remove(lock, { force: true });
             }
         } finally {
             await idle?.close();
             await opening?.close();
         }
+    }
+
+    /** Find the lock file beside this toolchain's store below a root, creating the root. */
+    static async #lockFile(root: string, files: FileSystem): Promise<string> {
+        await files.mkdir(root, { recursive: true });
+
+        return `${join(root, LocalBuildStore.version)}${LOCK_SUFFIX}`;
     }
 
     /** Find the directory of this toolchain's store below a root, creating it. */
