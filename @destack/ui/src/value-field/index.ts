@@ -1,4 +1,5 @@
 export * from "./input.tsx";
+export * from "./line.tsx";
 export * from "./value-field.tsx";
 export * from "./schema.tsx";
 export * from "./theme.tsx";

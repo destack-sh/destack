@@ -1,10 +1,12 @@
 import { t } from "@destack/locale";
 import { type ActionInput, type ActionType, Choice } from "@destack/object";
-import { type JsonObject, JsonValue } from "@destack/schema";
-import { For, type JSX, Show, useLocale } from "@destack/view";
+import { type JsonObject, JsonValue, present } from "@destack/schema";
+import { For, type JSX, Show, untrack, useLocale } from "@destack/view";
 import { FieldGroup } from "../field/field.tsx";
 import { ValueSet } from "./group.tsx";
 import { ChoiceIcon } from "../choice-icon/index.ts";
+import { Icon } from "../icon/index.ts";
+import { ValueLine } from "./line.tsx";
 import { useFieldSize } from "../field/index.ts";
 import { ToggleGroup, ToggleGroupItem } from "../toggle-group/index.ts";
 import { ChoiceInput, keyOf, SEGMENTS } from "./input.tsx";
@@ -139,66 +141,111 @@ function MembersInput(properties: {
         properties.members.filter((member) => !member.isHidden);
 
     // set a member's key, or take it out to give none
-    const locale = useLocale();
     const change = (name: string, next: JsonValue | undefined): void => {
         const { [name]: _previous, ...rest } = properties.value;
         properties.onValueChange(next === undefined ? rest : { ...rest, [name]: next });
     };
 
-    // set members two to a row, and one to a row beside a struct or a variant
-    const isNested = (): boolean =>
-        shown().some((member) => member.type.kind === "struct" || member.type.kind === "variant");
+    // pair neighbouring numbers in a line, each marked by its icon, else its name
+    const lines = () => ValueLine.split(shown(), (member) => member.type.kind);
 
-    // lay numbers out in one row, each marked by its name, as an inspector's coordinates
-    const numbers = () =>
-        shown().flatMap((member) =>
-            member.type.kind === "number" || member.type.kind === "duration"
-                ? [{ member, type: member.type }]
-                : [],
-        );
-    const row = (): JSX.Element => (
-        <FieldGroup columns={2}>
-            <For each={numbers()}>
-                {({ member, type }) => (
-                    <NumberValueInput
-                        type={type}
-                        aria-label={member.title(locale())}
-                        value={properties.value[member.name]}
-                        disabled={properties.disabled}
-                        onValueChange={(next) => change(member.name, next)}
+    return (
+        <FieldGroup>
+            <For each={lines()}>
+                {(line) => (
+                    <Show
+                        when={line.length > 1}
+                        fallback={
+                            <MemberInput
+                                member={present(line[0], "a line's member")}
+                                value={properties.value}
+                                disabled={properties.disabled}
+                                change={change}
+                            />
+                        }
                     >
-                        {member.title(locale())}
-                    </NumberValueInput>
+                        <ValueLine>
+                            <For each={line}>
+                                {(member) => (
+                                    <MemberNumber
+                                        member={member}
+                                        value={properties.value}
+                                        disabled={properties.disabled}
+                                        change={change}
+                                    />
+                                )}
+                            </For>
+                        </ValueLine>
+                    </Show>
                 )}
             </For>
         </FieldGroup>
     );
+}
+
+/** The properties of one member's input. */
+interface MemberProperties {
+    /** The member. */
+    readonly member: ActionInput;
+    /** The object the member is a key of. */
+    readonly value: JsonObject;
+    /** Whether it takes no input. */
+    readonly disabled: boolean | undefined;
+    /** Set the member's key, or take it out to give none. */
+    readonly change: (name: string, next: JsonValue | undefined) => void;
+}
+
+/** Render a member's input under its label. */
+function MemberInput(properties: MemberProperties): JSX.Element {
+    const locale = useLocale();
 
     return (
-        <Show when={numbers().length < shown().length} fallback={row()}>
-            <FieldGroup columns={isNested() ? 1 : 2}>
-                <For each={shown()}>
-                    {(member) => (
-                        <ValueField<JsonValue | undefined>
-                            label={member.title(locale())}
-                            icon={member.icon}
-                            value={properties.value[member.name] ?? undefined}
-                            inherited={member.default}
-                            onValueChange={(next) => change(member.name, next)}
-                            onReset={
-                                member.presence === "required"
-                                    ? undefined
-                                    : () => change(member.name, undefined)
-                            }
-                            required={member.presence === "required"}
-                            disabled={properties.disabled}
-                        >
-                            {(field) => <ValueInput {...field} type={member.type} />}
-                        </ValueField>
-                    )}
-                </For>
-            </FieldGroup>
-        </Show>
+        <ValueField<JsonValue | undefined>
+            label={properties.member.title(locale())}
+            icon={properties.member.icon}
+            value={properties.value[properties.member.name] ?? undefined}
+            inherited={properties.member.default}
+            onValueChange={(next) => properties.change(properties.member.name, next)}
+            onReset={
+                properties.member.presence === "required"
+                    ? undefined
+                    : () => properties.change(properties.member.name, undefined)
+            }
+            required={properties.member.presence === "required"}
+            disabled={properties.disabled}
+        >
+            {(field) => <ValueInput {...field} type={properties.member.type} />}
+        </ValueField>
+    );
+}
+
+/** Render a number member marked by its icon, else its name, as a line's half. */
+function MemberNumber(properties: MemberProperties): JSX.Element {
+    // read the member's number type once
+    const locale = useLocale();
+    const type = untrack(() => {
+        const taken = properties.member.type;
+        if (taken.kind !== "number" && taken.kind !== "duration") {
+            throw new TypeError(`member '${properties.member.name}' takes no number`);
+        }
+
+        return taken;
+    });
+
+    return (
+        <NumberValueInput
+            type={type}
+            aria-label={properties.member.title(locale())}
+            value={properties.value[properties.member.name]}
+            disabled={properties.disabled}
+            onValueChange={(next) => properties.change(properties.member.name, next)}
+        >
+            {properties.member.icon === undefined ? (
+                properties.member.title(locale())
+            ) : (
+                <Icon icon={properties.member.icon} />
+            )}
+        </NumberValueInput>
     );
 }
 
