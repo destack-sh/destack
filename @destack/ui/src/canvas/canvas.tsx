@@ -667,10 +667,12 @@ function BoxView(properties: {
             )}
         >
             {/* Outline */}
-            <Show when={properties.shape.form.kind === "box" ? properties.shape.form : undefined}>
-                {(form) => (
-                    <Outline outline={form().outline} box={box()} shape={properties.shape} />
-                )}
+            <Show
+                when={
+                    properties.shape.form.kind === "box" ? properties.shape.form.outline : undefined
+                }
+            >
+                {(outline) => <Outline outline={outline()} box={box()} shape={properties.shape} />}
             </Show>
 
             {/* Frame title */}
