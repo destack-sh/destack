@@ -22,7 +22,7 @@ import type { PackageId } from "@destack/package";
 import { account, HOME_INSTALLATION, space } from "@destack/account/object";
 import { ids, spaceDatabase } from "./space.ts";
 import { onTestFinished } from "@destack/test";
-import { HOME } from "@destack/account/test";
+import { INSTALLATIONS } from "@destack/account/test";
 import { workload } from "./build.ts";
 import type { Machine } from "../machine/machine.ts";
 
@@ -65,7 +65,7 @@ export async function openSpaceDatabase(declared: Database = spaceDatabase): Pro
                     scope: ids.account,
                     name: "notes",
                     title: "notes",
-                    home: HOME,
+                    installations: INSTALLATIONS,
                     createdAt: now,
                     updatedAt: now,
                 }),

@@ -3,7 +3,7 @@ import { fixtureGraph } from "@destack/build/test";
 import { Account, account } from "@destack/account/object";
 import type { Environment } from "@destack/environment";
 import { fileURLToPath } from "node:url";
-import type { Home } from "@destack/account/object";
+import { HOME_INSTALLATION, type Installations } from "@destack/account/object";
 import type { ReleaseRegistry } from "@destack/universe";
 import { BUNDLE_RUNTIMES, CompilerPool, Linker, LocalBuildStore, Workspace } from "@destack/build";
 import { Toolchain } from "@destack/package/toolchain";
@@ -117,8 +117,8 @@ export type TestPublisher = Pick<Machine, "fetch">;
 
 /** What a test computer ships: the platform, the fixture Home and other builds. */
 export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
-    /** The app every space installs at its creation: the fixture Home the distribution ships. */
-    readonly home: Home;
+    /** The packages every space installs at its creation: the fixture Home it ships. */
+    readonly installations: Installations;
     /** The root builds of the bundled releases: the platform's, the Home's and the given ones. */
     readonly builds: readonly BuildReader[];
     /** The manifest of the releases the distribution ships, each with its role. */
@@ -137,9 +137,9 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
     /** The layers this process writes or wrote, by their releases, each written once. */
     static readonly #distributed = new Map<string, Promise<string>>();
 
-    /** Take the Home, the builds, the bundled releases, their platform, layer and store. */
+    /** Take the installations, builds, bundled releases, their platform, layer and store. */
     private constructor(
-        home: Home,
+        installations: Installations,
         builds: readonly BuildReader[],
         manifest: DistributionManifest,
         platform: DistributionPlatform,
@@ -147,8 +147,8 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
         trees: string,
         store: LocalBuildStore,
     ) {
-        // set the Home, the builds, the bundled releases, their layer and their store
-        this.home = home;
+        // set the installations, the builds, the bundled releases, their layer and their store
+        this.installations = installations;
         this.builds = builds;
         this.manifest = manifest;
         this.platform = platform;
@@ -287,7 +287,13 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
 
                 // install the fixture Home the distribution ships in every space
                 const start = BuildManifest.package((await read(START_FIXTURE)).manifest);
-                const home = { packageId: start.id, source: { kind: "distribution" as const } };
+                const installations: Installations = [
+                    {
+                        name: HOME_INSTALLATION,
+                        packageId: start.id,
+                        source: { kind: "distribution" },
+                    },
+                ];
 
                 // ship the computers' own release, the platform's packages and the fixture Home
                 const bundled = await TestDistribution.bundled(store, built, []);
@@ -312,7 +318,7 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
                 opened.move();
 
                 return new TestDistribution(
-                    home,
+                    installations,
                     builds,
                     { releases, isLayered: true },
                     target,
@@ -396,7 +402,7 @@ export class TestDistribution implements ReleaseRegistry, AsyncDisposable {
         const manifest = { ...this.manifest, releases };
 
         return new TestDistribution(
-            this.home,
+            this.installations,
             builds,
             manifest,
             platform,

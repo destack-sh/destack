@@ -332,7 +332,7 @@ export class TestWorld implements Driver<MachineStep, MachineObservation> {
                 simulation,
                 distribution: distribution.distribution,
                 layer: distribution.layer,
-                home: distribution.home,
+                installations: distribution.installations,
                 storage,
                 ...(keys === undefined ? {} : { world: keys }),
             });

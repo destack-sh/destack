@@ -61,8 +61,8 @@ import {
     type PermissionReference,
     principal,
 } from "@destack/access";
-import { Account, type Home } from "@destack/account/object";
-import { HOME, OPERATOR_EMAIL, type TestPerson } from "@destack/account/test";
+import { Account, type Installations } from "@destack/account/object";
+import { HOME_PACKAGE, OPERATOR_EMAIL, type TestPerson } from "@destack/account/test";
 import accountPackage from "@destack/account/package";
 import { Session } from "@destack/account/client";
 import { ObjectType, type Package, PackageMount, SERVER_EXPORT, SpaceMount } from "@destack/object";
@@ -152,7 +152,7 @@ const WORLD_OPTIONS = [
     "account",
     "id",
     "name",
-    "home",
+    "installations",
     "releases",
 ] as const satisfies readonly (keyof TestSpaceOptions)[];
 
@@ -199,7 +199,8 @@ const FIXTURE_DESCRIPTIONS: {
     account: ({ account }) => (account === undefined ? null : refuseWorldOption("account")),
     id: ({ id }) => (id === undefined ? null : refuseWorldOption("id")),
     name: ({ name }) => (name === undefined ? null : refuseWorldOption("name")),
-    home: ({ home }) => (home === undefined ? null : refuseWorldOption("home")),
+    installations: ({ installations }) =>
+        installations === undefined ? null : refuseWorldOption("installations"),
     releases: ({ releases }) => (releases === undefined ? null : refuseWorldOption("releases")),
 };
 
@@ -911,7 +912,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
         const world = await TestSpace.#universe(options, defer, simulation);
         const { universe } = world;
         const owner = options.owner ?? (await universe.signIn(OWNER_EMAIL));
-        const { account = ids.account, id = ids.space, name = "space", home } = options;
+        const { account = ids.account, id = ids.space, name = "space", installations } = options;
         const accounts =
             options.account === undefined
                 ? await TestSpace.account(universe, owner)
@@ -940,7 +941,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
                 id,
                 name,
                 title: name,
-                ...(home === undefined ? {} : { home }),
+                ...(installations === undefined ? {} : { installations }),
             });
         }
 
@@ -1839,7 +1840,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
         const { crypto } = environment;
         const home = await MemoryBuild.of(
             PackageVersion.parse({
-                id: HOME.packageId,
+                id: HOME_PACKAGE,
                 name: "@example/home",
                 version: HOME_VERSION,
             }),
@@ -2779,8 +2780,8 @@ export interface TestSpaceOptions {
     readonly id?: Identifier<"space">;
     /** The space's name in its account, `space` by default. */
     readonly name?: string;
-    /** The app the space installs at its creation, the universe's Home by default. */
-    readonly home?: Home;
+    /** The packages the space installs at its creation, the universe's by default. */
+    readonly installations?: Installations;
     /** The builds the registry publishes before the space's birth, such as its Home's. */
     readonly releases?: readonly BuildReader[];
     /** Whether the region's forge holds the fixtures' account and releases, true by default. */

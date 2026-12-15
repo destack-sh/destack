@@ -15,7 +15,7 @@ import {
     Authorization,
     Relationship,
 } from "@destack/access";
-import { HOME, TestAccount, TestDirectory } from "@destack/account/test";
+import { INSTALLATIONS, TestAccount, TestDirectory } from "@destack/account/test";
 import { approval, CallEvent, call, grantRequest, CallError } from "@destack/object";
 import {
     Health,
@@ -552,7 +552,7 @@ export class TestBucket implements AsyncDisposable {
                     scope: this.accountId,
                     name,
                     title: name,
-                    home: HOME,
+                    installations: INSTALLATIONS,
                 }),
         );
         // receive a homed scope, as its placement does

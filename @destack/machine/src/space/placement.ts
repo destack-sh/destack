@@ -11,7 +11,6 @@ import { job } from "@destack/workflow";
 import { MAIN_DATABASE } from "@destack/installation/declare";
 import * as accountObject from "@destack/account/object";
 import {
-    HOME_INSTALLATION,
     LIMIT_CONDITION,
     Space,
     space,
@@ -394,7 +393,7 @@ export class SpacePlacement {
         await this.#database.commit(async (transaction) => {
             await this.#receive(store, spaceId, [placed.parent, ...parent.ancestors], transaction);
             await this.#createMain(store, main, spaceId, transaction);
-            await this.#installHome(store, spaceId, transaction);
+            await this.#install(store, spaceId, transaction);
         });
     }
 
@@ -452,31 +451,31 @@ export class SpacePlacement {
         );
     }
 
-    /** Install the package the space's row selects as its Home. */
-    async #installHome(
+    /** Install the packages the space's row lists. */
+    async #install(
         store: ObjectStore,
         spaceId: Identifier<"space">,
         transaction: Transaction,
     ): Promise<void> {
-        // read the Home selection from the space row and install it
+        // read the installations from the space row and install each
         const [row] = await transaction
             .view()
             .read(accountObject.space.table)
             .findMany({ where: { id: spaceId } });
-        const { home } = present(row, `the row of ${spaceId}`);
+        const { installations } = present(row, `the row of ${spaceId}`);
         await store.mutate(
             store.as(installation),
             {
                 id: RequestId.create(store.environment),
-                calls: [
+                calls: installations.map(({ name, packageId, source }) =>
                     installation.call("create", {
                         ...installation.in(spaceId),
-                        packageId: home.packageId,
-                        source: home.source,
-                        name: HOME_INSTALLATION,
+                        packageId,
+                        source,
+                        name,
                         trust: "trusted",
                     }),
-                ],
+                ),
             },
             { transaction, scope: spaceId },
         );

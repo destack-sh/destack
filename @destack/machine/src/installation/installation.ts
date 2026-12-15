@@ -1,7 +1,6 @@
 import type { BlobStore, DatabaseConnection, Snapshot } from "@destack/db/database";
 import type { Runtime } from "../runtime/runtime.ts";
 import type { Binder } from "../resource/binding.ts";
-import type { PackageId } from "@destack/package";
 import {
     Installation,
     installation,
@@ -35,7 +34,7 @@ import {
     type ResultOf,
     InstallationSource,
 } from "@destack/object";
-import { account, Space, space } from "@destack/account/object";
+import { account, HOME_INSTALLATION, Space, space } from "@destack/account/object";
 import { ViewDescription } from "@destack/package/manifest";
 import { InstallationController } from "./controller.ts";
 import { Rollout } from "./rollout.ts";
@@ -114,13 +113,13 @@ export function implementInstallations(options: InstallationOptions) {
                 const [row] = await call.read(space).findMany({
                     where: { id: schema.identifier("space").parse(call.target.scope) },
                 });
-                const { home, deletedAt } = present(row, `the row of ${call.target.scope}`);
+                const { deletedAt } = present(row, `the row of ${call.target.scope}`);
                 if (deletedAt !== null) {
                     return next(call);
                 }
 
                 // refuse uninstalling the space's Home or one another requires
-                refuseHome(call.target, home.packageId);
+                refuseHome(call.target);
                 await refuseDependents(call, call.target, options);
 
                 // remove it, which its space's plan follows by removing what only it required
@@ -308,8 +307,8 @@ async function stored(call: MethodCall & { readonly target: Installation }): Pro
 }
 
 /** Refuse uninstalling the space's Home, which only deleting the space removes. */
-function refuseHome(target: Installation, home: PackageId): void {
-    if (target.packageId === home) {
+function refuseHome(target: Installation): void {
+    if (target.name === HOME_INSTALLATION) {
         throw InstallationError.of(
             "HOME_BLOCKED",
             `cannot uninstall '${target.name}': it is the space's Home, removed only with the space`,

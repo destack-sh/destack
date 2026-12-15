@@ -82,7 +82,13 @@ test("install Home at birth", async () => {
     const { crypto } = testSimulation().environment("test");
     const homeBuild = await MemoryBuild.of(home, [], crypto);
     const fixture = await TestSpace.open({
-        home: { packageId: home.id, source: { kind: "release", version: home.version } },
+        installations: [
+            {
+                name: HOME_INSTALLATION,
+                packageId: home.id,
+                source: { kind: "release", version: home.version },
+            },
+        ],
         releases: [homeBuild],
     });
 
