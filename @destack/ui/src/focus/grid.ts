@@ -81,14 +81,25 @@ export class GridDelegate<Item> implements KeyboardDelegate<string> {
     ) {
         // break the keys of each section into rows
         this.collection = collection;
-        this.#layout = createMemo(() =>
-            layOut(
+        this.#layout = createMemo((earlier: GridLayout | undefined) => {
+            // lay the rows out anew
+            const layout = layOut(
                 collection.sections(),
                 collection,
                 breaks ?? Math.max(1, columns()),
                 hasEmptySections,
-            ),
-        );
+            );
+
+            // reuse each earlier row that stands the same, so its readers follow only changed rows
+            const earlierRows = new Map(earlier?.rows.map((row) => [row.key, row] as const));
+            const rows = layout.rows.map((row) => {
+                const earlierRow = earlierRows.get(row.key);
+
+                return earlierRow !== undefined && isSameRow(earlierRow, row) ? earlierRow : row;
+            });
+
+            return { rows, places: layout.places };
+        });
     }
 
     /** The rows: each section's heading, then its keys a column count at a time. */
@@ -233,6 +244,29 @@ export function gridMoveOf(event: KeyboardEvent, direction: Direction): GridMove
     else {
         return undefined;
     }
+}
+
+/** Report whether two rows stand the same: one kind, key, keys and size. */
+function isSameRow(one: GridRow, other: GridRow): boolean {
+    // compare headings by label, and cells by keys and size
+    if (one.kind === "heading" && other.kind === "heading") {
+        return one.key === other.key && one.label === other.label;
+    } else if (one.kind === "cells" && other.kind === "cells") {
+        const isSameKeys =
+            one.keys.length === other.keys.length &&
+            one.keys.every((key, index) => key === other.keys[index]);
+        const isSameSize =
+            one.size === other.size ||
+            (one.size !== undefined &&
+                other.size !== undefined &&
+                one.size.height === other.size.height &&
+                one.size.gap === other.size.gap &&
+                one.size.widths.join(" ") === other.size.widths.join(" "));
+
+        return one.key === other.key && isSameKeys && isSameSize;
+    }
+
+    return false;
 }
 
 /** Lay sections out as rows: each section's heading, then its keys as they are broken. */
