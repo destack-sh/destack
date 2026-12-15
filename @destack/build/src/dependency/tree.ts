@@ -20,7 +20,9 @@ import {
 import type { PackageFile } from "@destack/package/file";
 import { HOST_RUNTIME, Runtime } from "@destack/package/runtime";
 import { runtimeConditions } from "@destack/package/build";
+import { Catalog } from "@destack/locale";
 import { Digest, present, schema } from "@destack/schema";
+import { compileCatalogs } from "../build/catalog.ts";
 import { BunLockfile, locateWorkspace } from "@destack/package/bun";
 import { BuildError } from "../error/index.ts";
 import type { LocalBuildStore } from "../store/local.ts";
@@ -823,6 +825,21 @@ export class BuildTree {
         const lockfile = join(located, "bun.lock");
 
         return (await files.exists(lockfile)) ? dirname(await files.realPath(lockfile)) : located;
+    }
+
+    /** Read the catalogs of each Destack build in the tree. */
+    async catalogs(files: FileSystem): Promise<Catalog[]> {
+        // read each build's catalog files, compiled as its build wrote them
+        const builds = [...this.ids].map(async ([name, id]) => {
+            const directory = present(this.directories[name], `the directory of '${name}'`);
+            const compiled = await compileCatalogs(directory, id, files);
+
+            return [...compiled.values()].map((bytes) =>
+                Catalog.parse(JSON.parse(new TextDecoder().decode(bytes))),
+            );
+        });
+
+        return (await Promise.all(builds)).flat();
     }
 
     /** Link every package of the tree into a node_modules directory, as an output resolves them. */
