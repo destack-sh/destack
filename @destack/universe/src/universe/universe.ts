@@ -709,14 +709,16 @@ export class Universe implements AsyncDisposable {
 
     /** Redirect an app link to its installation, or forward a repository link to its registry. */
     async #open(link: UniverseLink, request: Request): Promise<Response> {
-        // redirect an app by rewriting its path into its installation's hostname
+        // redirect an app's link to its origin
         if (link.kind === "app") {
             const { domains } = this.origin;
             const hostname = InstallationOrigin.format(link.installation, domains.space);
+            const { search } = new URL(request.url);
+            const path = link.path === "" ? "/" : link.path;
 
             return new Response(null, {
                 status: 303,
-                headers: { location: `${this.origin.url(hostname)}/` },
+                headers: { location: `${this.origin.url(hostname)}${path}${search}` },
             });
         }
 
