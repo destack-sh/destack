@@ -21,6 +21,7 @@ import { Endpoint, endpoint } from "../object/endpoint.ts";
 import { machine } from "../object/machine.ts";
 import { claim } from "../object/claim.ts";
 import { key } from "../object/key.ts";
+import { notarization } from "../object/notarization.ts";
 import { region } from "../object/region.ts";
 import { placement, type PlacementEndpoint } from "../object/placement.ts";
 import { SpaceAddress, type SpaceOrigin } from "../address/address.ts";
@@ -45,7 +46,7 @@ export class Directory<View extends Pick<Snapshot, "read"> = Snapshot> {
     }
 
     /** The object types the directory replicates. */
-    static readonly objects = [region, placement, claim, machine, key, endpoint];
+    static readonly objects = [region, placement, claim, machine, key, endpoint, notarization];
 
     /** The directory's rows at the universe. */
     static shape(): Shape {
@@ -64,6 +65,7 @@ export class Directory<View extends Pick<Snapshot, "read"> = Snapshot> {
                     },
                 }),
                 endpoint.query({ scopes: "every" }),
+                notarization.query({ scopes: "every" }),
             ],
         };
     }
@@ -386,6 +388,15 @@ export class Directory<View extends Pick<Snapshot, "read"> = Snapshot> {
         }
 
         return { url: published.url, lapsesAt: published.lapsesAt };
+    }
+
+    /** Report whether the universe notarized a release. */
+    async isNotarized(release: ObjectReference): Promise<boolean> {
+        const found = await this.snapshot
+            .read(notarization.table)
+            .findFirst({ where: { release: { id: release.id } } });
+
+        return found !== undefined;
     }
 
     /** Read a space's placement and whether its machine serves it yet, absent while unplaced. */
