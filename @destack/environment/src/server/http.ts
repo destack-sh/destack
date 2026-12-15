@@ -1,6 +1,7 @@
 import type { Attributes } from "@opentelemetry/api";
 import { Deadline, REQUEST_TIMEOUT_MILLISECONDS } from "../clock/deadline.ts";
 import { HttpMethod, HttpTransport } from "../network/transport.ts";
+import { copyRequest } from "../network/request.ts";
 import { MILLISECONDS_PER_SECOND, RETRY_AFTER_HEADER } from "../network/retry.ts";
 import type { SocketListener, SocketListenOptions } from "../network/socket/socket.ts";
 import { ENVIRONMENT_SCOPE, SpanRunner } from "../telemetry/runner.ts";
@@ -64,6 +65,14 @@ export class HttpHandler {
             telemetry.meters.getMeter(ENVIRONMENT_SCOPE),
             telemetry,
         );
+    }
+
+    /** Copy a request with the active trace in its headers, to hand on to another object. */
+    forward(request: Request): Request {
+        const headers = new Headers(request.headers);
+        Telemetry.inject(headers, this.#telemetry);
+
+        return copyRequest(request, { headers });
     }
 
     /** Answer a request from its peer in its span below the trace its headers carry. */
