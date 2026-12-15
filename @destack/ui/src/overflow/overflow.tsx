@@ -42,12 +42,16 @@ import {
     type RenderProperties,
 } from "@destack/view/declare";
 
+/** The shrink weight of an overflow, far above its neighbours' 1, so it gives up room first. */
+const SHRINK = 1000;
+
 /** The styles of an overflow. */
 const styles = style.create({
-    // take the room there is, asking the elements around for none
+    // shrink before its neighbours
     overflow: {
+        flexShrink: SHRINK,
+        position: "relative",
         display: "grid",
-        width: "100%",
         alignItems: "center",
         gap: space[1],
         minWidth: 0,
@@ -55,6 +59,8 @@ const styles = style.create({
         whiteSpace: "nowrap",
     },
     horizontal: {
+        // size across by the whole length
+        contain: "inline-size",
         // paint nothing past the row in the frame before it measures
         overflowX: "clip",
         overflowClipMargin: space[1],
@@ -62,7 +68,6 @@ const styles = style.create({
     },
     vertical: {
         gridTemplateRows: "minmax(0, 1fr)",
-        width: "auto",
         height: "100%",
     },
     content: {
@@ -73,6 +78,10 @@ const styles = style.create({
         gap: "inherit",
         minWidth: 0,
         minHeight: 0,
+    },
+    // lay entries out at full width
+    row: {
+        width: "max-content",
     },
     column: {
         flexDirection: "column",
@@ -123,7 +132,9 @@ export const Overflow = defineComponent({
                                         ref={(element) => state.attach(element)}
                                         {...style.attributes([
                                             styles.content,
-                                            orientation() === "vertical" && styles.column,
+                                            orientation() === "vertical"
+                                                ? styles.column
+                                                : styles.row,
                                         ])}
                                     >
                                         {properties.children}

@@ -281,7 +281,10 @@
         "13njy82qvm3z0": {
             "source": "All tasks",
             "context": "title",
-            "locations": ["src/object-view/object-view.scenario.tsx"],
+            "locations": [
+                "src/header/header.scenario.tsx",
+                "src/object-view/object-view.scenario.tsx"
+            ],
             "translation": "Alle Aufgaben"
         },
         "13nz0i2dxe3t9": {
@@ -2202,7 +2205,10 @@
         "1r978wsmbep9h": {
             "source": "Active",
             "context": "title",
-            "locations": ["src/object-view/object-view.scenario.tsx"],
+            "locations": [
+                "src/header/header.scenario.tsx",
+                "src/object-view/object-view.scenario.tsx"
+            ],
             "translation": "Aktiv"
         },
         "1rb1nyqrn79la": {
@@ -4451,6 +4457,11 @@
             "locations": ["src/drag/drag.ts"],
             "translation": "{$p0} an Position {$p1} von {$p2} in {$p3} abgelegt."
         },
+        "2gw58zsdmr4c9": {
+            "source": "A list pane's header with more views and actions than its width fits.",
+            "locations": ["src/header/header.scenario.tsx"],
+            "translation": "Die Kopfzeile einer Listenansicht mit mehr Ansichten und Aktionen, als ihre Breite fasst."
+        },
         "2h28anq1jsp83": {
             "source": "Indent",
             "context": "action",
@@ -5693,6 +5704,11 @@
             "locations": ["src/value-field/value-field.scenario.tsx"],
             "translation": "Ende"
         },
+        "2x2vd5q5m1q03": {
+            "source": "Fit a column's actions after its views, the others in a menu.",
+            "locations": ["src/header/header.scenario.tsx"],
+            "translation": "Die Aktionen einer Spalte nach ihren Ansichten einpassen, die übrigen in ein Menü."
+        },
         "2x54xw3hzu5vf": {
             "source": "A person's appearance applying everywhere, with the menu that moves it.",
             "locations": ["src/setting-target/setting-target.scenario.tsx"],
@@ -6241,6 +6257,16 @@
             "locations": ["src/paint-picker/paint-picker.tsx", "src/text-editor/bubble.tsx"],
             "translation": "Adresse"
         },
+        "352nded72bv4y": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{{$count} item}}",
+                "* {{{$count} items}}"
+            ],
+            "locations": ["src/inspector/inspector.tsx"],
+            "translation": ".input {$count :number} .match $count one {{{$count} Element}} * {{{$count} Elemente}}"
+        },
         "354ew35wqlwoo": {
             "source": "Color {$p0}",
             "context": "label",
@@ -6364,6 +6390,11 @@
             "source": "Takes less room, as small changes between bigger ones do.",
             "locations": ["src/activity/activity.tsx"],
             "translation": "Braucht weniger Platz, wie kleine Änderungen zwischen größeren."
+        },
+        "36gkmf333x5on": {
+            "source": "An empty inspector beside a tab that selects nothing.",
+            "locations": ["src/inspector/inspector.scenario.tsx"],
+            "translation": "Ein leerer Inspektor neben einem Tab, der nichts auswählt."
         },
         "36hg1u3shqqdm": {
             "source": "Whether the panels lie side by side or one above the other.",
@@ -6636,6 +6667,11 @@
             "context": "option",
             "locations": ["src/color-picker/name.ts"],
             "translation": "Weiß"
+        },
+        "390iui6ygfiax": {
+            "source": "A list pane's header in a column, too narrow for its views and actions.",
+            "locations": ["src/header/header.scenario.tsx"],
+            "translation": "Die Kopfzeile einer Listenansicht in einer Spalte, zu schmal für ihre Ansichten und Aktionen."
         },
         "395z2d5i02lla": {
             "source": "Whether the addon sits before, after, above or below the control.",
@@ -7357,12 +7393,6 @@
             "locations": ["src/action/action-dialog.tsx"],
             "translation": "Weitere erstellen"
         },
-        "3hlpi06sa1dby": {
-            "source": "No selection",
-            "context": "title",
-            "locations": ["src/inspector/inspector.tsx"],
-            "translation": "Keine Auswahl"
-        },
         "3hq0quychji8g": {
             "source": "Picture in picture",
             "locations": ["src/player/actions.ts"],
@@ -7590,11 +7620,6 @@
             "context": "label",
             "locations": ["src/value-field/size.tsx"],
             "translation": "Max. Höhe"
-        },
-        "3ki94gb6nm63f": {
-            "source": "An inspector beside a tab that selects nothing and shows no object.",
-            "locations": ["src/inspector/inspector.scenario.tsx"],
-            "translation": "Ein Inspektor neben einem Tab, der nichts auswählt und kein Objekt zeigt."
         },
         "3kiijedcapitw": {
             "source": "Animations",
@@ -8435,11 +8460,6 @@
             "locations": ["src/value-field/keybindings.tsx"],
             "translation": "Kurzbefehl hinzufügen"
         },
-        "3ujkg61a86wed": {
-            "source": "Select an object to see and change it here.",
-            "locations": ["src/inspector/inspector.tsx"],
-            "translation": "Wähle ein Objekt aus, um es hier zu sehen und zu ändern."
-        },
         "3ukjgcfcviai7": {
             "source": "A layer pinned to both sides, growing with its container, kept at its middle down.",
             "locations": ["src/constraint-field/constraint-field.scenario.tsx"],
@@ -8830,7 +8850,7 @@
             "locations": [
                 "src/action/action-select.tsx",
                 "src/object-properties/object-properties.tsx",
-                "src/value-field/state.tsx"
+                "src/value-field/input.tsx"
             ],
             "translation": "Gemischt"
         },
@@ -9504,6 +9524,11 @@
             "source": "A long text to edit: two hundred sections of every kind of block.",
             "locations": ["src/text-editor/text-editor.scenario.tsx"],
             "translation": "Ein langer Text zum Bearbeiten: zweihundert Abschnitte mit jeder Art von Block."
+        },
+        "ge86f5js1la8": {
+            "source": "Fit a list pane's views beside its title, the others in a menu.",
+            "locations": ["src/header/header.scenario.tsx"],
+            "translation": "Die Ansichten einer Listenansicht neben ihren Titel einpassen, die übrigen in ein Menü."
         },
         "gebe22wsqi7m": {
             "source": [
@@ -10685,6 +10710,12 @@
             "locations": ["src/color-picker/state.ts"],
             "translation": "Grün"
         },
+        "v4v0yduxn1yu": {
+            "source": "Backlog",
+            "context": "title",
+            "locations": ["src/header/header.scenario.tsx"],
+            "translation": "Backlog"
+        },
         "v79e46lgs6bo": {
             "source": "A page with a count and a palette of its actions.",
             "locations": ["src/action/action-palette.scenario.tsx"],
@@ -10736,7 +10767,7 @@
         },
         "void8zeb6z6g": {
             "source": "{$p0} {$p1}",
-            "locations": ["src/color-picker/name.ts", "src/inspector/inspector.tsx"],
+            "locations": ["src/color-picker/name.ts"],
             "translation": "{$p0} {$p1}"
         },
         "vpsw1v5yol8r": {
@@ -10922,11 +10953,6 @@
             "source": "A note's link with its address beside the field.",
             "locations": ["src/input-group/input-group.scenario.tsx"],
             "translation": "Der Link einer Notiz, seine Adresse neben dem Feld."
-        },
-        "xq6kri68stvn": {
-            "source": "{$p0} objects",
-            "locations": ["src/inspector/inspector.tsx"],
-            "translation": "{$p0} Objekte"
         },
         "xyzyctp05vuv": {
             "source": "A due day in a field that takes no input while its form saves.",

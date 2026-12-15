@@ -2,6 +2,12 @@ import { t } from "@destack/locale";
 import type { ObjectView } from "@destack/object";
 import { For, type JSX, Show, useLocale } from "@destack/view";
 import { Icon } from "../icon/index.ts";
+import {
+    Overflow,
+    OverflowMenu,
+    OverflowMenuContent,
+    OverflowMenuTrigger,
+} from "../overflow/index.ts";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../select/index.ts";
 import { Tabs, TabsList, TabsTrigger } from "../tabs/index.ts";
 
@@ -24,16 +30,25 @@ export function ObjectViewTabs(properties: ObjectViewChoiceProperties): JSX.Elem
             value={properties.value}
             onValueChange={(name: string) => properties.onValueChange(name)}
         >
-            <TabsList variant="subtle" aria-label={locale().render(t.context("label")`Views`)}>
-                <For each={properties.views} keyed={(each) => each.name}>
-                    {(each) => (
-                        <TabsTrigger value={each().name}>
-                            <Show when={each().icon}>{(icon) => <Icon icon={icon()} />}</Show>
-                            {locale().render(each().title)}
-                        </TabsTrigger>
-                    )}
-                </For>
-            </TabsList>
+            {/* Views, those that do not fit in a menu after them */}
+            <Overflow>
+                <TabsList variant="subtle" aria-label={locale().render(t.context("label")`Views`)}>
+                    <For each={properties.views} keyed={(each) => each.name}>
+                        {(each) => (
+                            <TabsTrigger value={each().name}>
+                                <Show when={each().icon}>{(icon) => <Icon icon={icon()} />}</Show>
+                                {locale().render(each().title)}
+                            </TabsTrigger>
+                        )}
+                    </For>
+                </TabsList>
+                <OverflowMenu>
+                    <OverflowMenuTrigger aria-label={locale().render(t.context("label")`Views`)}>
+                        <Icon icon="chevron-down" />
+                    </OverflowMenuTrigger>
+                    <OverflowMenuContent />
+                </OverflowMenu>
+            </Overflow>
         </Tabs>
     );
 }

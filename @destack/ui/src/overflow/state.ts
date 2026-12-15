@@ -11,8 +11,11 @@ import {
 import { CollectionBuilder } from "../collection/index.ts";
 import type { Axis } from "../position/index.ts";
 
-/** What a person presses in an item. */
-const TARGET = "button, a[href], [role=button], [role=tab], [role=menuitem]";
+/** What a person presses or types in, in an item. */
+const TARGET = "input, textarea, button, a[href], [role=button], [role=tab], [role=menuitem]";
+
+/** What a press shows and focuses first, as it opens something or takes text. */
+const SHOWN = "[aria-haspopup], [role=tab], input, textarea";
 
 /** What stays shown: what is selected, the current page, and what has something open. */
 const ACTIVE =
@@ -86,6 +89,7 @@ export class OverflowEntry {
         return (
             this.#options.label?.() ??
             named?.getAttribute("aria-label") ??
+            named?.getAttribute("placeholder") ??
             named?.textContent?.trim() ??
             ""
         );
@@ -119,7 +123,7 @@ export class OverflowEntry {
     /** Press it, showing it first where it opens something or takes the focus. */
     press(): void {
         const target = this.target();
-        if (target?.matches("[aria-haspopup], [role=tab]") === true) {
+        if (target?.matches(SHOWN) === true) {
             this.#overflow.show(this);
             target.focus();
         }
@@ -216,22 +220,36 @@ export class OverflowState {
             return;
         }
 
-        // find the fewest to hide by trying, as the browser alone knows what fits
+        // measure all entries, then those that never hide
+        const overflow = container.parentElement;
+        if (overflow === null) {
+            throw new TypeError("overflow is invalid: its content stands in no element");
+        }
         const entries = untrack(() => this.#entries.items());
         const order = untrack(() => this.#order(entries));
+        const whole = this.#whole(container, overflow, entries);
+        this.#draw(entries, new Set(order));
+        const least = this.#length(container, overflow);
+
+        // set the overflow's whole and least length
+        this.#size(overflow, least, whole);
+        const isInline = untrack(this.#axis) === "horizontal";
+        const room = isInline ? overflow.clientWidth : overflow.clientHeight;
+
+        // find the fewest to hide by trying, as the browser alone knows what fits
         let hidden: ReadonlySet<OverflowEntry> = new Set();
-        if (!this.#isWholeFitting(container, entries)) {
-            let [least, most] = [1, order.length];
-            while (least < most) {
-                const middle = Math.floor((least + most) / 2);
+        if (whole > room + ROUNDING) {
+            let [fewest, most] = [1, order.length];
+            while (fewest < most) {
+                const middle = Math.floor((fewest + most) / 2);
                 this.#draw(entries, new Set(order.slice(0, middle)));
-                if (this.#isFitting(container)) {
+                if (this.#isFitting(container, overflow)) {
                     most = middle;
                 } else {
-                    least = middle + 1;
+                    fewest = middle + 1;
                 }
             }
-            hidden = new Set(order.slice(0, least));
+            hidden = new Set(order.slice(0, fewest));
         }
 
         // draw those that fit, and tell what reads the others
@@ -346,30 +364,82 @@ export class OverflowState {
         }
     }
 
-    /** Report whether everything fits without the menu. */
-    #isWholeFitting(container: HTMLElement, entries: readonly OverflowEntry[]): boolean {
+    /** Read how long all entries are without the menu, drawing them all. */
+    #whole(
+        container: HTMLElement,
+        overflow: HTMLElement,
+        entries: readonly OverflowEntry[],
+    ): number {
         // take a menu with the focus out of the way, as hiding it drops the focus
         const menu = entries.find((entry) => entry.kind === "menu")?.element();
         const isFocused = menu?.contains(menu.ownerDocument.activeElement) === true;
         if (menu === undefined || !isFocused) {
             this.#draw(entries, new Set());
 
-            return this.#isFitting(container);
+            return this.#length(container, overflow);
         }
         const { position } = menu.style;
         menu.style.position = "fixed";
         this.#draw(entries, new Set(), menu);
-        const isFitting = this.#isFitting(container);
+        const whole = this.#length(container, overflow);
         menu.style.position = position;
 
-        return isFitting;
+        return whole;
     }
 
     /** Report whether the entries and what stands beside them fit along the axis. */
-    #isFitting(element: HTMLElement): boolean {
+    #isFitting(container: HTMLElement, overflow: HTMLElement): boolean {
+        // check each shown element against the room
+        const isInline = untrack(this.#axis) === "horizontal";
+        const room = isInline ? overflow.clientWidth : overflow.clientHeight;
+        const spans = this.#spans(container, overflow);
+
+        return spans.every(({ start, end }) => start >= -ROUNDING && end <= room + ROUNDING);
+    }
+
+    /** Read how long the shown elements are, from the first start to the last end. */
+    #length(container: HTMLElement, overflow: HTMLElement): number {
+        const spans = this.#spans(container, overflow);
+
+        return spans.length === 0
+            ? 0
+            : Math.max(...spans.map(({ end }) => end)) -
+                  Math.min(...spans.map(({ start }) => start));
+    }
+
+    /** Read where each shown element starts and ends along the axis in the overflow. */
+    #spans(
+        container: HTMLElement,
+        overflow: HTMLElement,
+    ): readonly { readonly start: number; readonly end: number }[] {
+        const isInline = untrack(this.#axis) === "horizontal";
+
+        return this.#shown(container).map((each) => {
+            const start = startWithin(each, overflow, isInline);
+
+            return { start, end: start + (isInline ? each.offsetWidth : each.offsetHeight) };
+        });
+    }
+
+    /** Set the overflow's least and whole length along the axis. */
+    #size(overflow: HTMLElement, least: number, whole: number): void {
+        const isInline = untrack(this.#axis) === "horizontal";
+
+        // size across by the whole length, no shorter than the least
+        if (isInline) {
+            overflow.style.setProperty("contain-intrinsic-inline-size", `${String(whole)}px`);
+            overflow.style.setProperty("min-inline-size", `${String(least)}px`);
+        }
+        // size down no shorter than the least
+        else {
+            overflow.style.setProperty("min-block-size", `${String(least)}px`);
+        }
+    }
+
+    /** List the entries and what stands beside them that take room along the axis. */
+    #shown(element: HTMLElement): readonly HTMLElement[] {
         // compare by layout alone, which moves under way leave as it will be
         const isInline = untrack(this.#axis) === "horizontal";
-        const room = isInline ? element.clientWidth : element.clientHeight;
         const own = untrack(() => this.#entries.items()).flatMap((entry) => entry.element() ?? []);
         // leave out what stands over the row, such as an open menu
         const beside = [...element.children].flatMap((each) =>
@@ -380,12 +450,9 @@ export class OverflowState {
                 : [],
         );
 
-        return [...own, ...beside].every((each) => {
-            const start = startWithin(each, element, isInline);
-            const length = isInline ? each.offsetWidth : each.offsetHeight;
-
-            return length === 0 || (start >= -ROUNDING && start + length <= room + ROUNDING);
-        });
+        return [...own, ...beside].filter(
+            (each) => (isInline ? each.offsetWidth : each.offsetHeight) > 0,
+        );
     }
 }
 

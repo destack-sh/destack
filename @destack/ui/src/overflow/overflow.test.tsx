@@ -38,7 +38,10 @@ function measureSteps(room: number): void {
         offsetWidth: (element: Element) => (shownSteps(rowOf(element)).includes(element) ? 10 : 0),
         offsetLeft: (element: Element) =>
             Math.max(0, shownSteps(rowOf(element)).indexOf(element)) * 10,
-        offsetParent: (element: Element) => rowOf(element).firstElementChild,
+        offsetParent: (element: Element) =>
+            element === rowOf(element).firstElementChild
+                ? rowOf(element)
+                : rowOf(element).firstElementChild,
     };
     const names = Object.entries(sizes);
     const before = names.map(([name]) =>

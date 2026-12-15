@@ -55,6 +55,7 @@ import {
     useTabs,
 } from "./state.ts";
 import { icons } from "../icon/icons.stylex.ts";
+import { headerMarker } from "../header/marker.stylex.ts";
 import { itemMarker } from "./tabs.stylex.ts";
 import {
     type ComponentProperties,
@@ -108,8 +109,12 @@ const styles = style.create({
         blockSize: size[3],
         backgroundColor: color.sidebar,
     },
+    // join a header's row
     tabs: {
-        display: "flex",
+        display: {
+            default: "flex",
+            [style.when.ancestor("[data-slot=header]", headerMarker)]: "contents",
+        },
         gap: space[2],
         minWidth: 0,
         maxWidth: "100%",

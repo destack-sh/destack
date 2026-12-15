@@ -1,11 +1,15 @@
 import * as style from "@destack/style";
 import { text } from "@destack/theme/text";
 import { color, icon, size, space, stroke, weight } from "@destack/theme/tokens.stylex";
-import type { JSX } from "@destack/view";
+import { children, For, isServer, type JSX, omit } from "@destack/view";
+import { Overflow, OverflowMenu, useOverflow } from "../overflow/index.ts";
 import { type ElementProperties, renderElement } from "../render/index.ts";
 import { barMarker } from "../view-bar/marker.stylex.ts";
 import { icons } from "../icon/icons.stylex.ts";
-import { iconMarker } from "./marker.stylex.ts";
+import { headerMarker, iconMarker } from "./marker.stylex.ts";
+
+/** The shrink weight of a header's actions: above its title's 1, below its views' overflow. */
+const ACTIONS_SHRINK = 10;
 
 /** The styles of a header and its parts. */
 const styles = style.create({
@@ -47,12 +51,15 @@ const styles = style.create({
         whiteSpace: "nowrap",
         fontWeight: weight.medium,
     },
+    // stand the overflow in the header's row
     actions: {
-        display: "flex",
-        alignItems: "center",
-        flexShrink: 0,
+        display: "contents",
+    },
+    // stand at the row's end, shrinking after the views
+    overflow: {
+        flexShrink: ACTIONS_SHRINK,
         marginInlineStart: "auto",
-        gap: space[1],
+        justifyItems: "end",
     },
 });
 
@@ -65,7 +72,7 @@ export type HeaderElementProperties<Element extends HTMLElement = HTMLElement> =
 
 /** Render the bar atop a page or a pane: where the person is, then what they can do there. */
 export function Header(properties: HeaderElementProperties): JSX.Element {
-    return renderElement("header", "header", properties, [text.sm, styles.header]);
+    return renderElement("header", "header", properties, [headerMarker, text.sm, styles.header]);
 }
 
 /** Render the icon before a header's title. */
@@ -78,7 +85,39 @@ export function HeaderTitle(properties: HeaderElementProperties<HTMLHeadingEleme
     return renderElement("h2", "header-title", properties, styles.title);
 }
 
-/** Render the actions at a header's end. */
+/** Render the actions at a header's end, those that do not fit in a menu before them. */
 export function HeaderActions(properties: HeaderElementProperties<HTMLDivElement>): JSX.Element {
-    return renderElement("div", "header-actions", properties, styles.actions);
+    const actions = children(() => properties.children);
+
+    return renderElement("div", "header-actions", omit(properties, "children"), styles.actions, {
+        get children() {
+            return (
+                <Overflow xstyle={styles.overflow}>
+                    <OverflowMenu />
+                    <For each={actions.toArray()}>
+                        {(action) =>
+                            // take each element as an action, popovers and server markup as is
+                            !isServer &&
+                            action instanceof HTMLElement &&
+                            !action.matches("[popover]") ? (
+                                <HeaderAction action={action} />
+                            ) : (
+                                action
+                            )
+                        }
+                    </For>
+                </Overflow>
+            );
+        },
+    });
+}
+
+/** Render one of a header's actions, which hides in the menu where it does not fit. */
+function HeaderAction(properties: {
+    /** The action's element. */
+    readonly action: HTMLElement;
+}): JSX.Element {
+    useOverflow().add({ kind: "item", element: () => properties.action });
+
+    return <>{properties.action}</>;
 }
