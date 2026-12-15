@@ -18,6 +18,8 @@ You install packages with their dependencies, review and apply plans of their re
 
 ### Installations
 
+#### installation
+
 An `installation` is a package installed in a space, and a space has one installation per package.
 Creating an installation installs the distribution's release of a package, and its dependencies with it.
 
@@ -55,18 +57,16 @@ An installation's `source` describes where its code comes from.
 | `build`        | a build of its space                                              |
 | `checkout`     | a computer's working tree, live                                   |
 
-An installation's `trust` is the space's decision where its views run.
+An installation's `trust` decides where Home shows its views.
 
 | `trust`     | Where Home shows its views                                 |
 | ----------- | ---------------------------------------------------------- |
 | `trusted`   | mounted in Home's page, when Home's build runs its bundles |
 | `untrusted` | framed at the installation's own origin                    |
 
-Home is the authorization server of its space's apps.
-A framed app signs its person in at `/.destack/authorize` on Home's origin, with PKCE and the view's URL as `resource`.
-A mounting Home exchanges its session for the app's at `/.destack/token` (RFC 8693).
-
 ### Dependencies
+
+#### installation.kind
 
 The space installs the packages an installation's build requires, starting from its `manual` installations.
 
@@ -77,6 +77,8 @@ The space installs the packages an installation's build requires, starting from 
 - **Home**: the space installs its Home when it is created, and only deleting the space removes it.
 
 ### Plans
+
+#### installation.approve
 
 An installation applies the resources its package declares as a plan, and a risky plan waits for approval.
 `installation.approve` takes the plan's digest, and deploys the plan it accepts.
@@ -98,6 +100,8 @@ export async function approvePlan(
 ```
 
 ### Builds
+
+#### build
 
 A `build` is a package compiled from a commit or pulled as a release, stored by its image.
 The space's runner compiles the package at the commit, and `push` sends its image to its account's forge.
@@ -129,6 +133,8 @@ export async function buildCommit(
 ```
 
 ### Journeys
+
+#### defineJourney
 
 A journey lists an app's first steps, each done once `count` objects of its `type` match `where`.
 Home shows each journey as a card until it is done or the person hides it.
@@ -166,6 +172,8 @@ export const firstProject = defineJourney({
 ```
 
 ### Deployments
+
+#### installation.reconcile
 
 `installation.reconcile` targets a build of the space, or the build of what the installation follows.
 The space then applies each targeted revision as far as its plan allows.
