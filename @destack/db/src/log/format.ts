@@ -9,5 +9,5 @@ export const STAMP = "__destack_stamp";
 /** The manager of a database's own tables. */
 export const DATABASE_MANAGER = "database";
 
-/** The format of a database on disk: its log's tables. */
+/** The format of a database on disk: its log's and its state's tables. */
 export const DATABASE_FORMAT = new Format("@destack/db", "database", { current: 11, oldest: 9 });

@@ -2585,3 +2585,27 @@ test("refuse a database in an older format", async () => {
         "database is not supported: format 'destack.db.database/5' is not supported: this reads 'destack.db.database/9' to 'destack.db.database/11': create the database again",
     ]);
 });
+
+test("refuse a database in an older format before reading its replicas", async () => {
+    const database = await open([folderOne]);
+    const replicated = new Set([folderOne[TABLE].sqlName]);
+    await database.migrate([folderOne], { scope: TEST_SCOPE, replicated });
+
+    // write the previous format and the state table it had, without its replica flag
+    await database.executeScript(
+        [
+            `UPDATE ${placed(LOG_EPOCH, database.state)} SET format = 'destack.db.database/5'`,
+            `ALTER TABLE ${placed(STATE, database.state)} DROP COLUMN is_replicated`,
+        ].join(";\n"),
+        new Set(),
+    );
+
+    // refuse it with the range this code reads, before reading which tables it replicates
+    expect(await refusal(database.migrate([folderOne], { scope: TEST_SCOPE, replicated }))).toEqual(
+        [
+            "INTERNAL_SERVER_ERROR",
+            "MIGRATION_BROKEN",
+            "database is not supported: format 'destack.db.database/5' is not supported: this reads 'destack.db.database/9' to 'destack.db.database/11': create the database again",
+        ],
+    );
+});

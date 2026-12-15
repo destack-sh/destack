@@ -467,9 +467,12 @@ export async function requireFormat(
               schema.looseObject({ format: schema.unknown() }),
           )
         : [];
-    const format = DATABASE_FORMAT.field().safeParse(rows[0]?.format);
+    refuseFormat(rows[0]?.format);
+}
 
-    // refuse a missing format and one out of range
+/** Refuse a missing format and one out of the range this code reads. */
+function refuseFormat(value: unknown): void {
+    const format = DATABASE_FORMAT.field().safeParse(value);
     if (!format.success) {
         const detail = format.error.issues.map((issue) => issue.message).join(", ");
         throw DatabaseError.of(
@@ -594,22 +597,33 @@ export async function readStamp(
     tables: readonly string[],
 ): Promise<Stamp> {
     // read a database migrated before stamps, whose stamp table an applied plan creates, apart from a new one
-    if (!tables.includes(relation(STAMP, database.state.namespace))) {
-        return tables.includes(relation(STATE, database.state.namespace))
+    const { namespace } = database.state;
+    if (!tables.includes(relation(STAMP, namespace))) {
+        await requireFormat(database, tables);
+
+        return tables.includes(relation(STATE, namespace))
             ? { kind: "unstamped" }
             : { kind: "new" };
     }
 
-    // read the manager's stamp beside the log's scope
+    // read the manager's stamp with the whole epoch row, which an older format shapes differently
     const [row] = await database.execute(
-        sql`SELECT digest, (SELECT scope FROM ${sql.relation(LOG_EPOCH)} WHERE slot = 1) AS scope
-            FROM ${sql.relation(STAMP)} WHERE manager = ${manager}`,
-        schema.object({ digest: schema.string(), scope: schema.string().nullable() }),
+        sql`SELECT *, (SELECT digest FROM ${sql.relation(STAMP)} WHERE manager = ${manager}) AS stamp
+            FROM ${sql.relation(LOG_EPOCH)} WHERE slot = 1`,
+        schema.looseObject({
+            stamp: schema.string().nullable(),
+            scope: schema.string().nullable(),
+            format: schema.unknown(),
+        }),
     );
 
-    return row === undefined
+    // refuse a format this code does not read, then answer the stamp in the log's scope
+    const epoch = present(row, "the log's epoch");
+    refuseFormat(epoch.format);
+
+    return epoch.stamp === null
         ? { kind: "new" }
-        : { kind: "stamped", digest: row.digest, scope: present(row.scope, "the log's scope") };
+        : { kind: "stamped", digest: epoch.stamp, scope: present(epoch.scope, "the log's scope") };
 }
 
 /** Record the stamp of a manager's applied declaration, creating a missing stamp table first. */
