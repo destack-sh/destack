@@ -22,7 +22,7 @@ import type { TestProject } from "@destack/test";
 import { OPEN_VARIABLE } from "@destack/test";
 import { testHost } from "@destack/test/host";
 import { chromium } from "playwright";
-import { OpenPath, ViewAddress } from "../declare/address.ts";
+import { type Opened, OpenPath, ViewAddress } from "../declare/address.ts";
 import {
     HOST_PARAMETER,
     SCENARIO_ADDRESS,
@@ -248,7 +248,7 @@ class ScenarioServer {
         location.searchParams.set(VIEW_PARAMETER, parts.view ?? "main");
         location.searchParams.set("properties", JSON.stringify({ path: parts.path }));
 
-        return Response.json({ location: location.href });
+        return Response.json({ location: location.href, isolation: "frame" } satisfies Opened);
     }
 
     /** Open a package's scenario server, building eagerly when requested. */
