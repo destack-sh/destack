@@ -128,7 +128,7 @@ export class Screen {
         const reruns = OBSERVE?.records.subscribe("rerun", (event, node) => {
             // store its causes and its real time
             this.#causes.set(node, event.causes);
-            this.#reruns.set(node, timed(this.#reruns.get(node)));
+            recordTime(this.#reruns, node);
 
             // store its compute function lazily by run, forgetting the oldest
             const compute: unknown = Reflect.get(node, "_fn");
@@ -138,17 +138,19 @@ export class Screen {
             }
 
             // place the fanouts its run raised at its code and writes
-            const source = typeof compute === "function" ? compute.toString() : undefined;
-            const fanouts = this.#fanouts.splice(0);
-            this.#diagnostics.push(
-                ...fanouts.map((fanout) => ({ ...fanout, source, writes: this.#writes(node) })),
-            );
+            if (this.#fanouts.length > 0) {
+                const source = typeof compute === "function" ? compute.toString() : undefined;
+                const fanouts = this.#fanouts.splice(0);
+                this.#diagnostics.push(
+                    ...fanouts.map((fanout) => ({ ...fanout, source, writes: this.#writes(node) })),
+                );
+            }
         });
 
         // store the real time of each abandoned flight
         const flights = OBSERVE?.records.subscribe("flight", (event, node) => {
             if (event.outcome === "abandoned") {
-                this.#abandons.set(node, timed(this.#abandons.get(node)));
+                recordTime(this.#abandons, node);
             }
         });
 
@@ -719,9 +721,18 @@ function isModal(dialog: Element): boolean {
     return isMatched && dialog.matches(":modal");
 }
 
-/** Add the real time now to a node's latest times, forgetting the oldest. */
-function timed(times: readonly number[] | undefined): number[] {
-    return [...(times ?? []), now()].slice(-NODE_RUNS);
+/** Append the real time now to a node's latest times in place, forgetting the oldest. */
+function recordTime(timesByNode: WeakMap<object, number[]>, node: object): void {
+    // append in place and cap to the latest window
+    let times = timesByNode.get(node);
+    if (times === undefined) {
+        times = [];
+        timesByNode.set(node, times);
+    }
+    times.push(now());
+    if (times.length > NODE_RUNS) {
+        times.shift();
+    }
 }
 
 /** Read the real time in milliseconds, which the browser stamps events with past a faked clock. */
