@@ -29,6 +29,7 @@ import {
     ObjectPropertiesTitle,
     ObjectPropertiesValues,
     ObjectProperty,
+    ObjectPropertyLine,
 } from "../object-properties/index.ts";
 import { ObjectTitleInput } from "../object-header/index.ts";
 
@@ -233,8 +234,8 @@ function InspectorPropertiesValues(properties: {
                 {locale().render(t.context("title")`Properties`)}
             </ObjectPropertiesTitle>
             <ObjectPropertiesValues>
-                <For each={type().properties}>
-                    {(name) => <ObjectProperty object={type()} rows={rows()} name={name} />}
+                <For each={ObjectProperty.lines(type(), type().properties)}>
+                    {(names) => <ObjectPropertyLine object={type()} rows={rows()} names={names} />}
                 </For>
             </ObjectPropertiesValues>
         </ObjectProperties>

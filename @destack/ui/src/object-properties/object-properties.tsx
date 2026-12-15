@@ -3,7 +3,7 @@ import { type ActionInput, type ObjectRow, type ObjectType, Property } from "@de
 import { type JsonValue, present } from "@destack/schema";
 import * as style from "@destack/style";
 import { text } from "@destack/theme/text";
-import { color, radius, size, space, weight, width } from "@destack/theme/tokens.stylex";
+import { color, radius, size, space, stroke, weight } from "@destack/theme/tokens.stylex";
 import {
     createContext,
     createMemo,
@@ -14,20 +14,32 @@ import {
     ObjectViewCatalog,
     createSignal,
     Show,
+    untrack,
     useActions,
     useContext,
     useLocale,
+    useSetting,
 } from "@destack/view";
+import { sections } from "@destack/view/setting";
 import { ActionButton, ActionSelect } from "../action/index.ts";
+import {
+    Collapsible,
+    CollapsibleContent,
+    CollapsibleIndicator,
+    CollapsibleTrigger,
+} from "../collapsible/index.ts";
 import { addProperty } from "./actions.ts";
 import { type ElementProperties, renderElement } from "../render/index.ts";
+import { Icon } from "../icon/index.ts";
 import {
     ABSENT,
     MIXED,
+    NumberValueInput,
     ObjectFieldValue,
     sharedValue,
     ValueField,
     ValueInput,
+    ValueLine,
 } from "../value-field/index.ts";
 
 /** The kinds of values set in place, as a pill does not set them. */
@@ -54,10 +66,10 @@ const styles = style.create({
         color: color.mutedForeground,
         fontWeight: weight.medium,
     },
-    // set the labels in one column and the values beside them
+    // set the labels in one half and the values in the other, as one grid every line shares
     values: {
         display: "grid",
-        gridTemplateColumns: `minmax(${width.label}, max-content) minmax(0, 1fr)`,
+        gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)",
         alignItems: "center",
         columnGap: space[2],
         rowGap: 0,
@@ -73,13 +85,30 @@ const styles = style.create({
     label: {
         color: color.mutedForeground,
     },
-    // set a structure's members across the whole row, under its label
-    block: {
+    // set a structure as a section across the row, a line above it, as design tools set them
+    section: {
+        gridColumn: "1 / -1",
+        marginBlockStart: space[2],
+        paddingBlockStart: space[2],
+        borderBlockStartWidth: stroke.border,
+        borderBlockStartStyle: "solid",
+        borderBlockStartColor: color.border,
+    },
+    // set the section's title at its start and its caret at its end, a control's height
+    header: {
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "space-between",
+        minHeight: size[2],
+        color: color.mutedForeground,
+        fontWeight: weight.medium,
+    },
+    // set the section's members under its header
+    members: {
         display: "flex",
         flexDirection: "column",
-        gridColumn: "1 / -1",
         gap: space[2],
-        paddingBlock: space[2],
+        paddingBlockEnd: space[2],
     },
     // a small control drawn as a pill across the value column, as dense property lists draw a value
     value: {
@@ -94,6 +123,13 @@ const styles = style.create({
     // give an inline input the value column, with room above and below
     input: {
         minWidth: 0,
+        paddingBlock: space[1],
+    },
+    // set a line's values in the halves of the labels and values, as design tools pair X and Y
+    line: {
+        display: "grid",
+        gridColumn: "1 / -1",
+        gridTemplateColumns: "subgrid",
         paddingBlock: space[1],
     },
     // set the button under the labels, its text in their column, muted beside the values
@@ -177,17 +213,17 @@ export function ObjectProperty(properties: ObjectPropertyProperties): JSX.Elemen
             }
         >
             {(block) => (
-                <div data-slot="object-property" {...style.attrs(styles.block)}>
-                    {/* Label */}
-                    <span {...style.attrs(styles.label)}>{label()}</span>
-
-                    {/* Members */}
+                <ObjectPropertySection {...properties} label={label()}>
                     <ObjectPropertyInput {...properties} input={block()} />
-                </div>
+                </ObjectPropertySection>
             )}
         </Show>
     );
 }
+
+/** Split fields into lines: neighbouring numbers in pairs, every other field alone. */
+ObjectProperty.lines = (object: ObjectType, names: readonly string[]): string[][] =>
+    ValueLine.split(names, (name) => ObjectProperty.input(object, name)?.type.kind);
 
 /** Read a field's inline input, for values a pill does not set, such as numbers and structures. */
 ObjectProperty.input = (object: ObjectType, name: string): ActionInput | undefined => {
@@ -195,8 +231,50 @@ ObjectProperty.input = (object: ObjectType, name: string): ActionInput | undefin
         ? object.setter(name).inputs.find((each) => each.name === name)
         : undefined;
 
-    return input !== undefined && INLINE_KINDS.has(input.type.kind) ? input : undefined;
+    // set a truth in place too where its values have their own looks, as locked and unlocked
+    const isTruth =
+        input?.type.kind === "choice" &&
+        input.type.choices.every((choice) => typeof choice.value === "boolean");
+
+    return input !== undefined && (INLINE_KINDS.has(input.type.kind) || isTruth)
+        ? input
+        : undefined;
 };
+
+/** Render a structure's members as a section the person folds, under its label. */
+function ObjectPropertySection(
+    properties: ObjectPropertyProperties & {
+        readonly label: JSX.Element;
+        readonly children: JSX.Element;
+    },
+): JSX.Element {
+    // remember the fold by the type and field, for every object of the type
+    const [folded, store] = useSetting(sections);
+    const key = () => `${properties.object.key}.${properties.name}`;
+    const isOpen = (): boolean => !folded().includes(key());
+    const toggle = (open: boolean): void => {
+        const others = folded().filter((each) => each !== key());
+        void store(open ? others : [...others, key()]);
+    };
+
+    return (
+        <Collapsible
+            open={isOpen()}
+            onOpenChange={toggle}
+            data-slot="object-property"
+            xstyle={styles.section}
+        >
+            {/* Header: the label, and the caret folding the section */}
+            <CollapsibleTrigger xstyle={styles.header}>
+                {properties.label}
+                <CollapsibleIndicator />
+            </CollapsibleTrigger>
+
+            {/* Members */}
+            <CollapsibleContent xstyle={styles.members}>{properties.children}</CollapsibleContent>
+        </Collapsible>
+    );
+}
 
 /** Render a field's inline input, and set the field through its action on change. */
 function ObjectPropertyInput(
@@ -228,6 +306,95 @@ function ObjectPropertyInput(
                 aria-label={properties.input.title(locale())}
             >
                 {(input) => <ValueInput {...input} type={properties.input.type} />}
+            </ValueField>
+        </span>
+    );
+}
+
+/** The properties of a line of an object's properties. */
+export interface ObjectPropertyLineProperties {
+    /** The type whose fields it shows, set on the objects its place gives. */
+    readonly object: ObjectType;
+    /** The objects, one or several set together. */
+    readonly rows: readonly ObjectRow[];
+    /** The fields' names, as ObjectProperty.lines splits them. */
+    readonly names: readonly string[];
+}
+
+/** Render a line of properties: one field beside its label, or numbers side by side. */
+export function ObjectPropertyLine(properties: ObjectPropertyLineProperties): JSX.Element {
+    return (
+        <Show
+            when={properties.names.length > 1}
+            fallback={
+                <ObjectProperty
+                    object={properties.object}
+                    rows={properties.rows}
+                    name={present(properties.names[0], "a line's field")}
+                />
+            }
+        >
+            <div data-slot="object-property-line" {...style.attrs(styles.line)}>
+                <For each={properties.names}>
+                    {(name) => (
+                        <ObjectPropertyNumber
+                            object={properties.object}
+                            rows={properties.rows}
+                            name={name}
+                        />
+                    )}
+                </For>
+            </div>
+        </Show>
+    );
+}
+
+/** Render a number field marked by its icon, else its label, and set it on change. */
+function ObjectPropertyNumber(properties: ObjectPropertyProperties): JSX.Element {
+    // set the field through its action
+    const actions = useActions();
+    const locale = useLocale();
+    const [element, setElement] = createSignal<HTMLElement | undefined>(undefined, {
+        ownedWrite: true,
+    });
+    const set = (value: JsonValue | undefined) =>
+        actions.start(properties.object.setter(properties.name), element() ?? null, {
+            [properties.name]: value ?? null,
+        });
+
+    // read the field's input and number type once
+    const { input, type } = untrack(() => {
+        // refuse a field taking anything but a number
+        const { object, name } = properties;
+        const found = present(ObjectProperty.input(object, name), `the input of field '${name}'`);
+        const taken = found.type;
+        if (taken.kind !== "number" && taken.kind !== "duration") {
+            throw new TypeError(`field '${name}' takes no number`);
+        }
+
+        return { input: found, type: taken };
+    });
+
+    // show the value the objects share, else the mark of mixed values
+    const shared = () =>
+        sharedValue(properties.rows.map((row) => row[properties.name] ?? undefined));
+
+    return (
+        <span ref={setElement}>
+            <ValueField<JsonValue | undefined>
+                value={shared()}
+                onValueChange={set}
+                aria-label={input.title(locale())}
+            >
+                {(field) => (
+                    <NumberValueInput {...field} type={type}>
+                        {input.icon === undefined ? (
+                            input.title(locale())
+                        ) : (
+                            <Icon icon={input.icon} />
+                        )}
+                    </NumberValueInput>
+                )}
             </ValueField>
         </span>
     );
