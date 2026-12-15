@@ -1874,7 +1874,7 @@ export class MethodCall<
 
         // bind the template's values the call leaves out, and give its place to the copy
         const given = Object.fromEntries(
-            [...this.object.created, "parent", "after", "position"].flatMap((name) =>
+            [...this.object.created, "parent", ...Orderable.inputs].flatMap((name) =>
                 name !== "id" && Object.hasOwn(this.input, name) ? [[name, this.input[name]]] : [],
             ),
         );

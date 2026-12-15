@@ -8,6 +8,9 @@ import type { MethodCall } from "../method/call.ts";
 import type { Erasure, TraitBehavior } from "./trait.ts";
 import { callableTrait } from "./trait.ts";
 
+/** The inputs placing an object among its siblings: after a sibling, or at a position. */
+const PLACEMENT_INPUTS: readonly string[] = ["after", "position"];
+
 /** The options of ordering objects among their siblings. */
 export interface OrderedDefinition<Permissions extends string = string> {
     /** The fields whose values siblings share, the parent of a nested type when absent. */
@@ -105,6 +108,9 @@ export const Orderable = {
 
         return declared.keys(within);
     },
+
+    /** The inputs placing an object among its siblings: after a sibling, or at a position. */
+    inputs: PLACEMENT_INPUTS,
 
     /** Place an object where an input says: at its position, after a sibling, first or last. */
     async at(
