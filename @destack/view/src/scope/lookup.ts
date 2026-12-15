@@ -10,14 +10,12 @@ import { scopeOf } from "./query.ts";
 import {
     type Accessor,
     createMemo,
-    createProjection,
     createRoot,
     createSignal,
     getOwner,
     onCleanup,
     type Owner,
     runWithOwner,
-    untrack,
 } from "../solid/reactive.ts";
 
 /** An object a view shows by reference, as its type presents it. */
@@ -162,8 +160,6 @@ class LookupGroup {
     readonly #read: Accessor<LookupRead>;
     /** The objects of the last read, by id, which the next read reuses for unchanged rows. */
     readonly #objects = new Map<string, LookupObject>();
-    /** The count of changes of each held object, which its reads follow for it alone. */
-    readonly #versions: Record<string, number>;
     /** The owner the group started under, which owns the reads of its objects. */
     readonly #owner: Owner | null = getOwner();
     /** The read of each held object, which all its readers share, and what ends it. */
@@ -196,28 +192,6 @@ class LookupGroup {
 
             return follow(mount, type, held, signal, (object) => this.#share(object));
         });
-
-        // count the changes of each object, reading the objects shown before to find them
-        const shown = new Map<string, LookupObject>();
-        this.#versions = createProjection<Record<string, number>>((draft) => {
-            // count an object that is new, changed or gone since the last read
-            const { objects } = this.#read();
-            for (const id of new Set([...shown.keys(), ...objects.keys()])) {
-                const object = objects.get(id);
-                if (object !== shown.get(id)) {
-                    draft[id] = (draft[id] ?? 0) + 1;
-                }
-
-                // forget a gone object
-                if (object === undefined) {
-                    shown.delete(id);
-                }
-                // note the object shown now
-                else {
-                    shown.set(id, object);
-                }
-            }
-        }, {});
     }
 
     /** Hold an object for a reader, adding it to the query for the first. */
@@ -253,12 +227,8 @@ class LookupGroup {
         }
         const started = runWithOwner(this.#owner, () =>
             createRoot((dispose) => {
-                // follow the object's own changes, then read it from the latest read
-                const read = createMemo(() => {
-                    void this.#versions[id];
-
-                    return untrack(this.#read).objects.get(id);
-                });
+                // read it from the latest read, its readers following only a changed object
+                const read = createMemo(() => this.#read().objects.get(id));
 
                 return { read, dispose };
             }),
