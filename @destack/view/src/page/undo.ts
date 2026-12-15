@@ -144,8 +144,14 @@ export class PageUndo {
             const origins = present(this.#origins.get(stack), "the stack's origins");
             tasks.run(async (stopping) => {
                 for await (const history of stack.watch(stopping)) {
-                    const state = { canUndo: history.canUndo, canRedo: history.canRedo };
-                    this.#setStates((states) => states.with(position, state));
+                    const { canUndo, canRedo } = history;
+                    this.#setStates((states) => {
+                        // tell readers only of a stack that can undo or redo other than before
+                        const before = states[position];
+                        const isSame = before?.canUndo === canUndo && before.canRedo === canRedo;
+
+                        return isSame ? states : states.with(position, { canUndo, canRedo });
+                    });
                     this.#prune(stack, history.groups);
                 }
             });
