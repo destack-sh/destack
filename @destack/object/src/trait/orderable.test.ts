@@ -56,6 +56,28 @@ const item = defineObject(
     }),
 );
 
+/** Entries ordered within the item a caller gives. */
+const entry = defineObject(
+    {
+        name: "entry",
+        plural: "entries",
+        title: t`${plural(argument("count"), { one: "Entry", other: "Entries" })}`,
+        scope: space,
+        fields: {
+            owner: field.reference(principal.user).caller(),
+            item: field.reference(item, { delete: "keep" }).local(),
+            name: field.string(),
+        },
+        access: {
+            permissions: { read: relation("owner"), write: relation("owner") },
+        },
+        traits: [orderable({ within: "item" })],
+    },
+    (method) => ({
+        create: method.create(),
+    }),
+);
+
 /** Cards ordered within their owner's column, the owner filled from the caller. */
 const card = defineObject(
     {
@@ -121,7 +143,7 @@ async function serve(world: Environment) {
         defineDatabase({
             name: "order",
             ...tablesOf({
-                packages: [objectPackage, { objects: { item, card, ticket }, tables: [] }],
+                packages: [objectPackage, { objects: { item, entry, card, ticket }, tables: [] }],
                 follows: [],
                 tables: [],
             }),
@@ -135,7 +157,7 @@ async function serve(world: Environment) {
         chain: async () => undefined,
         environment: world,
         principal: spacePrincipal(spaceId),
-        servers: serversOf([item, card, ticket]),
+        servers: serversOf([item, entry, card, ticket]),
         callKey: testCallKey,
         events: await testEvents(storage.database, world),
         origin: { package: item.package },
@@ -268,6 +290,86 @@ test("create first, after a sibling, or last", async () => {
             "PLACE_INVALID",
             "place of item is invalid: 'item-019f0000-0000-7000-8000-000000000000' is not its sibling",
         ],
+    });
+});
+
+test("create an entry first in its item", async () => {
+    // run in a world of its own
+    const world = testSimulation().environment("test");
+    const store = await serve(world);
+    const context = userContext(users.frank, spaceId, { environment: world });
+    const request = () => ({ id: RequestId.create(store.environment) });
+    const create = (name: string) =>
+        store
+            .mutate(context.access(), {
+                ...request(),
+                calls: [item.call("create", { spaceId, name })],
+            })
+            .then(([written]) => present(written, "the written item"));
+    const add = (of: string, name: string, after?: null) =>
+        store.mutate(context.access(), {
+            ...request(),
+            calls: [
+                entry.call("create", {
+                    spaceId,
+                    item: item.parentOf(item, of),
+                    name,
+                    ...(after === undefined ? {} : { after }),
+                }),
+            ],
+        });
+
+    // add an entry to one item, then two to another, the second first
+    const left = await create("left");
+    const right = await create("right");
+    await add(left.id, "early");
+    await add(right.id, "second");
+    await add(right.id, "first", null);
+    const listed = await store.query(context.access(), entry.call("list", { spaceId }));
+    const order = (of: string) =>
+        listed.items.filter((row) => row.item.id === of).map((row) => row.name);
+
+    expect({ left: order(left.id), right: order(right.id) }).toEqual({
+        left: ["early"],
+        right: ["first", "second"],
+    });
+});
+
+test("create a card first in its column", async () => {
+    // run in a world of its own
+    const world = testSimulation().environment("test");
+
+    const store = await serve(world);
+    const context = userContext(users.frank, spaceId, { environment: world });
+    const create = (name: string, status: "todo" | "done", after?: null) =>
+        store.mutate(context.access(), {
+            id: RequestId.create(store.environment),
+            calls: [
+                card.call("create", {
+                    spaceId,
+                    name,
+                    status,
+                    ...(after === undefined ? {} : { after }),
+                }),
+            ],
+        });
+
+    // fill a column, add one first in it, and one to the other column
+    await create("write", "todo");
+    await create("review", "todo");
+    await create("plan", "todo", null);
+    await create("ship", "done", null);
+    const listed = await store.query(context.access(), card.call("list", { spaceId }));
+    const column = (status: "todo" | "done") =>
+        listed.items
+            .filter((row) => row.status === status)
+            .toSorted((left, right) => (left.position < right.position ? -1 : 1))
+            .map((row) => row.name);
+
+    // expect each column in its own order
+    expect({ todo: column("todo"), done: column("done") }).toEqual({
+        todo: ["plan", "write", "review"],
+        done: ["ship"],
     });
 });
 
