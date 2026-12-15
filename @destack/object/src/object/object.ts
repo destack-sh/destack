@@ -1116,7 +1116,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return this.derived.ordering();
     }
 
-    /** The order the objects list in by default: by sibling group and place, by number, else none. */
+    /** The order the objects list in by default: by siblings and place, by number, else none. */
     get order(): Readonly<Record<string, "asc">> | undefined {
         // by the place a person gives each, compared among its siblings alone
         const { ordering } = this;
@@ -1882,8 +1882,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         // order by its groups, outer first, then by its own order, else by the type's order
         const grouped = Object.fromEntries((view.groupBy ?? []).map((by) => [by, "asc"]));
         const own = { ...view.orderBy, ...query.orderBy };
-        const isDefault = Object.keys(own).length === 0 && Object.keys(grouped).length > 0;
-        const orderBy = { ...grouped, ...(isDefault ? this.order : own) };
+        const orderBy = { ...grouped, ...(Object.keys(own).length === 0 ? this.order : own) };
         const ordered = {
             ...query,
             ...(where === undefined ? {} : { where }),

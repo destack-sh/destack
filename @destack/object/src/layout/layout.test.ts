@@ -200,7 +200,7 @@ test("extend list queries", () => {
     });
 });
 
-test("order a grouped view by its groups, then by place or its own order", () => {
+test("order a view by its groups, then by its own order, else by place", () => {
     const board = {
         name: "board",
         title: t`Board`,
@@ -217,8 +217,7 @@ test("order a grouped view by its groups, then by place or its own order", () =>
     }).toEqual({
         placed: { state: "asc", position: "asc", id: "asc" },
         sorted: { state: "asc", title: "asc" },
-        // leave an ungrouped view to the query's default order
-        ungrouped: undefined,
+        ungrouped: { position: "asc", id: "asc" },
     });
 });
 
