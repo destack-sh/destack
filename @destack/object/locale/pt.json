@@ -1285,6 +1285,12 @@
             "locations": ["src/method/message.ts"],
             "translation": "{$action}: feito"
         },
+        "g1375d1xuvyf": {
+            "source": "Parent",
+            "context": "label",
+            "locations": ["src/trait/nested.ts"],
+            "translation": "Item pai"
+        },
         "gwc92ejrm96u": {
             "source": "Edit {$objects}?",
             "locations": ["src/method/message.ts"],

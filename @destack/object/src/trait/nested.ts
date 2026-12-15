@@ -4,6 +4,10 @@ import { boolean, type ColumnBuilder, index, uniqueIndex } from "@destack/db";
 import type { Attachment, ObjectType, PermissionOf } from "../object/object.ts";
 import { field, type FieldOf } from "../field/field.ts";
 import { type TraitBehavior, callableTrait } from "./trait.ts";
+import { t } from "@destack/locale";
+
+/** The label of a nested object's parent, as creations and inspectors show it. */
+const PARENT = t.context("label")`Parent`;
 
 /** A parent as a call gives it, in the call's scope when it leaves the scope out. */
 export const ParentInput = ObjectReference.extend({
@@ -81,8 +85,8 @@ const nestedTrait: TraitBehavior<NestedDefinition> = {
         if (options.in === "any") {
             return {
                 parent: isOptional
-                    ? field.reference().local().optional()
-                    : field.reference().local(),
+                    ? field.reference().local().optional().labeled(PARENT)
+                    : field.reference().local().labeled(PARENT),
             };
         }
 
@@ -92,8 +96,8 @@ const nestedTrait: TraitBehavior<NestedDefinition> = {
 
         return {
             parent: isOptional
-                ? field.reference(target, action).local().optional()
-                : field.reference(target, action).local(),
+                ? field.reference(target, action).local().optional().labeled(PARENT)
+                : field.reference(target, action).local().labeled(PARENT),
         };
     },
     columns: (options): Record<string, ColumnBuilder> =>
