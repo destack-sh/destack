@@ -53,12 +53,19 @@ export async function list(call: MethodCall) {
 
     // bind the cursor to the query
     const { cursor, limit, at: _at, branch: _branch, ...options } = input;
+    let hasOptions = false;
+    for (const name in options) {
+        if (Object.hasOwn(options, name)) {
+            hasOptions = true;
+            break;
+        }
+    }
     const listing = new Page(
         {
             ...(cursor === undefined ? {} : { cursor }),
             ...(limit === undefined ? {} : { limit }),
         },
-        [call.object.name, call.scope, canonicalize(options)],
+        [call.object.name, call.scope, hasOptions ? canonicalize(options) : "{}"],
         schema.jsonObject(),
     );
 

@@ -4692,7 +4692,9 @@ export class ObjectStore {
         const { now } = authorization.access.context;
         const acting =
             options.as === undefined
-                ? { ...caller, now }
+                ? caller.now === now
+                    ? caller
+                    : { ...caller, now }
                 : AccessContext.of(await Grant.chain(transaction.view(), options.as, now), now);
         const context: MethodCall = new MethodCall({
             object,
@@ -5475,25 +5477,33 @@ export class ObjectStore {
         // answer one object with its texts, and a read's rollups
         else {
             const read = isPlainRow(executed) ? executed : Row.parse(executed);
-            const stored = table[TABLE].row(read);
-            const redacted = await authorization.redact(object, [stored]);
-            const row = nth(redacted.rows, 0);
-            const id = requireIdentifier(row["id"]);
-            if (redacted.isRevealing) {
-                await this.recordReveal({
-                    scope,
-                    caller: context.caller,
-                    object,
-                    operation: context.name,
-                    ...(context.requestId === undefined ? {} : { requestId: context.requestId }),
-                    id,
-                });
+            let row: Row;
+            if (object.guarded.length === 0 && object.sensitive.length === 0) {
+                row = read;
+            } else {
+                const stored = table[TABLE].row(read);
+                const redacted = await authorization.redact(object, [stored]);
+                row = nth(redacted.rows, 0);
+                if (redacted.isRevealing) {
+                    await this.recordReveal({
+                        scope,
+                        caller: context.caller,
+                        object,
+                        operation: context.name,
+                        ...(context.requestId === undefined
+                            ? {}
+                            : { requestId: context.requestId }),
+                        id: requireIdentifier(row["id"]),
+                    });
+                }
             }
+            const id = requireIdentifier(row["id"]);
             const texts =
                 object.text.length === 0 ? undefined : await Chunk.texts(view, object, scope, [id]);
-            const record = table[TABLE].record(table[TABLE].encode(row));
-            const formatted: Record<string, JsonValue> =
-                texts === undefined ? { ...record } : { ...record, ...texts.get(id) };
+            const formatted = table[TABLE].encodeRecord(row);
+            if (texts !== undefined) {
+                Object.assign(formatted, texts.get(id));
+            }
             if (method.kind === "get") {
                 for (const name of Object.keys(object.rollups)) {
                     formatted[name] = rollupValue(read[name]);
@@ -5516,8 +5526,8 @@ export class ObjectStore {
         const id = requireIdentifier(row["id"]);
         let relations: [string, unknown][] | undefined;
         let rolled: Record<string, JsonValue> | undefined;
-        for (const name of Object.keys(row)) {
-            if (Object.hasOwn(table.columns, name)) {
+        for (const name in row) {
+            if (!Object.hasOwn(row, name) || Object.hasOwn(table.columns, name)) {
                 continue;
             }
             if (Object.hasOwn(object.rollups, name)) {
@@ -5531,7 +5541,7 @@ export class ObjectStore {
 
         // encode rows with only own columns and rollups directly
         if (relations === undefined) {
-            const record = table.record(table.encode(row));
+            const record = table.encodeRecord(row);
             const formatted = rolled === undefined ? record : Object.assign(record, rolled);
             if (role === "related") {
                 included.records[id] = formatted;
@@ -5572,16 +5582,7 @@ export class ObjectStore {
         }
 
         // read the object's own columns as its record, keeping a related record once
-        const own: Record<string, Row[string]> = {};
-        for (const name of Object.keys(row)) {
-            if (Object.hasOwn(table.columns, name)) {
-                const value = row[name];
-                if (value !== undefined) {
-                    own[name] = value;
-                }
-            }
-        }
-        const record = { ...table.record(table.encode(own)), ...texts, ...rolled };
+        const record = Object.assign(table.encodeRecord(row), texts, rolled);
         if (role === "related") {
             included.records[id] = record;
         }

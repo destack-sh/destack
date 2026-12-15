@@ -1,11 +1,18 @@
 import {
-    type Condition,
+    Condition,
+    type Dialect,
     Expression,
     FindOptions,
+    type Namespace,
     type Relation,
     Relations,
+    render,
+    sql,
+    type SQL,
     TABLE,
+    type Table,
 } from "@destack/db";
+import * as sync from "@destack/sync";
 import { ObjectError } from "../error/error.ts";
 import { Policy, type TableMapping } from "@destack/access";
 import { Scope, type Query } from "@destack/sync";
@@ -19,6 +26,9 @@ import { textChunk, textNode } from "../text/object.ts";
 import { CHUNKS } from "../text/table.ts";
 import { RelationName } from "./name.ts";
 import { Searchable } from "../trait/searchable.ts";
+
+/** Maximum cached rollup namespaces kept per relation graph. */
+const ROLLUP_NAMESPACE_CACHE_LIMIT = 256;
 
 /** The lifecycle phases a root query selects: the trash, the archive and the templates. */
 const SELECTIONS = [
@@ -63,6 +73,8 @@ export class RelationGraph {
     readonly #variants = new Map<ObjectType["table"], Map<string, readonly string[]>>();
     /** The inverse references, by target table. */
     readonly #inverses = new Map<string, Inverse[]>();
+    /** Cached rollup namespaces by object, scope, and visibility SQL text. */
+    readonly #rollupNamespaces = new Map<string, Namespace>();
 
     /** Derive served types' relations: references, parents, children, attachments, join types. */
     constructor(served: readonly ObjectType[]) {
@@ -158,6 +170,47 @@ export class RelationGraph {
             }
         }
         this.relations = new Relations(tables);
+    }
+
+    /** Build or reuse an object's rollup namespace for a scope and per-table visibility map. */
+    namespace(
+        object: ObjectType,
+        scope: string,
+        readable: ReadonlyMap<Table, SQL>,
+        dialect: Dialect,
+    ): Namespace {
+        // key the namespace by object, scope, and each rollup table's visibility SQL and parameters
+        const keySegments: string[] = [object.table[TABLE].sqlName, scope];
+        for (const [table, visible] of readable) {
+            const rendered = render(visible, dialect);
+            keySegments.push(
+                table[TABLE].sqlName,
+                rendered.text,
+                rendered.parameters.length === 0 ? "" : JSON.stringify(rendered.parameters),
+            );
+        }
+        const key = keySegments.join("\0");
+        const cached = this.#rollupNamespaces.get(key);
+        if (cached !== undefined) {
+            return cached;
+        }
+
+        // build the namespace once and cache it with a bounded map size
+        const namespace = this.relations.namespace(object.table, object.rollups, (table, path) => {
+            const visible = present(
+                readable.get(table),
+                `the readable rows of ${table[TABLE].name}`,
+            );
+            const scopes = path.kind === "key" && path.column === "scope" ? "every" : [scope];
+
+            return sql`${Condition.render(sync.Node.scoped(scopes), table)} AND ${visible}`;
+        });
+        if (this.#rollupNamespaces.size >= ROLLUP_NAMESPACE_CACHE_LIMIT) {
+            this.#rollupNamespaces.clear();
+        }
+        this.#rollupNamespaces.set(key, namespace);
+
+        return namespace;
     }
 
     /** Compile object queries of a scope chain, nearest first, into queries of their tables. */

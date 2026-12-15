@@ -35,7 +35,6 @@ import {
     type RelationalQueryBuilder,
     type InsertRecord,
     type SelectRecord,
-    sql,
 } from "@destack/db";
 import { type RowChange, type Snapshot, Transaction } from "@destack/db/database";
 import type { Audience } from "@destack/sync/dataflow";
@@ -1036,19 +1035,14 @@ export class MethodCall<
             ),
         );
 
-        // roll up readable rows in scope
-        const namespace = relations.namespace(object.table, object.rollups, (table, path) => {
-            const visible = present(
-                readable.get(table),
-                `the readable rows of ${table[TABLE].name}`,
-            );
-            const scopes = path.kind === "key" && path.column === "scope" ? "every" : [this.scope];
-
-            return sql`${Condition.render(sync.Node.scoped(scopes), table)} AND ${visible}`;
-        });
-
-        // read the object with its rollups by key
+        // roll up readable rows in scope, reusing the cached namespace so Snapshot.row hits PreparedQueryCache
         const view = reader instanceof Transaction ? reader.view() : reader;
+        const namespace = this.relations.namespace(
+            object,
+            this.scope,
+            readable,
+            view.database.dialect,
+        );
 
         return (await view.row(object.table, { id }, namespace)) ?? undefined;
     }

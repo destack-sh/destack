@@ -58,6 +58,19 @@ export type FindResult<
 
 /** Nest an item's includes beside its row as its relations read, without aggregate includes. */
 export function nestItem(item: Item, query: Query): FindResult {
+    // return the row directly when no relations were included
+    let hasIncludes = false;
+    for (const name in item.with) {
+        if (Object.hasOwn(item.with, name)) {
+            hasIncludes = true;
+            break;
+        }
+    }
+    if (!hasIncludes) {
+        return item.row;
+    }
+
+    // copy the row and attach each included relation
     return {
         ...item.row,
         ...Object.fromEntries(
