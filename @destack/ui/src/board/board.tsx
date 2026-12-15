@@ -1632,7 +1632,7 @@ export function Board(properties: BoardProperties): JSX.Element {
             // follow the focus off the cards onto another control inside the board
             const target = event.target instanceof Element ? event.target : null;
             if (target?.closest("[data-slot=board-item]") === null) {
-                board.focus.focusAway();
+                board.focus.leave();
             }
         },
     };

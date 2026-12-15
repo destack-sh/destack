@@ -208,8 +208,8 @@ export class Focus<Key> {
         }
     }
 
-    /** Follow the DOM focus moving to a control inside the collection, none of its items. */
-    focusAway(): void {
+    /** Leave the collection's items, as the DOM focus moving elsewhere or closing a menu does. */
+    leave(): void {
         this.#setFocusedWithin(false);
     }
 
