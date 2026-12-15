@@ -168,7 +168,11 @@ function useParameters<State extends schema.Object>(
                 read({ ...objects, ...Object.fromEntries(found) }),
             );
         },
-        { equals: (before, after) => canonicalize(before) === canonicalize(after) },
+        // NOTE #Suspicious: a mounted read compared before its first value; no test shows it yet
+        {
+            equals: (before, after) =>
+                before !== undefined && canonicalize(before) === canonicalize(after),
+        },
     );
 }
 
