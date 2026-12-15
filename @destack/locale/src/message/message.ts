@@ -121,6 +121,12 @@ export function verbatim(strings: TemplateStringsArray, ...parts: readonly unkno
     return String.raw({ raw: strings }, ...parts);
 }
 
+/** A shared UTF-8 encoder for message identification. */
+const ENCODER = new TextEncoder();
+
+/** Cached 64-bit FNV-1a identifiers keyed by `${context}\0${source}`. */
+const IDENTIFIED = new Map<string, string>();
+
 /** The messages a package writes, on a copy of the package's shape so it stays as it is. */
 export const Message = Object.assign(definition.Message.extend({}), {
     /** Build a message of a module's package from a template's text and interpolations. */
@@ -171,12 +177,20 @@ export const Message = Object.assign(definition.Message.extend({}), {
 
     /** Identify a message by its source and context: a 64-bit FNV-1a hash in base 36. */
     identify(source: string, context: string): string {
+        // reuse the cached identifier when this context and source were hashed before
+        const key = `${context}\u0000${source}`;
+        const cached = IDENTIFIED.get(key);
+        if (cached !== undefined) {
+            return cached;
+        }
         let hash = 0xcbf29ce484222325n;
-        for (const byte of new TextEncoder().encode(`${context}\u0000${source}`)) {
+        for (const byte of ENCODER.encode(key)) {
             hash = BigInt.asUintN(64, (hash ^ BigInt(byte)) * 0x100000001b3n);
         }
+        const id = hash.toString(36);
+        IDENTIFIED.set(key, id);
 
-        return hash.toString(36);
+        return id;
     },
 });
 
