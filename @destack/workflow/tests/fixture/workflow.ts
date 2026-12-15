@@ -49,7 +49,7 @@ export const bob = principal.user.reference(
     schema.identifier("user").parse("user-01996ab0-0000-7000-8000-000000000101"),
 );
 
-/** An agent installed in the space, which people let act for them. */
+/** An agent installed in the space, acting for people who let it. */
 export function agentOf(spaceId: string): Subject {
     return principal.installation.reference(spaceId, "installation-agent");
 }
@@ -106,7 +106,7 @@ const servedNote = note.implement({
     },
 });
 
-/** The notes application's package, which clients call for notes. */
+/** The notes application's package, called by clients for notes. */
 export const notesPackage = Package.of(note.package, { objects: [note] });
 
 /** A space serving notes, the workflow package and a workflow, on a simulated clock. */
@@ -119,11 +119,11 @@ export interface TestWorkflow {
     readonly simulation: Simulation;
     /** The world the space's store runs in. */
     readonly environment: Environment;
-    /** Send a request to the notes package below its path, as its mounts answer it. */
+    /** Send a request to the notes package below its path. */
     readonly fetch: (request: Request) => Promise<Response>;
     /** Call the space's objects as a subject, such as a workflow's runs. */
     readonly objects: (subject: Subject) => ObjectConnection;
-    /** Let a delegate act for a person, as the person grants at the universe. */
+    /** Let a delegate act for a person, granted at the universe. */
     readonly grant: (
         delegator: Subject,
         delegate: Subject,
@@ -197,7 +197,7 @@ export async function openServed<Input, Output>(
     });
     onTestFinished(() => universal[Symbol.asyncDispose]());
 
-    // serve the notes application at its installation in the space, which runs the workflows
+    // serve the notes application at its installation in the space, the runner of the workflows
     const spaceId = Identifier.create("space", universal.environment);
     const scope = principal.space.reference(Scope.universe.id, spaceId);
     const context = await testServerContext(note.package, spaceId, universal.environment);
@@ -245,7 +245,7 @@ export async function openServed<Input, Output>(
     });
     onTestFinished(() => served[Symbol.asyncDispose]());
 
-    // record the installation in the space, as installing it does
+    // record the installation in the space
     const at = served.environment.clock.now();
     await served.database.transaction(async (transaction) =>
         transaction.insert(installation.table).values(
@@ -256,6 +256,7 @@ export async function openServed<Input, Output>(
                     scope: spaceId,
                     name: context.name,
                     packageId: note.package.id,
+                    trust: "untrusted",
                     createdAt: at,
                     updatedAt: at,
                     createdBy: Subject.object(scope),
@@ -349,7 +350,7 @@ export async function openServed<Input, Output>(
         return rows;
     };
 
-    // start a run as the space, which serves the workflow
+    // start a run as the space, the server of the workflow
     const start = async (call: (spaceId: string) => Call) => {
         const [started] = await served.store.mutate(
             served.store.as(workflow.run),
