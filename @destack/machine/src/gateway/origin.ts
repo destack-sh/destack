@@ -335,7 +335,8 @@ export class Origin {
             opened.searchParams.set(HOST_PARAMETER, url.origin);
         }
 
-        // launch a view of this space as the page's person, deciding how the page runs it
+        // launch a view of this space as the page's person, deciding how the page runs it:
+        //  framed for a page that runs another build than the one served now, until it reloads
         const { visitor } = page;
         const isHere = located.placement.space === this.#space.id;
         let isolation: ViewIsolation = "frame";
@@ -358,7 +359,8 @@ export class Origin {
                 spaceId: this.#space.id,
                 installation: view.installation,
             });
-            isolation = await this.#isolation(page, found);
+            const isCurrent = url.searchParams.get(BUILD_PARAMETER) === page.image;
+            isolation = isCurrent ? await this.#isolation(page, found) : "frame";
         }
         const location = opened.href;
         const headers = { "cache-control": "no-store" };

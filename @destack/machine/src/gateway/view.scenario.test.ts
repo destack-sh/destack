@@ -10,7 +10,14 @@ import { ObjectReference, Scope } from "@destack/sync";
 import { nth, present, schema } from "@destack/schema";
 import { setting } from "@destack/setting/object";
 import { expect, refusal, test } from "@destack/test";
-import { SCENARIO_VIEW, Opened, OpenPath, ViewAddress, ViewContext } from "@destack/view/declare";
+import {
+    BUILD_PARAMETER,
+    SCENARIO_VIEW,
+    Opened,
+    OpenPath,
+    ViewAddress,
+    ViewContext,
+} from "@destack/view/declare";
 import { SESSION_COOKIE } from "./origin.ts";
 import { TestViewBuild } from "./test/view.ts";
 import {
@@ -38,6 +45,9 @@ import {
     MODULE_PREFIX,
     CHUNK_PATH,
 } from "./test/origin.ts";
+
+/** A build digest no page of the space runs, as a page from before an update names. */
+const STALE_BUILD = "0".repeat(64);
 
 /** How often to look for a notarization in the machine's directory, in simulated milliseconds. */
 const NOTARIZED_POLL = 50;
@@ -249,19 +259,24 @@ test("mount a notarized release in the page, framing the rest", async () => {
         .loose()
         .parse(await described.json());
 
-    // open the board, and read its package module and own module at the page's origin
-    const open = async () => {
-        const opening = await page.fetch(
-            new Request(`${page.origin}${OpenPath.of(address)}`, {
+    // open the board from the page's build, and read its package module and own module there
+    const loaded = ViewContext.parse(
+        await contextOf(await page.fetch(new Request(`${page.origin}/`))),
+    );
+    const opening = (build: string) =>
+        page.fetch(
+            new Request(`${page.origin}${OpenPath.of(address)}&${BUILD_PARAMETER}=${build}`, {
                 headers: { accept: "application/json" },
             }),
         );
+    const open = async () => {
+        const decided = await opening(loaded.build);
         const packaged = await page.fetch(
             new Request(`${page.origin}${OriginPath.chunk}/${PackageModule.file(tasks.id)}`),
         );
         const entered = await page.fetch(new Request(`${page.origin}${module}`));
 
-        return [Opened.parse(await opening.json()).isolation, packaged.status, entered.status];
+        return [Opened.parse(await decided.json()).isolation, packaged.status, entered.status];
     };
     const before = await open();
 
@@ -283,16 +298,19 @@ test("mount a notarized release in the page, framing the rest", async () => {
     };
     await settled(true);
     const mounted = await open();
+    const stale = Opened.parse(await (await opening(STALE_BUILD)).json()).isolation;
 
     // delete the notarization again, until the machine's directory drops it
     await accounts.notarization.delete({ id: notarized.id });
     await settled(false);
     const revoked = await open();
 
-    // frame the release and hide its files unless notarized, else mount it and serve its files
-    expect({ before, mounted, revoked }).toEqual({
+    // frame the release and hide its files unless notarized, else mount it and serve its files,
+    //  framing it for a page that runs another build
+    expect({ before, mounted, stale, revoked }).toEqual({
         before: ["frame", 404, 404],
         mounted: ["mount", 200, 200],
+        stale: "frame",
         revoked: ["frame", 404, 404],
     });
 });
