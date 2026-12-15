@@ -272,7 +272,7 @@ test("call cards from the command line", async () => {
             "Usage: destack <command>",
             "",
             "  you       login  logout  whoami  status  mcp  self  completion",
-            "  spaces    switch",
+            "  spaces    switch  search",
             "  apps      install  uninstall  purge  open  plan  approve  reject",
             "  share     share  invited  accept",
             "  build     new  add  remove  update  dev  check  fix  test  build  publish  git",
