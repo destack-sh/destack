@@ -1,18 +1,8 @@
 import { state } from "@destack/theme/state";
 import * as style from "@destack/style";
-import { media } from "@destack/style/media.stylex";
-import {
-    color,
-    icon,
-    motion,
-    radius,
-    size,
-    space,
-    stroke,
-    weight,
-    swatch,
-} from "@destack/theme/tokens.stylex";
+import { icon, motion } from "@destack/theme/tokens.stylex";
 import { text } from "@destack/theme/text";
+import { button, buttonColors, buttonSizes, buttonSquares } from "@destack/theme/button";
 import {
     createEffect,
     createSignal,
@@ -135,34 +125,9 @@ const appear = style.keyframes({
 
 /** The styles every button shares. */
 const styles = style.create({
-    // lay out the icon and words, the icon at the theme's size
-    button: {
+    // set the icon at the theme's size
+    icon: {
         [icons.size]: icon.base,
-        display: "inline-flex",
-        flexShrink: 0,
-        verticalAlign: "middle",
-        alignItems: "center",
-        justifyContent: "center",
-        gap: space[2],
-        borderWidth: stroke.border,
-        borderColor: "transparent",
-        borderRadius: radius[3],
-        fontWeight: weight.medium,
-        whiteSpace: "nowrap",
-        cursor: "pointer",
-        transitionProperty:
-            "color, background-color, border-color, outline-color, opacity, transform",
-        transitionDuration: motion.durationShort,
-        transitionTimingFunction: motion.easingStandard,
-    },
-    round: {
-        borderRadius: radius.full,
-    },
-    // set a link in the line it sits in, as text
-    flush: {
-        height: "auto",
-        paddingInline: 0,
-        verticalAlign: "baseline",
     },
     busy: {
         position: "relative",
@@ -196,71 +161,6 @@ const styles = style.create({
         animationTimingFunction: motion.easingStandard,
         animationFillMode: "both",
     },
-});
-
-/** The colors of each variant. */
-const variants = style.create({
-    default: {
-        backgroundColor: {
-            default: swatch.accentSolid,
-            ":hover": {
-                default: null,
-                [media.hover]: `color-mix(in oklab, ${swatch.accentSolid} 90%, transparent)`,
-            },
-        },
-        color: swatch.accentLabel,
-    },
-    destructive: {
-        backgroundColor: {
-            default: swatch.destructiveSolid,
-            ":hover": {
-                default: null,
-                [media.hover]: `color-mix(in oklab, ${swatch.destructiveSolid} 90%, transparent)`,
-            },
-        },
-        color: swatch.destructiveLabel,
-        outlineColor: `color-mix(in oklab, ${swatch.destructiveSolid} 40%, transparent)`,
-    },
-    outline: {
-        color: color.foreground,
-        borderColor: color.input,
-    },
-    secondary: {
-        backgroundColor: {
-            default: color.muted,
-            ":hover": {
-                default: null,
-                [media.hover]: `color-mix(in oklab, ${color.muted} 80%, transparent)`,
-            },
-        },
-        color: color.foreground,
-    },
-    ghost: {
-        color: color.foreground,
-    },
-    link: {
-        backgroundColor: "transparent",
-        color: swatch.accentText,
-        textDecoration: {
-            default: "none",
-            ":hover": { default: null, [media.hover]: "underline" },
-        },
-        textUnderlineOffset: "0.25em",
-    },
-});
-
-/** The height and padding of each size, the border counted inside the padding. */
-const sizes = style.create({
-    sm: { height: size[1], paddingInline: `calc(${space.controlSm} - ${stroke.border})` },
-    default: { height: size[2], paddingInline: `calc(${space.controlBase} - ${stroke.border})` },
-    lg: { height: size[3], paddingInline: `calc(${space.controlLg} - ${stroke.border})` },
-});
-
-/** The square of each size, for a button showing only its icon. */
-const squares = style.create({
-    sm: { width: size[1], height: size[1], paddingInline: 0 },
-    default: { width: size[2], height: size[2], paddingInline: 0 },
-    lg: { width: size[3], height: size[3], paddingInline: 0 },
 });
 
 /** The look of a button, from most to least prominent. */
@@ -299,12 +199,13 @@ function buttonVariants(look: ButtonLook): style.Styles {
         state.disabled,
         state.press,
         HOVER_VARIANTS.has(look.variant) && state.hover,
-        styles.button,
-        variants[look.variant],
-        sizes[look.size],
-        look.variant === "link" && styles.flush,
-        look.shape === "round" && styles.round,
-        look.isIconOnly && squares[look.size],
+        button.base,
+        styles.icon,
+        buttonColors[look.variant],
+        buttonSizes[look.size],
+        look.variant === "link" && button.flush,
+        look.shape === "round" && button.round,
+        look.isIconOnly && buttonSquares[look.size],
     ];
 }
 
@@ -366,7 +267,7 @@ export const Button = Object.assign(
             };
 
             // mark the part and give it its styles with the caller's last, a tooltip's attributes first
-            const button = (attributes: RenderAttributes): JSX.Element =>
+            const pressable = (attributes: RenderAttributes): JSX.Element =>
                 renderElement(
                     "button",
                     "button",
@@ -421,7 +322,7 @@ export const Button = Object.assign(
             // name an icon by its label in a hint
             return (
                 <Hint text={properties.isIconOnly ? properties["aria-label"] : undefined}>
-                    {button}
+                    {pressable}
                 </Hint>
             );
         },
