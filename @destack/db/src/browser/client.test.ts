@@ -187,3 +187,23 @@ onSqlite("copy one migrated template into each empty database, each with its own
     }
     expect(positions[0]).toBe(positions[1]);
 });
+
+onSqlite("throw a failed step without a console warning", async () => {
+    // open an in-memory database with one row, watching the console
+    const world = testSimulation().environment("test");
+    const client = await WasmClient.memory(world);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    onTestFinished(() => warn.mockRestore());
+    await client.run("CREATE TABLE note (id TEXT PRIMARY KEY)", []);
+    await client.run("INSERT INTO note (id) VALUES (?)", ["a"]);
+
+    // insert the row again: the step throws, which carries the failure alone
+    const inserted = client.run("INSERT INTO note (id) VALUES (?)", ["a"]);
+    await expect(inserted).rejects.toMatchObject({
+        name: "SQLite3Error",
+        message:
+            "SQLITE_CONSTRAINT_PRIMARYKEY: sqlite3 result code 1555: UNIQUE constraint failed: note.id",
+        resultCode: 1555,
+    });
+    expect(warn.mock.calls).toEqual([]);
+});

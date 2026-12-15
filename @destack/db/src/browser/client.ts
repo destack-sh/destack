@@ -26,6 +26,9 @@ const WAL_PAGES = 1000;
 /** How long commits rest before the log moves into the file, past the gaps between keystrokes. */
 const CHECKPOINT_REST_MILLISECONDS = 250;
 
+/** The start of the warning SQLite's statement API logs for a failed step before it throws. */
+const STEP_WARNING = "sqlite3_step() rc=";
+
 /** Statements over one SQLite WebAssembly database, prepared once per text. */
 export class WasmQuery implements SqliteQueryClient {
     /** The most values one statement binds, as SQLite binds by default. */
@@ -189,7 +192,18 @@ export class WasmClient extends WasmQuery implements SqliteImageClient {
 
     /** Read the realm's SQLite runtime, loading it at the first database. */
     static #sqlite(environment: DatabaseEnvironment): ReturnType<typeof init> {
-        WasmClient.#runtime ??= environment.scheduler.run(() => init());
+        WasmClient.#runtime ??= environment.scheduler.run(async () => {
+            // load the runtime, leaving a failed step to the error it throws, which callers catch
+            const sqlite = await init();
+            const { warn } = sqlite.config;
+            sqlite.config.warn = (...parts: unknown[]) => {
+                if (parts[0] !== STEP_WARNING) {
+                    warn(...parts);
+                }
+            };
+
+            return sqlite;
+        });
 
         return WasmClient.#runtime;
     }
