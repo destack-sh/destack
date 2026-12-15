@@ -277,12 +277,17 @@ export function toJsonSchemas(
     const prefixes = new Map<string, string>();
     for (const [name, each] of Object.entries(schemas)) {
         const { $defs = {}, $schema: _schema, ...description } = toJsonSchema(each, registry);
+        const definitions = Object.entries($defs);
+        if (definitions.length === 0) {
+            described.push([name, description]);
+            continue;
+        }
         const defined = canonicalize($defs);
         const prefix = prefixes.get(defined) ?? name;
         described.push([name, prefixReferences(description, prefix)]);
         if (!prefixes.has(defined)) {
             prefixes.set(defined, prefix);
-            for (const [part, own] of Object.entries($defs)) {
+            for (const [part, own] of definitions) {
                 if (typeof own === "boolean") {
                     throw new TypeError(`schema '${name}' is invalid: defines a boolean part`);
                 }
@@ -374,11 +379,9 @@ class Definitions {
             once.seen.add(text);
         }
 
-        // count its subschemas
-        mapSubschemas(node, (child) => {
+        // count its subschemas without cloning
+        visitSubschemas(node, (child) => {
             this.#count(child, counts, once);
-
-            return child;
         });
     }
 
@@ -388,30 +391,73 @@ class Definitions {
     }
 }
 
-/** Rewrite each subschema of a node, leaving data such as `const` and `enum`. */
-function mapSubschemas(node: JsonSchema, map: (child: JsonSchema) => JsonSchema): JsonSchema {
-    return Object.fromEntries(
-        Object.entries(node).map(([keyword, value]) => {
-            // map subschemas by name, in a list, or alone
-            if (SCHEMA_MAPS.has(keyword) && isNode(value)) {
-                const mapped = Object.entries(value).map(([name, child]) => [
-                    name,
-                    isNode(child) ? map(child) : child,
-                ]);
-
-                return [keyword, Object.fromEntries(mapped)];
-            } else if (SCHEMA_LISTS.has(keyword) && Array.isArray(value)) {
-                return [
-                    keyword,
-                    value.map((child: unknown) => (isNode(child) ? map(child) : child)),
-                ];
-            } else if (SCHEMA_VALUES.has(keyword) && isNode(value)) {
-                return [keyword, map(value)];
-            } else {
-                return [keyword, value];
+/** Visit each subschema of a node without allocating, leaving data such as `const` and `enum`. */
+function visitSubschemas(node: JsonSchema, visit: (child: JsonSchema) => void): void {
+    for (const keyword of Object.keys(node)) {
+        const value = node[keyword];
+        // visit subschemas by name, in a list, or alone
+        if (SCHEMA_MAPS.has(keyword) && isNode(value)) {
+            for (const name of Object.keys(value)) {
+                const child = value[name];
+                if (isNode(child)) {
+                    visit(child);
+                }
             }
-        }),
-    );
+        } else if (SCHEMA_LISTS.has(keyword) && Array.isArray(value)) {
+            for (const child of value) {
+                if (isNode(child)) {
+                    visit(child);
+                }
+            }
+        } else if (SCHEMA_VALUES.has(keyword) && isNode(value)) {
+            visit(value);
+        }
+    }
+}
+
+/** Rewrite each subschema of a node, cloning only when a child changes. */
+function mapSubschemas(node: JsonSchema, map: (child: JsonSchema) => JsonSchema): JsonSchema {
+    // rewrite subschemas lazily so unchanged subtrees keep their original object identity
+    let copy: Record<string, unknown> | undefined;
+    for (const keyword of Object.keys(node)) {
+        const value = node[keyword];
+        let next: unknown = value;
+        if (SCHEMA_MAPS.has(keyword) && isNode(value)) {
+            let mapped: Record<string, unknown> | undefined;
+            for (const name of Object.keys(value)) {
+                const child = value[name];
+                const updated = isNode(child) ? map(child) : child;
+                if (updated !== child) {
+                    mapped ??= { ...value };
+                    mapped[name] = updated;
+                }
+            }
+            if (mapped !== undefined) {
+                next = mapped;
+            }
+        } else if (SCHEMA_LISTS.has(keyword) && Array.isArray(value)) {
+            let mapped: unknown[] | undefined;
+            for (let index = 0; index < value.length; index++) {
+                const child: unknown = value[index];
+                const updated = isNode(child) ? map(child) : child;
+                if (updated !== child) {
+                    mapped ??= value.slice();
+                    mapped[index] = updated;
+                }
+            }
+            if (mapped !== undefined) {
+                next = mapped;
+            }
+        } else if (SCHEMA_VALUES.has(keyword) && isNode(value)) {
+            next = map(value);
+        }
+        if (next !== value) {
+            copy ??= { ...node };
+            copy[keyword] = next;
+        }
+    }
+
+    return copy ?? node;
 }
 
 /** Report whether a value is a JSON Schema node: a plain object. */
