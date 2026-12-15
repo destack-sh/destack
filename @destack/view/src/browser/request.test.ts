@@ -31,8 +31,8 @@ test("store the person's profile, and every scope's settings and relationships",
         visitor: typeNames(DeviceRole.objects(view.objects, DeviceRole.played(undefined))),
         person: typeNames(DeviceRole.objects(view.objects, DeviceRole.played(device))),
     }).toEqual({
-        visitor: ["relationship", "setting", "device-setting", "selection"],
-        person: ["setting", "device-setting", "selection", "user", "relationship"],
+        visitor: ["relationship", "setting", "device-setting"],
+        person: ["setting", "device-setting", "user", "relationship"],
     });
 });
 

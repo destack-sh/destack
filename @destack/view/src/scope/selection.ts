@@ -1,9 +1,7 @@
-import { selection } from "@destack/object";
-import type { ObjectReference } from "@destack/sync";
-import { ViewContext } from "../declare/context.ts";
-import { useEnvironment, useView } from "../page/context.ts";
+import { ObjectReference } from "@destack/sync";
+import { LocationState } from "../location/location.ts";
+import { useEnvironment } from "../page/context.ts";
 import { type Accessor, createMemo, createSignal, onCleanup } from "../solid/reactive.ts";
-import { useClient, useQuery } from "./query.ts";
 
 /** A history entry's selection, as the entry's app writes it and its panels read it. */
 export interface SelectionState {
@@ -17,22 +15,22 @@ export interface SelectionState {
 export function useSelection(): SelectionState {
     // follow the entry the page shows, which a panel's shell sends as its tab's
     const { navigation } = useEnvironment();
-    const [entry, setEntry] = createSignal(navigation.currentEntry.key, { ownedWrite: true });
-    const listening = navigation.on((change) => setEntry(change.entry.key));
+    const [entry, setEntry] = createSignal(navigation.currentEntry, { ownedWrite: true });
+    const listening = navigation.on((change) => setEntry(change.entry));
     onCleanup(() => listening[Symbol.dispose]());
 
-    // follow the entry's selection through the person's scope, which keeps it on the page's device
-    const view = useView();
-    const client = useClient({ selection }, { scope: () => ViewContext.scope(view(), "user") });
-    const found = useQuery(() =>
-        client.selection.findMany({ where: { entry: entry() }, limit: 1 }),
-    );
-    const row = createMemo(() => found()[0]);
+    // read the entry's selection, anew only when it selects other objects
+    const items = createMemo(() => LocationState.read(entry()).selection, {
+        equals: (one, other) =>
+            one.length === other.length &&
+            one.every((each, index) => ObjectReference.isSame(each, other[index])),
+    });
 
-    // write the selection of the entry shown now
-    const select = (items: readonly ObjectReference[]): void => {
-        client.selection.set({ entry: entry(), items: [...items] });
+    // write the selection into the entry shown now
+    const select = (selected: readonly ObjectReference[]): void => {
+        const current = LocationState.read(navigation.currentEntry);
+        navigation.updateCurrentEntry({ state: { ...current, selection: [...selected] } });
     };
 
-    return { items: () => row()?.items ?? [], select };
+    return { items, select };
 }

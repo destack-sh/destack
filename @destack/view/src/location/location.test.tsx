@@ -251,6 +251,7 @@ test("keep the objects a path alone opens in its entry, rendering its screen onc
                     id,
                 },
             },
+            selection: [],
         });
     expect({ renders, url: tab.navigation.currentEntry.url }).toEqual({
         renders: 1,

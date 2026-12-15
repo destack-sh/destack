@@ -9,12 +9,27 @@ import type { Screen, ScreenArguments, ScreenParameters, View } from "../declare
 import { ViewError } from "../error/error.ts";
 import { useEnvironment, useMount, ViewHost } from "../page/context.ts";
 
-/** The state a history entry of a view keeps: the objects its path addresses, by parameter. */
-export const LocationState = schema.object({
-    /** The objects, by the name of the screen parameter addressing each. */
-    objects: schema.record(schema.string(), ObjectReference),
-});
-/** The state a history entry of a view keeps: the objects its path addresses, by parameter. */
+/** The most objects one entry selects: a large canvas whole, about 1 MB of references. */
+const SELECTION_LENGTH = 10_000;
+
+/** The state of a view's history entry: the objects its path addresses, and the selection. */
+export const LocationState = Object.assign(
+    schema.object({
+        /** The objects, by the name of the screen parameter addressing each. */
+        objects: schema.record(schema.string(), ObjectReference),
+        /** The objects the person selects in the entry, in the order they selected them. */
+        selection: schema.array(ObjectReference).max(SELECTION_LENGTH),
+    }),
+    {
+        /** Read an entry's state, empty for an entry without state. */
+        read(entry: NavigationEntry): LocationState {
+            return entry.state === undefined || entry.state === null
+                ? { objects: {}, selection: [] }
+                : LocationState.parse(entry.state);
+        },
+    },
+);
+/** The state of a view's history entry: the objects its path addresses, and the selection. */
 export type LocationState = schema.Infer<typeof LocationState>;
 
 /** The address of a view's page: its path, screen, texts, objects and state. */
@@ -116,7 +131,7 @@ export function useLocation<State extends schema.Object>(
         // take the texts and the entry's objects
         const texts = present(ViewScreen.match(screen, path), `the texts of '${path}'`);
 
-        return { path, screen, texts, objects: entryObjects(entry), state };
+        return { path, screen, texts, objects: LocationState.read(entry).objects, state };
     };
 
     // follow each history entry in the browser, and the requested one on the server
@@ -181,8 +196,13 @@ export function useLocation<State extends schema.Object>(
         const { href, objects, isSameParameters } = untrack(() => locate(destination));
         const history = options.history ?? (isSameParameters ? "replace" : "push");
 
-        // move, the entry keeping the objects it addresses so reading it needs no lookup
-        navigation.navigate(href, { history, state: { objects } satisfies LocationState });
+        // move with the objects the path addresses, and on a replace with the selection
+        const current = LocationState.read(navigation.currentEntry);
+        const selection = history === "replace" ? current.selection : [];
+        navigation.navigate(href, {
+            history,
+            state: { objects, selection } satisfies LocationState,
+        });
     };
     const navigate = Object.assign(move, {
         href: <Declared extends ScreenParameters>(destination: ViewDestination<State, Declared>) =>
@@ -202,11 +222,4 @@ function objectTexts(
             ? [{ name, type: parameter, text: present(texts[name], `the text of '${name}'`) }]
             : [],
     );
-}
-
-/** Read the objects an entry keeps, none without state. */
-function entryObjects(entry: NavigationEntry): Readonly<Record<string, ObjectReference>> {
-    return entry.state === undefined || entry.state === null
-        ? {}
-        : LocationState.parse(entry.state).objects;
 }

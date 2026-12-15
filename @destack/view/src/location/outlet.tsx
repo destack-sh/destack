@@ -83,8 +83,9 @@ export function Outlet<State extends schema.Object>(
             const kept = untrack(location);
             const addressed = kept.screen.objects(values);
             if (Object.keys(addressed).some((name) => kept.objects[name] === undefined)) {
-                const state = { objects: addressed } satisfies LocationState;
-                navigation.navigate(navigation.currentEntry.url, { history: "replace", state });
+                const current = LocationState.read(navigation.currentEntry);
+                const state = { ...current, objects: addressed } satisfies LocationState;
+                navigation.updateCurrentEntry({ state });
             }
         });
     });

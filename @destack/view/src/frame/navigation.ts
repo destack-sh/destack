@@ -74,6 +74,12 @@ export class FrameNavigation implements Navigation {
         this.#shell.navigate(this.#path(url), options.history ?? "push", state);
     }
 
+    /** Ask the shell to replace the current entry's state at the same path and key. */
+    updateCurrentEntry(options: { readonly state: unknown }): void {
+        const state = LocationState.parse(options.state);
+        this.#shell.navigate(this.#path(this.#entry.url), "replace", state);
+    }
+
     /** Load a URL as a new document, through the page's own navigation. */
     assign(url: string): void {
         this.#page.assign(url);
