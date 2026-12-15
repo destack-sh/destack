@@ -104,11 +104,12 @@ const styles = style.create({
         minHeight: 0,
         position: "relative",
     },
+    // line up each row's first icon with the header's
     viewport: {
         flexGrow: 1,
         minHeight: 0,
         maxHeight: "none",
-        paddingInline: space[2],
+        paddingInline: `calc(${space[4]} - ${space.rowInset})`,
         paddingBlockStart: space[2],
         paddingBlockEnd: space[8],
     },

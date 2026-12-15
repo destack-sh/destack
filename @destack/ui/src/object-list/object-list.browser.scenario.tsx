@@ -20,7 +20,7 @@ export const objectListAlignControls = defineScenario({
                     starts: {
                         css: "[data-slot=object-list-group-check], [data-slot=object-list-group-band] > button svg, [data-slot=object-list-item-check]",
                     },
-                    is: [373, 373, 373, 373, 373, 373, 373, 373, 373, 373, 373],
+                    is: [369, 369, 369, 369, 369, 369, 369, 369, 369, 369, 369],
                 },
             ],
         },
