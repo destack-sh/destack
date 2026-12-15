@@ -16,7 +16,7 @@ import type { Installations } from "../object/installations.ts";
 import type { user } from "../object/user.ts";
 import { AccountError } from "../error/error.ts";
 
-/** Implement spaces, each installing the platform's installations unless given others. */
+/** Implement spaces, each installing the platform's installations. */
 export function implementSpace(
     installations: Installations,
     entitlement: (accountId: Identifier<"account">) => Entitlement,
@@ -113,7 +113,7 @@ async function create(
     installations: Installations,
     entitlement: (accountId: Identifier<"account">) => Entitlement,
 ): Promise<ResultOf<typeof space, "create">> {
-    // create the space with its installations, the platform's by default
+    // create the space with the platform's installations
     const accountId = schema.identifier("account").parse(context.scope);
     const spaceId = space.identifier(context.id);
     const { machine: chosen, role } = context.input;
@@ -134,10 +134,7 @@ async function create(
     }
     const created = await next(
         context.with({
-            input: {
-                ...context.input,
-                installations: context.input.installations ?? installations,
-            },
+            input: { ...context.input, installations },
         }),
     );
 
