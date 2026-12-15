@@ -473,14 +473,17 @@ test("stop a follow between values", async () => {
     const stopping = new AbortController();
     const live = client.card.findMany({}).subscribe();
     const state = QueryState.of(live, live.ready, card, stopping.signal);
-    const first = await state.first;
+    const errors: unknown[] = [];
+    const first = await new Promise<readonly unknown[]>((resolve) => {
+        state.subscribe({ next: resolve, error: (error) => void errors.push(error) });
+    });
 
     // stop the reader
     stopping.abort(new DOMException("the reader stopped", "AbortError"));
     await yieldToEventLoop();
 
     // expect the follow to end without a failure
-    expect([first.length, state.failure()]).toEqual([1, undefined]);
+    expect([first.length, errors]).toEqual([1, []]);
 });
 
 test("hold an empty value until the replica has the query whole", async () => {
@@ -503,16 +506,23 @@ test("hold an empty value until the replica has the query whole", async () => {
         close: async () => {},
     };
     const state = QueryState.of(live, answered, card, new AbortController().signal);
+    let latest: readonly string[] | undefined;
+    state.subscribe({
+        next: (value) => (latest = value),
+        error: (error: unknown) => {
+            throw error;
+        },
+    });
 
     // read the value before the rows, after them and their removal, then once answered
     await yieldToEventLoop();
-    steps.push(state.latest()?.value);
+    steps.push(latest);
     show();
     await yieldToEventLoop();
-    steps.push(state.latest()?.value);
+    steps.push(latest);
     answer();
     await yieldToEventLoop();
-    steps.push(state.latest()?.value);
+    steps.push(latest);
 
     // expect no value for the early empty one, the rows through their removal, then none once answered
     expect(steps).toEqual([undefined, ["Apples"], []]);
