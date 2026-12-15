@@ -18,7 +18,7 @@ import {
     TestBrowser,
     OPERATOR_EMAIL,
     PersonSignIn,
-    HOME,
+    INSTALLATIONS,
     TestPerson,
     PLATFORM_HANDLE,
 } from "@destack/account/test";
@@ -32,7 +32,7 @@ import {
     type AccountReference,
     type RegionCode,
     machine,
-    type Home,
+    type Installations,
     Region,
 } from "@destack/account/object";
 import { AccessContext, Caller, principal } from "@destack/access";
@@ -119,8 +119,8 @@ export interface TestUniverseOptions {
     readonly distribution?: UniverseOptions["distribution"];
     /** The builds of the distribution's releases, none by default. */
     readonly layer?: UniverseOptions["layer"];
-    /** The app every space installs, the account fixture's by default. */
-    readonly home?: Home;
+    /** The packages every space installs, the account fixture's by default. */
+    readonly installations?: Installations;
     /** The migrated database it starts over, which the caller closes, a new one by default. */
     readonly storage?: TestDatabase;
     /** The keys and sign-ins a template wrote over the given database, new ones by default. */
@@ -350,7 +350,7 @@ export class TestUniverse implements AsyncDisposable {
                 clients: [],
                 handle: PLATFORM_HANDLE,
                 domains: [],
-                home: options.home ?? HOME,
+                installations: options.installations ?? INSTALLATIONS,
                 hostnames: [],
                 machines: declared,
             },

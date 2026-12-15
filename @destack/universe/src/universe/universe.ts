@@ -331,7 +331,7 @@ export class Universe implements AsyncDisposable {
             accountServer({
                 universe: options.origin,
                 resolver: new DnsOverHttps((request) => network.fetch(request)),
-                home: definition.platform.home,
+                installations: definition.platform.installations,
                 signIn: signIn.promise,
                 entitlement,
                 entitlementWatches: Entitlement.watches,
