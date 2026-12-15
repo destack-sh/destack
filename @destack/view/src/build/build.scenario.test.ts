@@ -530,6 +530,7 @@ test("refuse server functions in browsers", async () => {
     ]);
 });
 
+// NOTE #Robustness: failed once among 24 parallel files, passing alone and its file whole
 test("serve views live", async () => {
     // serve the notes package and load its component, as a page does, in a world traced on failure
     await using simulation = testSimulation();

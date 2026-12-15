@@ -2,12 +2,13 @@ import { IconSheetName } from "@destack/icon";
 import type { Environment } from "@destack/environment";
 import { BrowserEnvironment } from "@destack/environment/browser";
 import type { Workload } from "@destack/object/workload";
-import { SOURCE_LOCALIZATION } from "@destack/locale";
+import { Catalog, Localization, LocaleTag, SOURCE_LOCALE } from "@destack/locale";
+import { TimeZone } from "@destack/schema";
 import { TelemetryScope } from "@destack/telemetry";
 import type { PageDeclarations } from "../page/view.ts";
-import type { StaticSite, View, ViewRender } from "../declare/view.ts";
+import type { Site, View, ViewRender } from "../declare/view.ts";
 import { HEAD_PLACEHOLDER, PageHead, RENDER_DEADLINE, RenderRequest } from "../declare/render.ts";
-import { type RouteTable, Site } from "../declare/site.ts";
+import { CATALOG_LIST, ROUTE_LIST, SiteRoute } from "../declare/site.ts";
 import { ViewError } from "../error/error.ts";
 import { createRequestEvent, createSSRResponse, renderToStream } from "@solidjs/web";
 import { ViewPage } from "./page.ts";
@@ -28,7 +29,7 @@ export class ViewServer {
     /** The server's environment, which each render gives its request's URL. */
     readonly environment: Environment;
     /** The view's pages module once loaded. */
-    #pages: Promise<StaticSite> | undefined;
+    #pages: Promise<Site> | undefined;
 
     /** Serve a static view, refusing an app. */
     constructor(view: View, declared: PageDeclarations, environment: Environment) {
@@ -71,27 +72,30 @@ export class ViewServer {
                     fetch: async (request) => {
                         const asked = RenderRequest.parse(await request.json());
 
-                        return await server(asked.view).serve(new Request(asked.url), asked.head);
+                        // NOTE #Incomplete: a view rendered on request has no catalogs yet
+                        return await server(asked.view).serve(
+                            new Request(asked.url),
+                            asked.head,
+                            [],
+                        );
                     },
                 },
             };
         };
     }
 
-    /** List the view's paths, not-found path and endpoint paths from its pages module. */
-    async routes(): Promise<RouteTable> {
-        const { paths, notFound, endpoints = {} } = await this.#loadPages();
-
-        return {
-            paths: [...paths],
-            ...(notFound === undefined ? {} : { notFound }),
-            endpoints: Object.keys(endpoints),
-        };
+    /** Plan the view's routes in the source locale and each one its own catalogs translate into. */
+    async routes(catalogs: readonly Catalog[]): Promise<SiteRoute[]> {
+        return SiteRoute.plan(this.render.origin, await this.#loadPages(), this.#locales(catalogs));
     }
 
-    /** Answer a request: an endpoint's file, else the page's HTML with its head or placeholder. */
-    async respond(request: Request, head: PageHead | null): Promise<Response> {
-        // answer an endpoint
+    /** Render a request in its path's locale: an endpoint's file, else the page with its head. */
+    async respond(
+        request: Request,
+        head: PageHead | null,
+        catalogs: readonly Catalog[],
+    ): Promise<Response> {
+        // render an endpoint
         const { view } = this.page;
         const { endpoints = {} } = await this.#loadPages();
         const endpoint = endpoints[new URL(request.url).pathname];
@@ -111,19 +115,24 @@ export class ViewServer {
         return await instruments.span(
             "destack.view.serve",
             { "destack.view.name": view.name },
-            async () => await this.#render(request, links),
+            async () => await this.#render(request, links, catalogs),
         );
     }
 
     /** Render a page whole, failing it once RENDER_DEADLINE passes. */
-    async #render(request: Request, links: string): Promise<Response> {
+    async #render(
+        request: Request,
+        links: string,
+        catalogs: readonly Catalog[],
+    ): Promise<Response> {
         // load the view's code and icon sheets together, so the page renders in one pass
         const { page } = this;
         const sheets = IconSheetName.options.map(async (sheet) => await page.icons.load(sheet));
         await Promise.all([page.preload(), ...sheets]);
-        const rendered = BrowserEnvironment.server(this.environment, request.url);
+        const { url, localization } = this.#localize(request.url, catalogs);
+        const rendered = BrowserEnvironment.server(this.environment, url);
         const sprite = new IconSpriteMarkup();
-        const root = page.root(rendered, sprite, SOURCE_LOCALIZATION);
+        const root = page.root(rendered, sprite, localization);
 
         // end the render at its deadline
         const { clock } = this.environment;
@@ -132,7 +141,7 @@ export class ViewServer {
 
         // render the page under the request, keeping its first failure
         const { provideRequestEvent } = await import("@solidjs/web/storage");
-        const event = createRequestEvent(request);
+        const event = createRequestEvent(new Request(url, request));
         let failure: { readonly error: unknown } | undefined;
         let html: string;
         try {
@@ -172,7 +181,7 @@ export class ViewServer {
         const linked = html.replace("</head>", `${links}</head>`);
         const document = `${DOCTYPE}${linked.replace("</body>", `${sprite.take()}</body>`)}`;
 
-        // answer a redirect the page set as it is, else the page with its status
+        // send a redirect the page set as it is, else the page with its status
         return await createSSRResponse(
             {
                 pipe: (target) => {
@@ -184,35 +193,91 @@ export class ViewServer {
         );
     }
 
-    /** Answer a static view's path as its site does: a route's render, a move, or not found. */
-    async serve(request: Request, head: PageHead): Promise<Response> {
-        // plan the site's routes on its origin, by the file each publishes
-        const routes = Site.routes(this.render.origin, await this.routes());
+    /** Serve a static view's path as its site does: a file's render, a move, or not found. */
+    async serve(request: Request, head: PageHead, catalogs: readonly Catalog[]): Promise<Response> {
+        // plan the view's routes by the file each renders to
+        const routes = await this.routes(catalogs);
         const files = new Map(routes.map((route) => [`/${route.path}`, route]));
 
-        // answer the path over the routes' files, as the site's host answers the prerendered ones
+        // resolve the path over the files, as the site's host resolves the prerendered ones
         const url = new URL(request.url);
-        const answer = new Site((path) => files.get(path)).resolve(url.pathname);
+        const resolution = SiteRoute.resolve(url.pathname, (path) => files.get(path));
         const missing = routes.find((route) => route.kind === "missing");
 
         // send a moved path to where it moved
-        if (answer?.kind === "redirect") {
-            const location = `${answer.path}${url.search}`;
+        if (resolution?.kind === "redirect") {
+            const location = `${resolution.path}${url.search}`;
 
             return new Response(null, { status: 307, headers: { location } });
         }
-        // render the route publishing the file
-        else if (answer?.kind === "file") {
-            return await this.respond(new Request(answer.file.url), head);
+        // render the route
+        else if (resolution?.kind === "file") {
+            return await this.respond(new Request(resolution.file.url), head, catalogs);
         }
         // render the not-found page
         else if (missing !== undefined) {
-            return await this.respond(new Request(missing.url), head);
+            return await this.respond(new Request(missing.url), head, catalogs);
         }
-        // answer not found
+        // send not found
         else {
             return new Response(null, { status: 404 });
         }
+    }
+
+    /** Render each route into the directory the process is given, as the prerender's program. */
+    async prerender(environment: Environment<"files" | "process">): Promise<void> {
+        // read the catalogs in the directory
+        const { files, process } = environment;
+        const [directory] = process.arguments;
+        if (directory === undefined) {
+            throw new TypeError("the renderer needs the directory of its catalogs");
+        }
+        const text = await files.readTextFile(`${directory}/${CATALOG_LIST}`);
+        const catalogs = Catalog.array().parse(JSON.parse(text));
+
+        // plan the view's routes, and tell the host how many
+        const routes = await this.routes(catalogs);
+        await files.writeTextFile(`${directory}/${ROUTE_LIST}`, JSON.stringify(routes));
+        await process.stdout.write(`${JSON.stringify({ planned: routes.length })}\n`);
+
+        // write each body and its status and headers, telling the host of each
+        for (const [index, route] of routes.entries()) {
+            const response = await this.respond(new Request(route.url), null, catalogs);
+            const body = new Uint8Array(await response.arrayBuffer());
+            const head = { status: response.status, headers: Object.fromEntries(response.headers) };
+            await files.writeFile(`${directory}/${index}.body`, body);
+            await files.writeTextFile(`${directory}/${index}.json`, JSON.stringify(head));
+            await process.stdout.write(`${JSON.stringify({ rendered: index })}\n`);
+        }
+    }
+
+    /** List the locales the view's own package translates into. */
+    #locales(catalogs: readonly Catalog[]): LocaleTag[] {
+        const own = catalogs.filter((catalog) => catalog.package === this.page.view.package.id);
+
+        return [...new Set(own.map((catalog) => catalog.locale))];
+    }
+
+    /** Read a page URL's locale from its leading tag, with the URL below the tag. */
+    #localize(
+        address: string,
+        catalogs: readonly Catalog[],
+    ): { readonly url: string; readonly localization: Localization } {
+        // read a leading tag a catalog translates into, else the source locale
+        const url = new URL(address);
+        const [, first = ""] = url.pathname.split("/");
+        const tag = LocaleTag.safeParse(first);
+        const isLocalized =
+            tag.success && tag.data !== SOURCE_LOCALE && this.#locales(catalogs).includes(tag.data);
+        const locale = isLocalized ? tag.data : SOURCE_LOCALE;
+
+        // render the path below the tag in the locale, instants in UTC as every visitor reads them
+        if (isLocalized) {
+            url.pathname = url.pathname.slice(first.length + 1) || "/";
+        }
+        const localization = Localization.of(locale, catalogs, { timeZone: TimeZone.utc });
+
+        return { url: url.href, localization };
     }
 
     /** Describe a value's failure to serialize for the page by the value's type. */
@@ -235,7 +300,7 @@ export class ViewServer {
     }
 
     /** Load the view's pages module once. */
-    #loadPages(): Promise<StaticSite> {
+    #loadPages(): Promise<Site> {
         this.#pages ??= this.render.pages();
 
         return this.#pages;

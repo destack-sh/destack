@@ -69,8 +69,8 @@ const SCENARIO_ENTRYPOINT = "./scenario";
 /** The directory of the assets an output emits, as the build names them. */
 const ASSET_DIRECTORY = "asset/";
 
-/** The package's own island modules an islands page loads, as Vite globs them. */
-const ISLAND_MODULES = ["/**/islands/*.{tsx,jsx}", "!**/node_modules/**"];
+/** The island modules below a package's sources that an islands page loads, as Vite globs them. */
+const ISLAND_MODULES = ["/src/**/islands/*.{tsx,jsx}"];
 
 /** The build's StyleX rules, which each view's page links after its runtime's base styles. */
 const STYLEX = "virtual:stylex.css";
@@ -252,10 +252,10 @@ async function prerenderViews(
             throw new TypeError(`the build compiled no Bun output rendering view '${name}'`);
         }
 
-        // render its routes, each page's head a placeholder its host injects into
+        // render its routes with its tree's catalogs
         const rendered = await prerender(
             join(context.build, module),
-            render.origin,
+            context.catalogs,
             context.environment,
         );
         const directory = ViewDescription.pages(output, name);
@@ -809,16 +809,13 @@ function entryModule(
     if (isServer) {
         return [
             `import { Environment, ViewServer } from "${VIEW_PACKAGE}/static";`,
+            `import { BunEnvironment } from "${VIEW_PACKAGE}/static/bun";`,
             imported,
             ``,
             `const page = new ViewServer(view, ${declared}, Environment.system);`,
             ``,
-            `export function routes() {`,
-            `    return page.routes();`,
-            `}`,
-            ``,
-            `export function respond(request, head) {`,
-            `    return page.respond(request, head);`,
+            `if (import.meta.main) {`,
+            `    await page.prerender(BunEnvironment.system);`,
             `}`,
             ``,
         ].join("\n");

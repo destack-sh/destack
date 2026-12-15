@@ -17,15 +17,14 @@
         "./static/browser": {
             "runtimes": ["browser"]
         },
+        "./static/bun": {
+            "runtimes": ["bun"]
+        },
         "./scenario/page": {
             "runtimes": ["browser"],
             "internal": true
         },
         "./build": {
-            "runtimes": ["bun"],
-            "internal": true
-        },
-        "./prerender": {
             "runtimes": ["bun"],
             "internal": true
         },

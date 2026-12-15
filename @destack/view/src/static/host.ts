@@ -3,7 +3,7 @@ import { type BuildReader, type BuildManifest, ViewDescription } from "@destack/
 import type { Digest } from "@destack/schema";
 import type { PackageFile } from "@destack/package/file";
 import { Catalog } from "@destack/locale";
-import { Site, type SiteAnswer } from "../declare/site.ts";
+import { SiteRoute, type SiteResolution } from "../declare/site.ts";
 import { ViewError } from "../error/index.ts";
 
 /** The file listing a static site's redirects, as Cloudflare's and Netlify's. */
@@ -320,8 +320,8 @@ export class StaticHost {
     }
 
     /** Resolve a path as Cloudflare's auto-trailing-slash: a file, or where it moved. */
-    resolve(pathname: string): SiteAnswer<PackageFile> | undefined {
-        return new Site((path) => this.#file(path)).resolve(pathname);
+    resolve(pathname: string): SiteResolution<PackageFile> | undefined {
+        return SiteRoute.resolve(pathname, (path) => this.#file(path));
     }
 
     /** Parse a `_redirects` file: one `source destination [status]` per line. */

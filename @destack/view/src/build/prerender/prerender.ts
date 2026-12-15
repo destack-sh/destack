@@ -1,31 +1,15 @@
 import { join } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
 import type { Environment, Subprocess } from "@destack/environment";
 import { present, schema } from "@destack/schema";
 import { ViewError } from "../../error/error.ts";
-import { SiteRoute } from "../../declare/site.ts";
+import type { Catalog } from "@destack/locale";
+import { CATALOG_LIST, ROUTE_LIST, SiteRoute } from "../../declare/site.ts";
 
 /** The longest a request's response may take, in milliseconds. */
 const RESPONSE_TIMEOUT = 10_000;
 
 /** The most renderer diagnostics kept: 1 MiB, far more than any failure prints. */
 const MAX_DIAGNOSTICS = 1024 * 1024;
-
-/** The file in a render directory with its plan, written and read within one build. */
-export const RENDER_PLAN_FILE = "plan.json";
-
-/** The file in a render directory listing the answered requests, read within the same build. */
-export const RENDERED_FILE = "rendered.json";
-
-/** What a renderer renders: the server module's URL and the site's origin. */
-export const RenderPlan = schema.object({
-    /** The file URL of the server module answering the requests. */
-    module: schema.string(),
-    /** The site's public origin. */
-    origin: schema.url(),
-});
-/** What a renderer renders. */
-export type RenderPlan = schema.Infer<typeof RenderPlan>;
 
 /** The status and headers the renderer writes beside each body. */
 const RenderedResponse = schema.object({
@@ -37,10 +21,10 @@ const RenderedResponse = schema.object({
 /** The status and headers the renderer writes beside each body. */
 type RenderedResponse = schema.Infer<typeof RenderedResponse>;
 
-/** Render a static view's routes with its server module, each page with a head placeholder. */
+/** Render a static view's routes with its tree's catalogs, each page with a head placeholder. */
 export async function prerender(
     module: string,
-    origin: string,
+    catalogs: readonly Catalog[],
     environment: Environment<"files" | "process">,
 ): Promise<Map<string, Uint8Array<ArrayBuffer>>> {
     // run the renderer in a directory of its own
@@ -48,16 +32,15 @@ export async function prerender(
     const rendered = new Map<string, Uint8Array<ArrayBuffer>>();
     const directory = await files.makeTemporaryDirectory("destack-render-");
     try {
-        // write the plan and render every route
-        const plan: RenderPlan = { module: pathToFileURL(module).href, origin };
-        await files.writeTextFile(join(directory, RENDER_PLAN_FILE), JSON.stringify(plan));
-        await runRenderer(directory, RESPONSE_TIMEOUT, environment);
+        // write the catalogs and render every route
+        await files.writeTextFile(join(directory, CATALOG_LIST), JSON.stringify(catalogs));
+        await runRenderer(module, directory, RESPONSE_TIMEOUT, environment);
 
-        // read each answered request's file, requiring the response its kind needs
-        const text = await files.readTextFile(join(directory, RENDERED_FILE));
-        const requests = schema.array(SiteRoute).parse(JSON.parse(text));
-        for (const [index, request] of requests.entries()) {
-            rendered.set(request.path, await readAnswer(directory, index, request, environment));
+        // read each route's file, requiring the response its kind needs
+        const text = await files.readTextFile(join(directory, ROUTE_LIST));
+        const routes = schema.array(SiteRoute).parse(JSON.parse(text));
+        for (const [index, route] of routes.entries()) {
+            rendered.set(route.path, await readRoute(directory, index, route, environment));
         }
     } finally {
         await files.remove(directory, { recursive: true });
@@ -66,24 +49,24 @@ export async function prerender(
     return rendered;
 }
 
-/** Read an answered request's body, refusing an unexpected or personalized answer. */
-async function readAnswer(
+/** Read a route's body, refusing an unexpected or personalized response. */
+async function readRoute(
     directory: string,
     index: number,
-    request: SiteRoute,
+    route: SiteRoute,
     environment: Environment<"files">,
 ): Promise<Uint8Array<ArrayBuffer>> {
     // read the response the renderer wrote beside the body
-    const { response, body } = await readRendered(directory, index, request, environment);
+    const { response, body } = await readRendered(directory, index, route, environment);
 
     // require the status its kind needs, and HTML for a page
-    const status = request.kind === "missing" ? 404 : 200;
+    const status = route.kind === "missing" ? 404 : 200;
     const contentType = response.headers["content-type"];
     const isHtml = contentType?.startsWith("text/html") === true;
-    if (response.status !== status || (request.kind !== "endpoint" && !isHtml)) {
+    if (response.status !== status || (route.kind !== "endpoint" && !isHtml)) {
         throw ViewError.of(
             "RESPONSE_INVALID",
-            `response for '${request.url}' is invalid: must be '${request.kind === "endpoint" ? "a file" : "an HTML page"}', got status ${response.status}`,
+            `response for '${route.url}' is invalid: must be '${route.kind === "endpoint" ? "a file" : "an HTML page"}', got status ${response.status}`,
         );
     }
 
@@ -96,18 +79,18 @@ async function readAnswer(
     ) {
         throw ViewError.of(
             "RESPONSE_INVALID",
-            `response for '${request.url}' is invalid: a personalized response cannot prerender`,
+            `response for '${route.url}' is invalid: a personalized response cannot prerender`,
         );
     }
 
     return body;
 }
 
-/** Read the status, headers and body the renderer wrote for a request. */
+/** Read the status, headers and body the renderer wrote for a route. */
 async function readRendered(
     directory: string,
     index: number,
-    request: SiteRoute,
+    route: SiteRoute,
     environment: Environment<"files">,
 ): Promise<{ response: RenderedResponse; body: Uint8Array<ArrayBuffer> }> {
     try {
@@ -121,7 +104,7 @@ async function readRendered(
     } catch (cause) {
         throw ViewError.of(
             "PRERENDER_INVALID",
-            `prerendered '${request.url}' is invalid: unreadable`,
+            `prerendered '${route.url}' is invalid: unreadable`,
             {
                 cause,
             },
@@ -129,17 +112,17 @@ async function readRendered(
     }
 }
 
-/** Render a directory's plan in the renderer, with a deadline between completed responses. */
+/** Render a directory's routes in the server module, with a deadline between responses. */
 async function runRenderer(
+    module: string,
     directory: string,
     timeout: number,
     environment: Environment<"process">,
 ): Promise<void> {
     // start the renderer without the host's environment, keeping the user's path and home
     const { process } = environment;
-    const renderer = fileURLToPath(import.meta.resolve("@destack/view/prerender"));
     const { PATH: path, HOME: home } = process.variables;
-    const child = process.spawn([process.executable, "run", "--no-env-file", renderer, directory], {
+    const child = process.spawn([process.executable, "run", "--no-env-file", module, directory], {
         workingDirectory: directory,
         variables: {
             ...(path === undefined ? {} : { PATH: path }),
@@ -152,13 +135,13 @@ async function runRenderer(
     await supervise(child, timeout, environment);
 }
 
-/** Wait for a renderer to plan and answer every request, each within the timeout. */
+/** Wait for a renderer to plan and render every route, each within the timeout. */
 async function supervise(
     child: Subprocess,
     timeout: number,
     environment: Pick<Environment, "clock">,
 ): Promise<void> {
-    // stop the renderer once its plan or a response runs past the timeout
+    // stop the renderer once its routes or a response run past the timeout
     let completed = 0;
     let count: number | undefined;
     let failure: Error | undefined;

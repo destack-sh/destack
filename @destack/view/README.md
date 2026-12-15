@@ -113,7 +113,7 @@ export type ViewRender =
           /** Load the page shell wrapping the component, the view runtime's when absent. */
           readonly document?: () => Promise<{ readonly default: Component }>;
           /** Load the module of its paths, not-found path and endpoints, on the server. */
-          readonly pages: () => Promise<StaticSite>;
+          readonly pages: () => Promise<Site>;
       };
 ```
 

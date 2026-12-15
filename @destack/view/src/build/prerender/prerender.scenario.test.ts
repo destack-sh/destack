@@ -113,11 +113,19 @@ test("prerender static pages", async () => {
     // read the view, and each page's headings, head placeholder, and the stylesheets and scripts it links
     const view = build.manifest.outputs["browser"]?.views["site"];
     const pages = await Promise.all(
-        ["index.html", "about/index.html", "404.html"].map(async (path) => {
+        [
+            "index.html",
+            "about/index.html",
+            "404.html",
+            "de/index.html",
+            "de/about/index.html",
+            "de/404.html",
+        ].map(async (path) => {
             const page = await read(path);
 
             return {
                 path,
+                lang: /<html lang="([^"]+)"/u.exec(page)?.[1],
                 isStandard: page.startsWith("<!doctype html>"),
                 headings: headings(page),
                 hasPlaceholder: page.includes(HEAD_PLACEHOLDER),
@@ -127,22 +135,22 @@ test("prerender static pages", async () => {
         }),
     );
 
-    // list the browser scripts carrying the site's origin, which only its build reads
+    // list the browser scripts that contain the site's origin
     const browserScripts = [...distributed].filter(
         (path) => path.startsWith("output/browser/") && path.endsWith(".js"),
     );
-    const carrying = [];
+    const withOrigin = [];
     for (const path of browserScripts) {
         const text = new TextDecoder().decode(await build.load(path));
         if (text.includes("https://example.test")) {
-            carrying.push(path);
+            withOrigin.push(path);
         }
     }
     expect({
         outputs: Object.keys(build.manifest.outputs).toSorted(),
         render: view?.render,
         isEntryDistributed: view === undefined ? false : distributed.has(view.entrypoint),
-        carrying,
+        withOrigin,
         pages,
         sitemap: await read("sitemap.xml"),
         favicon: new TextDecoder().decode(await build.load("output/browser/public/favicon.svg")),
@@ -154,10 +162,12 @@ test("prerender static pages", async () => {
         outputs: ["browser", "bun"],
         render: { mode: "static" },
         isEntryDistributed: true,
-        carrying: [],
+        withOrigin: [],
+        // render each page again in German below /de
         pages: [
             {
                 path: "index.html",
+                lang: "en",
                 isStandard: true,
                 headings: ["Home"],
                 hasPlaceholder: true,
@@ -166,6 +176,7 @@ test("prerender static pages", async () => {
             },
             {
                 path: "about/index.html",
+                lang: "en",
                 isStandard: true,
                 headings: ["About"],
                 hasPlaceholder: true,
@@ -174,8 +185,36 @@ test("prerender static pages", async () => {
             },
             {
                 path: "404.html",
+                lang: "en",
                 isStandard: true,
-                headings: ["Missing"],
+                headings: ["Nothing here"],
+                hasPlaceholder: true,
+                stylesheets: [],
+                scripts: [],
+            },
+            {
+                path: "de/index.html",
+                lang: "de",
+                isStandard: true,
+                headings: ["Home"],
+                hasPlaceholder: true,
+                stylesheets: [],
+                scripts: [],
+            },
+            {
+                path: "de/about/index.html",
+                lang: "de",
+                isStandard: true,
+                headings: ["Über uns"],
+                hasPlaceholder: true,
+                stylesheets: [],
+                scripts: [],
+            },
+            {
+                path: "de/404.html",
+                lang: "de",
+                isStandard: true,
+                headings: ["Hier ist nichts"],
                 hasPlaceholder: true,
                 stylesheets: [],
                 scripts: [],
@@ -255,6 +294,30 @@ test("prerender browser-only pages", async () => {
         prerender: false,
         isClaiming: true,
     });
+});
+
+test("load only the islands below a package's sources", async () => {
+    // copy the islands fixture with a nested package's island, importing a module no build resolves
+    await using islands = await PackageCopy.open(ISLANDS, compilers);
+    const { files } = simulation.environment("test");
+    const nested = join(islands.source, "tests", "fixture", "nested", "src", "islands");
+    await files.mkdir(nested, { recursive: true });
+    await files.writeTextFile(
+        join(nested, "stray.tsx"),
+        `import "@example/absent";\nexport default function Stray() {\n    return null;\n}\n`,
+    );
+
+    // build it unminified, reading which modules the page loads on demand
+    const build = await islands.build({
+        outputs: { browser: { ...OUTPUTS.browser, minify: false } },
+        mode: "release",
+    });
+    const read = async (path: string) => new TextDecoder().decode(await build.load(path));
+    const entry = present(build.manifest.outputs["browser"]?.views["site"], "the site").entrypoint;
+    const { deferred } = await imported(read, entry);
+
+    // load the package's own counter alone, the nested package's island staying out of the build
+    expect(deferred.map((path) => moduleName(path))).toEqual(["counter"]);
 });
 
 test("build a static view package as a workspace dependency", async () => {
