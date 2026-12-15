@@ -12,6 +12,9 @@ const TOKEN_CHARACTERS = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/u;
 /** The close codes a peer reports but never sends (RFC 6455 7.4.1). */
 const UNSENT_CODES: ReadonlySet<number> = new Set([1005, 1006, 1015]);
 
+/** The close codes an end sends on purpose: normal, going away and restart (RFC 6455 7.4.1). */
+const PLANNED_CODES: ReadonlySet<number> = new Set([1000, 1001, 1012]);
+
 /** The headers a WebSocket client writes itself for each upgrade (RFC 6455 4.1). */
 const CLIENT_HEADERS = [
     "upgrade",
@@ -34,12 +37,28 @@ export const WebSocketClosure = {
     abnormal: 1006,
     /** A message or opening that breaks the endpoint's policy, such as a refused upgrade. */
     policy: 1008,
+    /** An end on an unexpected condition, such as a lost upstream. */
+    internalError: 1011,
     /** A server restarting, which its client reconnects after. */
     restart: 1012,
 
-    /** Read a close code a peer may send, a reported-only one as going away. */
+    /** Read a close code a peer may send in place of a reported one. */
     sendable(code: number): number {
-        return UNSENT_CODES.has(code) ? WebSocketClosure.goingAway : code;
+        // close without a status as a normal close
+        if (code === WebSocketClosure.noStatus) {
+            return WebSocketClosure.normal;
+        }
+        // close a lost connection as an unexpected condition
+        else if (UNSENT_CODES.has(code)) {
+            return WebSocketClosure.internalError;
+        }
+
+        return code;
+    },
+
+    /** Report whether an end sends a close code on purpose. */
+    isPlanned(code: number): boolean {
+        return PLANNED_CODES.has(code);
     },
 };
 

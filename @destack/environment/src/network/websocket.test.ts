@@ -1,5 +1,5 @@
 import { expect, test } from "@destack/test";
-import { BearerProtocol, HeaderProtocol } from "./websocket.ts";
+import { BearerProtocol, HeaderProtocol, WebSocketClosure } from "./websocket.ts";
 
 test("carry tokens as they are and other values in base64url", () => {
     // offer a JWT-shaped bearer and a JSON value beside another subprotocol
@@ -21,4 +21,27 @@ test("refuse a bearer that is no token", () => {
     expect(() => BearerProtocol.write("a/b=")).toThrow(
         new TypeError("'destack.bearer.' carries tokens alone: found '/'"),
     );
+});
+
+test("read close codes as sent and as planned", () => {
+    // send no status as normal, and a lost connection as an internal error
+    const codes = [1000, 1001, 1005, 1006, 1008, 1011, 1012, 1015, 4000];
+
+    expect(
+        codes.map((code) => [
+            code,
+            WebSocketClosure.sendable(code),
+            WebSocketClosure.isPlanned(code),
+        ]),
+    ).toEqual([
+        [1000, 1000, true],
+        [1001, 1001, true],
+        [1005, 1000, false],
+        [1006, 1011, false],
+        [1008, 1008, false],
+        [1011, 1011, false],
+        [1012, 1012, true],
+        [1015, 1011, false],
+        [4000, 4000, false],
+    ]);
 });
