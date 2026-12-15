@@ -65,8 +65,16 @@ export class Filter {
             this.#match({
                 field: (name) => JsonKey.read(resolved, name),
                 placeholder: Predicate.unbound,
-                search: (words) =>
-                    this.node.table[TABLE].requireFullText().matches(resolved, words),
+                search: (words) => {
+                    // match declared full-text columns, falling back to plain text on chunks
+                    const fullText = this.node.table[TABLE].fullText;
+                    if (fullText !== undefined) {
+                        return fullText.matches(resolved, words);
+                    }
+                    const text = resolved["text"];
+
+                    return typeof text === "string" && words.isIn([text]);
+                },
                 exists: (via, where) => {
                     // count the related rows meeting the condition
                     const relation = this.node.relation(via, where);
