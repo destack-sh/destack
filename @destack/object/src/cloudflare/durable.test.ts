@@ -1,5 +1,14 @@
+import { WORKERD_COMPATIBILITY_DATE } from "@destack/package/runtime";
+import { ModuleTransformer } from "@destack/package/transform";
+import { Resolver } from "@destack/package/resolver";
+import { modulePlugin } from "@destack/package/vite";
+import { testHost } from "@destack/test/host";
+import { Miniflare } from "miniflare";
+import { fileURLToPath } from "node:url";
+import { rolldown } from "rolldown";
 import { testSimulation } from "../test/index.ts";
-import { expect, test } from "@destack/test";
+import { expect, onTestFinished, test } from "@destack/test";
+import { HttpHandler } from "@destack/environment";
 import { DurableObjectWorkload } from "./durable.ts";
 
 test("start on alarm and serve", async () => {
@@ -15,7 +24,8 @@ test("start on alarm and serve", async () => {
     };
     const started = Promise.withResolvers<void>();
     const deadlines: number[] = [];
-    const { clock } = testSimulation().environment("test");
+    const environment = testSimulation().environment("test");
+    const { clock } = environment;
 
     // start a workload that sets the alarm and serves once the start settles
     const object = new DurableObjectWorkload(
@@ -45,7 +55,7 @@ test("start on alarm and serve", async () => {
                 },
             };
         },
-        clock,
+        { ...environment, handler: new HttpHandler(environment.telemetry) },
     );
 
     // delay the first request until the start settles before serving it and an alarm
@@ -67,4 +77,52 @@ test("start on alarm and serve", async () => {
         events: ["blocked", "alarm at 1000", "requested", "unblocked", "alarm"],
         deadline: at + 600_000,
     });
+});
+
+test("answer a broken start in workerd with the caller's trace", async () => {
+    // run a front Worker and an object whose start is broken in the Workers runtime
+    const bundle = await rolldown({
+        input: fileURLToPath(new URL("./test/trace.ts", import.meta.url)),
+        platform: "browser",
+        resolve: { conditionNames: ["workerd", "worker", "browser"] },
+        external: [/^node:/u, /^cloudflare:/u, "async_hooks", "events"],
+        plugins: [
+            modulePlugin(
+                new ModuleTransformer({
+                    resolver: new Resolver(testHost().files, {
+                        source: import.meta.destack.package.version,
+                    }),
+                }),
+            ),
+        ],
+    });
+    const { output } = await bundle.generate({ format: "esm" });
+    const worker = new Miniflare({
+        modules: true,
+        script: output[0].code,
+        compatibilityDate: WORKERD_COMPATIBILITY_DATE,
+        compatibilityFlags: ["nodejs_compat"],
+        durableObjects: { OBJECT: "BrokenObject" },
+    });
+    onTestFinished(() => worker.dispose());
+
+    // call it within a known trace
+    const traceId = "4bf92f3577b34da6a3ce929d0e0e4736";
+    const response = await worker.dispatchFetch("https://front.test/", {
+        headers: { traceparent: `00-${traceId}-00f067aa0ba902b7-01` },
+    });
+
+    // refuse it as internal, under the caller's trace through the front and the object
+    expect([response.status, await response.json()]).toEqual([
+        500,
+        {
+            defined: false,
+            code: "INTERNAL_SERVER_ERROR",
+            status: 500,
+            reason: "INTERNAL_SERVER_ERROR",
+            domain: "http",
+            message: "internal server error",
+            data: { traceId },
+        },
+    ]);
 });

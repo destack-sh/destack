@@ -941,6 +941,8 @@
       "devDependencies": {
         "@destack/test": "workspace:*",
         "@types/bun": "1.4.4",
+        "miniflare": "4.20260730.0",
+        "rolldown": "1.3.4",
       },
     },
     "@destack/observability": {

@@ -1,4 +1,6 @@
-import { type Clock, WebSocketUpgrade } from "@destack/environment";
+import { WebSocketUpgrade } from "@destack/environment";
+import type { WorkerdEnvironment } from "@destack/environment/workerd";
+import { CallError } from "../error/call.ts";
 import type { Alarm } from "@destack/db/database";
 import { type HibernationHost, SOCKET_HEADER } from "../workload/socket.ts";
 import {
@@ -35,24 +37,33 @@ export interface DurableObjectWorkloadInstance {
 export class DurableObjectWorkload {
     /** The started workload. */
     readonly #started: Promise<DurableObjectWorkloadInstance>;
-    /** The clock alarms run on. */
-    readonly #clock: Clock;
+    /** The environment alarms run on, and whose handler answers each request in its span. */
+    readonly #environment: Pick<WorkerdEnvironment, "clock" | "telemetry" | "handler">;
     /** The WebSockets the object keeps for the workload's servers across hibernation. */
     readonly #sockets: DurableObjectHibernation;
 
-    /** Start a workload before the object takes any event, its alarms timed on a clock. */
+    /** Start a workload before the object takes any event, in an environment. */
     constructor(
         state: DurableObjectState,
         start: (alarm: Alarm) => Promise<DurableObjectWorkloadInstance>,
-        clock: Clock,
+        environment: Pick<WorkerdEnvironment, "clock" | "telemetry" | "handler">,
     ) {
         this.#started = state.blockConcurrencyWhile(() => start(state.storage));
-        this.#clock = clock;
+        this.#environment = environment;
         this.#sockets = new DurableObjectHibernation(state, WORKLOAD_SOCKET_TAG);
     }
 
+    /** Serve a request in its span through the started workload, a failed start as a refusal. */
+    fetch(request: Request): Promise<Response> {
+        const { handler, telemetry } = this.#environment;
+
+        return handler.answer(request, undefined, (traced) =>
+            this.#serve(traced).catch((error: unknown) => CallError.response(error, telemetry)),
+        );
+    }
+
     /** Serve a request through the started workload, keeping the sockets its servers accept. */
-    async fetch(request: Request): Promise<Response> {
+    async #serve(request: Request): Promise<Response> {
         // answer the request
         const workload = await this.#started;
         const answer = await workload.fetch(request);
@@ -89,6 +100,6 @@ export class DurableObjectWorkload {
     async alarm(): Promise<void> {
         // run for a bounded time
         const workload = await this.#started;
-        await workload.alarm(this.#clock.now() + ALARM_MILLISECONDS);
+        await workload.alarm(this.#environment.clock.now() + ALARM_MILLISECONDS);
     }
 }
