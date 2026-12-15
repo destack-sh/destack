@@ -58,6 +58,27 @@ test("focus once settled when asked", () => {
     expect(focused).toEqual([false, true]);
 });
 
+test("leave the focus where a person types", () => {
+    // focus an input, then mount an autofocused button elsewhere
+    const { tab } = testWorld();
+    const typing = document.createElement("input");
+    document.body.append(typing);
+    typing.focus();
+    const asking = button();
+    asking.setAttribute("autofocus", "");
+    const dispose = createPageRoot((disposeRoot) => {
+        autofocus()(asking);
+
+        return disposeRoot;
+    }, tab);
+    flush();
+    const isKept = document.activeElement === typing;
+    dispose();
+    typing.remove();
+
+    expect(isKept).toBe(true);
+});
+
 test("focus accessor elements", async () => {
     const { simulation, tab } = testWorld();
     const first = button();
