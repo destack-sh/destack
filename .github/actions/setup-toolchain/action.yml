@@ -13,11 +13,23 @@ runs:
           shell: bash
           run: echo "key=$("$GITHUB_ACTION_PATH/key.sh")" >> "$GITHUB_OUTPUT"
 
+        - name: Find the layers this job built
+          id: built
+          shell: bash
+          run: |
+              # skip restoring a layer build-toolchain built in this job, as the cache serves a new entry only after a delay
+              for layer in base browser; do
+                  if [ -f ~/.cache/toolchain/"$layer"/system.tar.zst ]; then
+                      echo "$layer=true" >> "$GITHUB_OUTPUT"
+                  fi
+              done
+
         # ================================================================================
         # Base layer: Bun, Node, just, OpenTofu, the sandbox's tools and node_modules
         # ================================================================================
 
         - name: Restore the base layer
+          if: steps.built.outputs.base != 'true'
           uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
           with:
               path: ~/.cache/toolchain/base
@@ -46,7 +58,7 @@ runs:
         # ================================================================================
 
         - name: Restore the browser layer
-          if: inputs.isBrowsing == 'true'
+          if: inputs.isBrowsing == 'true' && steps.built.outputs.browser != 'true'
           uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
           with:
               path: ~/.cache/toolchain/browser
