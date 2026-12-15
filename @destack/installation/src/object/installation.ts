@@ -299,7 +299,12 @@ export const installation = defineObject(
             /** How it came: installed by someone, or automatically for another that requires it. */
             kind: field.enum(["manual", "automatic"]).default("manual"),
             /** Whether the space lets its views run in Home's page, else in their own frame. */
-            trust: field.enum(["trusted", "untrusted"]),
+            trust: field
+                .enum({
+                    trusted: { title: t.context("option")`Inside Home`, icon: "app-window" },
+                    untrusted: { title: t.context("option")`In its own frame`, icon: "frame" },
+                })
+                .labeled(t.context("label")`Runs`),
             /** The installation of its space it is browsable below, absent at the top. */
             parent: field
                 .reference((): ObjectOf<{ identity: "installation" }> => installation)
@@ -397,6 +402,7 @@ export const installation = defineObject(
     (method) => ({
         list: method.list(),
         create: method.create({
+            title: t.context("action")`Add`,
             fields: [
                 "packageId",
                 "name",
