@@ -44,6 +44,8 @@ export interface PrerenderContext {
     readonly directory: string;
     /** The build directory, its module outputs written and its dependency builds linked. */
     readonly build: string;
+    /** The directory of each Destack dependency's build the tree links, by package name. */
+    readonly builds: Readonly<Record<string, string>>;
     /** The package's own declarations. */
     readonly declarations: readonly DeclarationDescription[];
     /** The compiled module outputs, by name. */
