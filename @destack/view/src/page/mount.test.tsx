@@ -1,4 +1,4 @@
-import { DEFAULT_DISPLAY } from "@destack/theme";
+import { DEFAULT_DISPLAY, type Display } from "@destack/theme";
 import { destackTheme } from "@destack/theme/declare";
 import { ViewMount } from "./context.ts";
 import { testIdentity } from "@destack/object/test";
@@ -11,7 +11,7 @@ import { principal } from "@destack/access";
 import { Scope } from "@destack/sync";
 import { expect, onTestFinished, test } from "@destack/test";
 import { ViewContext } from "../declare/context.ts";
-import { renderView } from "./mount.ts";
+import { DocumentTheme, renderView } from "./mount.ts";
 import { useNow } from "./now.ts";
 import { mountPackages, usePackage } from "./view.ts";
 import { CallError, definePackage } from "@destack/object";
@@ -19,9 +19,11 @@ import { defineObject, method } from "@destack/object";
 import { none } from "@destack/access";
 import { PackageVersion } from "@destack/package";
 import { Digest, schema } from "@destack/schema";
-import { createSignal, onSettled } from "solid-js";
+import { createSignal, flush, onSettled } from "solid-js";
+import { render } from "@solidjs/web";
 import { Errored } from "../solid/flow.ts";
 import { useLocale } from "./locale.ts";
+import { DisplayContext } from "./theme.ts";
 import type { Catalog } from "@destack/locale";
 import { changed } from "../test/dom.ts";
 import { ActionRegistry } from "../page/action.ts";
@@ -155,9 +157,7 @@ test("show an ended session in place of the page, in the package's theme", async
         ]);
 
     // expect the package's theme on the root, which the failed page never styled
-    const { style } = document.documentElement;
-    const names = Array.from({ length: style.length }, (_, index) => style.item(index));
-    const root = Object.fromEntries(names.map((name) => [name, style.getPropertyValue(name)]));
+    const root = rootStyle();
     dispose();
     expect(root).toEqual(destackTheme.variables(DEFAULT_DISPLAY));
 });
@@ -328,4 +328,38 @@ test("tick the view's clock", async () => {
     dispose();
     await simulation.jump(clock.now() + 2000);
     expect([first, moved, clock.next]).toEqual([String(start), String(start + 1000), undefined]);
+});
+
+/** Read the root's custom properties and scheme. */
+function rootStyle(): Readonly<Record<string, string>> {
+    const { style } = document.documentElement;
+    const names = Array.from({ length: style.length }, (_, index) => style.item(index));
+
+    return Object.fromEntries(names.map((name) => [name, style.getPropertyValue(name)]));
+}
+
+test("style the root by the theme in the display", () => {
+    // render the root's theme in the default display, then switch the display to dark
+    const [display, setDisplay] = createSignal<Display>(DEFAULT_DISPLAY);
+    const dispose = render(
+        () => (
+            <DisplayContext value={display}>
+                <DocumentTheme />
+            </DisplayContext>
+        ),
+        document.createElement("div"),
+    );
+    flush();
+    const shown = rootStyle();
+    const dark = { ...DEFAULT_DISPLAY, appearance: "dark" } as const;
+    setDisplay(dark);
+    flush();
+    const switched = rootStyle();
+    dispose();
+
+    // expect the theme's variables in each display, the scheme among them
+    expect({ shown, switched }).toEqual({
+        shown: destackTheme.variables(DEFAULT_DISPLAY),
+        switched: destackTheme.variables(dark),
+    });
 });

@@ -7,7 +7,7 @@ import { Loading } from "../solid/loading.ts";
 import type { Localization } from "@destack/locale";
 import { DEFAULT_DISPLAY, type Display, Theme } from "@destack/theme";
 import { destackTheme } from "@destack/theme/declare";
-import { type Accessor, createMemo } from "solid-js";
+import { type Accessor, createEffect, createMemo } from "solid-js";
 import { keybindings, sources } from "../palette/setting.ts";
 import { useSetting } from "../scope/scope.ts";
 import {
@@ -20,7 +20,7 @@ import {
     theme,
     typeface,
 } from "../setting/display.ts";
-import { DisplayContext, DocumentTheme, ThemeContext } from "./theme.ts";
+import { DisplayContext, ThemeContext, useDisplay, useTheme } from "./theme.ts";
 import { principal } from "@destack/access";
 import type { IconSprite } from "@destack/icon";
 import { type ActionRegistry, useActions } from "./action.ts";
@@ -281,4 +281,21 @@ export function renderView(
             }),
         element,
     );
+}
+
+/** Style the document's root by the theme in the display, for an app rendered into the body. */
+export function DocumentTheme(): JSX.Element {
+    // set the theme's variables on the root as they change, each theme setting the same names
+    const shown = useTheme();
+    const display = useDisplay();
+    createEffect(
+        () => shown().variables(display()),
+        (variables) => {
+            for (const [name, value] of Object.entries(variables)) {
+                document.documentElement.style.setProperty(name, value);
+            }
+        },
+    );
+
+    return null;
 }
