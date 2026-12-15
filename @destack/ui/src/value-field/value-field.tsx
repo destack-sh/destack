@@ -4,7 +4,16 @@ import type { IconName } from "@destack/icon/name";
 import { ActionInput, type ActionType, Choice, ValueType } from "@destack/object";
 import { canonicalize, type JsonValue, PlainDate, SchemaReference } from "@destack/schema";
 import * as style from "@destack/style";
-import { createSignal, flush, For, Show, type JSX, untrack, useLocale } from "@destack/view";
+import {
+    createSignal,
+    flush,
+    For,
+    Show,
+    type JSX,
+    untrack,
+    useContext,
+    useLocale,
+} from "@destack/view";
 import { useSchemaInputs } from "./inputs.tsx";
 import { ListInput } from "./list.tsx";
 import { StructInput, VariantInput } from "./structure.tsx";
@@ -35,11 +44,13 @@ import { ValueSet } from "./group.tsx";
 import { ChoiceInput, type InputProperties, keyOf } from "./input.tsx";
 import {
     ValueHeadingContext,
+    ValueMarkContext,
     ValueLabel,
     ValueMixed,
     ValueReset,
     type ValueState,
 } from "./state.tsx";
+import { ValueLineContext } from "./line.tsx";
 import { NumberFieldInput, NumberFieldPrefix } from "../number-field/index.ts";
 
 /** The styles of inputs of values. */
@@ -126,6 +137,17 @@ export function ValueField<Value>(properties: ValueFieldProperties<Value>): JSX.
     };
     const name = (): string => properties.label ?? properties["aria-label"] ?? "";
 
+    // mark the input with the icon, and with the title inside a line, where no label shows
+    const isInLine = useContext(ValueLineContext);
+    const mark = {
+        get icon() {
+            return properties.icon;
+        },
+        get title() {
+            return isInLine ? name() : undefined;
+        },
+    };
+
     // edit mixed values from a press on their mark, focus in the input, until a value is given
     const [isEditing, setEditing] = createSignal(false);
     const give = (value: Value): void => {
@@ -172,9 +194,16 @@ export function ValueField<Value>(properties: ValueFieldProperties<Value>): JSX.
                         return isFieldset ? properties.label : undefined;
                     },
                     get "aria-label"() {
-                        return properties.label === undefined
-                            ? properties["aria-label"]
-                            : undefined;
+                        // label the input itself where no label shows
+                        if (isInLine) {
+                            return name();
+                        }
+                        // label it by the field's own label, else as asked
+                        else {
+                            return properties.label === undefined
+                                ? properties["aria-label"]
+                                : undefined;
+                        }
                     },
                     get required() {
                         return properties.required;
@@ -194,40 +223,42 @@ export function ValueField<Value>(properties: ValueFieldProperties<Value>): JSX.
     );
 
     return (
-        <Show
-            when={properties.label !== undefined && !isFieldset}
-            fallback={
-                // a set draws its legend with the state, as a part without a label shows none
-                <ValueHeadingContext value={heading}>
-                    <Show
-                        when={isFieldset && state() === "mixed" && !isEditing()}
-                        fallback={input()}
-                    >
-                        <ValueSet label={properties.label}>{input()}</ValueSet>
-                    </Show>
-                </ValueHeadingContext>
-            }
-        >
-            {/* A control under its label, or beside it */}
-            <Field data-state={state()} orientation={properties.orientation ?? "vertical"}>
-                {/* Label, state and reset */}
-                <FieldHeader>
-                    <ValueLabel
-                        label={name()}
-                        icon={properties.icon}
-                        description={fieldSize === "sm" ? properties.description : undefined}
-                        state={state()}
-                    />
-                    <FieldAction>{reset}</FieldAction>
-                </FieldHeader>
+        <ValueMarkContext value={mark}>
+            <Show
+                when={properties.label !== undefined && !isFieldset && !isInLine}
+                fallback={
+                    // a set draws its legend with the state, as a part without a label shows none
+                    <ValueHeadingContext value={heading}>
+                        <Show
+                            when={isFieldset && state() === "mixed" && !isEditing()}
+                            fallback={input()}
+                        >
+                            <ValueSet label={properties.label}>{input()}</ValueSet>
+                        </Show>
+                    </ValueHeadingContext>
+                }
+            >
+                {/* A control under its label, or beside it */}
+                <Field data-state={state()} orientation={properties.orientation ?? "vertical"}>
+                    {/* Label, state and reset */}
+                    <FieldHeader>
+                        <ValueLabel
+                            label={name()}
+                            icon={properties.icon}
+                            description={fieldSize === "sm" ? properties.description : undefined}
+                            state={state()}
+                        />
+                        <FieldAction>{reset}</FieldAction>
+                    </FieldHeader>
 
-                {/* Input, then its description in a roomy form */}
-                {input()}
-                <Show when={fieldSize === "default" && properties.description}>
-                    {(said) => <FieldDescription>{said()}</FieldDescription>}
-                </Show>
-            </Field>
-        </Show>
+                    {/* Input, then its description in a roomy form */}
+                    {input()}
+                    <Show when={fieldSize === "default" && properties.description}>
+                        {(said) => <FieldDescription>{said()}</FieldDescription>}
+                    </Show>
+                </Field>
+            </Show>
+        </ValueMarkContext>
     );
 }
 
@@ -269,11 +300,7 @@ function KindInput(
             return <SchemaValueInput {...properties} type={ValueType.any} />;
         case "number":
         case "duration":
-            return (
-                <NumberValueInput {...properties} type={type}>
-                    <Icon icon="arrow-left-right" />
-                </NumberValueInput>
-            );
+            return <NumberValueInput {...properties} type={type} />;
         case "boolean":
             return <BooleanInput {...properties} />;
         case "time":
@@ -452,11 +479,11 @@ function FoundInput(properties: ValueInputProperties): JSX.Element {
 export function NumberValueInput(
     properties: ValueInputProperties<
         Extract<ActionType, { readonly kind: "number" } | { readonly kind: "duration" }>
-    > & {
-        /** The mark, such as an icon or a member's name. */
-        readonly children: JSX.Element;
-    },
+    >,
 ): JSX.Element {
+    // mark it by its field's icon, else its title, else by the arrows that drag it
+    const mark = useContext(ValueMarkContext);
+
     // count a duration in its unit, as any number
     const numbers = () =>
         properties.type.kind === "number" ? properties.type : { kind: "number" as const };
@@ -470,7 +497,11 @@ export function NumberValueInput(
             step={numbers().step}
             format={formatOf(numbers())}
         >
-            <NumberFieldPrefix>{properties.children}</NumberFieldPrefix>
+            <NumberFieldPrefix>
+                <Show when={mark?.icon} fallback={mark?.title ?? <Icon icon="arrow-left-right" />}>
+                    {(icon) => <Icon icon={icon()} />}
+                </Show>
+            </NumberFieldPrefix>
             <NumberFieldInput />
         </NumberInput>
     );

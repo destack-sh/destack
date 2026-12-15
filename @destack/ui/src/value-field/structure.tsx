@@ -1,21 +1,15 @@
 import { t } from "@destack/locale";
 import { type ActionInput, type ActionType, Choice } from "@destack/object";
 import { type JsonObject, JsonValue, present } from "@destack/schema";
-import { For, type JSX, Show, untrack, useLocale } from "@destack/view";
+import { For, type JSX, Show, useLocale } from "@destack/view";
 import { FieldGroup } from "../field/field.tsx";
 import { ValueSet } from "./group.tsx";
 import { ChoiceIcon } from "../choice-icon/index.ts";
-import { Icon } from "../icon/index.ts";
 import { ValueLine } from "./line.tsx";
 import { useFieldSize } from "../field/index.ts";
 import { ToggleGroup, ToggleGroupItem } from "../toggle-group/index.ts";
 import { ChoiceInput, keyOf, SEGMENTS } from "./input.tsx";
-import {
-    NumberValueInput,
-    ValueField,
-    ValueInput,
-    type ValueInputProperties,
-} from "./value-field.tsx";
+import { ValueField, ValueInput, type ValueInputProperties } from "./value-field.tsx";
 
 /** Render the input of a struct: each member's input under its title. */
 export function StructInput(
@@ -167,7 +161,7 @@ function MembersInput(properties: {
                         <ValueLine>
                             <For each={line}>
                                 {(member) => (
-                                    <MemberNumber
+                                    <MemberInput
                                         member={member}
                                         value={properties.value}
                                         disabled={properties.disabled}
@@ -216,36 +210,6 @@ function MemberInput(properties: MemberProperties): JSX.Element {
         >
             {(field) => <ValueInput {...field} type={properties.member.type} />}
         </ValueField>
-    );
-}
-
-/** Render a number member marked by its icon, else its name, as a line's half. */
-function MemberNumber(properties: MemberProperties): JSX.Element {
-    // read the member's number type once
-    const locale = useLocale();
-    const type = untrack(() => {
-        const taken = properties.member.type;
-        if (taken.kind !== "number" && taken.kind !== "duration") {
-            throw new TypeError(`member '${properties.member.name}' takes no number`);
-        }
-
-        return taken;
-    });
-
-    return (
-        <NumberValueInput
-            type={type}
-            aria-label={properties.member.title(locale())}
-            value={properties.value[properties.member.name]}
-            disabled={properties.disabled}
-            onValueChange={(next) => properties.change(properties.member.name, next)}
-        >
-            {properties.member.icon === undefined ? (
-                properties.member.title(locale())
-            ) : (
-                <Icon icon={properties.member.icon} />
-            )}
-        </NumberValueInput>
     );
 }
 

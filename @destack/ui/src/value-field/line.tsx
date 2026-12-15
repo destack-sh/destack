@@ -1,6 +1,6 @@
 import * as style from "@destack/style";
 import { space } from "@destack/theme/tokens.stylex";
-import type { JSX } from "@destack/view";
+import { createContext, type JSX } from "@destack/view";
 import { type ElementProperties, renderElement } from "../render/index.ts";
 
 /** The kinds of values that share a line with a neighbour, each marked by its label. */
@@ -19,13 +19,20 @@ const styles = style.create({
     },
 });
 
+/** Whether a field sits in a line, which marks its input by its label inside it. */
+export const ValueLineContext = createContext(false);
+
 /** The properties of a line of values, the native element's attributes included. */
 export type ValueLineProperties = Omit<JSX.HTMLAttributes<HTMLDivElement>, "class"> &
     ElementProperties;
 
 /** Render values side by side in equal halves, such as a box's width and height. */
 export function ValueLine(properties: ValueLineProperties): JSX.Element {
-    return renderElement("div", "value-line", properties, styles.line);
+    return (
+        <ValueLineContext value={true}>
+            {renderElement("div", "value-line", properties, styles.line)}
+        </ValueLineContext>
+    );
 }
 
 /** Split items into lines: neighbouring numbers in pairs, every other item alone. */

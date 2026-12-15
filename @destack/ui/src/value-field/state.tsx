@@ -49,6 +49,17 @@ export interface ValueHeading {
     readonly reset: JSX.Element;
 }
 
+/** How an input marks the value it sets: by its icon, else by its title where no label shows. */
+export interface ValueMark {
+    /** The icon, none without one. */
+    readonly icon: IconName | undefined;
+    /** The title inside the input, none where a label shows it. */
+    readonly title: string | undefined;
+}
+
+/** The mark of the nearest value's field, for an input that draws one, such as a number's. */
+export const ValueMarkContext = createContext<ValueMark | null>(null);
+
 /** The heading of the nearest value's field, for the set of parts that draws its legend. */
 export const ValueHeadingContext = createContext<ValueHeading | null>(null);
 
