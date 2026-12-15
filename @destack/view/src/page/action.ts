@@ -1456,14 +1456,18 @@ export class ActionRegistry {
         return found === undefined ? undefined : Keybinding.on(found, this.keyboard())[0];
     }
 
+    /** Read the element a key press acts on: its target, else what the pointer rests on. */
+    target(event: KeyboardEvent): Element | null {
+        const { target } = event;
+
+        return isLooseTarget(target) ? this.#pointer : target instanceof Element ? target : null;
+    }
+
     /** Run the innermost action a key press binds, of a part where one asks. */
     press(event: KeyboardEvent, part?: Element): boolean {
-        // bind the actions here, what the pointer rests on where nothing has the focus,
-        //  but none that destroys something only pointed at
-        const { target } = event;
-        const isLoose =
-            target === null || target === document.body || target === document.documentElement;
-        const focus = isLoose ? this.#pointer : target instanceof Element ? target : null;
+        // bind the actions at the focus, sparing destroying ones at the pointer
+        const isLoose = isLooseTarget(event.target);
+        const focus = this.target(event);
         const isField = isTextField(event.target);
         const bindings = this.actions(focus).flatMap((action) => {
             // take one handled in the part, where its focus may be
@@ -1611,11 +1615,13 @@ export class ActionRegistry {
 
     /** Run the actions key presses bind anywhere on the page until aborted. */
     listen(signal: AbortSignal): void {
-        // run each key press in its view
+        // run each key press in the view it acts in
         this.setKeyboard(Keyboard.of(navigator.userAgent));
-        window.addEventListener("keydown", (event) => this.nearest(event.target).press(event), {
-            signal,
-        });
+        window.addEventListener(
+            "keydown",
+            (event) => this.nearest(this.target(event)).press(event),
+            { signal },
+        );
         this.track(signal);
     }
 
@@ -1626,6 +1632,7 @@ export class ActionRegistry {
             "pointerover",
             ({ target }) => {
                 const pointed = target instanceof Element ? target : null;
+                this.#pointer = pointed;
                 this.nearest(target).#pointer = pointed;
             },
             { signal, passive: true },
@@ -2169,6 +2176,11 @@ function isPressing(event: KeyboardEvent): boolean {
         event.target instanceof Element &&
         event.target.matches(PRESSED)
     );
+}
+
+/** Report whether a key press targets the page itself. */
+function isLooseTarget(target: EventTarget | null): boolean {
+    return target === null || target === document.body || target === document.documentElement;
 }
 
 /** Report whether a target is a field, which handles keys such as undo itself. */
