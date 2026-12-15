@@ -468,8 +468,8 @@ export function testScenario(scenario: Scenario, types: readonly DriverType[]): 
     const tier = present(inject("tier"), "a test tier");
     const matrix = Matrix.listed();
 
-    // list an example as skipped outside a bench
-    if (tier !== "bench" && !Scenario.isChecked(scenario)) {
+    // list an example as skipped outside a bench, unless the run observes it
+    if (tier !== "bench" && !Scenario.isChecked(scenario) && Watch.listed().length === 0) {
         test.skip(scenario.name, () => {});
 
         return;
@@ -697,12 +697,21 @@ async function playthrough(
     await using simulation = await worldOf(scenario, type, startOf(scenario));
     await using driver = await type.start(scenario, simulation, testContext);
     Driver.report(scenario, "start", started);
-
-    return await Driver.play(driver, scenario, {
+    const played = await Driver.play(driver, scenario, {
         tier,
         files: type.files,
         limit: STEP_LIMIT,
     });
+    if (played.failures.length === 0 && played.errors.length === 0) {
+        return played;
+    }
+
+    // write a failed cell's world trace under the cell's test, as cells run side by side
+    const { files, process } = testHost();
+    const trace = new Trace(process.workingDirectory, testContext.task.name);
+    const path = await trace.write(0, exportWorld(simulation), files);
+
+    return { ...played, failures: [...played.failures, `the world's trace saved '${path}'`] };
 }
 
 /** Resolve a scenario's parameters for a tier. */
