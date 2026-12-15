@@ -184,6 +184,7 @@ const PLAN: readonly CanvasShape[] = [
             kind: "stroke",
             points: [0, 0, 0.5, 30, 18, 0.5, 70, 22, 0.5, 120, 8, 0.5, 170, 26, 0.5, 200, 10, 0.5],
             isClosed: false,
+            pen: "ink",
         },
     },
 ];

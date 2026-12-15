@@ -8035,6 +8035,12 @@
             "locations": ["src/action/action-menu.scenario.tsx"],
             "translation": "Metti sullo scaffale"
         },
+        "3plvmnoflh5o3": {
+            "source": "Highlighter",
+            "context": "option",
+            "locations": ["src/canvas/action.ts"],
+            "translation": "Evidenziatore"
+        },
         "3pq4idxzld35e": {
             "source": "Open a combobox's list with the down arrow key and close it with Escape, then clear the input.",
             "locations": ["src/combobox/combobox.scenario.tsx"],

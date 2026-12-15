@@ -35,6 +35,7 @@ import {
     type CanvasHead,
     type CanvasOptions,
     type CanvasOutline,
+    type CanvasPen,
     type CanvasPoint,
     type CanvasShape,
     type CanvasSnap,
@@ -49,8 +50,8 @@ const GRID = 24;
 /** The canvas pixels of each edge thickness. */
 const STROKES = { small: 1.5, medium: 2.5, large: 4 } as const;
 
-/** How many line widths wide a pen draws ink, at half pressure. */
-const INK_SIZE = 2;
+/** The percent of its hue a highlighter shows, about a third, so text below it reads. */
+const HIGHLIGHT_SHARE = 35;
 
 /** The most screen pixels a kept stroke strays from the drawn one, half a pixel showing none. */
 const SIMPLIFY_DISTANCE = 0.5;
@@ -828,8 +829,8 @@ function StrokeView(properties: { readonly shape: CanvasShape }): JSX.Element {
             i % 3 === 0 ? origin.x + value : i % 3 === 1 ? origin.y + value : value,
         );
 
-        // outline them with a pen of the stroke's size
-        const ink = new Ink(STROKES[properties.shape.style.stroke] * INK_SIZE);
+        // outline them with the stroke's pen for lines of its size
+        const ink = new Ink(STROKES[properties.shape.style.stroke], form.pen);
 
         return Ink.path(ink.outline(points));
     };
@@ -842,7 +843,7 @@ function StrokeView(properties: { readonly shape: CanvasShape }): JSX.Element {
             )}
             aria-hidden="true"
         >
-            <path d={path()} {...style.attrs(inkOf(properties.shape.style))} />
+            <path d={path()} {...style.attrs(inkOf(properties.shape))} />
             <path data-shape={properties.shape.id} d={path()} {...style.attrs(styles.hit)} />
         </svg>
     );
@@ -1440,8 +1441,9 @@ function pressWith(
     else if (tool === "eraser") {
         eraseFrom(event, canvas);
     }
-    // draw freehand, from where the pen went down
-    else if (tool === "draw") {
+    // draw freehand with ink or a highlighter, from where the pen went down
+    else if (tool === "draw" || tool === "highlighter") {
+        const pen: CanvasPen = tool === "draw" ? "ink" : "highlighter";
         const points: number[] = [0, 0, event.pressure];
         const strokeOf = () => ({
             parent: null,
@@ -1451,7 +1453,7 @@ function pressWith(
             isLocked: false,
             style: canvas.style(),
             label: "",
-            form: { kind: "stroke" as const, points: [...points], isClosed: false },
+            form: { kind: "stroke" as const, points: [...points], isClosed: false, pen },
         });
         follow(
             event,
@@ -1714,11 +1716,16 @@ function paintOf(look: CanvasStyle, isFillable: boolean): style.Styles {
     return styles.paint(fill, hue.mark, width, dashes);
 }
 
-/** Read the look of ink in a style's hue: filled, without a line. */
-function inkOf(look: CanvasStyle): style.Styles {
-    const hue = swatches[look.color];
+/** Read the look of a stroke's pen in its hue: filled, without a line. */
+function inkOf(shape: CanvasShape): style.Styles {
+    // fill ink in the hue's mark, and a highlighter in its mark a third through
+    const hue = swatches[shape.style.color];
+    const isHighlighter = shape.form.kind === "stroke" && shape.form.pen === "highlighter";
+    const fill = isHighlighter
+        ? `color-mix(in oklab, ${hue.mark} ${String(HIGHLIGHT_SHARE)}%, transparent)`
+        : hue.mark;
 
-    return styles.paint(hue.mark, "none", 0, "none");
+    return styles.paint(fill, "none", 0, "none");
 }
 
 /** Read the look of a fill's swatch in a style's hue. */

@@ -158,6 +158,11 @@ export const CanvasHead = schema.enum(["none", "arrow", "triangle", "dot", "bar"
 /** What an arrow draws at one of its ends. */
 export type CanvasHead = schema.Infer<typeof CanvasHead>;
 
+/** The pen a freehand stroke draws with: ink, or a wide translucent highlighter. */
+export const CanvasPen = schema.enum(["ink", "highlighter"]);
+/** The pen a freehand stroke draws with: ink, or a wide translucent highlighter. */
+export type CanvasPen = schema.Infer<typeof CanvasPen>;
+
 /** A line a snap shows: on an axis at a position, from one end to the other, in canvas pixels. */
 export interface CanvasGuide {
     /** The axis the line marks a position on: "x" for an upright line, "y" for a level one. */
@@ -207,6 +212,7 @@ export const CanvasForm = schema.discriminatedUnion("kind", [
             kind: schema.literal("stroke"),
             points: schema.array(schema.number()).readonly(),
             isClosed: schema.boolean(),
+            pen: CanvasPen,
         })
         .readonly(),
     schema
@@ -298,6 +304,7 @@ export const CANVAS_TOOLS = [
     "arrow",
     "line",
     "draw",
+    "highlighter",
     "eraser",
     "frame",
 ] as const;

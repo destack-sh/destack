@@ -349,6 +349,7 @@ test("scale a selection by the box around it, a group's shapes and a stroke's po
         kind: "stroke",
         points: [0, 0, 0.5, 40, 40, 0.5],
         isClosed: false,
+        pen: "ink",
     };
     const { canvas, changes } = canvasOf([
         shapeOf("a", null, BOX),
@@ -408,7 +409,12 @@ test("flip a selection across its middle, mirroring strokes, arrow ends and bend
         startHead: "none",
         endHead: "arrow",
     };
-    const stroke: CanvasForm = { kind: "stroke", points: [0, 0, 0.5, 20, 0, 0.5], isClosed: false };
+    const stroke: CanvasForm = {
+        kind: "stroke",
+        points: [0, 0, 0.5, 20, 0, 0.5],
+        isClosed: false,
+        pen: "ink",
+    };
     const { canvas, changes } = canvasOf([
         shapeOf("a", null, BOX),
         shapeOf("b", null, BOX, 100),

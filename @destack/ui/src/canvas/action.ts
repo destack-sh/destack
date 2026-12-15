@@ -13,6 +13,7 @@ export const TOOLS = {
     arrow: { title: t.context("option")`Arrow`, icon: "move-up-right" },
     line: { title: t.context("option")`Line`, icon: "slash" },
     draw: { title: t.context("option")`Draw`, icon: "pencil" },
+    highlighter: { title: t.context("option")`Highlighter`, icon: "highlighter" },
     eraser: { title: t.context("option")`Eraser`, icon: "eraser" },
     frame: { title: t.context("option")`Frame`, icon: "frame" },
 } as const satisfies Record<CanvasTool, { readonly title: unknown; readonly icon: string }>;
@@ -50,6 +51,7 @@ export const useTool = defineAction({
         { keys: "a", input: { tool: "arrow" } },
         { keys: "l", input: { tool: "line" } },
         { keys: "d", input: { tool: "draw" } },
+        { keys: "shift+d", input: { tool: "highlighter" } },
         { keys: "e", input: { tool: "eraser" } },
         { keys: "f", input: { tool: "frame" } },
     ],

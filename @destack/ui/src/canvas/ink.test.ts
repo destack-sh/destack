@@ -7,7 +7,7 @@ test("outline a straight mouse stroke within the pen's width, round at both ends
     for (let x = 0; x <= 100; x += 5) {
         points.push(x, 0, 0.5);
     }
-    const outline = new Ink(8).outline(points);
+    const outline = new Ink(4, "ink").outline(points);
     const ys = outline.map((point) => point.y);
     const xs = outline.map((point) => point.x);
 
@@ -20,8 +20,8 @@ test("outline a straight mouse stroke within the pen's width, round at both ends
 });
 
 test("draw a dot for one point, and nothing for none", () => {
-    expect(new Ink(8).outline([10, 10, 0.5]).length).toBe(15);
-    expect(new Ink(8).outline([])).toEqual([]);
+    expect(new Ink(4, "ink").outline([10, 10, 0.5]).length).toBe(15);
+    expect(new Ink(4, "ink").outline([])).toEqual([]);
 });
 
 test("thin a stylus stroke where it presses lighter", () => {
@@ -30,7 +30,7 @@ test("thin a stylus stroke where it presses lighter", () => {
     for (let x = 0; x <= 200; x += 5) {
         points.push(x, 0, x < 100 ? 1 : 0.1);
     }
-    const outline = new Ink(8).outline(points);
+    const outline = new Ink(4, "ink").outline(points);
     const width = (at: number) =>
         Math.max(
             ...outline
@@ -62,4 +62,22 @@ test("simplify a straight run to its ends, and keep a corner", () => {
         line: [0, 0, 0.5, 100, 0, 0.5],
         corner: [0, 0, 0.5, 50, 0, 0.5, 50, 50, 0.4],
     });
+});
+
+test("draw a highlighter evenly wide, whatever the pressure, with round ends untapered", () => {
+    // press hard on the left half and lightly on the right
+    const points: number[] = [];
+    for (let x = 0; x <= 200; x += 5) {
+        points.push(x, 0, x < 100 ? 1 : 0.1);
+    }
+    const outline = new Ink(4, "highlighter").outline(points);
+    const width = (at: number) =>
+        Math.max(
+            ...outline
+                .filter((point) => Math.abs(point.x - at) < 3)
+                .map((point) => Math.round(Math.abs(point.y))),
+        );
+
+    // keep half of 8 line widths of 4 near the ends, where the pen lags, and on either half
+    expect([width(5), width(60), width(140), width(185)]).toEqual([16, 16, 16, 16]);
 });
