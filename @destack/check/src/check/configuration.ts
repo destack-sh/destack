@@ -49,6 +49,9 @@ const SCRIPT_MODULE = /^[\w./@-]+\.[cm]?[jt]sx?$/u;
 /** The operators separating the commands of a package script. */
 const SCRIPT_COMMANDS = /&&|\|\||;/u;
 
+/** A variable assignment a shell command starts with, such as `NAME=value` (POSIX 2.9.1). */
+const SCRIPT_ASSIGNMENT = /^[A-Za-z_]\w*=/u;
+
 export { formatConfiguration };
 
 /** Produce the fixed rules and explicitly selected trusted plugins. */
@@ -286,8 +289,11 @@ export async function lintSettings(directory: string, engine: Resolver): Promise
 /** Read the modules a package script runs with Bun: each command's module after `bun run`. */
 function scriptModules(script: string): string[] {
     return script.split(SCRIPT_COMMANDS).flatMap((command) => {
-        // skip Bun's flags and its run subcommand, taking the module it runs
-        const [program, ...rest] = command.trim().split(/\s+/u);
+        // skip the command's variable assignments, Bun's flags and its run subcommand, taking the module it runs
+        const words = command.trim().split(/\s+/u);
+        const [program, ...rest] = words.slice(
+            words.findIndex((word) => !SCRIPT_ASSIGNMENT.test(word)),
+        );
         const module = rest.find((word) => !word.startsWith("-") && word !== "run");
 
         return program === "bun" && module !== undefined && SCRIPT_MODULE.test(module)
