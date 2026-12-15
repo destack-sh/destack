@@ -256,7 +256,6 @@ export async function openServed<Input, Output>(
                     scope: spaceId,
                     name: context.name,
                     packageId: note.package.id,
-                    trust: "untrusted",
                     createdAt: at,
                     updatedAt: at,
                     createdBy: Subject.object(scope),
