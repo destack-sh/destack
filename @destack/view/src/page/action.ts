@@ -841,16 +841,17 @@ export class ActionRegistry {
         // find their type and the replica of the space of those the action is on
         const taken = input.type;
         const on = this.#on(action, element);
-        const [type] = taken.kind !== "object" || taken.types === "any" ? [] : taken.types;
+        const [reference] = taken.kind !== "object" || taken.types === "any" ? [] : taken.types;
         const under = taken.kind === "object" ? taken.under : undefined;
         const [first] = on;
-        if (type === undefined || under === undefined || first === undefined) {
-            return { type, rows: [], client: undefined };
+        if (reference === undefined || under === undefined || first === undefined) {
+            return { type: undefined, rows: [], client: undefined };
         }
         const client = present(
             this.#host?.clients.get(first.scope),
             `the client of scope '${first.scope}'`,
         );
+        const type = await this.#type(client, reference);
 
         // read those referring to them
         const ids = on.map(({ id }) => id);
@@ -885,21 +886,22 @@ export class ActionRegistry {
         if (client === undefined) {
             return undefined;
         }
-        await client.$declare([{ packageId: reference.packageId, type: reference.type }]);
-
-        // find the type the replica now holds
-        const key = ObjectTypeReference.key(reference);
-        const type = present(
-            client.$objects.value.find(
-                (each) => ObjectTypeReference.key(each.typeReference) === key,
-            ),
-            `the type ${key} of scope '${reference.scope}'`,
-        );
+        const type = await this.#type(client, reference);
 
         // read its row
         const [row] = await client.$collection(type).getMany([reference]);
 
         return row === undefined ? undefined : { type, row: JsonValue.object(row) };
+    }
+
+    /** Find a type a replica holds by its reference, declaring it there first. */
+    async #type(client: ObjectReplica, reference: ObjectTypeReference): Promise<ObjectType> {
+        await client.$declare([{ packageId: reference.packageId, type: reference.type }]);
+
+        return present(
+            client.$objects.value.find((each) => each.isTypeOf(reference)),
+            `the type ${ObjectTypeReference.key(reference)} of scope '${client.$scope}'`,
+        );
     }
 
     /** Read the condition of the objects an input offers, besides those other inputs have. */
@@ -991,21 +993,21 @@ export class ActionRegistry {
 
     /** List the types a search takes: the given ones, else the replica's stored searched hosts. */
     searchable(
-        types: readonly ObjectType[] | "any",
+        types: readonly ObjectTypeReference[] | "any",
         client: Pick<ObjectReplica, "$scope" | "$objects">,
     ): readonly ObjectType[] {
-        // leave out extensions, which their hosts find as their own text
+        // take the named types the replica holds, else every searchable type but extensions,
+        //  which their hosts find as their own text
         const isGlobal = client.$scope === Scope.universe.id;
 
-        return types === "any"
-            ? client.$objects.value.filter(
-                  (type) =>
-                      type.storage === "durable" &&
-                      type.search !== undefined &&
-                      type.isGlobal === isGlobal &&
-                      type.parent?.once !== true,
-              )
-            : types;
+        return client.$objects.value.filter((type) =>
+            types === "any"
+                ? type.storage === "durable" &&
+                  type.search !== undefined &&
+                  type.isGlobal === isGlobal &&
+                  type.parent?.once !== true
+                : types.some((each) => type.isTypeOf(each)),
+        );
     }
 
     /** Find the objects a person picks for a value: its type's, meeting its condition and text. */
@@ -1021,6 +1023,7 @@ export class ActionRegistry {
         if (client === undefined) {
             return [];
         }
+        await client.$declare(types === "any" ? [] : types);
         const live = client.$search(text, {
             types: this.searchable(objects.types, client),
             where,
@@ -1183,27 +1186,23 @@ export class ActionRegistry {
         }
 
         // title a lone object, and count several of the one type a target is of
-        const [type] = target.type.types === "any" ? [] : target.type.types;
-        if (type === undefined) {
-            return undefined;
-        }
         const shown = target.shown(this.places(element));
         const several = schema.array(ObjectReference).safeParse(shown).data;
         const lone = ObjectReference.safeParse(shown).data ?? several?.[0];
         if (several !== undefined && several.length !== 1) {
             const count = localization.number(several.length);
+            const label = present(target.label, `the label of input '${target.name}'`);
 
-            return `${count} ${localization.render(type.declared.title, { count: several.length })}`;
+            return `${count} ${localization.render(label, { count: several.length })}`;
         }
-        const client = lone === undefined ? undefined : this.#host?.clients.get(lone.scope);
-        const row =
-            lone === undefined || client === undefined
-                ? undefined
-                : await client.$collection(type).get(lone);
 
-        return row === undefined || client === undefined
+        // title the lone object as its type presents it
+        const client = lone === undefined ? undefined : this.#host?.clients.get(lone.scope);
+        const found = client === undefined ? undefined : await this.#object(lone, client);
+
+        return found === undefined || client === undefined
             ? undefined
-            : type.appearance(row, client.$context(), localization).title;
+            : found.type.appearance(found.row, client.$context(), localization).title;
     }
 
     /** Find where an action runs for an element: there, else where the person last was. */
@@ -1694,9 +1693,12 @@ export class ActionRegistry {
             first.asked.length === 0
                 ? first.asked
                 : await this.#writable(action, first.values, first.asked);
+        const isStarting = asked.some((input) => input.objects?.initial !== undefined);
+        const initial = isStarting ? await this.#initial(action, element, asked) : {};
+        const values = { ...initial, ...first.values };
         const answer =
             asked.length > 0 || isAgain || call?.isDestructive === true
-                ? await this.answer({ action, values: first.values, asked, element, isAgain })
+                ? await this.answer({ action, values, asked, element, isAgain })
                 : { values: {}, again: null };
         if (answer === undefined) {
             return undefined;
@@ -1750,6 +1752,44 @@ export class ActionRegistry {
         } finally {
             ran?.resolve();
         }
+    }
+
+    /** Pick the object each asked input starts at, such as the default template of a creation. */
+    async #initial(
+        action: Action,
+        element: Element | null,
+        asked: readonly ActionInput[],
+    ): Promise<JsonObject> {
+        const picked = await Promise.all(
+            asked.map(async (input): Promise<[string, JsonValue][]> => {
+                // read the input's one type in the replica of the objects the action is on
+                const objects = input.objects;
+                const client = this.clientOf(action, input, element);
+                const [reference, ...others] =
+                    objects?.types === "any" ? [] : (objects?.types ?? []);
+                if (objects?.initial === undefined || client === undefined) {
+                    return [];
+                }
+                if (reference === undefined || others.length > 0) {
+                    throw new TypeError(
+                        `input '${input.name}' starts at an object of exactly one type`,
+                    );
+                }
+                const type = await this.#type(client, reference);
+
+                // take the one object meeting the initial condition
+                const live = client
+                    .$collection(type)
+                    .findMany({ where: { ...objects.where, ...objects.initial }, limit: 1 })
+                    .subscribe();
+                const [row] = await this.#read(live, client.$source.connection);
+                const id = row === undefined ? undefined : schema.string().parse(row["id"]);
+
+                return id === undefined ? [] : [[input.name, type.reference(client.$scope, id)]];
+            }),
+        );
+
+        return Object.fromEntries(picked.flat());
     }
 
     /** Keep the inputs a person may write on every object an action acts on. */
@@ -1982,7 +2022,9 @@ export class ActionRegistry {
         const references = schema.array(ObjectReference).safeParse([given].flat()).data ?? [];
         const [reference] = references;
         const client =
-            reference === undefined ? undefined : this.#clientOf(call.object, reference.scope);
+            reference === undefined
+                ? undefined
+                : this.#clientOf(call.object.typeReference, reference.scope);
         if (reference === undefined || references.length > 1 || client === undefined) {
             return null;
         }
@@ -2001,18 +2043,21 @@ export class ActionRegistry {
 
     /** Find the client with the type an action calls: the page's space's, else another's. */
     #client(call: ActionCall): ObjectReplica | undefined {
-        return this.#clientOf(call.object, this.#host?.scope);
+        return this.#clientOf(call.object.typeReference, this.#host?.scope);
     }
 
     /** Find the client with a type, or any: a scope's, else the page's space's, else another's. */
-    #clientOf(type: ObjectType | undefined, scope: string | undefined): ObjectReplica | undefined {
+    #clientOf(
+        type: ObjectTypeReference | undefined,
+        scope: string | undefined,
+    ): ObjectReplica | undefined {
         const { clients = new Map<string, ObjectReplica>(), scope: own } = this.#host ?? {};
         const ordered = [clients.get(scope ?? ""), clients.get(own ?? ""), ...clients.values()];
 
         return ordered.find(
             (client) =>
                 client !== undefined &&
-                (type === undefined || client.$objects.value.some((each) => each.same(type))),
+                (type === undefined || client.$objects.value.some((each) => each.isTypeOf(type))),
         );
     }
 
