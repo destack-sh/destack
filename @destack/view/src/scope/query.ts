@@ -18,12 +18,14 @@ import {
     ObjectFileClient,
     type ObjectReplica,
     ObjectSource,
+    type MutationContext,
     type ObjectQuery,
     Submission,
     Subscription,
 } from "@destack/object/client";
 import { type ContextScope, ViewContext } from "../declare/context.ts";
 import { ViewError } from "../error/error.ts";
+import type { ActionChange } from "../page/action.ts";
 import {
     ActionRegistryContext,
     useEnvironment,
@@ -201,11 +203,20 @@ export function useAppearance(type: ObjectType): (row: ObjectRow) => ObjectAppea
     };
 }
 
-/** Read and call some object types on the replicas of their scopes, opening any as needed. */
+/** A client writing several calls of its types as one mutation, on the replica they share. */
+export interface MutationClient {
+    /** Predict several calls together and queue them as one mutation, refused as the change. */
+    readonly $mutation: <Value>(
+        change: ActionChange,
+        run: (mutation: MutationContext) => Promise<Value>,
+    ) => Submission<Value>;
+}
+
+/** Read and call some object types on their scopes' replicas, writing as one on a shared one. */
 export function useClient<const Objects extends Readonly<Record<string, ObjectType>>>(
     objects: Objects,
     options: ScopeOptions = {},
-): ObjectClient<Objects> {
+): ObjectClient<Objects> & MutationClient {
     // take each type's replica, using it once it is open, and the mount once a read needs it
     const mounted = useMount();
     const environment = useEnvironment();
@@ -278,14 +289,45 @@ export function useClient<const Objects extends Readonly<Record<string, ObjectTy
         },
     };
 
+    // write several calls of the types as one mutation, on the one replica they share
+    const mutation: MutationClient["$mutation"] = (change, run) => {
+        // read the replicas open now, as a call reads its one
+        const nodes = untrack(() => Promise.all([...replicas.keys()].map(opened)));
+        const called = nodes.then((each) => {
+            // refuse a client whose types live on several replicas, as it has no one home
+            const shared = new Set(each);
+            const [replica] = shared;
+            if (replica === undefined || shared.size > 1) {
+                const names = [...replicas.keys()].map((object) => object.name).join("', '");
+                throw ViewError.of(
+                    "MUTATION_INVALID",
+                    `mutation of '${names}' is invalid: the types are on several replicas`,
+                );
+            }
+
+            // tell the person of a mutation its home refused
+            const submission = replica.$mutation(run);
+            Promise.resolve(submission).catch((error: unknown) => actions.refuse(change, error));
+
+            return { submission };
+        });
+
+        return new Submission(
+            called.then(({ submission }) => submission.predicted),
+            called.then(async ({ submission }) => await submission),
+        );
+    };
+
     // bind each type's views for the person, in the type's scope once the view mounts
-    return mapValues<Objects, ObjectClient<Objects>>(objects, (object) =>
+    const collections = mapValues<Objects, ObjectClient<Objects>>(objects, (object) =>
         ObjectCollection.of(source, object, () => {
             const mount = mounted();
 
             return contextOf(mount, scopeOf(mount.context, object, options), environment);
         }),
     );
+
+    return Object.assign(collections, { $mutation: mutation });
 }
 
 /** Follow a subscription that opens later, as one opened now. */
