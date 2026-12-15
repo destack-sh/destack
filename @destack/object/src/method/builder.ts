@@ -835,16 +835,7 @@ export class MethodBuilder<
                 }
 
                 // move each state the call changes only as a transition between the two states does
-                const target: Readonly<Record<string, unknown>> = context.target;
-                const moved = changed.filter(
-                    (name) =>
-                        context.object.fields[name]?.machine !== undefined &&
-                        input[name] !== target[name],
-                );
-                for (const name of moved) {
-                    const to = schema.string().parse(input[name]);
-                    await Transitions.require(context, name, to, context.isPredicted);
-                }
+                await Transitions.requireChanged(context, changed);
 
                 return Method.handle(this, context);
             },

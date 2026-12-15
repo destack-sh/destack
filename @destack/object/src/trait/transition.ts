@@ -135,6 +135,26 @@ export const Transitions = {
         }
     },
 
+    /** Require a transition for each state a call's input changes, and its permission. */
+    async requireChanged(
+        context: MethodCall<MethodConfiguration, unknown, string>,
+        changed: readonly string[],
+    ): Promise<void> {
+        // take the state fields whose value the input changes
+        const input: Readonly<Record<string, unknown>> = context.input;
+        const target: Readonly<Record<string, unknown>> = present(context.target, "the object");
+        const moved = changed.filter(
+            (name) =>
+                context.object.fields[name]?.machine !== undefined && input[name] !== target[name],
+        );
+
+        // move each only as a transition between the two states does
+        for (const name of moved) {
+            const to = schema.string().parse(input[name]);
+            await Transitions.require(context, name, to, context.isPredicted);
+        }
+    },
+
     /** Find the transitions a creation starts its states through, refusing a start none makes. */
     starts(
         context: MethodCall<MethodConfiguration, unknown, string | undefined>,
