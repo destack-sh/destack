@@ -7,7 +7,7 @@ import {
     type ObjectQueryInput,
 } from "@destack/object";
 import { principal } from "@destack/access";
-import { Scope } from "@destack/sync";
+import { ObjectTypeReference, Scope } from "@destack/sync";
 import { type JsonObject, JsonValue, nth, present, schema, type TimeScale } from "@destack/schema";
 import {
     type Command,
@@ -461,7 +461,7 @@ async function ran(
     try {
         for (const target of targets) {
             const id = schema.string().parse(target["id"]);
-            await invoke(call, remote, { ...input, ...targetOf(call, remote, id) }, acting);
+            await invoke(noun, call, remote, { ...input, ...targetOf(call, remote, id) }, acting);
         }
     } catch (error) {
         return `${title} failed: ${error instanceof Error ? error.message : String(error)}`;
@@ -484,11 +484,26 @@ function targetOf(call: ActionCall, remote: ObjectConnection, id: string): JsonO
 
 /** Run an action's call on values, reading the rows it needs, and answer its last result. */
 async function invoke(
+    noun: DiscoveryType,
     call: ActionCall,
     remote: ObjectConnection,
     values: JsonObject,
     acting: ActionContext,
 ): Promise<JsonValue> {
+    // declare the types the call's inputs take, as the store describes them
+    const inputTypes = await Promise.all(
+        call.inputs
+            .flatMap(({ type }) =>
+                type.kind === "object" && type.types !== "any" ? type.types : [],
+            )
+            .map((each) => noun.entry.type(each)),
+    );
+    const typeOf = (reference: ObjectTypeReference) =>
+        present(
+            inputTypes.find((each) => each.isTypeOf(reference)),
+            `the type ${ObjectTypeReference.key(reference)}`,
+        );
+
     // require the revision given, and take each object and person by identifier as its reference
     const { revision } = values;
     const required = revision === undefined ? {} : { revision };
@@ -500,9 +515,9 @@ async function invoke(
             }
             // find an object's type by its identifier's prefix, refusing an input of any type
             else if (typeof value === "string" && takes.kind === "object") {
-                const types = takes.types === "any" ? [] : takes.types;
+                const candidates = takes.types === "any" ? [] : takes.types.map(typeOf);
                 const type = present(
-                    types.find((each) => each.idSchema.safeParse(value).success),
+                    candidates.find((each) => each.idSchema.safeParse(value).success),
                     `the type of '${value}' for input '${name}': give its full reference`,
                 );
 
@@ -518,6 +533,7 @@ async function invoke(
         { values: JsonValue.object(referred) },
         {
             context: acting,
+            typeOf,
             read: async (type, references) =>
                 remote.list(type, { where: { id: { in: references.map(({ id }) => id) } } }),
         },
@@ -912,7 +928,7 @@ function actionCommand(noun: DiscoveryType, action: Action, id: string | undefin
 
             // call the method and show its result
             const acting = await noun.context(context, remote);
-            const result = await invoke(call, remote, values, acting);
+            const result = await invoke(noun, call, remote, values, acting);
             await context.terminal.print(
                 given.isJson
                     ? JSON.stringify(result)

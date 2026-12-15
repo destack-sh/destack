@@ -21,7 +21,7 @@ import registryPackage from "@destack/registry/package";
 import { DiscoveryStore, ObjectStoreDescription, ObjectConnection } from "@destack/object/client";
 import { type Environment, FileSystemError, TaskGroup } from "@destack/environment";
 import { Digest, nth, present, schema, Uuid } from "@destack/schema";
-import { Scope } from "@destack/sync";
+import { type ObjectTypeReference, Scope } from "@destack/sync";
 import installationPackage from "@destack/installation/package";
 import { Setting, SETTING_KIND } from "@destack/setting";
 
@@ -161,6 +161,11 @@ export class DiscoveryEntry {
         const opened = await context.module(() => import("./type.ts"));
 
         return new opened.DiscoveryType(current, type, actions);
+    }
+
+    /** Declare a type the store serves, as its description reads it. */
+    async type(reference: ObjectTypeReference): Promise<ObjectType> {
+        return await this.#description.type(reference);
     }
 
     /** Open a client of the type's objects in the scope the terminal uses for them. */
