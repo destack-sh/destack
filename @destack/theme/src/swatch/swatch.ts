@@ -1,14 +1,8 @@
-import type { SWATCHES } from "@destack/style";
+import type { SwatchName } from "@destack/style";
 import { color, swatch } from "../token/tokens.stylex.ts";
 
-/** The name of a swatch: the accent, a status, or one people pick. */
-export type SwatchName =
-    | "accent"
-    | "destructive"
-    | "success"
-    | "warning"
-    | "info"
-    | (typeof SWATCHES)[number];
+/** The name of a theme's swatch: the accent, a status, or one people pick. */
+type Name = "accent" | "destructive" | "success" | "warning" | "info" | SwatchName;
 
 /** The colors of one swatch by role, each a CSS value. */
 export class Swatch {
@@ -38,16 +32,35 @@ export class Swatch {
         this.mark = colors.mark;
     }
 
-    /** Read a swatch's colors from the theme's tokens, which every swatch but text and page has. */
-    static of(name: Exclude<SwatchName, "foreground" | "background">): Swatch {
-        return new Swatch({
-            solid: swatch[`${name}Solid`],
-            label: swatch[`${name}Label`],
-            tint: swatch[`${name}Tint`],
-            tintText: swatch[`${name}TintText`],
-            text: swatch[`${name}Text`],
-            mark: swatch[`${name}Mark`],
-        });
+    /** Read a swatch's colors from the theme's tokens by its name. */
+    static of(name: Name): Swatch {
+        // set the text and page colors as ink and paper, each filled with the other
+        if (name === "foreground" || name === "background") {
+            const [ink, paper] =
+                name === "foreground"
+                    ? [color.foreground, color.background]
+                    : [color.background, color.foreground];
+
+            return new Swatch({
+                solid: ink,
+                label: paper,
+                tint: color.muted,
+                tintText: color.foreground,
+                text: ink,
+                mark: ink,
+            });
+        }
+        // read any other from its own tokens
+        else {
+            return new Swatch({
+                solid: swatch[`${name}Solid`],
+                label: swatch[`${name}Label`],
+                tint: swatch[`${name}Tint`],
+                tintText: swatch[`${name}TintText`],
+                text: swatch[`${name}Text`],
+                mark: swatch[`${name}Mark`],
+            });
+        }
     }
 }
 
@@ -58,24 +71,8 @@ export const swatches = {
     success: Swatch.of("success"),
     warning: Swatch.of("warning"),
     info: Swatch.of("info"),
-    // the text color, filled with the page color on it, as ink on paper
-    foreground: new Swatch({
-        solid: color.foreground,
-        label: color.background,
-        tint: color.muted,
-        tintText: color.foreground,
-        text: color.foreground,
-        mark: color.foreground,
-    }),
-    // the page color, filled with the text color on it, as paper on ink
-    background: new Swatch({
-        solid: color.background,
-        label: color.foreground,
-        tint: color.muted,
-        tintText: color.foreground,
-        text: color.background,
-        mark: color.background,
-    }),
+    foreground: Swatch.of("foreground"),
+    background: Swatch.of("background"),
     gray: Swatch.of("gray"),
     brown: Swatch.of("brown"),
     red: Swatch.of("red"),
@@ -86,4 +83,4 @@ export const swatches = {
     blue: Swatch.of("blue"),
     purple: Swatch.of("purple"),
     pink: Swatch.of("pink"),
-} satisfies Readonly<Record<SwatchName, Swatch>>;
+} satisfies Readonly<Record<Name, Swatch>>;
