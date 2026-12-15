@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { pathToFileURL } from "node:url";
 import type { Environment, Subprocess } from "@destack/environment";
 import { Catalog, LocaleTag } from "@destack/locale";
 import { present, schema } from "@destack/schema";
@@ -45,6 +45,7 @@ type RenderedResponse = schema.Infer<typeof RenderedResponse>;
 /** Render a static view's routes in each locale, each page with a head placeholder. */
 export async function prerender(
     module: string,
+    renderer: string,
     origin: string,
     localized: Pick<RenderPlan, "locales" | "catalogs">,
     environment: Environment<"files" | "process">,
@@ -61,7 +62,7 @@ export async function prerender(
             ...localized,
         };
         await files.writeTextFile(join(directory, RENDER_PLAN_FILE), JSON.stringify(plan));
-        await runRenderer(directory, RESPONSE_TIMEOUT, environment);
+        await runRenderer(renderer, directory, RESPONSE_TIMEOUT, environment);
 
         // read each answered request's file, requiring the response its kind needs
         const text = await files.readTextFile(join(directory, RENDERED_FILE));
@@ -141,13 +142,13 @@ async function readRendered(
 
 /** Render a directory's plan in the renderer, with a deadline between completed responses. */
 async function runRenderer(
+    renderer: string,
     directory: string,
     timeout: number,
     environment: Environment<"process">,
 ): Promise<void> {
     // start the renderer without the host's environment, keeping the user's path and home
     const { process } = environment;
-    const renderer = fileURLToPath(import.meta.resolve("@destack/view/prerender"));
     const { PATH: path, HOME: home } = process.variables;
     const child = process.spawn([process.executable, "run", "--no-env-file", renderer, directory], {
         workingDirectory: directory,

@@ -74,6 +74,10 @@ const ASSET_DIRECTORY = "asset/";
 /** The island modules below a package's sources that an islands page loads, as Vite globs them. */
 const ISLAND_MODULES = ["/src/**/islands/*.{tsx,jsx}"];
 
+// NOTE #Cleanup: repeats the Bun output layout, as view's own build has no built exports yet
+/** The prerender program in a view build. */
+const RENDERER = "output/bun/src/build/prerender/program.js";
+
 /** The build's StyleX rules, which each view's page links after its runtime's base styles. */
 const STYLEX = "virtual:stylex.css";
 
@@ -257,15 +261,17 @@ async function prerenderViews(
         // render its routes in each locale its package translates into, with every build's catalogs
         const { files: system } = context.environment;
         const own = await builtCatalogs(context.build, system);
-        const dependencies = Object.values(context.builds).map((build) =>
-            builtCatalogs(build, system),
-        );
-        const linked = (await Promise.all(dependencies)).flat();
+        const builds = Object.values(context.builds).map((build) => builtCatalogs(build, system));
+        const catalogs = (await Promise.all(builds)).flat();
         const locales = [...new Set(own.map((catalog) => catalog.locale))];
+
+        // render with the view build in the tree
+        const library = present(context.builds[VIEW_PACKAGE], `the build of ${VIEW_PACKAGE}`);
         const rendered = await prerender(
             join(context.build, module),
+            join(library, RENDERER),
             render.origin,
-            { locales, catalogs: [...own, ...linked] },
+            { locales, catalogs },
             context.environment,
         );
         const directory = ViewDescription.pages(output, name);
