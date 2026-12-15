@@ -222,16 +222,19 @@ export function renderElement<Tag extends keyof JSX.IntrinsicElements>(
         properties[RENDER_STYLES],
         properties.xstyle,
     ];
-    const styled = createMemo(() => {
-        // refuse a class that comes without an outer part's styles, which it stands for
-        if (properties.class !== undefined && properties[RENDER_STYLES] === undefined) {
-            throw new TypeError(
-                `part '${slot}' is invalid: a class comes only with an outer part's styles`,
-            );
-        }
+    const styled = createMemo(
+        () => {
+            // refuse a class that comes without an outer part's styles, which it stands for
+            if (properties.class !== undefined && properties[RENDER_STYLES] === undefined) {
+                throw new TypeError(
+                    `part '${slot}' is invalid: a class comes only with an outer part's styles`,
+                );
+            }
 
-        return style.attributes(composed(), properties.style);
-    });
+            return style.attributes(composed(), properties.style);
+        },
+        { equals: (one, other) => style.StyleAttributes.isSame(one, other) },
+    );
 
     // read each by itself, as reading any other attribute then leaves them alone
     const part = merge(

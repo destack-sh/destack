@@ -199,20 +199,28 @@ export function createGroups(
     blocks: () => readonly TextBlock[],
     editing: TextEditing,
 ): Accessor<readonly Group[]> {
-    return createMemo((previous: readonly Group[] = []) => {
-        const kept = new Map(previous.map((group) => [group.key, group]));
+    return createMemo(
+        (previous: readonly Group[] = []) => {
+            // reuse each group whose blocks stay the same
+            const kept = new Map(previous.map((group) => [group.key, group]));
 
-        return groupsOf(blocks(), editing).map((group) => {
-            const old = kept.get(group.key);
-            const isSame =
-                old !== undefined &&
-                old.list === group.list &&
-                old.blocks.length === group.blocks.length &&
-                old.blocks.every((block, index) => block === group.blocks[index]);
+            return groupsOf(blocks(), editing).map((group) => {
+                const old = kept.get(group.key);
+                const isSame =
+                    old !== undefined &&
+                    old.list === group.list &&
+                    old.blocks.length === group.blocks.length &&
+                    old.blocks.every((block, index) => block === group.blocks[index]);
 
-            return isSame ? old : group;
-        });
-    });
+                return isSame ? old : group;
+            });
+        },
+        {
+            // reuse the list while its groups stay the same
+            equals: (one, other) =>
+                one.length === other.length && one.every((group, index) => group === other[index]),
+        },
+    );
 }
 
 /** Hash a key with 32-bit FNV-1a. */

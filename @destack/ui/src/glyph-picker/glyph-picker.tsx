@@ -1,13 +1,16 @@
 import { t } from "@destack/locale";
 import type { Upload } from "@destack/object/client";
 import type { IconName } from "@destack/icon";
+import { canonicalize } from "@destack/schema";
 import * as style from "@destack/style";
 import { Hue } from "@destack/style";
 import { media } from "@destack/style/media.stylex";
 import { swatches } from "@destack/theme/swatch";
 import { color, radius, size, space, stroke, text } from "@destack/theme/tokens.stylex";
 import {
+    type Accessor,
     createContext,
+    createMemo,
     createSignal,
     type JSX,
     omit,
@@ -137,15 +140,21 @@ const triggerSizes = style.create({
 class GlyphPickerState {
     /** The picker's properties. */
     readonly #properties: GlyphPickerProperties;
+    /** The glyph, the same while its value stays the same. */
+    readonly #glyph: Accessor<GlyphValue | undefined>;
 
     /** Edit the glyph and color a picker's properties give. */
     constructor(properties: GlyphPickerProperties) {
+        // store the properties, and read the glyph anew only when its value changes
         this.#properties = properties;
+        this.#glyph = createMemo(() => properties.glyph, {
+            equals: (one, other) => canonicalize(one ?? null) === canonicalize(other ?? null),
+        });
     }
 
     /** The glyph, undefined for none. */
     get glyph(): GlyphValue | undefined {
-        return this.#properties.glyph;
+        return this.#glyph();
     }
 
     /** The color tinting an icon, undefined for none or for a picker without colors. */

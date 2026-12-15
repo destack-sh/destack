@@ -1,3 +1,4 @@
+import { canonicalize } from "@destack/schema";
 import { swatches } from "@destack/theme/swatch";
 import * as style from "@destack/style";
 import { icon, radius } from "@destack/theme/tokens.stylex";
@@ -35,23 +36,28 @@ export function ChoiceIcon(properties: {
     // follow the choice, showing an image icon from the object it is on
     const lookup = useContext(ObjectLookupContext);
     const hue = () => properties.choice.color;
-    const glyph = createMemo((): GlyphValue | undefined => {
-        const chosen = properties.choice.icon;
-        const value = properties.choice.value;
+    const glyph = createMemo(
+        (): GlyphValue | undefined => {
+            const chosen = properties.choice.icon;
+            const value = properties.choice.value;
 
-        // show a chosen icon as it is
-        if (chosen === undefined || !("file" in chosen)) {
-            return chosen;
-        }
-        // show a stored image from the object it is on
-        else if (lookup !== null) {
-            return { source: lookup.address(ObjectReference.parse(value), PresentableField.icon) };
-        }
-        // refuse a stored image outside a mounted view
-        else {
-            throw new TypeError("a choice's stored image needs a mounted view");
-        }
-    });
+            // show a chosen icon as it is
+            if (chosen === undefined || !("file" in chosen)) {
+                return chosen;
+            }
+            // show a stored image from the object it is on
+            else if (lookup !== null) {
+                return {
+                    source: lookup.address(ObjectReference.parse(value), PresentableField.icon),
+                };
+            }
+            // refuse a stored image outside a mounted view
+            else {
+                throw new TypeError("a choice's stored image needs a mounted view");
+            }
+        },
+        { equals: (one, other) => canonicalize(one ?? null) === canonicalize(other ?? null) },
+    );
     const tint = () => {
         const own = hue();
 
