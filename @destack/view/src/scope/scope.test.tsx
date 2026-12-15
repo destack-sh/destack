@@ -507,11 +507,10 @@ test("hold an empty value until the replica has the query whole", async () => {
     };
     const state = QueryState.of(live, answered, card, new AbortController().signal);
     let latest: readonly string[] | undefined;
+    const errors: unknown[] = [];
     state.subscribe({
         next: (value) => (latest = value),
-        error: (error: unknown) => {
-            throw error;
-        },
+        error: (error) => void errors.push(error),
     });
 
     // read the value before the rows, after them and their removal, then once answered
@@ -524,8 +523,11 @@ test("hold an empty value until the replica has the query whole", async () => {
     await yieldToEventLoop();
     steps.push(latest);
 
-    // expect no value for the early empty one, the rows through their removal, then none once answered
-    expect(steps).toEqual([undefined, ["Apples"], []]);
+    // expect no value before the rows, the rows through their removal, then the closed replica's failure
+    expect({ steps, errors: errors.map(String) }).toEqual({
+        steps: [undefined, ["Apples"], []],
+        errors: ["FamilyError: query of 'card' is unavailable: its replica closed"],
+    });
 });
 
 test("end a query quietly once its scope stops opening", async () => {
