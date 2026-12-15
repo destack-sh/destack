@@ -34,12 +34,23 @@ export const WebSocketClosure = {
     abnormal: 1006,
     /** A message or opening that breaks the endpoint's policy, such as a refused upgrade. */
     policy: 1008,
+    /** An end on an unexpected condition, such as an upstream lost without a close frame. */
+    internalError: 1011,
     /** A server restarting, which its client reconnects after. */
     restart: 1012,
 
-    /** Read a close code a peer may send, a reported-only one as going away. */
+    /** Read a close code a peer may send: no status as normal, a lost one as an internal error. */
     sendable(code: number): number {
-        return UNSENT_CODES.has(code) ? WebSocketClosure.goingAway : code;
+        // close without a status as a normal close
+        if (code === WebSocketClosure.noStatus) {
+            return WebSocketClosure.normal;
+        }
+        // close a connection lost on the way, or by TLS, as an unexpected condition
+        else if (UNSENT_CODES.has(code)) {
+            return WebSocketClosure.internalError;
+        }
+
+        return code;
     },
 };
 
