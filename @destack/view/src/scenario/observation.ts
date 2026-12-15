@@ -27,7 +27,7 @@ export const Observation = schema.union([
         texts: Locator,
     }),
     schema.object({
-        /** The value of the field. */
+        /** The value of the field as a person reads it. */
         value: Locator,
     }),
     schema.object({

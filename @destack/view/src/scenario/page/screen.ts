@@ -153,8 +153,7 @@ export class Screen {
 
     /** Find the one element a locator matches, waiting as a person would until it shows. */
     async find(locator: Locator): Promise<HTMLElement> {
-        // look again while nothing matches, counting only the time waited on a settled page,
-        //  as settling takes as long as the page loads, by whichever clock drives it
+        // look again while nothing matches, counting only time on a settled page
         await this.settle();
         for (
             let waited = 0;
@@ -292,17 +291,20 @@ function readText(element: Element): string {
         .trim();
 }
 
-/** Read the value of a field. */
+/** Read the value of a field as a person reads it. */
 function readValue(element: HTMLElement): string {
-    const isField =
-        element instanceof HTMLInputElement ||
-        element instanceof HTMLTextAreaElement ||
-        element instanceof HTMLSelectElement;
-    if (!isField) {
+    // read the text of a select's chosen options
+    if (element instanceof HTMLSelectElement) {
+        return [...element.selectedOptions].map((option) => option.text).join(", ");
+    }
+    // read the text of an input or a text area
+    else if (element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement) {
+        return element.value;
+    }
+    // refuse any other element
+    else {
         throw new TypeError("only a field has a value");
     }
-
-    return element.value;
 }
 
 /** Report whether an element is in the accessibility tree. */

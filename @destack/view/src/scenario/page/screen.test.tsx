@@ -43,7 +43,7 @@ test("locate a frame by its title and refuse searching its page", () => {
 test("read the value of a select", () => {
     // draw a time zone select with one zone chosen
     const container = document.createElement("div");
-    container.innerHTML = `<label>Time zone <select><option>Asia/Tokyo</option><option selected>Europe/Zurich</option></select></label>`;
+    container.innerHTML = `<label>Time zone <select><option value="asia-tokyo">Asia/Tokyo</option><option value="europe-zurich" selected>Europe/Zurich</option></select></label>`;
     document.body.append(container);
     const screen = new Screen(container, async () => {}, { sleep: async () => {} });
 
