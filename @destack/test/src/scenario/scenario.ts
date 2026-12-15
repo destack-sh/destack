@@ -17,6 +17,7 @@ import { type JsonValue, present, schema } from "@destack/schema";
 import { dirname, join } from "node:path";
 import { Session } from "node:inspector/promises";
 import { OtlpExport } from "@destack/telemetry/otlp";
+import { TelemetryScope } from "@destack/telemetry";
 import { isDeepStrictEqual } from "node:util";
 import {
     afterAll,
@@ -263,8 +264,10 @@ export const Driver = {
         // read the host's clock and usage, and the world's statement count
         const { clock, process } = testHost();
         const { user, system } = process.usage();
-        await driver.flush?.();
-        const counts = await driver.simulation.telemetry.counts();
+        const { telemetry } = driver.simulation;
+        const { span } = TelemetryScope.of(import.meta.destack.package, telemetry);
+        await span("destack.test.step.flush", {}, async () => driver.flush?.());
+        const counts = await span("destack.test.step.counts", {}, async () => telemetry.counts());
 
         return {
             host: clock.now(),
