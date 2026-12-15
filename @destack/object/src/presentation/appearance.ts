@@ -1,4 +1,4 @@
-import { Hue, type Swatch } from "@destack/style";
+import { Hue, type SwatchName } from "@destack/style";
 import { ActionContext } from "../declare/template.ts";
 import { type JsonObject, schema, present } from "@destack/schema";
 import { type Localization, t } from "@destack/locale";
@@ -18,7 +18,7 @@ export interface ObjectAppearance {
     /** The object's icon, none when its type shows none. */
     readonly icon: Icon | undefined;
     /** The object's color, stored or by the first condition it meets, none without one. */
-    readonly color: Swatch | undefined;
+    readonly color: SwatchName | undefined;
     /** The object's subtitle as plain text, else its first extension's, none without one. */
     readonly description: string | undefined;
     /** The values its card shows beside the title by field name, such as a task's status. */
@@ -110,7 +110,7 @@ export const ObjectAppearance = {
         row: JsonObject,
         context: ActionContext,
         localization: Localization,
-    ): Swatch | undefined {
+    ): SwatchName | undefined {
         // color by the first condition the row meets
         const { color } = type.presentation;
         if (color === undefined || "conditions" in color) {

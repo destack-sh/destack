@@ -1,4 +1,4 @@
-import { Swatch } from "@destack/style";
+import { SwatchName } from "@destack/style";
 import { IconName } from "@destack/icon/name";
 import { Message } from "@destack/locale";
 import { schema } from "@destack/schema";
@@ -17,7 +17,7 @@ export const ChoiceDefinition = schema.object({
     /** One sentence on when to choose it. */
     description: Message.or(schema.string().min(1)).exactOptional(),
     /** The color, a swatch people pick. */
-    color: Swatch.exactOptional(),
+    color: SwatchName.exactOptional(),
     /** When people stopped choosing it, in UTC epoch milliseconds; values holding it stay. */
     archivedAt: schema.int().exactOptional(),
     /** Whether the value marks the object as succeeded or failed, such as a span's error. */
@@ -42,7 +42,7 @@ export const FieldChoice = schema.object({
     /** One sentence on when to choose it. */
     description: Message.or(schema.string().min(1)).exactOptional(),
     /** The color, a swatch people pick. */
-    color: Swatch.exactOptional(),
+    color: SwatchName.exactOptional(),
     /** When people stopped choosing it, in UTC epoch milliseconds; values holding it stay. */
     archivedAt: schema.int().exactOptional(),
     /** Whether the value marks the object as succeeded or failed, such as a span's error. */
