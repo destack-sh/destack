@@ -280,10 +280,10 @@ export class FullTextIndex {
                 sql` `,
             )} ELSE ${sql.raw(String(SEARCH_SCORE.across))} END`;
 
-        // fold each PostgreSQL column once for its tests
+        // fold each PostgreSQL column once for its tests, skipping empty or null columns
         const folded = scored.map(
             ({ column }, position) =>
-                sql`${postgresLine(sql`coalesce(${column}, '')`)} AS ${sql.identifier(`text${position}`)}`,
+                sql`CASE WHEN ${column} IS NULL OR ${column} = '' THEN ' ' ELSE ${postgresLine(sql`${column}`)} END AS ${sql.identifier(`text${position}`)}`,
         );
 
         return dialectSQL({

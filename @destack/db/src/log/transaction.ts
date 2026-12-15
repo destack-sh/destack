@@ -70,6 +70,10 @@ export class TransactionIdentity {
     #token: CommitToken | undefined;
     /** The sequences the closed transaction stamped, absent when it logged nothing. */
     #stamp: Promise<LogStamp | undefined> | undefined;
+    /** Earlier tokens stamped inside a shared PostgreSQL group-commit transaction. */
+    readonly #flushedTokens: CommitToken[] = [];
+    /** Earlier stamps issued inside a shared PostgreSQL group-commit transaction. */
+    readonly #flushedStamps: Promise<LogStamp | undefined>[] = [];
     /** Buffered change entries of log-only tables, flushed ahead of table writes or at close. */
     readonly #staged: StagedChange[] = [];
     /** The transaction's writer and watermarks. */
@@ -240,27 +244,55 @@ export class TransactionIdentity {
 
     /** Count a committed transaction's token in flight on the clock until it is delivered. */
     commit(): void {
-        // wait for the token of a transaction that logged, and forget one that logged nothing
-        const token = this.#token;
-        if (token === undefined) {
+        // wait for every token of a transaction that logged, and forget ones that logged nothing
+        const tokens =
+            this.#token === undefined
+                ? this.#flushedTokens.splice(0)
+                : [...this.#flushedTokens.splice(0), this.#token];
+        if (tokens.length === 0) {
             return;
         }
         const { commits } = this.#connection;
-        const delivered = token.isLogged.then(
-            (isLogged) => (isLogged ? token.delivered : commits.forget(token.value)),
-            () => commits.forget(token.value),
-        );
-        void this.#connection.environment.scheduler
-            .waitUntil(delivered)
-            .catch(() => commits.forget(token.value));
+        for (const token of tokens) {
+            const delivered = token.isLogged.then(
+                (isLogged) => (isLogged ? token.delivered : commits.forget(token.value)),
+                () => commits.forget(token.value),
+            );
+            void this.#connection.environment.scheduler
+                .waitUntil(delivered)
+                .catch(() => commits.forget(token.value));
+        }
     }
 
     /** Stop waiting for the token of a transaction that rolled back. */
     abandon(): void {
+        for (const token of this.#flushedTokens.splice(0)) {
+            this.#connection.commits.forget(token.value);
+        }
         if (this.#token !== undefined) {
             this.#connection.commits.forget(this.#token.value);
             this.#token = undefined;
         }
+    }
+
+    /** Stamp the current logical commit inside a shared PostgreSQL group-commit transaction. */
+    async flushGroup(): Promise<void> {
+        if (this.#session.dialect !== "postgresql" || this.#changedAt === undefined) {
+            return;
+        }
+        await this.close(new Set());
+        if (this.#token !== undefined) {
+            this.#flushedTokens.push(this.#token);
+        }
+        if (this.#stamp !== undefined) {
+            this.#flushedStamps.push(this.#stamp);
+        }
+        this.#changedAt = undefined;
+        this.#token = undefined;
+        this.#stamp = undefined;
+        this.#attribution = undefined;
+        this.#replay = undefined;
+        this.#staged.length = 0;
     }
 
     /** Update written searched tables' full text, then stamp the transaction's log entries. */
@@ -370,10 +402,19 @@ export class TransactionIdentity {
 
     /** Read the error the closing stamp failed with. */
     async failure(): Promise<unknown> {
-        return await this.#stamp?.then(
-            () => undefined,
-            (error: unknown) => error,
-        );
+        const stamps =
+            this.#stamp === undefined ? this.#flushedStamps : [...this.#flushedStamps, this.#stamp];
+        for (const stamp of stamps) {
+            const error = await stamp.then(
+                () => undefined,
+                (reason: unknown) => reason,
+            );
+            if (error !== undefined) {
+                return error;
+            }
+        }
+
+        return undefined;
     }
 
     /** Encode the recorded request as the begin entry's columns. */
@@ -387,7 +428,10 @@ export class TransactionIdentity {
 
     /** Read a committed transaction's last sequence once the watch knows every earlier commit. */
     async sequence(): Promise<number | undefined> {
-        const stamp = await this.#stamp;
+        if (this.#flushedStamps.length > 0) {
+            await Promise.all(this.#flushedStamps);
+        }
+        const stamp = await (this.#stamp ?? this.#flushedStamps.at(-1));
 
         return stamp === undefined
             ? undefined

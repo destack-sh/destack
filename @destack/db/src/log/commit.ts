@@ -348,6 +348,27 @@ export class ChangeSet {
         reads: ReadSet,
         records: (transaction: DatabaseConnection) => Promise<void>,
     ): Promise<void> {
+        // coalesce concurrent PostgreSQL commits into a shared group-commit transaction
+        if (database.dialect === "postgresql") {
+            return await database.state.commitGroup.enqueue({
+                database,
+                changes: this,
+                base,
+                reads,
+                records,
+            });
+        }
+
+        return await this.commitAlone(database, base, reads, records);
+    }
+
+    /** Apply this change set alone in its own database transaction. */
+    async commitAlone(
+        database: DatabaseConnection,
+        base: LogPosition,
+        reads: ReadSet,
+        records: (transaction: DatabaseConnection) => Promise<void>,
+    ): Promise<void> {
         // validate reads under the lock before the records, and check references after the writes
         let position: LogPosition | undefined;
         try {
@@ -375,7 +396,7 @@ export class ChangeSet {
                     await records(transaction);
                 },
                 {
-                    ...(this.#isDeferred(database.dialect)
+                    ...(this.isDeferred(database.dialect)
                         ? { constraints: "deferred" as const }
                         : {}),
                     isolationLevel: "read committed",
@@ -400,7 +421,7 @@ export class ChangeSet {
     }
 
     /** Report whether this change set defers constraints. */
-    #isDeferred(dialect: Dialect): boolean {
+    isDeferred(dialect: Dialect): boolean {
         // defer only when constraints can transiently fail between rows of the batch
         if (this.changes.length <= 1) {
             return false;
@@ -1349,4 +1370,165 @@ function tupleUpdate(
                 sql`UPDATE ${table} SET ${sql.join(set, sql`, `)} FROM ${jsonElements(value("tuples"), "wanted")} WHERE ${sql.join(matches, sql` AND `)}`,
         );
     });
+}
+
+/** Maximum concurrent PostgreSQL commits coalesced into one group-commit transaction. */
+const MAX_COMMIT_GROUP = 32;
+
+/** One queued PostgreSQL commit waiting to join a group-commit transaction. */
+interface QueuedCommit {
+    /** The database connection to commit through. */
+    readonly database: DatabaseConnection;
+    /** The change set to apply. */
+    readonly changes: ChangeSet;
+    /** The snapshot base position the reads were taken at. */
+    readonly base: LogPosition;
+    /** The read set to validate against concurrent commits. */
+    readonly reads: ReadSet;
+    /** Additional records to write inside the transaction. */
+    readonly records: (transaction: DatabaseConnection) => Promise<void>;
+    /** Resolve when this commit lands. */
+    readonly resolve: () => void;
+    /** Reject if this commit conflicts or fails. */
+    readonly reject: (error: unknown) => void;
+}
+
+/** Coalesces concurrent PostgreSQL commits per database state into shared transactions. */
+export class CommitGroup {
+    /** Pending commits waiting for the next group-commit turn. */
+    readonly #queue: QueuedCommit[] = [];
+    /** Whether a group-commit transaction is currently in flight. */
+    #isRunning = false;
+
+    /** Enqueue one commit, starting the drain loop immediately when idle. */
+    enqueue(item: Omit<QueuedCommit, "resolve" | "reject">): Promise<void> {
+        return new Promise<void>((resolve, reject) => {
+            this.#queue.push({ ...item, resolve, reject });
+            if (!this.#isRunning) {
+                this.#isRunning = true;
+                this.#drain().catch(() => undefined);
+            }
+        });
+    }
+
+    /** Drain queued commits in bounded batches until the queue empties. */
+    async #drain(): Promise<void> {
+        try {
+            while (this.#queue.length > 0) {
+                const batch = this.#queue.splice(0, MAX_COMMIT_GROUP);
+                if (batch.length === 1) {
+                    const sole = batch[0];
+                    if (sole !== undefined) {
+                        await this.#commitOne(sole);
+                    }
+                    continue;
+                }
+                await this.#commitBatch(batch);
+            }
+        } finally {
+            this.#isRunning = false;
+            if (this.#queue.length > 0) {
+                this.#isRunning = true;
+                this.#drain().catch(() => undefined);
+            }
+        }
+    }
+
+    /** Run a single commit through its standard isolated transaction path. */
+    async #commitOne(item: QueuedCommit): Promise<void> {
+        try {
+            await item.changes.commitAlone(item.database, item.base, item.reads, item.records);
+            item.resolve();
+        } catch (error) {
+            item.reject(error);
+        }
+    }
+
+    /** Commit a batch of concurrent PostgreSQL commits inside one shared transaction. */
+    async #commitBatch(batch: readonly QueuedCommit[]): Promise<void> {
+        // run all non-conflicting commits in one shared PG transaction with one lock and fsync
+        const leader = batch[0];
+        if (leader === undefined) {
+            return;
+        }
+        // prepare deferred constraint mode and per-commit outcome buckets
+        const isDeferred = batch.some((item) => item.changes.isDeferred("postgresql"));
+        const accepted: QueuedCommit[] = [];
+        const rejected: { readonly item: QueuedCommit; readonly error: unknown }[] = [];
+
+        // run all non-conflicting commits inside one shared transaction
+        try {
+            await leader.database.transaction(
+                async (transaction) => {
+                    // acquire the schema commit lock once for the whole group
+                    const position = await transaction.log.lock();
+
+                    // validate each commit's read set against the log and earlier accepted changes
+                    const priorChanges: RowChange[] = [];
+                    for (const item of batch) {
+                        const conflict = priorChanges.find((change) => item.reads.touches(change));
+                        if (conflict !== undefined) {
+                            rejected.push({
+                                item,
+                                error: DatabaseError.of(
+                                    "UPDATE_CONFLICT",
+                                    `cannot commit table '${conflict.table[TABLE].sqlName}': changed concurrently`,
+                                ),
+                            });
+                            continue;
+                        }
+                        try {
+                            if (item.reads.tables.length > 0) {
+                                await ChangeSet.requireCurrent(
+                                    transaction,
+                                    item.base,
+                                    item.reads,
+                                    position,
+                                );
+                            }
+                            accepted.push(item);
+                            priorChanges.push(...item.changes.changes);
+                        } catch (error) {
+                            rejected.push({ item, error });
+                        }
+                    }
+
+                    // skip applying when every commit in the batch conflicted
+                    if (accepted.length === 0) {
+                        return;
+                    }
+
+                    // apply each accepted commit and stamp its log entries inside the shared TX
+                    for (let index = 0; index < accepted.length; index++) {
+                        const item = accepted[index];
+                        if (item === undefined) {
+                            continue;
+                        }
+                        await item.changes.apply(transaction);
+                        await item.records(transaction);
+                        if (index < accepted.length - 1) {
+                            await transaction.driver.transaction?.identity.flushGroup();
+                        }
+                    }
+                },
+                {
+                    ...(isDeferred ? { constraints: "deferred" as const } : {}),
+                    isolationLevel: "read committed",
+                },
+            );
+
+            // settle every accepted and conflicted commit
+            for (const item of accepted) {
+                item.resolve();
+            }
+            for (const { item, error } of rejected) {
+                item.reject(error);
+            }
+        } catch {
+            // isolate any non-conflict failure by retrying each commit individually
+            for (const item of batch) {
+                await this.#commitOne(item);
+            }
+        }
+    }
 }

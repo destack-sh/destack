@@ -139,6 +139,9 @@ function createStamp(): string {
             ELSE
                 ${insert} ${begin} UNION ALL ${commit};
             END IF;
+            IF has_stage THEN
+                DELETE FROM ${STAGE};
+            END IF;
             FOREACH name IN ARRAY tables LOOP
                 IF bytes + octet_length(name) + 3 > ${NOTIFICATION_BYTES} THEN
                     PERFORM pg_notify('${LOG_CHANNEL}_' || md5(current_schema()), json_build_object('kind', 'commit', 'tables', batch, 'sequence', last)::TEXT);

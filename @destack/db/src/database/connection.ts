@@ -49,7 +49,7 @@ import type { Selection } from "../query/selection.ts";
 import { type ReplicaMark, type TransactionOptions, TransactionState } from "./transaction.ts";
 import { TransactionIdentity } from "../log/transaction.ts";
 import { Log } from "../log/log.ts";
-import { Transaction } from "../log/commit.ts";
+import { CommitGroup, Transaction } from "../log/commit.ts";
 import { Snapshot } from "../log/snapshot.ts";
 import { type Announcer, CommitWatch } from "../log/watch.ts";
 import { LogTail } from "../log/tail.ts";
@@ -985,6 +985,8 @@ export class DatabaseConnectionState {
     #dependent: ReadonlySet<string> = new Set();
     /** The commits this connection's readers wait for. */
     readonly commits: CommitWatch;
+    /** The PostgreSQL group-commit coordinator for concurrent change-set commits. */
+    readonly commitGroup = new CommitGroup();
     /** The process's latest read of the log, which its followers share. */
     readonly tail = new LogTail<SequencedEntry>();
     /** Open a channel of a name to the database's other connections, absent for a sole writer. */
