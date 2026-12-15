@@ -77,6 +77,31 @@ export class Deadline {
         return Deadline.after(milliseconds, clock, this.signal);
     }
 
+    /** Wait for work, failing with a timeout saying what passed once the deadline passes first. */
+    async race<Value>(work: Promise<Value>, message: string): Promise<Value> {
+        // fail once the signal aborts: as a timeout once the time passed, else with the cancel's reason
+        const { promise: aborted, reject } = Promise.withResolvers<never>();
+        const abort = () => {
+            reject(
+                Deadline.isPassed(this.signal)
+                    ? new DOMException(message, "TimeoutError")
+                    : this.signal.reason,
+            );
+        };
+        if (this.signal.aborted) {
+            abort();
+        } else {
+            this.signal.addEventListener("abort", abort, { once: true });
+        }
+
+        // wait for the work or the abort, then stop listening
+        try {
+            return await Promise.race([work, aborted]);
+        } finally {
+            this.signal.removeEventListener("abort", abort);
+        }
+    }
+
     /** Read the milliseconds left, zero once it passed. */
     remaining(): number {
         return Math.max(0, this.at - this.#clock.now());
