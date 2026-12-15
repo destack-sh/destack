@@ -8,11 +8,13 @@ import { isServer } from "@solidjs/web";
 import { type DeclarationKey, DeclarationReference } from "@destack/package/declare";
 import {
     type Accessor,
-    createEffect,
+    createMemo,
     createSignal,
+    latest,
     onCleanup,
+    runWithOwner,
     type Setter,
-    untrack,
+    type Signal,
     useContext,
 } from "solid-js";
 import { ObjectReference, ObjectTypeReference, Scope } from "@destack/sync";
@@ -41,7 +43,6 @@ import {
 } from "@destack/object";
 import { type Observable, type ObjectReplica, Subscription } from "@destack/object/client";
 import { FamilyError, Failure } from "@destack/error";
-import { ViewState } from "../declare/state.ts";
 import {
     canonicalize,
     type JsonObject,
@@ -264,6 +265,10 @@ export class ActionRegistry {
     readonly #actions = new Map<string, Action>();
     /** The number of handlers of each action, by setting key. */
     readonly #counts = new Map<string, number>();
+    /** The count of times each action was added or dropped, which readers of one action follow. */
+    readonly #versions = new Map<string, Signal<number>>();
+    /** The count of times any action was added or dropped, which listings of the actions follow. */
+    readonly #listing = createSignal(0, { ownedWrite: true });
     /** What the page itself gives the actions. */
     readonly #page = new ActionElement(undefined);
     /** What each element of the page that gives actions anything gives them. */
@@ -393,7 +398,7 @@ export class ActionRegistry {
     has(action: Action, focus: Element | null): boolean {
         // take a handled action, else one calling a method on a type a scope of the page opens
         const key = DeclarationReference.key(action.reference);
-        const handled = this.#actions.get(key);
+        const handled = this.#action(key);
         const places = this.places(focus);
         this.#revision();
 
@@ -411,6 +416,9 @@ export class ActionRegistry {
     actions(focus: Element | null): Action[] {
         // put an element's handled actions before those of the elements around it, the page's last
         const places = this.places(focus);
+        this.#revision();
+        const [listing] = this.#listing;
+        listing();
         const handled = [...this.#actions].flatMap(([key, action]) => {
             const chosen = this.#chosen(key, focus);
 
@@ -1356,8 +1364,9 @@ export class ActionRegistry {
     /** Find an action the page handles or offers, absent for one it does neither with. */
     find(reference: DeclarationReference): Action | undefined {
         const key = DeclarationReference.key(reference);
+        this.#revision();
 
-        return this.#actions.get(key) ?? this.#offers.get(key);
+        return this.#action(key) ?? this.#offers.get(key);
     }
 
     /** Read an action by its reference, failing for one the view lacks. */
@@ -1388,13 +1397,12 @@ export class ActionRegistry {
 
     /** List what the element and those around it give the actions, innermost first, page last. */
     #path(element: Element | null): ActionElement[] {
-        // follow the elements that give anything up to the page, and any element that starts to
-        this.#revision();
+        // follow each element up to the page, taking those that give anything
         const path: ActionElement[] = [];
         for (let each = element; each !== null; each = each.parentElement) {
-            const given = this.#elements.get(each);
-            given?.follow();
-            if (given !== undefined) {
+            const given = this.#upsert(each);
+            given.follow();
+            if (given.places.length > 0 || given.handlers.size > 0) {
                 path.push(given);
             }
         }
@@ -1404,9 +1412,9 @@ export class ActionRegistry {
         return path;
     }
 
-    /** Read what an element gives the actions, starting it the first time, the page's for none. */
+    /** Read what an element gives the actions, empty at first, the page's for none. */
     #upsert(element: Element | undefined): ActionElement {
-        // take the page's, else the element's, else start the element's and tell the readers
+        // take the page's, else the element's, else start the element's, which its readers follow
         if (element === undefined) {
             return this.#page;
         }
@@ -1416,7 +1424,6 @@ export class ActionRegistry {
         }
         const started = new ActionElement(element);
         this.#elements.set(element, started);
-        this.#changed();
 
         return started;
     }
@@ -1427,13 +1434,45 @@ export class ActionRegistry {
         if (count === 0) {
             this.#counts.delete(key);
             this.#actions.delete(key);
-            this.#changed();
+            this.#invalidate(key);
         } else {
             this.#counts.set(key, count);
             if (count === 1 && step === 1) {
                 this.#actions.set(key, action);
-                this.#changed();
+                this.#invalidate(key);
             }
+        }
+    }
+
+    /** Read the action under a key, following it. */
+    #action(key: string): Action | undefined {
+        // follow the key's count of adds and drops
+        const [version] = this.#version(key);
+        version();
+
+        return this.#actions.get(key);
+    }
+
+    /** Read the count of adds and drops of an action, zero at first. */
+    #version(key: string): Signal<number> {
+        // take the key's count, else start it apart from the reader, which it outlives
+        const found = this.#versions.get(key);
+        if (found !== undefined) {
+            return found;
+        }
+        const version = runWithOwner(null, () => createSignal(0, { ownedWrite: true }));
+        this.#versions.set(key, version);
+
+        return version;
+    }
+
+    /** Tell readers of an action that it was added or dropped, except on a server. */
+    #invalidate(key: string): void {
+        if (!isServer) {
+            const [, setVersion] = this.#version(key);
+            const [, setListed] = this.#listing;
+            setVersion((count) => count + 1);
+            setListed((count) => count + 1);
         }
     }
 
@@ -2194,27 +2233,12 @@ export function isTextField(target: EventTarget | null): boolean {
     );
 }
 
-/**
- * Give the place of a part to the actions in the element this is the `ref` of.
- *
- * The part reads its place as it starts and in its own effect.
- * The actions read the last place it gave.
- * So readers outside the part never read its state, which may fail or end with it.
- */
+/** Give the place of a part to the actions in the element this is the `ref` of. */
 export function place(at: () => Place): (element: Element) => void {
-    // read the place in the part as it starts, then give the actions each new one,
-    //  reporting only an unexpected failure: the part shows the failure of what it reads itself
-    const [given, setGiven] = createSignal(untrack(at));
-    createEffect(at, {
-        effect: (read) => {
-            setGiven(read);
-        },
-        error: (error) => {
-            ViewState.report(error);
-        },
-    });
+    // give the actions the part's place, its last one while the part reads anew
+    const current = createMemo(() => latest(at));
 
-    return attached((actions, element) => actions.place(given, element));
+    return attached((actions, element) => actions.place(current, element));
 }
 
 /** Give the place at each element inside the element this is the `ref` of, from local state. */
@@ -2242,10 +2266,16 @@ function attached(
     // read the page's actions, and stop with the component that has the ref
     const actions = useContext(ActionRegistryContext);
     let stop: (() => void) | undefined;
+    let current: Element | undefined;
     onCleanup(() => stop?.());
 
+    // attach once per element, as a binding may pass the same one again
     return (element) => {
+        if (element === current) {
+            return;
+        }
         stop?.();
+        current = element;
         stop = attach(actions, element);
     };
 }

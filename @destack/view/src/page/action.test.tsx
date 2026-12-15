@@ -1365,6 +1365,7 @@ test("title a chosen object by its row", async () => {
     expect(chosen).toEqual({
         value: bread,
         title: "Bread",
+        isUntitled: false,
         card: { owner: PERSON, status: "open" },
     });
 });
