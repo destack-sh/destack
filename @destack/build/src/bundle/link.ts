@@ -41,7 +41,7 @@ const URL_DIRECTORY = /^(?<directory>.*\/asset\/[0-9a-f]{64}\/)/u;
 /** The variable holding the files Vite preloads before a dynamic import, relative to the module. */
 const PRELOADS = "__vite__mapDeps";
 
-/** The bundler id suffix for `.cjs` modules, which npm builds ship as ES modules. */
+/** The bundler id suffix for `.cjs` modules that npm builds ship as ES modules. */
 const MODULE_SUFFIX = ".mjs";
 
 /** The suffix of a stylesheet's path. */
@@ -70,7 +70,7 @@ export class Linker {
         images: readonly Digest[],
         dependencies: readonly BuildBundle[],
     ): Promise<BuildBundle> {
-        // take the images in one order, so a bundle's identity is its set of images
+        // sort the images: a bundle is identified by its set of images
         const store = this.#store;
         images = [...new Set(images)].toSorted();
         const attributes = { "destack.build.link.runtime": runtime };
@@ -129,8 +129,7 @@ export class Linker {
             return [];
         }
 
-        // link each runtime's platform bundle sequentially so Rolldown threads do not contend,
-        //  then link that runtime's app bundles in parallel
+        // link each runtime's platform bundle in turn, then its app bundles in parallel
         const bundles: BuildBundle[] = [];
         for (const runtime of runtimes) {
             const dependencies = await this.link(runtime, platform, []);
@@ -230,7 +229,7 @@ class Link {
         const readers = await store.readers(opened.flatMap((value) => BuildImage.builds(value)));
         const read = async (digest: Digest) => found(readers, digest);
 
-        // read the roots in package order, which a release's version leaves as it is, unlike the images' digests
+        // read the roots in package order
         const values = opened.toSorted((left, right) =>
             Ordinal.compare(
                 found(readers, left.root).manifest.package.name,
@@ -571,7 +570,7 @@ class Link {
             const generated = await scope.span("destack.build.link.rolldown", {}, () =>
                 build.generate({
                     format: "esm",
-                    // escape non-ASCII characters, so V8 stores each chunk at one byte a character
+                    // escape non-ASCII characters for one-byte V8 strings
                     charset: "ascii",
                     minify: true,
                     sourcemap: true,
@@ -681,7 +680,7 @@ class Link {
         }
     }
 
-    /** Read the assets the link's builds publish by name, which the lower bundles lack. */
+    /** Read the assets the link's builds publish by name, absent from the lower bundles. */
     async #published(provided: ReadonlySet<string>): Promise<Map<string, Uint8Array<ArrayBuffer>>> {
         const published = new Map<
             string,
@@ -760,7 +759,7 @@ class Link {
             const located = present(resolution.locate(file), `file '${file}'`);
             const name = await this.published(located.build, located.path);
 
-            // take a published file by its name, which the bundle publishes
+            // take a published file by its name
             let bundled: string;
             if (name !== undefined) {
                 bundled = BuildBundle.published(name);
@@ -773,7 +772,7 @@ class Link {
                 }
             }
 
-            // list it once as a stylesheet or an asset, as two builds may publish one file
+            // list it once as a stylesheet or an asset
             const list = stylesheets.includes(file) ? listed.stylesheets : listed.assets;
             if (!list.includes(bundled)) {
                 list.push(bundled);
@@ -923,7 +922,7 @@ class Link {
                 // import an app's package module beside its chunks
                 if (PackageModule.isSpecifier(specifier) && options.isExternal(specifier)) {
                     return {
-                        id: `./${PackageModule.path}`,
+                        id: `./${PackageModule.file(PackageModule.id(specifier))}`,
                         external: true,
                         moduleSideEffects: false,
                     };
@@ -996,7 +995,7 @@ class Link {
                 return { code, moduleType: "js", ...(map === undefined ? {} : { map }) };
             },
             async transform(code, loaded) {
-                // address referenced files once, as URL expressions
+                // address referenced files once as URL expressions
                 const emit = async (url: string) => {
                     // tell modules from files
                     const isModule =
@@ -1119,7 +1118,7 @@ async function relocated(
                 : first?.type === "TemplateLiteral" && first.expressions.length === 0
                   ? first.quasis[0]?.value.cooked
                   : undefined;
-        // read the base, which Vite writes as a string of the module's URL
+        // read the base, a string of the module's URL
         const left = second?.type === "BinaryExpression" ? second.left : undefined;
         const isEmpty =
             (left?.type === "Literal" && left.value === "") ||

@@ -39,7 +39,7 @@ const IDS: ReadonlyMap<string, PackageId> = new Map([
     ["@example/worker", PackageId.parse("package-00000000-0000-7000-8000-00000000b005")],
 ]);
 
-/** A view library's modules, which import a reactive library. */
+/** A view library's modules that import a reactive library. */
 const VIEW = {
     "browser/index.js":
         'import { signal } from "@example/reactive";\nexport class ViewModule {}\nexport const both = signal;\n',
@@ -67,7 +67,7 @@ function signals(version: string): Fixture {
 interface Fixture {
     /** The package. */
     readonly name: string;
-    /** Its version, which npm releases tell apart by. */
+    /** Its npm version. */
     readonly version: string;
     /** Its modules by path. */
     readonly modules: Readonly<Record<string, string>>;
@@ -316,7 +316,11 @@ test("link an app over the platform", async () => {
         },
         dependencies: [base.digest],
         chunks: {
-            [entry]: [`./${PackageModule.path}`, `./${view.chunk}.js`, `./${reactive.chunk}.js`],
+            [entry]: [
+                `./${PackageModule.file(APP.id)}`,
+                `./${view.chunk}.js`,
+                `./${reactive.chunk}.js`,
+            ],
         },
     });
 });
@@ -376,7 +380,7 @@ test("link a set of images as one bundle in any order", async () => {
     const forward = await new Linker(store).link("browser", [platformImage, appImage], []);
     const reversed = await new Linker(store).link("browser", [appImage, platformImage], []);
 
-    // expect one bundle over the images in one order, as builds finish in any order
+    // expect one bundle over the images in one order
     expect({ digest: reversed.digest, images: reversed.images }).toEqual({
         digest: forward.digest,
         images: [platformImage, appImage].toSorted(),
@@ -519,7 +523,7 @@ test("refuse an attached bundle of an older format", async () => {
     const path = `bundle/${BUNDLE_FORMAT.oldest - 1}/${linked.digest}/manifest.json`;
     await store.attachBytes(image, [{ path, bytes, mediaType: "application/json" }]);
 
-    // expect the format's refusal, where an unread directory would report no bundle
+    // expect the format's refusal
     const digest = await Digest.of(bytes, crypto);
     const range = `this reads 'destack.build.bundle/${BUNDLE_FORMAT.oldest}' to '${BUNDLE_FORMAT.tag}'`;
     expect((await refusal(BuildBundle.attached(image, store))).slice(1)).toEqual([
@@ -701,7 +705,7 @@ test("serve an app over the platform it was linked with", async () => {
     const shipped = join(directory, "layer");
     await distributor.writeLayer([secondImage], [second.digest], shipped, "computer");
 
-    // pull the app into a store over the layer, as a machine does
+    // pull the app into a store over the layer
     await using fresh = await TestBuildStore.create(environment);
     const layered = new BuildStore({
         blobs: fresh.blobs,
@@ -772,7 +776,7 @@ test("share a layer's parses across its stores", async () => {
     );
     const [left, right] = read;
 
-    // expect one parse of each, which both stores share
+    // expect one parse of each, shared by both stores
     expect({
         platform: left?.platform === right?.platform,
         digest: left?.platform.digest,
@@ -807,7 +811,7 @@ test("ship a bundle in each machine's layer", async () => {
             layer,
         });
 
-        // read the bundle and its source map, which a cloud layer refuses as not found
+        // read the bundle and its source map
         const bundle = await BuildBundle.read(linked.digest, layered);
         const source = await present(bundle.file(map), "the source map").then(
             (bytes) => bytes.byteLength,
@@ -861,7 +865,7 @@ test("link a layer for the runtimes asked alone", async () => {
 });
 
 test("link a release app for the layer's runtimes alone", async () => {
-    // ship a platform layer bundled for browsers alone, as a development layer is
+    // ship a platform layer bundled for browsers only
     await using simulation = testSimulation();
     const environment = simulation.environment("test");
     const { files, crypto } = environment;
@@ -891,7 +895,7 @@ test("link a release app for the layer's runtimes alone", async () => {
         layer: await BuildLayer.open(shipped, environment),
     });
 
-    // expect no bundle, as the layer bundles no runtime the app has code for
+    // expect no bundle for a runtime the app lacks
     expect(await new Linker(distributor).app(release, layered)).toEqual([]);
 });
 
@@ -910,7 +914,7 @@ test("publish the builds' assets by name", async () => {
         [base],
     );
 
-    // expect the platform to carry the font by its name, which the app leaves to it
+    // expect the platform to publish the font by its name
     const path = BuildBundle.published("type-Bq3x9Zk1.woff2");
     expect({
         platform: await text(base.file(path)),
@@ -959,7 +963,7 @@ test("serve an app's page over the platform", async () => {
 });
 
 test("link the modules a page's URLs load", async () => {
-    // link an app whose module starts a worker with an entry, as a built view does
+    // link an app whose module starts a worker
     await using simulation = testSimulation();
     const { crypto } = simulation.environment("test");
     await using store = await TestBuildStore.create(simulation.environment("test"));
@@ -986,7 +990,7 @@ test("link the modules a page's URLs load", async () => {
 });
 
 test("link the files Vite preloads before a dynamic import", async () => {
-    // link an app whose module preloads a stylesheet, as Vite writes it
+    // link an app whose module preloads a stylesheet
     await using simulation = testSimulation();
     const { crypto } = simulation.environment("test");
     await using store = await TestBuildStore.create(simulation.environment("test"));
@@ -999,7 +1003,7 @@ test("link the files Vite preloads before a dynamic import", async () => {
     });
     const linked = await new Linker(store).link("browser", [image], [base]);
 
-    // expect the preloaded path to load the stylesheet the bundle publishes, as the chunk records
+    // expect the preloaded path to load the published stylesheet
     const entry = found(linked.exports, "@example/app").chunk;
     const urls = (await linked.code(entry)).matchAll(/new URL\(`(?<path>[^`]+)`/gu);
     const published = BuildBundle.published("style-B1.css");
