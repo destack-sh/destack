@@ -283,13 +283,18 @@ export class PaneGroupState {
                 : layout;
         };
         this.placements = createMemo(() => PaneLayout.placements(shown()));
-        this.edges = createMemo(() => PaneLayout.edges(shown()));
-        this.drawn = createMemo<readonly string[]>((before) => {
-            const open = new Set(PaneLayout.panes(this.layout()).flatMap(({ recent }) => recent));
-            const standing = (before ?? []).filter((id) => open.has(id));
+        this.edges = createMemo(() => PaneLayout.edges(shown()), { equals: isSameEdges });
+        this.drawn = createMemo<readonly string[]>(
+            (before) => {
+                const open = new Set(
+                    PaneLayout.panes(this.layout()).flatMap(({ recent }) => recent),
+                );
+                const standing = (before ?? []).filter((id) => open.has(id));
 
-            return [...standing, ...[...open].filter((id) => !standing.includes(id))];
-        });
+                return [...standing, ...[...open].filter((id) => !standing.includes(id))];
+            },
+            { equals: isSameList },
+        );
         const [insets, setInsets] = createSignal<ReadonlyMap<string, PaneInset>>(new Map(), {
             ownedWrite: true,
         });
@@ -644,6 +649,35 @@ export interface PaneState {
 
 /** The pane around an element, null outside one. */
 export const PaneContext = createContext<PaneState | null>(null);
+
+/** Report whether two lists have the same values in the same order. */
+function isSameList<Value>(one: readonly Value[], other: readonly Value[]): boolean {
+    return one.length === other.length && one.every((value, index) => value === other[index]);
+}
+
+/** Report whether two lists of edges lie in the same places. */
+function isSameEdges(one: readonly PaneEdge[], other: readonly PaneEdge[]): boolean {
+    return (
+        one.length === other.length &&
+        one.every((edge, index) => {
+            // compare where each edge lies and what it splits
+            const each = other[index];
+
+            return (
+                each !== undefined &&
+                edge.float === each.float &&
+                edge.index === each.index &&
+                edge.direction === each.direction &&
+                edge.share === each.share &&
+                isSameList(edge.path, each.path) &&
+                edge.box.start === each.box.start &&
+                edge.box.top === each.box.top &&
+                edge.box.width === each.box.width &&
+                edge.box.height === each.box.height
+            );
+        })
+    );
+}
 
 /** Read the nearest group of panes, refusing elements outside one. */
 export function usePaneGroup(): PaneGroupState {
