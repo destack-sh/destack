@@ -1,3 +1,4 @@
+import { autofocus } from "@destack/view/primitives/focus";
 import { state } from "@destack/theme/state";
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
@@ -365,6 +366,9 @@ export const Button = Object.assign(
                 }
             };
 
+            // focus an autofocused button once settled
+            const focus = autofocus();
+
             // mark the part and give it its styles with the caller's last, a tooltip's attributes first
             const button = (attributes: RenderAttributes): JSX.Element =>
                 renderElement(
@@ -379,6 +383,7 @@ export const Button = Object.assign(
                     ),
                     () => [buttonVariants(properties), isWaiting && styles.busy, join()],
                     {
+                        ref: focus,
                         get "data-variant"() {
                             return properties.variant;
                         },

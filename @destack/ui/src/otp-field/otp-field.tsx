@@ -1,3 +1,4 @@
+import { autofocus } from "@destack/view/primitives/focus";
 import { state } from "@destack/theme/state";
 import { Icon } from "@destack/ui/icon";
 import * as style from "@destack/style";
@@ -13,7 +14,6 @@ import {
     type JSX,
     merge,
     omit,
-    onSettled,
     type Setter,
     Show,
     useContext,
@@ -270,14 +270,6 @@ export function OtpField(given: OtpFieldProperties): JSX.Element {
         () => field?.isInvalid() === true || properties["aria-invalid"] === "true",
     );
 
-    // focus an autofocused field once mounted, as the platform does only on load or opening
-    let element: HTMLInputElement | undefined;
-    onSettled(() => {
-        if (untrack(() => given.autofocus) === true) {
-            element?.focus({ preventScroll: true });
-        }
-    });
-
     return (
         <OtpFieldContext value={otp}>
             <div
@@ -291,9 +283,7 @@ export function OtpField(given: OtpFieldProperties): JSX.Element {
                     rest,
                     [styles.input, inputMarker],
                     mergeProperties(field?.attributes() ?? {}, {
-                        ref: (created: HTMLInputElement) => {
-                            element = created;
-                        },
+                        ref: autofocus(),
                         autocomplete: "one-time-code" as const,
                         get inputmode() {
                             return code.pattern === DIGITS

@@ -22,3 +22,10 @@ test("give a reference once while attributes change", () => {
 
     expect(given.length).toBe(1);
 });
+
+test("focus when autofocused once mounted", () => {
+    const { container } = render(() => <Input autofocus aria-label="Name" />);
+    flush();
+
+    expect(document.activeElement === container.querySelector("input")).toBe(true);
+});

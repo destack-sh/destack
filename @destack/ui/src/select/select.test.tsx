@@ -113,3 +113,16 @@ test("control a select", () => {
     pick(container, ["title"]);
     expect(chosen(container)).toEqual(["created"]);
 });
+
+test("focus when autofocused once mounted", () => {
+    const { container } = render(() => (
+        <Select autofocus aria-label="Sort by">
+            <SelectContent>
+                <SelectItem value="created">Created</SelectItem>
+            </SelectContent>
+        </Select>
+    ));
+    flush();
+
+    expect(document.activeElement === container.querySelector("select")).toBe(true);
+});

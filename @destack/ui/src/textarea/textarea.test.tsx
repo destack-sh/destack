@@ -1,4 +1,5 @@
 import { expect, test } from "@destack/test";
+import { flush } from "@destack/view";
 import { Textarea } from "./index.ts";
 import { markup, render } from "@destack/view/test";
 
@@ -37,4 +38,11 @@ test("submit by command Enter", () => {
         press({ ctrlKey: true }),
         submits,
     ]).toEqual([false, false, true, 1]);
+});
+
+test("focus when autofocused once mounted", () => {
+    const { container } = render(() => <Textarea autofocus aria-label="Body" />);
+    flush();
+
+    expect(document.activeElement === container.querySelector("textarea")).toBe(true);
 });
