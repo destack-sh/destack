@@ -923,7 +923,7 @@ class Link {
                 // import an app's package module beside its chunks
                 if (PackageModule.isSpecifier(specifier) && options.isExternal(specifier)) {
                     return {
-                        id: `./${PackageModule.path}`,
+                        id: `./${PackageModule.file(PackageModule.id(specifier))}`,
                         external: true,
                         moduleSideEffects: false,
                     };

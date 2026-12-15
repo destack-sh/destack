@@ -316,7 +316,11 @@ test("link an app over the platform", async () => {
         },
         dependencies: [base.digest],
         chunks: {
-            [entry]: [`./${PackageModule.path}`, `./${view.chunk}.js`, `./${reactive.chunk}.js`],
+            [entry]: [
+                `./${PackageModule.file(APP.id)}`,
+                `./${view.chunk}.js`,
+                `./${reactive.chunk}.js`,
+            ],
         },
     });
 });
