@@ -42,7 +42,7 @@
         "@types/bun": "1.4.4"
     },
     "scripts": {
-        "dev": "bun run src/main.ts"
+        "dev": "DESTACK_PROFILE=local bun run src/main.ts"
     },
     "exports": {
         "./command": "./src/command/line.ts",
