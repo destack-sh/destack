@@ -102,7 +102,7 @@ export function CommandPalette(properties: CommandPaletteProperties): JSX.Elemen
             shouldFilter={false}
             loop
         >
-            <PaletteContent
+            <CommandPaletteContent
                 uses={properties.uses}
                 onUsesChange={(uses) => properties.onUsesChange(uses)}
                 root={properties.root}
@@ -114,7 +114,7 @@ export function CommandPalette(properties: CommandPaletteProperties): JSX.Elemen
 }
 
 /** Render a palette's search, entries, detail, footer and actions panel inside its command. */
-function PaletteContent(properties: {
+export function CommandPaletteContent(properties: {
     /** The entries' uses. */
     readonly uses: readonly PaletteUse[];
     /** Handle a use of an entry. */
@@ -124,7 +124,7 @@ function PaletteContent(properties: {
     /** Close the palette. */
     readonly close: () => void;
     /** Handle a person typing. */
-    readonly onSearchChange: (text: string) => void;
+    readonly onSearchChange?: (text: string) => void;
 }): JSX.Element {
     // fill the command's search and pages with the palette's entries
     const locale = useLocale();
@@ -139,7 +139,7 @@ function PaletteContent(properties: {
         onUsesChange: (uses) => properties.onUsesChange(uses),
         close: properties.close,
     });
-    createEffect(command.search.value, (text) => properties.onSearchChange(text));
+    createEffect(command.search.value, (text) => properties.onSearchChange?.(text));
 
     // rank the shown page's entries while open, and leave the last ones as it closes
     const isOpen = useContext(OpenContext);
