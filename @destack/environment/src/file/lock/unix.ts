@@ -67,6 +67,15 @@ export class NativeLock {
         throw FileSystemError.of("FILE_SYSTEM_BROKEN", `cannot lock '${this.path}': '${code}'`);
     }
 
+    /** Check that the locked file still has a directory entry, absent once a holder removed it. */
+    async isLinked(): Promise<boolean> {
+        try {
+            return (await this.file.stat()).nlink > 0;
+        } catch (error) {
+            throw BunFileSystem.refusal(error, `stat ${this.path}`);
+        }
+    }
+
     /** Close the file description and release its lock. */
     close(): Promise<void> {
         // close once across repeated calls, reporting a failure as the file system's

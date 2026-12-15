@@ -118,6 +118,11 @@ export class NativeLock {
         }
     }
 
+    /** Check that the locked file still has a directory entry: always, without delete sharing. */
+    async isLinked(): Promise<boolean> {
+        return true;
+    }
+
     /** Close the handle and release its lock. */
     async close(): Promise<void> {
         // close the handle once across repeated calls

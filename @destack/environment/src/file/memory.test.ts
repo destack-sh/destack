@@ -197,6 +197,47 @@ test("lock shared or exclusive", async () => {
     });
 });
 
+/** Hold a lock, remove its file while another waits for it, and read what the waiter locked. */
+async function relock(files: FileSystem, base: string): Promise<unknown> {
+    // hold the file, and wait for it exclusive meanwhile
+    const path = `${base}/removed.lock`;
+    const held = await files.lock(path, "exclusive");
+    const waiting = files.lock(path, "exclusive");
+
+    // remove the file, then release it
+    await files.remove(path);
+    await held.close();
+    await using taken = await waiting;
+
+    // expect the waiter on the file now at the path, which refuses another holder
+    return { isPresent: await files.exists(path), other: await files.tryLock(path, "shared") };
+}
+
+test.for(["host", "memory"] as const)(
+    "lock the file at the path once its holder removes it on %s",
+    async (kind) => {
+        // lock on the host's files in a temporary directory, or on memory files
+        const host = new BunFileSystem();
+        const directory = await host.makeTemporaryDirectory("destack-memory-");
+        const memory = MemoryFileSystem.create({
+            clock: new SimulatedClock(START),
+            random: new SimulatedRandom(1),
+            workingDirectory: "/",
+            directories: ["/base"],
+        });
+        try {
+            const relocked =
+                kind === "host"
+                    ? await relock(host, await host.realPath(directory))
+                    : await relock(memory, "/base");
+
+            expect(relocked).toEqual({ isPresent: true, other: undefined });
+        } finally {
+            await host.remove(directory, { recursive: true });
+        }
+    },
+);
+
 test("watch directory changes", async () => {
     // watch a directory flat and recursively, then change a file in it and one below it
     const memory = MemoryFileSystem.create({

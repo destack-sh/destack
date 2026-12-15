@@ -211,7 +211,7 @@ export interface FileSystem {
     readonly runtimeDirectory: () => Promise<string>;
     /** Find the directory of the person's caches, which they may delete at any time. */
     readonly cacheDirectory: () => Promise<string>;
-    /** Open or create a file and wait to lock it in a mode. */
+    /** Open or create a file and wait to lock it in a mode, the file at the path once locked. */
     readonly lock: (
         path: string,
         mode: FileLockMode,

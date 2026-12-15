@@ -547,7 +547,7 @@ export class MemoryFileSystem implements FileSystem {
     ): Promise<FileLock> {
         // wait until the lock fits beside the others, or the signal aborts
         const { signal } = options;
-        const file = await this.#lockable(path);
+        const file = this.#lockable(path);
         while (!file.fits(mode)) {
             signal?.throwIfAborted();
             await new Promise<void>((resolve, reject) => {
@@ -565,21 +565,31 @@ export class MemoryFileSystem implements FileSystem {
             });
         }
 
+        // lock the file at the path again when the previous holder removed this one
+        if (file !== this.#lockable(path)) {
+            return await this.lock(path, mode, options);
+        }
+
         return this.#take(file, mode);
     }
 
     /** Lock a file in a mode now, absent while another lock is in the way. */
     async tryLock(path: string, mode: FileLockMode): Promise<FileLock | undefined> {
-        const file = await this.#lockable(path);
+        const file = this.#lockable(path);
 
         return file.fits(mode) ? this.#take(file, mode) : undefined;
     }
 
-    /** Open or create the file a lock is taken on. */
-    async #lockable(path: string): Promise<MemoryFile> {
-        await (await this.open(path, { read: true, write: true, create: true })).close();
+    /** Find or create the file a lock is taken on, at once so no removal comes between. */
+    #lockable(path: string): MemoryFile {
+        // create it when missing, as opening a lock file does
+        const action = `open ${path}`;
+        const found = this.#locate(path, true, action);
+        if (found.node === undefined) {
+            this.#add(found, this.#makeFile(new Uint8Array(0), DEFAULT_MODES.file));
+        }
 
-        return this.#file(path, `open ${path}`);
+        return this.#file(path, action);
     }
 
     /** Take a lock on a file for this view, waking the file's waiters on each release or share. */

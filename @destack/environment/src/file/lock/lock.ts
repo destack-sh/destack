@@ -37,7 +37,7 @@ export class BunFileLock implements FileLock {
         return await BunFileLock.#acquire(path, "shared", options);
     }
 
-    /** Open or create a file and wait to lock it in a mode. */
+    /** Open or create a file and wait to lock it in a mode, again once a holder removed it. */
     static async #acquire(
         path: string,
         mode: FileLockMode,
@@ -47,21 +47,26 @@ export class BunFileLock implements FileLock {
         options.signal?.throwIfAborted();
         const native = await open(path);
 
+        // poll native ownership with cancellable waits
         try {
-            // poll native ownership with cancellable waits
-            while (true) {
-                options.signal?.throwIfAborted();
-                if (native.tryAcquire(mode)) {
-                    return new BunFileLock(native.path, native, mode);
-                }
-
+            while (!native.tryAcquire(mode)) {
                 await setTimeout(POLL_INTERVAL, undefined, { signal: options.signal });
+                options.signal?.throwIfAborted();
             }
         } catch (error) {
             await native.close();
 
             throw error;
         }
+
+        // lock the file at the path again when the previous holder removed this one
+        if (!(await native.isLinked())) {
+            await native.close();
+
+            return await BunFileLock.#acquire(path, mode, options);
+        }
+
+        return new BunFileLock(native.path, native, mode);
     }
 
     /** Lock a file in a mode now, absent on contention, throwing on a filesystem error. */
@@ -71,16 +76,22 @@ export class BunFileLock implements FileLock {
         let isAcquired = false;
         try {
             isAcquired = native.tryAcquire(mode);
-            if (isAcquired) {
-                return new BunFileLock(native.path, native, mode);
-            }
         } finally {
             if (!isAcquired) {
                 await native.close();
             }
         }
 
-        return undefined;
+        // lock the file at the path again when a holder removed this one since it opened
+        if (!isAcquired) {
+            return undefined;
+        } else if (!(await native.isLinked())) {
+            await native.close();
+
+            return await BunFileLock.tryAcquire(path, mode);
+        } else {
+            return new BunFileLock(native.path, native, mode);
+        }
     }
 
     /** Convert a held lock to exclusive, else keep it shared while another holder has it. */
