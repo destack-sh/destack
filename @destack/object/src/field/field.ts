@@ -1876,6 +1876,14 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
         );
     }
 
+    /** Read the schema of written values: a composite's input, else its column's. */
+    get input(): schema.Schema<JsonValue> {
+        return (
+            this.composite("value")?.input ??
+            this.column("value", "value", "durable").definition.json
+        );
+    }
+
     /** List the fields a value is made of under a property: a struct's or variant's by path. */
     leaves(property: string): Readonly<Record<string, Field>> {
         // take each member of a struct, as optional as the struct
@@ -1962,7 +1970,7 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
         return schema.object(
             Object.fromEntries(
                 Object.entries(members).map(([name, member]) => {
-                    const value = member.patch ?? member.json;
+                    const value = member.patch ?? member.input;
 
                     return [name, (member.required ? value : value.nullable()).exactOptional()];
                 }),

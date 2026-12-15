@@ -398,3 +398,25 @@ test("check a variant patch in its setter", async () => {
         refused: `FamilyError: invalid input: form: it takes an object whose "kind" is one of "box", "path", "embed", "group"`,
     });
 });
+
+test("take a nested variant's patch of another kind", () => {
+    // patch an arrow whose start switches from bound to free, its end bound as writes give it
+    const end = field.variant({
+        free: { title: t`Free`, members: { x: field.number() } },
+        bound: { title: t`Bound`, members: { target: field.reference(shape).local() } },
+    });
+    const form = field.variant({
+        arrow: { title: t`Arrow`, members: { start: end, end } },
+        dot: { title: t`Dot`, members: { radius: field.number() } },
+    });
+    const parsed = present(form.patch, "the form's patch").safeParse({
+        kind: "arrow",
+        start: { kind: "free", x: 1 },
+        end: {
+            kind: "bound",
+            target: { scope: "device-1", id: "shape-01996ab0-0000-7000-8000-000000000001" },
+        },
+    });
+
+    expect(parsed.success ? "taken" : parsed.error.issues).toEqual("taken");
+});
