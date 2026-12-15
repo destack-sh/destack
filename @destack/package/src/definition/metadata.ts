@@ -34,6 +34,9 @@ export const ModuleMetadata = Object.assign(moduleMetadataSchema, {
 /** The prefix of the specifier a module imports its package from, before the package id. */
 const PACKAGE_SPECIFIER = "#destack/package/";
 
+/** The prefix of the file a bundle imports a package's module from, before the package id. */
+const PACKAGE_FILE = "destack.package.";
+
 /** A release's module of its package, a file beside its package.json that its build leaves out. */
 export const PackageModule = {
     /** The module's path in a release. */
@@ -42,6 +45,21 @@ export const PackageModule = {
     /** Write the specifier a package's modules import it from. */
     specifier(id: string): string {
         return `${PACKAGE_SPECIFIER}${id}`;
+    },
+
+    /** Read the package a specifier imports the module of. */
+    id(specifier: string): string {
+        return specifier.slice(PACKAGE_SPECIFIER.length);
+    },
+
+    /** Write the file a bundle imports a package's module from, one per package on any origin. */
+    file(id: string): string {
+        return `${PACKAGE_FILE}${id}.js`;
+    },
+
+    /** Report whether a file name is a package's module file. */
+    isFile(name: string): boolean {
+        return name.startsWith(PACKAGE_FILE);
     },
 
     /** The binding a generated module imports its package under. */
