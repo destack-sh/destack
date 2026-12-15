@@ -95,10 +95,10 @@ export const Failure = Object.assign(failureSchema, {
     },
 
     /** Read the failure a thrown value declares, absent for an undeclared one. */
-    declared(error: unknown): Failure | undefined {
+    find(error: unknown): Failure | undefined {
         // read a failure another suppressed as the original's, whose callers never read the later one
         if (error instanceof SuppressedError) {
-            return Failure.declared(error.suppressed);
+            return Failure.find(error.suppressed);
         }
         // read a domain error as the call error it converts to
         else if (DomainError.is(error)) {
@@ -165,9 +165,7 @@ export const Failure = Object.assign(failureSchema, {
     /** Describe a thrown value as the failure its caller receives. */
     of(error: unknown): Failure {
         // read an undeclared value as an internal failure with its message
-        return (
-            Failure.declared(error) ?? Failure.http("INTERNAL_SERVER_ERROR", Failure.message(error))
-        );
+        return Failure.find(error) ?? Failure.http("INTERNAL_SERVER_ERROR", Failure.message(error));
     },
 
     /** Read a thrown value's message, naming what a suppression or an aggregate holds. */
@@ -190,7 +188,7 @@ export const Failure = Object.assign(failureSchema, {
 
     /** Report whether a thrown value declares a failure other than an internal one. */
     isDeclared(error: unknown): boolean {
-        const failure = Failure.declared(error);
+        const failure = Failure.find(error);
 
         return failure !== undefined && failure.code !== "INTERNAL_SERVER_ERROR";
     },
