@@ -198,7 +198,7 @@ async function describe(
             },
             isDelegate,
             now,
-        );
+        ).catch(refuseGrant);
         const expiries = granted.map((each) => each.expiresAt ?? Number.POSITIVE_INFINITY);
         const boundEnds =
             asked.credential === undefined
@@ -209,7 +209,7 @@ async function describe(
                           asked.credential,
                           subject ?? verified.caller.subject,
                           now,
-                      ),
+                      ).catch(refuseGrant),
                   ];
 
         // refuse a token whose device client was revoked, as offline renewals rest on it
@@ -287,6 +287,14 @@ async function describe(
             ...lapsing,
         };
     });
+}
+
+/** Refuse ended grants or a bound credential as an invalid grant (RFC 6749 5.2). */
+function refuseGrant(error: unknown): never {
+    const refused = CallError.refusal(error);
+    throw refused?.code === "UNAUTHORIZED"
+        ? OAuthError.of("GRANT_INVALID", refused.message, { cause: error })
+        : error;
 }
 
 /** Verify a subject token: an access token the endpoint issued, or a personal access token. */
