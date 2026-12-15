@@ -20,7 +20,7 @@ import {
     type Environment,
     type FetchOptions,
 } from "@destack/environment";
-import { WorkerdEnvironment } from "@destack/environment/workerd";
+import { CONNECTING_IP_HEADER, WorkerdEnvironment } from "@destack/environment/workerd";
 import { type LocalKeyring, MemoryKeychain } from "@destack/identity";
 import { Envelope, EnvelopeConfiguration } from "@destack/identity/aws";
 import { MailSender } from "@destack/mail/sender";
@@ -44,9 +44,6 @@ import { ResourceContext } from "@destack/resource/context";
 import { MachineError } from "../error/index.ts";
 import type { MachineEnrollment } from "../machine/enrollment.ts";
 import { BuildCache, DRAIN_TIMEOUT_MILLISECONDS, Machine } from "../machine/index.ts";
-
-/** The header Cloudflare writes a public request's client address into, which marks it public. */
-export const CONNECTING_IP_HEADER = "cf-connecting-ip";
 
 /** The name of the object running the region's relay's root, and below it each tunnel's. */
 const RELAY_OBJECT = "relay";

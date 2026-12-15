@@ -1,7 +1,7 @@
 import { Health } from "@destack/object/server";
 import { OtlpExporter } from "@destack/telemetry/otlp";
 import { Bearer } from "@destack/access/token";
-import { CloudflareMachine, CONNECTING_IP_HEADER, type MachineBindings } from "./machine.ts";
+import { CloudflareMachine, type MachineBindings } from "./machine.ts";
 import { CLOUD_RUNTIMES } from "@destack/package/runtime";
 import { DistributionManifest, WorkloadPath } from "@destack/package";
 import { WorkerdDistribution } from "@destack/package/workerd";
@@ -181,8 +181,17 @@ export class PartitionObject {
         );
     }
 
-    /** Serve a request. */
-    async fetch(request: Request): Promise<Response> {
+    /** Serve a request in its span, a thrown failure as a refusal. */
+    fetch(request: Request): Promise<Response> {
+        const { handler, telemetry } = WorkerdEnvironment.system;
+
+        return handler.answer(request, undefined, (traced) =>
+            this.#serve(traced).catch((error: unknown) => CallError.response(error, telemetry)),
+        );
+    }
+
+    /** Serve a request by the partition the object runs. */
+    async #serve(request: Request): Promise<Response> {
         // answer the reads of the machine's directory replica
         if (this.#directory !== undefined) {
             return (await this.#directory).fetch(request);
@@ -598,9 +607,12 @@ export class MachineWorker {
 
     /** Serve a request in the object of its space, stating a refused upgrade on a socket. */
     async fetch(given: Request, bindings: MachineBindings): Promise<Response> {
-        // serve the request, answering a thrown failure as a refusal
-        const response = await this.#serve(given, bindings).catch((error: unknown) =>
-            CallError.response(error, WorkerdEnvironment.system.telemetry),
+        // serve the request within its span, answering a thrown failure as a refusal with its trace
+        const { handler, telemetry } = WorkerdEnvironment.system;
+        const response = await handler.answer(given, WorkerdEnvironment.peer(given), (traced) =>
+            this.#serve(handler.forward(traced), bindings).catch((error: unknown) =>
+                CallError.response(error, telemetry),
+            ),
         );
         const refused = await SocketRefusal.of(given, response);
         if (refused === undefined) {
@@ -623,8 +635,8 @@ export class MachineWorker {
     /** Serve a request in the object of its space in the region's jurisdiction. */
     async #serve(given: Request, bindings: MachineBindings): Promise<Response> {
         // take a public request's client from Cloudflare, and the head a service binding hands on as it is
-        const client = given.headers.get(CONNECTING_IP_HEADER);
-        const request = client === null ? given : Forwarded.replace(given, { for: client });
+        const client = WorkerdEnvironment.peer(given);
+        const request = client === undefined ? given : Forwarded.replace(given, { for: client });
 
         // hand the universe its issuer and package mounts at its origin, which it serves behind the machines
         if (CloudflareMachine.universe(bindings).serves(request.url) !== undefined) {
