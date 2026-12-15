@@ -10,7 +10,7 @@ test("count only the texts a person sees", () => {
         <div hidden><span>Started</span></div>
     `;
     document.body.append(container);
-    const screen = new Screen(container, async () => {}, { sleep: async () => {} });
+    using screen = new Screen(container, async () => {}, { sleep: async () => {} });
 
     // the closed menu and the hidden copy stay out of the count
     const counted = screen.observe({ count: { text: "Started" } });
@@ -24,7 +24,7 @@ test("locate a frame by its title and refuse searching its page", () => {
     const container = document.createElement("div");
     container.innerHTML = `<iframe title="Notes"></iframe><iframe title="Tasks"></iframe>`;
     document.body.append(container);
-    const screen = new Screen(container, async () => {}, { sleep: async () => {} });
+    using screen = new Screen(container, async () => {}, { sleep: async () => {} });
 
     // find one frame, and refuse a search in the page of the frame
     const counted = screen.observe({ count: { frame: "Notes" } });
@@ -45,7 +45,7 @@ test("read the value of a select", () => {
     const container = document.createElement("div");
     container.innerHTML = `<label>Time zone <select><option value="asia-tokyo">Asia/Tokyo</option><option value="europe-zurich" selected>Europe/Zurich</option></select></label>`;
     document.body.append(container);
-    const screen = new Screen(container, async () => {}, { sleep: async () => {} });
+    using screen = new Screen(container, async () => {}, { sleep: async () => {} });
 
     // read the chosen zone as a person reads the field
     const value = screen.observe({ value: { role: "combobox", name: "Time zone" } });
@@ -60,7 +60,7 @@ test("refuse a target that matches several elements at once", async () => {
     container.innerHTML = `<a href="/terms">Dictionary</a><a href="/dictionary">Dictionary</a>`;
     document.body.append(container);
     let waits = 0;
-    const screen = new Screen(container, async () => {}, {
+    using screen = new Screen(container, async () => {}, {
         sleep: async () => void (waits += 1),
     });
 

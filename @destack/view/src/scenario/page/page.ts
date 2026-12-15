@@ -392,9 +392,10 @@ export class SyntheticScreen {
         }));
     }
 
-    /** Unmount the declaration. */
+    /** Unmount the declaration, and end its screen. */
     dispose(): void {
         this.#mounted.dispose();
+        this.screen[Symbol.dispose]();
     }
 
     /** Change the declaration's properties, refusing ones it does not declare. */

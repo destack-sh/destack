@@ -100,6 +100,8 @@ export class Screen {
     readonly #reruns = new WeakMap<object, number[]>();
     /** The real times of each node's latest abandoned flights, by node. */
     readonly #abandons = new WeakMap<object, number[]>();
+    /** The ends of the screen's attribution hold and its subscriptions. */
+    readonly #ends: (() => void)[];
 
     /** Create a screen of an element, its page settling by a wait. */
     constructor(container: HTMLElement, idle: () => Promise<void>, clock: Pick<Clock, "sleep">) {
@@ -109,7 +111,7 @@ export class Screen {
         this.#clock = clock;
 
         // record the page's re-runs, warning of the graph's shape, its timing varying by machine
-        attribution.enable({
+        const hold = attribution.enable({
             hotTime: false,
             waterfalls: false,
             holds: false,
@@ -117,7 +119,7 @@ export class Screen {
         });
 
         // record each node's re-runs
-        OBSERVE?.records.subscribe("rerun", (event, node) => {
+        const reruns = OBSERVE?.records.subscribe("rerun", (event, node) => {
             // store its causes and its real time
             this.#causes.set(node, event.causes);
             this.#reruns.set(node, timed(this.#reruns.get(node)));
@@ -131,14 +133,14 @@ export class Screen {
         });
 
         // store the real time of each abandoned flight
-        OBSERVE?.records.subscribe("flight", (event, node) => {
+        const flights = OBSERVE?.records.subscribe("flight", (event, node) => {
             if (event.outcome === "abandoned") {
                 this.#abandons.set(node, timed(this.#abandons.get(node)));
             }
         });
 
         // store each finding with the code of its node, which tells anonymous nodes apart
-        OBSERVE?.diagnostics.subscribe((event, subject) => {
+        const diagnostics = OBSERVE?.diagnostics.subscribe((event, subject) => {
             // store only warnings and errors, as the console shows them too
             if (event.severity === "info" || !this.#isInWindow(event.data, subject)) {
                 return;
@@ -162,6 +164,14 @@ export class Screen {
                 });
             });
         });
+
+        // end the hold and the subscriptions with the screen
+        this.#ends = [hold, reruns, flights, diagnostics].filter((end) => end !== undefined);
+    }
+
+    /** End the screen's attribution hold and its subscriptions. */
+    [Symbol.dispose](): void {
+        this.#ends.splice(0).forEach((end) => end());
     }
 
     /** List the writes that caused a node's latest run, each with its writer. */
