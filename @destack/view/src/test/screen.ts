@@ -80,6 +80,10 @@ export class BrowserScreen {
     readonly #load: Response;
     /** The world's telemetry, to time steps in. */
     readonly #telemetry: TelemetryScope;
+    /** Child frames that have already exposed their screen, avoiding repeat readiness checks. */
+    readonly #readyFrames = new WeakSet<Frame>();
+    /** Cached titles of child frames by frame, avoiding repeat element handle lookups. */
+    readonly #frameTitles = new WeakMap<Frame, string>();
 
     /** Create the screen of a loaded page, its pointer and the errors it collects. */
     constructor(
@@ -195,9 +199,7 @@ export class BrowserScreen {
         if ("focus" in step) {
             await this.#focus(step.focus, false);
         } else if ("click" in step) {
-            await this.#pointerMove(step.click, step.position);
-            await this.#pointer.down(step.button ?? "primary");
-            await this.#pointer.up();
+            await this.#pointerClick(step.click, step.position, step.button ?? "primary");
         } else if ("pointerMove" in step) {
             await this.#pointerMove(step.pointerMove, step.position);
         } else if ("pointerDown" in step) {
@@ -295,12 +297,12 @@ export class BrowserScreen {
         // read the other observations in the page of the locator
         const key = LOCATED_OBSERVATIONS.find((each) => each in observation);
         if (key === undefined) {
-            return await this.call("screen", "observe", observation);
+            return schema.json().parse(await this.call("screen", "observe", observation));
         }
         const { frame, locator } = await this.#enter(Locator.parse(Reflect.get(observation, key)));
         const entered = Observation.parse({ ...observation, [key]: locator });
 
-        return await this.#call(frame, "screen", "observe", [entered]);
+        return schema.json().parse(await this.#call(frame, "screen", "observe", [entered]));
     }
 
     /** Wait for the page's work, then its transitions and animations, to end. */
@@ -315,32 +317,51 @@ export class BrowserScreen {
             }),
         );
 
-        // settle each framed scenario page, by its frame's title
+        // settle every framed scenario page in parallel, by its frame's title
         const framed = this.#framed();
-        for (const frame of framed) {
-            const title = (await (await frame.frameElement()).getAttribute("title")) ?? "";
-            await span("destack.test.screen.settle", { "destack.test.frame": title }, async () => {
-                await BrowserScreen.ready(frame);
-                await this.#call(frame, "screen", "settle", []);
-            });
-        }
-
-        // settle the page again for messages from the framed pages, such as a title
         if (framed.length > 0) {
+            await Promise.all(
+                framed.map(async (frame) => {
+                    const title = await this.#frameTitle(frame);
+                    await span(
+                        "destack.test.screen.settle",
+                        { "destack.test.frame": title },
+                        async () => {
+                            if (!this.#readyFrames.has(frame)) {
+                                await BrowserScreen.ready(frame);
+                                this.#readyFrames.add(frame);
+                            }
+                            await this.#call(frame, "screen", "settle", []);
+                        },
+                    );
+                }),
+            );
+
+            // settle the page again for messages from the framed pages, such as a title
             await span("destack.test.screen.settle", page, async () =>
                 this.call("screen", "settle"),
             );
         }
 
-        // wait for every animation that ends, passing a paused page's time as it plays
+        // finish finite animations immediately on paused time, else wait for them to end
         await span("destack.test.screen.animations", {}, async () => {
-            const ended = this.page.evaluate(async () => {
+            const isPaused = this.time === "paused";
+            const ended = this.page.evaluate(async (finishImmediately) => {
                 const ending = document
                     .getAnimations()
                     .filter((each) => Number.isFinite(each.effect?.getComputedTiming().endTime));
+                if (finishImmediately) {
+                    for (const animation of ending) {
+                        animation.finish();
+                    }
+                }
                 await Promise.allSettled(ending.map(async (each) => each.finished));
-            });
-            await this.#pass(ended);
+            }, isPaused);
+            if (!isPaused) {
+                await this.#pass(ended);
+            } else {
+                await ended;
+            }
         });
     }
 
@@ -357,8 +378,25 @@ export class BrowserScreen {
     }
 
     /** Call a verb of an object the page exposes, such as its screen. */
-    async call(target: TestTarget, verb: string, ...values: unknown[]): Promise<JsonValue> {
+    async call(target: TestTarget, verb: string, ...values: unknown[]): Promise<unknown> {
         return await this.#call(this.page.mainFrame(), target, verb, values);
+    }
+
+    /** Read a child frame's title, caching non-empty titles across steps. */
+    async #frameTitle(frame: Frame): Promise<string> {
+        // return the cached title when already read
+        const cached = this.#frameTitles.get(frame);
+        if (cached !== undefined) {
+            return cached;
+        }
+
+        // read and cache non-empty frame titles to avoid repeat element lookups
+        const title = (await (await frame.frameElement()).getAttribute("title")) ?? "";
+        if (title !== "") {
+            this.#frameTitles.set(frame, title);
+        }
+
+        return title;
     }
 
     /** List the page's framed scenario pages, leaving out frames without an address. */
@@ -375,7 +413,7 @@ export class BrowserScreen {
         target: TestTarget,
         verb: string,
         values: unknown[],
-    ): Promise<JsonValue> {
+    ): Promise<unknown> {
         // call the verb on the exposed object
         const answer = frame.evaluate(
             async ([global, name, called, given]) => {
@@ -401,12 +439,11 @@ export class BrowserScreen {
 
         // pass a paused page's time while the verb waits, failing after a step's limit
         const answered = this.#pass(answer).then(async () => await answer);
-        const result: unknown = await Deadline.after(STEP_LIMIT, testHost().clock).race(
+
+        return await Deadline.after(STEP_LIMIT, testHost().clock).race(
             answered,
             `the page does not answer '${target}.${verb}' within ${String(STEP_LIMIT)} ms`,
         );
-
-        return schema.json().parse(result);
     }
 
     /** Pass a paused page's time until a wait on the page ends, as it passes for a person. */
@@ -440,12 +477,12 @@ export class BrowserScreen {
         await Promise.race([scrolled, this.page.waitForTimeout(SCROLL_TIME)]);
     }
 
-    /** Move the pointer onto an element in steps. */
-    async #pointerMove(
+    /** Locate an element's viewport point, refusing points outside the viewport. */
+    async #locate(
         target: Locator,
         position: { readonly x: number; readonly y: number } | undefined,
-    ): Promise<void> {
-        // locate the element's point in its frame, add the frame's offset, and move there
+    ): Promise<ViewportPoint> {
+        // locate the element's point in its frame and add the frame's offset
         const to = await this.#telemetry.span("destack.test.screen.locate", {}, async () => {
             const { frame, locator, offset } = await this.#enter(target);
             const point = Point.parse(
@@ -462,7 +499,27 @@ export class BrowserScreen {
                 `pointing at ${JSON.stringify(target)} is invalid: its point '${String(to.x)}', '${String(to.y)}' lies outside the viewport`,
             );
         }
+
+        return to;
+    }
+
+    /** Move the pointer onto an element in steps. */
+    async #pointerMove(
+        target: Locator,
+        position: { readonly x: number; readonly y: number } | undefined,
+    ): Promise<void> {
+        const to = await this.#locate(target, position);
         await this.#pointer.move(to);
+    }
+
+    /** Click an element directly without intermediate drag steps. */
+    async #pointerClick(
+        target: Locator,
+        position: { readonly x: number; readonly y: number } | undefined,
+        button: "primary" | "secondary",
+    ): Promise<void> {
+        const to = await this.#locate(target, position);
+        await this.#pointer.click(to, button);
     }
 
     /** Focus the element of a locator. */

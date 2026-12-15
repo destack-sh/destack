@@ -330,17 +330,16 @@ export class Screen {
 
     /** Wait until the page's work and loading content settle, refusing loads past the timeout. */
     async settle(): Promise<void> {
-        // pass a frame, so work a page defers past its paint runs on a paused clock too
-        await this.#clock.sleep(FRAME_INTERVAL);
-
-        // wait out the page's work, then each loading boundary's content
+        // drain reactive work and tracked tasks first without sleeping blindly
         await this.#idle();
+
+        // wait for any loading boundary via DOM mutations, advancing paused time only while still loading
         for (
             let waited = 0;
             this.container.querySelector(LOADING) !== null && waited < WAIT_TIMEOUT;
             waited += FRAME_INTERVAL
         ) {
-            await this.#clock.sleep(FRAME_INTERVAL);
+            await this.#waitForLoadingChange();
             await this.#idle();
         }
 
@@ -353,6 +352,32 @@ export class Screen {
                 `the page still loads after ${WAIT_TIMEOUT} ms: ${JSON.stringify(loading)}`,
             );
         }
+    }
+
+    /** Wait for a DOM change inside the container or one frame tick on paused time. */
+    #waitForLoadingChange(): Promise<void> {
+        // wake immediately when a loading boundary mutates instead of waiting out the full frame
+        return new Promise<void>((resolve) => {
+            // resolve once when either the container mutates or a frame elapses
+            let isDone = false;
+            const finish = () => {
+                if (!isDone) {
+                    isDone = true;
+                    observer?.disconnect();
+                    resolve();
+                }
+            };
+
+            // observe container mutations and race with one paused frame tick
+            const observer =
+                typeof MutationObserver === "function" ? new MutationObserver(finish) : undefined;
+            observer?.observe(this.container, {
+                childList: true,
+                subtree: true,
+                attributes: true,
+            });
+            void this.#clock.sleep(FRAME_INTERVAL).then(finish, finish);
+        });
     }
 
     /** Find the one element a locator matches, waiting as a person would until it shows. */

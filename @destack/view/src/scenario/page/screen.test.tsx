@@ -71,6 +71,6 @@ test("refuse a target that matches several elements at once", async () => {
     );
     container.remove();
 
-    // wait only the one frame settling the page takes
-    expect(waits).toBe(1);
+    // skip waiting when the page is already settled
+    expect(waits).toBe(0);
 });

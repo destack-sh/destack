@@ -1,7 +1,7 @@
 import { ObjectReference } from "@destack/sync";
 import { LocationState } from "../location/location.ts";
 import { useEnvironment } from "../page/context.ts";
-import { type Accessor, createMemo, createSignal, onCleanup } from "../solid/reactive.ts";
+import { type Accessor, createMemo, createSignal, onCleanup, untrack } from "../solid/reactive.ts";
 
 /** A history entry's selection, as the entry's app writes it and its panels read it. */
 export interface SelectionState {
@@ -21,16 +21,37 @@ export function useSelection(): SelectionState {
 
     // read the entry's selection, anew only when it selects other objects
     const items = createMemo(() => LocationState.read(entry()).selection, {
-        equals: (one, other) =>
-            one.length === other.length &&
-            one.every((each, index) => ObjectReference.isSame(each, other[index])),
+        equals: isSameSelection,
     });
 
-    // write the selection into the entry shown now
+    // write the selection into the entry shown now, skipping stale or unchanged writes
     const select = (selected: readonly ObjectReference[]): void => {
-        const current = LocationState.read(navigation.currentEntry);
+        // ignore selection writes after another entry became current
+        const active = navigation.currentEntry;
+        if (active.key !== untrack(entry).key) {
+            return;
+        }
+
+        // skip writing when the entry already carries the same selection
+        const current = LocationState.read(active);
+        if (isSameSelection(current.selection, selected)) {
+            return;
+        }
+
+        // update the current entry with the new selection
         navigation.updateCurrentEntry({ state: { ...current, selection: [...selected] } });
     };
 
     return { items, select };
+}
+
+/** Report whether two object reference selections match in order. */
+function isSameSelection(
+    one: readonly ObjectReference[],
+    other: readonly ObjectReference[],
+): boolean {
+    return (
+        one.length === other.length &&
+        one.every((each, index) => ObjectReference.isSame(each, other[index]))
+    );
 }

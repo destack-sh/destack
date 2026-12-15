@@ -23,6 +23,8 @@ export interface BrowserPointer {
     readonly point: ViewportPoint;
     /** Move to a point in steps. */
     readonly move: (to: ViewportPoint) => Promise<void>;
+    /** Click a point directly without intermediate drag steps. */
+    readonly click: (to: ViewportPoint, button: PointerButton) => Promise<void>;
     /** Press a button where the pointer is. */
     readonly down: (button: PointerButton) => Promise<void>;
     /** Release the button it pressed, where the pointer is. */
@@ -70,6 +72,13 @@ class MousePointer implements BrowserPointer {
     async move(to: ViewportPoint): Promise<void> {
         this.#point = to;
         await this.#page.mouse.move(to.x, to.y, { steps: MOVE_STEPS });
+    }
+
+    /** Click a point directly with one move, press and release. */
+    async click(to: ViewportPoint, button: PointerButton): Promise<void> {
+        this.#point = to;
+        this.#button = buttonOf(button);
+        await this.#page.mouse.click(to.x, to.y, { button: this.#button });
     }
 
     /** Press a mouse button. */
@@ -121,6 +130,13 @@ class TouchPointer implements BrowserPointer {
         }
     }
 
+    /** Tap a point directly. */
+    async click(to: ViewportPoint): Promise<void> {
+        await this.move(to);
+        await this.down();
+        await this.up();
+    }
+
     /** Land the finger where it is. */
     async down(): Promise<void> {
         this.#isDown = true;
@@ -164,6 +180,15 @@ class PenPointer implements BrowserPointer {
         for (const point of stepsBetween(from, to)) {
             await this.#send("mouseMoved", point);
         }
+    }
+
+    /** Click a point directly with the pen. */
+    async click(to: ViewportPoint, button: PointerButton): Promise<void> {
+        // move directly to the target point, then press and release
+        this.#point = to;
+        await this.#send("mouseMoved", to);
+        await this.down(button);
+        await this.up();
     }
 
     /** Press the pen where it is. */

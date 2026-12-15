@@ -269,8 +269,8 @@ function useView(
         );
     };
 
-    // open it again at each revision and trust
-    createEffect(() => [properties.revision, properties.trust], load);
+    // open it again only when revision or trust actually changes
+    createEffect(() => `${properties.revision ?? ""}\0${properties.trust ?? ""}`, load);
 
     // open it again at each consent while it opens or fails
     untrack(mount).consents.addEventListener(
