@@ -33,6 +33,7 @@ import {
     useAppearance,
     useContext,
     useLocale,
+    useSelection,
 } from "@destack/view";
 import { ActionBar, ActionButton, nextItem, previousItem } from "../action/index.ts";
 import { Button } from "../button/index.ts";
@@ -209,10 +210,8 @@ export interface ObjectListOptions<Row extends ObjectRow> {
     readonly onViewChange: (view: ObjectView) => void;
     /** Open an object. */
     readonly onOpen?: (row: Row) => void;
-    /** Select objects, replacing the selection. */
-    readonly onSelect?: (references: readonly ObjectReference[]) => void;
-    /** Follow the object the person is at, none before any. */
-    readonly onActiveChange?: (row: Row | undefined) => void;
+    /** Handle another object taking the focus. */
+    readonly onActiveChange?: (row: Row) => void;
 }
 
 /** A list of objects: its groups, how deep each object nests, what is folded and selected. */
@@ -234,11 +233,12 @@ export class ObjectListState<Row extends ObjectRow> {
 
     /** Create a list of objects. */
     constructor(options: ObjectListOptions<Row>) {
-        // read the person's language, the time and how the objects present themselves
+        // read the person's language, the time, how the objects present themselves and the tab's selection
         const locale = useLocale();
         const context = useActionContext();
         const actions = useActions();
         const appearance = useAppearance(options.object);
+        const selection = useSelection();
         this.object = options.object;
         this.#options = options;
 
@@ -347,10 +347,11 @@ export class ObjectListState<Row extends ObjectRow> {
                     })),
             key: (row) => row.id,
             text: (row) => appearance(row).title,
+            // select several, the tab's selection showing them in its panels
             selection: {
                 multiple: true,
                 behavior: "replace",
-                onValueChange: (ids) => options.onSelect?.(ids.map((id) => this.reference(id))),
+                onValueChange: (ids) => selection.select(ids.map((id) => this.reference(id))),
             },
             rowHeight: ROW_HEIGHT,
             hasEmptySections: true,
@@ -361,16 +362,9 @@ export class ObjectListState<Row extends ObjectRow> {
             },
             reference: (id) => this.reference(id),
             onAction: (row) => options.onOpen?.(row),
+            onActiveChange: (row) => options.onActiveChange?.(row),
             onMove: move,
         });
-
-        // follow the object the person is at
-        createEffect(
-            () => this.grid.active(),
-            (row) => {
-                options.onActiveChange?.(row);
-            },
-        );
     }
 
     /** The view it draws the objects by. */
