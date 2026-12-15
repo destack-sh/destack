@@ -29,7 +29,7 @@ import { notarization } from "../object/notarization.ts";
 import { placement } from "../object/placement.ts";
 import { REGION_MERCHANT, Region, region, RegionCode } from "../object/region.ts";
 import { user } from "../object/user.ts";
-import { Home } from "../object/home.ts";
+import { Installations } from "../object/installations.ts";
 import { domain, Hostname, HostnamePattern } from "../object/domain.ts";
 import { client } from "../object/client.ts";
 import { DisplayName } from "../object/display-name.ts";
@@ -121,8 +121,8 @@ export const PlatformDefinition = schema.object({
     handle: AccountHandle,
     /** The domains the platform's organization holds, which the universe declares verified. */
     domains: schema.array(Hostname),
-    /** The app every space installs at its creation. */
-    home: Home,
+    /** The packages every space installs at its creation, Home among them. */
+    installations: Installations,
     /** The hostnames the platform's account serves its home's routes on. */
     hostnames: schema.array(HostnamePattern),
     /** The managed machines serving the regions. */

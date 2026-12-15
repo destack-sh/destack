@@ -12,13 +12,13 @@ import { Placement, placement } from "../object/placement.ts";
 import type { Entitlement } from "./entitlement.ts";
 import { decideSchedule } from "./placement.ts";
 import { PLACE_CONDITION, Space, space } from "../object/space.ts";
-import type { Home } from "../object/home.ts";
+import type { Installations } from "../object/installations.ts";
 import type { user } from "../object/user.ts";
 import { AccountError } from "../error/error.ts";
 
-/** Implement spaces, each installing the platform's Home unless given another. */
+/** Implement spaces, each installing the platform's installations unless given others. */
 export function implementSpace(
-    home: Home,
+    installations: Installations,
     entitlement: (accountId: Identifier<"account">) => Entitlement,
 ): typeof space {
     return space.implement({
@@ -30,7 +30,7 @@ export function implementSpace(
                         id: schema.identifier("space").parse(created.id),
                         scope: account.identifier(created.scope),
                     }),
-                handle: (context, next) => create(context, next, home, entitlement),
+                handle: (context, next) => create(context, next, installations, entitlement),
             },
             update: { handle: update },
             address,
@@ -106,14 +106,14 @@ async function locate(
     return await new Directory(context).locate(spaceId, context.environment.clock.now());
 }
 
-/** Create a space with its Home, placed at the first epoch once a machine takes it. */
+/** Create a space with its installations, placed at the first epoch once a machine takes it. */
 async function create(
     context: MethodCallOf<typeof space, "create">,
     next: NextOf<typeof space, "create">,
-    home: Home,
+    installations: Installations,
     entitlement: (accountId: Identifier<"account">) => Entitlement,
 ): Promise<ResultOf<typeof space, "create">> {
-    // create the space with its Home, the platform's by default
+    // create the space with its installations, the platform's by default
     const accountId = schema.identifier("account").parse(context.scope);
     const spaceId = space.identifier(context.id);
     const { machine: chosen, role } = context.input;
@@ -133,7 +133,12 @@ async function create(
         );
     }
     const created = await next(
-        context.with({ input: { ...context.input, home: context.input.home ?? home } }),
+        context.with({
+            input: {
+                ...context.input,
+                installations: context.input.installations ?? installations,
+            },
+        }),
     );
 
     // place it in the same transaction, else leave it pending until a machine hosts its account

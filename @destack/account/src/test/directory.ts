@@ -25,7 +25,7 @@ import { assignment, placement, Placement } from "../object/placement.ts";
 import { PackageVersion } from "@destack/package";
 import { endpoint } from "../object/endpoint.ts";
 import accountPackage from "../package.ts";
-import { HOME } from "./account.ts";
+import { INSTALLATIONS } from "./account.ts";
 import type { Clock, Environment } from "@destack/environment";
 
 /** The universe's claims, placements and machines as a test writes them. */
@@ -73,7 +73,7 @@ export const TestDirectory = {
             servers: serversOf([
                 implementPlacement((accountId) => entitlement.of(accountId), []),
                 assignment,
-                implementSpace(HOME, (accountId) => entitlement.of(accountId)),
+                implementSpace(INSTALLATIONS, (accountId) => entitlement.of(accountId)),
                 relationship,
             ]),
             policies: [account, organization],
@@ -138,7 +138,7 @@ export const TestDirectory = {
             scope: placed.scope,
             name: `placed-${placed.space.slice(-12)}`,
             title: `placed-${placed.space.slice(-12)}`,
-            home: HOME,
+            installations: INSTALLATIONS,
             createdAt: now,
             updatedAt: now,
         };

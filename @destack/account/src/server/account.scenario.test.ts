@@ -16,7 +16,7 @@ import {
     TestJwt,
     type TestPerson,
     OWNER_EMAIL,
-    HOME,
+    INSTALLATIONS,
     STRANGER_EMAIL,
 } from "../test/index.ts";
 import { Identifier, present, schema } from "@destack/schema";
@@ -476,7 +476,7 @@ test("create a home at sign-up", async () => {
                 .read(space.table)
                 .findFirst({ where: { id: Account.home(id) } }),
             `the home of ${id}`,
-        ).home;
+        ).installations;
 
     expect({
         home: read.home.id,
@@ -497,8 +497,8 @@ test("create a home at sign-up", async () => {
             },
         ],
         isSame: true,
-        // give every home the platform's Home
-        homes: [HOME, HOME],
+        // give every home the platform's installations
+        homes: [INSTALLATIONS, INSTALLATIONS],
     });
 });
 

@@ -32,7 +32,7 @@ import {
     ids,
     OPERATOR_EMAIL,
     type TestPerson,
-    HOME,
+    INSTALLATIONS,
     STRANGER_EMAIL,
 } from "../test/index.ts";
 import { Directory } from "../client/index.ts";
@@ -55,7 +55,7 @@ const PLATFORM: PlatformDefinition = {
     clients: [{ name: "Release", issuer: ISSUER, subject: WORKFLOW }],
     handle: "destack",
     domains: [],
-    home: HOME,
+    installations: INSTALLATIONS,
     hostnames: [],
     machines: [],
 };

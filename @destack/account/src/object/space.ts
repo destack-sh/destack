@@ -15,7 +15,7 @@ import { type Identifier, present, schema } from "@destack/schema";
 import { Scope, replica } from "@destack/sync";
 import { Account, account } from "./account.ts";
 import { organization } from "./organization.ts";
-import { Home } from "./home.ts";
+import { Installations } from "./installations.ts";
 import { sudo } from "../authentication/sudo.ts";
 import {
     anyone,
@@ -81,8 +81,8 @@ export const space = defineObject(
             title: field.string(schema.string().min(1).max(TITLE_LENGTH)),
             /** The least risk a resource plan waits for approval at. */
             approval: field.enum(RISKS).default("backward-incompatible"),
-            /** The app the space installs at its creation and opens at. */
-            home: field.json(Home),
+            /** The packages the space installs at its creation, Home among them. */
+            installations: field.json(Installations),
             /** Where a person chose the space's work runs, absent to keep it on its machine. */
             tenancy: field.enum(TENANCIES).optional(),
             /** What the space is for: a local or sandbox space stays on its machine. */
@@ -150,8 +150,8 @@ export const space = defineObject(
         list: method.list(),
         // make a new space the owner of itself, since its code acts in it
         create: method.create({
-            fields: ["name", "title", "home", "role"],
-            filled: ["home"],
+            fields: ["name", "title", "installations", "role"],
+            filled: ["installations"],
             input: schema.object({
                 /** The machine to place it on, by its identifier or its name. */
                 machine: StackTarget.on(

@@ -28,6 +28,6 @@ export * from "./accreditation.ts";
 export * from "./placement.ts";
 export * from "./platform.ts";
 export * from "./space.ts";
-export * from "./home.ts";
+export * from "./installations.ts";
 export * from "./identity.ts";
 export * from "./endpoint.ts";
