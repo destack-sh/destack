@@ -608,7 +608,7 @@ export const story = defineObject({
 ```
 
 `move` puts an object after a sibling, first for `null`, or last when you leave `after` out.
-The same call can change its parent or a field, such as the state of a card on a board.
+The same call can change its parent and any field callers update, a state only along its transitions.
 
 ```ts
 import { argument, plural } from "@destack/locale";

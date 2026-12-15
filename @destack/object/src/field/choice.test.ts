@@ -190,7 +190,7 @@ test("group by reference order", () => {
 test("order within references", () => {
     expect({ ordering: task.ordering, moves: task.method("move").fields }).toEqual({
         ordering: { within: ["statusId"] },
-        moves: ["status"],
+        moves: ["title", "priority", "size", "review", "status"],
     });
 });
 

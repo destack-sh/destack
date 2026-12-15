@@ -405,7 +405,7 @@ const PROPERTIES_FIELD = "properties";
 const REFERENCE_KEY = schema.looseObject({ id: schema.string() });
 
 /** The method kinds whose input writes the object's fields by name. */
-const WRITING_KINDS: ReadonlySet<MethodKind> = new Set(["create", "update"]);
+const WRITING_KINDS: ReadonlySet<MethodKind> = new Set(["create", "update", "move"]);
 
 /** The fields people set one value of: words, numbers, choices, times, objects, structures. */
 const SET_TYPES: ReadonlySet<FieldType> = new Set([

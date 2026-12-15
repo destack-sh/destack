@@ -22,6 +22,7 @@ import { FractionalIndex } from "../field/fractional-index.ts";
 import type { ObjectDefinition, ObjectType, UpdateField } from "../object/object.ts";
 import type { NestedDefinition } from "./nested.ts";
 import { Orderable, type Ordering } from "./orderable.ts";
+import { Transitions } from "./transition.ts";
 import type { TraitBehavior } from "./trait.ts";
 
 /** The sibling a moved object goes after, null for the first place. */
@@ -35,7 +36,7 @@ export interface Movement {
     readonly nesting: NestedDefinition | undefined;
     /** The ordering objects move within, absent for a type ordering none. */
     readonly ordering: Ordering | undefined;
-    /** The fields of the ordering a move also writes, such as a board's column. */
+    /** The fields a move also writes, such as a board's column, each one callers update. */
     readonly fields: readonly string[];
 }
 
@@ -53,13 +54,6 @@ type MoveParentOf<Nested, Ordered> = Nested extends { readonly move: string }
         : "optional"
     : "none";
 
-/** The fields of an ordering that callers write. */
-type MoveField<Fields extends Readonly<Record<string, Field>>, Ordered> = Ordered extends {
-    readonly within: infer Within extends string | readonly string[];
-}
-    ? Extract<Within extends readonly (infer Each)[] ? Each : Within, UpdateField<Fields>>
-    : never;
-
 /** The method moving objects between parents and among siblings. */
 export type MoveMethodMap<Fields extends Readonly<Record<string, Field>>, Nested, Ordered> =
     MovePermission<Nested, Ordered> extends infer Permission extends string
@@ -68,7 +62,7 @@ export type MoveMethodMap<Fields extends Readonly<Record<string, Field>>, Nested
                   kind: "move";
                   permission: Permission;
                   mutates: true;
-                  fields: MoveField<Fields, Ordered>;
+                  fields: UpdateField<Fields>;
                   parent: MoveParentOf<Nested, Ordered>;
               }>;
           }
@@ -116,13 +110,11 @@ export const Move = {
             return undefined;
         }
 
-        // write the ordering's fields where callers write them, except states, which move through transitions
+        // write every field callers update, states only along their transitions, the position by placement
         const ordering = Orderable.of(definition);
-        const within = orderable === undefined || orderable === true ? undefined : orderable.within;
-        const named = within === undefined ? [] : typeof within === "string" ? [within] : within;
         const { fields: declared = {} } = definition;
-        const fields = named.filter(
-            (name) => declared[name]?.written === true && declared[name].machine === undefined,
+        const fields = Object.entries(declared).flatMap(([name, each]) =>
+            each.written === true && name !== "position" ? [name] : [],
         );
 
         return {
@@ -172,10 +164,13 @@ export const Move = {
             inverse: (step) => Move.back(step, movement),
             compose: (previous, next) => Move.compose(previous, next),
             async execute(context) {
-                // refuse a field the caller may not write, and a parent that cannot receive the object
+                // refuse a field the caller may not write, and a state no transition reaches
                 const input: JsonObject = context.input;
                 const written = Object.keys(Move.written(input, movement));
                 context.requireUnmanagedFields(written);
+                await Transitions.requireChanged(context, written);
+
+                // require write access where the store decides, and a parent that can receive the object
                 if (!context.isPredicted) {
                     await context.authorization.requireWritable(context, context.id);
                 }
@@ -241,16 +236,19 @@ export const Move = {
             image === undefined ? undefined : table.record(image);
         const [before, after, current] = [read(step.before), read(step.after), read(step.current)];
 
-        // leave an object alone that was moved elsewhere since
-        const moved = [...movement.fields, ...(movement.nesting === undefined ? [] : ["parent"])];
+        // leave an object alone that was moved elsewhere since: by its parent or a field the move wrote
+        const moved = Object.keys(Move.written(step.input, movement));
+        const parent = movement.nesting === undefined ? [] : ["parent"];
         const isChanged =
             current !== undefined &&
-            !moved.every((name) => Step.same(current[name] ?? null, after?.[name] ?? null));
+            ![...new Set([...moved, ...parent])].every((name) =>
+                Step.same(current[name] ?? null, after?.[name] ?? null),
+            );
         if (before === undefined || isChanged) {
             return undefined;
         }
 
-        // find the former parent, field values and place
+        // find the former values of the fields the move wrote, and the former place
         const former = Object.fromEntries(
             [...moved, ...(movement.ordering === undefined ? [] : ["position"])].map((name) => [
                 name,
