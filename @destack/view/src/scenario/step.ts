@@ -12,6 +12,11 @@ const Position = schema.object({
 /** A button of the pointer. */
 const Button = schema.enum(["primary", "secondary"]);
 
+/** A modifier key a person holds across steps, `ControlOrMeta` for the platform's command key. */
+export const Modifier = schema.enum(["Shift", "Control", "Alt", "Meta", "ControlOrMeta"]);
+/** A modifier key a person holds across steps. */
+export type Modifier = schema.Infer<typeof Modifier>;
+
 /** A person by name, such as `alice`. */
 const Actor = schema.string().regex(/^[a-z][a-zA-Z0-9]*$/u);
 
@@ -67,6 +72,18 @@ export const Step = schema.union([
         press: schema.string().min(1),
         /** The element to focus first, the focused element when absent. */
         target: Locator.exactOptional(),
+        /** The person. */
+        as: Actor.exactOptional(),
+    }),
+    schema.object({
+        /** Hold a modifier key down until a keyUp step. */
+        keyDown: Modifier,
+        /** The person. */
+        as: Actor.exactOptional(),
+    }),
+    schema.object({
+        /** Let go of a modifier key a step held down. */
+        keyUp: Modifier,
         /** The person. */
         as: Actor.exactOptional(),
     }),

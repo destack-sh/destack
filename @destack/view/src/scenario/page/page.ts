@@ -105,7 +105,7 @@ export class SyntheticScreen {
         this.#frame = frame;
         this.#mode = mode;
         this.#pointer = pointer;
-        this.#keyboard = new KeyboardDriver(container.ownerDocument);
+        this.#keyboard = pointer.keyboard;
         this.#sleep = async (milliseconds) => wait(clock.sleep(milliseconds));
 
         // settle the screen once the world has no task in flight, including those the finished ones started
@@ -217,7 +217,10 @@ export class SyntheticScreen {
             mounted,
             frame,
             globals.action ?? "control",
-            new PointerDriver(globals.pointer ?? "mouse"),
+            new PointerDriver(
+                globals.pointer ?? "mouse",
+                new KeyboardDriver(container.ownerDocument),
+            ),
             tasks,
             environment.scheduler,
             environment.clock,
@@ -260,10 +263,14 @@ export class SyntheticScreen {
                 flush();
             }
             this.#keyboard.press(step.press);
+        } else if ("keyDown" in step) {
+            this.#keyboard.down(step.keyDown);
+        } else if ("keyUp" in step) {
+            this.#keyboard.up(step.keyUp);
         } else if ("fill" in step) {
             this.#keyboard.fill(await this.screen.find(step.fill), step.value);
         }
-        // refuse composing, which needs a browser's input method
+        // refuse composing without a browser's input method
         else if ("compose" in step) {
             throw new TypeError(
                 "a page cannot compose text: composing needs a browser's input method",
@@ -281,7 +288,7 @@ export class SyntheticScreen {
         else if ("set" in step) {
             this.set(step.set);
         }
-        // make a call at a home, as a change outside the page
+        // make a call at a home
         else if ("call" in step) {
             await this.#frame.memory().call(step);
         }
@@ -293,7 +300,7 @@ export class SyntheticScreen {
         else if ("rejoin" in step) {
             this.#frame.memory().rejoin(step.rejoin);
         }
-        // let time pass, refusing the simulation's other faults, which a page has none of
+        // let time pass, refusing other faults
         else if ("wait" in step) {
             await this.#sleep(step.wait);
         } else {
@@ -343,7 +350,7 @@ export class SyntheticScreen {
                 { press: "Enter" },
             ];
         }
-        // refuse a call, which takes no input
+        // refuse a call
         else {
             throw new TypeError(`a call of action '${step.run}' takes no input steps`);
         }
@@ -469,8 +476,7 @@ export class ScenarioPage {
         owner: PackageId,
         system: BrowserEnvironment,
     ): Promise<void> {
-        // log the homes' records to the page's console from the level its address asks,
-        //  spans at info, as the driver fails a page on its error lines
+        // log the homes' records to the page's console at the address's level
         const url = new URL(system.navigation.currentEntry.url);
         const level = url.searchParams.get(LOG_PARAMETER) ?? undefined;
         const exporter = new LineExporter(
@@ -479,7 +485,7 @@ export class ScenarioPage {
             LineExporter.options({ [LOG_LEVEL_VARIABLE]: level }),
         );
 
-        // hand the page's metrics to its host, and its spans in real time, which times them itself
+        // send the page's metrics and spans to its host
         const time = ScreenTime.parse(url.searchParams.get(TIME_PARAMETER) ?? "paused");
         const spans = new SpanBuffer();
         const reader = new ManualReader();
@@ -497,13 +503,13 @@ export class ScenarioPage {
         );
         const environment = Environment.instrument(system, telemetry);
 
-        // log the page's uncaught errors and unhandled rejections, as a served page captures them
+        // log the page's uncaught errors and unhandled rejections
         const { captureException } = TelemetryScope.of(import.meta.destack.package, telemetry);
         const window = globalThis.window;
         window.addEventListener("error", (event) => captureException(event.error ?? event.message));
         window.addEventListener("unhandledrejection", (event) => captureException(event.reason));
 
-        // fetch every catalog the page's builds serve, as its context lists them
+        // fetch every catalog the page's builds serve
         const context = readContext();
         const catalogs = await fetchCatalogs(owner, context, environment);
 
@@ -515,7 +521,7 @@ export class ScenarioPage {
         const isInert = url.searchParams.has("inert");
         element.inert = isInert;
 
-        // let go of the focus a modal dialog takes, which the platform exempts from inertness
+        // release the focus a modal dialog takes
         if (isInert) {
             element.ownerDocument.addEventListener("focusin", release, { capture: true });
         }
@@ -568,14 +574,14 @@ export class ScenarioPage {
     async show(address: ScenarioAddress): Promise<void> {
         // draw after the showing in progress, then take the last one down
         const showing = this.#showing.then(async () => {
-            // address the page as the next, so its frames load it, then draw it and replace the last
+            // address the page as the next, then draw it and replace the last
             this.#address(address);
             const next = await this.#draw(address);
             this.#current?.[Symbol.dispose]();
             this.#current = next;
         });
 
-        // let the next showing follow this one's failure, which its caller receives
+        // let the next showing follow this one's failure
         this.#showing = showing.catch(() => undefined);
 
         await showing;
@@ -604,7 +610,7 @@ export class ScenarioPage {
         this.element.append(element);
         const globals = Globals.parse(address.globals);
 
-        // start its time at its world's start where the page plays it, as a driver starts the world there
+        // start its time at its world's start
         const own = value.globals === undefined ? {} : Globals.parse(value.globals);
         const start = own.start ?? globals.start;
         const environment = this.#isolate(
@@ -685,8 +691,7 @@ export class ScenarioPage {
         const start = scenario.from === undefined ? {} : Scenario.properties(scenario.from);
         const synthetic = this.#synthetic(scenario, start, element, globals, environment);
 
-        // take the start's steps after its opening calls, other than properties, each once the page settles,
-        //  unless the driver takes them with real input
+        // take the start's steps after its opening calls, unless the driver takes them
         const started = player === "page" ? Scenario.start(scenario) : [];
         const opened = started.findIndex(
             (step) => !("set" in Object(step)) && !("call" in Object(step)),

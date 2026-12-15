@@ -1,5 +1,6 @@
 import { type KeyPress, Keyboard } from "@destack/locale";
 import { flush } from "solid-js";
+import type { Modifier } from "../step.ts";
 
 /** The modifiers a key step lists before its key, with the keyboard event flag each sets. */
 const MODIFIERS = new Map<string, "ctrlKey" | "metaKey" | "altKey" | "shiftKey">([
@@ -49,6 +50,9 @@ export class KeyboardDriver {
     /** The platform keyboard, which sets the key `ControlOrMeta` presses. */
     readonly keyboard: Keyboard;
 
+    /** The modifier keys held down, by the event flag each sets. */
+    readonly keys = new Set<"ctrlKey" | "metaKey" | "altKey" | "shiftKey">();
+
     /** Create a keyboard on a document. */
     constructor(document: Document) {
         // read the platform from the user agent
@@ -62,32 +66,29 @@ export class KeyboardDriver {
 
     /** Write a key press as press steps do, its modifiers before its key, such as `Control+r`. */
     static text(press: KeyPress): string {
-        // refuse the plus key, which the plus signs between the keys leave no room for
+        // refuse the plus key, the separator between keys
         if (press.key === "+") {
             throw new TypeError("a press step cannot write the '+' key");
         }
 
         // list the modifiers held, then the key
-        const held = [...MODIFIERS].filter(([, flag]) => press[flag]).map(([modifier]) => modifier);
+        const modifiers = [...MODIFIERS]
+            .filter(([, flag]) => press[flag])
+            .map(([modifier]) => modifier);
 
-        return [...held, press.key].join("+");
+        return [...modifiers, press.key].join("+");
     }
 
     /** Press a key with its modifiers joined by plus signs, such as `Control+r`. */
     press(shortcut: string): void {
         // read the modifiers before the key
-        const [key, ...held] = shortcut.split("+").toReversed();
+        const [key, ...modifiers] = shortcut.split("+").toReversed();
         if (key === undefined || key === "") {
             throw new TypeError(`no key in '${shortcut}'`);
         }
-        const flags = new Set<string>();
-        const command = this.keyboard.isCommand ? "metaKey" : "ctrlKey";
-        for (const modifier of held) {
-            const flag = modifier === "ControlOrMeta" ? command : MODIFIERS.get(modifier);
-            if (flag === undefined) {
-                throw new TypeError(`unknown modifier '${modifier}' in '${shortcut}'`);
-            }
-            flags.add(flag);
+        const flags = new Set<string>(this.keys);
+        for (const modifier of modifiers) {
+            flags.add(this.#flag(modifier));
         }
 
         // press the key with them
@@ -99,6 +100,64 @@ export class KeyboardDriver {
             metaKey: flags.has("metaKey"),
             shiftKey: flags.has("shiftKey"),
         });
+    }
+
+    /** Hold a modifier key down. */
+    down(modifier: Modifier): void {
+        this.keys.add(this.#flag(modifier));
+        this.#send("keydown", modifier);
+    }
+
+    /** Let go of a held modifier key. */
+    up(modifier: Modifier): void {
+        this.keys.delete(this.#flag(modifier));
+        this.#send("keyup", modifier);
+    }
+
+    /** Read the event flags of the held modifier keys. */
+    modifiers(): {
+        readonly altKey: boolean;
+        readonly ctrlKey: boolean;
+        readonly metaKey: boolean;
+        readonly shiftKey: boolean;
+    } {
+        return {
+            altKey: this.keys.has("altKey"),
+            ctrlKey: this.keys.has("ctrlKey"),
+            metaKey: this.keys.has("metaKey"),
+            shiftKey: this.keys.has("shiftKey"),
+        };
+    }
+
+    /** Read a modifier's event flag, `ControlOrMeta` by the platform. */
+    #flag(modifier: string): "ctrlKey" | "metaKey" | "altKey" | "shiftKey" {
+        // take the platform's command key, else the named one
+        const command = this.keyboard.isCommand ? "metaKey" : "ctrlKey";
+        const flag = modifier === "ControlOrMeta" ? command : MODIFIERS.get(modifier);
+        if (flag === undefined) {
+            throw new TypeError(`unknown modifier '${modifier}'`);
+        }
+
+        return flag;
+    }
+
+    /** Send a modifier key's event to the focused element. */
+    #send(type: "keydown" | "keyup", modifier: Modifier): void {
+        // name the key on its left side
+        const command = this.keyboard.isCommand ? "Meta" : "Control";
+        const key = modifier === "ControlOrMeta" ? command : modifier;
+
+        // send it to the focus
+        const target = this.document.activeElement ?? this.document.body;
+        flush();
+        target.dispatchEvent(
+            new KeyboardEvent(type, {
+                key,
+                code: `${key}Left`,
+                ...this.modifiers(),
+                bubbles: true,
+            }),
+        );
     }
 
     /** Dispatch a key press down and up on the focused element, each settling as its own task. */
@@ -156,7 +215,7 @@ export class KeyboardDriver {
             return;
         }
 
-        // send beforeinput, which an editor may prevent
+        // send beforeinput
         const data = type === "insertText" ? key : null;
         const announced = { inputType: type, data, bubbles: true, cancelable: true };
         if (!target.dispatchEvent(new InputEvent("beforeinput", announced))) {
