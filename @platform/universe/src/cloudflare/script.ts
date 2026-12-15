@@ -22,6 +22,7 @@ import { MACHINE_IMPORTS } from "@destack/machine";
 import { ImportMap, RELATIVE_SPECIFIER } from "@destack/package/manifest";
 import { PLATFORM, type PlatformRegion, REGIONS } from "../platform/index.ts";
 import { CloudflareCredentials } from "./credential.ts";
+import type { CloudflareApi } from "./api.ts";
 import { present, schema } from "@destack/schema";
 import { FileSystemError, HostAddress, HttpTransport } from "@destack/environment";
 
@@ -709,8 +710,8 @@ export class WorkerScript {
     }
 
     /** Delete the script from its account. */
-    async delete(): Promise<void> {
-        await this.#wrangler(["delete", "--name", this.name, "--force"]);
+    async delete(api: CloudflareApi): Promise<void> {
+        await api.request("DELETE", `workers/scripts/${this.name}?force=true`);
     }
 
     /** Run wrangler on the account with the deployment's Cloudflare credentials. */

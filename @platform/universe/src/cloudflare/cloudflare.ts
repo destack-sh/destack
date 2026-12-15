@@ -188,7 +188,7 @@ export class Cloudflare {
             }
             scope.log.info("platform.database.created", { "db.namespace": UNIVERSE_DATABASE });
         } finally {
-            await script.delete();
+            await script.delete(api);
         }
     }
 
