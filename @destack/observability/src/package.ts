@@ -20,6 +20,9 @@ import {
 } from "./object/index.ts";
 import { t } from "@destack/locale";
 
+/** The installation name every space gives observability. */
+export const OBSERVABILITY_INSTALLATION = "observability";
+
 /** The handle spaces serve issues, alerts, telemetry and analytics through. */
 export default definePackage({
     title: t.context("title")`Observability`,
