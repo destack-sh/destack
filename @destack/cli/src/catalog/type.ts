@@ -249,7 +249,7 @@ function listCommand(noun: DiscoveryType): CommandBody {
                         ? ObjectCalendarLayout.month(now, timeZone)
                         : undefined;
                 const drawn = { ...view, layout };
-                const laidOut = noun.type.viewed(drawn, query, acting, window);
+                const laidOut = noun.type.narrow(drawn, query, acting, window);
 
                 return { view: drawn, window, query: laidOut };
             };
