@@ -912,7 +912,7 @@ export class TestSpace implements AsyncDisposable, TestScope {
         const world = await TestSpace.#universe(options, defer, simulation);
         const { universe } = world;
         const owner = options.owner ?? (await universe.signIn(OWNER_EMAIL));
-        const { account = ids.account, id = ids.space, name = "space", installations } = options;
+        const { account = ids.account, id = ids.space, name = "space" } = options;
         const accounts =
             options.account === undefined
                 ? await TestSpace.account(universe, owner)
@@ -934,14 +934,13 @@ export class TestSpace implements AsyncDisposable, TestScope {
             await TestSpace.#publish(fixtures, release, []);
         }
 
-        // create the space in the account as the owner, installing the given Home or the universe's, leaving the account's home its creation made
+        // create the space in the account as the owner, leaving the account's home its creation made
         if (id !== Account.home(account)) {
             await accounts.space.create({
                 accountId: account,
                 id,
                 name,
                 title: name,
-                ...(installations === undefined ? {} : { installations }),
             });
         }
 
@@ -1158,6 +1157,9 @@ export class TestSpace implements AsyncDisposable, TestScope {
             ...(world === undefined ? {} : { world }),
             ...(options.regions === undefined ? {} : { regions: options.regions }),
             ...(options.publishers === undefined ? {} : { publishers: options.publishers }),
+            ...(options.installations === undefined
+                ? {}
+                : { installations: options.installations }),
             simulation,
         });
         defer(() => universe[Symbol.asyncDispose]());
@@ -2780,7 +2782,7 @@ export interface TestSpaceOptions {
     readonly id?: Identifier<"space">;
     /** The space's name in its account, `space` by default. */
     readonly name?: string;
-    /** The packages the space installs at its creation, the universe's by default. */
+    /** The packages the universe's spaces install at their creation, the fixture's by default. */
     readonly installations?: Installations;
     /** The builds the registry publishes before the space's birth, such as its Home's. */
     readonly releases?: readonly BuildReader[];
