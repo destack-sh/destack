@@ -49,13 +49,15 @@ function PaletteWindow(properties: {
     /** The palette's title. */
     readonly title: string;
 }): JSX.Element {
-    // address the palette view over the page's location and at the asked action
+    // address the palette view once, over where it opened and at the asked action
     const palette = usePalette();
     const actions = useActions();
     const environment = useEnvironment();
     const view = useView();
-    const { focus } = properties.opening;
-    const address = palette.address(untrack(view).address, environment.navigation.currentEntry.url);
+    const { focus, address } = untrack(() => ({
+        focus: properties.opening.focus,
+        address: palette.address(view().address, environment.navigation.currentEntry.url),
+    }));
 
     // keep the palette's own history in memory, showing each entry in its frame
     const history = new MemoryNavigation(new URL("/", document.baseURI).href);
