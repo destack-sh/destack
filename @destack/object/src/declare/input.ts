@@ -162,6 +162,13 @@ export class ActionInput {
         this.default = definition.default;
     }
 
+    /** Copy the input without its default, which leaves its value to the method. */
+    withoutDefault(): ActionInput {
+        const { name, label, presence, type, variable, icon, description } = this;
+
+        return new ActionInput({ name, label, presence, type, variable, icon, description });
+    }
+
     /** Narrow an input of objects to some types, unchanged for undefined. */
     narrow(types: readonly ObjectTypeReference[] | undefined): ActionInput {
         return types === undefined || this.type.kind !== "object"

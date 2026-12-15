@@ -398,6 +398,9 @@ const FILLED_FIELDS: ReadonlySet<string> = new Set(["requestId", "revision"]);
 /** The input field of the object a method acts on. */
 const TARGET_FIELD = "id";
 
+/** The input fields placing an object among its siblings, which actions never ask for. */
+const PLACEMENT_FIELDS: ReadonlySet<string> = new Set(["after", "position"]);
+
 /** The field a customizable type keeps the values of its properties in. */
 const PROPERTIES_FIELD = "properties";
 
@@ -2548,23 +2551,21 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return names.map((name) => {
             // take the input of the field it writes, a creation's template, else its schema
             const field = fields[name];
-            // leave a copy's fields to the source's
-            const presence = required.includes(name)
-                ? "required"
-                : kind === "copy"
-                  ? "default"
-                  : "optional";
-            if (
-                name === "template" &&
-                kind === "create" &&
-                this.lifecycle.templated !== undefined
-            ) {
-                return Templated.input(this, presence);
-            } else if (field === undefined) {
-                return ActionInput.ofSchema(name, properties[name] ?? {}, presence);
-            }
+            // leave a copy's fields to the source's, a place to the last, and a move's fields as they are
+            const isLeft =
+                kind === "copy" ||
+                PLACEMENT_FIELDS.has(name) ||
+                (kind === "move" && field !== undefined && name !== "parent");
+            const presence = required.includes(name) ? "required" : isLeft ? "default" : "optional";
+            const taken =
+                name === "template" && kind === "create" && this.lifecycle.templated !== undefined
+                    ? Templated.input(this, presence)
+                    : field === undefined
+                      ? ActionInput.ofSchema(name, properties[name] ?? {}, presence)
+                      : field.actionInput(field.relationAt(name), presence);
 
-            return field.actionInput(field.relationAt(name), presence);
+            // leave an input to the method, without a default its schema gives, which would overwrite the object
+            return isLeft ? taken.withoutDefault() : taken;
         });
     }
 

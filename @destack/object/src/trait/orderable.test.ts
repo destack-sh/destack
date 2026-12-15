@@ -7,6 +7,8 @@ import { nth, present, schema } from "@destack/schema";
 import { RequestId, Scope } from "@destack/sync";
 import { testCallKey } from "@destack/object/test";
 import { expect, onTestFinished, refusal, test } from "@destack/test";
+import { ActionCall } from "../declare/call.ts";
+import { ActionInput } from "../declare/input.ts";
 import {
     defineObject,
     field,
@@ -472,6 +474,23 @@ test("move selected tickets into a column by the move action", async () => {
         ],
     });
     expect(plan.status).toBe("todo");
+});
+
+test("ask for an item's fields and parent, never its place", () => {
+    // read what each derived action asks a person for, given nothing
+    const asked = Object.fromEntries(
+        ["create", "update", "move"].map((method) => {
+            const call = ActionCall.of(item, method);
+
+            return [method, ActionInput.asked(call.inputs, {}).map((input) => input.name)];
+        }),
+    );
+
+    expect(asked).toEqual({
+        create: ["parent", "name"],
+        update: ["target", "name"],
+        move: ["target", "parent"],
+    });
 });
 
 test("keep a plain list's order", async () => {
