@@ -164,6 +164,8 @@ export class CollectionBuilder<Item> {
     readonly #key: ((item: Item) => string) | undefined;
     /** The items laid out last, and the snapshot they came from. */
     #layout: CollectionLayout<Item> | undefined;
+    /** Whether a snapshot update waits for the render to settle. */
+    #isPending = false;
     /** Whether an order of the items waits for the render to settle. */
     #isOrdering = false;
 
@@ -239,12 +241,18 @@ export class CollectionBuilder<Item> {
         return () => this.items().indexOf(item);
     }
 
-    /** Take a new snapshot, and show it with the frame of the browser's change. */
+    /** Take a new snapshot, and show it once the current render settles. */
     #change(): void {
+        // coalesce all mounts and unmounts within one flush into one layout pass
         this.#latest = { mounts: this.#mounts, length: this.#mounts.length };
-        if (!isServer) {
-            this.#show(this.#latest);
+        if (isServer || this.#isPending) {
+            return;
         }
+        this.#isPending = true;
+        onSettled(() => {
+            this.#isPending = false;
+            this.#show(this.#latest);
+        });
     }
 
     /** Lay the mounted items out once per change. */

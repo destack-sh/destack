@@ -273,3 +273,30 @@ test("order items by document place", async () => {
 
     expect(builder.items()).toEqual(["third", "first", "second"]);
 });
+
+test("coalesce many mounts in one flush into one layout", () => {
+    // mount fifty items while each reader checks membership, as list options do
+    let layouts = 0;
+    const { builder, collection } = rooted(() => {
+        const built = new CollectionBuilder<string>();
+        const builtCollection = new Collection<string>({
+            sections: () => {
+                layouts += 1;
+
+                return [{ key: "items", items: built.items() }];
+            },
+            key: (item) => item,
+            text: (item) => item,
+        });
+        for (let index = 0; index < 50; index += 1) {
+            const name = `item-${String(index)}`;
+            built.add(name);
+            builtCollection.has(name);
+        }
+
+        return { builder: built, collection: builtCollection };
+    });
+    flush();
+
+    expect([builder.items().length, collection.size(), layouts]).toEqual([50, 50, 2]);
+});
