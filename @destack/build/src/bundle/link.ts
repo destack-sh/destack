@@ -15,6 +15,7 @@ import {
     type BuildReader,
 } from "@destack/package/manifest";
 import { children } from "@destack/package/vite";
+import type { BundleMode } from "@destack/package/build";
 import { canonicalize, Digest, found, nth, Ordinal, present } from "@destack/schema";
 import { BuildError } from "../error/index.ts";
 import type { BuildStore } from "../store/store.ts";
@@ -58,10 +59,13 @@ const WORKER_LIMIT = 67_108_864;
 export class Linker {
     /** The store. */
     readonly #store: BuildStore;
+    /** The mode of the images, whose release bundles it minifies. */
+    readonly #mode: BundleMode;
 
-    /** Link in a store. */
-    constructor(store: BuildStore) {
+    /** Link in a store, for images built in a mode. */
+    constructor(store: BuildStore, mode: BundleMode) {
         this.#store = store;
+        this.#mode = mode;
     }
 
     /** Link a set of images for a runtime over lower bundles, in any order. */
@@ -86,7 +90,7 @@ export class Linker {
 
             // reuse a bundle of the same code, bound to these images and dependencies
             const link = await store.scope.span("destack.build.link.open", {}, () =>
-                Link.open(runtime, images, dependencies, store),
+                Link.open(runtime, images, dependencies, store, this.#mode),
             );
             const key = await store.scope.span("destack.build.link.key", {}, () => link.key());
             span.setAttributes({ "destack.build.link.key": key });
@@ -190,9 +194,12 @@ class Link {
     readonly #ids: ReadonlyMap<Digest, Digest>;
     /** The reader of each build of the images. */
     readonly #readers: ReadonlyMap<Digest, BuildReader>;
+    /** The mode of the images, whose release bundles it minifies. */
+    readonly mode: BundleMode;
 
     /** Keep a link's images and what it reads of them. */
     private constructor(
+        mode: BundleMode,
         runtime: BuildBundleRuntime,
         store: BuildStore,
         images: readonly Digest[],
@@ -205,6 +212,7 @@ class Link {
         readers: ReadonlyMap<Digest, BuildReader>,
     ) {
         // keep the fields
+        this.mode = mode;
         this.runtime = runtime;
         this.store = store;
         this.images = images;
@@ -223,6 +231,7 @@ class Link {
         images: readonly Digest[],
         dependencies: readonly BuildBundle[],
         store: BuildStore,
+        mode: BundleMode,
     ): Promise<Link> {
         // open every build of the images at once
         const opened = await Promise.all(images.map((image) => store.image(image)));
@@ -289,6 +298,7 @@ class Link {
                   );
 
         return new Link(
+            mode,
             runtime,
             store,
             images,
@@ -392,7 +402,13 @@ class Link {
         };
 
         return await Digest.json(
-            { cacheKey: LINK_CACHE_KEY, runtime: this.runtime, dependencies, read },
+            {
+                cacheKey: LINK_CACHE_KEY,
+                mode: this.mode,
+                runtime: this.runtime,
+                dependencies,
+                read,
+            },
             this.store.environment.crypto,
         );
     }
@@ -541,7 +557,7 @@ class Link {
             return `${name}@${version}${specifier.slice(DependencyName.of(specifier).length)}`;
         };
 
-        // bundle the entries minified
+        // bundle the entries, minified for a release
         const named = new Map(
             [...new Set(entries.values())].map((url, index) => [url, `entry-${index}.js`] as const),
         );
@@ -572,7 +588,8 @@ class Link {
                     format: "esm",
                     // escape non-ASCII characters for one-byte V8 strings
                     charset: "ascii",
-                    minify: true,
+                    // leave a development bundle readable, unminified
+                    minify: this.mode === "release",
                     sourcemap: true,
                     entryFileNames: (chunk) =>
                         (chunk.facadeModuleId === null
