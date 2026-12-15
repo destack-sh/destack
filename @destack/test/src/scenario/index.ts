@@ -4,6 +4,7 @@ export {
     Driver,
     type DriverType,
     driversOf,
+    STEP_LIMIT,
     type Measurement,
     type Playthrough,
     testModule,

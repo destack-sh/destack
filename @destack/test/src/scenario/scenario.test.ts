@@ -149,7 +149,7 @@ const TallyDriver: DriverType<Marking, Marks, Tally> = {
             [Symbol.asyncDispose]: async () => undefined,
         };
 
-        // set the properties its start sets, which live in the tally alone
+        // set the properties its start sets
         for (const step of Scenario.start(scenario)) {
             await driver.act(step);
         }
@@ -308,7 +308,7 @@ test("play operations once outside the bench", async () => {
 });
 
 test("collect a play's undeclared error records", async () => {
-    // set a tally below zero, which logs an error
+    // set a tally below zero to log an error
     const negative = {
         ...createTallyMarkTwice,
         when: [{ set: { marks: -1 } }],
@@ -359,7 +359,7 @@ test("halt a step past its limit", async () => {
 
             return "the tally ran: mark";
         },
-        // hang on every flush once halted, as a stuck page does
+        // hang on every flush once halted
         async flush() {
             if (isHalted) {
                 await new Promise<void>(() => {});
@@ -374,6 +374,74 @@ test("halt a step past its limit", async () => {
 
     // fail the hung step with the halt's report, skipping the steps after it and the driver's flush
     expect(failures).toEqual(['{"mark":{}}: did not finish within 50 ms\nthe tally ran: mark']);
+});
+
+test("save what a halted step's page shows", async () => {
+    // hang on the second mark, then refuse observations
+    await using started = await Driver.start(createTallyMarkTwice, TallyDriver);
+    let marks = 0;
+    let isHalted = false;
+    const driver: Driver<Marking, Marks> = {
+        ...started,
+        async act(step) {
+            // count the marks, and hang on the second
+            if ("mark" in step) {
+                marks += 1;
+            }
+            if (marks === 2) {
+                return await new Promise<void>(() => {});
+            }
+
+            return await started.act(step);
+        },
+        async halt() {
+            isHalted = true;
+
+            return "the tally ran: mark";
+        },
+        async observe(observation) {
+            // refuse once halted
+            if (isHalted) {
+                throw new Error("the tally is unobservable");
+            }
+
+            return await started.observe(observation);
+        },
+    };
+    const { failures } = await Driver.play(driver, createTallyMarkTwice, {
+        tier: "scenario",
+        files: { "marks.json": { count: "marks" } },
+        limit: 50,
+    });
+
+    // save the files of the hung step after its halt
+    expect(failures).toEqual([
+        '{"mark":{}}: did not finish within 50 ms\nthe tally ran: mark',
+        "step 2 could not save 'marks.json': the tally is unobservable",
+    ]);
+});
+
+test("save what the page shows once only a play's error records fail it", async () => {
+    // log an undeclared error, and refuse observations
+    await using started = await Driver.start(createTallyMarkTwice, TallyDriver);
+    const negative = { ...createTallyMarkTwice, when: [{ set: { marks: -1 } }], then: [] } as const;
+    const driver: Driver<Marking, Marks> = {
+        ...started,
+        async observe() {
+            throw new Error("the tally is unobservable");
+        },
+    };
+    const { failures, errors } = await Driver.play(driver, negative, {
+        tier: "scenario",
+        files: { "marks.json": { count: "marks" } },
+        limit: STEP_LIMIT,
+    });
+
+    // save the files at the end
+    expect({ failures, errors }).toEqual({
+        failures: ["step 2 could not save 'marks.json': the tally is unobservable"],
+        errors: ["negative marks"],
+    });
 });
 
 test("count statements and wakes", () => {

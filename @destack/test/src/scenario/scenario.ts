@@ -17,6 +17,7 @@ import { type JsonValue, present, schema } from "@destack/schema";
 import { dirname, join } from "node:path";
 import { Session } from "node:inspector/promises";
 import { OtlpExport } from "@destack/telemetry/otlp";
+import { TelemetryScope } from "@destack/telemetry";
 import { isDeepStrictEqual } from "node:util";
 import {
     afterAll,
@@ -263,8 +264,10 @@ export const Driver = {
         // read the host's clock and usage, and the world's statement count
         const { clock, process } = testHost();
         const { user, system } = process.usage();
-        await driver.flush?.();
-        const counts = await driver.simulation.telemetry.counts();
+        const { telemetry } = driver.simulation;
+        const { span } = TelemetryScope.of(import.meta.destack.package, telemetry);
+        await span("destack.test.step.flush", {}, async () => driver.flush?.());
+        const counts = await span("destack.test.step.counts", {}, async () => telemetry.counts());
 
         return {
             host: clock.now(),
@@ -351,6 +354,7 @@ export const Driver = {
         await watched.read(driver, scenario, 0);
         let cost = await Driver.cost(driver);
         let ending: "complete" | "broken" | "halted" = "complete";
+        const saved: string[] = [];
         for (const [index, entry] of when.entries()) {
             // take the step within its limit, the step limit for each take
             const failed = failures.length;
@@ -380,6 +384,14 @@ export const Driver = {
                         `${labelOf(entry)}: did not finish within ${limit} ms\n${halted}`,
                     );
                     ending = "halted";
+
+                    // save what the page shows within a step's limit
+                    const saving = Driver.saveFailure(driver, scenario, index, files);
+                    saved.push(
+                        ...((await within(saving, options.limit)) ?? [
+                            `step ${index + 1} could not save within ${options.limit} ms`,
+                        ]),
+                    );
                     break;
                 }
 
@@ -390,7 +402,7 @@ export const Driver = {
                 }
             } catch (error) {
                 failures.push(`${labelOf(entry)}: ${Failure.of(error).message}`);
-                failures.push(...(await Driver.saveFailure(driver, scenario, index, files)));
+                saved.push(...(await Driver.saveFailure(driver, scenario, index, files)));
                 ending = "broken";
                 break;
             }
@@ -399,7 +411,7 @@ export const Driver = {
 
             // save what the page shows after a step whose checks failed
             if (failures.length > failed) {
-                failures.push(...(await Driver.saveFailure(driver, scenario, index, files)));
+                saved.push(...(await Driver.saveFailure(driver, scenario, index, files)));
             }
             fingerprints.push(driver.fingerprint());
         }
@@ -409,7 +421,7 @@ export const Driver = {
 
         // save what the page shows once the end fails
         if (ended.length > 0) {
-            ended.push(...(await Driver.saveFailure(driver, scenario, when.length, files)));
+            saved.push(...(await Driver.saveFailure(driver, scenario, when.length, files)));
         }
 
         // check the play's telemetry, then read the error records, past the halted driver's flush
@@ -424,6 +436,13 @@ export const Driver = {
             ...when.flatMap((entry) => (Operation.is(entry) ? (entry.then ?? []) : [])),
         ];
         const errors = played.undeclaredErrors(declared);
+
+        // save what the page shows once a play fails without a save
+        const isFailed = failures.length > 0 || errors.length > 0;
+        if (isFailed && saved.length === 0 && ending !== "halted") {
+            saved.push(...(await Driver.saveFailure(driver, scenario, when.length, files)));
+        }
+        failures.push(...saved);
 
         // dump the world's telemetry when benched
         const telemetry =
@@ -449,7 +468,7 @@ export function testScenario(scenario: Scenario, types: readonly DriverType[]): 
     const tier = present(inject("tier"), "a test tier");
     const matrix = Matrix.listed();
 
-    // list an example, which checks nothing, as skipped outside a bench
+    // list an example as skipped outside a bench
     if (tier !== "bench" && !Scenario.isChecked(scenario)) {
         test.skip(scenario.name, () => {});
 
@@ -501,7 +520,7 @@ export function testScenario(scenario: Scenario, types: readonly DriverType[]): 
 
 /** Play a scenario once as a test, saving a bench's results and replaying its seed when asked. */
 function testOnce(scenario: Scenario, type: DriverType, tier: TestTier): void {
-    // play side by side where the driver allows, but for a bench or a profiled run, which measure alone
+    // play side by side where the driver allows, except a bench or profiled run
     const options = { concurrent: type.isConcurrent && tier !== "bench" && !Driver.isProfiling() };
     test(scenario.name, options, async (context) => {
         // play it and save a bench's results, again in a fresh world for each counted run
@@ -606,7 +625,7 @@ async function imageOf(
     const key = `${scenario.package.name}/${scenario.name}@${new Date(start).toISOString()}`;
 
     return (await testImageStore()).image(key, async (directory) => {
-        // fail a build that runs past the deadline, as a stalled world never settles
+        // fail a build that runs past the deadline
         const deadline = new AbortController();
         const seconds = BUILD_MILLISECONDS / MILLISECONDS_PER_SECOND;
         const stalled = testHost()
@@ -694,7 +713,7 @@ function resolve(
     readonly when: readonly unknown[];
     readonly then: readonly Check[];
 } {
-    // set the repetition parameters to one outside the bench, as Go's -benchtime=1x does
+    // set the repetition parameters to one outside the bench (Go's -benchtime=1x)
     const parameters = tier === "bench" ? scenario.parameters : Scenario.once(scenario);
 
     // resolve the steps, then the end's checks
@@ -752,7 +771,7 @@ async function configurationOf(scenario: Scenario, type: DriverType): Promise<Co
     const commit = await output(["git", "rev-parse", "--short", "HEAD"]);
     const isDirty = (await output(["git", "status", "--porcelain"])) !== "";
 
-    // read the machine and its load, as pyperf records them
+    // read the machine and its load (pyperf)
     const memory = Math.round(host.memory / BYTES_PER_GIBIBYTE);
     const load = host.load().map((each) => each.toFixed(2));
 
@@ -787,8 +806,7 @@ async function save(
         root = dirname(root);
     }
 
-    // write the measurements and the telemetry below the baseline in the workspace,
-    //  else below the package's own directory, such as an app's checkout
+    // write the measurements and telemetry in the workspace, else in the package directory
     const benches = (await files.exists(join(root, LOCKFILE)))
         ? join(root, BENCH_DIRECTORY)
         : join(process.workingDirectory, PACKAGE_BENCH_DIRECTORY);
@@ -796,7 +814,7 @@ async function save(
     const name = [scenario.name, ...Object.values(inject("targets") ?? {})].join("-");
     await files.mkdir(directory, { recursive: true });
 
-    // add this run's lines and telemetry to the earlier runs', as Go's -count does
+    // add this run's lines and telemetry to the earlier runs' (Go's -count)
     await files.writeTextFile(
         join(directory, `${name}.txt`),
         format(scenario, measured, configuration),
