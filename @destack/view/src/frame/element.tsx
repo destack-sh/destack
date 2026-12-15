@@ -38,7 +38,7 @@ const styles = style.create({
         display: "block",
         inlineSize: "100%",
     },
-    // leave the shell's ground until the app paints
+    // leave the shell's ground until the app's first render settles
     hidden: {
         visibility: "hidden",
     },

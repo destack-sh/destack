@@ -222,7 +222,7 @@ export class Shell {
         this.#channel.notify("frame.close", {});
     }
 
-    /** Tell the shell the app painted its first content. */
+    /** Tell the shell the app's first render settled. */
     showContent(): void {
         this.#channel.notify("content.show", {});
     }
@@ -300,11 +300,9 @@ export function ShellRoot(properties: {
     const context = untrack(useMount()).context;
     const shell = new Shell(host, context, useActions(), environment, signal);
 
-    // connect the app to its shell, showing it once its first render paints
+    // connect the app to its shell, showing it once its first render settles
     connect(shell, host, signal);
-    onSettled(() => {
-        environment.display.frame().then(() => shell.showContent(), globalThis.reportError);
-    });
+    onSettled(() => shell.showContent());
 
     // give the app the shell's navigation, which keeps its entries
     return createComponent(ShellContext, {
