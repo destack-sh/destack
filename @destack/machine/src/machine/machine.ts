@@ -609,6 +609,17 @@ export class Machine {
         return this.environment.network.fetch(request, options);
     }
 
+    /** Send an OTLP export into the telemetry of the owner's home, as this machine bound to it. */
+    async observe(request: Request): Promise<Response> {
+        // locate the owner's home and send as this machine bound to it, below the path
+        const home = await this.home();
+        const { url } = await this.directory.locate(home, this.clock.now());
+        const { pathname } = new URL(request.url);
+        const send = this.fetch(installationPackage.id, { partition: home });
+
+        return send(new Request(`${SpaceMount.url(url, home)}${pathname}`, request));
+    }
+
     /** Read the home of this machine's account. */
     async home(): Promise<Identifier<"space">> {
         const enrollment = await this.enrolled("reading its owner");

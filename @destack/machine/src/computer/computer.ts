@@ -58,7 +58,6 @@ import type { Runtime } from "../runtime/runtime.ts";
 import { SeverityNumber, TelemetryScope } from "@destack/telemetry";
 import { startTelemetry } from "@destack/telemetry/bun";
 import { OtlpExporter, OtlpMetricExporter } from "@destack/telemetry/otlp";
-import installationPackage from "@destack/installation/package";
 import type { DistributionHost } from "@destack/update/server";
 import { DRAIN_TIMEOUT_MILLISECONDS, Machine, type MachineOptions } from "../machine/index.ts";
 import { Authenticator } from "./device/authentication/index.ts";
@@ -1333,7 +1332,7 @@ export class Computer implements AsyncDisposable {
 
         // forward the telemetry of a process on this computer into the owner's home, as the machine's own
         if (isLoopback && url.pathname.startsWith(`${OriginPath.telemetry}/`)) {
-            return Computer.#observe(this.machine, request);
+            return this.machine.observe(request);
         }
         // refuse a service of a partition this machine does not serve yet
         else if (own !== undefined && "error" in own) {
@@ -1446,17 +1445,6 @@ export class Computer implements AsyncDisposable {
         });
     }
 
-    /** Send an OTLP export into the telemetry of the owner's home, as the machine bound to it. */
-    static async #observe(machine: Machine, request: Request): Promise<Response> {
-        // locate the owner's home and send as this machine bound to it, below the path
-        const home = await machine.home();
-        const { url } = await machine.directory.locate(home, machine.clock.now());
-        const { pathname } = new URL(request.url);
-        const send = machine.fetch(installationPackage.id, { partition: home });
-
-        return send(new Request(`${SpaceMount.url(url, home)}${pathname}`, request));
-    }
-
     /** Start a machine process's telemetry: its own log, and its owner's home once enrolled. */
     static async #startTelemetry(
         environment: Environment<"process">,
@@ -1466,7 +1454,7 @@ export class Computer implements AsyncDisposable {
         const target = {
             endpoint: `${OWN_TELEMETRY_ORIGIN}${OriginPath.telemetry}`,
             fetch: (request: Request) =>
-                Computer.#observe(present(machine(), "the enrolled machine"), request),
+                present(machine(), "the enrolled machine").observe(request),
             environment,
         };
         // write every record to the machine's own log too, beside its owner's home, and the export's own failures there alone
