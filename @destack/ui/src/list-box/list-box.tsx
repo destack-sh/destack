@@ -732,16 +732,24 @@ function sectioned(
 
     // check whether a search filters options before reading per-option accessors
     const isFiltering = autocomplete !== undefined && autocomplete.isFiltering();
+    if (isFiltering) {
+        // track the search query so typing re-filters without subscribing to every option's props
+        autocomplete.search();
+        autocomplete.value();
+    }
     const sections = new Map<string, ListBoxOption[]>();
     for (const option of options) {
         // show pre-filtered or forced options, else ones the search matches
         if (
             isFiltering &&
             option.isFiltered !== true &&
-            !option.isForced() &&
-            !autocomplete.matches(
-                () => option.value(),
-                () => [option.text(), ...option.keywords()],
+            untrack(
+                () =>
+                    !option.isForced() &&
+                    !autocomplete.matches(
+                        () => option.value(),
+                        () => [option.text(), ...option.keywords()],
+                    ),
             )
         ) {
             continue;

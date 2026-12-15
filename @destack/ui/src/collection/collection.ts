@@ -57,11 +57,18 @@ export class Collection<Item> {
 
     /** Lay out a collection's sections by key and place. */
     constructor(options: CollectionOptions<Item>) {
-        // lay the items out by key and place
+        // lay the items out by key and place, tracking section membership without per-item key reads
         this.#options = options;
-        this.#index = createMemo(() => layOut(options.sections(), options.key), {
-            equals: isSameIndex,
-        });
+        this.#index = createMemo(
+            () => {
+                const sections = options.sections();
+
+                return untrack(() => layOut(sections, options.key));
+            },
+            {
+                equals: isSameIndex,
+            },
+        );
 
         // mark each key, so a change reruns only the items that come or go
         let previous: ReadonlyMap<string, number> | undefined;
