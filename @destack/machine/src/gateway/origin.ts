@@ -58,8 +58,10 @@ import {
     RELOAD_EVENT,
     TOKEN_PARAMETER,
     ADDRESS_PARAMETER,
+    type Opened,
     OpenPath,
     ViewAddress,
+    type ViewIsolation,
     type ViewAddressParts,
     PageHead,
     SCENARIO_VIEW,
@@ -147,6 +149,8 @@ export class Origin {
     readonly #sites = new Memo<StaticHost | undefined>();
     /** The build of each revision served so far, which a revision never changes, by revision. */
     readonly #builds = new Memo<Pick<Page, "image" | "reader">>();
+    /** Whether an image imports only bundles a page's image imports, by both images. */
+    readonly #shared = new Memo<boolean>();
     /** The module URLs of each image's builds, by image and base. */
     readonly #resolutions = new Memo<ModuleResolution>();
     /** The builds each image's page loads, its own and its map's, by image and base. */
@@ -331,9 +335,10 @@ export class Origin {
             opened.searchParams.set(HOST_PARAMETER, url.origin);
         }
 
-        // launch a view of this space as the page's person
+        // launch a view of this space as the page's person, deciding how the page runs it
         const { visitor } = page;
         const isHere = located.placement.space === this.#space.id;
+        let isolation: ViewIsolation = "frame";
         if (view !== undefined && visitor.kind === "person" && isHere) {
             const session = this.#session(page, visitor);
             const launched = await this.#launch(view, session, visitor).catch((error: unknown) => {
@@ -349,14 +354,98 @@ export class Origin {
                 );
             });
             opened.searchParams.set(TOKEN_PARAMETER, launched);
+            const found = await Installation.requireServed(this.#space.database, {
+                spaceId: this.#space.id,
+                installation: view.installation,
+            });
+            isolation = await this.#isolation(page, found);
         }
         const location = opened.href;
         const headers = { "cache-control": "no-store" };
 
-        // answer a call with the address, and redirect a page load to it
+        // answer a call with the address and how the page runs it, and redirect a page load to it
         return request.headers.get("accept") === "application/json"
-            ? Response.json({ location }, { headers })
+            ? Response.json({ location, isolation } satisfies Opened, { headers })
             : new Response(null, { status: 303, headers: { ...headers, location } });
+    }
+
+    /** Decide how a page runs a view: mounted for a notarized release over the page's bundles. */
+    async #isolation(page: Page, found: Installation): Promise<ViewIsolation> {
+        // frame a release the universe has not notarized, and any build
+        const { machine } = this.#space;
+        if (found.version === null || !(await machine.directory.isNotarized(found.version))) {
+            return "frame";
+        }
+
+        // mount it where each bundle it imports is one the page imports too, so both share instances
+        const { image } = await this.#image(found);
+        const isShared = await this.#shared.read(`${page.image} ${image}`, async () => {
+            const [paged, mounted] = await Promise.all([
+                machine.cache.bundle(page.image, "browser"),
+                machine.cache.bundle(image, "browser"),
+            ]);
+            const imported = new Set(paged.dependencies.map((each) => each.digest));
+
+            return mounted.dependencies.every((each) => imported.has(each.digest));
+        });
+
+        return isShared ? "mount" : "frame";
+    }
+
+    /** List the images a page mounts: those of the space's installations it runs in itself. */
+    async #mounted(page: Page): Promise<Digest[]> {
+        // NOTE #Performance: decide each installation again on each chunk the page's image lacks,
+        //  so a revoked release stops at once: one indexed read each, the rest are memos,
+        //  100 misses × 5 installations ≈ 500 reads × 20 µs ≈ 10 ms a page load
+        return (await this.#mounts(page)).map((each) => each.image);
+    }
+
+    /** Read the reader of the package module a path names: the page's own, else a mounted one's. */
+    async #packaged(page: Page, pathname: string): Promise<BuildReader | undefined> {
+        // read package module files alone
+        const prefix = `${OriginPath.chunk}/`;
+        const name = pathname.slice(prefix.length);
+        if (!pathname.startsWith(prefix) || !PackageModule.isFile(name)) {
+            return undefined;
+        }
+
+        // read the page's own
+        if (name === PackageModule.file(page.installation.packageId)) {
+            return page.reader;
+        }
+        // read a mounted installation's
+        else {
+            const mounts = await this.#mounts(page);
+
+            return mounts.find((each) => name === PackageModule.file(each.packageId))?.reader;
+        }
+    }
+
+    /** Read the space's installations a page runs in itself, with their images and readers. */
+    async #mounts(page: Page): Promise<
+        {
+            readonly packageId: PackageId;
+            readonly image: Digest;
+            readonly reader: BuildReader;
+        }[]
+    > {
+        // decide each other installation the space serves
+        const installations = await Installation.read(
+            this.#space.database.snapshot(),
+            this.#space.id,
+        );
+        const served = installations.filter(
+            (each) => each.id !== page.installation.id && each.current !== null,
+        );
+        const decided = await Promise.all(
+            served.map(async (each) =>
+                (await this.#isolation(page, each)) === "mount"
+                    ? [{ packageId: each.packageId, ...(await this.#image(each)) }]
+                    : [],
+            ),
+        );
+
+        return decided.flat();
     }
 
     /** Open the space's stack package as a session's person. */
@@ -1321,11 +1410,12 @@ export class Origin {
             return await this.#developmentFile(request, url, found, policy);
         }
 
-        // serve the release's package module, revalidated on each load
-        if (pathname === `${OriginPath.chunk}/${PackageModule.path}`) {
-            const file = await reader.file(PackageModule.path);
+        // serve the release's package module, else a mounted one's, revalidated on each load
+        const packaged = await this.#packaged(page, pathname);
+        if (packaged !== undefined) {
+            const file = await packaged.file(PackageModule.path);
 
-            return this.#views.file(request, file, () => reader.load(file.path), {
+            return this.#views.file(request, file, () => packaged.load(file.path), {
                 "cache-control": "no-cache",
                 "permissions-policy": policy,
             });
@@ -1336,7 +1426,9 @@ export class Origin {
             !pathname.startsWith(`${OriginPath.chunk}/${BuildBundle.published("")}`)
         ) {
             const path = pathname.slice(`${OriginPath.chunk}/`.length);
-            const { file, load } = await this.#views.describe(page.image, path);
+            const { file, load } = await this.#views.describe(page.image, path, () =>
+                this.#mounted(page),
+            );
 
             return this.#views.file(request, file, load, {
                 "cache-control": IMMUTABLE,
@@ -1791,7 +1883,11 @@ export class Origin {
     ): Promise<Response> {
         // read the asset by its name from the bundles
         const name = pathname.slice(`${OriginPath.asset}/`.length);
-        const { file, load } = await this.#views.describe(page.image, BuildBundle.published(name));
+        const { file, load } = await this.#views.describe(
+            page.image,
+            BuildBundle.published(name),
+            () => this.#mounted(page),
+        );
         const headers = { "cache-control": IMMUTABLE, "permissions-policy": policy };
 
         return this.#views.file(request, file, load, headers);

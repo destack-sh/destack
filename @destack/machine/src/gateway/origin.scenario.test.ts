@@ -26,7 +26,7 @@ import * as stackObject from "@destack/installation/object";
 import objectPackage from "@destack/object/package";
 import installationPackage from "@destack/installation/package";
 import { expect, refusal, test } from "@destack/test";
-import { OpenPath, ViewAddress, ViewState } from "@destack/view/declare";
+import { Opened, OpenPath, ViewAddress, ViewState } from "@destack/view/declare";
 import { LINK_COOKIE } from "./origin.ts";
 import {
     MEMBER_EMAIL,
@@ -220,7 +220,7 @@ test("ask for consent at Home", async () => {
     // consent at the issuer, which returns to Home, then open notes again and load it in its frame
     const consented = await follow(requested, firstCookie(requested));
     const reopened = await open();
-    const reopening = schema.object({ location: schema.string() }).parse(await reopened.json());
+    const reopening = Opened.parse(await reopened.json());
     const frame = await loadFrame(opened, reopening.location);
 
     // ask for writing the member's settings, which the package declares optional, returning to the editor

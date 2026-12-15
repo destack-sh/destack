@@ -418,7 +418,7 @@ export function tasksBuild(
     return MemoryBuild.of(tasks, declared, crypto, {
         files: new Map([
             [board.entrypoint, new TextEncoder().encode("export {};\n")],
-            [board.render.module, new TextEncoder().encode("export {};\n")],
+            [board.render.module, new TextEncoder().encode('export const view = "board";\n')],
         ]),
         ...describedBuild(declared, tasks.id, KNOWN_TYPES, outputs),
         outputs,

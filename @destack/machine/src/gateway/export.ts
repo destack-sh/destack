@@ -94,7 +94,8 @@ export class StaticExport {
         // write the package's module beside the chunks, which its chunks import
         if (await reader.has(PackageModule.path)) {
             const file = await reader.file(PackageModule.path);
-            await this.#copy(reader, file, `${OriginPath.chunk}/${PackageModule.path}`);
+            const packaged = PackageModule.file(BuildManifest.package(reader.manifest).id);
+            await this.#copy(reader, file, `${OriginPath.chunk}/${packaged}`);
         }
 
         // refuse a page or stylesheet referring to a disk path, or to a file the site lacks
@@ -178,7 +179,7 @@ export class StaticExport {
             `/*\n  Permissions-Policy: ${policy}`,
             `${OriginPath.chunk}/*\n${IMMUTABLE_HEADERS}`,
             `${OriginPath.asset}/*\n${IMMUTABLE_HEADERS}`,
-            `${OriginPath.chunk}/${PackageModule.path}\n${PACKAGE_MODULE_HEADERS}`,
+            `${OriginPath.chunk}/${PackageModule.file("*")}\n${PACKAGE_MODULE_HEADERS}`,
             ...types,
         ];
         const text = [...(own === undefined ? [] : [own.trimEnd()]), ...rules].join("\n");

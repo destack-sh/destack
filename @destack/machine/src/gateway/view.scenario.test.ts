@@ -4,12 +4,13 @@ import { Pipe } from "@destack/environment";
 import { testHost } from "@destack/test/host";
 import { principal } from "@destack/access";
 import { Failure } from "@destack/error";
-import { OriginPath, Sandbox } from "@destack/package";
+import { OriginPath, PackageModule, Sandbox } from "@destack/package";
+import { ObjectCollection } from "@destack/object/client";
 import { ObjectReference, Scope } from "@destack/sync";
 import { nth, present, schema } from "@destack/schema";
 import { setting } from "@destack/setting/object";
 import { expect, refusal, test } from "@destack/test";
-import { SCENARIO_VIEW, OpenPath, ViewAddress, ViewContext } from "@destack/view/declare";
+import { SCENARIO_VIEW, Opened, OpenPath, ViewAddress, ViewContext } from "@destack/view/declare";
 import { SESSION_COOKIE } from "./origin.ts";
 import { TestViewBuild } from "./test/view.ts";
 import {
@@ -37,6 +38,9 @@ import {
     MODULE_PREFIX,
     CHUNK_PATH,
 } from "./test/origin.ts";
+
+/** How often to look for a notarization in the machine's directory, in simulated milliseconds. */
+const NOTARIZED_POLL = 50;
 
 test("launch a view", async () => {
     // install notes in the owner's home
@@ -210,6 +214,89 @@ test("launch a view", async () => {
         ],
     });
 });
+test("mount a notarized release in the page, framing the rest", async () => {
+    // install notes and the tasks board, open notes, and let its person open the board
+    const opened = await openHome();
+    const { computer } = opened;
+    const { crypto } = computer.environment;
+    const { environment } = computer.device;
+    await install(opened, await notesBuild(crypto, notes, openingNotesPackage), "notes");
+    await installTasks(opened);
+    const page = await openPage(
+        opened,
+        ViewAddress.of({ space: opened.address, installation: "notes", view: "home", path: "/" }),
+    );
+    const address = ViewAddress.of({
+        space: opened.address,
+        installation: "tasks",
+        view: "board",
+        path: "/",
+    });
+    const launched = await launch(computer.device, page.session, address);
+
+    // read the board's own module under its session, as a mounting page asks
+    const listener = computer.computer;
+    const json = { origin: page.origin, accept: "application/json" };
+    const exchanged = await listener.fetch(new Request(launched.url, { headers: json }));
+    const { session } = schema.object({ session: schema.string() }).parse(await exchanged.json());
+    const bearer = { ...json, authorization: `Bearer ${session}` };
+    const board = new URL(launched.url);
+    const described = await listener.fetch(
+        new Request(`${board.origin}${board.pathname}`, { headers: bearer }),
+    );
+    const { module } = schema
+        .object({ module: schema.string() })
+        .loose()
+        .parse(await described.json());
+
+    // open the board, and read its package module and own module at the page's origin
+    const open = async () => {
+        const opening = await page.fetch(
+            new Request(`${page.origin}${OpenPath.of(address)}`, {
+                headers: { accept: "application/json" },
+            }),
+        );
+        const packaged = await page.fetch(
+            new Request(`${page.origin}${OriginPath.chunk}/${PackageModule.file(tasks.id)}`),
+        );
+        const entered = await page.fetch(new Request(`${page.origin}${module}`));
+
+        return [Opened.parse(await opening.json()).isolation, packaged.status, entered.status];
+    };
+    const before = await open();
+
+    // notarize the board's release as the operator, until the machine's directory has it
+    const source = { kind: "release", version: tasks.version } as const;
+    const selected = await computer.machine.cache.select(tasks.id, source);
+    const release = present(selected.version, "the board's release");
+    const operator = await computer.world.universe.operator();
+    const accounts = ObjectCollection.http(
+        accountPackage,
+        operator.endpoint(accountPackage),
+        environment,
+    );
+    const notarized = await accounts.notarization.create({ release });
+    const settled = async (isNotarized: boolean) => {
+        while ((await computer.machine.directory.isNotarized(release)) !== isNotarized) {
+            await computer.world.simulation.wait(environment.clock.sleep(NOTARIZED_POLL));
+        }
+    };
+    await settled(true);
+    const mounted = await open();
+
+    // delete the notarization again, until the machine's directory drops it
+    await accounts.notarization.delete({ id: notarized.id });
+    await settled(false);
+    const revoked = await open();
+
+    // frame the release and hide its files unless notarized, else mount it and serve its files
+    expect({ before, mounted, revoked }).toEqual({
+        before: ["frame", 404, 404],
+        mounted: ["mount", 200, 200],
+        revoked: ["frame", 404, 404],
+    });
+});
+
 test("launch a view of the page's space for its person", async () => {
     // install notes and the tasks board
     const opened = await openHome();
@@ -248,9 +335,8 @@ test("launch a view of the page's space for its person", async () => {
             headers: { accept: "application/json" },
         }),
     );
-    const located = new URL(
-        schema.object({ location: schema.url() }).parse(await called.json()).location,
-    );
+    const answer = Opened.parse(await called.json());
+    const located = new URL(answer.location);
 
     // exchange the launch for a cookie, then load the board
     const [label] = location.hostname.split(".");
@@ -291,7 +377,13 @@ test("launch a view of the page's space for its person", async () => {
             [...location.searchParams.keys()],
             location.searchParams.get("host"),
         ],
-        called: [called.status, located.origin, located.pathname, [...located.searchParams.keys()]],
+        called: [
+            called.status,
+            located.origin,
+            located.pathname,
+            [...located.searchParams.keys()],
+            answer.isolation,
+        ],
         exchanged: [exchanged.status, loaded.pathname, [...loaded.searchParams.keys()]],
         document: [document.status, document.headers.get("content-security-policy")],
         granted: granted?.permissions,
@@ -301,7 +393,7 @@ test("launch a view of the page's space for its person", async () => {
         // refuse the board before its person consents, then launch it for them
         refused: [403, "VIEW_GRANT_DENIED"],
         launched: [303, "/board", ["host", "token"], page.origin],
-        called: [200, location.origin, "/board", ["host", "token"]],
+        called: [200, location.origin, "/board", ["host", "token"], "frame"],
         exchanged: [303, "/board", ["host"]],
         // framed by notes as host
         document: [200, `frame-ancestors 'self' ${page.origin}`],

@@ -37,8 +37,8 @@ export interface BundleFile {
 export class OriginView {
     /** The space whose machine cache and builds back view assets. */
     readonly #space: SpacePartition;
-    /** Memoized described bundle files by image and path. */
-    readonly #files = new Memo<BundleFile>();
+    /** Memoized described bundle files by image and path, absent where the image lacks one. */
+    readonly #files = new Memo<BundleFile | undefined>();
     /** Memoized page heads by image, base and path. */
     readonly #heads = new Memo<PageHead>();
 
@@ -47,19 +47,40 @@ export class OriginView {
         this.#space = space;
     }
 
-    /** Describe a bundle file a page loads, once per image and path. */
-    describe(image: Digest, path: string): Promise<BundleFile> {
+    /** Describe a bundle file a page loads from its image, else from an image it mounts now. */
+    async describe(
+        image: Digest,
+        path: string,
+        mounted: () => Promise<readonly Digest[]>,
+    ): Promise<BundleFile> {
+        // find the file in the page's image, then in each image it mounts
+        let described = await this.#describe(image, path);
+        for (const each of described === undefined ? await mounted() : []) {
+            described ??= await this.#describe(each, path);
+        }
+
+        // refuse a file none of them has
+        if (described === undefined) {
+            throw MachineError.of("VIEW_NOT_FOUND", `file '${path}' of the pages not found`);
+        }
+
+        return described;
+    }
+
+    /** Describe a file of an image's browser bundle stack once, absent when the image lacks it. */
+    #describe(image: Digest, path: string): Promise<BundleFile | undefined> {
         return this.#files.read(`${image} ${path}`, async () => {
             // locate the file across the image's browser bundle stack
-            const bundles = (await this.#space.machine.cache.bundle(image, "browser")).stack();
+            const { machine } = this.#space;
+            const bundles = (await machine.cache.bundle(image, "browser")).stack();
             const bundle = bundles.find((each) => each.has(path));
             if (bundle === undefined) {
-                throw MachineError.of("VIEW_NOT_FOUND", `file '${path}' of the pages not found`);
+                return undefined;
             }
 
             // describe the file once
             const load = async () => present(bundle.file(path), `file '${path}'`);
-            const { crypto } = this.#space.machine.environment;
+            const { crypto } = machine.environment;
             const file = await PackageFile.describe(path, MediaType.of(path), await load(), crypto);
 
             return { file, load };
