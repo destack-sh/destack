@@ -282,6 +282,7 @@ function FrameWindow(properties: { readonly view: View }): JSX.Element {
                     address={framedAddress()}
                     category="main"
                     panel={panel.name}
+                    trust="untrusted"
                     frame={present(frames.get(panel.name), `the frame of panel '${panel.name}'`)}
                     title={locale().render(panel.title)}
                     xstyle={styles.region}
