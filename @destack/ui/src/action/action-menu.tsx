@@ -42,22 +42,27 @@ export function MenuActionList(): JSX.Element {
     const actions = useActions();
     const state = useMenu();
     const locale = useLocale();
-    const [read, setRead] = createSignal<readonly Action[] | undefined>(undefined, {
-        ownedWrite: true,
-    });
+    const [read, setRead] = createSignal<
+        { readonly element: Element | null; readonly actions: readonly Action[] } | undefined
+    >(undefined, { ownedWrite: true });
     const listed = createMemo<readonly Action[]>((last) => {
+        // list the rows read for the element it is on, else those running
         const isOpen = state.root().isOpen();
+        const element = state.origin();
         const rows = read();
+        const running = rows?.element === element ? rows.actions : actions.actionsOn(element);
 
-        return isOpen ? (rows ?? actions.actionsOn(state.origin())) : (last ?? []);
+        return isOpen ? running : (last ?? []);
     });
     createEffect(
         () => ({ isOpen: state.root().isOpen(), element: state.origin() }),
         ({ isOpen, element }) => {
             // read the rows each time it opens
-            setRead(undefined);
             if (isOpen) {
-                void untrack(() => actions.on(element)).then(setRead, reportError);
+                void untrack(() => actions.on(element)).then(
+                    (found) => setRead({ element, actions: found }),
+                    reportError,
+                );
             }
         },
     );
