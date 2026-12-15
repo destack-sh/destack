@@ -1,7 +1,6 @@
 import { t } from "@destack/locale";
 import type { Upload } from "@destack/object/client";
 import type { IconName } from "@destack/icon";
-import { canonicalize } from "@destack/schema";
 import * as style from "@destack/style";
 import { Hue } from "@destack/style";
 import { media } from "@destack/style/media.stylex";
@@ -29,7 +28,7 @@ import {
     EmojiPickerSkinToneSelector,
 } from "../emoji-picker/index.ts";
 import { FileItem } from "../file-item/index.ts";
-import { Glyph, type GlyphSize, type GlyphValue } from "../glyph/index.ts";
+import { Glyph, type GlyphSize, GlyphValue } from "../glyph/index.ts";
 import { Icon } from "../icon/index.ts";
 import {
     IconPicker,
@@ -148,7 +147,7 @@ class GlyphPickerState {
         // store the properties, and read the glyph anew only when its value changes
         this.#properties = properties;
         this.#glyph = createMemo(() => properties.glyph, {
-            equals: (one, other) => canonicalize(one ?? null) === canonicalize(other ?? null),
+            equals: (one, other) => GlyphValue.isSame(one, other),
         });
     }
 

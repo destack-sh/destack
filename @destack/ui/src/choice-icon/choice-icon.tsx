@@ -1,11 +1,10 @@
-import { canonicalize } from "@destack/schema";
 import { swatches } from "@destack/theme/swatch";
 import * as style from "@destack/style";
 import { icon, radius } from "@destack/theme/tokens.stylex";
 import { type Choice, PresentableField } from "@destack/object";
 import { ObjectReference } from "@destack/sync";
 import { createMemo, type JSX, ObjectLookupContext, Show, useContext } from "@destack/view";
-import { Glyph, type GlyphValue } from "../glyph/index.ts";
+import { Glyph, GlyphValue } from "../glyph/index.ts";
 import { icons } from "../icon/icons.stylex.ts";
 
 /** The styles of a choice's icon and of its color. */
@@ -56,7 +55,7 @@ export function ChoiceIcon(properties: {
                 throw new TypeError("a choice's stored image needs a mounted view");
             }
         },
-        { equals: (one, other) => canonicalize(one ?? null) === canonicalize(other ?? null) },
+        { equals: (one, other) => GlyphValue.isSame(one, other) },
     );
     const tint = () => {
         const own = hue();

@@ -2,7 +2,8 @@ import { t } from "@destack/locale";
 import { field } from "@destack/object";
 import { renderElement, type Render } from "../render/index.ts";
 import * as style from "@destack/style";
-import type { IconName } from "@destack/icon";
+import { IconName } from "@destack/icon";
+import { canonicalize } from "@destack/schema";
 import { Icon } from "@destack/ui/icon";
 import { color, radius, size } from "@destack/theme/tokens.stylex";
 import { type JSX, omit } from "@destack/view";
@@ -17,6 +18,25 @@ export type GlyphValue =
     | { readonly emoji: string }
     | { readonly icon: IconName }
     | { readonly source: string };
+
+/** What a glyph shows: an emoji, an icon or an image. */
+export const GlyphValue = {
+    /** Report whether two glyphs show the same, an icon by its name. */
+    isSame(one: GlyphValue | undefined, other: GlyphValue | undefined): boolean {
+        // compare icons by name
+        if (one !== undefined && other !== undefined && "icon" in one && "icon" in other) {
+            return IconName.isSame(one.icon, other.icon);
+        }
+        // tell an icon apart from anything else
+        else if ((one !== undefined && "icon" in one) || (other !== undefined && "icon" in other)) {
+            return false;
+        }
+        // compare emoji, images and no glyph as JSON
+        else {
+            return canonicalize(one ?? null) === canonicalize(other ?? null);
+        }
+    },
+};
 
 /** The size of a glyph, from smallest to largest. */
 export type GlyphSize = keyof typeof GLYPH_SIZES;
