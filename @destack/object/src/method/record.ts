@@ -2,7 +2,7 @@ import type { Creation } from "@destack/access";
 import { Row, Scalar, Table } from "@destack/db";
 
 import { LabelMap } from "@destack/resource";
-import { type JsonObject, present, schema } from "@destack/schema";
+import { type JsonObject, schema } from "@destack/schema";
 import { ObjectReference } from "@destack/sync";
 import type * as sync from "@destack/sync";
 import { CallError } from "../error/call.ts";
@@ -51,13 +51,12 @@ export const ObjectRecord = {
             "fields" | "visibility" | "input" | "variants" | "filled"
         >,
     ): MethodProcedure {
-        // take the shared fields, the caller leaving out those the handler fills
-        const written = schemas.written(options.fields, false);
-        const filled = Object.fromEntries(
-            (options.filled ?? []).map((column) => [
-                column,
-                present(written[column], `the written field ${column}`).exactOptional(),
-            ]),
+        // take the shared fields, without those the handler fills
+        const filled = new Set<string>(options.filled ?? []);
+        const written = Object.fromEntries(
+            Object.entries(schemas.written(options.fields, false)).filter(
+                ([column]) => !filled.has(column),
+            ),
         );
         const shared = schemas.scope.extend({
             ...schemas.created,
@@ -67,7 +66,6 @@ export const ObjectRecord = {
             ...schemas.replay,
             ...written,
             ...LabelFields,
-            ...filled,
             ...(options.visibility !== undefined && options.visibility !== "client"
                 ? schemas.callers
                 : {}),

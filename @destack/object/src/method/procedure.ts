@@ -574,8 +574,14 @@ type TextFields<Object extends ObjectType, Written extends string> = {
     >;
 };
 
-/** The columns a creation's handler fills where the caller leaves them out. */
-type FilledName<Declaration extends Method> = NonNullable<Declaration["filled"]>[number];
+/** The columns a creation's handler fills, which its caller cannot give. */
+type FilledName<Declaration extends Method> = NonNullable<
+    Declaration["filled"]
+>[number] extends infer Name extends string
+    ? string extends Name
+        ? never
+        : Name
+    : never;
 
 /** One object per creation variant: the shared fields, its columns and its literal. */
 export type VariantSchema<
@@ -623,17 +629,17 @@ export type ColumnFields<
     Name extends keyof Row = Extract<Written, keyof Row>,
 > = {
     [
-        Key in Name as IsPartial extends true
+        Key in Exclude<Name, Filled> as IsPartial extends true
             ? never
-            : Key extends OptionalKeys<Row> | Filled
+            : Key extends OptionalKeys<Row>
               ? never
               : Key
     ]-?: schema.Schema<JsonOf<Row[Key]>, Accepted<JsonOf<Row[Key]>>>;
 } & {
     [
-        Key in Name as IsPartial extends true
+        Key in Exclude<Name, Filled> as IsPartial extends true
             ? Key
-            : Key extends OptionalKeys<Row> | Filled
+            : Key extends OptionalKeys<Row>
               ? Key
               : never
     ]-?: schema.ExactOptional<

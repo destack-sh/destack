@@ -689,7 +689,7 @@ test("create sum type variants", async () => {
     ]);
 });
 
-/** Tickets filed in the queue their caller names, else in triage, as their creation fills it. */
+/** Tickets filed in triage, the queue their creation fills. */
 const ticket = defineObject(
     {
         name: "ticket",
@@ -704,11 +704,11 @@ const ticket = defineObject(
     (method) => ({ create: method.create({ filled: ["queue"] }) }),
 );
 
-test("fill a create-filled field", async () => {
+test("fill a create-filled field the caller cannot give", async () => {
     // run in a world of its own
     const world = testSimulation().environment("test");
 
-    // serve tickets whose creation fills the queue a caller leaves out
+    // serve tickets whose creation fills the queue
     const storage = await TestDatabase.create(
         tablesOf({
             packages: [objectPackage, { objects: { ticket }, tables: [] }],
@@ -729,7 +729,7 @@ test("fill a create-filled field", async () => {
                     create: (call, next) =>
                         next(
                             call.with({
-                                input: { ...call.input, queue: call.input.queue ?? "triage" },
+                                input: { ...call.input, queue: "triage" },
                             }),
                         ),
                 },
@@ -739,24 +739,32 @@ test("fill a create-filled field", async () => {
         events: await testEvents(storage.database, world),
         origin: { package: ticket.package },
     });
-    const create = (input: MethodInput<typeof ticket, "create">) =>
-        store
-            .mutate(AccessContext.of(Caller.of(spacePrincipal(spaceId)), world.clock.now()), {
-                id: RequestId.create(world),
-                calls: [ticket.call("create", { spaceId: spaceId, ...input })],
-            })
-            .then(([written]) => written);
+    const context = AccessContext.of(Caller.of(spacePrincipal(spaceId)), world.clock.now());
 
-    // file one ticket without a queue and one in billing
-    const filed = [
-        await create({ title: "Login" }),
-        await create({ title: "Invoice", queue: "billing" }),
-    ];
+    // file one ticket, then one naming its own queue as a caller outside the types would
+    const [filed] = await store.mutate(context, {
+        id: RequestId.create(world),
+        calls: [ticket.call("create", { spaceId: spaceId, title: "Login" })],
+    });
+    const refused = await refusal(
+        store.mutate(context, {
+            id: RequestId.create(world),
+            calls: [
+                {
+                    type: ticket.typeReference,
+                    method: "create",
+                    release: ticket.package.version,
+                    edition: 1,
+                    input: { spaceId: spaceId, title: "Invoice", queue: "billing" },
+                },
+            ],
+        }),
+    );
 
-    expect(filed.map(({ title, queue }) => [title, queue])).toEqual([
-        ["Login", "triage"],
-        ["Invoice", "billing"],
-    ]);
+    expect({ filed: [filed.title, filed.queue], refused }).toEqual({
+        filed: ["Login", "triage"],
+        refused: ["BAD_REQUEST", "INPUT_INVALID", 'invalid input: unrecognized key: "queue"'],
+    });
 });
 
 /** Channels keyed by the slug their owner chooses. */

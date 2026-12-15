@@ -98,7 +98,7 @@ export interface MethodConfiguration {
     readonly target?: MethodTarget;
     /** The columns a creation, update or move writes. */
     readonly fields?: string;
-    /** The written columns a creation's handler fills where the caller leaves them out. */
+    /** The written columns a creation's handler fills, which its caller cannot give. */
     readonly filled?: string;
     /** The columns a bulk update or deletion matches objects by. */
     readonly match?: string;
