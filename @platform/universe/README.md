@@ -19,7 +19,6 @@ For example, this is how you review, deploy, publish and seed production, or ser
 ```sh
 bun run diff production universe
 bun run deploy production
-bun run src/main.ts platform forge production
 bun run src/main.ts platform publish production
 bun run src/main.ts platform seed production
 just local universe
@@ -55,14 +54,14 @@ just local universe
 
 ### Seed
 
-The operator sets up the platform's homes with the same calls a person makes, in three steps.
+The platform's homes are set up with the same calls a person makes, in two steps.
 Each step changes nothing when it runs again.
 
-1. **Forge**: `forge` installs the forge in each publishing account's home, which the first publish needs before Home brings it.
-2. **Publish**: `publish` releases the platform; on Cloudflare the release workflow publishes.
-3. **Seed**: `seed` installs finance and the site, routes the universe's domains, and sells `PLANS`, whose features need the published releases.
+1. **Publish**: `publish` releases the platform to the forge every home installs at its creation; on Cloudflare the release workflow publishes.
+2. **Seed**: `seed` installs finance and the site, routes the universe's domains, and sells `PLANS`, whose features need the published releases.
 
-A fresh local universe runs all three as its operator.
+The universe accredits the publishing accounts itself.
+A fresh local universe runs both as its operator.
 
 ```sh
 just local reset

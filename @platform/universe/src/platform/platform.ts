@@ -1,4 +1,6 @@
 import type { PlatformDefinition } from "@destack/account/server";
+import { HOME_INSTALLATION } from "@destack/account/object";
+import forgePackage, { FORGE_INSTALLATION } from "@destack/forge/package";
 import { PackageId } from "@destack/package";
 import { nth } from "@destack/schema";
 import { PLATFORM_HANDLES } from "@platform/distribution";
@@ -194,12 +196,23 @@ export const PLATFORM = {
         "upsetjs",
     ],
     transfers: {},
-    // install Home in every space, following its latest release
-    home: {
-        packageId: HOME_PACKAGE,
-        source: { kind: "channel", channel: "latest" },
-    },
+    // install the forge from the distribution and Home at its latest release in every space
+    installations: [
+        { name: FORGE_INSTALLATION, packageId: forgePackage.id, source: { kind: "distribution" } },
+        {
+            name: HOME_INSTALLATION,
+            packageId: HOME_PACKAGE,
+            source: { kind: "channel", channel: "latest" },
+        },
+    ],
 } as const satisfies Pick<
     PlatformDefinition,
-    "name" | "handle" | "regionId" | "publishers" | "clients" | "reserved" | "transfers" | "home"
+    | "name"
+    | "handle"
+    | "regionId"
+    | "publishers"
+    | "clients"
+    | "reserved"
+    | "transfers"
+    | "installations"
 >;

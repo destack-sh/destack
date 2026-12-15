@@ -644,7 +644,7 @@ export class LocalUniverse {
         }
     }
 
-    /** Install the forges, publish to them, then seed what the releases grant as the operator. */
+    /** Publish to the forges, then seed what the releases grant as the operator. */
     async #seed(
         device: ComputerDevice<LoopbackCredential>,
         initial?: {
@@ -652,8 +652,7 @@ export class LocalUniverse {
             readonly build: PlatformBuild;
         },
     ): Promise<void> {
-        // install the forges, publish to them, then seed
-        await this.deployment.forge(device);
+        // publish to the forges, then seed
         await this.publish("forge", initial);
         await this.deployment.seed(device);
     }

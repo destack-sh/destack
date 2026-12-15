@@ -19,7 +19,6 @@ const COMMANDS: Readonly<Record<string, Command>> = {
     "platform diff": Command.load(deployment, "diffPlatform"),
     "platform build": Command.load(deployment, "buildPlatform"),
     "platform deploy": Command.load(deployment, "deployPlatform"),
-    "platform forge": Command.load(deployment, "forgePlatform"),
     "platform publish": Command.load(deployment, "publishPlatform"),
     "platform seed": Command.load(deployment, "seedPlatform"),
 

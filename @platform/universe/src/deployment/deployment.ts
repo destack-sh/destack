@@ -1,5 +1,4 @@
 import { TelemetryScope } from "@destack/telemetry";
-import { Scope } from "@destack/sync";
 import { DeclarationReference } from "@destack/package/declare";
 import { CREDIT_PRICES, PLANS, UNIT_SKUS } from "@platform/pricing";
 import {
@@ -28,8 +27,6 @@ import vaultPackage from "@destack/vault/package";
 import settingPackage from "@destack/setting/package";
 import installationPackage from "@destack/installation/package";
 import { type route } from "@destack/installation/object";
-import { InstallationFollow } from "@destack/installation/client";
-import forgePackage, { FORGE_INSTALLATION } from "@destack/forge/package";
 import type { Identifier } from "@destack/schema";
 import type { PackageId } from "@destack/package";
 import { UniverseOrigin } from "@destack/account/address";
@@ -251,21 +248,6 @@ export class Deployment {
         return present(this.jurisdictions[region.code], `the jurisdiction of ${region.code}`);
     }
 
-    /** Install the forge in each publishing account's home, and accredit the account. */
-    async forge(device: ComputerDevice<LoopbackCredential>): Promise<void> {
-        // act as the operator signed in on the device
-        const login = present(await device.login(), "a login on the device");
-        const session = await device.session(login.id);
-
-        // install each one in parallel, Home later, and accredit its account as a publisher
-        await Promise.all(
-            [PLATFORM.handle, ...PLATFORM.publishers].map(async (handle) => {
-                await Deployment.#forge(device, session, handle);
-                await Deployment.#accredit(session, await Deployment.#owner(session, handle));
-            }),
-        );
-    }
-
     /** Set up the platform's published home as its operator: apps, plans, routes, payments. */
     async seed(device: ComputerDevice<LoopbackCredential>): Promise<void> {
         // act as the operator signed in on the device
@@ -343,20 +325,6 @@ export class Deployment {
         return account.reference(found.owner, account.identifier(found.objectId));
     }
 
-    /** Accredit an account as a publisher once. */
-    static async #accredit(session: Session<UserIdentity>, owner: AccountReference): Promise<void> {
-        // find its accreditation, and create it when absent
-        const accreditations = session.client(accountPackage).accreditation;
-        const [found] = await accreditations.findMany({
-            scope: Scope.universe.id,
-            where: { account: { id: owner.id } },
-            limit: 1,
-        });
-        if (found === undefined) {
-            await accreditations.create({ account: owner });
-        }
-    }
-
     /** Install a package in a space once, under a name, at the machine's release. */
     static async #install(
         stack: ObjectClient<ObjectsOf<typeof installationPackage>>,
@@ -386,39 +354,6 @@ export class Deployment {
                 trust: "trusted",
             }))
         );
-    }
-
-    /** Install the forge in an account's home unless it has one, and wait until it serves. */
-    static async #forge(
-        device: ComputerDevice<LoopbackCredential>,
-        session: Session<UserIdentity>,
-        handle: string,
-    ): Promise<void> {
-        // find the forge at the machine serving the account's home
-        const owner = await Deployment.#owner(session, handle);
-        const home = Account.home(owner.id);
-        const host = PlacementEndpoint.host(await device.locate(home));
-        const installations = session.client(installationPackage, host);
-        const [found] = await installations.installation.findMany({
-            scope: home,
-            where: { packageId: forgePackage.id },
-            limit: 1,
-        });
-
-        // install the machine's release when the home has none
-        const { id } =
-            found ??
-            (await installations.installation.create({
-                scope: home,
-                packageId: forgePackage.id,
-                name: FORGE_INSTALLATION,
-                source: { kind: "distribution" },
-                trust: "trusted",
-            }));
-
-        // follow the forge until it serves its current revision, refusing its failure, or the wait runs out
-        const follow = new InstallationFollow(id, home, installations);
-        await follow.served(AbortSignal.timeout(INSTALL_MILLISECONDS));
     }
 
     /** Find or create the Stripe connection and its webhook secret, for the operator to rotate. */
