@@ -16,6 +16,9 @@ import type { BrowserPointer, ViewportPoint } from "./pointer.ts";
 /** The page's function receiving the causes of its uncaught errors. */
 const CAUSES_BINDING = "__destackCauses";
 
+/** The start of a finding Solid logs, its code in brackets, which Screen.faults reports instead. */
+const SOLID_FINDING = /^\[[A-Z_]+\] /u;
+
 /** The page's script handing the test each uncaught error's causes and each warning's stack. */
 const CAUSES_SCRIPT = `
 const report = (thrown) => {
@@ -40,12 +43,16 @@ addEventListener("error", (event) => report(event.error));
 addEventListener("unhandledrejection", (event) => report(event.reason));
 const warn = console.warn;
 console.warn = (...values) => {
-    void globalThis.${CAUSES_BINDING}("warned at: " + (new Error().stack ?? ""));
+    if (!${SOLID_FINDING}.test(String(values[0]))) {
+        void globalThis.${CAUSES_BINDING}("warned at: " + (new Error().stack ?? ""));
+    }
     warn.apply(console, values);
 };
 const error = console.error;
 console.error = (...values) => {
-    void globalThis.${CAUSES_BINDING}("logged at: " + (new Error().stack ?? ""));
+    if (!${SOLID_FINDING}.test(String(values[0]))) {
+        void globalThis.${CAUSES_BINDING}("logged at: " + (new Error().stack ?? ""));
+    }
     error.apply(console, values);
 };
 `;
@@ -110,14 +117,18 @@ export class BrowserScreen {
 
         // record each logged error and warning with its source, such as a failed resource
         page.on("console", (message) => {
-            if (message.type() === "error" || message.type() === "warning") {
+            // record warnings and errors, leaving Solid's findings to Screen.faults
+            const isFinding = SOLID_FINDING.test(message.text());
+            if ((message.type() === "error" || message.type() === "warning") && !isFinding) {
                 const { url } = message.location();
                 errors.push(
                     url === undefined || url === ""
                         ? message.text()
                         : `${message.text()} at ${url}`,
                 );
-            } else if (level !== undefined) {
+            }
+            // print the rest at a log level
+            else if (level !== undefined) {
                 process.stderr.writeSync(`${name()} page: ${message.text()}\n`);
             }
         });
@@ -158,7 +169,23 @@ export class BrowserScreen {
             this.#input(step),
         );
         await this.settle();
-        this.requireClean();
+        await this.requireClean();
+    }
+
+    /** Refuse a page, or a framed page, that shows faults or threw, its faults first. */
+    async requireClean(): Promise<void> {
+        // read the faults of the page and of each framed page
+        const frames = [this.page.mainFrame(), ...this.#framed()];
+        const found = await Promise.all(
+            frames.map(async (frame) => this.#call(frame, "screen", "faults", [])),
+        );
+        const faults = found.flatMap((each) => schema.array(schema.string()).parse(each));
+        if (faults.length > 0) {
+            throw new TypeError(`the page shows faults '${faults.join("', '")}'`);
+        }
+
+        // refuse an error of the page
+        this.#requireErrorless();
     }
 
     /** Send one input step to the page as a person would. */
@@ -282,8 +309,8 @@ export class BrowserScreen {
         const { span } = this.#telemetry;
         const page = { "destack.test.frame": "" };
         await span("destack.test.screen.settle", page, async () =>
-            this.call("screen", "settle").catch((error: unknown) => {
-                this.requireClean();
+            this.call("screen", "settle").catch(async (error: unknown) => {
+                await this.requireClean();
                 throw error;
             }),
         );
@@ -318,7 +345,7 @@ export class BrowserScreen {
     }
 
     /** Refuse a page that threw or logged an error. */
-    requireClean(): void {
+    #requireErrorless(): void {
         if (this.#errors.length > 0) {
             throw new TypeError(`the page threw '${this.#errors.join("', '")}'`);
         }

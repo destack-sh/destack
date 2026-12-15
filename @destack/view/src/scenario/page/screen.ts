@@ -1,6 +1,8 @@
 import type { Clock } from "@destack/environment";
 import type { JsonValue } from "@destack/schema";
 import { computeAccessibleName, getRole, isDisabled, isInaccessible } from "dom-accessibility-api";
+import { OBSERVE } from "solid-js";
+import { attribution, type ChangeRecord } from "solid-js/attribution";
 import type { Locator } from "../locator.ts";
 import { OBSERVED_STATES, type Observation } from "../observation.ts";
 
@@ -32,11 +34,53 @@ const WAIT_TIMEOUT = 5000;
 /** The characters of a loading frame's text a refused settle shows, enough to tell its screen. */
 const TEXT_LENGTH = 80;
 
+/** The components around a node a finding shows, the nearest ones, enough to find its part. */
+const PLACE_DEPTH = 4;
+
+/** The characters of a node's code a finding shows, enough to find it in the source. */
+const SOURCE_LENGTH = 400;
+
+/** The latest runs a screen tells apart, many times the runs of one flush. */
+const RUNS = 2000;
+
+/** The latest re-runs of one node a screen times, more than the runs of any rate finding. */
+const NODE_RUNS = 1000;
+
+/** The elements a person types in or presses, besides hidden ones. */
+const CONTROLS =
+    'input:not([type="hidden"]), select, textarea, button, [role="combobox"], [role="button"]';
+
+/** The elements whose own text a person reads, code and editors left out. */
+const TEXTS = "span, p, div, label, td, th, li, a";
+
+/** Text that starts as a JSON object or array does: a brace or bracket, then a quoted key. */
+const JSON_START = /^\s*[[{]\s*"/u;
+
+/** The layers drawn above the page, which escape the boxes around them. */
+const LAYERS = "[popover], dialog";
+
+/** The elements whose text is meant as source, such as code and editable text. */
+const SOURCE = 'pre, code, [contenteditable="true"], textarea, [data-slot="code-block"]';
+
 /** The element a loading boundary shows while its content loads. */
 const LOADING = '[data-slot="loading"]';
 
 /** How often a waiting step looks for its target again, one frame at 60 Hz. */
 export const FRAME_INTERVAL = 16;
+
+/** A finding Solid reported about a page's graph. */
+interface ScreenFinding {
+    /** The finding's code, such as UNSTABLE_LIST_IDENTITY. */
+    readonly code: string;
+    /** What Solid says about it, up to its advice: the nodes and signals involved. */
+    readonly message: string;
+    /** The code of the memo or effect it is about, absent for another subject. */
+    readonly source: string | undefined;
+    /** The signals whose writes caused the node's latest run, each with its effect. */
+    readonly writes: readonly string[];
+    /** Where the node sits: the nearest components around it, and its source line where known. */
+    readonly place: string;
+}
 
 /** A page's document as steps find their targets on it and observations read it. */
 export class Screen {
@@ -46,12 +90,113 @@ export class Screen {
     readonly #idle: () => Promise<void>;
     /** The page's clock, which bounds how long a step waits for its target. */
     readonly #clock: Pick<Clock, "sleep">;
+    /** The findings Solid reported about the page's graph, each with the code of its node. */
+    readonly #findings: ScreenFinding[] = [];
+    /** The code of the latest runs, by their sequence number. */
+    readonly #runs = new Map<number, string>();
+    /** The writes that caused each node's latest re-run, by node. */
+    readonly #causes = new WeakMap<object, readonly ChangeRecord[]>();
+    /** The real times of each node's latest re-runs, by node. */
+    readonly #times = new WeakMap<object, number[]>();
 
     /** Create a screen of an element, its page settling by a wait. */
     constructor(container: HTMLElement, idle: () => Promise<void>, clock: Pick<Clock, "sleep">) {
+        // store the container, its wait and its clock
         this.container = container;
         this.#idle = idle;
         this.#clock = clock;
+
+        // record the page's re-runs, warning of the graph's shape, its timing varying by machine
+        attribution.enable({
+            hotTime: false,
+            waterfalls: false,
+            holds: false,
+            longHolds: false,
+        });
+
+        // record each node's re-runs
+        OBSERVE?.records.subscribe("rerun", (event, node) => {
+            // store its causes and its real time
+            this.#causes.set(node, event.causes);
+            this.#times.set(node, [...(this.#times.get(node) ?? []), now()].slice(-NODE_RUNS));
+
+            // store its code by run, forgetting the oldest
+            const compute: unknown = Reflect.get(node, "_fn");
+            this.#runs.set(event.run, typeof compute === "function" ? compute.toString() : "");
+            if (this.#runs.size > RUNS) {
+                this.#runs.delete(this.#runs.keys().next().value ?? event.run);
+            }
+        });
+
+        // store each finding with the code of its node, which tells anonymous nodes apart
+        OBSERVE?.diagnostics.subscribe((event, subject) => {
+            // store only warnings and errors, as the console shows them too
+            if (event.severity === "info" || !this.#isInWindow(event.data, subject)) {
+                return;
+            }
+            const compute: unknown =
+                subject === undefined ? undefined : Reflect.get(subject, "_fn");
+
+            // store it once the node's run ends, as Solid tells the causes of a run after its findings
+            queueMicrotask(() => {
+                this.#findings.push({
+                    code: event.code,
+                    message: event.message.split(" — ")[0] ?? event.message,
+                    source: typeof compute === "function" ? compute.toString() : undefined,
+                    writes: (subject === undefined ? [] : (this.#causes.get(subject) ?? []))
+                        .flatMap((change) => [
+                            change,
+                            ...rootsOf(change).filter((root) => root !== change),
+                        ])
+                        .map(({ name, origin }) => {
+                            const effect =
+                                origin?.run === undefined ? undefined : this.#runs.get(origin.run);
+
+                            // name the effect that wrote it, else the kind of writer
+                            if (effect !== undefined) {
+                                return `${name} by ${effect.slice(0, SOURCE_LENGTH)}`;
+                            } else if (origin !== undefined) {
+                                const writer = [origin.kind, origin.name, origin.target];
+
+                                return `${name} by ${writer.filter((each) => each !== undefined).join(" ")}`;
+                            }
+
+                            return name;
+                        }),
+                    place: [
+                        ...(event.ownerPath ?? [])
+                            .filter((name) => name.startsWith("<"))
+                            .slice(-PLACE_DEPTH),
+                        ...(event.loc === undefined ? [] : [event.loc]),
+                    ].join(" › "),
+                });
+            });
+        });
+    }
+
+    /** Report whether a finding has no rate, or its runs fall in its window of real time. */
+    #isInWindow(
+        data: Readonly<Record<string, unknown>> | undefined,
+        subject: object | undefined,
+    ): boolean {
+        // take the runs and window of a rate finding about a node
+        const runs = data?.["runs"];
+        const window = data?.["windowMs"];
+        if (typeof runs !== "number" || typeof window !== "number" || subject === undefined) {
+            return true;
+        }
+
+        // time its last runs on the real clock, which a paused page clock leaves running
+        const times = (this.#times.get(subject) ?? []).slice(-runs);
+        const first = times[0];
+        const last = times.at(-1);
+
+        return (
+            times.length === runs &&
+            first !== undefined &&
+            last !== undefined &&
+            last - first <= window
+        );
     }
 
     /** Scroll the element a locator matches into view, and read the viewport point on it. */
@@ -75,9 +220,9 @@ export class Screen {
         // focus the element as the keyboard does, and select a field's text
         const element = await this.find(locator);
         element.focus({ focusVisible: true });
-        const isField =
+        const isText =
             element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement;
-        if (isSelecting && isField) {
+        if (isSelecting && isText) {
             element.select();
         }
     }
@@ -122,6 +267,38 @@ export class Screen {
                 "a page's synthetic screen reads no served document or screenshot: a browser driver reads them",
             );
         }
+    }
+
+    /** List the page's faults: controls out of sight, raw JSON, and Solid's findings. */
+    faults(): string[] {
+        // read each shown control and each shown text of the page
+        const body = this.container.ownerDocument.body;
+        const controls = [...body.querySelectorAll<HTMLElement>(CONTROLS)].filter(isVisible);
+        const texts = [...body.querySelectorAll<HTMLElement>(TEXTS)].filter(isVisible);
+
+        // refuse a control past a clipping box without a scroll, and text written as JSON
+        const unreachable = controls.flatMap((control) => {
+            const clip = clipOf(control);
+
+            return clip === undefined
+                ? []
+                : [`'${readName(control) || control.tagName}' sits out of reach in ${clip}`];
+        });
+        const raw = [...texts, ...controls].flatMap((element) => {
+            const shown = isField(element) ? readValue(element) : ownText(element);
+
+            return JSON_START.test(shown)
+                ? [`'${shown.slice(0, TEXT_LENGTH)}' shows raw JSON`]
+                : [];
+        });
+
+        // tell each finding of Solid's by the code of its node, as its names may not say which
+        const found = this.#findings.map(
+            ({ code, message, source, writes, place }) =>
+                `${code} (${message}) in ${source?.slice(0, SOURCE_LENGTH) ?? "an unnamed node"}, written by ${writes.join(", ")}, at ${place}`,
+        );
+
+        return [...unreachable, ...raw, ...found];
     }
 
     /** Wait until the page's work and loading content settle, refusing loads past the timeout. */
@@ -291,6 +468,54 @@ function readText(element: Element): string {
         .trim();
 }
 
+/** Read the text an element shows itself, without its children's, or none in source text. */
+function ownText(element: HTMLElement): string {
+    const own = [...element.childNodes].filter((node) => node.nodeType === node.TEXT_NODE);
+    const text = own.map((node) => node.textContent ?? "").join("");
+
+    return element.closest(SOURCE) === null ? text.replaceAll(BIDI_CONTROLS, "") : "";
+}
+
+/** Whether an element takes a typed or chosen value. */
+function isField(element: HTMLElement): element is HTMLInputElement | HTMLSelectElement {
+    return element instanceof HTMLInputElement || element instanceof HTMLSelectElement;
+}
+
+/** Find the box that clips a control out of sight without a scroll to it, none where it shows. */
+function clipOf(control: HTMLElement): string | undefined {
+    // skip a control without a box, such as one only assistive technology reads
+    const box = control.getBoundingClientRect();
+    if (box.width <= 1 || box.height <= 1) {
+        return undefined;
+    }
+
+    // find the nearest box the control lies wholly outside of, which does not scroll
+    const view = control.ownerDocument.defaultView;
+    for (let parent = control.parentElement; parent !== null; parent = parent.parentElement) {
+        // stop at a layer drawn above the page, which no box clips
+        const style = view?.getComputedStyle(parent);
+        if (parent.matches(LAYERS) || style?.position === "fixed") {
+            return undefined;
+        }
+
+        // refuse a box that clips the control out of sight
+        const overflow = style?.overflowY ?? "visible";
+        const isClipping = overflow === "hidden" || overflow === "clip";
+        const frame = parent.getBoundingClientRect();
+        const isOutside = box.top >= frame.bottom || box.bottom <= frame.top;
+        if (isClipping && isOutside) {
+            return parent.getAttribute("data-slot") ?? parent.tagName.toLowerCase();
+        }
+    }
+
+    // find a control below the window of a document that does not scroll
+    const root = control.ownerDocument.documentElement;
+    const isFixed = view?.getComputedStyle(root).overflowY === "hidden";
+    const isBelow = box.top >= (view?.innerHeight ?? Number.POSITIVE_INFINITY);
+
+    return isFixed && isBelow ? "the window" : undefined;
+}
+
 /** Read the value of a field as a person reads it. */
 function readValue(element: HTMLElement): string {
     // read the text of a select's chosen options
@@ -419,4 +644,14 @@ function isModal(dialog: Element): boolean {
     const isMatched = typeof CSS !== "undefined" && CSS.supports("selector(:modal)");
 
     return isMatched && dialog.matches(":modal");
+}
+
+/** Read the real time in milliseconds, which the browser stamps events with past a faked clock. */
+function now(): number {
+    return new Event("time").timeStamp;
+}
+
+/** Walk a change down to the writes that caused it. */
+function rootsOf(change: ChangeRecord): ChangeRecord[] {
+    return change.causes === undefined ? [change] : change.causes.flatMap(rootsOf);
 }

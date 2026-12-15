@@ -201,7 +201,7 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
         if (host.kind === "memory" && tab.time === "paused") {
             await tab.page.clock.pauseAt(simulation.clock.now() + LOAD_TIME);
         }
-        screen.requireClean();
+        await screen.requireClean();
 
         // bind the steps to the memory space, else to the run's space
         const address = host.kind === "memory" ? SCENARIO_ADDRESS : host.space;
@@ -286,7 +286,7 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
         if (this.#kind === "memory" && ("call" in step || "isolate" in step || "rejoin" in step)) {
             await this.#screen.call("synthetic", "act", step);
             await this.#screen.settle();
-            this.#screen.requireClean();
+            await this.#screen.requireClean();
         }
         // refuse a call in a space after other steps, as the view makes its calls as it opens
         else if ("call" in step) {
@@ -298,7 +298,7 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
         else if ("set" in step && this.#kind === "memory") {
             await this.#screen.call("synthetic", "set", step.set);
             await this.#screen.settle();
-            this.#screen.requireClean();
+            await this.#screen.requireClean();
         }
         // let the page's time pass, by the world's clock in a memory space and in real time in a space
         else if ("wait" in step) {
@@ -306,7 +306,7 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
                 ? this.#screen.page.clock.runFor(step.wait)
                 : this.#screen.page.waitForTimeout(step.wait));
             await this.#screen.settle();
-            this.#screen.requireClean();
+            await this.#screen.requireClean();
         }
         // run an action in a memory space as a call, or as the input its synthetic screen lists
         else if ("run" in step && this.#kind === "memory") {
@@ -314,7 +314,7 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
             if (this.#mode === "call") {
                 await this.#screen.call("synthetic", "run", bound);
                 await this.#screen.settle();
-                this.#screen.requireClean();
+                await this.#screen.requireClean();
             } else {
                 const steps = schema
                     .array(Step)
