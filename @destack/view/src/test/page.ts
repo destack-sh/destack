@@ -188,7 +188,15 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
                 ? await ScenarioTab.show(scenario, simulation, host, testContext)
                 : await ScenarioTab.space(scenario, host, testContext);
         const load = present(tab.load, "the tab's load");
-        const screen = new BrowserScreen(tab.page, tab.time, tab.pointer, tab.errors, load);
+        const telemetry = TelemetryScope.of(import.meta.destack.package, simulation.telemetry);
+        const screen = new BrowserScreen(
+            tab.page,
+            tab.time,
+            tab.pointer,
+            tab.errors,
+            load,
+            telemetry,
+        );
         Driver.report(scenario, "page", opened);
 
         // wait for the page to settle before pausing its clock

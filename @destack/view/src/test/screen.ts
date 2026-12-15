@@ -4,6 +4,7 @@ import { LOG_LEVEL_VARIABLE } from "@destack/environment/line";
 import type { TestContext } from "@destack/test";
 import { Deadline } from "@destack/environment";
 import { testHost } from "@destack/test/host";
+import type { TelemetryScope } from "@destack/telemetry";
 import type { Frame, Page, Response } from "playwright";
 import { FRAME_INTERVAL, TEST_GLOBAL, type TestTarget } from "../scenario/page/screen.ts";
 import type { ScreenTime } from "../scenario/page/page.ts";
@@ -72,6 +73,8 @@ export class BrowserScreen {
     readonly #errors: string[];
     /** The server's answer to the page's load. */
     readonly #load: Response;
+    /** The world's telemetry, which times each step's input and each wait of its settle. */
+    readonly #telemetry: TelemetryScope;
 
     /** Create the screen of a loaded page, its pointer and the errors it collects. */
     constructor(
@@ -80,6 +83,7 @@ export class BrowserScreen {
         pointer: BrowserPointer,
         errors: string[],
         load: Response,
+        telemetry: TelemetryScope,
     ) {
         // set the page, how its time passes, the pointer, the errors and the load's answer
         this.page = page;
@@ -87,6 +91,7 @@ export class BrowserScreen {
         this.#pointer = pointer;
         this.#errors = errors;
         this.#load = load;
+        this.#telemetry = telemetry;
     }
 
     /** Collect a page's errors and warnings, printing its other log at the run's level. */
@@ -150,6 +155,17 @@ export class BrowserScreen {
 
     /** Take one input step as a person would, then let the page settle and fail on its errors. */
     async act(step: Step): Promise<void> {
+        // send the input, then let the page settle and fail on its errors
+        const attributes = { "destack.test.step": Object.keys(step).join(", ") };
+        await this.#telemetry.span("destack.test.screen.input", attributes, async () =>
+            this.#input(step),
+        );
+        await this.settle();
+        this.requireClean();
+    }
+
+    /** Send one input step to the page as a person would. */
+    async #input(step: Step): Promise<void> {
         // focus, point, click or scroll
         const { keyboard } = this.page;
         if ("focus" in step) {
@@ -214,10 +230,6 @@ export class BrowserScreen {
         else {
             throw new TypeError(`a screen takes no '${Object.keys(step).join(", ")}' step`);
         }
-
-        // let the page settle and fail on its errors
-        await this.settle();
-        this.requireClean();
     }
 
     /** Read one observation: the served document, a screenshot, or what the screen reads. */
@@ -260,31 +272,42 @@ export class BrowserScreen {
     /** Wait for the page's work, then its transitions and animations, to end. */
     async settle(): Promise<void> {
         // wait out the page's loads, refusing the page's errors first when they never end
-        await this.call("screen", "settle").catch((error: unknown) => {
-            this.requireClean();
-            throw error;
-        });
+        const { span } = this.#telemetry;
+        const page = { "destack.test.frame": "" };
+        await span("destack.test.screen.settle", page, async () =>
+            this.call("screen", "settle").catch((error: unknown) => {
+                this.requireClean();
+                throw error;
+            }),
+        );
 
-        // settle each framed scenario page
+        // settle each framed scenario page, by its frame's title
         const framed = this.#framed();
         for (const frame of framed) {
-            await BrowserScreen.ready(frame);
-            await this.#call(frame, "screen", "settle", []);
+            const title = (await (await frame.frameElement()).getAttribute("title")) ?? "";
+            await span("destack.test.screen.settle", { "destack.test.frame": title }, async () => {
+                await BrowserScreen.ready(frame);
+                await this.#call(frame, "screen", "settle", []);
+            });
         }
 
         // settle the page again for messages from the framed pages, such as a title
         if (framed.length > 0) {
-            await this.call("screen", "settle");
+            await span("destack.test.screen.settle", page, async () =>
+                this.call("screen", "settle"),
+            );
         }
 
         // wait for every animation that ends, passing a paused page's time as it plays
-        const ended = this.page.evaluate(async () => {
-            const ending = document
-                .getAnimations()
-                .filter((each) => Number.isFinite(each.effect?.getComputedTiming().endTime));
-            await Promise.allSettled(ending.map(async (each) => each.finished));
+        await span("destack.test.screen.animations", {}, async () => {
+            const ended = this.page.evaluate(async () => {
+                const ending = document
+                    .getAnimations()
+                    .filter((each) => Number.isFinite(each.effect?.getComputedTiming().endTime));
+                await Promise.allSettled(ending.map(async (each) => each.finished));
+            });
+            await this.#pass(ended);
         });
-        await this.#pass(ended);
     }
 
     /** Refuse a page that threw or logged an error. */
