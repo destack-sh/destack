@@ -10218,7 +10218,7 @@
         "qhdm0ccvskev": {
             "source": "Command palette",
             "context": "title",
-            "locations": ["src/command/command.tsx"],
+            "locations": ["src/command/command.tsx", "src/palette/dialog.tsx"],
             "translation": "Paleta de comandos"
         },
         "qi9a3h081rtb": {

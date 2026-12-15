@@ -288,6 +288,9 @@ const dialogStyles = style.create({
         marginInline: `calc(-1 * ${space[2]})`,
     },
     footer: {
+        flexShrink: 0,
+        height: size[4],
+        paddingBlock: 0,
         paddingInline: DIALOG_INSET,
     },
     detail: {
@@ -295,8 +298,31 @@ const dialogStyles = style.create({
     },
 });
 
-/** Whether a command sits in a command dialog. */
-const CommandDialogContext = createContext(false);
+/** The styles of a command filling a window. */
+const windowStyles = style.create({
+    command: {
+        height: "100%",
+        borderRadius: 0,
+    },
+    list: {
+        maxHeight: "none",
+    },
+});
+
+/** The styles of a frame a command dialog shows a command window in. */
+export const commandFrame = style.create({
+    // fill the dialog: its search bar, tallest list and footer bar
+    window: {
+        width: "100%",
+        height: `calc(2 * ${size[4]} + ${DIALOG_LIST_HEIGHT})`,
+    },
+});
+
+/** Where a command sits: inline, in a command dialog, or filling a window of its own. */
+type CommandPlacement = "inline" | "dialog" | "window";
+
+/** Where the nearest command sits. */
+const CommandPlacementContext = createContext<CommandPlacement>("inline");
 
 /** A page a command shows in place of its root, such as the people an assignment picks from. */
 export interface CommandPageEntry {
@@ -461,7 +487,8 @@ export function Command(properties: CommandProperties): JSX.Element {
             untrack(() => command.restart());
         }
     });
-    const isDialog = useContext(CommandDialogContext);
+    const placement = useContext(CommandPlacementContext);
+    const isDialog = placement !== "inline";
     const list = new ListBoxState({
         autocomplete,
         get activeValue() {
@@ -493,6 +520,7 @@ export function Command(properties: CommandProperties): JSX.Element {
                         typography.text.sm,
                         styles.command,
                         isDialog && dialogStyles.command,
+                        placement === "window" && windowStyles.command,
                     ])}
                 </ListBoxContext>
             </AutocompleteContext>
@@ -515,7 +543,7 @@ export function CommandInput(
 ): JSX.Element {
     // take the search field's attributes from the command's search, going back before steering
     const command = useCommand();
-    const isDialog = useContext(CommandDialogContext);
+    const isDialog = useContext(CommandPlacementContext) !== "inline";
     const locale = useLocale();
     command.search.follow(properties);
     const search = command.search.input(() => locale().direction);
@@ -570,14 +598,19 @@ export function CommandList(
         Omit<JSX.HTMLAttributes<HTMLDivElement>, "onKeyDown" | "onFocusOut">
     >,
 ): JSX.Element {
-    const isDialog = useContext(CommandDialogContext);
+    const placement = useContext(CommandPlacementContext);
 
     return (
         <ListBox
             state={useListBox()}
             data-slot="command-list"
             {...properties}
-            xstyle={[styles.list, isDialog && dialogStyles.list, properties.xstyle]}
+            xstyle={[
+                styles.list,
+                placement !== "inline" && dialogStyles.list,
+                placement === "window" && windowStyles.list,
+                properties.xstyle,
+            ]}
         />
     );
 }
@@ -598,7 +631,7 @@ export function CommandLoading(
 
 /** Render a group of options under a heading, hidden while the search matches none of them. */
 export function CommandGroup(properties: CommandGroupProperties): JSX.Element {
-    const isDialog = useContext(CommandDialogContext);
+    const isDialog = useContext(CommandPlacementContext) !== "inline";
 
     return (
         <ListBoxGroup
@@ -613,7 +646,7 @@ export function CommandGroup(properties: CommandGroupProperties): JSX.Element {
 export function CommandGroupLabel(
     properties: CommandElementProperties<JSX.HTMLAttributes<HTMLDivElement>>,
 ): JSX.Element {
-    const isDialog = useContext(CommandDialogContext);
+    const isDialog = useContext(CommandPlacementContext) !== "inline";
 
     return (
         <ListBoxGroupLabel
@@ -631,7 +664,7 @@ export const CommandItem = defineComponent({
     render(
         properties: RenderProperties<ListBoxItemAttributes, typeof ListBoxItem.properties>,
     ): JSX.Element {
-        const isDialog = useContext(CommandDialogContext);
+        const isDialog = useContext(CommandPlacementContext) !== "inline";
 
         return (
             <ListBoxItem
@@ -647,7 +680,7 @@ export const CommandItem = defineComponent({
 export function CommandItemIcon(
     properties: CommandElementProperties<JSX.HTMLAttributes<HTMLSpanElement>>,
 ): JSX.Element {
-    const isDialog = useContext(CommandDialogContext);
+    const isDialog = useContext(CommandPlacementContext) !== "inline";
 
     return renderElement(
         "span",
@@ -665,7 +698,7 @@ export type CommandItemProperties = ComponentProperties<typeof CommandItem>;
 export function CommandSeparator(
     properties: CommandElementProperties<JSX.HTMLAttributes<HTMLDivElement>>,
 ): JSX.Element {
-    const isDialog = useContext(CommandDialogContext);
+    const isDialog = useContext(CommandPlacementContext) !== "inline";
 
     return (
         <ListBoxSeparator
@@ -719,7 +752,6 @@ export const CommandDialog = defineComponent({
     render(
         properties: RenderProperties<CommandDialogAttributes, typeof COMMAND_DIALOG_PROPERTIES>,
     ): JSX.Element {
-        const locale = useLocale();
         const command = omit(
             properties,
             "open",
@@ -733,29 +765,72 @@ export const CommandDialog = defineComponent({
 
         return (
             <Dialog {...properties}>
-                <DialogContent
-                    data-slot="command-dialog"
-                    showCloseButton={false}
-                    xstyle={[
-                        styles.dialog,
-                        properties.size === "sm" && styles.small,
-                        transition.instant,
-                    ]}
+                <CommandDialogContent
+                    size={properties.size}
+                    title={properties.title}
+                    description={properties.description}
                 >
-                    <DialogTitle xstyle={visuallyHiddenStyle()}>
-                        {properties.title ?? locale().render(t.context("title")`Command palette`)}
-                    </DialogTitle>
-                    <DialogDescription xstyle={visuallyHiddenStyle()}>
-                        {properties.description ?? locale().render(t`Search for a command to run`)}
-                    </DialogDescription>
-                    <CommandDialogContext value={true}>
+                    <CommandPlacementContext value="dialog">
                         <Command {...command} />
-                    </CommandDialogContext>
-                </DialogContent>
+                    </CommandPlacementContext>
+                </CommandDialogContent>
             </Dialog>
         );
     },
 });
+
+/** Render a command dialog's popup near the viewport's top, titled for assistive technology. */
+export function CommandDialogContent(properties: {
+    /** How wide it grows. */
+    readonly size?: "default" | "sm" | undefined;
+    /** The title assistive technology announces, a generic one by default. */
+    readonly title?: string | undefined;
+    /** The description assistive technology announces, a generic one by default. */
+    readonly description?: string | undefined;
+    /** The command, or a frame showing one. */
+    readonly children: JSX.Element;
+}): JSX.Element {
+    const locale = useLocale();
+
+    return (
+        <DialogContent
+            data-slot="command-dialog"
+            showCloseButton={false}
+            xstyle={[styles.dialog, properties.size === "sm" && styles.small, transition.instant]}
+        >
+            <DialogTitle xstyle={visuallyHiddenStyle()}>
+                {properties.title ?? locale().render(t.context("title")`Command palette`)}
+            </DialogTitle>
+            <DialogDescription xstyle={visuallyHiddenStyle()}>
+                {properties.description ?? locale().render(t`Search for a command to run`)}
+            </DialogDescription>
+            {properties.children}
+        </DialogContent>
+    );
+}
+
+/** Render a command filling a window of its own, as a palette's frame shows it. */
+export function CommandWindow(
+    properties: CommandProperties & {
+        /** Close the window on an unhandled Escape. */
+        readonly onClose: () => void;
+    },
+): JSX.Element {
+    // close on an Escape the command did not take
+    const rest = omit(properties, "onClose");
+    const close = (event: KeyboardEvent) => {
+        if (event.key === "Escape" && !event.defaultPrevented) {
+            event.preventDefault();
+            properties.onClose();
+        }
+    };
+
+    return (
+        <CommandPlacementContext value="window">
+            <Command {...rest} onKeyDown={close} />
+        </CommandPlacementContext>
+    );
+}
 
 /** The properties of a command dialog, its dialog's and its list's included. */
 export type CommandDialogProperties = ComponentProperties<typeof CommandDialog>;
@@ -790,7 +865,7 @@ export function CommandItemMeta(
 export function CommandFooter(
     properties: CommandElementProperties<JSX.HTMLAttributes<HTMLDivElement>>,
 ): JSX.Element {
-    const isDialog = useContext(CommandDialogContext);
+    const isDialog = useContext(CommandPlacementContext) !== "inline";
 
     return renderElement("div", "command-footer", properties, [
         typography.text.xs,
@@ -827,7 +902,7 @@ export function CommandHint(properties: CommandHintProperties): JSX.Element {
 export function CommandBody(
     properties: CommandElementProperties<JSX.HTMLAttributes<HTMLDivElement>>,
 ): JSX.Element {
-    const isDialog = useContext(CommandDialogContext);
+    const isDialog = useContext(CommandPlacementContext) !== "inline";
 
     return renderElement("div", "command-body", properties, [
         styles.body,
@@ -846,7 +921,7 @@ export interface CommandDetailProperties {
 /** Render the detail of the highlighted option beside the options. */
 export function CommandDetail(properties: CommandDetailProperties): JSX.Element {
     const list = useListBox();
-    const isDialog = useContext(CommandDialogContext);
+    const isDialog = useContext(CommandPlacementContext) !== "inline";
 
     return (
         <div

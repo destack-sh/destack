@@ -1,0 +1,108 @@
+import { t } from "@destack/locale";
+import { MemoryNavigation } from "@destack/environment/browser";
+import { present } from "@destack/schema";
+import {
+    type JSX,
+    LocationState,
+    onCleanup,
+    Show,
+    untrack,
+    useActions,
+    useEnvironment,
+    useLocale,
+    useView,
+} from "@destack/view";
+import { ObjectPath } from "@destack/view/declare";
+import { Frame, FrameElement } from "@destack/view/frame";
+import { type PaletteOpening, usePalette } from "@destack/view/palette";
+import { CommandDialogContent, commandFrame } from "../command/index.ts";
+import { Dialog } from "../dialog/index.ts";
+
+/** Show the space's command palette over the page in a command dialog, opened by its action. */
+export function PaletteDialog(): JSX.Element {
+    // open the palette on its action until the dialog goes
+    const palette = usePalette();
+    onCleanup(palette.handle());
+
+    // show the palette in a command dialog while open, closing it with the dialog
+    const locale = useLocale();
+    const title = () => locale().render(t.context("title")`Command palette`);
+
+    return (
+        <Dialog
+            open={palette.opening() !== null}
+            onOpenChange={(isOpen) => void (isOpen || palette.close())}
+        >
+            <CommandDialogContent title={title()}>
+                <Show when={palette.opening()} keyed>
+                    {(opening) => <PaletteWindow opening={opening} title={title()} />}
+                </Show>
+            </CommandDialogContent>
+        </Dialog>
+    );
+}
+
+/** Frame the palette view of the space's Home over where the person opened it. */
+function PaletteWindow(properties: {
+    /** Where the palette opened. */
+    readonly opening: PaletteOpening;
+    /** The palette's title. */
+    readonly title: string;
+}): JSX.Element {
+    // address the palette view over the page's location and at the asked action
+    const palette = usePalette();
+    const actions = useActions();
+    const environment = useEnvironment();
+    const view = useView();
+    const { focus } = properties.opening;
+    const address = palette.address(untrack(view).address, environment.navigation.currentEntry.url);
+
+    // keep the palette's own history in memory, showing each entry in its frame
+    const history = new MemoryNavigation(new URL("/", document.baseURI).href);
+    const listening = history.on((change) => {
+        const url = new URL(change.entry.url);
+        frame.show({
+            path: `${url.pathname}${url.search}`,
+            key: change.entry.key,
+            index: change.entry.index,
+            state: LocationState.nullable().parse(change.entry.state ?? null),
+            type: change.type,
+        });
+    });
+    onCleanup(() => listening[Symbol.dispose]());
+
+    // answer the palette: run the page's actions and keys where it opened, open objects, and close
+    const frame: Frame = new Frame({
+        navigate: (path, type, state) =>
+            history.navigate(new URL(path, history.currentEntry.url).href, {
+                history: type,
+                state,
+            }),
+        traverse: (delta) => history.go(delta),
+        open: (object) => {
+            palette.close();
+            environment.navigation.navigate(ObjectPath.of(object));
+        },
+        run: (keybinding) => {
+            const nearest = actions.nearest(focus);
+            const bound = present(nearest.find(keybinding.action), "the keybinding's action");
+            nearest.start(bound, focus, keybinding.input);
+        },
+        blur: (direction) => frame.focus(direction === "forward" ? "first" : "last"),
+        prompt: async (question) => await actions.ask(question),
+        actions: async () => await palette.actions(focus),
+        start: (reference) => palette.start(reference, focus),
+        close: () => palette.close(),
+    });
+
+    return (
+        <FrameElement
+            address={address}
+            category="command"
+            trust="untrusted"
+            title={properties.title}
+            frame={frame}
+            xstyle={commandFrame.window}
+        />
+    );
+}
