@@ -57,15 +57,17 @@ export async function diffPlatform(
     await new Root(arguments_, environment).operate("diff");
 }
 
-/** Apply one root, or deploy a whole environment: its roots in order, then its Workers. */
+/** Apply one root, or deploy a whole environment, reset first with `--reset`. */
 export async function deployPlatform(
     environment: Environment<HostCapability>,
     arguments_: readonly string[],
 ): Promise<void> {
-    // deploy a whole environment
-    const [name] = arguments_;
-    if (arguments_.length === 1 && name !== undefined && !Root.isShared(name)) {
-        await new Cloudflare(Deployment.cloudflare(name, environment)).deploy();
+    // deploy a whole environment, resetting its state first if asked
+    const [name, flag] = arguments_;
+    const isReset = flag === "--reset";
+    const isWhole = arguments_.length === (isReset ? 2 : 1);
+    if (isWhole && name !== undefined && !Root.isShared(name)) {
+        await new Cloudflare(Deployment.cloudflare(name, environment)).deploy(isReset);
     }
     // apply one root
     else {
