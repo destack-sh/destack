@@ -249,6 +249,7 @@ const sizes = {
         field: { gap: space[1] },
         set: { gap: space[2] },
         legend: { marginBottom: space[1], minHeight: size[2] },
+        // give a label beside its control the control's height, so their text lines up
         label: { display: "flex", alignItems: "center", minHeight: size[2] },
         // line labels and controls up in two columns, as a property sheet
         across: {
@@ -256,7 +257,8 @@ const sizes = {
             gridTemplateColumns: `minmax(calc(${size[4]} + ${size[1]}), 2fr) minmax(0, 5fr)`,
             columnGap: space[3],
         },
-        group: { rowGap: space[2], columnGap: space[1] },
+        // set fields further apart than a label from its control, so each pair reads as one
+        group: { rowGap: space[3], columnGap: space[1] },
         columns: { gap: space[1] },
     }),
 } as const;
@@ -466,8 +468,7 @@ export function FieldLabel(properties: LabelProperties): JSX.Element {
             {...rest}
             xstyle={[
                 labels[fieldSize],
-                sizes[fieldSize].label,
-                fieldState?.isAcross === true && styles.label,
+                fieldState?.isAcross === true && [sizes[fieldSize].label, styles.label],
                 fieldState?.isAcross === true &&
                     !isInHeader &&
                     fieldSize === "default" &&
