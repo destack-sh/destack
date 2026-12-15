@@ -1,5 +1,6 @@
 import { join } from "node:path";
 import type { Environment } from "@destack/environment";
+import type { Catalog } from "@destack/locale";
 import { BunEnvironment } from "@destack/environment/bun";
 import type { PageHead } from "../../declare/render.ts";
 import type { RouteTable } from "../../declare/site.ts";
@@ -10,8 +11,12 @@ import { RENDER_PLAN_FILE, RENDERED_FILE, RenderPlan } from "./prerender.ts";
 interface ServerModule {
     /** List the view's routes. */
     readonly routes: () => Promise<RouteTable>;
-    /** Answer a request, linking a page's head or leaving its placeholder. */
-    readonly respond: (request: Request, head: PageHead | null) => Promise<Response>;
+    /** Answer a request in its path's locale, linking a page's head or leaving its placeholder. */
+    readonly respond: (
+        request: Request,
+        head: PageHead | null,
+        catalogs: readonly Catalog[],
+    ) => Promise<Response>;
 }
 
 /** Render the plan in the directory the parent passes, with its server module. */
@@ -33,13 +38,13 @@ async function renderPlan(environment: Environment<"files" | "process">): Promis
             `the server module exports no routes and respond functions: '${plan.module}'`,
         );
     }
-    const requests = Site.routes(plan.origin, await server.routes());
+    const requests = Site.routes(plan.origin, await server.routes(), plan.locales);
     await files.writeTextFile(join(directory, RENDERED_FILE), JSON.stringify(requests));
     await process.stdout.write(`${JSON.stringify({ planned: requests.length })}\n`);
 
     // write each body and its response, reporting each completed one on the standard output
     for (const [index, request] of requests.entries()) {
-        const response = await server.respond(new Request(request.url), null);
+        const response = await server.respond(new Request(request.url), null, plan.catalogs);
         const body = new Uint8Array(await response.arrayBuffer());
         await files.writeFile(join(directory, `${index}.body`), body);
         await files.writeTextFile(

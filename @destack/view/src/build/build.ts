@@ -18,6 +18,7 @@ import {
     Sandbox,
 } from "@destack/package";
 import {
+    CATALOG_DIRECTORY,
     type PackageOutput,
     ViewDescription,
     ViewRender,
@@ -26,6 +27,7 @@ import {
 import { WorkloadModule } from "@destack/object/workload";
 import { ACTION_KIND, ActionDescription, OBJECT_KIND } from "@destack/object";
 import { OBJECTS_ENTRYPOINT } from "@destack/object/build";
+import { Catalog } from "@destack/locale";
 import { present } from "@destack/schema";
 import { DEFAULT_DISPLAY, ThemeDescription } from "@destack/theme";
 import { THEME_KIND, themeOf } from "@destack/theme/declare";
@@ -252,10 +254,18 @@ async function prerenderViews(
             throw new TypeError(`the build compiled no Bun output rendering view '${name}'`);
         }
 
-        // render its routes, each page's head a placeholder its host injects into
+        // render its routes in each locale its package translates into, with every build's catalogs
+        const { files: system } = context.environment;
+        const own = await builtCatalogs(context.build, system);
+        const dependencies = Object.values(context.builds).map((build) =>
+            builtCatalogs(build, system),
+        );
+        const linked = (await Promise.all(dependencies)).flat();
+        const locales = [...new Set(own.map((catalog) => catalog.locale))];
         const rendered = await prerender(
             join(context.build, module),
             render.origin,
+            { locales, catalogs: [...own, ...linked] },
             context.environment,
         );
         const directory = ViewDescription.pages(output, name);
@@ -264,7 +274,6 @@ async function prerenderViews(
         }
 
         // refuse a page on the path of a public file, as both answer the same address
-        const { files: system } = context.environment;
         const published = await system
             .readDirectory(join(context.build, ViewDescription.public(output)), {
                 recursive: true,
@@ -332,6 +341,14 @@ async function filesBelow(
     }
 
     return read;
+}
+
+/** Read the compiled catalogs of a build directory. */
+async function builtCatalogs(directory: string, files: FileSystem): Promise<Catalog[]> {
+    const decoder = new TextDecoder();
+    const below = await filesBelow(join(directory, CATALOG_DIRECTORY), files);
+
+    return [...below.values()].map((bytes) => Catalog.parse(JSON.parse(decoder.decode(bytes))));
 }
 
 /** List a view's stylesheets: its entry's, then those of the module declaring it. */
@@ -817,8 +834,8 @@ function entryModule(
             `    return page.routes();`,
             `}`,
             ``,
-            `export function respond(request, head) {`,
-            `    return page.respond(request, head);`,
+            `export function respond(request, head, catalogs) {`,
+            `    return page.respond(request, head, catalogs);`,
             `}`,
             ``,
         ].join("\n");

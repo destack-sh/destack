@@ -1,3 +1,4 @@
+import { LocaleTag, SOURCE_LOCALE } from "@destack/locale";
 import { PackagePath } from "@destack/package/file";
 import { schema } from "@destack/schema";
 import { ViewError } from "../error/error.ts";
@@ -20,6 +21,8 @@ export const SiteRoute = schema.object({
     path: PackagePath,
     /** What it answers: a page of HTML, the not-found page, or an endpoint's file. */
     kind: schema.enum(["page", "missing", "endpoint"]),
+    /** The locale it renders in: the source one at the path, any other below `/<locale>`. */
+    locale: LocaleTag,
 });
 /** One route of a static site. */
 export type SiteRoute = schema.Infer<typeof SiteRoute>;
@@ -51,20 +54,29 @@ export class Site<File> {
         this.find = find;
     }
 
-    /** Plan each route's request and file, refusing uncanonical or duplicate paths. */
-    static routes(origin: string, table: RouteTable): SiteRoute[] {
-        // list the pages, the not-found page and the endpoints
+    /** Plan each route's request and file per locale, refusing uncanonical or duplicate paths. */
+    static routes(origin: string, table: RouteTable, locales: readonly LocaleTag[]): SiteRoute[] {
+        // list the pages and the not-found page in the source locale and each other one
         const site = new URL(origin);
-        const planned = [
+        const pages = [
             ...table.paths.map((path) => ({ path, kind: "page" as const })),
             ...(table.notFound === undefined
                 ? []
                 : [{ path: table.notFound, kind: "missing" as const }]),
-            ...table.endpoints.map((path) => ({ path, kind: "endpoint" as const })),
+        ];
+        const localized = [SOURCE_LOCALE, ...locales.filter((each) => each !== SOURCE_LOCALE)];
+        const planned = [
+            ...localized.flatMap((locale) => pages.map((page) => ({ ...page, locale }))),
+            ...table.endpoints.map((path) => ({
+                path,
+                kind: "endpoint" as const,
+                locale: SOURCE_LOCALE,
+            })),
         ];
 
         // require a canonical path on the site's origin for each
-        const routes = planned.map(({ path, kind }) => {
+        const routes = planned.map(({ path, kind, locale }) => {
+            // refuse a path that is not canonical on the site's origin
             const url = new URL(path, site);
             if (url.origin !== site.origin || url.pathname !== path || url.search || url.hash) {
                 throw ViewError.of(
@@ -73,7 +85,16 @@ export class Site<File> {
                 );
             }
 
-            return { url: url.href, path: Site.#file(path, kind), kind };
+            // place a route of another locale below its tag
+            const prefix = locale === SOURCE_LOCALE ? "" : `/${locale}`;
+            const prefixed = new URL(`${prefix}${path}`, site);
+
+            return {
+                url: prefixed.href,
+                path: Site.#file(prefixed.pathname, kind, locale),
+                kind,
+                locale,
+            };
         });
 
         // refuse two routes writing one file
@@ -124,11 +145,11 @@ export class Site<File> {
         return undefined;
     }
 
-    /** Name a route's file below the view's pages directory. */
-    static #file(route: string, kind: SiteRoute["kind"]): string {
-        // name the not-found page
+    /** Name a route's file below the view's pages directory, in its locale. */
+    static #file(route: string, kind: SiteRoute["kind"], locale: LocaleTag): string {
+        // name the not-found page, below its locale's tag for another locale
         if (kind === "missing") {
-            return "404.html";
+            return locale === SOURCE_LOCALE ? "404.html" : `${locale}/404.html`;
         }
         // name an endpoint's file by its path
         else if (kind === "endpoint") {

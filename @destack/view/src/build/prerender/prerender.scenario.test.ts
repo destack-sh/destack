@@ -113,11 +113,19 @@ test("prerender static pages", async () => {
     // read the view, and each page's headings, head placeholder, and the stylesheets and scripts it links
     const view = build.manifest.outputs["browser"]?.views["site"];
     const pages = await Promise.all(
-        ["index.html", "about/index.html", "404.html"].map(async (path) => {
+        [
+            "index.html",
+            "about/index.html",
+            "404.html",
+            "de/index.html",
+            "de/about/index.html",
+            "de/404.html",
+        ].map(async (path) => {
             const page = await read(path);
 
             return {
                 path,
+                lang: /<html lang="([^"]+)"/u.exec(page)?.[1],
                 isStandard: page.startsWith("<!doctype html>"),
                 headings: headings(page),
                 hasPlaceholder: page.includes(HEAD_PLACEHOLDER),
@@ -155,9 +163,12 @@ test("prerender static pages", async () => {
         render: { mode: "static" },
         isEntryDistributed: true,
         carrying: [],
+        // render each page in German below its tag, as the package ships a German catalog,
+        //  the not-found title from the view library's catalog
         pages: [
             {
                 path: "index.html",
+                lang: "en",
                 isStandard: true,
                 headings: ["Home"],
                 hasPlaceholder: true,
@@ -166,6 +177,7 @@ test("prerender static pages", async () => {
             },
             {
                 path: "about/index.html",
+                lang: "en",
                 isStandard: true,
                 headings: ["About"],
                 hasPlaceholder: true,
@@ -174,8 +186,36 @@ test("prerender static pages", async () => {
             },
             {
                 path: "404.html",
+                lang: "en",
                 isStandard: true,
-                headings: ["Missing"],
+                headings: ["Nothing here"],
+                hasPlaceholder: true,
+                stylesheets: [],
+                scripts: [],
+            },
+            {
+                path: "de/index.html",
+                lang: "de",
+                isStandard: true,
+                headings: ["Home"],
+                hasPlaceholder: true,
+                stylesheets: [],
+                scripts: [],
+            },
+            {
+                path: "de/about/index.html",
+                lang: "de",
+                isStandard: true,
+                headings: ["Über uns"],
+                hasPlaceholder: true,
+                stylesheets: [],
+                scripts: [],
+            },
+            {
+                path: "de/404.html",
+                lang: "de",
+                isStandard: true,
+                headings: ["Hier ist nichts"],
                 hasPlaceholder: true,
                 stylesheets: [],
                 scripts: [],

@@ -2,7 +2,8 @@ import { IconSheetName } from "@destack/icon";
 import type { Environment } from "@destack/environment";
 import { BrowserEnvironment } from "@destack/environment/browser";
 import type { Workload } from "@destack/object/workload";
-import { SOURCE_LOCALIZATION } from "@destack/locale";
+import { type Catalog, Localization, LocaleTag, SOURCE_LOCALE } from "@destack/locale";
+import { TimeZone } from "@destack/schema";
 import { TelemetryScope } from "@destack/telemetry";
 import type { PageDeclarations } from "../page/view.ts";
 import type { StaticSite, View, ViewRender } from "../declare/view.ts";
@@ -71,7 +72,12 @@ export class ViewServer {
                     fetch: async (request) => {
                         const asked = RenderRequest.parse(await request.json());
 
-                        return await server(asked.view).serve(new Request(asked.url), asked.head);
+                        // NOTE #Incomplete: a view rendered on request has no catalogs yet, so it renders the source locale
+                        return await server(asked.view).serve(
+                            new Request(asked.url),
+                            asked.head,
+                            [],
+                        );
                     },
                 },
             };
@@ -89,8 +95,12 @@ export class ViewServer {
         };
     }
 
-    /** Answer a request: an endpoint's file, else the page's HTML with its head or placeholder. */
-    async respond(request: Request, head: PageHead | null): Promise<Response> {
+    /** Answer a request in its path's locale: an endpoint's file, else the page with its head. */
+    async respond(
+        request: Request,
+        head: PageHead | null,
+        catalogs: readonly Catalog[],
+    ): Promise<Response> {
         // answer an endpoint
         const { view } = this.page;
         const { endpoints = {} } = await this.#loadPages();
@@ -111,19 +121,24 @@ export class ViewServer {
         return await instruments.span(
             "destack.view.serve",
             { "destack.view.name": view.name },
-            async () => await this.#render(request, links),
+            async () => await this.#render(request, links, catalogs),
         );
     }
 
     /** Render a page whole, failing it once RENDER_DEADLINE passes. */
-    async #render(request: Request, links: string): Promise<Response> {
+    async #render(
+        request: Request,
+        links: string,
+        catalogs: readonly Catalog[],
+    ): Promise<Response> {
         // load the view's code and icon sheets together, so the page renders in one pass
         const { page } = this;
         const sheets = IconSheetName.options.map(async (sheet) => await page.icons.load(sheet));
         await Promise.all([page.preload(), ...sheets]);
-        const rendered = BrowserEnvironment.server(this.environment, request.url);
+        const { url, localization } = ViewServer.#localize(request.url, catalogs);
+        const rendered = BrowserEnvironment.server(this.environment, url);
         const sprite = new IconSpriteMarkup();
-        const root = page.root(rendered, sprite, SOURCE_LOCALIZATION);
+        const root = page.root(rendered, sprite, localization);
 
         // end the render at its deadline
         const { clock } = this.environment;
@@ -132,7 +147,7 @@ export class ViewServer {
 
         // render the page under the request, keeping its first failure
         const { provideRequestEvent } = await import("@solidjs/web/storage");
-        const event = createRequestEvent(request);
+        const event = createRequestEvent(new Request(url, request));
         let failure: { readonly error: unknown } | undefined;
         let html: string;
         try {
@@ -185,9 +200,10 @@ export class ViewServer {
     }
 
     /** Answer a static view's path as its site does: a route's render, a move, or not found. */
-    async serve(request: Request, head: PageHead): Promise<Response> {
-        // plan the site's routes on its origin, by the file each publishes
-        const routes = Site.routes(this.render.origin, await this.routes());
+    async serve(request: Request, head: PageHead, catalogs: readonly Catalog[]): Promise<Response> {
+        // plan the site's routes in each catalog's locale on its origin, by the file each publishes
+        const locales = ViewServer.locales(catalogs);
+        const routes = Site.routes(this.render.origin, await this.routes(), locales);
         const files = new Map(routes.map((route) => [`/${route.path}`, route]));
 
         // answer the path over the routes' files, as the site's host answers the prerendered ones
@@ -203,16 +219,45 @@ export class ViewServer {
         }
         // render the route publishing the file
         else if (answer?.kind === "file") {
-            return await this.respond(new Request(answer.file.url), head);
+            return await this.respond(new Request(answer.file.url), head, catalogs);
         }
         // render the not-found page
         else if (missing !== undefined) {
-            return await this.respond(new Request(missing.url), head);
+            return await this.respond(new Request(missing.url), head, catalogs);
         }
         // answer not found
         else {
             return new Response(null, { status: 404 });
         }
+    }
+
+    /** List the locales a page renders in: each its catalogs translate into. */
+    static locales(catalogs: readonly Catalog[]): LocaleTag[] {
+        return [...new Set(catalogs.map((catalog) => catalog.locale))];
+    }
+
+    /** Read a page URL's locale from its leading tag, with the URL below the tag. */
+    static #localize(
+        address: string,
+        catalogs: readonly Catalog[],
+    ): { readonly url: string; readonly localization: Localization } {
+        // read a leading tag a catalog translates into, else the source locale
+        const url = new URL(address);
+        const [, first = ""] = url.pathname.split("/");
+        const tag = LocaleTag.safeParse(first);
+        const isLocalized =
+            tag.success &&
+            tag.data !== SOURCE_LOCALE &&
+            ViewServer.locales(catalogs).includes(tag.data);
+        const locale = isLocalized ? tag.data : SOURCE_LOCALE;
+
+        // render the path below the tag in the locale, instants in UTC as every visitor reads them
+        if (isLocalized) {
+            url.pathname = url.pathname.slice(first.length + 1) || "/";
+        }
+        const localization = Localization.of(locale, catalogs, { timeZone: TimeZone.utc });
+
+        return { url: url.href, localization };
     }
 
     /** Describe a value's failure to serialize for the page by the value's type. */

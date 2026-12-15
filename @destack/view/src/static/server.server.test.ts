@@ -6,7 +6,7 @@ import type { Environment } from "@destack/environment";
 import { SimulatedClock } from "@destack/environment/simulation";
 import { testHost } from "@destack/test/host";
 import { LineExporter } from "@destack/environment/line";
-import { t } from "@destack/locale";
+import { type Catalog, t } from "@destack/locale";
 import { PackageId, PackageVersion } from "@destack/package";
 import { schema } from "@destack/schema";
 import { defineScreen, defineView } from "../declare/view.ts";
@@ -17,6 +17,7 @@ import { createMemo } from "../solid/reactive.ts";
 import { Outlet, Redirect } from "../location/index.ts";
 import { Loading } from "../solid/loading.ts";
 import { createComponent, httpStatus } from "../solid/component.ts";
+import { useLocale } from "../page/locale.ts";
 import { Site } from "../declare/site.ts";
 import { siteEndpoints } from "./metadata/index.ts";
 import { ViewServer } from "./server.ts";
@@ -88,11 +89,11 @@ const site = defineView(
 test("serve a site's paths as prerendered", async () => {
     // render each route as the build prerenders it
     const server = new ViewServer(site, { actions: [], icons: [] }, testHost());
-    const routes = Site.routes("https://example.test", await server.routes());
+    const routes = Site.routes("https://example.test", await server.routes(), []);
     const prerendered = new Map(
         await Promise.all(
             routes.map(async (route) => {
-                const answer = await read(await server.respond(new Request(route.url), HEAD));
+                const answer = await read(await server.respond(new Request(route.url), HEAD, []));
 
                 return [route.path, answer] as const;
             }),
@@ -103,7 +104,7 @@ test("serve a site's paths as prerendered", async () => {
     const paths = ["/", "/about/", "/about", "/about/index.html", "/sitemap.xml", "/nowhere"];
     const served = await Promise.all(
         paths.map(async (path) =>
-            read(await server.serve(new Request(`https://site.space.example${path}`), HEAD)),
+            read(await server.serve(new Request(`https://site.space.example${path}`), HEAD, [])),
         ),
     );
 
@@ -118,6 +119,52 @@ test("serve a site's paths as prerendered", async () => {
         prerendered.get("404.html"),
     ]);
     expect([...prerendered.values()].map((answer) => answer.status)).toEqual([200, 200, 404, 200]);
+});
+
+test("render a page in the locale below its tag", async () => {
+    // translate one of two messages into German, the other falling back to the source
+    const greeting = t`Hello`;
+    const farewell = t`Goodbye`;
+    const catalogs: Catalog[] = [
+        { package: greeting.package, locale: "de", messages: { [greeting.id]: "Hallo" } },
+    ];
+    const view = defineView(
+        {
+            name: "greeting",
+            title: t`Greeting`,
+            component: async () => ({
+                default: (): JSX.Element => {
+                    const locale = useLocale();
+
+                    return `${locale().render(greeting)} ${locale().render(farewell)}`;
+                },
+            }),
+            render: {
+                mode: "static",
+                origin: "https://example.test",
+                pages: async () => ({ paths: ["/"] }),
+            },
+        },
+        { package: example },
+    );
+    const server = new ViewServer(view, { actions: [], icons: [] }, testHost());
+
+    // render the root in German below its tag, and in the source locale at it
+    const pages = await Promise.all(
+        ["https://example.test/de/", "https://example.test/"].map(async (url) => {
+            const html = await (await server.respond(new Request(url), HEAD, catalogs)).text();
+
+            return [
+                /<html lang="([^"]+)"/u.exec(html)?.[1],
+                /(Hallo|Hello) Goodbye/u.exec(html)?.[0],
+            ];
+        }),
+    );
+
+    expect(pages).toEqual([
+        ["de", "Hallo Goodbye"],
+        ["en", "Hello Goodbye"],
+    ]);
 });
 
 test("refuse an app's view", () => {
@@ -285,6 +332,7 @@ async function renderSite(
     return await new ViewServer(view, { actions: [], icons: [] }, environment).respond(
         new Request("https://example.test/"),
         HEAD,
+        [],
     );
 }
 

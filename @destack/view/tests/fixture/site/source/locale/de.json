@@ -1,0 +1,12 @@
+{
+    "package": "package-01a0c80b-6151-7a3e-9c41-5b2f7d1e0a86",
+    "locale": "de",
+    "messages": {
+        "1r6rd90kbf0pk": {
+            "source": "About",
+            "context": "title",
+            "locations": ["src/page/about.tsx"],
+            "translation": "Über uns"
+        }
+    }
+}
