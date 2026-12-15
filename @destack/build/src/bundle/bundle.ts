@@ -24,7 +24,7 @@ import type { BuildStore } from "../store/store.ts";
 const CHUNK_FILE = /^(?<digest>[0-9a-f]{64})\.js(?<map>\.map)?$/u;
 
 /** The format of a bundle's manifest, raised when its shape changes. */
-export const BUNDLE_FORMAT = new Format("@destack/build", "bundle", { current: 15, oldest: 15 });
+export const BUNDLE_FORMAT = new Format("@destack/build", "bundle", { current: 1, oldest: 1 });
 
 /** The cache key of linked bundles, raised when linking or Rolldown changes what a link writes. */
 export const LINK_CACHE_KEY = 15;

@@ -9,7 +9,7 @@ import {
     parseImports,
 } from "@destack/package/manifest";
 import { Digest, found, nth, present, toJsonShape } from "@destack/schema";
-import { expect, refusal, test } from "@destack/test";
+import { expect, test } from "@destack/test";
 import { Failure } from "@destack/error";
 import { join } from "node:path";
 import { BuildLayer, type BuildLayerMachine } from "@destack/package/manifest";
@@ -270,9 +270,9 @@ test("digest the bundle's manifest beside its format", async () => {
     await using simulation = testSimulation();
     const { crypto } = simulation.environment("test");
     expect(await BUNDLE_FORMAT.describe(toJsonShape(BuildBundleManifest), crypto)).toEqual({
-        format: "destack.build.bundle/15",
-        oldest: 15,
-        digest: "4261c65c8afda8ee2dfca90edcf8739d71ef893c85f236dc14fb453b81717240",
+        format: "destack.build.bundle/1",
+        oldest: 1,
+        digest: "49870aa2a8cc8255986e4fba2940b397a1cb445e66e546fb366e4472dc900492",
     });
 });
 
@@ -514,30 +514,6 @@ test("read a stored bundle back whole", async () => {
         stylesheet: ".view { color: red; }\n",
         stylesheets: [[stylesheet], [stylesheet]],
     });
-});
-
-test("refuse an attached bundle of an older format", async () => {
-    // attach a linked platform's manifest as the older format would have stored it
-    await using simulation = testSimulation();
-    const { crypto } = simulation.environment("test");
-    await using store = await TestBuildStore.create(simulation.environment("test"));
-    const image = await platform(store, VIEW, crypto);
-    const linked = await new Linker(store, "release").link("browser", [image], []);
-    const manifest = BuildBundleManifest.parse(
-        JSON.parse(new TextDecoder().decode(await store.bytes(linked.digest))),
-    );
-    const older = `destack.build.bundle/${BUNDLE_FORMAT.oldest - 1}`;
-    const bytes = new TextEncoder().encode(JSON.stringify({ ...manifest, format: older }));
-    const path = `bundle/${BUNDLE_FORMAT.oldest - 1}/${linked.digest}/manifest.json`;
-    await store.attachBytes(image, [{ path, bytes, mediaType: "application/json" }]);
-
-    // expect the format's refusal
-    const digest = await Digest.of(bytes, crypto);
-    const range = `this reads 'destack.build.bundle/${BUNDLE_FORMAT.oldest}' to '${BUNDLE_FORMAT.tag}'`;
-    expect((await refusal(BuildBundle.attached(image, store))).slice(1)).toEqual([
-        "BUNDLE_INVALID",
-        `bundle '${digest}' is invalid: 'format: format '${older}' is not supported: ${range}'`,
-    ]);
 });
 
 test("link again only when browser code changes", async () => {
