@@ -481,7 +481,7 @@ export class LocalUniverse {
         const changes = watched[Symbol.asyncIterator]();
         let shipped = await this.#manifest();
 
-        // serve the universe until a signal, rolling it onto each distribution a publish writes
+        // restart the universe on each new distribution until a signal
         while (!signal.aborted) {
             // start the universe on the distribution
             let isFresh = false;
@@ -504,7 +504,7 @@ export class LocalUniverse {
                         break;
                     }
                     shipped = next;
-                    this.scope.log.info("platform.distribution.rolled", {
+                    this.scope.log.info("platform.universe.restarted", {
                         "file.path": this.distribution,
                     });
                 }
