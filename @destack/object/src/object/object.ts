@@ -1116,11 +1116,14 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return this.derived.ordering();
     }
 
-    /** The order the objects list in by default: by place, by number, else none. */
+    /** The order the objects list in by default: by group and place, by number, else none. */
     get order(): Readonly<Record<string, "asc">> | undefined {
-        // by the place a person gives each
-        if (this.ordering !== undefined) {
-            return { position: "asc", id: "asc" };
+        // by sibling group, then by place
+        const { ordering } = this;
+        if (ordering !== undefined) {
+            const within = Object.fromEntries(ordering.within.map((column) => [column, "asc"]));
+
+            return { ...within, position: "asc", id: "asc" };
         }
         // by the number the store issues each
         else if (this.numbering !== undefined) {
@@ -1876,9 +1879,10 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         );
         const where = conditions.length <= 1 ? conditions[0] : { AND: conditions };
 
-        // order by its groups, outer first, then its own order
+        // order by its groups, then by its own order, else by the type's
         const grouped = Object.fromEntries((view.groupBy ?? []).map((by) => [by, "asc"]));
-        const orderBy = { ...grouped, ...view.orderBy, ...query.orderBy };
+        const own = { ...view.orderBy, ...query.orderBy };
+        const orderBy = { ...grouped, ...(Object.keys(own).length === 0 ? this.order : own) };
         const ordered = {
             ...query,
             ...(where === undefined ? {} : { where }),
@@ -2548,12 +2552,12 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return names.map((name) => {
             // take the input of the field it writes, a creation's template, else its schema
             const field = fields[name];
-            // leave a copy's fields to the source's
-            const presence = required.includes(name)
-                ? "required"
-                : kind === "copy"
-                  ? "default"
-                  : "optional";
+            // leave copied values, places and moved fields to the method
+            const isLeft =
+                kind === "copy" ||
+                Orderable.inputs.includes(name) ||
+                (kind === "move" && field !== undefined && name !== "parent");
+            const presence = required.includes(name) ? "required" : isLeft ? "default" : "optional";
             if (
                 name === "template" &&
                 kind === "create" &&
@@ -2564,7 +2568,10 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                 return ActionInput.ofSchema(name, properties[name] ?? {}, presence);
             }
 
-            return field.actionInput(field.relationAt(name), presence);
+            // give a field's initial value as the default of a creation only
+            const taken = field.actionInput(field.relationAt(name), presence);
+
+            return kind === "create" ? taken : taken.withoutDefault();
         });
     }
 

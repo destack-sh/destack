@@ -4,7 +4,7 @@ import { expect, test } from "@destack/test";
 import { through } from "@destack/access";
 import type { OpenCondition } from "@destack/db";
 import { Choice, defineObject, field } from "../index.ts";
-import { nested } from "../trait/index.ts";
+import { nested, orderable } from "../trait/index.ts";
 import { space } from "../test/space.ts";
 import { ObjectLayout } from "./layout.ts";
 import { ObjectView } from "../presentation/view.ts";
@@ -40,6 +40,17 @@ const task = defineObject({
     access: { permissions: { read: through("scope", "read"), write: through("scope", "read") } },
     traits: [nested({ in: "self", optional: true, add: "write" })],
     timed: { start: "startsAt", duration: "minutes" },
+});
+
+/** Cards placed by hand within their state. */
+const card = defineObject({
+    name: "card",
+    plural: "cards",
+    title: t`${plural(argument("count"), { one: "Card", other: "Cards" })}`,
+    scope: space,
+    fields: { title: field.string(), state: field.enum(["todo", "started", "done"]) },
+    access: { permissions: { read: through("scope", "read"), write: through("scope", "read") } },
+    traits: [orderable()],
 });
 
 /** Log lines of a space, each with a level and a message. */
@@ -186,6 +197,27 @@ test("extend list queries", () => {
         table: query,
         // read the newest events first, so a limit keeps the latest
         feed: { ...query, orderBy: { time: "desc" } },
+    });
+});
+
+test("order a view by its groups, then by its own order, else by place", () => {
+    const board = {
+        name: "board",
+        title: t`Board`,
+        layout: { kind: "board" as const },
+        groupBy: ["state"],
+    };
+    const sorted = { ...board, orderBy: { title: "asc" as const } };
+    const query: { readonly orderBy?: Readonly<Record<string, "asc" | "desc">> } = {};
+
+    expect({
+        placed: card.viewed(board, query, CONTEXT).orderBy,
+        sorted: card.viewed(sorted, query, CONTEXT).orderBy,
+        ungrouped: card.viewed({ ...board, groupBy: [] }, query, CONTEXT).orderBy,
+    }).toEqual({
+        placed: { state: "asc", position: "asc", id: "asc" },
+        sorted: { state: "asc", title: "asc" },
+        ungrouped: { position: "asc", id: "asc" },
     });
 });
 
