@@ -17,6 +17,29 @@ const notes = PackageVersion.parse({
     version: "2026.9.0",
 });
 
+test("write a theme's root as a stylesheet", () => {
+    // declare every custom property of the display on the document's root, in order
+    const variables = destackTheme.variables(DEFAULT_DISPLAY);
+    const declarations = Object.entries(variables).map(([name, value]) => `${name}: ${value};`);
+    expect(destackTheme.stylesheet(DEFAULT_DISPLAY)).toEqual(`:root { ${declarations.join(" ")} }`);
+});
+
+test("apply a theme's variables to a style in each display", () => {
+    // apply Destack's theme in the default display, then in dark
+    const dark = { ...DEFAULT_DISPLAY, appearance: "dark" } as const;
+    const styled = [DEFAULT_DISPLAY, dark].map((display) => {
+        const written = new Map<string, string>();
+        destackTheme.apply(
+            { setProperty: (name, value) => void written.set(name, value ?? "") },
+            display,
+        );
+
+        return Object.fromEntries(written);
+    });
+
+    expect(styled).toEqual([destackTheme.variables(DEFAULT_DISPLAY), destackTheme.variables(dark)]);
+});
+
 test("describe a declared theme", () => {
     const theme = defineTheme(
         { name: "notes", base: "#8d8d86", accent: "orange", radius: "large" },
