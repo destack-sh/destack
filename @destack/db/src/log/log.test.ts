@@ -607,13 +607,12 @@ test("wait for positions", async () => {
     await database.transaction((transaction) => transaction.insert(note).values(first).execute());
     const position = (await database.log.position()).sequence;
 
-    // return at once for a known position, else fail a hung wait in time
+    // return at once for a known position, failing each hung wait within its own second
     // NOTE #Robustness: hung once on CI's PostgreSQL
-    const signal = AbortSignal.timeout(1000);
-    await database.log.wait(position, signal);
+    await database.log.wait(position, AbortSignal.timeout(1000));
 
     // wake on this connection's next commit
-    const mine = database.log.wait(position + 1, signal);
+    const mine = database.log.wait(position + 1, AbortSignal.timeout(1000));
     await database.transaction((transaction) =>
         transaction
             .insert(note)
@@ -623,7 +622,7 @@ test("wait for positions", async () => {
     await mine;
 
     // wake on another connection's commit
-    const foreign = database.log.wait(position + 2, signal);
+    const foreign = database.log.wait(position + 2, AbortSignal.timeout(1000));
     await other.transaction((transaction) =>
         transaction
             .insert(note)
