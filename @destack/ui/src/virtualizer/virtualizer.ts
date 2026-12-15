@@ -173,21 +173,27 @@ export class Virtualizer {
 
         // attach to the scrolling element and place the scroll once the items have rendered
         createEffect(
-            () => ({ settings: this.#settings(), element: scrollElement?.() }),
-            (next, previous) =>
+            () => {
+                this.#settings();
+                scrollElement?.();
+            },
+            () => untrack(() => this.#core._willUpdate()),
+        );
+
+        // lay the items out under a new estimate, then measure the rendered ones again
+        const estimate = createMemo(() => this.#settings().estimateSize);
+        createEffect(
+            estimate,
+            () =>
                 untrack(() => {
-                    // lay the items out under a new estimate, then measure the rendered ones again
-                    this.#core._willUpdate();
-                    const estimate = previous?.settings.estimateSize;
-                    if (estimate !== undefined && estimate !== next.settings.estimateSize) {
-                        this.#core.getVirtualItems();
-                        for (const element of this.#core.elementsCache.values()) {
-                            if (element.isConnected) {
-                                this.#core.measureElement(element);
-                            }
+                    this.#core.getVirtualItems();
+                    for (const element of this.#core.elementsCache.values()) {
+                        if (element.isConnected) {
+                            this.#core.measureElement(element);
                         }
                     }
                 }),
+            { defer: true },
         );
         onCleanup(this.#core._didMount());
     }
@@ -417,6 +423,8 @@ function fixedOf(options: VirtualizerOptions) {
         scrollPaddingEnd: options.scrollPaddingEnd ?? 0,
         anchorTo: options.anchorTo ?? "start",
         followOnAppend: options.followOnAppend ?? false,
+        // measure resized items in the next frame, as a list growing its scroll element resizes it
+        useAnimationFrameWithResizeObserver: true,
         ...(options.scrollEndThreshold === undefined
             ? {}
             : { scrollEndThreshold: options.scrollEndThreshold }),
