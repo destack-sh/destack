@@ -121,6 +121,28 @@ test("edit a struct's members and a variant's kind", () => {
     expect([struct.given, variant.given]).toEqual([[{ x: 3 }], [{ kind: "group" }]]);
 });
 
+test("leave hidden members out of a struct's inputs", () => {
+    // show the width alone, and keep the points it never shows in the value
+    const width = ActionInput.ofSchema("width", { type: "number" }, "required");
+    const points = new ActionInput({
+        name: "points",
+        label: "Points",
+        presence: "required",
+        type: { kind: "json", schema: { type: "array" } },
+        isHidden: true,
+    });
+    const struct = drawKind({ kind: "struct", members: [width, points] }, { points: [0, 0] });
+    struct.type("3");
+    const inputs = [
+        ...struct.container.querySelectorAll(":is(input, textarea):not([aria-hidden])"),
+    ].map((each) => each.getAttribute("aria-label"));
+
+    expect({ inputs, given: struct.given }).toEqual({
+        inputs: ["width"],
+        given: [{ points: [0, 0], width: 3 }],
+    });
+});
+
 test("toggle a list's choices", () => {
     // turn push on beside email, in the declared order
     const channels = { type: "array", items: { type: "string", enum: ["push", "email"] } };

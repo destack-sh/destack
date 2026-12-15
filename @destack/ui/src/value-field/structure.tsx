@@ -134,6 +134,10 @@ function MembersInput(properties: {
     /** Handle the object changing. */
     readonly onValueChange: (value: JsonObject) => void;
 }): JSX.Element {
+    // show the members people set by hand, keeping the hidden ones in the value
+    const shown = (): readonly ActionInput[] =>
+        properties.members.filter((member) => !member.isHidden);
+
     // set a member's key, or take it out to give none
     const locale = useLocale();
     const change = (name: string, next: JsonValue | undefined): void => {
@@ -143,13 +147,11 @@ function MembersInput(properties: {
 
     // set members two to a row, and one to a row beside a struct or a variant
     const isNested = (): boolean =>
-        properties.members.some(
-            (member) => member.type.kind === "struct" || member.type.kind === "variant",
-        );
+        shown().some((member) => member.type.kind === "struct" || member.type.kind === "variant");
 
     // lay numbers out in one row, each marked by its name, as an inspector's coordinates
     const numbers = () =>
-        properties.members.flatMap((member) =>
+        shown().flatMap((member) =>
             member.type.kind === "number" || member.type.kind === "duration"
                 ? [{ member, type: member.type }]
                 : [],
@@ -173,9 +175,9 @@ function MembersInput(properties: {
     );
 
     return (
-        <Show when={numbers().length < properties.members.length} fallback={row()}>
+        <Show when={numbers().length < shown().length} fallback={row()}>
             <FieldGroup columns={isNested() ? 1 : 2}>
-                <For each={properties.members}>
+                <For each={shown()}>
                     {(member) => (
                         <ValueField<JsonValue | undefined>
                             label={member.title(locale())}
