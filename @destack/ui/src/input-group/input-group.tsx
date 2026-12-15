@@ -19,6 +19,7 @@ import { JoinContext, useJoin } from "../join/index.ts";
 import { Textarea, type TextareaProperties } from "../textarea/index.ts";
 import { addonMarker, controlMarker, groupMarker, multilineMarker } from "./marker.stylex.ts";
 import { renderElement, type Render } from "../render/index.ts";
+import { useFieldSize } from "../field/field.tsx";
 import {
     type ComponentProperties,
     defineComponent,
@@ -104,6 +105,13 @@ const styles = style.create({
             default: color.ring,
             [style.when.descendant('[aria-invalid="true"]', controlMarker)]:
                 `color-mix(in oklab, ${swatch.destructiveMark} 20%, transparent)`,
+        },
+    },
+    // set a dense panel's group a small control high, multiline ones still growing
+    sm: {
+        height: {
+            default: size[1],
+            [style.when.descendant('[data-slot="input-group-control"]', multilineMarker)]: "auto",
         },
     },
     control: {
@@ -203,9 +211,11 @@ export type InputGroupButtonProperties = ButtonProperties;
 export function InputGroup(properties: InputGroupElementProperties): JSX.Element {
     // join the group to its neighbours, never its own control and buttons
     const join = useJoin();
+    const fieldSize = useFieldSize();
     const rest = omit(properties, "children");
+    const look = () => [styles.group, groupMarker, fieldSize === "sm" && styles.sm, join()];
 
-    return renderElement("div", "input-group", rest, () => [styles.group, groupMarker, join()], {
+    return renderElement("div", "input-group", rest, look, {
         role: "group" as const,
         get children() {
             return <JoinContext value={() => undefined}>{properties.children}</JoinContext>;
@@ -223,13 +233,20 @@ export const InputGroupAddon = defineComponent({
             typeof INPUT_GROUP_ADDON_PROPERTIES
         >,
     ): JSX.Element {
+        // set the text small in a small group, as its control's
         const rest = omit(properties, "align", "onClick");
+        const fieldSize = useFieldSize();
 
         return renderElement(
             "div",
             "input-group-addon",
             rest,
-            () => [text.sm, styles.addon, alignments[properties.align], addonMarker],
+            () => [
+                fieldSize === "sm" ? text.xs : text.sm,
+                styles.addon,
+                alignments[properties.align],
+                addonMarker,
+            ],
             {
                 get "data-align"() {
                     return properties.align;

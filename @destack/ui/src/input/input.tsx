@@ -14,6 +14,7 @@ import {
 import { text } from "@destack/theme/text";
 import { type JSX, merge, omit } from "@destack/view";
 import { readText, takeText, useFieldState, useFieldValue } from "../field/state.ts";
+import { useFieldSize } from "../field/field.tsx";
 import { useJoin } from "../join/index.ts";
 import { type ElementProperties, renderElement } from "../render/index.ts";
 import {
@@ -70,6 +71,10 @@ const styles = style.create({
             color: color.foreground,
             fontWeight: weight.medium,
         },
+    },
+    // set a dense panel's input a small control high
+    sm: {
+        height: size[1],
     },
 });
 
@@ -150,6 +155,7 @@ export const Input = defineComponent({
 
         // take the id, descriptions and state of the nearest field
         const fieldState = useFieldState();
+        const fieldSize = useFieldSize();
         const join = useJoin();
         const isInvalid = (): boolean =>
             fieldState?.isInvalid() === true || properties["aria-invalid"] === "true";
@@ -161,6 +167,7 @@ export const Input = defineComponent({
             () => [
                 inputStyle({ variant: properties.variant, invalid: isInvalid() }),
                 styles.input,
+                fieldSize === "sm" && [text.xs, styles.sm],
                 join(),
             ],
             merge(fieldState?.attributes() ?? {}, { ref: autofocus() }),
