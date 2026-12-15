@@ -1,7 +1,7 @@
-import type { Swatch } from "@destack/style";
+import type { SwatchName } from "@destack/style";
 import { type Localization, t } from "@destack/locale";
 import type { ActionContext } from "../declare/template.ts";
-import type { JsonObject, JsonValue } from "@destack/schema";
+import { canonicalize, type JsonObject, type JsonValue } from "@destack/schema";
 import type { ObjectReference } from "@destack/sync";
 import type { Hit } from "../client/search.ts";
 import type { ObjectType } from "../object/object.ts";
@@ -19,7 +19,7 @@ export interface Choice {
     /** The icon, none without one. */
     readonly icon?: Icon | undefined;
     /** The color, none without one. */
-    readonly color?: Swatch | undefined;
+    readonly color?: SwatchName | undefined;
     /** One sentence on when to choose it, none without one. */
     readonly description?: string | undefined;
     /** The passage a search matched, none without one. */
@@ -35,6 +35,14 @@ export const Choice = {
     /** Report whether a person may pick a choice: an active one, or an archived one held. */
     isOffered({ value, archivedAt }: FieldChoice, held?: JsonValue): boolean {
         return archivedAt === undefined || value === held;
+    },
+
+    /** Report whether two lists of choices are the same, each choice looking the same. */
+    isSame(one: readonly Choice[], other: readonly Choice[]): boolean {
+        return (
+            one.length === other.length &&
+            one.every((choice, i) => canonicalize(choice) === canonicalize(other[i] ?? null))
+        );
     },
 
     /** Read a field's value as a choice in a locale, titled as stored without a title. */

@@ -325,3 +325,38 @@ test("stop a reader between values", async () => {
     // expect the reason
     await expect(values.next()).rejects.toBe(reason);
 });
+
+test("tell queries apart by type, options and remote", async () => {
+    // open a client whose server never answers
+    const environment = testSimulation().environment("view");
+    const storage = await TestDatabase.create(DeviceReplica.tables({ note, task }), {
+        environment,
+    });
+    const scope = schema.identifier("space").parse("space-01996ab0-0000-7000-8000-0000000000d4");
+    await DeviceReplica.migrate(storage.database, scope, { note, task });
+    const client = await DeviceReplica.open({
+        environment,
+        database: storage.database,
+        objects: { note, task },
+        scope,
+        caller: principal.user.reference(
+            Scope.universe.id,
+            "user-01996ab0-0000-7000-8000-000000000003",
+        ),
+        remote: ObjectRemote.unanswered(),
+    });
+    onTestFinished(async () => {
+        await client.$close();
+        await storage.close();
+    });
+
+    // ask the same question twice, then others
+    const ask = (search: string) =>
+        client.$collection(note).findMany({ where: { SEARCH: search }, orderBy: { title: "asc" } });
+    const asked = ask("ord");
+    const others = [ask("ord"), ask("book"), client.$collection(task).findMany({})];
+
+    // expect only the same type and options to ask the same, even through another shape
+    expect(others.map((other) => asked.isSame(other))).toEqual([true, false, false]);
+    expect(asked.map((rows) => rows.length).isSame(asked.plain)).toBe(true);
+});

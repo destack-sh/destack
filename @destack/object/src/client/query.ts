@@ -1,6 +1,6 @@
 import * as db from "@destack/db";
 import { type Scheduler, abortable } from "@destack/environment";
-import { mapValues, present } from "@destack/schema";
+import { canonicalize, mapValues, present } from "@destack/schema";
 import * as sync from "@destack/sync";
 import type { ObjectType } from "../object/object.ts";
 import type { ObjectQueryInput } from "../replica/replica.ts";
@@ -83,6 +83,15 @@ export class ObjectQuery<Value, Read = unknown> implements PromiseLike<Value> {
         const shaped = (read: Read) => shape(this.shape(read));
 
         return new ObjectQuery(object, options, connection, this.#follow, shaped, this.#once);
+    }
+
+    /** Report whether another query reads the same type, options and remote. */
+    isSame(other: ObjectQuery<unknown>): boolean {
+        return (
+            this.object === other.object &&
+            this.connection === other.connection &&
+            canonicalize(this.options) === canonicalize(other.options)
+        );
     }
 
     /** Shape a plain read of the query into its value. */
