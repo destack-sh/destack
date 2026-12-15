@@ -265,6 +265,33 @@ test("run a mounted view's keys in its own registry", () => {
     expect({ ran, last }).toEqual({ ran: ["view", "page"], last: [button, null] });
 });
 
+test("run a mounted view's keys where the pointer rests, as nothing has the focus", () => {
+    // handle the same key on the page and in a view mounted beside it, with the focus on the page
+    const mounted = document.createElement("div");
+    const inside = document.createElement("span");
+    const outside = document.createElement("span");
+    mounted.append(inside);
+    document.body.append(outside, mounted);
+    onTestFinished(() => void [mounted.remove(), outside.remove()]);
+    const pick = defineAction({ name: "pick", title: t`Pick`, keybinding: "p" });
+    const page = new ActionRegistry();
+    const closing = new AbortController();
+    onTestFinished(() => closing.abort());
+    page.listen(closing.signal);
+    const view = page.adopt(mounted, {}, closing.signal);
+    const ran: string[] = [];
+    page.handle(pick, { run: () => void ran.push("page") });
+    view.handle(pick, { run: () => void ran.push("view") });
+
+    // point into the view and press, then point beside it and press
+    inside.dispatchEvent(new PointerEvent("pointerover", { bubbles: true }));
+    pressOn(document.body, "p");
+    outside.dispatchEvent(new PointerEvent("pointerover", { bubbles: true }));
+    pressOn(document.body, "p");
+
+    expect(ran).toEqual(["view", "page"]);
+});
+
 test("run by the person's keys", async () => {
     // handle two actions on the same key, one in the calendar, and bind a third to the person's
     const { calendar, day, note } = layOut();

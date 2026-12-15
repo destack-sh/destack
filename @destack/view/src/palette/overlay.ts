@@ -79,7 +79,7 @@ export class PaletteOverlay {
         this.#actions.track(signal);
         const listener = (event: KeyboardEvent) => {
             // run the view's action for the keys, else open the palette at it
-            const focus = event.target instanceof Element ? event.target : null;
+            const focus = this.#actions.target(event);
             const actions = this.#actions.nearest(focus);
             const isField = PaletteOverlay.#isField(event.target);
             const bindings = this.keybindings(focus).filter(
@@ -124,15 +124,11 @@ export class PaletteOverlay {
 
     /** List the key combinations at a focus: its handled actions', then the package's offered. */
     keybindings(focus: Element | null): Keybinding[] {
-        // bind each handled action, and each declared one while the person offers them
+        // bind each handled action by its view's keys, and each declared one while the person offers them
         const overrides = this.#actions.shortcuts();
         const isOffered = this.#actions.isOffered();
-        const actions = this.#actions
-            .nearest(focus)
-            .actions(focus)
-            .flatMap((action) =>
-                Keybinding.choose(action.reference, action.focus, action.keybindings, overrides),
-            );
+        const nearest = this.#actions.nearest(focus);
+        const actions = nearest.actions(focus).flatMap((action) => nearest.keybindings(action));
         const declared = isOffered
             ? this.#declared.flatMap((action) => {
                   // bind them outside fields alone, since they open the palette

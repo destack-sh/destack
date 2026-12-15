@@ -1,8 +1,8 @@
-import { Keyboard, Localization, SOURCE_LOCALE, t } from "@destack/locale";
+import { Keyboard, Localization, Shortcut, SOURCE_LOCALE, t } from "@destack/locale";
 import { PackageId } from "@destack/package";
 import { DeclarationReference } from "@destack/package/declare";
 import { expect, onTestFinished, test } from "@destack/test";
-import { defineAction, Place } from "@destack/object";
+import { defineAction, Keybinding, Place } from "@destack/object";
 import { ActionRegistry, undo } from "../page/action.ts";
 import type { PaletteMessage } from "./message.ts";
 import { PaletteOverlay } from "./overlay.ts";
@@ -246,6 +246,33 @@ test("run keys and open actions", () => {
         first: ["copy", "send"],
         rebound: ["copy"],
         action: DeclarationReference.key(archive.reference),
+    });
+});
+
+test("run a mounted view's keys where the pointer rests", () => {
+    // mount a view under the pointer that binds bold, which takes no key of its own, to b
+    const { actions, ran } = palette();
+    const mounted = document.createElement("div");
+    const line = document.createElement("p");
+    mounted.append(line);
+    document.body.append(mounted);
+    onTestFinished(() => mounted.remove());
+    const stopping = new AbortController();
+    onTestFinished(() => stopping.abort());
+    const bindings = [{ keys: [Shortcut.parse("b")], input: {} }];
+    const keys = {
+        [DeclarationReference.key(bold.reference)]: Keybinding.of(bold.reference, "page", bindings),
+    };
+    const view = actions.adopt(mounted, { keys }, stopping.signal);
+    view.handle(bold, { run: () => void ran.push("bold") });
+
+    // point at the view's line with nothing focused, and press its key on the page
+    line.dispatchEvent(new PointerEvent("pointerover", { bubbles: true }));
+    document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "b", bubbles: true }));
+
+    expect({ ran, isOpen: document.querySelector("dialog") !== null }).toEqual({
+        ran: ["bold"],
+        isOpen: false,
     });
 });
 
