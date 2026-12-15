@@ -426,7 +426,6 @@ export const Toaster = defineComponent({
             (stale) => {
                 if (stale !== undefined) {
                     manager.dismiss(stale);
-                    setOffered(undefined);
                 }
             },
         );
