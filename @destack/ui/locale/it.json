@@ -731,6 +731,12 @@
             "locations": ["src/event-calendar/state.ts", "src/timeline/header.tsx"],
             "translation": "Mese"
         },
+        "1acil6alkgvws": {
+            "source": "Eraser",
+            "context": "option",
+            "locations": ["src/canvas/action.ts"],
+            "translation": "Gomma"
+        },
         "1ad64rdiae6bd": {
             "source": "Ada's message with its actions in view.",
             "locations": ["src/message/message.scenario.tsx"],
@@ -1383,6 +1389,12 @@
             "locations": ["src/value-field/paint.tsx"],
             "translation": "Metodo di fusione"
         },
+        "1ht3xbsqgafk9": {
+            "source": "Middle",
+            "context": "option",
+            "locations": ["src/canvas/action.ts"],
+            "translation": "Mezzo"
+        },
         "1hubuhl84bqih": {
             "source": "Loading",
             "context": "label",
@@ -1553,7 +1565,11 @@
         "1keao8q2dypf1": {
             "source": "Left",
             "context": "option",
-            "locations": ["src/action/action.ts", "src/position/position.ts"],
+            "locations": [
+                "src/action/action.ts",
+                "src/canvas/action.ts",
+                "src/position/position.ts"
+            ],
             "translation": "Sinistra"
         },
         "1kevv9f2j9rxt": {
@@ -1799,6 +1815,7 @@
             "source": "Center",
             "context": "option",
             "locations": [
+                "src/canvas/action.ts",
                 "src/cluster/cluster.tsx",
                 "src/data-list/data-list.tsx",
                 "src/position/position.ts"
@@ -2427,6 +2444,12 @@
             "context": "action",
             "locations": ["src/canvas/action.ts"],
             "translation": "Sposta {$order}"
+        },
+        "1uba3bk865ehh": {
+            "source": "Vertically",
+            "context": "option",
+            "locations": ["src/canvas/action.ts"],
+            "translation": "Verticalmente"
         },
         "1uhbuooqqtsl8": {
             "source": "Open",
@@ -3074,7 +3097,11 @@
         "22fpzvo0ihvku": {
             "source": "Line",
             "context": "option",
-            "locations": ["src/collapsible/collapsible.tsx", "src/tabs/tabs.tsx"],
+            "locations": [
+                "src/canvas/action.ts",
+                "src/collapsible/collapsible.tsx",
+                "src/tabs/tabs.tsx"
+            ],
             "translation": "Linea"
         },
         "22hbhxms7d0yb": {
@@ -4840,6 +4867,12 @@
             "locations": ["src/event-calendar/agenda.tsx"],
             "translation": "Nessun evento questa settimana"
         },
+        "2mbtg7ww9nom": {
+            "source": "Distribute",
+            "context": "action",
+            "locations": ["src/canvas/action.ts"],
+            "translation": "Distribuisci"
+        },
         "2mcdunnhkioqm": {
             "source": "Draw",
             "context": "option",
@@ -5235,6 +5268,12 @@
             ],
             "locations": ["src/sort/sort.tsx"],
             "translation": ".input {$p0 :number} .match $p0 one {{{$p0} ordinamento}} * {{{$p0} ordinamenti}}"
+        },
+        "2rclec4jb9u23": {
+            "source": "Align {$edge}",
+            "context": "action",
+            "locations": ["src/canvas/action.ts"],
+            "translation": "Allinea: {$edge}"
         },
         "2rcr3qokq951q": {
             "source": "Fit",
@@ -5903,6 +5942,12 @@
             "locations": ["src/password-field/password-field.scenario.tsx"],
             "translation": "Una password che una persona inserisce."
         },
+        "30hbmw4wjf0us": {
+            "source": "Group",
+            "context": "action",
+            "locations": ["src/canvas/action.ts"],
+            "translation": "Raggruppa"
+        },
         "30k072pz9kp8h": {
             "source": "the text",
             "context": "title",
@@ -6218,6 +6263,12 @@
             "locations": ["src/diff/diff.tsx"],
             "translation": "Rimosso"
         },
+        "35837c5t7jnb9": {
+            "source": "Ungroup",
+            "context": "action",
+            "locations": ["src/canvas/action.ts"],
+            "translation": "Separa"
+        },
         "3596uuqgh2q2o": {
             "source": "An answer as an agent writes it, its finished blocks staying as they are.",
             "locations": ["src/text/text.scenario.tsx"],
@@ -6361,6 +6412,7 @@
             "context": "option",
             "locations": [
                 "src/bubble/bubble.tsx",
+                "src/canvas/action.ts",
                 "src/message/message.tsx",
                 "src/position/position.ts"
             ],
@@ -6591,6 +6643,12 @@
             "locations": ["src/motion-field/track.tsx"],
             "translation": "Fotogramma chiave a {$p0}"
         },
+        "398vt2l2atg83": {
+            "source": "Distribute {$axis}",
+            "context": "action",
+            "locations": ["src/canvas/action.ts"],
+            "translation": "Distribuisci {$axis}"
+        },
         "39c23h59lrcyp": {
             "source": "A page to edit: its title and its body, the caret passing between them by keys.",
             "locations": ["src/text-editor/text-editor.scenario.tsx"],
@@ -6706,6 +6764,12 @@
             "context": "option",
             "locations": ["src/cluster/cluster.tsx"],
             "translation": "Tra"
+        },
+        "3awujibt3gr8j": {
+            "source": "Horizontally",
+            "context": "option",
+            "locations": ["src/canvas/action.ts"],
+            "translation": "Orizzontalmente"
         },
         "3ay4mvka2hdfb": {
             "source": "Move the highlight with the arrow keys past disabled options, stopping at the ends, and choose with Enter.",
@@ -6875,6 +6939,12 @@
             "source": "Two notes mentioned in a sentence, tinted and plain.",
             "locations": ["src/object-chip/object-chip.browser.scenario.tsx"],
             "translation": "Due note menzionate in una frase, colorata e semplice."
+        },
+        "3chpg1x910ze1": {
+            "source": "Lock or unlock",
+            "context": "action",
+            "locations": ["src/canvas/action.ts"],
+            "translation": "Blocca o sblocca"
         },
         "3ciyci5wa1wun": {
             "source": "An agent's run, each step's time beside its bar.",
@@ -8123,6 +8193,12 @@
             "locations": ["src/filter/filter.scenario.tsx"],
             "translation": "In corso"
         },
+        "3scmvnplhj806": {
+            "source": "Align",
+            "context": "action",
+            "locations": ["src/canvas/action.ts"],
+            "translation": "Allinea"
+        },
         "3sidx0g38xopr": {
             "source": "{$p0} sizing",
             "context": "label",
@@ -9069,6 +9145,7 @@
             "context": "option",
             "locations": [
                 "src/bubble/bubble.tsx",
+                "src/canvas/action.ts",
                 "src/message/message.tsx",
                 "src/position/position.ts"
             ],
@@ -9527,6 +9604,12 @@
             "locations": ["src/date-segment/format.ts"],
             "translation": "AM/PM"
         },
+        "hsi877040iob": {
+            "source": "Flip {$axis}",
+            "context": "action",
+            "locations": ["src/canvas/action.ts"],
+            "translation": "Capovolgi {$axis}"
+        },
         "ht6sk2drjv7": {
             "source": "Centers the text inside too.",
             "locations": ["src/center/center.tsx"],
@@ -9841,6 +9924,12 @@
             "locations": ["src/overflow/overflow.tsx"],
             "translation": "Se i suoi elementi si allineano in orizzontale o verso il basso."
         },
+        "m9v0uj0uzi35": {
+            "source": "Zoom to selection",
+            "context": "action",
+            "locations": ["src/action/action.ts"],
+            "translation": "Zoom sulla selezione"
+        },
         "mfsljuqji2l9": {
             "source": "Time",
             "context": "option",
@@ -9910,7 +9999,11 @@
         "n86zgfxn6nc6": {
             "source": "Right",
             "context": "option",
-            "locations": ["src/action/action.ts", "src/position/position.ts"],
+            "locations": [
+                "src/action/action.ts",
+                "src/canvas/action.ts",
+                "src/position/position.ts"
+            ],
             "translation": "Destra"
         },
         "na0w4lht1ix4": {
@@ -10491,7 +10584,7 @@
         "txednkzd5vpe": {
             "source": "Edge",
             "context": "label",
-            "locations": ["src/canvas/canvas.tsx"],
+            "locations": ["src/canvas/action.ts", "src/canvas/canvas.tsx"],
             "translation": "Bordo"
         },
         "tzk7i6fjbcp7": {
@@ -10795,7 +10888,7 @@
         "xng0093w5ho2": {
             "source": "Axis",
             "context": "label",
-            "locations": ["src/motion-field/animation.tsx"],
+            "locations": ["src/canvas/action.ts", "src/motion-field/animation.tsx"],
             "translation": "Asse"
         },
         "xom68mtefy7z": {
@@ -10878,6 +10971,12 @@
             "context": "label",
             "locations": ["src/dimension-field/dimension-field.tsx"],
             "translation": "Unità"
+        },
+        "z081jl546vf2": {
+            "source": "Flip",
+            "context": "action",
+            "locations": ["src/canvas/action.ts"],
+            "translation": "Capovolgi"
         },
         "z2st5ebguck5": {
             "source": "Takes nothing, as an archived channel does.",

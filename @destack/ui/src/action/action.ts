@@ -150,6 +150,13 @@ export const zoomToFit = defineAction({
     keybinding: "0",
 });
 
+/** Show the selected items as close as they fit. */
+export const zoomToSelection = defineAction({
+    name: "view.zoomToSelection",
+    title: t.context("action")`Zoom to selection`,
+    category: t.context("title")`View`,
+});
+
 /** Add an item where the person is. */
 export const createItem = defineAction({
     name: "item.create",
