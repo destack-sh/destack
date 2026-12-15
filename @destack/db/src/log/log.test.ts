@@ -607,8 +607,9 @@ test("wait for positions", async () => {
     await database.transaction((transaction) => transaction.insert(note).values(first).execute());
     const position = (await database.log.position()).sequence;
 
-    // return at once for a position the log has
-    const signal = AbortSignal.timeout(5000);
+    // return at once for a position the log has, failing a hung wait at its own line within the test's limit
+    // NOTE #Robustness: this test hung once on CI's PostgreSQL; a wait's own failure names the hung wake
+    const signal = AbortSignal.timeout(1000);
     await database.log.wait(position, signal);
 
     // wake on this connection's next commit
