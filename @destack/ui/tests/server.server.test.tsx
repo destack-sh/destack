@@ -183,11 +183,11 @@ test("render named icons from the page's sprite", async () => {
         { package: ICONS_PACKAGE },
     );
     const server = new ViewServer(view, { actions: [], icons: [] }, testHost());
-    const response = await server.respond(new Request("https://icons.example/"), {
-        script: "/view.js",
-        stylesheets: [],
-        preloads: [],
-    });
+    const response = await server.respond(
+        new Request("https://icons.example/"),
+        { script: "/view.js", stylesheets: [], preloads: [] },
+        [],
+    );
 
     // draw each icon from its symbol, which the page holds once
     const html = await response.text();
