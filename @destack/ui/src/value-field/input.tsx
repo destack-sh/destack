@@ -24,6 +24,12 @@ const styles = style.create({
     control: {
         width: "100%",
     },
+    // an option's icon beside its title, in the list and on the button
+    option: {
+        display: "flex",
+        alignItems: "center",
+        gap: space[2],
+    },
     choices: {
         flexDirection: "row",
         flexWrap: "wrap",
@@ -131,7 +137,10 @@ export function ChoiceInput(
                             <For each={properties.choices}>
                                 {(choice) => (
                                     <SelectItem value={keyOf(choice.value)}>
-                                        {choice.title}
+                                        <span {...style.attrs(styles.option)}>
+                                            <ChoiceIcon choice={choice} />
+                                            {choice.title}
+                                        </span>
                                     </SelectItem>
                                 )}
                             </For>
