@@ -133,12 +133,20 @@ export function useAction<Inputs extends ActionInputs>(
         },
     );
 
-    // follow what the handler tells, else the rows
-    const handled = createMemo(() => {
-        const own = followed();
+    // follow what the handler tells, else the rows, anew only when they differ
+    const handled = createMemo(
+        () => {
+            const own = followed();
 
-        return own === undefined ? [] : actions.chosen(own.action, own.input, own.element);
-    });
+            return own === undefined ? [] : actions.chosen(own.action, own.input, own.element);
+        },
+        {
+            equals: (one, other) =>
+                one === undefined || other === undefined
+                    ? one === other
+                    : canonicalize(one) === canonicalize(other),
+        },
+    );
 
     // follow the rows of the targets, again once the places around give others
     const subject = createMemo(
