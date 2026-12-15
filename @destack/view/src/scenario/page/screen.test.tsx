@@ -1,4 +1,5 @@
-import { expect, test } from "@destack/test";
+import { expect, onTestFinished, test, vi } from "@destack/test";
+import { createEffect, createRoot, createSignal, flush } from "../../solid/reactive.ts";
 import { Screen } from "./screen.ts";
 
 test("count only the texts a person sees", () => {
@@ -73,4 +74,38 @@ test("refuse a target that matches several elements at once", async () => {
 
     // skip waiting when the page is already settled
     expect(waits).toBe(0);
+});
+
+test("place a fanout at the run that raised it", () => {
+    // follow one signal from five effects, taking the warnings Solid logs
+    const warned = vi.spyOn(console, "warn").mockImplementation(() => {});
+    onTestFinished(() => warned.mockRestore());
+    using screen = new Screen(document.body, async () => {}, { sleep: async () => {} });
+    const [count, setCount] = createSignal(0, { name: "count" });
+    const dispose = createRoot((disposeRoot) => {
+        for (let index = 0; index < 5; index++) {
+            createEffect(
+                () => count(),
+                () => {},
+            );
+        }
+
+        return disposeRoot;
+    });
+
+    // write it as often as five hot scopes take, then read the faults
+    for (let value = 1; value <= 120; value++) {
+        setCount(value);
+        flush();
+    }
+    dispose();
+
+    // the fanout names the fifth effect, whose run raised it, and the write behind it
+    const codes = warned.mock.calls.map(([text]) => String(text).split(" ")[0]);
+    expect({ faults: screen.faults(), codes }).toEqual({
+        faults: [
+            "HOT_SCOPE_FANOUT ([HOT_SCOPE_FANOUT] 5 scopes have gone hot (600 re-runs) within 1000ms, all driven by count) in () => count(), written by count by external, at ",
+        ],
+        codes: ["[HOT_SCOPE_RERUNS]", "[HOT_SCOPE_FANOUT]"],
+    });
 });

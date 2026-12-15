@@ -65,6 +65,9 @@ const SOURCE = 'pre, code, [contenteditable="true"], textarea, [data-slot="code-
 /** The element a loading boundary shows while its content loads. */
 const LOADING = '[data-slot="loading"]';
 
+/** The code of Solid's diagnostic about many hot scopes, which names no node. */
+const FANOUT = "HOT_SCOPE_FANOUT";
+
 /** How often a waiting step looks for its target again, one frame at 60 Hz. */
 export const FRAME_INTERVAL = 16;
 
@@ -92,6 +95,8 @@ export class Screen {
     readonly #clock: Pick<Clock, "sleep">;
     /** The diagnostics Solid reported about the page's graph, each with the code of its node. */
     readonly #diagnostics: ScreenDiagnostic[] = [];
+    /** The fanouts Solid reported, each waiting for the run that raised it. */
+    readonly #fanouts: ScreenDiagnostic[] = [];
     /** The compute functions of the latest runs, by their sequence number. */
     readonly #runs = new Map<number, { readonly toString: () => string } | undefined>();
     /** The writes that caused each node's latest re-run, by node. */
@@ -131,6 +136,13 @@ export class Screen {
             if (this.#runs.size > RUNS) {
                 this.#runs.delete(this.#runs.keys().next().value ?? event.run);
             }
+
+            // place the fanouts its run raised at its code and writes
+            const source = typeof compute === "function" ? compute.toString() : undefined;
+            const fanouts = this.#fanouts.splice(0);
+            this.#diagnostics.push(
+                ...fanouts.map((fanout) => ({ ...fanout, source, writes: this.#writes(node) })),
+            );
         });
 
         // store the real time of each abandoned flight
@@ -146,24 +158,33 @@ export class Screen {
             if (event.severity === "info" || !this.#isInWindow(event.data, subject)) {
                 return;
             }
+
+            // read what Solid says, where, and the code of its node
             const compute: unknown =
                 subject === undefined ? undefined : Reflect.get(subject, "_fn");
+            const diagnostic: ScreenDiagnostic = {
+                code: event.code,
+                message: event.message.split(" — ")[0] ?? event.message,
+                source: typeof compute === "function" ? compute.toString() : undefined,
+                writes: [],
+                place: [
+                    ...(event.ownerPath ?? [])
+                        .filter((name) => name.startsWith("<"))
+                        .slice(-PLACE_DEPTH),
+                    ...(event.loc === undefined ? [] : [event.loc]),
+                ].join(" › "),
+            };
 
-            // store it once the node's run ends, as Solid tells the causes of a run after its diagnostics
-            queueMicrotask(() => {
-                this.#diagnostics.push({
-                    code: event.code,
-                    message: event.message.split(" — ")[0] ?? event.message,
-                    source: typeof compute === "function" ? compute.toString() : undefined,
-                    writes: this.#writes(subject),
-                    place: [
-                        ...(event.ownerPath ?? [])
-                            .filter((name) => name.startsWith("<"))
-                            .slice(-PLACE_DEPTH),
-                        ...(event.loc === undefined ? [] : [event.loc]),
-                    ].join(" › "),
-                });
-            });
+            // hold a fanout for the run that raised it, which Solid tells next
+            if (event.code === FANOUT) {
+                this.#fanouts.push(diagnostic);
+            }
+            // store any other once its node's run ends, as Solid tells the causes of a run after its diagnostics
+            else {
+                queueMicrotask(() =>
+                    this.#diagnostics.push({ ...diagnostic, writes: this.#writes(subject) }),
+                );
+            }
         });
 
         // end the hold and the subscriptions with the screen
@@ -320,7 +341,7 @@ export class Screen {
         });
 
         // tell each diagnostic of Solid's by the code of its node, as its names may not say which
-        const found = this.#diagnostics.map(
+        const found = [...this.#diagnostics, ...this.#fanouts].map(
             ({ code, message, source, writes, place }) =>
                 `${code} (${message}) in ${source?.slice(0, SOURCE_LENGTH) ?? "an unnamed node"}, written by ${writes.join(", ")}, at ${place}`,
         );
