@@ -307,6 +307,11 @@ export class BrowserScreen {
 
     /** Wait for the page's work, then its transitions and animations, to end. */
     async settle(): Promise<void> {
+        // advance one frame on a paused clock so deferred frame callbacks run before settling
+        if (this.time === "paused") {
+            await this.page.clock.runFor(FRAME_INTERVAL);
+        }
+
         // wait out the page's loads, refusing the page's errors first when they never end
         const { span } = this.#telemetry;
         const page = { "destack.test.frame": "" };
