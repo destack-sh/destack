@@ -41,7 +41,9 @@ export async function buildDistribution(
     const { files } = environment;
     const version = releaseVersion(environment);
     const { packageManager } = await readWorkspace(CHECKOUT, environment);
-    const runtime = (await read(environment.process.executable, ["--version"], environment)).trim();
+    const runtime = (
+        await read(environment.process.executable, ["--revision"], environment)
+    ).trim();
     if (`bun@${runtime}` !== packageManager) {
         throw new Error(`release builds require '${packageManager}'`);
     }
