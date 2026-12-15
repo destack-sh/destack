@@ -940,7 +940,7 @@
         },
         "1cw68cev6l51o": {
             "source": "{$p0} selected",
-            "locations": ["src/action/action-bar.tsx", "src/inspector/inspector.tsx"],
+            "locations": ["src/action/action-bar.tsx"],
             "translation": "{$p0} sélectionnés"
         },
         "1cwl31ob4ej4t": {
@@ -987,7 +987,7 @@
         "1dd22iqudnfr6": {
             "source": "Choose…",
             "context": "label",
-            "locations": ["src/filter/filter.tsx", "src/value-field/value-field.tsx"],
+            "locations": ["src/filter/filter.tsx", "src/value-field/found.tsx"],
             "translation": "Choisir…"
         },
         "1dm0xt91umbrw": {
@@ -2017,9 +2017,9 @@
                 "src/object-picker/object-picker.tsx",
                 "src/palette/palette.tsx",
                 "src/sort/sort.tsx",
+                "src/value-field/found.tsx",
                 "src/value-field/keybindings.tsx",
-                "src/value-field/money.tsx",
-                "src/value-field/value-field.tsx"
+                "src/value-field/money.tsx"
             ],
             "translation": "Aucun résultat."
         },
@@ -10736,7 +10736,7 @@
         },
         "void8zeb6z6g": {
             "source": "{$p0} {$p1}",
-            "locations": ["src/color-picker/name.ts"],
+            "locations": ["src/color-picker/name.ts", "src/inspector/inspector.tsx"],
             "translation": "{$p1} {$p0}"
         },
         "vpsw1v5yol8r": {
@@ -10922,6 +10922,11 @@
             "source": "A note's link with its address beside the field.",
             "locations": ["src/input-group/input-group.scenario.tsx"],
             "translation": "Le lien d'une note, son adresse à côté du champ."
+        },
+        "xq6kri68stvn": {
+            "source": "{$p0} objects",
+            "locations": ["src/inspector/inspector.tsx"],
+            "translation": "{$p0} objets"
         },
         "xyzyctp05vuv": {
             "source": "A due day in a field that takes no input while its form saves.",

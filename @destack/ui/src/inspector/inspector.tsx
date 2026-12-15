@@ -7,6 +7,7 @@ import { space } from "@destack/theme/tokens.stylex";
 import type { View } from "@destack/view/declare";
 import {
     type Accessor,
+    createMemo,
     For,
     type JSX,
     type LookupObject,
@@ -15,7 +16,6 @@ import {
     useAppearance,
     useLocale,
     useLocation,
-    useObject,
     useObjects,
     useSelection,
 } from "@destack/view";
@@ -105,23 +105,30 @@ export function InspectorHeader(properties: {
     /** The objects it inspects. */
     readonly references: readonly ObjectReference[];
 }): JSX.Element {
-    // read the first object, which titles the header alone
+    // read the objects, the first of which titles the header alone
     const locale = useLocale();
-    const found = useObject(() => properties.references[0]);
+    const found = useObjects(() => properties.references);
+
+    // count several by their one type's name, else as objects
+    const title = () => {
+        // read the count as written, and the objects' types
+        const count = properties.references.length;
+        const types = new Set(found().map((object) => object.type));
+        const [type] = types;
+        const number = locale().number(count);
+
+        return types.size === 1 && type !== undefined
+            ? locale().render(t`${number} ${locale().render(type.declared.title, { count })}`)
+            : locale().render(t`${number} objects`);
+    };
 
     return (
         <Show when={properties.references.length > 0}>
             <Header>
                 <Show
-                    when={properties.references.length === 1 && found()}
+                    when={properties.references.length === 1 && found()[0]}
                     keyed
-                    fallback={
-                        <HeaderTitle>
-                            {locale().render(
-                                t`${locale().number(properties.references.length)} selected`,
-                            )}
-                        </HeaderTitle>
-                    }
+                    fallback={<HeaderTitle>{title()}</HeaderTitle>}
                 >
                     {(object) => <InspectorTitle object={object} />}
                 </Show>
@@ -223,9 +230,10 @@ export function InspectorPanel(properties: { readonly view: View }): JSX.Element
 function InspectorPropertiesValues(properties: {
     readonly objects: readonly LookupObject[];
 }): JSX.Element {
-    // read the objects' one type and their rows
+    // read the objects' one type, and its lines anew only when the type changes, then their rows
     const locale = useLocale();
-    const type = () => present(properties.objects[0], "an inspected object").type;
+    const type = createMemo(() => present(properties.objects[0], "an inspected object").type);
+    const lines = createMemo(() => ObjectProperty.lines(type(), type().properties));
     const rows = () => properties.objects.map((object) => object.row);
 
     return (
@@ -234,7 +242,7 @@ function InspectorPropertiesValues(properties: {
                 {locale().render(t.context("title")`Properties`)}
             </ObjectPropertiesTitle>
             <ObjectPropertiesValues>
-                <For each={ObjectProperty.lines(type(), type().properties)}>
+                <For each={lines()}>
                     {(names) => <ObjectPropertyLine object={type()} rows={rows()} names={names} />}
                 </For>
             </ObjectPropertiesValues>
