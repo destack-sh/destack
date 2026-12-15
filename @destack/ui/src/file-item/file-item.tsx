@@ -341,7 +341,7 @@ export const FileItem = defineComponent({
                 get tabindex() {
                     return group === null ? undefined : group.focus.isActive(key) ? 0 : -1;
                 },
-                onFocus: () => group?.focus.focusIn(key),
+                onFocus: () => group?.focus.enter(key),
                 onKeyDown: (event: KeyboardEvent & { readonly currentTarget: Element }) => {
                     // open it by Space, as a button does
                     const isOwn = isGrouped && event.target === event.currentTarget;

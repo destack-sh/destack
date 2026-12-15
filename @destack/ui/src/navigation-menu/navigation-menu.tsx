@@ -498,7 +498,7 @@ export function NavigationMenuTrigger(
                 return isOpen() ? "" : undefined;
             },
             ref: (button: HTMLButtonElement) => (element = button),
-            onFocus: () => menu.list.focus.focusIn(item),
+            onFocus: () => menu.list.focus.enter(item),
             onClick: () => (isOpen() ? menu.hide() : menu.show(item)),
             onKeyDown: (event: KeyboardEvent & { readonly currentTarget: HTMLElement }) => {
                 // move Tab from an open trigger into its panel, wherever the panel renders
@@ -664,7 +664,7 @@ export const NavigationMenuLink = defineComponent({
                 onFocus: () => {
                     // follow the focus onto a top-level link
                     if (isTop) {
-                        menu.list.focus.focusIn(key);
+                        menu.list.focus.enter(key);
                     }
                 },
             },

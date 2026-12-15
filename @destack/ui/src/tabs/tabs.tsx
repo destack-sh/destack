@@ -1065,7 +1065,7 @@ export const TabsTrigger = defineComponent({
                             return strip.properties.orientation;
                         },
                         onClick: () => strip.select(value),
-                        onFocus: () => strip.list.focus.focusIn(value),
+                        onFocus: () => strip.list.focus.enter(value),
                         onKeyDown: (event: RenderEvent<KeyboardEvent>) => {
                             if (event.key === "Delete") {
                                 strip.close(value);

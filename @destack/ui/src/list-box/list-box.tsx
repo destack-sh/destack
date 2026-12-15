@@ -596,7 +596,7 @@ export const ListBoxItem = defineComponent({
                         list.focus.focus(option.key);
                     }
                 },
-                onFocus: () => list.focus.focusIn(option.key),
+                onFocus: () => list.focus.enter(option.key),
                 onClick: () => list.choose(option.key),
                 get children() {
                     return (

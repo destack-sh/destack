@@ -816,7 +816,7 @@ export class MenuState<Payload = unknown> {
             ref: (target) => {
                 element = target;
             },
-            onFocus: () => this.list.focus.focusIn(key),
+            onFocus: () => this.list.focus.enter(key),
             id: this.search === undefined ? undefined : this.list.focus.id(key),
             isShown: () => this.list.collection.has(key),
             isHighlighted: () => this.search !== undefined && this.list.focus.isActive(key),

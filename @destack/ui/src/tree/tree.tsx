@@ -376,7 +376,7 @@ export function TreeItem(properties: TreeItemProperties): JSX.Element {
         isParent,
         isExpanded,
         isSelected,
-        isFocused: () => tree.focus.isFocused() && tree.focus.isActive(value),
+        isFocused: () => tree.focus.isActive(value) && tree.focus.isFocused(),
         addGroup: (group) => void groups.add(group),
     };
 
@@ -415,7 +415,7 @@ export function TreeItem(properties: TreeItemProperties): JSX.Element {
         onFocus: (event) => {
             // follow the focus onto the item's own element
             if (event.target === event.currentTarget) {
-                tree.focus.focusIn(value);
+                tree.focus.enter(value);
             }
         },
         onKeyDown: (event) => {

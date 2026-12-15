@@ -378,7 +378,7 @@ export const RadioGroupItem = defineComponent({
                             return properties.value;
                         },
                         onClick: () => group.choose(properties.value),
-                        onFocus: () => group.list.focus.focusIn(properties.value),
+                        onFocus: () => group.list.focus.enter(properties.value),
                         get children() {
                             return contentOr(properties, () => <RadioGroupIndicator />);
                         },

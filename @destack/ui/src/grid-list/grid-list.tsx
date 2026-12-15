@@ -1215,7 +1215,7 @@ export function GridListCell(properties: GridListCellFrameProperties): JSX.Eleme
             cellMarker,
             styles.cell,
             isFitted ? [state.focusInset, styles.fitted] : styles.square,
-            grid.isFocusedOnHover() && focus.isFocused() && properties.isActive && styles.pointed,
+            properties.isActive && grid.isFocusedOnHover() && focus.isFocused() && styles.pointed,
             properties.isActive && isFilled && state.selected,
             properties.isSelected && state.selected,
             properties.isSelected && styles.selected,
@@ -1559,7 +1559,7 @@ function renderCell<Item>(
         get tabindex() {
             return grid.focus.isActive(key) ? 0 : -1;
         },
-        onFocus: () => grid.focus.focusIn(key),
+        onFocus: () => grid.focus.enter(key),
         onPointerMove: (event: PointerEvent & { readonly currentTarget: Element }) => {
             // take the focus as a mouse moves onto it, but from a field or an overlay it is not in
             const held = document.activeElement;

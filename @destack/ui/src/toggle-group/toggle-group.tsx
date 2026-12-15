@@ -237,7 +237,7 @@ export function ToggleGroupItem(properties: ToggleGroupItemProperties): JSX.Elem
                     element = target;
                 },
                 onClick: () => group.selection.toggle(properties.value),
-                onFocus: () => group.list.focus.focusIn(properties.value),
+                onFocus: () => group.list.focus.enter(properties.value),
             },
         );
 

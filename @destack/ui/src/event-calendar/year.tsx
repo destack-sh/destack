@@ -235,7 +235,7 @@ function YearDay(properties: {
             tabindex={calendar.focus.isActive(properties.day) ? 0 : -1}
             aria-label={label()}
             ref={(created: HTMLButtonElement) => (element = created)}
-            onFocus={() => calendar.focus.focusIn(properties.day)}
+            onFocus={() => calendar.focus.enter(properties.day)}
             onClick={() => calendar.open(properties.day)}
             {...style.attrs(
                 text.xs,

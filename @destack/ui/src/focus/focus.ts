@@ -97,7 +97,15 @@ export class Focus<Key> {
     /** Start on the initial key, outside the DOM focus. */
     constructor(options: FocusOptions<Key>) {
         // follow the focused key and whether the collection has the DOM focus
-        const [focused, setFocused] = createSignal<FocusedKey<Key>>({ kind: "initial" });
+        const [focused, setFocused] = createSignal<FocusedKey<Key>>(
+            { kind: "initial" },
+            {
+                equals: (one, other) =>
+                    one.kind === "focused" && other.kind === "focused"
+                        ? this.#text(one.key) === this.#text(other.key)
+                        : one.kind === other.kind,
+            },
+        );
         const [isFocused, setFocusedWithin] = createSignal(false);
         this.prefix = createUniqueId();
         this.mode = options.mode;
@@ -108,10 +116,13 @@ export class Focus<Key> {
         this.#focused = focused;
 
         // resolve the controlled, focused or initial key to one the layout takes, else its first
-        this.#place = createMemo<FocusPlace<Key>>((before) => ({
-            keys: options.delegate.keys?.() ?? [],
-            active: this.#resolve(focused(), before),
-        }));
+        this.#place = createMemo<FocusPlace<Key>>(
+            (before) => ({
+                keys: options.delegate.keys?.() ?? [],
+                active: this.#resolve(focused(), before),
+            }),
+            { equals: (one, other) => this.#isSamePlace(one, other) },
+        );
         this.active = createMemo(() => this.#place().active);
 
         // mark the focused key alone, so a move reruns only the items it leaves and lands on
@@ -136,18 +147,30 @@ export class Focus<Key> {
         return this.#actives[this.#text(key)] === true;
     }
 
+    /** Report whether two places have the same keys in order and the same focused key. */
+    #isSamePlace(one: FocusPlace<Key>, other: FocusPlace<Key>): boolean {
+        const text = (key: Key | undefined) => (key === undefined ? undefined : this.#text(key));
+        const isSameKeys =
+            one.keys.length === other.keys.length &&
+            one.keys.every((key, index) => text(key) === text(other.keys[index]));
+
+        return isSameKeys && text(one.active) === text(other.active);
+    }
+
     /** Focus a key without moving the DOM focus there unless the collection has it. */
     focus(key: Key): void {
-        // tell the owner only of a key other than the one focused now
+        // tell the owner of the first key a person focuses, and of any key other than the one shown
         const current = untrack(() => this.current());
-        const isChanged = current === undefined || this.#text(current) !== this.#text(key);
+        const isFirst = untrack(this.#focused).kind === "initial";
+        const isChanged =
+            isFirst || current === undefined || this.#text(current) !== this.#text(key);
         this.#setFocused({ kind: "focused", key });
         if (isChanged) {
             this.#options.onChange?.(key);
         }
     }
 
-    /** Focus a key and move the DOM focus there in roving focus, as opening a menu does. */
+    /** Focus a key the DOM focus enters or a person moves to, as opening a menu does. */
     enter(key: Key): void {
         this.focus(key);
         this.#setFocusedWithin(true);
@@ -185,12 +208,6 @@ export class Focus<Key> {
         }
     }
 
-    /** Take the key of an item the DOM focus entered. */
-    focusIn(key: Key): void {
-        this.#setFocused({ kind: "focused", key });
-        this.#setFocusedWithin(true);
-    }
-
     /** Follow the DOM focus moving to a control inside the collection, none of its items. */
     focusAway(): void {
         this.#setFocusedWithin(false);
@@ -208,8 +225,9 @@ export class Focus<Key> {
 
     /** Give an item's element the DOM focus whenever its key is focused. */
     bind(key: () => Key, element: () => HTMLElement | undefined): void {
+        // follow the collection's focus only from the active key, which alone can take it
         createEffect(
-            () => this.mode === "roving" && this.isFocused() && this.isActive(key()),
+            () => this.mode === "roving" && this.isActive(key()) && this.isFocused(),
             (isTaking) => {
                 // focus the element unless it already has the focus
                 untrack(() => {

@@ -324,7 +324,7 @@ export function AccordionTrigger(
                 element = summary;
                 refuseDisabled(summary, isDisabled);
             },
-            onFocus: () => accordion.list.focus.focusIn(item.value),
+            onFocus: () => accordion.list.focus.enter(item.value),
             get children() {
                 return (
                     <>

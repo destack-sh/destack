@@ -314,7 +314,7 @@ test("focus the element", () => {
                 return (
                     <button
                         ref={(button) => (element = button)}
-                        onFocus={() => focus.focusIn(tool.name)}
+                        onFocus={() => focus.enter(tool.name)}
                     >
                         {tool.name}
                     </button>

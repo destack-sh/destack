@@ -166,7 +166,7 @@ export function TimelineRow(properties: TimelinePartProperties): JSX.Element {
     const isFolded = () => timeline.tree.folded().has(key);
     const attributes = {
         ref: (created: HTMLDivElement) => (element = created),
-        onFocus: () => timeline.focus.focusIn(key),
+        onFocus: () => timeline.focus.enter(key),
     };
 
     return renderElement(

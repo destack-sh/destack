@@ -682,7 +682,7 @@ function DateSegment(properties: {
                 }
             }}
             ref={(segment) => (element = segment)}
-            onFocus={() => properties.list.focus.focusIn(kind)}
+            onFocus={() => properties.list.focus.enter(kind)}
             onBlur={() => properties.onBlur()}
             onBeforeInput={(event) => {
                 // write the text as the field does and type a virtual keyboard's characters as keys

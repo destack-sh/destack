@@ -826,7 +826,7 @@ function CalendarCell(properties: {
                 }
                 data-outside={isOutside() ? "" : undefined}
                 ref={(button) => (element = button)}
-                onFocus={() => properties.focus.focusIn(properties.day)}
+                onFocus={() => properties.focus.enter(properties.day)}
                 onClick={() => properties.onSelect(properties.day)}
                 xstyle={[
                     state.unframed,

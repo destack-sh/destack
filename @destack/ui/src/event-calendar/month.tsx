@@ -599,7 +599,7 @@ export function EventCalendarDate(
             },
             {
                 ref: (created: HTMLButtonElement) => (date = created),
-                onFocus: () => calendar.focus.focusIn(day),
+                onFocus: () => calendar.focus.enter(day),
                 onClick: () => calendar.open(day),
             },
         ),

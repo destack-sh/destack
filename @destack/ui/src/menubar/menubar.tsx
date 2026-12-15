@@ -257,7 +257,7 @@ export function MenubarTrigger(
                     menu.open("first", new OpenChange("trigger-press", event));
                 }
             },
-            onFocus: () => bar.list.focus.focusIn(menu.id),
+            onFocus: () => bar.list.focus.enter(menu.id),
             get "data-hovered"() {
                 return hover["data-hovered"];
             },

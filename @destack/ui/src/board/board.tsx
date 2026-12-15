@@ -2420,7 +2420,7 @@ export function BoardItem(properties: BoardItemProperties): JSX.Element {
         get "data-selected"() {
             return isSelected() ? "" : undefined;
         },
-        onFocus: () => board.focus.focusIn(key),
+        onFocus: () => board.focus.enter(key),
         ref: (created: HTMLDivElement) => (element = created),
     };
 

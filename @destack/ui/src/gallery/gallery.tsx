@@ -292,7 +292,7 @@ export function GalleryItem(properties: GalleryItemProperties): JSX.Element {
                                     }),
                                     handle(openItem, { run: () => button?.click() }),
                                 ]}
-                                onFocus={() => item.list.focus.focusIn(key)}
+                                onFocus={() => item.list.focus.enter(key)}
                                 onClick={(event) => open()(event)}
                                 {...style.attrs(state.focus, styles.open)}
                             />
