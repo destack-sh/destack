@@ -1,3 +1,4 @@
+import { autofocus } from "@destack/view/primitives/focus";
 import { state } from "@destack/theme/state";
 import * as style from "@destack/style";
 import {
@@ -11,7 +12,7 @@ import {
     swatch,
 } from "@destack/theme/tokens.stylex";
 import { text } from "@destack/theme/text";
-import { type JSX, merge, omit, onSettled, untrack } from "@destack/view";
+import { type JSX, merge, omit } from "@destack/view";
 import { readText, takeText, useFieldState, useFieldValue } from "../field/state.ts";
 import { useJoin } from "../join/index.ts";
 import { type ElementProperties, renderElement } from "../render/index.ts";
@@ -153,14 +154,6 @@ export const Input = defineComponent({
         const isInvalid = (): boolean =>
             fieldState?.isInvalid() === true || properties["aria-invalid"] === "true";
 
-        // focus an autofocused input once mounted, as the platform does only on load or opening
-        let element: HTMLElement | undefined;
-        onSettled(() => {
-            if (untrack(() => given.autofocus) === true) {
-                element?.focus({ preventScroll: true });
-            }
-        });
-
         return renderElement(
             "input",
             "input",
@@ -170,11 +163,7 @@ export const Input = defineComponent({
                 styles.input,
                 join(),
             ],
-            merge(fieldState?.attributes() ?? {}, {
-                ref: (created: HTMLElement) => {
-                    element = created;
-                },
-            }),
+            merge(fieldState?.attributes() ?? {}, { ref: autofocus() }),
         );
     },
 });

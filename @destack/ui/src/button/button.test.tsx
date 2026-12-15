@@ -144,3 +144,10 @@ test("hint icon-only buttons", () => {
 
     expect(hints).toEqual(["Archive", undefined, "Pin to the top"]);
 });
+
+test("focus when autofocused once mounted", () => {
+    const { container } = render(() => <Button autofocus>Save</Button>);
+    flush();
+
+    expect(document.activeElement === container.querySelector("button")).toBe(true);
+});

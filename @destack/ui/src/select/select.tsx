@@ -1,3 +1,4 @@
+import { autofocus } from "@destack/view/primitives/focus";
 import { media } from "@destack/style/media.stylex";
 import { state } from "@destack/theme/state";
 import * as style from "@destack/style";
@@ -213,6 +214,7 @@ export const Select = defineComponent({
 
         // show the chosen options on the element once its options exist
         let element: HTMLSelectElement | undefined;
+        const focus = autofocus();
         createEffect(selection.values, (values) => {
             if (element !== undefined) {
                 choose(element, values);
@@ -229,6 +231,7 @@ export const Select = defineComponent({
                         {
                             ref: (created: HTMLSelectElement) => {
                                 element = created;
+                                focus(created);
                             },
                         },
                         rest,

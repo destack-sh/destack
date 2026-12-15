@@ -1,3 +1,4 @@
+import { autofocus } from "@destack/view/primitives/focus";
 import type { Keyboard } from "@destack/locale";
 import * as style from "@destack/style";
 import { space } from "@destack/theme/tokens.stylex";
@@ -64,6 +65,7 @@ export const Textarea = defineComponent({
                 properties.variant === "plain" && styles.plain,
             ],
             merge(fieldState?.attributes() ?? {}, {
+                ref: autofocus(),
                 onKeyDown: (
                     event: KeyboardEvent & { readonly currentTarget: HTMLTextAreaElement },
                 ) => submit(event, actions.keyboard()),
