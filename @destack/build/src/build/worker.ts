@@ -1175,6 +1175,7 @@ export class CompilerWorker implements AsyncDisposable {
                 package: owner,
                 directory: opened.primary.directory,
                 build: files.directory,
+                builds: linked.builds,
                 declarations: opened.declarations,
                 outputs: Object.fromEntries(
                     [...outputs].map(([name, { output }]) => [name, output]),
