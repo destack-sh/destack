@@ -246,6 +246,7 @@ class ScenarioServer {
         }
 
         // show the first scenario of the address's view at its path, framed by this page
+        //  as it serves builds, which a gateway frames; mounted views play on the space host
         const location = new URL(`${origin}${OriginPath.scenario}`);
         location.searchParams.set(HOST_PARAMETER, url.origin);
         location.searchParams.set(VIEW_PARAMETER, parts.view ?? "main");
