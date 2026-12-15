@@ -239,6 +239,11 @@
             "locations": ["src/declare/state.ts"],
             "translation": "Deine Sitzung ist abgelaufen, melde dich also erneut an."
         },
+        "2mm9kd00p3ifn": {
+            "source": "The sections you folded in inspectors and property panels.",
+            "locations": ["src/setting/layout.ts"],
+            "translation": "Die Abschnitte, die du in Inspektoren und Eigenschaftsbereichen eingeklappt hast."
+        },
         "2mrupd410pjq9": {
             "source": "Enter a number",
             "locations": ["src/form/form.ts"],
@@ -275,6 +280,12 @@
             "source": "Enter a date and time",
             "locations": ["src/form/form.ts"],
             "translation": "Gib ein Datum und eine Uhrzeit ein"
+        },
+        "2xpiwl2gbl00n": {
+            "source": "Sections",
+            "context": "title",
+            "locations": ["src/setting/layout.ts"],
+            "translation": "Abschnitte"
         },
         "31pp9mmchggm8": {
             "source": "Light",
