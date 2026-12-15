@@ -52,7 +52,7 @@ const VALUE_TYPES = {
     duration: "number",
 } as const;
 
-/** What an input of each kind takes, as a refusal reads, objects and choices aside. */
+/** What an input of each plain kind takes, as a refusal reads. */
 const EXPECTED = {
     text: "text",
     boolean: "true or false",
@@ -63,8 +63,6 @@ const EXPECTED = {
     message: "a message",
     number: "a number within its limits",
     json: "a value its schema takes",
-    struct: "an object of its members",
-    variant: "an object of one of its kinds",
 } as const;
 
 /** What a schema that wraps another says of a value's presence, by its type. */
@@ -144,7 +142,7 @@ export class ActionInput {
     readonly description: Message | undefined;
     /** The value in force while none is given, absent where none is declared. */
     readonly default: JsonValue | undefined;
-    /** Whether people never give it by hand, so no form shows it. */
+    /** Whether no form asks for it. */
     readonly isHidden: boolean;
 
     /** Create an input. */
@@ -418,7 +416,7 @@ export class ActionInput {
 
     /** Tell what the input takes, as a refusal of another value reads. */
     expected(): string {
-        // list its objects' types or its choices, else the kind of value
+        // list its objects' types, its choices, its members or its kinds, else the kind of value
         const taken = this.type;
         if (taken.kind === "object") {
             return taken.types === "any"
@@ -426,6 +424,12 @@ export class ActionInput {
                 : taken.types.map((type) => type.type).join(" or ");
         } else if (taken.kind === "choice") {
             return `one of ${taken.choices.map((each) => JSON.stringify(each.value)).join(", ")}`;
+        } else if (taken.kind === "struct") {
+            return `an object with ${taken.members.map((each) => JSON.stringify(each.name)).join(", ")}`;
+        } else if (taken.kind === "variant") {
+            const kinds = taken.kinds.map((each) => JSON.stringify(each.value)).join(", ");
+
+            return `an object whose ${JSON.stringify(taken.tag)} is one of ${kinds}`;
         }
 
         return EXPECTED[taken.kind];
@@ -649,7 +653,7 @@ export const ActionInputDescription = schema.object({
     kind: schema.enum(VALUE_KINDS),
     /** The key of the variable places give it by. */
     variable: schema.string().min(1).exactOptional(),
-    /** Whether people never give it by hand, so no form shows it. */
+    /** Whether no form asks for it. */
     isHidden: schema.literal(true).exactOptional(),
     /** How a text is stored: plain, or as a text's spans. */
     form: schema.enum(["plain", "spans"]).exactOptional(),

@@ -145,6 +145,28 @@ test("read an unnamed object as a struct and a tagged union as a variant", () =>
     ]);
 });
 
+test("tell the members and kinds a struct and a variant take", () => {
+    // read an anchor as a struct and an end as a variant tagged by its type
+    const anchor = schema.object({ x: schema.number(), y: schema.number().exactOptional() });
+    const end = schema.discriminatedUnion("type", [
+        schema.object({ type: schema.literal("free"), point: anchor }),
+        schema.object({ type: schema.literal("none") }),
+    ]);
+    const expected = [anchor, end].map((each) => {
+        const input = ActionInput.of("value", each);
+        const type = ActionInput.structure(input.type) ?? input.type;
+
+        const { name, label, presence } = input;
+
+        return new ActionInput({ name, label, presence, type }).expected();
+    });
+
+    expect(expected).toEqual([
+        'an object with "x", "y"',
+        'an object whose "type" is one of "free", "none"',
+    ]);
+});
+
 /** Colors in order, at least two of them. */
 const PAIR = schema.array(Color.schema).min(2);
 
