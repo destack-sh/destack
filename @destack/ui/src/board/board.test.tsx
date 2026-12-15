@@ -6,7 +6,13 @@ import { createSignal, Errored, flush, For, Show } from "@destack/view";
 import { render, stubPopovers, wait } from "@destack/view/test";
 import { Draggable, DragProvider, useDragManager } from "../drag/index.ts";
 import { layOutElements, layOutItems } from "../virtualizer/test/layout.ts";
-import { type BoardColumnMove, type BoardDraft, BoardMove, type BoardOrder } from "./index.ts";
+import {
+    type BoardColumnMove,
+    type BoardDraft,
+    type BoardDrop,
+    BoardMove,
+    type BoardOrder,
+} from "./index.ts";
 import {
     Board,
     BoardColumn,
@@ -153,13 +159,11 @@ test("move a card by keyboard", () => {
         ],
         items: [
             {
-                id: "record-the-demo",
-                type: "card",
+                ids: ["record-the-demo"],
                 column: "doing",
                 lane: undefined,
                 previous: "price-the-plans",
                 next: undefined,
-                items: [],
             },
         ],
     });
@@ -209,13 +213,11 @@ test("drag a card into empty columns", () => {
         marked: "inside",
         items: [
             {
-                id: "write-the-post",
-                type: "card",
+                ids: ["write-the-post"],
                 column: "done",
                 lane: undefined,
                 previous: undefined,
                 next: undefined,
-                items: [],
             },
         ],
     });
@@ -344,13 +346,11 @@ test("skip a refusing column", () => {
         ],
         items: [
             {
-                id: "write-the-post",
-                type: "card",
+                ids: ["write-the-post"],
                 column: "done",
                 lane: undefined,
                 previous: undefined,
                 next: undefined,
-                items: [],
             },
         ],
     });
@@ -371,13 +371,13 @@ test("remount a card per column", () => {
                     const rest = Object.fromEntries(
                         Object.entries(lists).map(([id, list]) => [
                             id,
-                            list.filter((card) => card !== move.id),
+                            list.filter((card) => !move.ids.includes(card)),
                         ]),
                     );
 
                     return {
                         ...rest,
-                        [move.column]: [...(rest[move.column] ?? []), move.id],
+                        [move.column]: [...(rest[move.column] ?? []), ...move.ids],
                     };
                 })
             }
@@ -418,7 +418,7 @@ interface TeamBoard {
     /** The cards written into composers. */
     readonly created: BoardDraft[];
     /** The items of other views dropped on the board. */
-    readonly received: BoardMove[];
+    readonly received: BoardDrop[];
 }
 
 /** Draw a board of To do, Doing and Done, a lane per person where there are people. */
@@ -438,7 +438,7 @@ function drawTeam(
     const moves: BoardMove[] = [];
     const removed: (readonly string[])[] = [];
     const created: BoardDraft[] = [];
-    const received: BoardMove[] = [];
+    const received: BoardDrop[] = [];
     const columns = ["todo", "doing", "done"];
     const people = options.people ?? [];
     const cardsOf = (column: string, lane?: string) =>
@@ -515,7 +515,7 @@ function chord(container: HTMLElement, key: string, modifiers: KeyboardEventInit
 
 /** Write a move as its card, cell and neighbours. */
 function moveOf(move: BoardMove): string {
-    return `${move.id} → ${move.lane ?? "-"}/${move.column} after ${move.previous ?? "-"} before ${move.next ?? "-"}`;
+    return `${move.ids.join(",")} → ${move.lane ?? "-"}/${move.column} after ${move.previous ?? "-"} before ${move.next ?? "-"}`;
 }
 
 test("move selected cards together", () => {
@@ -530,10 +530,7 @@ test("move selected cards together", () => {
     }
 
     // the keys take b to the end of Doing, after c, and a goes ahead of it
-    expect(board.moves.map(moveOf)).toEqual([
-        "a → -/doing after c before -",
-        "b → -/doing after a before -",
-    ]);
+    expect(board.moves.map(moveOf)).toEqual(["a,b → -/doing after c before -"]);
 });
 
 test("move the focused card by Shift+Alt", () => {
@@ -719,7 +716,7 @@ test("take items from other views", () => {
             </div>
         );
     };
-    const received: BoardMove[] = [];
+    const received: BoardDrop[] = [];
     const { container } = render(() => (
         <DragProvider>
             <Event />
@@ -1147,7 +1144,7 @@ test("limit the selection menu's moves", async () => {
             "RightShift+Alt+→",
             "doing",
         ],
-        moves: ["a → -/doing after - before -", "b → -/doing after a before -"],
+        moves: ["a,b → -/doing after - before -"],
     });
 });
 

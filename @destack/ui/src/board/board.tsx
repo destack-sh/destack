@@ -349,11 +349,40 @@ export interface BoardCell {
     readonly lane: string | undefined;
 }
 
-/** A card or another view's item landing in a cell between two cards. */
+/** Cards landing in a cell between two cards, one after another in their order. */
 export interface BoardMove extends BoardCell {
-    /** The id of the card or item. */
+    /** The ids of the cards, in their order. */
+    readonly ids: readonly string[];
+    /** The id of the card before them, undefined at the start. */
+    readonly previous: string | undefined;
+    /** The id of the card after them, undefined at the end. */
+    readonly next: string | undefined;
+}
+
+/** The verbs of a board's moves. */
+export const BoardMove = {
+    /** Apply a move to the owner's lists of cards, keyed by cell as the owner keys them. */
+    apply<Item>(
+        lists: Readonly<Record<string, readonly Item[]>>,
+        move: Pick<BoardMove, "ids" | "column" | "lane" | "next">,
+        keyOf: (cell: BoardCell) => string,
+        idOf: (item: Item) => string,
+    ): Record<string, readonly Item[]> {
+        // insert each card before the next card, which keeps the cards in their order
+        const container = keyOf(move);
+
+        return move.ids.reduce(
+            (current, id) => SortableMove.apply(current, { id, container, next: move.next }, idOf),
+            lists,
+        );
+    },
+};
+
+/** Another view's item dropped into a cell between two cards. */
+export interface BoardDrop extends BoardCell {
+    /** The id of the item. */
     readonly id: string;
-    /** Its type: a card's, or another view's for an item dropped in from there. */
+    /** The type of the item, another view's. */
     readonly type: string;
     /** The id of the card before it, undefined at the start. */
     readonly previous: string | undefined;
@@ -362,19 +391,6 @@ export interface BoardMove extends BoardCell {
     /** What it brings from outside the page, such as files, nothing of an item of the page. */
     readonly items: readonly DragItem[];
 }
-
-/** The verbs of a board's moves. */
-export const BoardMove = {
-    /** Apply a move to the owner's lists of cards, keyed by cell as the owner keys them. */
-    apply<Item>(
-        lists: Readonly<Record<string, readonly Item[]>>,
-        move: Pick<BoardMove, "id" | "column" | "lane" | "next">,
-        keyOf: (cell: BoardCell) => string,
-        idOf: (item: Item) => string,
-    ): Record<string, readonly Item[]> {
-        return SortableMove.apply(lists, { ...move, container: keyOf(move) }, idOf);
-    },
-};
 
 /** A column moving along the row between two columns. */
 export interface BoardColumnMove {
@@ -464,7 +480,7 @@ export interface BoardProperties extends SortableElementProperties<
 > {
     /** What scrolls the columns' cards: each column, by default, or the page around the board. */
     readonly scroll?: Scroll;
-    /** Handle a person moving a card into a cell between two cards, once per card moved. */
+    /** Handle a person moving cards into a cell between two cards, once per move. */
     readonly onItemMove?: (move: BoardMove) => void;
     /** Handle a person moving a column between two columns, absent to fix the columns in place. */
     readonly onColumnMove?: (move: BoardColumnMove) => void;
@@ -481,7 +497,7 @@ export interface BoardProperties extends SortableElementProperties<
     /** The types of other views' items the board takes, which it hands to its receiver. */
     readonly dropTypes?: readonly string[];
     /** Handle an item of another view dropped into a cell. */
-    readonly onReceive?: (move: BoardMove) => void;
+    readonly onReceive?: (drop: BoardDrop) => void;
     /** How the cells order their cards, by hand by default. */
     readonly order?: BoardOrder;
     /** The selected cards, controlled or the board's, replacing on a plain press by default. */
@@ -1402,7 +1418,7 @@ export class BoardState {
         );
     }
 
-    /** Report each card's move into a cell between two cards, those the cell lets in, in order. */
+    /** Report the cards' move into a cell between two cards, those the cell lets in, in order. */
     #emit(
         keys: readonly string[],
         cell: BoardCell,
@@ -1420,18 +1436,9 @@ export class BoardState {
             .flatMap((each) => this.keysIn(each))
             .filter((key) => moving.has(key) && this.isAllowed(key, cell.column));
 
-        // move the cards one after another, each after the one before it
-        let before = previous;
-        for (const key of ordered) {
-            this.properties.onItemMove?.({
-                id: key,
-                type: CARD_TYPE,
-                ...cell,
-                previous: before,
-                next,
-                items: [],
-            });
-            before = key;
+        // move the cards together, one after another
+        if (ordered.length > 0) {
+            this.properties.onItemMove?.({ ids: ordered, ...cell, previous, next });
         }
     }
 
