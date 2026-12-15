@@ -61,7 +61,11 @@ export interface Audience {
     /** Match the rows the subscriber may have, a superset that `visible` decides unless exact. */
     readonly candidates: (table: Table, permission?: string) => Promise<SQL>;
     /** Report whether `candidates` matches exactly the rows `visible` keeps. */
-    readonly isExact: (table: Table, permission?: string, scopes?: readonly string[]) => boolean;
+    readonly isExact: (
+        table: Table,
+        permission?: string,
+        scopes?: "every" | readonly string[],
+    ) => boolean;
     /** Match exactly the related rows the subscriber may have, where SQL reads them whole. */
     readonly readable: (table: Table, where?: Condition) => Promise<SQL>;
     /** The name of what the audience decides by, alike for audiences deciding alike. */
