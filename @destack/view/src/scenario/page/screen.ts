@@ -92,8 +92,8 @@ export class Screen {
     readonly #clock: Pick<Clock, "sleep">;
     /** The findings Solid reported about the page's graph, each with the code of its node. */
     readonly #findings: ScreenFinding[] = [];
-    /** The code of the latest runs, by their sequence number. */
-    readonly #runs = new Map<number, string>();
+    /** The compute functions of the latest runs, by their sequence number. */
+    readonly #runs = new Map<number, { readonly toString: () => string } | undefined>();
     /** The writes that caused each node's latest re-run, by node. */
     readonly #causes = new WeakMap<object, readonly ChangeRecord[]>();
     /** The real times of each node's latest re-runs, by node. */
@@ -112,6 +112,7 @@ export class Screen {
 
         // record the page's re-runs, warning of the graph's shape, its timing varying by machine
         const hold = attribution.enable({
+            log: false,
             hotTime: false,
             waterfalls: false,
             holds: false,
@@ -124,9 +125,9 @@ export class Screen {
             this.#causes.set(node, event.causes);
             this.#reruns.set(node, timed(this.#reruns.get(node)));
 
-            // store its code by run, forgetting the oldest
+            // store its compute function lazily by run, forgetting the oldest
             const compute: unknown = Reflect.get(node, "_fn");
-            this.#runs.set(event.run, typeof compute === "function" ? compute.toString() : "");
+            this.#runs.set(event.run, typeof compute === "function" ? compute : undefined);
             if (this.#runs.size > RUNS) {
                 this.#runs.delete(this.#runs.keys().next().value ?? event.run);
             }
@@ -179,7 +180,9 @@ export class Screen {
         return (subject === undefined ? [] : (this.#causes.get(subject) ?? []))
             .flatMap((change) => [change, ...rootsOf(change).filter((root) => root !== change)])
             .map(({ name, origin }) => {
-                const effect = origin?.run === undefined ? undefined : this.#runs.get(origin.run);
+                // stringify the originating effect lazily only when reporting a finding
+                const compute = origin?.run === undefined ? undefined : this.#runs.get(origin.run);
+                const effect = compute === undefined ? undefined : compute.toString();
 
                 // name the effect that wrote it, else the kind of writer
                 if (effect !== undefined) {

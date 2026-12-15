@@ -505,9 +505,9 @@ export class MemorySpace {
             await memory.scope(scopes[name], name === "account" ? account : space);
         }
 
-        // make the scenario's calls on the page that homes the space
-        for (const step of joined === null ? properties.calls : []) {
-            await memory.call(step);
+        // make the scenario's calls on the page that homes the space, batching independent mutations
+        if (joined === null && properties.calls.length > 0) {
+            await memory.calls(properties.calls);
         }
 
         return memory;
@@ -678,6 +678,116 @@ export class MemorySpace {
     rejoin(node: string): void {
         MemorySpace.#require(node);
         this.machine.rejoin();
+    }
+
+    /** Make scenario calls at their scopes' homes, batching consecutive independent mutations. */
+    async calls(steps: readonly CallStep[]): Promise<void> {
+        // group consecutive independent mutating calls targeting the same home and caller
+        const maxBatch = 64;
+        let index = 0;
+        while (index < steps.length) {
+            const first = steps[index];
+            if (first === undefined) {
+                break;
+            }
+            if (first.call === INSTALL_CALL) {
+                await this.call(first);
+                index++;
+                continue;
+            }
+            const firstResolved = this.#resolveCall(first);
+            if (firstResolved.built.kind !== "mutation") {
+                await this.call(first);
+                index++;
+                continue;
+            }
+
+            // gather consecutive mutations sharing the same home, scope, and caller with no intra-batch dependency
+            const batch = [firstResolved];
+            const boundInBatch = new Set<string>(first.bind === undefined ? [] : [first.bind]);
+            const callerKey = Subject.key(firstResolved.caller);
+            index++;
+            while (index < steps.length && batch.length < maxBatch) {
+                const next = steps[index];
+                if (
+                    next === undefined ||
+                    next.call === INSTALL_CALL ||
+                    referencesAny(next.input, boundInBatch)
+                ) {
+                    break;
+                }
+                const resolved = this.#resolveCall(next);
+                if (
+                    resolved.built.kind !== "mutation" ||
+                    resolved.home !== firstResolved.home ||
+                    resolved.targetScope !== firstResolved.targetScope ||
+                    Subject.key(resolved.caller) !== callerKey
+                ) {
+                    break;
+                }
+                batch.push(resolved);
+                if (next.bind !== undefined) {
+                    boundInBatch.add(next.bind);
+                }
+                index++;
+            }
+
+            // push the whole batch in one mutation transaction and record each bound output
+            const remote = firstResolved.home.asRemote(Caller.of(firstResolved.caller));
+            const mutationCalls = batch.flatMap((entry) =>
+                entry.built.kind === "mutation" ? entry.built.mutation.calls : [],
+            );
+            const mutation = {
+                id: RequestId.create(firstResolved.home.environment),
+                calls: mutationCalls,
+            };
+            const { results } = await ObjectRemote.mutate(
+                remote,
+                firstResolved.targetScope,
+                mutation,
+            );
+            for (let position = 0; position < batch.length; position++) {
+                const entry = batch[position];
+                if (entry === undefined || entry.step.bind === undefined) {
+                    continue;
+                }
+                const answer = results[position] ?? null;
+                this.outputs.set(entry.step.bind, [
+                    ...(this.outputs.get(entry.step.bind) ?? []),
+                    CallStep.output(entry.object, answer),
+                ]);
+            }
+        }
+    }
+
+    /** Resolve one scenario call step to its home, object, caller, and built call or mutation. */
+    #resolveCall(step: CallStep) {
+        // refuse a call on a framed page, since the framing page makes the calls
+        const { universe } = this;
+        if (universe instanceof MemoryPort) {
+            throw new TypeError(`call '${step.call}' is invalid: the framing page makes the calls`);
+        }
+
+        // find the home of the scope holding the call's type
+        const { type, method } = CallStep.target(step.call);
+        const [scope, object] = present(
+            [...this.homes].flatMap(([key, home]) => {
+                const found = home.objects.find((each) => each.name === type);
+
+                return found === undefined ? [] : [[key, found] as const];
+            })[0],
+            `the scope holding '${type}'`,
+        );
+        const home = present(this.homes.get(scope), `the home of scope '${scope}'`);
+        const input = CallStep.input(step.input, this.outputs, () => this.person);
+        const caller = step.as === undefined ? home.principal : this.person;
+        const built = object.callFrom(method, input, scope, home.environment);
+        const targetScope =
+            built.kind === "mutation"
+                ? object.readScope(method, nth(built.mutation.calls, 0).input)
+                : object.readScope(method, built.call.input);
+
+        return { step, scope, targetScope, object, home, input, caller, built };
     }
 
     /** Make a scenario's call at the home of its type's scope, as the person or the store. */
@@ -1145,4 +1255,26 @@ function Presentation(properties: Pick<MemoryViewProperties, "restyle">): JSX.El
     );
 
     return null;
+}
+
+/** Report whether a call step's input references any binding name in `names`. */
+function referencesAny(value: unknown, names: ReadonlySet<string>): boolean {
+    if (names.size === 0 || value === null || value === undefined) {
+        return false;
+    } else if (typeof value === "string") {
+        if (!value.startsWith("$")) {
+            return false;
+        }
+        const raw = value.slice(1);
+        const dot = raw.indexOf(".");
+        const base = dot === -1 ? raw : raw.slice(0, dot);
+
+        return names.has(base);
+    } else if (Array.isArray(value)) {
+        return value.some((entry) => referencesAny(entry, names));
+    } else if (typeof value === "object") {
+        return Object.values(value).some((entry) => referencesAny(entry, names));
+    }
+
+    return false;
 }
