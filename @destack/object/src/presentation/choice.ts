@@ -1,3 +1,4 @@
+import { IconName } from "@destack/icon";
 import type { SwatchName } from "@destack/style";
 import { type Localization, t } from "@destack/locale";
 import type { ActionContext } from "../declare/template.ts";
@@ -37,12 +38,31 @@ export const Choice = {
         return archivedAt === undefined || value === held;
     },
 
-    /** Report whether two lists of choices are the same, each choice looking the same. */
-    isSame(one: readonly Choice[], other: readonly Choice[]): boolean {
+    /** Report whether two choices look the same, icons by reference. */
+    isSame(one: Choice, other: Choice): boolean {
         return (
-            one.length === other.length &&
-            one.every((choice, i) => canonicalize(choice) === canonicalize(other[i] ?? null))
+            canonicalize(one.value) === canonicalize(other.value) &&
+            one.title === other.title &&
+            isSameIcon(one.icon, other.icon) &&
+            one.color === other.color &&
+            one.description === other.description &&
+            one.excerpt === other.excerpt &&
+            canonicalize(one.card ?? null) === canonicalize(other.card ?? null) &&
+            one.isUntitled === other.isUntitled
         );
+    },
+
+    /** Reuse each earlier choice that looks the same, and the earlier list when all do. */
+    reuse(earlier: readonly Choice[], choices: readonly Choice[]): readonly Choice[] {
+        // take an earlier choice for each that looks the same
+        const next = choices.map(
+            (choice) => earlier.find((each) => Choice.isSame(each, choice)) ?? choice,
+        );
+        const isEarlier =
+            next.length === earlier.length &&
+            next.every((choice, index) => choice === earlier[index]);
+
+        return isEarlier ? earlier : next;
     },
 
     /** Read a field's value as a choice in a locale, titled as stored without a title. */
@@ -125,3 +145,19 @@ export const Choice = {
         };
     },
 };
+
+/** Report whether two icons are the same, a package's icon by its package and name. */
+function isSameIcon(one: Icon | undefined, other: Icon | undefined): boolean {
+    // compare icon set icons by name
+    if (one !== undefined && other !== undefined && "icon" in one && "icon" in other) {
+        return IconName.isSame(one.icon, other.icon);
+    }
+    // tell an icon set icon apart from anything else
+    else if ((one !== undefined && "icon" in one) || (other !== undefined && "icon" in other)) {
+        return false;
+    }
+    // compare emoji, images and no icon as JSON
+    else {
+        return canonicalize(one ?? null) === canonicalize(other ?? null);
+    }
+}
