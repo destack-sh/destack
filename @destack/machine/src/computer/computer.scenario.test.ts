@@ -318,3 +318,35 @@ test("serve a home's probes, schema and registries", async () => {
         ],
     });
 });
+
+test("unfollow every replica on a stop during the start", async () => {
+    // restart the home computer and stop it at once
+    const world = await TestWorld.open(scenarios.home);
+    const home = await world.computer(HOME);
+    const restarted = await home.restart();
+    await restarted.close();
+
+    // count each replica's follows and stops
+    const counts = new Map<string, number>();
+    let followed = 0;
+    for (const record of world.telemetry.records()) {
+        followed += record.event === "destack.replica.followed" ? 1 : 0;
+        const step =
+            record.event === "destack.replica.followed"
+                ? 1
+                : record.event === "destack.replica.unfollowed"
+                  ? -1
+                  : 0;
+        if (step !== 0) {
+            const { attributes } = record;
+            const key = `${String(attributes["destack.replica.name"])} ${String(attributes["destack.replica.scope"])} ${String(attributes["db.namespace"])}`;
+            counts.set(key, (counts.get(key) ?? 0) + step);
+        }
+    }
+
+    // expect follows, and a stop for every follow
+    expect({
+        isFollowed: followed > 0,
+        open: [...counts].filter(([, open]) => open !== 0),
+    }).toEqual({ isFollowed: true, open: [] });
+});
