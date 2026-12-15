@@ -1,3 +1,4 @@
+import { DEFAULT_DISPLAY } from "@destack/theme";
 import { destackTheme } from "@destack/theme/declare";
 import { ViewMount } from "./context.ts";
 import { testIdentity } from "@destack/object/test";
@@ -8,7 +9,7 @@ import type { BrowserEnvironment } from "@destack/environment/browser";
 import { argument, type LocaleTag, Localization, plural, SOURCE_LOCALE, t } from "@destack/locale";
 import { principal } from "@destack/access";
 import { Scope } from "@destack/sync";
-import { expect, test } from "@destack/test";
+import { expect, onTestFinished, test } from "@destack/test";
 import { ViewContext } from "../declare/context.ts";
 import { renderView } from "./mount.ts";
 import { useNow } from "./now.ts";
@@ -111,7 +112,18 @@ function Ended(): never {
     });
 }
 
-test("show an ended session in place of the page", async () => {
+test("show an ended session in place of the page, in the package's theme", async () => {
+    // start from a root without a theme, restoring its style after
+    const before = document.documentElement.getAttribute("style");
+    document.documentElement.removeAttribute("style");
+    onTestFinished(() => {
+        // put back the style the root had, else none
+        if (before === null) {
+            document.documentElement.removeAttribute("style");
+        } else {
+            document.documentElement.setAttribute("style", before);
+        }
+    });
     await using simulation = testSimulation();
     const environment = new BrowserSimulation(simulation).environment("view");
     const element = document.createElement("div");
@@ -141,7 +153,13 @@ test("show an ended session in place of the page", async () => {
             "UNAUTHORIZED",
             "Sign in to continueYour session ended, so sign in again.Sign in",
         ]);
+
+    // expect the package's theme on the root, which the failed page never styled
+    const { style } = document.documentElement;
+    const names = Array.from({ length: style.length }, (_, index) => style.item(index));
+    const root = Object.fromEntries(names.map((name) => [name, style.getPropertyValue(name)]));
     dispose();
+    expect(root).toEqual(destackTheme.variables(DEFAULT_DISPLAY));
 });
 
 /** The package answering how many notes a person keeps, which declares the tallies. */

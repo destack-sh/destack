@@ -3,8 +3,7 @@ import { DEFAULT_DISPLAY, type Display } from "@destack/theme";
 import { destackTheme } from "@destack/theme/declare";
 import { render } from "@solidjs/web";
 import { createSignal, flush } from "solid-js";
-import { DisplayContext } from "../page/theme.ts";
-import { DocumentTheme } from "./document.tsx";
+import { DisplayContext, DocumentTheme } from "./theme.ts";
 
 /** Read the root's custom properties and scheme. */
 function rootStyle(): Readonly<Record<string, string>> {

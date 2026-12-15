@@ -20,7 +20,7 @@ import {
     theme,
     typeface,
 } from "../setting/display.ts";
-import { DisplayContext, ThemeContext } from "./theme.ts";
+import { DisplayContext, DocumentTheme, ThemeContext } from "./theme.ts";
 import { principal } from "@destack/access";
 import type { IconSprite } from "@destack/icon";
 import { type ActionRegistry, useActions } from "./action.ts";
@@ -93,12 +93,20 @@ export function ViewRoot(properties: ViewRootProperties): JSX.Element {
         createComponent(LocaleContext, {
             value: properties.localization,
             get children() {
-                // show a failure of the page's parts, such as an ended session
+                // show a page failure, such as an ended session, in the package's theme
                 return createComponent(Errored, {
                     fallback: (thrown: () => unknown, reset: () => void) =>
-                        createComponent(ViewErrored, {
-                            failure: ViewState.report(thrown()),
-                            retry: reset,
+                        createComponent(ThemeContext, {
+                            value: () => properties.theme,
+                            get children() {
+                                return [
+                                    createComponent(DocumentTheme, {}),
+                                    createComponent(ViewErrored, {
+                                        failure: ViewState.report(thrown()),
+                                        retry: reset,
+                                    }),
+                                ];
+                            },
                         }),
                     get children() {
                         return style();

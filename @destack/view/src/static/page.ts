@@ -14,7 +14,8 @@ import type { ViewMount } from "../page/context.ts";
 import { LOG_PARAMETER } from "../declare/context.ts";
 import { ActionRegistry } from "../page/action.ts";
 import { ViewContent, ViewRoot, type ViewRootProperties } from "../page/mount.ts";
-import { DocumentTheme, ViewDocument } from "./document.tsx";
+import { ViewDocument } from "./document.tsx";
+import { DocumentTheme } from "../page/theme.ts";
 import { IslandContext, IslandPage } from "./island.tsx";
 
 /** A view's page. */

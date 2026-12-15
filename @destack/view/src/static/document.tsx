@@ -1,6 +1,5 @@
 import * as style from "@destack/style";
 import type { JSX } from "@solidjs/web";
-import { createEffect } from "solid-js";
 import {
     AppearanceScript,
     destackFonts,
@@ -46,22 +45,4 @@ export function ViewDocument(properties: ViewDocumentProperties): JSX.Element {
             </body>
         </html>
     );
-}
-
-/** Style the document's root by the theme in the display, for an app rendered into the body. */
-export function DocumentTheme(): JSX.Element {
-    // set the theme's variables on the root as they change, each theme setting the same names
-    const theme = useTheme();
-    const display = useDisplay();
-    const root = document.documentElement.style;
-    createEffect(
-        () => theme().variables(display()),
-        (variables) => {
-            for (const [name, value] of Object.entries(variables)) {
-                root.setProperty(name, value);
-            }
-        },
-    );
-
-    return null;
 }
