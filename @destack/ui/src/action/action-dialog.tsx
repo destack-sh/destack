@@ -221,6 +221,8 @@ interface Asking {
     readonly choices: ReadonlyMap<string, readonly Choice[]>;
     /** What the action runs on, where something says so. */
     readonly target: string | undefined;
+    /** The question it is asked within, shown again once it is answered. */
+    readonly outer: Asking | undefined;
     /** Whether the question is on screen, closing once answered. */
     readonly isOpen: Accessor<boolean>;
     /** Answer the question, cancelled without values. */
@@ -234,8 +236,9 @@ export function ActionDialog(): JSX.Element {
     const locale = useLocale();
     const [asking, setAsking] = createSignal<Asking | undefined>(undefined, { ownedWrite: true });
     onCleanup(() => {
-        // cancel each question on screen, the outer ones after those asked within them
-        for (let current = untrack(asking); current?.isOpen() === true; current = untrack(asking)) {
+        // cancel each question on screen, the outer ones after those asked within them,
+        //  walking the questions themselves since writes stay unseen until the next flush
+        for (let current = untrack(asking); current !== undefined; current = current.outer) {
             current.answer(undefined);
         }
     });
@@ -268,9 +271,11 @@ export function ActionDialog(): JSX.Element {
                 question,
                 choices,
                 target,
+                outer,
                 isOpen: () => !isAnswered() && asking() === shown,
                 answer: (answer) => {
-                    if (untrack(shown.isOpen)) {
+                    // answer once, as only the question on top shows
+                    if (!untrack(isAnswered)) {
                         setAnswered(true);
                         if (outer !== undefined) {
                             setAsking(outer);
