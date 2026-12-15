@@ -1,4 +1,9 @@
+import { AccessContext } from "@destack/access";
+import { type TokenVerifier } from "@destack/access/token";
+import { McpServer } from "@destack/mcp";
+import { MCP_PATH, MCP_READONLY_PATH, StreamableHttp } from "@destack/mcp/http";
 import { InstallationOrigin, type UniverseLink, UniverseOrigin } from "@destack/account/address";
+import { UniverseMcpBackend } from "./mcp.ts";
 import { Directory, Issuer, Session } from "@destack/account/client";
 import { defineDatabase, defineTable, eq, text } from "@destack/db";
 import {
@@ -179,6 +184,8 @@ export class Universe implements AsyncDisposable {
     readonly #exchanger: Issuer;
     /** Sends to other origins, and to the universe's own in process. */
     readonly #send: Fetch;
+    /** Verifies access tokens issued by this universe. */
+    readonly #verifier: TokenVerifier;
 
     /** Create a started universe. */
     private constructor(started: {
@@ -194,6 +201,7 @@ export class Universe implements AsyncDisposable {
         readonly publishers: DisposableStack;
         readonly exchanger: Issuer;
         readonly send: Fetch;
+        readonly verifier: TokenVerifier;
     }) {
         // set the fields
         this.origin = started.origin;
@@ -208,6 +216,7 @@ export class Universe implements AsyncDisposable {
         this.#publishers = started.publishers;
         this.#exchanger = started.exchanger;
         this.#send = started.send;
+        this.#verifier = started.verifier;
     }
 
     /** Migrate the universe's database to this release, then start its packages over it. */
@@ -527,6 +536,7 @@ export class Universe implements AsyncDisposable {
             publishers: following,
             exchanger,
             send: identity.send,
+            verifier,
         });
         serving.resolve(universe);
 
@@ -567,6 +577,8 @@ export class Universe implements AsyncDisposable {
             return this.#serveNpm(request);
         } else if (path === "schema") {
             return this.#schema();
+        } else if (path === "mcp") {
+            return this.#serveMcp(request);
         }
 
         // answer the package mounted at the path, nothing elsewhere
@@ -649,6 +661,50 @@ export class Universe implements AsyncDisposable {
                 headers: { "content-type": "application/schema+json", "cache-control": "no-cache" },
             }),
         );
+    }
+
+    /** Serve universe-level MCP Streamable HTTP and RFC 9728 metadata. */
+    #serveMcp(request: Request): Promise<Response> {
+        const http = new StreamableHttp({
+            authorizationServers: [this.origin.issuer],
+            authenticate: async (incoming, { isReadOnly }) => {
+                // verify the caller's Bearer token for this universe MCP endpoint
+                const token = Bearer.token(incoming.headers.get("authorization"));
+                if (token === undefined) {
+                    return undefined;
+                }
+                const mcpPath = isReadOnly ? MCP_READONLY_PATH : MCP_PATH;
+                const now = this.store.environment.clock.now();
+                const authentication = await AccountAuthentication.bearer(
+                    incoming,
+                    this.#verifier,
+                    {
+                        audience: accountPackage.id,
+                        now,
+                        resource: [
+                            PackageId.resource(accountPackage.id),
+                            `${new URL(incoming.url).origin}${mcpPath}`,
+                        ],
+                    },
+                );
+                if (authentication === undefined) {
+                    return undefined;
+                }
+                const caller = AccessContext.of(authentication.caller, now);
+                const backend = new UniverseMcpBackend({
+                    store: this.store,
+                    exchanger: this.#exchanger,
+                    send: this.#send,
+                    caller,
+                    token,
+                    isReadOnly,
+                });
+
+                return new McpServer(backend, { isReadOnly });
+            },
+        });
+
+        return http.fetch(request);
     }
 
     /** Redirect an app link to its installation, or forward a repository link to its registry. */

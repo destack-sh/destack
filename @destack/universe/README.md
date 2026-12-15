@@ -8,7 +8,7 @@ Run a universe: the account, object, setting and universe packages over one stor
 You start a universe, serve requests at its origin, and apply its definition.
 
 1. **Definitions**: declare a universe's regions and platform organization as a `UniverseDefinition`.
-2. **Servers**: start a `Universe` with its `UniverseOptions`, and serve requests at its origin.
+2. **Servers**: start a `Universe` with its `UniverseOptions`, and serve requests (including `/mcp` and `/mcp/readonly`) at its origin.
 
 For example, this is how you start a universe, serve a request, and wait for its background work.
 
