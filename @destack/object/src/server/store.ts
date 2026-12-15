@@ -168,6 +168,7 @@ import type { ResourceControllerOptions } from "./provisioned.ts";
 import { ObjectConnectionState, ObjectRemote, type Signer } from "../replica/remote.ts";
 import { Observable } from "../client/observable.ts";
 import { Outbox, type OutboxOptions } from "./outbox.ts";
+import { ACTION_KIND } from "../declare/description.ts";
 import { TrackedHistory } from "./tracked.ts";
 import { Settlement } from "./settlement.ts";
 import { TelemetryScope } from "@destack/telemetry";
@@ -568,6 +569,18 @@ export class ObjectStore {
     #search: SearchIndex | undefined;
     /** Tables confirmed empty at their current commit version, avoiding repeated scans. */
     readonly #emptyTables = new Map<string, number>();
+    /** Cached map of served and dependency builds by digest for the current catalog. */
+    #buildsCache:
+        | { readonly catalog: Catalog; readonly builds: Promise<Map<Digest, BuildReader>> }
+        | undefined;
+    /** Cached store descriptions by protocol for the current catalog. */
+    #describeCache:
+        | { readonly catalog: Catalog; readonly byProtocol: Map<string, Promise<StoreDescription>> }
+        | undefined;
+    /** Cached declarations of each content-addressed build, read once per digest. */
+    readonly #buildDeclarations = new Map<Digest, Promise<readonly graph.Declaration[]>>();
+    /** Cached distinct object types each build declares actions on, computed once per digest. */
+    readonly #buildActionTargets = new Map<Digest, Promise<ObjectTypeReference[]>>();
     /** The memory store with the served ephemeral objects. */
     readonly ephemeral: EphemeralStorage | undefined;
     /** Open a principal's live link for one of its streams, absent without links. */
@@ -1195,22 +1208,46 @@ export class ObjectStore {
     }
 
     /** Describe the packages the store serves with their builds, a protocol's alone when given. */
-    async describe(protocol?: string): Promise<StoreDescription> {
+    describe(protocol?: string): Promise<StoreDescription> {
+        // reuse the description for the current immutable catalog and protocol
+        const catalog = this.#catalog;
+        if (this.#describeCache?.catalog !== catalog) {
+            this.#describeCache = { catalog, byProtocol: new Map() };
+        }
+        const key = protocol ?? "";
+        const cached = this.#describeCache.byProtocol.get(key);
+        if (cached !== undefined) {
+            return cached;
+        }
+        const pending = this.#describe(protocol);
+        this.#describeCache.byProtocol.set(key, pending);
+
+        return pending;
+    }
+
+    /** Compute the description of the packages the store serves for the current catalog. */
+    async #describe(protocol?: string): Promise<StoreDescription> {
         // describe each served package by its build, at its installation or as a builtin
         const served = await Promise.all(
-            this.#catalog.served.map(async (entry) => ({
-                packageId: entry.package.id,
-                scope: entry.server?.scope ?? this.principal.id,
-                installation:
-                    entry.server === undefined
-                        ? null
-                        : { id: entry.server.installation, name: entry.server.name },
-                build: await ObjectStore.#build(entry.source).digest(),
-                types: entry.objects
-                    .filter((type) => type.listing !== undefined)
-                    .filter((type) => protocol === undefined || type.package.id === protocol)
-                    .map((type) => ObjectTypeEntry.of(type)),
-            })),
+            this.#catalog.served.map(async (entry) => {
+                const reader = ObjectStore.#build(entry.source);
+                const build = await reader.digest();
+
+                return {
+                    packageId: entry.package.id,
+                    scope: entry.server?.scope ?? this.principal.id,
+                    installation:
+                        entry.server === undefined
+                            ? null
+                            : { id: entry.server.installation, name: entry.server.name },
+                    build,
+                    types: entry.objects
+                        .filter((type) => type.listing !== undefined)
+                        .filter((type) => protocol === undefined || type.package.id === protocol)
+                        .map((type) => ObjectTypeEntry.of(type)),
+                    actions: await this.#actionTargets(build, reader),
+                };
+            }),
         );
 
         // describe each isolated installation serving no package here, such as one shipping views alone
@@ -1218,26 +1255,36 @@ export class ObjectStore {
         const unserved = await Promise.all(
             this.#catalog.isolates
                 .filter((isolate) => !described.has(isolate.server.installation))
-                .map(async ({ server }) => ({
-                    packageId: BuildManifest.package(server.build.manifest).id,
-                    scope: server.scope,
-                    installation: { id: server.installation, name: server.name },
-                    build: await server.build.digest(),
-                    types: [],
-                })),
+                .map(async ({ server }) => {
+                    const build = await server.build.digest();
+
+                    return {
+                        packageId: BuildManifest.package(server.build.manifest).id,
+                        scope: server.scope,
+                        installation: { id: server.installation, name: server.name },
+                        build,
+                        types: [],
+                        actions: await this.#actionTargets(build, server.build),
+                    };
+                }),
         );
 
         // describe each dependency package once, such as a library that declares settings
         const listed = new Set([...served, ...unserved].map((each) => each.build));
         const dependencies = await this.#dependencies();
         const libraries = await Promise.all(
-            dependencies.map(async (build) => ({
-                packageId: BuildManifest.package(build.manifest).id,
-                scope: this.principal.id,
-                installation: null,
-                build: await build.digest(),
-                types: [],
-            })),
+            dependencies.map(async (reader) => {
+                const build = await reader.digest();
+
+                return {
+                    packageId: BuildManifest.package(reader.manifest).id,
+                    scope: this.principal.id,
+                    installation: null,
+                    build,
+                    types: [],
+                    actions: await this.#actionTargets(build, reader),
+                };
+            }),
         );
         const unlisted = libraries.filter(
             (each, index) =>
@@ -1254,20 +1301,64 @@ export class ObjectStore {
         return { digest, packages };
     }
 
-    /** Map the served builds and their dependency builds by digest. */
-    async #builds(): Promise<Map<Digest, BuildReader>> {
-        // digest each served package, isolate and dependency build
-        const sources = [
-            ...this.#catalog.served.map((entry) => entry.source),
-            ...this.#catalog.isolates,
-        ];
-        const builds = [
-            ...sources.map((source) => ObjectStore.#build(source)),
-            ...(await this.#dependencies()),
-        ];
-        const digests = await Promise.all(builds.map((build) => build.digest()));
+    /** Map the served builds and their dependency builds by digest, cached per catalog. */
+    #builds(): Promise<Map<Digest, BuildReader>> {
+        // reuse the build map for the current immutable catalog
+        const catalog = this.#catalog;
+        if (this.#buildsCache?.catalog === catalog) {
+            return this.#buildsCache.builds;
+        }
+        const builds = (async () => {
+            // digest each served package, isolate and dependency build once per catalog
+            const sources = [...catalog.served.map((entry) => entry.source), ...catalog.isolates];
+            const opened = [
+                ...sources.map((source) => ObjectStore.#build(source)),
+                ...(await this.#dependencies()),
+            ];
+            const digests = await Promise.all(opened.map((build) => build.digest()));
 
-        return new Map(digests.map((digest, index) => [digest, nth(builds, index)]));
+            return new Map(digests.map((digest, index) => [digest, nth(opened, index)]));
+        })();
+        this.#buildsCache = { catalog, builds };
+
+        return builds;
+    }
+
+    /** Read all declarations of one content-addressed build, cached per digest. */
+    #readBuildDeclarations(
+        build: Digest,
+        reader: BuildReader,
+    ): Promise<readonly graph.Declaration[]> {
+        let cached = this.#buildDeclarations.get(build);
+        if (cached === undefined) {
+            cached = reader.declarations();
+            this.#buildDeclarations.set(build, cached);
+        }
+
+        return cached;
+    }
+
+    /** List the distinct object types a build declares actions on, cached per digest. */
+    #actionTargets(build: Digest, reader: BuildReader): Promise<ObjectTypeReference[]> {
+        let cached = this.#buildActionTargets.get(build);
+        if (cached === undefined) {
+            cached = this.#readBuildDeclarations(build, reader).then((declarations) => {
+                // extract distinct target object types from declared actions
+                const targets = new Map<string, ObjectTypeReference>();
+                for (const declared of ACTION_KIND.select(declarations)) {
+                    const target = declared.description.call;
+                    if (target !== undefined) {
+                        const reference = { packageId: target.packageId, type: target.type };
+                        targets.set(ObjectTypeReference.key(reference), reference);
+                    }
+                }
+
+                return [...targets.values()];
+            });
+            this.#buildActionTargets.set(build, cached);
+        }
+
+        return cached;
     }
 
     /** Read the dependency builds of each served package and isolate. */
@@ -1629,7 +1720,7 @@ export class ObjectStore {
         }
 
         // keep its declarations of the kind
-        const declarations = await reader.declarations();
+        const declarations = await this.#readBuildDeclarations(build, reader);
 
         return declarations.filter(
             (declared) =>
@@ -5363,7 +5454,9 @@ export class ObjectStore {
         // build the call on the served type, a creation identified, hiding a refused target the caller cannot see
         const { prepared, from, writerId, requestId } = options;
         const writes = transaction.changes.writes("every");
-        const earlier = object.text.length === 0 ? undefined : new Set(transaction.changes.changes);
+        const textWrites =
+            object.text.length === 0 ? 0 : transaction.changes.writes([textChunkTable]);
+        const earlierText = textWrites === 0 ? undefined : new Set(transaction.changes.changes);
         const { context, method, scope, targetId } = await this.#context(
             transaction,
             authorization,
@@ -5438,11 +5531,14 @@ export class ObjectStore {
         );
         const id = targetId ?? Method.resultId(executed);
         if (method.mutates && id !== undefined) {
-            const changes =
-                earlier === undefined
-                    ? []
-                    : transaction.changes.changes.filter((change) => !earlier.has(change));
-            await ObjectStore.#change(object, context.with({ id }), from, changes);
+            const hasTextWrites =
+                object.text.length > 0 && transaction.changes.writes([textChunkTable]) > textWrites;
+            const textChanges = !hasTextWrites
+                ? []
+                : earlierText === undefined
+                  ? transaction.changes.changes
+                  : transaction.changes.changes.filter((change) => !earlierText.has(change));
+            await ObjectStore.#change(object, context.with({ id }), from, textChanges);
         }
         this.#record(
             transaction,
@@ -5736,7 +5832,7 @@ export class ObjectStore {
         object: ObjectType,
         context: MethodCall,
         from: LogPosition | undefined,
-        changes: readonly RowChange[],
+        textChanges: readonly RowChange[],
     ): Promise<void> {
         // skip objects without history or texts
         const history = object.definition.tracked;
@@ -5744,11 +5840,9 @@ export class ObjectStore {
             return;
         }
 
-        // take the object's last row the call wrote, else read it after a write of its texts alone
+        // take the object's row written in this transaction, else read it after a write of its texts alone
         const id = present(context.id, "the changed object");
-        const isObjectRow = (change: RowChange) =>
-            change.table === object.table && (change.after ?? change.before)?.["id"] === id;
-        const written = changes.findLast(isObjectRow);
+        const written = context.transaction.changes.change(object.table, { id });
         const after =
             written === undefined
                 ? context.target !== undefined &&
@@ -5767,9 +5861,15 @@ export class ObjectStore {
         // list the fields the call changed: its row's and its texts'
         const before: Row | undefined = context.target;
         const reference = object.reference(context.scope, id);
-        const fields = [
-            ...new Set([...object.changed(before, after), ...Chunk.fields(reference, changes)]),
-        ];
+        const fields =
+            textChanges.length === 0
+                ? object.changed(before, after)
+                : [
+                      ...new Set([
+                          ...object.changed(before, after),
+                          ...Chunk.fields(reference, textChanges),
+                      ]),
+                  ];
 
         // advance the object's revision when the call wrote its texts alone
         const isRowWritten =
@@ -5787,7 +5887,7 @@ export class ObjectStore {
         // record the change in the object's history
         if (history !== undefined) {
             const recorded = present(from, "the log position before a tracked call");
-            const isCreated = changes.find(isObjectRow)?.before === null;
+            const isCreated = written?.before === null;
             await TrackedHistory.record(history, context, reference, fields, recorded, isCreated);
         }
     }

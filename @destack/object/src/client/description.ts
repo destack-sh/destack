@@ -111,10 +111,17 @@ export class ObjectStoreDescription {
 
     /** List the actions every served package declares that call a type's methods, on that type. */
     async actions(type: ObjectType): Promise<Action[]> {
-        // take the actions on the type, and the types of the objects their inputs take
+        // read only the packages whose build declares actions targeting this type
         const { packageId, type: name } = type.typeReference;
+        const relevant = this.packages.filter(
+            (implementation) =>
+                implementation.actions === undefined ||
+                implementation.actions.some(
+                    (target) => target.packageId === packageId && target.type === name,
+                ),
+        );
         const listed = await Promise.all(
-            this.packages.map((implementation) => this.declarations(implementation, ACTION_KIND)),
+            relevant.map((implementation) => this.declarations(implementation, ACTION_KIND)),
         );
         const declared = listed
             .flat()

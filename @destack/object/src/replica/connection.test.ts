@@ -571,7 +571,6 @@ test("list and describe types lazily", async () => {
     // declare the notebook twice from one description, and read its package's actions twice
     const first = await listed.type(entry);
     const again = await listed.type(entry);
-    const served = present(listed.packages[0], "the notes package");
     await listed.actions(first);
     await listed.actions(first);
     expect({
@@ -582,9 +581,9 @@ test("list and describe types lazily", async () => {
         described: ObjectDescription.of(first),
     }).toEqual({
         entry: ObjectTypeEntry.of(notebook),
-        // describe the one type once, and read the build's actions once, none beside its object types
+        // describe the one type once, and skip reading builds that declare no actions on it
         asked: [1],
-        builds: [{ build: served.build, kind: "action", returned: [] }],
+        builds: [],
         isSame: true,
         described: ObjectDescription.of(notebook),
     });

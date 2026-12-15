@@ -1221,6 +1221,7 @@ test("describe a view-only installation", async () => {
         installation: { id: installed.installation, name: installed.name },
         build: await installed.build.digest(),
         types: [],
+        actions: [],
     });
 });
 
