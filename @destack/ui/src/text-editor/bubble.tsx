@@ -232,7 +232,6 @@ function TextEditorBubbleAddress(): JSX.Element {
     return (
         <Toolbar aria-label={locale().render(t.context("label")`Link`)}>
             <Input
-                autofocus
                 size="sm"
                 type="url"
                 value={href ?? ""}

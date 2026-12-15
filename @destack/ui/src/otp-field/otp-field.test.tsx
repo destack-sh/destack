@@ -82,11 +82,12 @@ test("mark the caret slot", () => {
 });
 
 test("focus an autofocused field once mounted, after the document's first", () => {
-    // spend the document's one autofocus on an earlier input, then mount a code field asking for it
+    // spend the document's one autofocus on an earlier input that then leaves, as a refused code's field does
     const earlier = document.createElement("input");
     earlier.autofocus = true;
     document.body.append(earlier);
     earlier.focus();
+    earlier.remove();
     const container = render(() => (
         <OtpField maxLength={4} autofocus>
             <OtpFieldGroup>
@@ -97,5 +98,4 @@ test("focus an autofocused field once mounted, after the document's first", () =
     flush();
 
     expect(document.activeElement === container.querySelector("input")).toBe(true);
-    earlier.remove();
 });
