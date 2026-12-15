@@ -1255,12 +1255,17 @@ export class Computer implements AsyncDisposable {
             toolchain,
             shutdown: () => stopping.abort(),
         });
+        // shut the telemetry down after the machine
         running = started;
+        cleanup.defer(() => telemetry.shutdown());
         cleanup.use(started);
         cleanup.defer(() => stopping.abort());
 
-        // flush the telemetry before the machine closes, its home's export going through the machine
-        cleanup.defer(() => telemetry.shutdown());
+        // flush and end the home's export before the machine
+        cleanup.defer(() => {
+            running = undefined;
+        });
+        cleanup.defer(() => telemetry.flush());
 
         // note the machine's start and stop in its telemetry
         const note = (event: string, attributes: Readonly<Record<string, number>> = {}) =>
