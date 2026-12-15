@@ -140,7 +140,7 @@ export const Property = {
         // skip reading when no custom properties exist in this database
         if (
             context.execution.transaction.changes.writes([property.table]) === 0 &&
-            (await context.execution.store.isTableEmpty(property.table))
+            (await context.execution.store.isTableEmpty(property.table, context.transaction))
         ) {
             return [];
         }

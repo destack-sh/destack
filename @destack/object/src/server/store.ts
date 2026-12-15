@@ -5516,8 +5516,8 @@ export class ObjectStore {
         );
     }
 
-    /** Report whether a table is confirmed empty at its current commit version. */
-    async isTableEmpty(table: Table): Promise<boolean> {
+    /** Report whether a table is empty in a transaction, cached per commit version. */
+    async isTableEmpty(table: Table, transaction: Transaction): Promise<boolean> {
         // reuse the cached empty check while this table's commit version has not advanced
         const name = table[TABLE].sqlName;
         const { commits } = this.database.state;
@@ -5525,12 +5525,12 @@ export class ObjectStore {
         if (version !== undefined && this.#emptyTables.get(name) === version) {
             return true;
         }
-        const rows = await this.database.select().from(table).limit(1);
-        if (rows.length === 0 && version !== undefined) {
+        const row = await transaction.read(table).findFirst({});
+        if (row === undefined && version !== undefined) {
             this.#emptyTables.set(name, version);
         }
 
-        return rows.length === 0;
+        return row === undefined;
     }
 
     /** Redact and encode a call's result: a value, an object page, or an object with its texts. */
@@ -5604,7 +5604,7 @@ export class ObjectStore {
                 object.text.length > 0 &&
                 authorization.transaction.changes.writes([textChunkTable]) === 0 &&
                 ((method.kind === "create" && method.onConflict === undefined) ||
-                    (await this.isTableEmpty(textChunkTable)));
+                    (await this.isTableEmpty(textChunkTable, authorization.transaction)));
             const texts =
                 object.text.length === 0
                     ? undefined
