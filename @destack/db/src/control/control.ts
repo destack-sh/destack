@@ -339,6 +339,8 @@ export class ControlLoop {
     readonly database: DatabaseConnection;
     /** The stored conditions of matching watches, compiled by table and JSON. */
     readonly #conditions = new Map<string, Match>();
+    /** Tables confirmed empty at a commit version, avoiding repeated scans of empty tables. */
+    readonly #emptyTables = new Map<string, number>();
     /** The job sets, each with its jobs. */
     #sets = new Map<ControllerSet, readonly Job[]>();
     /** Settles after the first listing. */
@@ -1541,8 +1543,16 @@ export class ControlLoop {
             readonly where?: Condition;
         },
     ): Promise<readonly KeyFields[]> {
-        // take the images the watch reads
+        // take the images the watch reads, skipping tables confirmed empty at their current version
         const { fields: keyFields, table } = job;
+        const tableName = table[TABLE].sqlName;
+        const { commits } = this.database.state;
+        const tableVersion = commits.isVersioned(tableName)
+            ? commits.versions([tableName])[0]
+            : undefined;
+        if (tableVersion !== undefined && this.#emptyTables.get(tableName) === tableVersion) {
+            return [];
+        }
         const images = ControlLoop.#images(watch, change);
         let rows = images;
 
@@ -1586,6 +1596,15 @@ export class ControlLoop {
             isKeyed || matched.length === 0
                 ? matched
                 : await this.#equal(table, matched, job.where);
+        if (
+            !isKeyed &&
+            matched.length > 0 &&
+            keyed.length === 0 &&
+            tableVersion !== undefined &&
+            (await this.database.select().from(table).limit(1)).length === 0
+        ) {
+            this.#emptyTables.set(tableName, tableVersion);
+        }
         const keys = keyed.map((row) =>
             KEY_FIELDS.parse(
                 Object.fromEntries(
