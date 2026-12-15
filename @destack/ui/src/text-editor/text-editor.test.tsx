@@ -1,6 +1,6 @@
 import { Keyboard, Localization } from "@destack/locale";
 import { present } from "@destack/schema";
-import { expect, test } from "@destack/test";
+import { expect, test, vi } from "@destack/test";
 import { ActionRegistry, flush } from "@destack/view";
 import { render, stubPopovers, wait } from "@destack/view/test";
 import { turnBlock } from "./actions.ts";
@@ -47,14 +47,20 @@ function caret(): { readonly text: string | null; readonly offset: number } {
     };
 }
 
-/** Put the caret at an offset into the first text node with some text. */
-function caretAt(content: HTMLElement, text: string, offset: number): void {
+/** Find the first text node in an element with exact text. */
+function findTextNode(content: HTMLElement, text: string): Node {
     const walker = document.createTreeWalker(content, NodeFilter.SHOW_TEXT);
     let node = walker.nextNode();
     while (node !== null && node.textContent !== text) {
         node = walker.nextNode();
     }
-    document.getSelection()?.collapse(present(node, `the text '${text}'`), offset);
+
+    return present(node, `the text '${text}'`);
+}
+
+/** Put the caret at an offset into the first text node with some text. */
+function caretAt(content: HTMLElement, text: string, offset: number): void {
+    document.getSelection()?.collapse(findTextNode(content, text), offset);
 }
 
 /** Press a key on an element, then wait for the render. */
@@ -428,5 +434,44 @@ test("select, move and remove blocks", () => {
             ["Pick a date", "Book the venue"],
         ],
         [0, []],
+    ]);
+});
+
+test("select across paragraphs without cloning DOM or resetting selection", () => {
+    // focus the plan editor and drag a DOM selection from the first paragraph into the todo
+    stubPopovers();
+    const { container } = render(textEditorPlan);
+    const content = contentOf(container);
+    content.focus();
+    const selection = present(document.getSelection(), "the document selection");
+    const first = findTextNode(content, "Ship the ");
+    const second = findTextNode(content, "Pick a date");
+
+    // spy on Range.cloneContents and Selection.setBaseAndExtent during DOM selection changes
+    const cloneSpy = vi.spyOn(Range.prototype, "cloneContents");
+    const resetSpy = vi.spyOn(selection, "setBaseAndExtent");
+    try {
+        for (let offset = 1; offset <= 6; offset += 1) {
+            selection.setBaseAndExtent(first, 5, second, offset);
+            resetSpy.mockClear();
+            document.dispatchEvent(new Event("selectionchange"));
+            flush();
+        }
+    } finally {
+        cloneSpy.mockRestore();
+        resetSpy.mockRestore();
+    }
+
+    // replace the dragged range to verify offsets across lines matched
+    input(content, "insertText", "X");
+
+    expect([
+        cloneSpy.mock.calls.length,
+        resetSpy.mock.calls.length,
+        texts(content, "[data-line]:not([data-type=embed])"),
+    ]).toEqual([
+        0,
+        0,
+        ["Launch plan", "Ship X date", "Book the venue", "Small and early beats big and late."],
     ]);
 });

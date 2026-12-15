@@ -174,6 +174,14 @@ export function TextEditorContent(properties: TextEditorContentProperties): JSX.
         | { readonly from: number; readonly to: number; readonly isTargeted: boolean }
         | undefined;
     let shown = editor.state.selected();
+    let synced:
+        | {
+              readonly element: HTMLElement;
+              readonly selection: typeof shown;
+              readonly lines: readonly TextLine[];
+              readonly redrawn: ReturnType<typeof redrawn>;
+          }
+        | undefined;
     const follow = () => {
         // read the DOM selection, except while composing
         //  or while the DOM selection is older than the text's
@@ -202,6 +210,12 @@ export function TextEditorContent(properties: TextEditorContentProperties): JSX.
         if (anchor !== placed.anchor || head !== placed.head) {
             editor.state.select(anchor, head);
             shown = editor.state.selected();
+            synced = {
+                element,
+                selection: shown,
+                lines: untrack(editor.lines),
+                redrawn: untrack(redrawn),
+            };
         }
     };
     createEffect(
@@ -211,10 +225,21 @@ export function TextEditorContent(properties: TextEditorContentProperties): JSX.
             selection: editor.selection(),
             redrawn: redrawn(),
         }),
-        ({ element, selection }) => {
+        ({ element, lines, selection, redrawn: currentRedrawn }) => {
             // show the selection in the DOM only while focused
             //  with a caret at the head while blocks are selected
             shown = selection;
+            const matched = synced;
+            synced = undefined;
+            if (
+                matched !== undefined &&
+                matched.element === element &&
+                matched.lines === lines &&
+                matched.redrawn === currentRedrawn &&
+                TextRange.isSame(matched.selection, selection)
+            ) {
+                return;
+            }
             const document = element?.ownerDocument;
             if (element === undefined || !element.contains(document?.activeElement ?? null)) {
                 return;
@@ -576,6 +601,9 @@ export function TextEditorContent(properties: TextEditorContentProperties): JSX.
         page.addEventListener("pointercancel", () => stopping.abort(), { signal });
     };
 
+    // track block selection as a boolean so text selection changes do not restyle the content
+    const isBlocking = createMemo(() => editor.selection().kind !== "text");
+
     // render the rich text for editing
     return (
         <Text
@@ -596,7 +624,7 @@ export function TextEditorContent(properties: TextEditorContentProperties): JSX.
             aria-multiline="true"
             xstyle={[
                 styles.content,
-                editor.selection().kind !== "text" && styles.blocking,
+                isBlocking() && styles.blocking,
                 contentMarker,
                 properties.xstyle,
             ]}

@@ -524,15 +524,8 @@ export class TextEditorState {
         }
         const start = this.state.start(nth(this.state.current(), index));
 
-        // count characters and nodes up to the point
-        const range = root.ownerDocument.createRange();
-        range.setStart(lineElement, 0);
-        range.setEnd(node, offset);
-        if (range.collapsed && !lineElement.contains(node)) {
-            return start + countOf(lineElement);
-        }
-
-        return start + countOf(range.cloneContents());
+        // count characters and nodes up to the point without cloning the DOM
+        return start + countTo(lineElement, node, offset);
     }
 
     /** Measure the box of the text between two offsets. */
@@ -687,6 +680,76 @@ function countOf(content: Node): number {
             count + (each.nodeType === Node.TEXT_NODE ? (each.textContent?.length ?? 0) : 1),
         0,
     );
+}
+
+/** Count characters and inline nodes in a line element up to a DOM point. */
+function countTo(lineElement: HTMLElement, node: Node, offset: number): number {
+    // handle points outside the line element, including ancestor containers
+    if (!lineElement.contains(node)) {
+        if (node.contains(lineElement)) {
+            let child: Node = lineElement;
+            while (child.parentNode !== node && child.parentNode !== null) {
+                child = child.parentNode;
+            }
+            const index = Array.prototype.indexOf.call(node.childNodes, child);
+
+            return offset > index ? countOf(lineElement) : 0;
+        }
+        const position = lineElement.compareDocumentPosition(node);
+
+        return (position & Node.DOCUMENT_POSITION_FOLLOWING) !== 0 ? countOf(lineElement) : 0;
+    }
+
+    // walk the line's DOM tree directly without cloning
+    let count = 0;
+    const walk = (current: Node): boolean => {
+        // stop at a target text node and add its prefix length
+        if (current.nodeType === Node.TEXT_NODE) {
+            if (current === node) {
+                count += Math.min(offset, current.textContent?.length ?? 0);
+
+                return true;
+            }
+            count += current.textContent?.length ?? 0;
+
+            return false;
+        }
+
+        // skip decorations and nested lines
+        if (current instanceof HTMLElement && current !== lineElement) {
+            if (
+                current.dataset["decoration"] !== undefined ||
+                current.dataset["line"] !== undefined
+            ) {
+                return current === node || current.contains(node);
+            }
+
+            // count an inline node as one and stop if the point is inside it
+            if (current.dataset["node"] !== undefined) {
+                if (current === node && offset === 0) {
+                    return true;
+                }
+                count += 1;
+
+                return current === node || current.contains(node);
+            }
+        }
+
+        // descend into children, stopping at the target element's child offset
+        const children = current.childNodes;
+        const limit = current === node ? Math.min(offset, children.length) : children.length;
+        for (let index = 0; index < limit; index += 1) {
+            const child = children[index];
+            if (child !== undefined && walk(child)) {
+                return true;
+            }
+        }
+
+        return current === node;
+    };
+    walk(lineElement);
+
+    return count;
 }
 
 /** List the text nodes and inline nodes of content, without decorations. */
