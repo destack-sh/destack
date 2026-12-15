@@ -35,6 +35,15 @@ const SHAPE = schema
     .meta({ id: "icon.name", title: "Icon" });
 
 /** An icon, checked by its name's shape so its schema stays small as the catalog grows. */
-export const IconName: schema.Schema<IconName> =
+export const IconName = Object.assign(
     // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- authors name catalog icons, data may name a newer catalog's
-    SHAPE as schema.Schema<IconName>;
+    SHAPE as schema.Schema<IconName>,
+    {
+        /** Report whether two names are of one icon, a package's own by its package and name. */
+        isSame(one: IconName, other: IconName): boolean {
+            return typeof one === "string" || typeof other === "string"
+                ? one === other
+                : one.package === other.package && one.name === other.name;
+        },
+    },
+);
