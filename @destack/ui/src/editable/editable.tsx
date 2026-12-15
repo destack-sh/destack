@@ -84,7 +84,9 @@ const styles = style.create({
         overflowWrap: "anywhere",
     },
     preview: {
-        whiteSpace: "pre-wrap",
+        whiteSpace: "pre",
+        overflow: "hidden",
+        textOverflow: "ellipsis",
         cursor: { default: "text", ":is([data-disabled])": "default" },
         backgroundColor: {
             default: "transparent",
@@ -92,6 +94,11 @@ const styles = style.create({
             ":is([data-disabled]):hover": "transparent",
         },
         minHeight: "1lh",
+    },
+    // wrap a text with lines as it breaks them
+    lines: {
+        whiteSpace: "pre-wrap",
+        overflow: "visible",
     },
     empty: {
         color: color.mutedForeground,
@@ -431,6 +438,7 @@ export function EditablePreview(
                     state.focus,
                     styles.text,
                     styles.preview,
+                    editable.properties.multiline === true && styles.lines,
                     transition.hover,
                     editable.value() === "" && styles.empty,
                 ],
