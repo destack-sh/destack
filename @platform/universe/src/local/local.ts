@@ -565,7 +565,7 @@ export class LocalUniverse {
         await Promise.all(
             PACKAGES.map(async (name) => {
                 const head = await this.#clone(main.checkout(`/${name}.git`));
-                await this.cli(["publish", head, "--yes"], device);
+                await this.cli(["publish", head, "--yes", "--notarize"], device);
                 this.print("setup", `published ${name}`);
             }),
         );
