@@ -111,11 +111,14 @@ export function useChoice(given: Accessor<ObjectReference>): Accessor<Choice | u
     // follow the object by its reference alone, as a subject's relation is no part of it
     const locale = useLocale();
     const context = useActionContext();
-    const reference = createMemo(() => {
-        const { packageId, type, scope, id } = given();
+    const reference = createMemo(
+        () => {
+            const { packageId, type, scope, id } = given();
 
-        return { packageId, type, scope, id };
-    });
+            return { packageId, type, scope, id };
+        },
+        { equals: (one, other) => ObjectReference.isSame(one, other) },
+    );
     const found = useObject(reference);
 
     // follow the object that titles it, such as a tagging's tag
