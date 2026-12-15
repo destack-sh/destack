@@ -17,7 +17,7 @@ import { DistributionManifest, PackageVersion } from "@destack/package";
 import { WorkerdDistribution } from "@destack/package/workerd";
 import { UNIVERSE_SCHEMA, Universe, UniverseDefinition } from "../universe/index.ts";
 import universePackage from "../package.ts";
-import { WorkerdEnvironment } from "@destack/environment/workerd";
+import { CONNECTING_IP_HEADER, WorkerdEnvironment } from "@destack/environment/workerd";
 
 /** The name of the one object running the universe. */
 const OBJECT_NAME = "universe";
@@ -60,7 +60,7 @@ export class DurableObjectUniverse extends DurableObjectWorkload {
         super(
             state,
             (alarm) => DurableObjectUniverse.#start(bindings, alarm),
-            WorkerdEnvironment.system.clock,
+            WorkerdEnvironment.system,
         );
     }
 
@@ -124,7 +124,7 @@ export class DurableObjectUniverse extends DurableObjectWorkload {
             mail,
             providers: ProviderClients.parse(JSON.parse(bindings.DESTACK_PROVIDERS)),
             blobs: new BucketBlobStorage(files, BLOBS_PREFIX, environment, { kind: "file" }),
-            ipAddress: { ipAddressHeaders: ["cf-connecting-ip"] },
+            ipAddress: { ipAddressHeaders: [CONNECTING_IP_HEADER] },
             environment,
             alarm,
             report: (error) => instruments.captureException(error, { isEscaped: true }),
@@ -142,14 +142,17 @@ export class DurableObjectUniverse extends DurableObjectWorkload {
 export default {
     /** Answer a request in the universe's object, started near its database. */
     async fetch(request: Request, bindings: UniverseBindings): Promise<Response> {
-        // answer in the one object, a thrown failure as a refusal
+        // find the one object
         const id = bindings.INSTANCE.idFromName(OBJECT_NAME);
         const object = bindings.INSTANCE.get(id, { locationHint: bindings.DESTACK_LOCATION });
 
-        return await object
-            .fetch(request)
-            .catch((error: unknown) =>
-                CallError.response(error, WorkerdEnvironment.system.telemetry),
-            );
+        // answer in it within the request's span, a thrown failure as a refusal with its trace
+        const { handler, telemetry } = WorkerdEnvironment.system;
+
+        return await handler.answer(request, WorkerdEnvironment.peer(request), (traced) =>
+            object
+                .fetch(handler.forward(traced))
+                .catch((error: unknown) => CallError.response(error, telemetry)),
+        );
     },
 };
