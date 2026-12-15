@@ -21,6 +21,10 @@ const styles = style.create({
     none: {
         color: color.mutedForeground,
     },
+    // gray an object's title that reads untitled, as an empty value's placeholder is
+    untitled: {
+        color: color.mutedForeground,
+    },
 });
 
 /** The properties of an object's avatar. */
@@ -92,7 +96,14 @@ function Titled(properties: {
 }): JSX.Element {
     const choice = useChoice(() => properties.reference);
 
-    return <span data-slot="object-title">{choice()?.title}</span>;
+    return (
+        <span
+            data-slot="object-title"
+            {...style.attrs(choice()?.isUntitled === true && styles.untitled)}
+        >
+            {choice()?.title}
+        </span>
+    );
 }
 
 /** Follow how an object's type presents it now: its title, icon and color, absent while unread. */

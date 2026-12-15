@@ -1,6 +1,6 @@
 import { creating, Place, type ObjectRow, type ObjectType } from "@destack/object";
 import * as style from "@destack/style";
-import { space } from "@destack/theme/tokens.stylex";
+import { color, space } from "@destack/theme/tokens.stylex";
 import { type JSX, omit, onCleanup, place, Show, useActions, useAppearance } from "@destack/view";
 import { ActionSelect } from "../action/index.ts";
 import { ChoiceIcon } from "../choice-icon/index.ts";
@@ -22,6 +22,10 @@ const styles = style.create({
     title: {
         marginInlineStart: `calc(-1 * ${space[2]})`,
         fontWeight: "inherit",
+    },
+    // gray a title that reads untitled, as an empty value's placeholder is
+    untitled: {
+        color: color.mutedForeground,
     },
     // a value that fills its cell, so an empty one still takes a press
     value: {
@@ -92,7 +96,7 @@ export function ObjectTableTitle(properties: ObjectTableTitleProperties): JSX.El
     return (
         <Button variant="ghost" size="sm" xstyle={styles.title} onClick={() => properties.onOpen()}>
             <ChoiceIcon choice={{ value: properties.row.id, ...face() }} />
-            {face().title}
+            <span {...style.attrs(face().isUntitled && styles.untitled)}>{face().title}</span>
         </Button>
     );
 }

@@ -70,6 +70,10 @@ const styles = style.create({
         textOverflow: "ellipsis",
         whiteSpace: "nowrap",
     },
+    // gray a title that reads untitled, as an empty value's placeholder is
+    untitled: {
+        color: color.mutedForeground,
+    },
     preview: {
         display: "grid",
         gap: space[2],
@@ -217,7 +221,10 @@ export function ObjectChipTitle(): JSX.Element {
     const chip = useObjectChip();
 
     return (
-        <span data-slot="object-chip-title" {...style.attrs(styles.title)}>
+        <span
+            data-slot="object-chip-title"
+            {...style.attrs(styles.title, chip.choice().isUntitled === true && styles.untitled)}
+        >
             {chip.choice().title}
         </span>
     );
