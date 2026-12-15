@@ -147,6 +147,8 @@ import { ACCESS_KINDS, type ObjectStorage, ObjectType } from "../object/object.t
 import { ObjectTypePool, ObjectDescription, type KnownDeclaration } from "../object/description.ts";
 import { ObjectController } from "../object/controller.ts";
 import { Chunk } from "../text/chunk.ts";
+import type { SearchOptions, SearchResult } from "../client/search.ts";
+import { SearchIndex } from "../search/index.ts";
 import { CHUNKS } from "../text/table.ts";
 import { Authorization } from "./authorization.ts";
 import { Reservation } from "../claim/reservation.ts";
@@ -562,6 +564,8 @@ export class ObjectStore {
     readonly feed: dataflow.Feed;
     /** The claim type recording the names of the served objects' unique indexes. */
     readonly directory: UniverseDirectory | undefined;
+    /** The unified space-wide search index, created on first use. */
+    #search: SearchIndex | undefined;
     /** The memory store with the served ephemeral objects. */
     readonly ephemeral: EphemeralStorage | undefined;
     /** Open a principal's live link for one of its streams, absent without links. */
@@ -2397,6 +2401,61 @@ export class ObjectStore {
 
                 return await this.#watch(object, name, called, context);
             }),
+            search: store.search.handler(async ({ input, context }) => {
+                // enter the scope and resolve any explicitly requested object types
+                await this.enter(context, input.scope, false);
+                const types =
+                    input.types === undefined
+                        ? undefined
+                        : input.types
+                              .map((reference) => {
+                                  this.requireProtocolType(context, reference);
+                                  const key = ObjectTypeReference.key(reference);
+
+                                  return this.objects.find(
+                                      (object) =>
+                                          ObjectTypeReference.key(object.typeReference) === key,
+                                  );
+                              })
+                              .filter((object): object is ObjectType => object !== undefined);
+                const result = await this.search(
+                    context.access(input.scope),
+                    input.scope,
+                    input.text,
+                    {
+                        limit: input.limit,
+                        ...(types === undefined ? {} : { types }),
+                        ...(input.typos === undefined ? {} : { typos: input.typos }),
+                        ...(input.creator === undefined ? {} : { creator: input.creator }),
+                        ...(input.parent === undefined ? {} : { parent: input.parent }),
+                        ...(input.updatedAfter === undefined
+                            ? {}
+                            : { updatedAfter: input.updatedAfter }),
+                        ...(input.updatedBefore === undefined
+                            ? {}
+                            : { updatedBefore: input.updatedBefore }),
+                        ...(input.includeArchived === undefined
+                            ? {}
+                            : { includeArchived: input.includeArchived }),
+                        ...(input.includeDeleted === undefined
+                            ? {}
+                            : { includeDeleted: input.includeDeleted }),
+                        ...(input.facets === undefined ? {} : { facets: input.facets }),
+                    },
+                );
+
+                return {
+                    text: result.text,
+                    isCorrected: result.isCorrected,
+                    hits: result.hits.map((hit) => ({
+                        reference: hit.reference,
+                        row: hit.row,
+                        relevance: hit.relevance,
+                        ...(hit.excerpt === undefined ? {} : { excerpt: hit.excerpt }),
+                    })),
+                    ...(result.facets === undefined ? {} : { facets: result.facets }),
+                };
+            }),
             broadcast: store.broadcast.handler(async ({ input, context }) => {
                 // send as the request's caller, in the scope it entered, refusing a type outside its protocol
                 this.requireProtocolType(context, input.object);
@@ -3964,6 +4023,7 @@ export class ObjectStore {
                 ended.abort();
             }
         });
+        tasks.run((running) => this.searchIndex.run(running));
         this.#loop.resolve({ loop, stopping: signal, stopped: waitAborted(ended.signal) });
 
         // update the loop as the jobs change, until it ends
@@ -4216,6 +4276,28 @@ export class ObjectStore {
         const links = await Scope.chain(this.database.snapshot(), scope);
         const chain = [scope, ...links.map((link) => link.object.id)];
         await this.authorizer.waitLive(this.database, chain, subject, signal);
+    }
+
+    /** The space-wide and type-scoped search index over `search_document`. */
+    get searchIndex(): SearchIndex {
+        this.#search ??= new SearchIndex(
+            this.database,
+            this.objects,
+            this.environment.clock,
+            (caller, scope) => this.authorize(Transaction.reading(this.database), scope, caller),
+        );
+
+        return this.#search;
+    }
+
+    /** Search indexed objects in a scope, returning authorized hits in ranked order. */
+    search(
+        caller: AccessContext,
+        scope: string,
+        text: string,
+        options: SearchOptions,
+    ): Promise<SearchResult> {
+        return this.searchIndex.search(caller, scope, text, options);
     }
 
     /** Authorize a caller for work this store serves: an unmoved scope, in its partition. */
@@ -5613,10 +5695,13 @@ export class ObjectStore {
         const written = changes.findLast(isObjectRow);
         const after =
             written === undefined
-                ? await context.transaction.read(object.table).findFirst({ where: { id } })
+                ? context.target !== undefined &&
+                  context.transaction.changes.writes([object.table]) === 0
+                    ? context.target
+                    : await context.transaction.read(object.table).findFirst({ where: { id } })
                 : written.after === null
                   ? undefined
-                  : Row.parse(object.table[TABLE].record(written.after));
+                  : object.table[TABLE].record(written.after);
 
         // skip an object the call removed
         if (after === undefined) {

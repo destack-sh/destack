@@ -20,7 +20,7 @@ import {
     type TextSpan,
 } from "../sequence/index.ts";
 import { counter } from "../trait/numbered.ts";
-import { textChunkTable, runEntry, textNodeTable, textRunTable } from "./table.ts";
+import { textChunkTable, textNodeTable } from "./table.ts";
 
 export { TEXT_READ } from "./policy.ts";
 
@@ -29,6 +29,9 @@ const GRAPHEMES = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
 /** One chunk of a text. */
 type Chunk = RecordImage<typeof textChunkTable>;
+
+/** Who started one run in a chunk and when. */
+type ChunkWriter = Chunk["writers"][string];
 
 /** One node a text field holds, with how many times it holds it. */
 type TextNodeRow = RecordImage<typeof textNodeTable>;
@@ -98,20 +101,16 @@ export const Chunk = {
         field: string,
         elements: readonly TextElement[],
     ): Promise<boolean> {
-        // find each element among its run's chunks
+        // read the field's chunks and check every element in memory
         const parent: Parent = {
             scope: owner.scope,
             parent: owner,
             field,
         };
-        const entries = await seekEntries(view, parent, elements, new Map());
-        const ids = [...new Set(entries.map((entry) => entry.row))];
         const rows =
-            ids.length === 0
+            elements.length === 0
                 ? []
-                : await view
-                      .read(textChunkTable)
-                      .findMany({ where: { ...parent, id: { in: ids } } });
+                : await view.read(textChunkTable).findMany({ where: { ...parent } });
         const pieces = rows.flatMap((row) => row.runs);
 
         return elements.every((element) =>
@@ -222,7 +221,7 @@ export const Chunk = {
         field: string,
         edits: readonly TextEdit[],
     ): Promise<TextEdit[]> {
-        // read the touched chunks, run ownership and mark order counter together
+        // read the field's chunks and mark order counter together
         const owner = context.object;
         const parent: Parent = {
             scope: context.scope,
@@ -230,11 +229,14 @@ export const Chunk = {
             field,
         };
         const marked = edits.filter((edit) => "mark" in edit).length;
-        const [rows, runs, first] = await Promise.all([
-            readTouched(context, parent, edits),
-            context.isPredicted ? [] : startRuns(context, parent, edits),
+        const [allChunks, first] = await Promise.all([
+            readChunks(context, parent),
             !context.isPredicted && marked > 0 ? issueOrders(context, parent, marked) : undefined,
         ]);
+
+        // resolve run writers from loaded chunks and select the contiguous touched slice
+        const writers = resolveWriters(context, allChunks, edits);
+        const { touched, nextAfter } = selectTouched(allChunks, edits, field);
 
         // order the marks at the home, a prediction leaving them last until it does
         let issued = 0;
@@ -250,17 +252,16 @@ export const Chunk = {
 
         // apply each edit
         const allowed = textSchema(owner, field);
-        const { sequence, inverse } = applyEdits(rows, ordered, field, allowed);
+        const { sequence, inverse } = applyEdits(touched, ordered, field, allowed);
 
         // cut the text back into chunks, and count the field's nodes again by the chunks it changed
-        const chunks = await recut(context, parent, rows, sequence);
+        const chunks = recut(context, parent, touched, sequence, writers, nextAfter);
         const nodes = await recount(context, parent, chunks, allowed);
 
-        // write the changed chunks, node counts and new runs
+        // write the changed chunks and node counts
         await context.write(
             ...chunks.map(({ before, after }) => ({ table: textChunkTable, before, after })),
             ...nodes.map(({ before, after }) => ({ table: textNodeTable, before, after })),
-            ...runs.map((after) => ({ table: textRunTable, before: null, after })),
         );
 
         return inverse;
@@ -466,24 +467,6 @@ interface RunEntry {
     readonly start: number;
 }
 
-/** Report whether a run index row has the run entry fields. */
-function isRunEntry(entry: Record<string, unknown>): entry is Record<string, unknown> & RunEntry {
-    return (
-        typeof entry["row"] === "string" &&
-        typeof entry["run"] === "string" &&
-        typeof entry["start"] === "number"
-    );
-}
-
-/** Read a run index row as a run entry. */
-function readRunEntry(entry: Record<string, unknown>): RunEntry {
-    if (!isRunEntry(entry)) {
-        throw new TypeError("run index entry is invalid");
-    }
-
-    return entry;
-}
-
 /** The elements of one run an edit inserts: from its start to before its end. */
 interface Segment {
     /** The offset of the first inserted element in the run. */
@@ -500,148 +483,93 @@ interface ChunkChange {
     readonly after: Chunk | null;
 }
 
-/** Read a text field's chunks in position order, within positions when given. */
-async function readChunks(
-    context: MethodCall,
-    parent: Parent,
-    within: { readonly from: string; readonly to: string } | undefined,
-): Promise<Chunk[]> {
-    const rows = await context.read(textChunkTable).findMany({
-        where: {
-            ...parent,
-            ...(within === undefined ? {} : { position: { gte: within.from, lte: within.to } }),
-        },
-    });
+/** Read a text field's chunks in position order. */
+async function readChunks(context: MethodCall, parent: Parent): Promise<Chunk[]> {
+    const rows = await context.read(textChunkTable).findMany({ where: { ...parent } });
 
     return orderChunks(rows);
 }
 
-/** Start the runs some edits insert into, refusing a run of another writer or text. */
-async function startRuns(
+/** Collect existing run writers from loaded chunks and register runs inserted by edits. */
+function resolveWriters(
     context: MethodCall,
-    parent: Parent,
+    chunks: readonly Chunk[],
     edits: readonly TextEdit[],
-): Promise<RecordImage<typeof textRunTable>[]> {
-    // list the runs the edits insert into
-    const runs = [...new Set(edits.flatMap((edit) => ("insert" in edit ? [edit.run] : [])))];
-    if (runs.length === 0) {
-        return [];
+): Map<string, ChunkWriter> {
+    // gather all existing writers across the field's chunks
+    const writers = new Map<string, ChunkWriter>();
+    for (const chunk of chunks) {
+        for (const [run, info] of Object.entries(chunk.writers)) {
+            if (!writers.has(run)) {
+                writers.set(run, info);
+            }
+        }
+    }
+    if (context.isPredicted) {
+        return writers;
     }
 
-    // refuse a run of the text that another writer started
+    // refuse any inserted run started by another writer, and record new runs
+    const runs = new Set(edits.flatMap((edit) => ("insert" in edit ? [edit.run] : [])));
+    if (runs.size === 0) {
+        return writers;
+    }
     const subject = present(context.caller.subject, "the writer of a text run");
     const writer = Subject.key(Subject.object(subject));
-    const known = await context
-        .read(textRunTable)
-        .findMany({ where: { ...parent, run: { in: runs } } });
-    const taken = known.find((row) => row.writer !== writer);
-    if (taken !== undefined) {
-        throw ObjectError.of(
-            "RUN_INVALID",
-            `run '${taken.run}' is invalid: another writer started it`,
-        );
-    }
-
-    // start the others
-    const started = new Set(known.map((row) => row.run));
-
-    return runs
-        .filter((run) => !started.has(run))
-        .map((run) =>
-            Table.complete(textRunTable, {
-                id: Identifier.create("run", context.environment),
-                ...parent,
-                run,
-                writer,
-                createdAt: context.now,
-            }),
-        );
-}
-
-/** Read the contiguous chunks containing the elements some edits refer to. */
-async function readTouched(
-    context: MethodCall,
-    parent: Parent,
-    edits: readonly TextEdit[],
-): Promise<Chunk[]> {
-    // seek the edited elements and the first chunk in parallel when inserting at the start
-    const { named, inserted, isAtStart } = editedElements(edits);
-    const [entries, first] = await Promise.all([
-        seekEntries(context, parent, named, inserted),
-        isAtStart ? readFirst(context, parent) : [],
-    ]);
-    const ids = holders(entries, named, inserted, parent.field);
-    const missing = ids.filter((id) => !first.some((row) => row.id === id));
-
-    // read the remaining chunks holding those runs
-    const rows =
-        missing.length === 0
-            ? []
-            : await context
-                  .read(textChunkTable)
-                  .findMany({ where: { ...parent, id: { in: missing } } });
-    const found = orderChunks([...rows, ...first]);
-
-    // take one chunk as it is, else read every chunk from the first touched to the last
-    const [from] = found;
-    const to = found.at(-1);
-
-    return found.length <= 1 || from === undefined || to === undefined
-        ? found
-        : readChunks(context, parent, { from: from.position, to: to.position });
-}
-
-/** Read the latest run entry at or before each element and each inserted segment's end. */
-async function seekEntries(
-    view: Pick<Snapshot, "read">,
-    parent: Parent,
-    named: readonly TextElement[],
-    inserted: ReadonlyMap<string, Segment>,
-): Promise<RunEntry[]> {
-    // seek each segment's end, covering the element right before it
-    const seeks = new Map<string, TextElement>();
-    for (const [run, segment] of inserted) {
-        seeks.set(run, { run, offset: segment.end - 1 });
-    }
-    for (const element of named) {
-        const segment = inserted.get(element.run);
-        if (segment === undefined || element.offset !== segment.start - 1) {
-            seeks.set(`${element.run} ${element.offset}`, element);
+    for (const run of runs) {
+        const existing = writers.get(run);
+        if (existing === undefined) {
+            writers.set(run, { writer, createdAt: context.now });
+        } else if (existing.writer !== writer) {
+            throw ObjectError.of(
+                "RUN_INVALID",
+                `run '${run}' is invalid: another writer started it`,
+            );
         }
     }
 
-    // return early when no elements need seeking
-    const targets = [...seeks.values()];
-    if (targets.length === 0) {
-        return [];
+    return writers;
+}
+
+/** Select the touched chunk slice and the position of the chunk after it. */
+function selectTouched(
+    allChunks: readonly Chunk[],
+    edits: readonly TextEdit[],
+    field: string,
+): { readonly touched: Chunk[]; readonly nextAfter: string | undefined } {
+    // build in-memory run entries from the field's chunks and validate edited targets
+    const { named, inserted, isAtStart } = editedElements(edits);
+    const entries: RunEntry[] = [];
+    for (const chunk of allChunks) {
+        for (const piece of chunk.runs) {
+            entries.push({ row: chunk.id, run: piece.run, start: piece.start });
+        }
+    }
+    const ids = new Set(holders(entries, named, inserted, field));
+    if (isAtStart && allChunks[0] !== undefined) {
+        ids.add(allChunks[0].id);
+    }
+    if (ids.size === 0) {
+        return { touched: [], nextAfter: allChunks[0]?.position };
     }
 
-    // seek a single element with limit 1, or batch multiple elements in one query
-    const [single] = targets;
-    const rows =
-        targets.length === 1 && single !== undefined
-            ? await view.read(runEntry).findMany({
-                  where: {
-                      parentId: parent.parent.id,
-                      field: parent.field,
-                      run: single.run,
-                      start: { lte: single.offset },
-                  },
-                  orderBy: { start: "desc" },
-                  limit: 1,
-              })
-            : await view.read(runEntry).findMany({
-                  where: {
-                      parentId: parent.parent.id,
-                      field: parent.field,
-                      OR: targets.map((element) => ({
-                          run: element.run,
-                          start: { lte: element.offset },
-                      })),
-                  },
-              });
+    // take the contiguous range from the first touched chunk to the last
+    let firstIndex = -1;
+    let lastIndex = -1;
+    for (let index = 0; index < allChunks.length; index++) {
+        const chunk = allChunks[index];
+        if (chunk !== undefined && ids.has(chunk.id)) {
+            if (firstIndex === -1) {
+                firstIndex = index;
+            }
+            lastIndex = index;
+        }
+    }
 
-    return rows.map((row) => readRunEntry(row));
+    return {
+        touched: allChunks.slice(firstIndex, lastIndex + 1),
+        nextAfter: allChunks[lastIndex + 1]?.position,
+    };
 }
 
 /** Choose the chunks holding some elements. */
@@ -727,13 +655,6 @@ function editedElements(edits: readonly TextEdit[]): {
     }
 
     return { named, inserted, isAtStart };
-}
-
-/** Read a text field's first chunk, none for an empty field. */
-async function readFirst(context: MethodCall, parent: Parent): Promise<Chunk[]> {
-    return context
-        .read(textChunkTable)
-        .findMany({ where: { ...parent }, orderBy: { position: "asc" }, limit: 1 });
 }
 
 /** Apply edits to a text, collecting the edits inverting them in reverse order. */
@@ -893,12 +814,14 @@ function textSchema(owner: ObjectType, field: string): TextSchema {
 }
 
 /** Cut an edited text back into chunk rows. */
-async function recut(
+function recut(
     context: MethodCall,
     parent: Parent,
     rows: readonly Chunk[],
     edited: TextSequence,
-): Promise<ChunkChange[]> {
+    writers: ReadonlyMap<string, ChunkWriter>,
+    nextAfter: string | undefined,
+): ChunkChange[] {
     // lay the edited text out in the rows' sections
     const sections = TextRope.layout(
         edited,
@@ -912,27 +835,21 @@ async function recut(
         if (current !== undefined) {
             laid.push({
                 before: current,
-                after: { ...current, ...chunkColumns(first) },
+                after: { ...current, ...chunkColumns(first, writers) },
             });
         }
 
         // place new chunks between this one and the next
         const groups = current === undefined ? [first, ...rest] : rest;
         let before = current?.position;
-        const isLast = index + 1 >= rows.length && !context.isPredicted;
-        let after: string | undefined;
-        if (groups.length > 0) {
-            after = isLast
-                ? await nextPosition(context, parent, current?.position)
-                : rows[index + 1]?.position;
-        }
+        const after = index + 1 >= rows.length ? nextAfter : rows[index + 1]?.position;
         for (const group of groups) {
             before = FractionalIndex.between(before, after);
             const created = Table.complete(textChunkTable, {
                 ...parent,
                 id: Identifier.create("chunk", context.environment),
                 position: before,
-                ...chunkColumns(group),
+                ...chunkColumns(group, writers),
             });
             laid.push({ before: null, after: created });
         }
@@ -948,29 +865,11 @@ async function recut(
                 before === null ||
                 after === null ||
                 !JsonValue.equals(before.runs, after.runs) ||
-                !JsonValue.equals(before.marks, after.marks),
+                !JsonValue.equals(before.marks, after.marks) ||
+                !JsonValue.equals(before.writers, after.writers),
         ),
         ...removed,
     ];
-}
-
-/** Read the position of the chunk after one, absent after the last. */
-async function nextPosition(
-    context: MethodCall,
-    parent: Parent,
-    position: string | undefined,
-): Promise<string | undefined> {
-    // take the first chunk after the position
-    if (position === undefined) {
-        return undefined;
-    }
-    const [after] = await context.read(textChunkTable).findMany({
-        where: { ...parent, position: { gt: position } },
-        orderBy: { position: "asc" },
-        limit: 1,
-    });
-
-    return after?.position;
 }
 
 /** Order chunks by position, comparing bytes. */
@@ -978,9 +877,28 @@ function orderChunks<Row extends Pick<Chunk, "position">>(rows: readonly Row[]):
     return rows.toSorted((left, right) => (left.position < right.position ? -1 : 1));
 }
 
-/** Read the stored columns of a chunk's sequence. */
-function chunkColumns(sequence: TextSequence): Pick<Chunk, "runs" | "marks" | "text"> {
-    return { runs: [...sequence.runs], marks: [...sequence.marks], text: sequence.text() };
+/** Read the stored columns of a chunk's sequence, keeping writers for runs present in the chunk. */
+function chunkColumns(
+    sequence: TextSequence,
+    writers: ReadonlyMap<string, ChunkWriter>,
+): Pick<Chunk, "runs" | "marks" | "writers" | "text"> {
+    // keep only writer entries for runs present in this chunk
+    const chunkWriters: Record<string, ChunkWriter> = {};
+    for (const piece of sequence.runs) {
+        if (!Object.hasOwn(chunkWriters, piece.run)) {
+            const writer = writers.get(piece.run);
+            if (writer !== undefined) {
+                chunkWriters[piece.run] = writer;
+            }
+        }
+    }
+
+    return {
+        runs: [...sequence.runs],
+        marks: [...sequence.marks],
+        writers: chunkWriters,
+        text: sequence.text(),
+    };
 }
 
 /** Read the element a chunk starts at. */

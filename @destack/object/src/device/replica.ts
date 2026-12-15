@@ -108,7 +108,8 @@ import { Package } from "../declare/package.ts";
 import type { ClientInspection } from "../client/inspection.ts";
 import type { MemberItem, UnionEntry, UnionOptions } from "../client/union.ts";
 import type { MutationContext, Writer } from "../client/submission.ts";
-import type { SearchOptions, SearchResult } from "../client/search.ts";
+import { SearchProjector } from "../search/projector.ts";
+import type { Hit, SearchOptions, SearchResult } from "../client/search.ts";
 import { Submission } from "../client/submission.ts";
 import { ObjectSource, ObjectCollection, type ObjectClient } from "../client/collection.ts";
 
@@ -1578,25 +1579,53 @@ export class DeviceReplica<
 
     /** Search the objects of some types live, the best and newest first, all for an empty text. */
     $search(text: string, options: SearchOptions): Subscription<SearchResult> {
+        // default to all searchable and presentable types in the scope when types are omitted
+        const resolved =
+            options.types !== undefined
+                ? { ...options, types: options.types }
+                : {
+                      ...options,
+                      types: this.$objects.value.filter((type) => SearchProjector.indexes(type)),
+                  };
+
+        // build the live local/predicted subscription first
+        const local = this.#localSearch(text, resolved);
+        if (
+            resolved.where !== undefined ||
+            this.#connections.connection.value.status !== "online" ||
+            this.#remote.searchStore === undefined
+        ) {
+            return local;
+        }
+
+        // merge full-space server search_document hits with instant local/predicted hits
+        return this.#hybridSearch(local, text, resolved);
+    }
+
+    /** Run the local live search subscription with optional typo correction. */
+    #localSearch(
+        text: string,
+        resolved: SearchOptions & { readonly types: readonly ObjectType[] },
+    ): Subscription<SearchResult> {
         // search the text as it is
-        const search = Subscription.map(this.#search(text, options), (result) => ({
+        const search = Subscription.map(this.#search(text, resolved), (result) => ({
             ...result,
             isCorrected: false,
         }));
-        if (options.typos !== "correct") {
+        if (resolved.typos !== "correct") {
             return search;
         }
 
-        // search as someone most likely meant while the text itself finds nothing
+        // search with typo correction while the text itself finds nothing
         return Subscription.either(
             search,
             ({ hits }) => hits.length === 0,
             async () => {
-                const meant = await this.#meant(text, options);
+                const corrected = await this.#correct(text, resolved);
 
-                return meant === undefined
+                return corrected === undefined
                     ? undefined
-                    : Subscription.map(this.#search(meant, options), (result) => ({
+                    : Subscription.map(this.#search(corrected, resolved), (result) => ({
                           ...result,
                           isCorrected: true,
                       }));
@@ -1604,8 +1633,142 @@ export class DeviceReplica<
         );
     }
 
+    /** Merge instant local/predicted replica hits with full-space server `search_document` hits. */
+    #hybridSearch(
+        local: Subscription<SearchResult>,
+        text: string,
+        resolved: SearchOptions & { readonly types: readonly ObjectType[] },
+    ): Subscription<SearchResult> {
+        // fire the server search in parallel, aborting cleanly on close
+        const aborting = new AbortController();
+        const typesByKey = new Map(
+            resolved.types.map((type) => [sync.ObjectTypeReference.key(type.typeReference), type]),
+        );
+        let remoteResult: SearchResult | undefined;
+        const remoteReady = this.#fetchRemoteSearch(text, resolved, typesByKey, aborting.signal)
+            .then((result) => {
+                remoteResult = result;
+            })
+            .catch(() => undefined);
+
+        return {
+            ready: local.ready,
+            read: async () => {
+                const [localValue] = await Promise.all([local.read(), remoteReady]);
+
+                return mergeSearchResults(localValue, remoteResult, resolved.limit);
+            },
+            latest: () => {
+                const current = local.latest();
+                if (current === undefined) {
+                    return undefined;
+                }
+
+                return {
+                    ...current,
+                    value: mergeSearchResults(current.value, remoteResult, resolved.limit),
+                };
+            },
+            async *watch(signal) {
+                // yield local updates immediately, then merge once server hits arrive
+                for await (const next of local.watch(signal)) {
+                    yield {
+                        ...next,
+                        value: mergeSearchResults(next.value, remoteResult, resolved.limit),
+                    };
+                    if (remoteResult === undefined) {
+                        await Promise.race([
+                            remoteReady,
+                            new Promise<void>((resolve) => {
+                                signal.addEventListener("abort", () => resolve(), { once: true });
+                            }),
+                        ]);
+                        if (!signal.aborted && remoteResult !== undefined) {
+                            yield {
+                                ...next,
+                                value: mergeSearchResults(next.value, remoteResult, resolved.limit),
+                            };
+                        }
+                    }
+                }
+            },
+            close: async () => {
+                aborting.abort();
+                await local.close();
+            },
+        };
+    }
+
+    /** Query the server's `search_document` index and resolve hits to local types. */
+    async #fetchRemoteSearch(
+        text: string,
+        resolved: SearchOptions & { readonly types: readonly ObjectType[] },
+        typesByKey: ReadonlyMap<string, ObjectType>,
+        signal: AbortSignal,
+    ): Promise<SearchResult | undefined> {
+        // query the remote store when a search procedure is available
+        const searchStore = this.#remote.searchStore;
+        if (searchStore === undefined) {
+            return undefined;
+        }
+        const encoded = await searchStore(
+            {
+                scope: this.$scope,
+                text,
+                types: resolved.types.map((type) => type.typeReference),
+                limit: resolved.limit,
+                ...(resolved.typos === undefined ? {} : { typos: resolved.typos }),
+                ...(resolved.creator === undefined ? {} : { creator: resolved.creator }),
+                ...(resolved.parent === undefined ? {} : { parent: resolved.parent }),
+                ...(resolved.updatedAfter === undefined
+                    ? {}
+                    : { updatedAfter: resolved.updatedAfter }),
+                ...(resolved.updatedBefore === undefined
+                    ? {}
+                    : { updatedBefore: resolved.updatedBefore }),
+                ...(resolved.includeArchived === undefined
+                    ? {}
+                    : { includeArchived: resolved.includeArchived }),
+                ...(resolved.includeDeleted === undefined
+                    ? {}
+                    : { includeDeleted: resolved.includeDeleted }),
+                ...(resolved.facets === undefined ? {} : { facets: resolved.facets }),
+            },
+            signal,
+        );
+        const hits: Hit[] = [];
+        for (const hit of encoded.hits) {
+            const type = typesByKey.get(
+                sync.ObjectTypeReference.key({
+                    packageId: hit.reference.packageId,
+                    type: hit.reference.type,
+                }),
+            );
+            if (type === undefined) {
+                continue;
+            }
+            hits.push({
+                type,
+                reference: hit.reference,
+                row: hit.row,
+                relevance: hit.relevance,
+                ...(hit.excerpt === undefined ? {} : { excerpt: hit.excerpt }),
+            });
+        }
+
+        return {
+            text: encoded.text,
+            isCorrected: encoded.isCorrected,
+            hits,
+            ...(encoded.facets === undefined ? {} : { facets: encoded.facets }),
+        };
+    }
+
     /** Search the objects of some types by a text as it is. */
-    #search(text: string, options: SearchOptions): Subscription<Omit<SearchResult, "isCorrected">> {
+    #search(
+        text: string,
+        options: SearchOptions & { readonly types: readonly ObjectType[] },
+    ): Subscription<Omit<SearchResult, "isCorrected">> {
         // match the words of each type's objects, scored by the columns it searches
         const search = Search.of(text);
         const where = search.isEmpty ? {} : { SEARCH: search.words.join(" ") };
@@ -1643,9 +1806,12 @@ export class DeviceReplica<
         }));
     }
 
-    /** Read what someone most likely meant by a text that finds nothing on this device. */
-    async #meant(text: string, options: SearchOptions): Promise<string | undefined> {
-        // replace each word by the closest of the types' indexes, leaving out one like none
+    /** Correct a search text that finds nothing on this device, falling back to the store index. */
+    async #correct(
+        text: string,
+        options: SearchOptions & { readonly types: readonly ObjectType[] },
+    ): Promise<string | undefined> {
+        // replace each word by the closest of the types' local indexes, leaving out one like none
         const tables = options.types.flatMap((type) => [
             type.table,
             ...(type.text.length === 0 ? [] : [textChunkTable]),
@@ -1669,15 +1835,39 @@ export class DeviceReplica<
         // leave out the last other words until the rest finds something on this device
         let kept = closest.filter((word) => word !== undefined);
         while (kept.length > 0) {
-            const meant = kept.join(" ");
-            const live = this.#search(meant, { ...options, limit: 1 });
+            const candidate = kept.join(" ");
+            const live = this.#search(candidate, { ...options, limit: 1 });
             const { hits } = await live.read();
             await live.close();
             if (hits.length > 0) {
-                return meant === words.join(" ") ? undefined : meant;
+                return candidate === words.join(" ") ? undefined : candidate;
             }
             const last = kept.findLastIndex((word) => !DIGIT.test(word));
             kept = last === -1 ? [] : kept.toSpliced(last, 1);
+        }
+
+        // fall back to the server's search_document vocabulary when online
+        if (
+            options.where === undefined &&
+            this.#connections.connection.value.status === "online" &&
+            this.#remote.searchStore !== undefined
+        ) {
+            const remote = await this.#remote.searchStore({
+                scope: this.$scope,
+                text,
+                types: options.types.map((type) => type.typeReference),
+                limit: 1,
+                typos: "correct",
+                ...(options.includeArchived === undefined
+                    ? {}
+                    : { includeArchived: options.includeArchived }),
+                ...(options.includeDeleted === undefined
+                    ? {}
+                    : { includeDeleted: options.includeDeleted }),
+            });
+            if (remote.isCorrected && remote.hits.length > 0) {
+                return remote.text;
+            }
         }
 
         return undefined;
@@ -2828,4 +3018,38 @@ function excerptOf(type: ObjectType, search: Search, row: JsonObject): string | 
             search.excerpt(TextSpan.plain(schema.array(TextSpan).parse(row[name] ?? []))),
         )
         .find((excerpt) => excerpt !== undefined);
+}
+
+/** Merge local/predicted hits with server `search_document` hits, local winning on conflict. */
+function mergeSearchResults(
+    local: SearchResult,
+    remote: SearchResult | undefined,
+    limit: number,
+): SearchResult {
+    // return local results unchanged when no remote results exist
+    if (remote === undefined) {
+        return local;
+    }
+
+    // deduplicate by object reference key, keeping local/predicted rows first
+    const byReference = new Map<string, Hit>();
+    for (const hit of local.hits) {
+        byReference.set(sync.ObjectReference.key(hit.reference), hit);
+    }
+    for (const hit of remote.hits) {
+        const key = sync.ObjectReference.key(hit.reference);
+        if (!byReference.has(key)) {
+            byReference.set(key, hit);
+        }
+    }
+    const merged = [...byReference.values()]
+        .toSorted((left, right) => right.relevance - left.relevance)
+        .slice(0, limit);
+
+    return {
+        text: local.hits.length > 0 ? local.text : remote.text,
+        isCorrected: local.hits.length > 0 ? local.isCorrected : remote.isCorrected,
+        hits: merged,
+        ...(remote.facets === undefined ? {} : { facets: remote.facets }),
+    };
 }

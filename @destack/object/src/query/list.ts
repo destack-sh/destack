@@ -1,7 +1,7 @@
 import { included, ReplicaSet } from "@destack/sync";
 import { Caller } from "@destack/access";
 import { ObjectError } from "../error/error.ts";
-import { TABLE, Table } from "@destack/db";
+import { TABLE, Table, type OpenCondition } from "@destack/db";
 import type { Snapshot } from "@destack/db/database";
 import { nth, canonicalize, present, schema, type JsonObject } from "@destack/schema";
 import { type Audience, Dataflow, EVERYONE, Run } from "@destack/sync/dataflow";
@@ -15,6 +15,7 @@ import type { MethodCall } from "../method/call.ts";
 import type { ObjectType } from "../object/object.ts";
 import type { Follower } from "../server/follower.ts";
 import type { Authorization } from "../server/authorization.ts";
+import { Searchable } from "../trait/searchable.ts";
 import type { ObjectStore } from "../server/store.ts";
 
 /** A rollup's value: a measure of related objects, absent without any. */
@@ -177,10 +178,59 @@ async function compile(
         ? await replicas.scopes(call.object.table)
         : await replicas.scopes(call.object.table, call.scope, Caller.principal(call.caller));
 
+    // rewrite text-backed SEARCH clauses via the async search_document index
+    const resolvedOptions =
+        !call.isPredicted && call.object.text.length > 0 && options.where !== undefined
+            ? {
+                  ...options,
+                  where: await rewriteTextSearch(call, options.where),
+              }
+            : options;
+
     return {
-        ...call.relations.compile(call.object, options),
+        ...call.relations.compile(call.object, resolvedOptions),
         scopes: [...new Set([...call.object.readScopes(call.chain), ...replicated])],
     };
+}
+
+/** Rewrite `SEARCH` clauses on text-bearing objects into `id IN (...)` via `search_document`. */
+async function rewriteTextSearch(
+    call: MethodCall,
+    condition: OpenCondition,
+): Promise<OpenCondition> {
+    // resolve any direct SEARCH clause and recurse through logical combinators
+    const { SEARCH: search, AND: all, OR: any, NOT: negated, ...rest } = condition;
+    const next: Record<string, OpenCondition[string]> = { ...rest };
+    const extra: OpenCondition[] = [];
+    if (typeof search === "string") {
+        const ids = await call.execution.store.searchIndex.matchIds(
+            call.scope,
+            call.object,
+            search,
+        );
+        extra.push({ id: { in: [...ids] } });
+    }
+    if (Array.isArray(all)) {
+        const mapped = await Promise.all(
+            Searchable.readConditions(all).map((entry) => rewriteTextSearch(call, entry)),
+        );
+        next["AND"] = [...mapped, ...extra];
+    } else if (extra.length > 0) {
+        if (Object.keys(rest).length === 0 && any === undefined && negated === undefined) {
+            return extra[0] ?? {};
+        }
+        next["AND"] = extra;
+    }
+    if (Array.isArray(any)) {
+        next["OR"] = await Promise.all(
+            Searchable.readConditions(any).map((entry) => rewriteTextSearch(call, entry)),
+        );
+    }
+    if (Searchable.isCondition(negated)) {
+        next["NOT"] = await rewriteTextSearch(call, negated);
+    }
+
+    return next;
 }
 
 /** Read a call's query through the feed at the committed head, else over its own view. */

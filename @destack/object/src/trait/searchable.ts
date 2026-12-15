@@ -35,8 +35,8 @@ export const Searchable = {
     of(
         definition: Pick<ObjectDefinition, "searchable" | "customizable">,
     ): SearchFields | undefined {
-        // leave a definition searching nothing
-        if (definition.searchable === undefined) {
+        // leave a definition searching nothing or opted out
+        if (definition.searchable === undefined || definition.searchable === false) {
             return undefined;
         }
 
@@ -176,8 +176,8 @@ export const Searchable = {
     },
 };
 
-/** How a definition declares its query roles, a role left out pointing at no field. */
-export type SearchableDefinition = Partial<SearchFields>;
+/** How a definition declares its query roles, or `false` to opt out of universal search. */
+export type SearchableDefinition = false | Partial<SearchFields>;
 
 /** The field types full-text search reads, a JSON object by its string values. */
 const SEARCHED_TYPES: ReadonlySet<string> = new Set(["string", "text", "enum", "json"]);

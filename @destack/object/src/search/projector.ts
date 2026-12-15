@@ -1,0 +1,525 @@
+import { type RecordImage, type Row, TABLE, Table } from "@destack/db";
+import type { DatabaseConnection, LogCursor, RowChange } from "@destack/db/database";
+import type { Clock } from "@destack/environment";
+import { JsonValue } from "@destack/schema";
+import type { ObjectType } from "../object/object.ts";
+import { textChunkTable } from "../text/table.ts";
+import { searchDocumentId, searchDocumentTable } from "./table.ts";
+
+/** Maximum indexed body characters kept per document so large pastes do not bloat FTS. */
+const MAX_BODY_CHARACTERS = 131_072;
+
+/** Maximum log entries drained in one projection batch. */
+const BATCH_LIMIT = 500;
+
+/** Persistent log checkpoint name for the search projector. */
+const CHECKPOINT_NAME = "destack:search";
+
+/** How long the search checkpoint retains log entries before expiry (7 days). */
+const CHECKPOINT_RETENTION_MILLISECONDS = 7 * 24 * 60 * 60 * 1000;
+
+/** One search document row. */
+export type SearchDocument = RecordImage<typeof searchDocumentTable>;
+
+/** One object queued for re-indexing by its type, scope and identifier. */
+interface SearchTarget {
+    /** The object's type. */
+    readonly object: ObjectType;
+    /** The object's scope. */
+    readonly scope: string;
+    /** The object's identifier. */
+    readonly id: string;
+}
+
+/** Projects presentable and searchable objects from the commit log into `search_document`. */
+export class SearchProjector {
+    /** The database holding the objects and `search_document`. */
+    readonly #database: DatabaseConnection;
+    /** The clock used for checkpoint retention timestamps. */
+    readonly #clock: Pick<Clock, "now">;
+    /** Served object types indexed by this projector, keyed by SQL table name. */
+    readonly #byTable = new Map<string, ObjectType>();
+    /** Served object types indexed by this projector, keyed by `<packageId>/<type>`. */
+    readonly #byKey = new Map<string, ObjectType>();
+    /** Tables whose log entries trigger re-indexing. */
+    readonly #watched: readonly Table[];
+    /** Durable checkpoint cursor for this projector. */
+    readonly #cursor: LogCursor;
+    /** The last log sequence projected into `search_document`. */
+    #sequence = 0;
+    /** Whether the persisted checkpoint has been loaded from `__destack_log_checkpoint`. */
+    #isInitialized = false;
+    /** Shared in-flight catch-up promise so concurrent callers coalesce. */
+    #inflight: Promise<void> | undefined;
+
+    /** Create a projector over a database and its served object types. */
+    constructor(
+        database: DatabaseConnection,
+        objects: readonly ObjectType[],
+        clock: Pick<Clock, "now">,
+    ) {
+        // index all searchable and presentable object tables, plus text chunks when needed
+        this.#database = database;
+        this.#clock = clock;
+        const watched: Table[] = [];
+        let hasText = false;
+        for (const object of objects) {
+            if (!SearchProjector.indexes(object)) {
+                continue;
+            }
+            const packageId = object.policy.definition.packageId;
+            this.#byTable.set(object.table[TABLE].sqlName, object);
+            this.#byKey.set(`${packageId}/${object.name}`, object);
+            watched.push(object.table);
+            if (object.text.length > 0) {
+                hasText = true;
+            }
+        }
+        if (hasText) {
+            watched.push(textChunkTable);
+        }
+        this.#watched = watched;
+        this.#cursor = { name: CHECKPOINT_NAME, tables: watched };
+    }
+
+    /** Report whether an object type should be projected into `search_document`. */
+    static indexes(object: ObjectType): boolean {
+        if (object.storage === "ephemeral" || object.storage === "events") {
+            return false;
+        }
+        if (object.definition.searchable === false) {
+            return false;
+        }
+
+        return object.search !== undefined || object.definition.presentable !== undefined;
+    }
+
+    /** The tables whose commits can change `search_document`. */
+    get watched(): readonly Table[] {
+        return this.#watched;
+    }
+
+    /** Drain any unprojected log changes into `search_document`, coalescing concurrent calls. */
+    async catchUp(): Promise<void> {
+        if (this.#watched.length === 0) {
+            return;
+        }
+        if (this.#inflight !== undefined) {
+            await this.#inflight;
+            // re-check once after the previous pass in case new writes landed while it ran
+            if (this.#inflight === undefined) {
+                const head = await this.#database.log.position();
+                if (head.sequence <= this.#sequence) {
+                    return;
+                }
+            }
+        }
+        const pass = this.#drain().finally(() => {
+            if (this.#inflight === pass) {
+                this.#inflight = undefined;
+            }
+        });
+        this.#inflight = pass;
+        await pass;
+    }
+
+    /** Follow watched table commits continuously until aborted, keeping `search_document` warm. */
+    async run(signal: AbortSignal): Promise<void> {
+        // catch up to the current head before following new commits
+        if (this.#watched.length === 0 || signal.aborted) {
+            return;
+        }
+        try {
+            await this.catchUp();
+
+            // follow new log pages and project each batch into search_document
+            for await (const page of this.#database.log.follow(
+                { after: this.#sequence, tables: this.#watched, limit: BATCH_LIMIT },
+                signal,
+            )) {
+                if (signal.aborted) {
+                    return;
+                }
+                if (page.sequence > this.#sequence) {
+                    await this.catchUp();
+                }
+            }
+        } catch (error) {
+            // end cleanly on abort
+            if (signal.aborted && error === signal.reason) {
+                return;
+            }
+            throw error;
+        }
+    }
+
+    /** Drain all pending changes up to the current log head. */
+    async #drain(): Promise<void> {
+        // restore the durable checkpoint once on first run
+        if (!this.#isInitialized) {
+            const saved = await this.#database.log.checkpoint(this.#cursor.name);
+            if (saved !== undefined && saved > this.#sequence) {
+                this.#sequence = saved;
+            }
+            this.#isInitialized = true;
+        }
+
+        // skip log reads when the projector is already at the log head
+        const head = await this.#database.log.position();
+        if (head.sequence <= this.#sequence) {
+            return;
+        }
+
+        // drain log entries in bounded pages, materializing and checkpointing each batch
+        let cursor = this.#sequence;
+        while (cursor < head.sequence) {
+            const page = await this.#database.log.read({
+                after: cursor,
+                tables: this.#watched,
+                limit: BATCH_LIMIT,
+            });
+            const targets = new Map<string, SearchTarget>();
+            for (const change of page.changes) {
+                const row = change.operation === "delete" ? change.before : change.after;
+                this.#collect(change.table[TABLE].sqlName, row, targets);
+            }
+            const nextCursor =
+                page.sequence <= cursor
+                    ? head.sequence
+                    : page.isLast
+                      ? Math.max(page.sequence, head.sequence)
+                      : page.sequence;
+
+            // materialize and commit this bounded batch, then advance the durable checkpoint
+            if (targets.size > 0) {
+                const changes = await this.#materialize([...targets.values()]);
+                if (changes.length > 0) {
+                    await this.#database.commit(async (transaction) => {
+                        await transaction.write(...changes);
+                    });
+                }
+            }
+            cursor = nextCursor;
+            this.#sequence = cursor;
+            await this.#database.log.advance(
+                this.#cursor,
+                cursor,
+                this.#clock.now() + CHECKPOINT_RETENTION_MILLISECONDS,
+            );
+            if (page.isLast || page.sequence <= cursor - page.changes.length) {
+                if (cursor >= head.sequence) {
+                    break;
+                }
+            }
+        }
+    }
+
+    /** Collect the touched object identity from one logged row change. */
+    #collect(
+        tableName: string,
+        row: Row | null | undefined,
+        targets: Map<string, SearchTarget>,
+    ): void {
+        if (row === null || row === undefined) {
+            return;
+        }
+
+        // map a text_chunk change back to its owning object
+        if (tableName === textChunkTable[TABLE].sqlName) {
+            const packageId = row["parentPackageId"];
+            const type = row["parentType"];
+            const id = row["parentId"];
+            const scope = row["scope"];
+            if (
+                typeof packageId !== "string" ||
+                typeof type !== "string" ||
+                typeof id !== "string" ||
+                typeof scope !== "string"
+            ) {
+                return;
+            }
+            const object = this.#byKey.get(`${packageId}/${type}`);
+            if (object !== undefined) {
+                targets.set(searchDocumentId(packageId, type, id), { object, scope, id });
+            }
+
+            return;
+        }
+
+        // map an object table change directly to its object
+        const object = this.#byTable.get(tableName);
+        if (object === undefined) {
+            return;
+        }
+        const id = row["id"];
+        const scope = row["scope"];
+        const packageId = object.policy.definition.packageId;
+        if (typeof id === "string" && typeof scope === "string") {
+            targets.set(searchDocumentId(packageId, object.name, id), {
+                object,
+                scope,
+                id,
+            });
+        }
+    }
+
+    /** Build the `search_document` upserts and deletes for a deduplicated batch of objects. */
+    async #materialize(targets: readonly SearchTarget[]): Promise<RowChange[]> {
+        // read existing search documents for the batch in one query
+        const snapshot = this.#database.snapshot();
+        const documentIds = targets.map(({ object, id }) =>
+            searchDocumentId(object.policy.definition.packageId, object.name, id),
+        );
+        const existingRows = await snapshot
+            .read(searchDocumentTable)
+            .findMany({ where: { id: { in: documentIds } } });
+        const existingById = new Map(existingRows.map((row) => [row.id, row]));
+
+        // group targets by (object type, scope) to eliminate N+1 object and text_chunk reads
+        const groups = new Map<
+            string,
+            { readonly object: ObjectType; readonly scope: string; readonly ids: string[] }
+        >();
+        for (const target of targets) {
+            const key = `${target.object.policy.definition.packageId}/${target.object.name}/${target.scope}`;
+            const existing = groups.get(key);
+            if (existing !== undefined) {
+                existing.ids.push(target.id);
+            } else {
+                groups.set(key, { object: target.object, scope: target.scope, ids: [target.id] });
+            }
+        }
+
+        // batch-load current rows and text chunks per group, then build row changes
+        const changes: RowChange[] = [];
+        for (const { object, scope, ids } of groups.values()) {
+            const packageId = object.policy.definition.packageId;
+            const rows = await snapshot.ordered(object.table, {
+                where: { scope, id: { in: ids } },
+                orderBy: { id: "asc" },
+                limit: ids.length,
+            });
+            const rowById = new Map<string, Row>();
+            for (const row of rows) {
+                const rowId = row["id"];
+                if (typeof rowId === "string") {
+                    rowById.set(rowId, row);
+                }
+            }
+
+            // load all text chunks for present text-bearing objects in one query
+            const chunksByParent = new Map<string, RecordImage<typeof textChunkTable>[]>();
+            if (object.text.length > 0 && rowById.size > 0) {
+                const chunks = await snapshot.read(textChunkTable).findMany({
+                    where: {
+                        scope,
+                        parent: {
+                            in: [...rowById.keys()].map((id) => ({
+                                packageId,
+                                type: object.name,
+                                scope,
+                                id,
+                            })),
+                        },
+                    },
+                    orderBy: { position: "asc" },
+                });
+                for (const chunk of chunks) {
+                    const list = chunksByParent.get(chunk.parent.id) ?? [];
+                    list.push(chunk);
+                    chunksByParent.set(chunk.parent.id, list);
+                }
+            }
+
+            // compute upserts and deletes for every target in this group
+            for (const id of ids) {
+                const documentId = searchDocumentId(packageId, object.name, id);
+                const before = existingById.get(documentId) ?? null;
+                const current = rowById.get(id);
+                if (current === undefined) {
+                    if (before !== null) {
+                        changes.push({ table: searchDocumentTable, before, after: null });
+                    }
+                    continue;
+                }
+                const after = buildDocument(
+                    object,
+                    scope,
+                    id,
+                    current,
+                    chunksByParent.get(id) ?? [],
+                );
+                if (before === null || !sameDocument(before, after)) {
+                    changes.push({ table: searchDocumentTable, before, after });
+                }
+            }
+        }
+
+        return changes;
+    }
+}
+
+/** Build a `search_document` row from an object row and its ordered text chunks. */
+function buildDocument(
+    object: ObjectType,
+    scope: string,
+    objectId: string,
+    row: Row,
+    chunks: readonly RecordImage<typeof textChunkTable>[],
+): SearchDocument {
+    // extract presentation fields (title, subtitle, icon, color)
+    const presentable =
+        typeof object.definition.presentable === "object"
+            ? object.definition.presentable
+            : undefined;
+    const titleField =
+        presentable?.title ?? (Object.hasOwn(object.fields, "title") ? "title" : "name");
+    const subtitleField = presentable?.subtitle;
+    const titleSegments: string[] = [];
+    const keyText = textOf(row["key"]);
+    const titleText = textOf(row[titleField]);
+    if (titleText !== "") {
+        titleSegments.push(titleText);
+    }
+    if (keyText !== "" && keyText !== titleText) {
+        titleSegments.push(keyText);
+    }
+    const title = titleSegments.join(" ");
+
+    // extract subtitle and labels for weight B
+    const subtitleSegments: string[] = [];
+    if (subtitleField !== undefined) {
+        const subtitleText = textOf(row[subtitleField]);
+        if (subtitleText !== "") {
+            subtitleSegments.push(subtitleText);
+        }
+    }
+    const labelsText = textOf(row["labels"]);
+    if (labelsText !== "") {
+        subtitleSegments.push(labelsText);
+    }
+    const subtitle = subtitleSegments.join(" ");
+
+    // collect remaining searchable fields and text chunks into weight C body
+    const bodySections: string[] = [];
+    const seenFields = new Set<string>([titleField]);
+    if (subtitleField !== undefined) {
+        seenFields.add(subtitleField);
+    }
+    const searchedFields = object.search?.text ?? object.text;
+    for (const fieldName of searchedFields) {
+        if (seenFields.has(fieldName)) {
+            continue;
+        }
+        seenFields.add(fieldName);
+        if (object.text.includes(fieldName)) {
+            const fieldText = chunks
+                .filter((chunk) => chunk.field === fieldName)
+                .map((chunk) => chunk.text)
+                .join("");
+            if (fieldText !== "") {
+                bodySections.push(fieldText);
+            }
+        } else {
+            const valueText = textOf(row[fieldName]);
+            if (valueText !== "") {
+                bodySections.push(valueText);
+            }
+        }
+    }
+    const rawBody = bodySections.join("\n");
+    const body =
+        rawBody.length > MAX_BODY_CHARACTERS ? rawBody.slice(0, MAX_BODY_CHARACTERS) : rawBody;
+
+    // extract creator, immediate parent, facets, and lifecycle timestamps
+    const creator =
+        referenceIdOf(row["createdBy"]) ??
+        referenceIdOf(row["createdById"]) ??
+        referenceIdOf(row["owner"]) ??
+        referenceIdOf(row["ownerId"]);
+    const parent = referenceIdOf(row["parentId"]) ?? referenceIdOf(row["parent"]);
+    const facets: Record<string, JsonValue> = {};
+    for (const facetField of ["status", "priority", "labels"]) {
+        const value = row[facetField];
+        if (value !== undefined && value !== null) {
+            facets[facetField] = JsonValue.of(value);
+        }
+    }
+    const updatedAt =
+        typeof row["updatedAt"] === "number"
+            ? row["updatedAt"]
+            : typeof row["createdAt"] === "number"
+              ? row["createdAt"]
+              : 0;
+    const archivedAt = typeof row["archivedAt"] === "number" ? row["archivedAt"] : null;
+    const deletedAt = typeof row["deletedAt"] === "number" ? row["deletedAt"] : null;
+    const packageId = object.policy.definition.packageId;
+
+    return Table.complete(searchDocumentTable, {
+        id: searchDocumentId(packageId, object.name, objectId),
+        scope,
+        packageId,
+        type: object.name,
+        objectId,
+        title,
+        subtitle,
+        body,
+        creator,
+        parent,
+        facets,
+        updatedAt,
+        archivedAt,
+        deletedAt,
+    });
+}
+
+/** Extract a canonical identifier from a string or object reference value. */
+function referenceIdOf(value: unknown): string | null {
+    if (typeof value === "string" && value !== "") {
+        return value;
+    }
+    if (typeof value === "object" && value !== null && "id" in value) {
+        const id = value.id;
+        if (typeof id === "string" && id !== "") {
+            return id;
+        }
+    }
+
+    return null;
+}
+
+/** Extract searchable plain text from a row column value. */
+function textOf(value: unknown): string {
+    if (typeof value === "string") {
+        return value;
+    } else if (typeof value === "number" || typeof value === "boolean") {
+        return String(value);
+    } else if (Array.isArray(value)) {
+        return value
+            .map((item) => textOf(item))
+            .filter((segment) => segment !== "")
+            .join(" ");
+    } else if (typeof value === "object" && value !== null) {
+        return Object.values(value)
+            .map((item) => textOf(item))
+            .filter((segment) => segment !== "")
+            .join(" ");
+    }
+
+    return "";
+}
+
+/** Report whether two search documents have identical indexed columns. */
+function sameDocument(left: SearchDocument, right: SearchDocument): boolean {
+    return (
+        left.title === right.title &&
+        left.subtitle === right.subtitle &&
+        left.body === right.body &&
+        left.creator === right.creator &&
+        left.parent === right.parent &&
+        left.updatedAt === right.updatedAt &&
+        left.archivedAt === right.archivedAt &&
+        left.deletedAt === right.deletedAt &&
+        JsonValue.equals(left.facets, right.facets)
+    );
+}

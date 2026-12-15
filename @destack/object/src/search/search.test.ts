@@ -1,0 +1,339 @@
+import { testSimulation, testEvents, serversOf } from "../test/index.ts";
+import { principal, relation } from "@destack/access";
+import { defineDatabase } from "@destack/db";
+import { TestDatabase } from "@destack/db/test";
+import { schema } from "@destack/schema";
+import { RequestId, Scope } from "@destack/sync";
+import { testCallKey } from "@destack/object/test";
+import { expect, onTestFinished, test } from "@destack/test";
+import { defineObject, field, tablesOf, presentable, searchable, TextSequence } from "../index.ts";
+import { openSpace, space, spacePrincipal } from "../test/space.ts";
+import { userContext, users } from "../../tests/fixture/user.ts";
+import objectPackage from "../package.ts";
+import { argument, plural, t } from "@destack/locale";
+import { ObjectStore } from "../server/store.ts";
+import { SearchProjector } from "./projector.ts";
+
+/** The space holding the searched objects. */
+const spaceId = schema.identifier("space").parse("space-01996ab0-0000-7000-8000-0000000000f1");
+
+/** Presentable pages with rich text, automatically searchable across the space. */
+const page = defineObject(
+    {
+        name: "page",
+        plural: "pages",
+        title: t`${plural(argument("count"), { one: "Page", other: "Pages" })}`,
+        scope: space,
+        fields: {
+            owner: field.reference(principal.user).caller(),
+            title: field.string(),
+            summary: field.string().optional(),
+            body: field.text(),
+        },
+        access: {
+            permissions: { read: relation("owner"), write: relation("owner") },
+        },
+        traits: [presentable({ title: "title", subtitle: "summary" })],
+    },
+    (method) => ({
+        create: method.create(),
+        update: method.update(),
+        delete: method.delete(),
+        list: method.list(),
+    }),
+);
+
+/** Presentable tasks without rich text, automatically searchable across the space. */
+const task = defineObject(
+    {
+        name: "task",
+        plural: "tasks",
+        title: t`${plural(argument("count"), { one: "Task", other: "Tasks" })}`,
+        scope: space,
+        fields: {
+            owner: field.reference(principal.user).caller(),
+            title: field.string(),
+            summary: field.string().optional(),
+        },
+        access: {
+            permissions: { read: relation("owner"), write: relation("owner") },
+        },
+        traits: [presentable({ title: "title", subtitle: "summary" })],
+    },
+    (method) => ({
+        create: method.create(),
+        update: method.update(),
+        delete: method.delete(),
+        list: method.list(),
+    }),
+);
+
+/** An internal audit object opted out of universal search via `searchable: false`. */
+const audit = defineObject(
+    {
+        name: "audit",
+        plural: "audits",
+        title: t`${plural(argument("count"), { one: "Audit", other: "Audits" })}`,
+        scope: space,
+        fields: {
+            owner: field.reference(principal.user).caller(),
+            title: field.string(),
+        },
+        access: {
+            permissions: { read: relation("owner"), write: relation("owner") },
+        },
+        traits: [presentable({ title: "title" }), searchable(false)],
+    },
+    (method) => ({
+        create: method.create(),
+        list: method.list(),
+    }),
+);
+
+test("search across presentable types with access control, text edits, typo correction, and opt-out", async () => {
+    // set up a database and store serving page, task, and opted-out audit
+    const world = testSimulation().environment("test");
+    const storage = await TestDatabase.create(
+        defineDatabase({
+            name: "search",
+            ...tablesOf({
+                packages: [objectPackage, { objects: { page, task, audit }, tables: [] }],
+                follows: [],
+                tables: [],
+            }),
+        }),
+        { environment: world, isMigrated: true },
+    );
+    onTestFinished(() => storage.close());
+    await openSpace(storage.database, world, spaceId);
+    const store = await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
+        chain: async () => undefined,
+        environment: world,
+        principal: spacePrincipal(spaceId),
+        servers: serversOf([page, task, audit]),
+        callKey: testCallKey,
+        events: await testEvents(storage.database, world),
+        origin: { package: page.package },
+    });
+    const alice = userContext(users.alice, spaceId, { environment: world }).access();
+    const bob = userContext(users.bob, spaceId, { environment: world }).access();
+
+    // create objects for Alice and Bob, including an opted-out audit entry
+    const [createdPage, createdTask] = await store.mutate(alice, {
+        id: RequestId.create(world),
+        calls: [
+            page.call("create", {
+                spaceId,
+                title: "Architecture roadmap",
+                summary: "Q3 systems plan",
+            }),
+            task.call("create", {
+                spaceId,
+                title: "Verify deployment",
+                summary: "Run staging smoke tests",
+            }),
+            audit.call("create", {
+                spaceId,
+                title: "Deployment audit secret",
+            }),
+        ],
+    });
+    await store.mutate(bob, {
+        id: RequestId.create(world),
+        calls: [
+            task.call("create", {
+                spaceId,
+                title: "Bob private deployment note",
+                summary: "Only Bob can read this",
+            }),
+        ],
+    });
+
+    // edit Alice's page body with a searchable term not in its title
+    await store.mutate(alice, {
+        id: RequestId.create(world),
+        calls: [
+            page.call("edit", {
+                spaceId,
+                id: createdPage.id,
+                field: "body",
+                edits: new TextSequence().change(
+                    { from: 0, to: 0, insert: "Zero-downtime deployment guide." },
+                    { run: "r1", offset: 0 },
+                ),
+            }),
+        ],
+    });
+
+    // search across all presentable types for Alice with facets enabled
+    const aliceHits = await store.search(alice, spaceId, "deployment", { limit: 10, facets: true });
+    expect(aliceHits.isCorrected).toBe(false);
+    expect(aliceHits.facets).toEqual({ type: { page: 1, task: 1 } });
+    expect(
+        aliceHits.hits
+            .map((hit) => hit.reference.type)
+            .toSorted((left, right) => left.localeCompare(right)),
+    ).toEqual(["page", "task"]);
+    expect(
+        aliceHits.hits
+            .map((hit) => schema.string().parse(hit.row["title"]))
+            .toSorted((left, right) => left.localeCompare(right)),
+    ).toEqual(["Architecture roadmap", "Verify deployment"]);
+    const pageHit = aliceHits.hits.find((hit) => hit.reference.type === "page");
+    expect(pageHit?.excerpt).toBe("Zero-downtime deployment guide.");
+
+    // quoted phrases match contiguous words only
+    const phraseHit = await store.search(alice, spaceId, '"zero-downtime deployment"', {
+        limit: 10,
+    });
+    expect(phraseHit.hits.map((hit) => hit.reference.type)).toEqual(["page"]);
+    const phraseMiss = await store.search(alice, spaceId, '"deployment zero-downtime"', {
+        limit: 10,
+    });
+    expect(phraseMiss.hits).toEqual([]);
+
+    // filter by canonical creator subject identifier
+    const byAlice = await store.search(alice, spaceId, "deployment", {
+        limit: 10,
+        creator: users.alice,
+    });
+    expect(byAlice.hits.length).toBe(2);
+    const byBobAsAlice = await store.search(alice, spaceId, "deployment", {
+        limit: 10,
+        creator: users.bob,
+    });
+    expect(byBobAsAlice.hits).toEqual([]);
+
+    // typo correction resolves misspelled words from rich-text bodies too
+    const corrected = await store.search(alice, spaceId, "deploymnt", {
+        limit: 10,
+        typos: "correct",
+    });
+    expect(corrected.isCorrected).toBe(true);
+    expect(corrected.text).toBe("deployment");
+    expect(corrected.hits.length).toBe(2);
+
+    // ensure Bob only sees his own task, never Alice's objects
+    const bobHits = await store.search(bob, spaceId, "deployment", { limit: 10 });
+    expect(bobHits.hits.map((hit) => hit.row["title"])).toEqual(["Bob private deployment note"]);
+
+    // narrow the search to tasks only
+    const tasksOnly = await store.search(alice, spaceId, "deployment", {
+        types: [task],
+        limit: 10,
+    });
+    expect(tasksOnly.hits.map((hit) => hit.reference.id)).toEqual([createdTask.id]);
+
+    // return recently updated objects for an empty query
+    const recent = await store.search(alice, spaceId, "", { limit: 10 });
+    expect(
+        recent.hits
+            .map((hit) => schema.string().parse(hit.row["title"]))
+            .toSorted((left, right) => left.localeCompare(right)),
+    ).toEqual(["Architecture roadmap", "Verify deployment"]);
+
+    // restore the durable checkpoint from __destack_log_checkpoint in a fresh projector
+    const restarted = new SearchProjector(store.database, store.objects, world.clock);
+    await restarted.catchUp();
+
+    // remove the page from universal search once deleted
+    await store.mutate(alice, {
+        id: RequestId.create(world),
+        calls: [page.call("delete", { spaceId, id: createdPage.id })],
+    });
+    const afterDelete = await store.search(alice, spaceId, "deployment", { limit: 10 });
+    expect(afterDelete.hits.map((hit) => hit.row["title"])).toEqual(["Verify deployment"]);
+});
+
+test("rank exact title above prefix, subtitle, and body while tallying full facets past limit", async () => {
+    // set up a database and store serving pages and tasks
+    const world = testSimulation().environment("test");
+    const storage = await TestDatabase.create(
+        defineDatabase({
+            name: "search-ranking",
+            ...tablesOf({
+                packages: [objectPackage, { objects: { page, task }, tables: [] }],
+                follows: [],
+                tables: [],
+            }),
+        }),
+        { environment: world, isMigrated: true },
+    );
+    onTestFinished(() => storage.close());
+    await openSpace(storage.database, world, spaceId);
+    const store = await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
+        chain: async () => undefined,
+        environment: world,
+        principal: spacePrincipal(spaceId),
+        servers: serversOf([page, task]),
+        callKey: testCallKey,
+        events: await testEvents(storage.database, world),
+        origin: { package: page.package },
+    });
+    const alice = userContext(users.alice, spaceId, { environment: world }).access();
+
+    // create five objects with deliberately different match positions (body created last/newest)
+    const [bodyPage, subtitlePage] = await store.mutate(alice, {
+        id: RequestId.create(world),
+        calls: [
+            page.call("create", {
+                spaceId,
+                title: "Engineering handbook",
+                summary: "Internal reference",
+            }),
+            page.call("create", {
+                spaceId,
+                title: "Q3 systems plan",
+                summary: "Deployment architecture notes",
+            }),
+            task.call("create", {
+                spaceId,
+                title: "Verify deployment",
+                summary: "Staging smoke tests",
+            }),
+            task.call("create", {
+                spaceId,
+                title: "Deployment checklist",
+                summary: "Pre-release steps",
+            }),
+            task.call("create", {
+                spaceId,
+                title: "Deployment",
+                summary: "Release hub",
+            }),
+        ],
+    });
+    void subtitlePage;
+    await store.mutate(alice, {
+        id: RequestId.create(world),
+        calls: [
+            page.call("edit", {
+                spaceId,
+                id: bodyPage.id,
+                field: "body",
+                edits: new TextSequence().change(
+                    { from: 0, to: 0, insert: "Step-by-step deployment runbook for production." },
+                    { run: "r1", offset: 0 },
+                ),
+            }),
+        ],
+    });
+
+    // verify SQL relevance ordering: exact title (10) > opening (8) > subtitle opening (7) > title word (6) > body (5)
+    const ranked = await store.search(alice, spaceId, "deployment", { limit: 10 });
+    expect(ranked.hits.map((hit) => hit.row["title"])).toEqual([
+        "Deployment",
+        "Deployment checklist",
+        "Q3 systems plan",
+        "Verify deployment",
+        "Engineering handbook",
+    ]);
+
+    // verify facets tally all 5 authorized matches even when limit is 2
+    const paged = await store.search(alice, spaceId, "deployment", { limit: 2, facets: true });
+    expect(paged.hits.map((hit) => hit.row["title"])).toEqual([
+        "Deployment",
+        "Deployment checklist",
+    ]);
+    expect(paged.facets).toEqual({ type: { page: 2, task: 3 } });
+});

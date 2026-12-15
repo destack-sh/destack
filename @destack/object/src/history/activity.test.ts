@@ -15,7 +15,7 @@ import {
     tablesOf,
     nested,
     shareable,
-    textRun,
+    textChunk,
     tracked,
 } from "../index.ts";
 import { user } from "../../tests/fixture/schema.ts";
@@ -410,7 +410,7 @@ async function servePages() {
     const world = simulation.environment("test");
 
     // store the pages, their activities and checkpoints, and requests in one database
-    const objects = [activity, checkpoint, page, document, textRun];
+    const objects = [activity, checkpoint, page, document, textChunk];
     const storage = await TestDatabase.create(
         defineDatabase({
             name: "main",
@@ -575,22 +575,30 @@ test("attribute each run to its writer", async () => {
     });
 
     // list each run with its writer, and refuse bob alice's run
-    const runs = schema
+    const chunks = schema
         .looseObject({
             items: schema.array(
                 schema.looseObject({
-                    run: schema.string(),
-                    writer: schema.string(),
                     field: schema.string(),
+                    writers: schema.record(
+                        schema.string(),
+                        schema.object({
+                            writer: schema.string(),
+                            createdAt: schema.number(),
+                        }),
+                    ),
                 }),
             ),
         })
-        .parse(await call(textRun, "list", {}));
-    expect(
-        runs.items
-            .map((row) => ({ run: row.run, writer: row.writer, field: row.field }))
-            .toSorted((left, right) => left.run.localeCompare(right.run)),
-    ).toEqual([
+        .parse(await call(textChunk, "list", {}));
+    const writers = chunks.items.flatMap((chunk) =>
+        Object.entries(chunk.writers).map(([run, entry]) => ({
+            run,
+            writer: entry.writer,
+            field: chunk.field,
+        })),
+    );
+    expect(writers.toSorted((left, right) => left.run.localeCompare(right.run))).toEqual([
         {
             run: "ada",
             writer: Subject.key(principal.user.reference("universe", users.alice)),

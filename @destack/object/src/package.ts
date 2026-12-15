@@ -5,12 +5,13 @@ import { call } from "./audit/call.ts";
 import { branch, branchChange, branchEntry } from "./branch/object.ts";
 import { approval } from "./approval/index.ts";
 import { ObjectError } from "./error/error.ts";
-import { textChunkTable, textNodeTable, textRunTable } from "./text/table.ts";
+import { textChunkTable, textNodeTable } from "./text/table.ts";
+import { searchDocumentTable } from "./search/table.ts";
 import { counter } from "./trait/numbered.ts";
 import { formerKey } from "./object/former.ts";
 import { activity } from "./history/activity.ts";
 import { objectView } from "./presentation/stored.ts";
-import { textChunk, textNode, textRun } from "./text/object.ts";
+import { textChunk, textNode } from "./text/object.ts";
 import { link } from "./link/link.ts";
 import { term } from "./dictionary/term.ts";
 import { tag } from "./tag/tag.ts";
@@ -47,9 +48,8 @@ export default definePackage({
         term,
         textChunk,
         textNode,
-        textRun,
     ],
-    // keep the text, number counters and former keys of every package's objects in each space
-    tables: [textChunkTable, textNodeTable, textRunTable, counter, formerKey],
+    // keep the text, search index, number counters and former keys of every package's objects in each space
+    tables: [textChunkTable, textNodeTable, searchDocumentTable, counter, formerKey],
     errors: ObjectError,
 });

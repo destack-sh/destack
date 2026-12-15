@@ -240,7 +240,7 @@ import {
     Searchable,
     type SearchableDefinition,
 } from "../trait/searchable.ts";
-import { textChunkTable, textNodeTable, textRunTable } from "../text/table.ts";
+import { textChunkTable, textNodeTable } from "../text/table.ts";
 import {
     customizable,
     Customizable,
@@ -4612,7 +4612,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return [
             type.table,
             ...SYSTEM_TABLES,
-            ...(type.text.length === 0 ? [] : [textChunkTable, textNodeTable, textRunTable]),
+            ...(type.text.length === 0 ? [] : [textChunkTable, textNodeTable]),
         ];
     }
 

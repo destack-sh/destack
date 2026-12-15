@@ -2,6 +2,7 @@ import { canonicalize, Digest, schema } from "@destack/schema";
 import { DeclarationName, graph, PackageVersion, PackageId } from "@destack/package";
 import { InstallationName } from "../installation/name.ts";
 import { Location, ViewPage } from "../address/address.ts";
+import { EncodedSearchResult } from "../client/search.ts";
 import { Expression, Condition, OrderBy, Scalar, FindOptions, LogPosition } from "@destack/db";
 import { eventIterator, Procedure } from "../procedure/index.ts";
 import {
@@ -516,6 +517,41 @@ export const objectStoreProcedures = {
             }),
         )
         .output(schema.array(schema.string().min(1)).min(1)),
+    search: Procedure.of({
+        package: DEFINING_PACKAGE,
+        authentication: "public",
+        permission: "rows",
+        audit: false,
+    })
+        .input(
+            schema.object({
+                /** The space scope to search within. */
+                scope: schema.string().min(1),
+                /** The search text, empty for recently updated objects. */
+                text: schema.string(),
+                /** Optional object types to narrow the search to. */
+                types: schema.array(ObjectTypeReference).exactOptional(),
+                /** Maximum number of hits to return. */
+                limit: schema.number().int().min(1).max(200),
+                /** Whether to correct typos when the exact text finds nothing. */
+                typos: schema.enum(["correct", "keep"]).exactOptional(),
+                /** Filter to objects created or owned by one subject identifier. */
+                creator: schema.string().min(1).exactOptional(),
+                /** Filter to objects directly under one parent object identifier. */
+                parent: schema.string().min(1).exactOptional(),
+                /** Filter to objects updated at or after this epoch millisecond timestamp. */
+                updatedAfter: schema.number().int().exactOptional(),
+                /** Filter to objects updated at or before this epoch millisecond timestamp. */
+                updatedBefore: schema.number().int().exactOptional(),
+                /** Whether to include archived objects. */
+                includeArchived: schema.boolean().exactOptional(),
+                /** Whether to include trashed objects. */
+                includeDeleted: schema.boolean().exactOptional(),
+                /** Whether to return facet counts over matched hits. */
+                facets: schema.boolean().exactOptional(),
+            }),
+        )
+        .output(EncodedSearchResult),
 };
 
 /** The procedures a client replica or a database replicating the served one uses. */

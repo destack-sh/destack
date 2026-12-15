@@ -2,9 +2,9 @@ import { through } from "@destack/access";
 import { argument, plural, t } from "@destack/locale";
 import { method } from "../method/builder.ts";
 import { type ObjectDefinition, type ObjectOf, ObjectType } from "../object/object.ts";
-import { TEXT_READ, textChunkPolicy, textNodePolicy, textRunPolicy } from "./policy.ts";
+import { TEXT_READ, textChunkPolicy, textNodePolicy } from "./policy.ts";
 import type { Policy } from "@destack/access";
-import { CHUNKS, textChunkTable, textNodeTable, textRunTable } from "./table.ts";
+import { CHUNKS, textChunkTable, textNodeTable } from "./table.ts";
 
 /** The pieces of owners' texts, nested in any owner. */
 export const textChunk = nestedInOwner({
@@ -24,19 +24,8 @@ export const textNode = nestedInOwner({
     policy: textNodePolicy,
 });
 
-/** The runs of owners' texts with their writers, nested in any owner. */
-export const textRun = nestedInOwner({
-    name: "text-run",
-    plural: "textRuns",
-    title: t`${plural(argument("count"), { one: "Text run", other: "Text runs" })}`,
-    table: textRunTable,
-    policy: textRunPolicy,
-});
-
 /** Declare a type of text rows nested in an owner of any type, which its text readers read. */
-function nestedInOwner<
-    Rows extends typeof textChunkTable | typeof textNodeTable | typeof textRunTable,
->(declared: {
+function nestedInOwner<Rows extends typeof textChunkTable | typeof textNodeTable>(declared: {
     readonly name: string;
     readonly plural: string;
     readonly title: ObjectDefinition["title"];
@@ -82,7 +71,7 @@ function nestedInOwner<
 }
 
 /** Report whether a type stores its rows in a table, without fields of its own. */
-function isOver<Rows extends typeof textChunkTable | typeof textNodeTable | typeof textRunTable>(
+function isOver<Rows extends typeof textChunkTable | typeof textNodeTable>(
     type: ObjectType,
     table: Rows,
 ): type is ObjectOf<{ table: Rows; fields: {} }> {

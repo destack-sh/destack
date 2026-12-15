@@ -207,7 +207,6 @@ test("relate the platform's types and an attaching type", () => {
           "target:destack__object__term": "one destack__object__term {"kind":"key","column":"id","parent":"targetId"} null",
           "target:destack__object__text_chunk": "one destack__object__text_chunk {"kind":"key","column":"id","parent":"targetId"} null",
           "target:destack__object__text_node": "one destack__object__text_node {"kind":"key","column":"id","parent":"targetId"} null",
-          "target:destack__object__text_run": "one destack__object__text_run {"kind":"key","column":"id","parent":"targetId"} null",
           "target:example__notes__note": "one example__notes__note {"kind":"key","column":"id","parent":"targetId"} null",
         },
         "destack__object__object_view": {
@@ -253,7 +252,6 @@ test("relate the platform's types and an attaching type", () => {
           "root:destack__object__term": "one destack__object__term {"kind":"key","column":"id","parent":"rootId"} null",
           "root:destack__object__text_chunk": "one destack__object__text_chunk {"kind":"key","column":"id","parent":"rootId"} null",
           "root:destack__object__text_node": "one destack__object__text_node {"kind":"key","column":"id","parent":"rootId"} null",
-          "root:destack__object__text_run": "one destack__object__text_run {"kind":"key","column":"id","parent":"rootId"} null",
           "root:example__notes__note": "one example__notes__note {"kind":"key","column":"id","parent":"rootId"} null",
         },
         "destack__object__term": {
@@ -266,9 +264,6 @@ test("relate the platform's types and an attaching type", () => {
         },
         "destack__object__text_node": {
           "backlinks": "many destack__object__link {"kind":"key","column":"targetId","parent":"id"} {"AND":[{"target":{"packageId":"package-01a0d462-1b26-7401-be27-6258e0a32141"}},{"target":{"type":"text-node"}}]}",
-        },
-        "destack__object__text_run": {
-          "backlinks": "many destack__object__link {"kind":"key","column":"targetId","parent":"id"} {"AND":[{"target":{"packageId":"package-01a0d462-1b26-7401-be27-6258e0a32141"}},{"target":{"type":"text-run"}}]}",
         },
         "example__notes__note": {
           "approvals": "many destack__object__approval {"kind":"key","column":"parentId","parent":"id"} {"parent":{"packageId":"package-01996ab0-0000-7000-8000-0000000000f1","type":"note"}}",

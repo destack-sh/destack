@@ -10,7 +10,7 @@ import { TextElement, TextEdit } from "../sequence/index.ts";
 import { permission } from "@destack/access";
 import { Chunk, Containment, Undo } from "../text/chunk.ts";
 import { TEXT_READ, textChunkPolicy, textNodePolicy } from "../text/policy.ts";
-import { textChunkTable, textNodeTable, textRunTable } from "../text/table.ts";
+import { textChunkTable, textNodeTable } from "../text/table.ts";
 import type { TraitBehavior } from "./trait.ts";
 
 import { t } from "@destack/locale";
@@ -91,7 +91,7 @@ export const text: TraitBehavior<TextDefinition> = {
     constraints: () => [],
     // delete chunks and nodes with their owner
     table: (_options, object) => ({
-        dependents: [textChunkTable, textNodeTable, textRunTable].map((table) => ({
+        dependents: [textChunkTable, textNodeTable].map((table) => ({
             from: () => table,
             key: "parentId",
             where: { parentPackageId: object.packageId, parentType: object.name },

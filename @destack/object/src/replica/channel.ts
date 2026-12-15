@@ -119,10 +119,12 @@ const Send = schema.discriminatedUnion("verb", [
         verb: schema.literal("search"),
         scope: schema.string(),
         text: schema.string(),
-        types: schema.array(TYPE),
+        types: schema.array(TYPE).exactOptional(),
         limit: schema.number(),
         where: Condition.schema.exactOptional(),
         typos: schema.enum(["correct", "keep"]).exactOptional(),
+        includeArchived: schema.boolean().exactOptional(),
+        includeDeleted: schema.boolean().exactOptional(),
     }),
     schema.object({
         verb: schema.literal("mutate"),
@@ -925,15 +927,21 @@ export class ObjectChannel implements ObjectRemote {
         options: SearchOptions,
     ): Subscription<SearchResult> {
         // refer to each type by package and name
-        const { types, limit, where, typos } = options;
+        const { types, limit, where, typos, includeArchived, includeDeleted } = options;
         const send: Send = {
             verb: "search",
             scope,
             text,
-            types: types.map((type) => ({ package: type.package.id, object: type.name })),
+            ...(types === undefined
+                ? {}
+                : {
+                      types: types.map((type) => ({ package: type.package.id, object: type.name })),
+                  }),
             limit,
             ...(where === undefined ? {} : { where }),
             ...(typos === undefined ? {} : { typos }),
+            ...(includeArchived === undefined ? {} : { includeArchived }),
+            ...(includeDeleted === undefined ? {} : { includeDeleted }),
         };
 
         // read each hit's type back among the node's types
@@ -1709,7 +1717,7 @@ export class ObjectChannel implements ObjectRemote {
         // a search's types and how much it searches for
         if (send.verb === "search") {
             return {
-                "destack.object.type": send.types.map((type) => type.object),
+                "destack.object.type": (send.types ?? []).map((type) => type.object),
                 "destack.search.length": send.text.length,
             };
         }
@@ -1737,9 +1745,13 @@ export class ObjectChannel implements ObjectRemote {
             const { scope: _scope, verb: _verb, text, types, ...options } = send;
             const searched = replica.$search(text, {
                 ...options,
-                types: types.map((type) =>
-                    ObjectChannel.#object(replica, type.package, type.object),
-                ),
+                ...(types === undefined
+                    ? {}
+                    : {
+                          types: types.map((type) =>
+                              ObjectChannel.#object(replica, type.package, type.object),
+                          ),
+                      }),
             });
 
             return Subscription.map(searched, (result) =>

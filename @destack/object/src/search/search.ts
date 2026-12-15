@@ -1,0 +1,448 @@
+import type { AccessContext } from "@destack/access";
+import { type Condition, Expression, type Row, Search, TABLE, Table } from "@destack/db";
+import type { DatabaseConnection } from "@destack/db/database";
+import type { Clock } from "@destack/environment";
+import { JsonValue } from "@destack/schema";
+import type { Hit, SearchFacets, SearchOptions, SearchResult } from "../client/search.ts";
+import type { ObjectType } from "../object/object.ts";
+import type { Authorization } from "../server/authorization.ts";
+import { SearchProjector, type SearchDocument } from "./projector.ts";
+import { searchDocumentTable } from "./table.ts";
+
+/** Maximum candidate windows scanned when ACL post-filtering underfills. */
+const MAX_WINDOWS = 4;
+
+/** Maximum authorized matches tallied when computing facet counts. */
+const FACET_CAP = 500;
+
+/** Maximum characters shown in a search hit excerpt. */
+const EXCERPT_LENGTH = 160;
+
+/** Matches a word containing a digit, which typo correction preserves verbatim. */
+const DIGIT = /\d/u;
+
+/** One authorized object row resolved for a candidate search document. */
+interface PermittedCandidate {
+    /** The candidate's object type. */
+    readonly type: ObjectType;
+    /** The candidate's authorized row. */
+    readonly row: Row;
+}
+
+/** Space-wide and type-scoped full-text search over `search_document`. */
+export class SearchIndex {
+    /** The database holding `search_document` and the served tables. */
+    readonly #database: DatabaseConnection;
+    /** The log projector maintaining `search_document`. */
+    readonly projector: SearchProjector;
+    /** Served object types indexed by `<packageId>/<type>`. */
+    readonly #byKey = new Map<string, ObjectType>();
+    /** Authorize a caller in a scope over a snapshot. */
+    readonly #authorize: (
+        caller: AccessContext,
+        scope: string,
+        snapshot: ReturnType<DatabaseConnection["snapshot"]>,
+    ) => Promise<Authorization>;
+
+    /** Create the search index for a store. */
+    constructor(
+        database: DatabaseConnection,
+        objects: readonly ObjectType[],
+        clock: Pick<Clock, "now">,
+        authorize: (
+            caller: AccessContext,
+            scope: string,
+            snapshot: ReturnType<DatabaseConnection["snapshot"]>,
+        ) => Promise<Authorization>,
+    ) {
+        // bind the database, projector, and indexed object map
+        this.#database = database;
+        this.projector = new SearchProjector(database, objects, clock);
+        this.#authorize = authorize;
+        for (const object of objects) {
+            if (SearchProjector.indexes(object)) {
+                this.#byKey.set(`${object.policy.definition.packageId}/${object.name}`, object);
+            }
+        }
+    }
+
+    /** Drain pending log changes into `search_document` up to the current log head. */
+    catchUp(): Promise<void> {
+        return this.projector.catchUp();
+    }
+
+    /** Run the background search projector continuously until aborted. */
+    run(signal: AbortSignal): Promise<void> {
+        return this.projector.run(signal);
+    }
+
+    /** Search across indexed object types in a space, returning authorized hits in ranked order. */
+    async search(
+        caller: AccessContext,
+        scope: string,
+        text: string,
+        options: SearchOptions,
+    ): Promise<SearchResult> {
+        // ensure the index reflects recent writes before querying
+        await this.projector.catchUp();
+
+        // run the exact search first
+        const exact = await this.#execute(caller, scope, text, options);
+        if (exact.hits.length > 0 || options.typos !== "correct") {
+            return {
+                text,
+                isCorrected: false,
+                hits: exact.hits,
+                ...(exact.facets === undefined ? {} : { facets: exact.facets }),
+            };
+        }
+
+        // fall back to typo-corrected terms over search_document when exact search finds nothing
+        const corrected = await this.#correct(scope, text, options);
+        if (corrected === undefined) {
+            return {
+                text,
+                isCorrected: false,
+                hits: [],
+                ...(options.facets === true ? { facets: {} } : {}),
+            };
+        }
+        const matched = await this.#execute(caller, scope, corrected, options);
+
+        return {
+            text: corrected,
+            isCorrected: true,
+            hits: matched.hits,
+            ...(matched.facets === undefined ? {} : { facets: matched.facets }),
+        };
+    }
+
+    /** Resolve matching object identifiers for one type's `SEARCH` condition. */
+    async matchIds(
+        scope: string,
+        object: ObjectType,
+        searchText: string,
+    ): Promise<readonly string[]> {
+        // catch up the projector and query the unified search index for this object type
+        await this.projector.catchUp();
+        const trimmed = searchText.trim();
+        if (Search.of(trimmed).isEmpty) {
+            return [];
+        }
+        const rows = await this.#database
+            .snapshot()
+            .read(searchDocumentTable)
+            .findMany({
+                where: {
+                    scope,
+                    packageId: object.policy.definition.packageId,
+                    type: object.name,
+                    SEARCH: trimmed,
+                },
+            });
+
+        return rows.map((row) => row.objectId);
+    }
+
+    /** Execute one search pass against `search_document` and authorize candidate rows in batch. */
+    async #execute(
+        caller: AccessContext,
+        scope: string,
+        text: string,
+        options: SearchOptions,
+    ): Promise<{ readonly hits: Hit[]; readonly facets?: SearchFacets }> {
+        // build the filter on scope, lifecycle, universal filters, optional types, and full-text
+        const limit = options.limit;
+        const trimmed = text.trim();
+        const parsed = Search.of(trimmed);
+        const where = this.#buildWhere(scope, trimmed, parsed, options);
+
+        // page candidate windows with cursor pagination and authorize each matched type in batch
+        const snapshot = this.#database.snapshot();
+        const authorization = await this.#authorize(caller, scope, snapshot);
+        const facetLimit = options.facets === true ? FACET_CAP : 0;
+        const windowSize =
+            facetLimit > 0 ? Math.max(limit * 4, FACET_CAP) : Math.max(limit * 4, 40);
+        const hits: Hit[] = [];
+        const facetCounts: Record<string, Record<string, number>> = {};
+        let tallied = 0;
+        let after: Row | undefined;
+
+        // rank directly in SQL by weighted FTS relevance, then recency
+        const relevance = parsed.isEmpty
+            ? undefined
+            : Expression.relevance(["title", "subtitle", "body"], parsed.words.join(" "));
+
+        // scan up to MAX_WINDOWS cursor pages for ACL post-filtering and optional facet tallying
+        for (
+            let window = 0;
+            window < MAX_WINDOWS && (hits.length < limit || tallied < facetLimit);
+            window++
+        ) {
+            const rawRows = await snapshot.ordered<
+                typeof searchDocumentTable,
+                { readonly relevance?: number }
+            >(searchDocumentTable, {
+                where,
+                orderBy:
+                    relevance === undefined
+                        ? { updatedAt: "desc" }
+                        : { relevance: "desc", updatedAt: "desc" },
+                limit: windowSize,
+                ...(after === undefined ? {} : { after }),
+                ...(relevance === undefined ? {} : { namespace: { extras: { relevance } } }),
+            });
+            if (rawRows.length === 0) {
+                break;
+            }
+            const candidates = rawRows
+                .map((row) => ({
+                    document: Table.record(searchDocumentTable, row),
+                    score: typeof row["relevance"] === "number" ? row["relevance"] : 0,
+                }))
+                .filter(({ document }) =>
+                    parsed.matchesPhrases([document.title, document.subtitle, document.body]),
+                );
+            const permitted = await this.#filterPermitted(
+                snapshot,
+                authorization,
+                scope,
+                candidates.map(({ document }) => document),
+            );
+            for (const { document, score } of candidates) {
+                const match = permitted.get(document.id);
+                if (match === undefined) {
+                    continue;
+                }
+                if (tallied < facetLimit) {
+                    recordFacets(facetCounts, document);
+                    tallied += 1;
+                }
+                if (hits.length < limit) {
+                    const excerpt = excerptOf(document, parsed.words);
+                    hits.push({
+                        type: match.type,
+                        reference: match.type.reference(document.scope, document.objectId),
+                        row: JsonValue.object(match.row),
+                        relevance: score,
+                        ...(excerpt === undefined ? {} : { excerpt }),
+                    });
+                }
+                if (hits.length >= limit && tallied >= facetLimit) {
+                    break;
+                }
+            }
+            if (rawRows.length < windowSize) {
+                break;
+            }
+            after = rawRows.at(-1);
+        }
+
+        return {
+            hits,
+            ...(options.facets === true ? { facets: facetCounts } : {}),
+        };
+    }
+
+    /** Suggest a typo-corrected query from `search_document`'s full-text vocabulary. */
+    async #correct(
+        scope: string,
+        text: string,
+        options: SearchOptions,
+    ): Promise<string | undefined> {
+        // read closest terms from search_document's FTS index
+        const fullText = searchDocumentTable[TABLE].fullText;
+        const { words } = Search.of(text);
+        if (fullText === undefined || words.length === 0) {
+            return undefined;
+        }
+        const closest = await Promise.all(
+            words.map(async (word, index) => {
+                // preserve tokens containing digits such as IDs or dates
+                if (DIGIT.test(word)) {
+                    return word;
+                }
+                const terms = await fullText.terms(this.#database, word);
+
+                return Search.closest(word, terms, index === words.length - 1);
+            }),
+        );
+
+        // relax trailing non-digit words until at least one search_document matches
+        let kept = closest.filter((word) => word !== undefined);
+        const snapshot = this.#database.snapshot();
+        while (kept.length > 0) {
+            const candidate = kept.join(" ");
+            const parsed = Search.of(candidate);
+            const where = this.#buildWhere(scope, candidate, parsed, options);
+            const rows = await snapshot.ordered(searchDocumentTable, {
+                where,
+                orderBy: { updatedAt: "desc" },
+                limit: 1,
+            });
+            if (rows.length > 0) {
+                return candidate === words.join(" ") ? undefined : candidate;
+            }
+            const last = kept.findLastIndex((word) => !DIGIT.test(word));
+            kept = last === -1 ? [] : kept.toSpliced(last, 1);
+        }
+
+        return undefined;
+    }
+
+    /** Build the `search_document` filter for one query. */
+    #buildWhere(
+        scope: string,
+        trimmed: string,
+        parsed: Search,
+        options: SearchOptions,
+    ): Condition<SearchDocument> {
+        // combine scope, lifecycle, universal filters, optional type narrowing, and full-text match
+        const clauses: Condition<SearchDocument>[] = [{ scope }];
+        if (options.includeDeleted !== true) {
+            clauses.push({ deletedAt: { isNull: true } });
+        }
+        if (options.includeArchived !== true) {
+            clauses.push({ archivedAt: { isNull: true } });
+        }
+        if (options.creator !== undefined) {
+            clauses.push({ creator: options.creator });
+        }
+        if (options.parent !== undefined) {
+            clauses.push({ parent: options.parent });
+        }
+        if (options.updatedAfter !== undefined) {
+            clauses.push({ updatedAt: { gte: options.updatedAfter } });
+        }
+        if (options.updatedBefore !== undefined) {
+            clauses.push({ updatedAt: { lte: options.updatedBefore } });
+        }
+        if (options.types !== undefined && options.types.length > 0) {
+            const typeNames = [...new Set(options.types.map((type) => type.name))];
+            clauses.push({ type: { in: typeNames } });
+        }
+        if (!parsed.isEmpty) {
+            clauses.push({ SEARCH: trimmed });
+        }
+
+        return clauses.length === 1 && clauses[0] !== undefined ? clauses[0] : { AND: clauses };
+    }
+
+    /** Authorize candidate documents in batch per type, returning permitted rows by ID. */
+    async #filterPermitted(
+        snapshot: ReturnType<DatabaseConnection["snapshot"]>,
+        authorization: Authorization,
+        scope: string,
+        candidates: readonly SearchDocument[],
+    ): Promise<Map<string, PermittedCandidate>> {
+        // group candidates by object type
+        const byType = new Map<ObjectType, SearchDocument[]>();
+        for (const document of candidates) {
+            const object = this.#byKey.get(`${document.packageId}/${document.type}`);
+            if (object === undefined || object.reading === undefined) {
+                continue;
+            }
+            const list = byType.get(object) ?? [];
+            list.push(document);
+            byType.set(object, list);
+        }
+
+        // authorize each type's candidate rows in one batch
+        const permitted = new Map<string, PermittedCandidate>();
+        await Promise.all(
+            [...byType.entries()].map(async ([object, documents]) => {
+                // load candidate rows for this type and filter by read permission
+                const permission = object.reading;
+                if (permission === undefined) {
+                    return;
+                }
+                const ids = documents.map((document) => document.objectId);
+                const rows = await snapshot.ordered(object.table, {
+                    where: { scope, id: { in: ids } },
+                    orderBy: { id: "asc" },
+                    limit: ids.length,
+                });
+                if (rows.length === 0) {
+                    return;
+                }
+                const allowed = await authorization.filterAt(rows, permission, snapshot, scope);
+                const allowedById = new Map<string, Row>();
+                for (const row of allowed) {
+                    const id = row["id"];
+                    if (typeof id === "string") {
+                        allowedById.set(id, row);
+                    }
+                }
+                for (const document of documents) {
+                    const row = allowedById.get(document.objectId);
+                    if (row !== undefined) {
+                        permitted.set(document.id, { type: object, row });
+                    }
+                }
+            }),
+        );
+
+        return permitted;
+    }
+}
+
+/** Tally a matched document's type and declared facet values into `counts`. */
+function recordFacets(
+    counts: Record<string, Record<string, number>>,
+    document: SearchDocument,
+): void {
+    // increment the object type bucket
+    incrementFacet(counts, "type", document.type);
+
+    // increment any scalar or string-array facet properties on the document
+    for (const [dimension, value] of Object.entries(document.facets)) {
+        if (typeof value === "string" && value !== "") {
+            incrementFacet(counts, dimension, value);
+        } else if (Array.isArray(value)) {
+            for (const item of value) {
+                if (typeof item === "string" && item !== "") {
+                    incrementFacet(counts, dimension, item);
+                }
+            }
+        }
+    }
+}
+
+/** Increment one facet dimension's value count. */
+function incrementFacet(
+    counts: Record<string, Record<string, number>>,
+    dimension: string,
+    value: string,
+): void {
+    const bucket = counts[dimension] ?? {};
+    bucket[value] = (bucket[value] ?? 0) + 1;
+    counts[dimension] = bucket;
+}
+
+/** Extract a short contextual excerpt around the first matched word in a document. */
+function excerptOf(document: SearchDocument, words: readonly string[]): string | undefined {
+    // prefer body text, falling back to subtitle when body is empty
+    const source = document.body !== "" ? document.body : document.subtitle;
+    if (source === "" || words.length === 0) {
+        return undefined;
+    }
+
+    // center the excerpt around the earliest matched word
+    const lower = source.toLowerCase();
+    let best = -1;
+    for (const word of words) {
+        const position = lower.indexOf(word.toLowerCase());
+        if (position !== -1 && (best === -1 || position < best)) {
+            best = position;
+        }
+    }
+    if (best === -1) {
+        return undefined;
+    }
+    const start = Math.max(0, best - 40);
+    const end = Math.min(source.length, start + EXCERPT_LENGTH);
+    const prefix = start > 0 ? "…" : "";
+    const suffix = end < source.length ? "…" : "";
+
+    return `${prefix}${source.slice(start, end)}${suffix}`;
+}
