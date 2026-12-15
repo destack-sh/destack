@@ -1,4 +1,4 @@
-import { t } from "@destack/locale";
+import { argument, plural, t } from "@destack/locale";
 import { Place } from "@destack/object";
 import { present } from "@destack/schema";
 import * as style from "@destack/style";
@@ -19,7 +19,6 @@ import {
     useObjects,
     useSelection,
 } from "@destack/view";
-import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "../empty/index.ts";
 import { ChoiceIcon } from "../choice-icon/index.ts";
 import { FieldSizeContext } from "../field/index.ts";
 import { Header, HeaderIcon, HeaderTitle } from "../header/index.ts";
@@ -63,22 +62,6 @@ export function Inspector(properties: InspectorElementProperties): JSX.Element {
     );
 }
 
-/** Render what an inspector shows without objects: how to select one. */
-export function InspectorEmpty(): JSX.Element {
-    const locale = useLocale();
-
-    return (
-        <Empty>
-            <EmptyHeader>
-                <EmptyTitle>{locale().render(t.context("title")`No selection`)}</EmptyTitle>
-                <EmptyDescription>
-                    {locale().render(t`Select an object to see and change it here.`)}
-                </EmptyDescription>
-            </EmptyHeader>
-        </Empty>
-    );
-}
-
 /** Follow the objects a tab inspects by type: its selection, else those its location shows. */
 export function useInspected(view: View): Accessor<readonly (readonly ObjectReference[])[]> {
     const selection = useSelection();
@@ -109,17 +92,19 @@ export function InspectorHeader(properties: {
     const locale = useLocale();
     const found = useObjects(() => properties.references);
 
-    // count several by their one type's name, else as objects
+    // count several by their one type's name, else as items
     const title = () => {
-        // read the count as written, and the objects' types
+        // read how many there are, and of which types
         const count = properties.references.length;
         const types = new Set(found().map((object) => object.type));
         const [type] = types;
-        const number = locale().number(count);
+        const items = t`${plural(argument("count"), { one: "# item", other: "# items" })}`;
 
-        return types.size === 1 && type !== undefined
-            ? locale().render(t`${number} ${locale().render(type.declared.title, { count })}`)
-            : locale().render(t`${number} objects`);
+        return locale().render(
+            types.size === 1 && type !== undefined
+                ? type.amount(count)
+                : { ...items, values: { count } },
+        );
     };
 
     return (
@@ -192,7 +177,7 @@ export function InspectorObject(properties: InspectorObjectProperties): JSX.Elem
     );
 }
 
-/** Render the properties objects of one type declare, the empty state once all are gone. */
+/** Render the properties objects of one type declare, nothing once all are gone. */
 export function InspectorProperties(properties: {
     /** The objects, one or several set together. */
     readonly references: readonly ObjectReference[];
@@ -200,7 +185,7 @@ export function InspectorProperties(properties: {
     const found = useObjects(() => properties.references);
 
     return (
-        <Show when={found().length > 0} fallback={<InspectorEmpty />}>
+        <Show when={found().length > 0}>
             <InspectorPropertiesValues objects={found()} />
         </Show>
     );
@@ -214,7 +199,7 @@ export function InspectorPanel(properties: { readonly view: View }): JSX.Element
         <>
             <InspectorHeader references={inspected().flat()} />
             <Inspector>
-                <For each={inspected()} fallback={<InspectorEmpty />}>
+                <For each={inspected()}>
                     {(references) => (
                         <InspectorObject references={references}>
                             <InspectorProperties references={references} />

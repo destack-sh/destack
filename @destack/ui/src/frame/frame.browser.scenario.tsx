@@ -61,9 +61,10 @@ export const frameNotes = defineScenario({
         { count: { text: "Milk, bread, apples" }, is: 1 },
         { count: { role: "button", name: "Toggle sidebar" }, is: 1 },
         { count: { text: "Reading list", within: { frame: "Navigation" } }, is: 1 },
+        { count: { css: "[data-slot=inspector]", within: { frame: "Inspector" } }, is: 1 },
         {
-            count: { text: "No selection", within: { frame: "Inspector" } },
-            is: 1,
+            count: { css: "[data-slot=inspector] [data-slot]", within: { frame: "Inspector" } },
+            is: 0,
         },
     ],
 });
