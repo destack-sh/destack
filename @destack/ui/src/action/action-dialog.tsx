@@ -1109,17 +1109,14 @@ function numbered(
     return { isNumbered, pick };
 }
 
-/** List the inputs a question shows: a creation's every one but optional JSON, else those asked. */
+/** List the inputs a question shows: a creation's asked ones and its icon, else those asked. */
 function inputsOf(question: ActionQuestion): readonly ActionInput[] {
     // ask a creation for what it needs, its plain values and its icon, the rest for what is left
     const { call } = question.action;
     const icon = fieldOf(call?.object.presentation.icon);
 
     return call?.isCreation === true
-        ? question.action.inputs.filter(
-              ({ name, presence, type }) =>
-                  presence === "required" || type.kind !== "json" || name === icon,
-          )
+        ? question.action.inputs.filter((each) => each.isAsked || each.name === icon)
         : question.asked;
 }
 
