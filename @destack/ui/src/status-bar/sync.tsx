@@ -1,5 +1,5 @@
 import { plural, t } from "@destack/locale";
-import { defineAction } from "@destack/object";
+import { defineAction, defineVariable } from "@destack/object";
 import { schema } from "@destack/schema";
 import {
     defineStatus,
@@ -18,13 +18,16 @@ import type { FrameRefusal } from "@destack/view/frame";
 /** The view's sync: whether its changes and its frames' reach their homes. */
 export const sync = defineStatus({ name: "sync", title: t.context("title")`Sync`, priority: 100 });
 
+/** The refused change a status row dismisses, by its mutation's id. */
+export const refusal = defineVariable({ name: "refusal", value: schema.uuidv7() });
+
 /** Dismiss a change its home refused. */
 export const dismissRefusal = defineAction({
     name: "sync.dismiss",
     title: t.context("action")`Dismiss`,
     icon: "x",
     category: t.context("title")`Sync`,
-    input: { id: schema.uuidv7() },
+    input: { id: refusal },
 });
 
 /** Show the view's sync in its status bar: refused changes to dismiss, else its connection. */
@@ -38,13 +41,13 @@ export function SyncStatus(): JSX.Element {
     );
 
     // read a refused change as a row: what it did and why its home refused it, dismissed on a click
-    const rowOf = (refusal: FrameRefusal): StatusRow => ({
-        text: refusal.title,
-        detail: locale().render(ViewState.describe(ViewState.of(refusal.error)).title),
+    const rowOf = (refused: FrameRefusal): StatusRow => ({
+        text: refused.title,
+        detail: locale().render(ViewState.describe(ViewState.of(refused.error)).title),
         icon: "triangle-alert",
         tone: "danger",
         action: dismissRefusal.reference,
-        input: { id: refusal.id },
+        input: { id: refused.id },
     });
 
     // tell what needs the person in words, and a calm sync by its icon alone
