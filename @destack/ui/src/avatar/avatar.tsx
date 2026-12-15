@@ -1,5 +1,5 @@
 import { swatches } from "@destack/theme/swatch";
-import { Swatch } from "@destack/style";
+import { SwatchName } from "@destack/style";
 import { state } from "@destack/theme/state";
 import * as style from "@destack/style";
 import { color, radius, size, space, stroke, swatch, weight } from "@destack/theme/tokens.stylex";
@@ -146,7 +146,7 @@ export interface AvatarState {
     /** Replace the status of the image. */
     readonly setStatus: Setter<AvatarImageStatus>;
     /** The swatch the fallback fills with, the muted colors when absent. */
-    readonly color: Accessor<Swatch | undefined>;
+    readonly color: Accessor<SwatchName | undefined>;
 }
 
 /** The size of an avatar, from smallest to largest. */
@@ -179,7 +179,7 @@ const AVATAR_PROPERTIES = {
         .described(t`The outline: round for a person, square for a space or organization.`)
         .optional(),
     color: field
-        .enum(Swatch.choices)
+        .enum(SwatchName.choices)
         .labeled(t.context("label")`Color`)
         .described(t`The swatch the initials show on, where there is no picture.`)
         .optional(),
