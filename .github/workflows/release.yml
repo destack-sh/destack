@@ -2,6 +2,9 @@ name: Release
 
 on:
     workflow_dispatch:
+    # release main's newest checked commit each night, at 03:00 in Zurich in winter
+    schedule:
+        - cron: "0 2 * * *"
 
 permissions: {}
 
