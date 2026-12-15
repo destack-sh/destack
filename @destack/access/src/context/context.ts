@@ -82,8 +82,8 @@ export const Attribution = Object.assign(
 /** Who caused a change. */
 export type Attribution = schema.Infer<typeof Attribution>;
 
-/** A client its URL identifies, such as an installation's origin, bound by no key. */
-const UrlClient = schema.string().regex(/^https?:\/\/[^/?#\s]+$/u);
+/** A client its URL identifies: an installation's origin or a CIMD URL, bound by no key. */
+const UrlClient = schema.string().regex(/^https?:\/\/[^/?#\s]+(?:\/[^#\s]*)?$/u);
 
 /** The OAuth client a credential was issued to: a device's client, or one its URL identifies. */
 export const ClientId = schema.union([schema.identifier("client"), UrlClient]);

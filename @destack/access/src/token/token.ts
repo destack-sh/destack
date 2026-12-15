@@ -214,9 +214,10 @@ export class TokenVerifier {
     /** Verify a token's signature, claims, partition and client. */
     async #verify(token: string, verification: TokenVerification): Promise<Authentication> {
         // resolve the token's issuer and reuse a prior verification under the same key set
-        const { audience, now, partition } = verification;
+        const { audience, now, partition, resource } = verification;
         const { name, issuer, keys } = await this.#resolveIssuer(token);
-        const cacheKey = `${audience}\0${token}`;
+        const expected = resource === undefined ? audience : [resource].flat().join("\0");
+        const cacheKey = `${expected}\0${token}`;
         const cached = this.#verified.get(cacheKey);
         if (cached !== undefined && cached.issuer === name && cached.keys === keys) {
             if (partition !== undefined && cached.partition !== partition) {
@@ -354,7 +355,7 @@ export class TokenVerifier {
         token: string,
         name: string,
         issuer: TokenTrust,
-        { audience, now }: TokenVerification,
+        { audience, now, resource }: TokenVerification,
     ): Promise<unknown> {
         try {
             // verify the signature and registered claims by its keys
@@ -364,7 +365,7 @@ export class TokenVerifier {
                 {
                     typ: ACCESS_TOKEN_TYPE,
                     issuer: name,
-                    audience: PackageId.resource(audience),
+                    audience: resource ?? PackageId.resource(audience),
                     algorithms: ["ES256"],
                     requiredClaims: ["iss", "aud", "sub", "client_id", "iat", "exp", "jti"],
                     maxTokenAge: MAX_TOKEN_LIFETIME_MILLISECONDS / 1000,
@@ -405,6 +406,8 @@ export interface TokenVerification {
     readonly now: number;
     /** The partition the token must be bound to, any when absent. */
     readonly partition?: PartitionId;
+    /** Optional RFC 8707 resource identifier(s) accepted in the token's `aud` claim. */
+    readonly resource?: string | readonly string[];
 }
 
 /** The identities an issuer's keys may assert. */

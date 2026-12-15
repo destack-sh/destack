@@ -696,6 +696,66 @@ test("fit a delegated token in a socket's header", async () => {
     ]);
 });
 
+test("verify an access token addressed to an RFC 8707 resource URL", async () => {
+    // sign a token whose aud claim is a space MCP resource URL
+    await using simulation = testSimulation();
+    const world = simulation.environment("test");
+    const issuer = "https://auth.example";
+    const audience = PackageId.parse("package-019f7480-0000-7000-8000-000000000001");
+    const mcpResource = "https://home--alice.destack.space/mcp";
+    const subject: Subject = principal.user.reference("universe", "user-alice");
+    const keys = await world.crypto.generateKeyPair({ name: "ECDSA", namedCurve: "P-256" }, true, [
+        "sign",
+        "verify",
+    ]);
+    const publicKey = {
+        ...(await Jwk.export(keys.publicKey, world.crypto)),
+        kid: "current",
+        alg: "ES256",
+    };
+    const issuedAt = Math.floor(TEST_START / 1000);
+    const token = await Jwt.sign(
+        {
+            iss: issuer,
+            sub: subject.id,
+            aud: mcpResource,
+            iat: issuedAt,
+            exp: issuedAt + 60,
+            jti: "token-mcp-resource",
+            client_id: "https://client.example/oauth-client.json",
+            caller: {
+                credential: { kind: "session", id: "session-example" },
+                subject,
+                groups: [],
+                contacts: [],
+            },
+        },
+        { alg: "ES256", kid: "current", typ: ACCESS_TOKEN_TYPE },
+        keys.privateKey,
+        world.crypto,
+    );
+    const verifier = new TokenVerifier({
+        issuers: async (name) =>
+            name === issuer
+                ? { authority: { kind: "universe" }, keys: { keys: [publicKey] } }
+                : undefined,
+        environment: world,
+    });
+
+    // accept the token when resource includes its URL and refuse when it does not
+    const accepted = await verifier.verify(token, {
+        audience,
+        now: issuedAt * 1000,
+        resource: [PackageId.resource(audience), mcpResource],
+    });
+    const refused = await refusal(verifier.verify(token, { audience, now: issuedAt * 1000 }));
+
+    expect([accepted.caller.subject, refused]).toEqual([
+        subject,
+        ["UNAUTHORIZED", "TOKEN_UNAUTHENTICATED", "invalid access token"],
+    ]);
+});
+
 /** Require an authentication current at a time in a scope, and answer its caller. */
 function current(
     authentication: Authentication,
