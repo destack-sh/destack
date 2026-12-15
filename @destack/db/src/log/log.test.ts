@@ -326,7 +326,7 @@ test("skip the shared tail's read after a commit that logs nothing", async () =>
         .since(before)
         .count({ name: "destack.log.read.duration" });
 
-    // read the tail once, for the note, as the lease's commit logged nothing past it
+    // read the tail once, for the note
     expect({
         keys: received.done === true ? [] : received.value.changes.map((change) => change.key),
         reads,
@@ -607,8 +607,9 @@ test("wait for positions", async () => {
     await database.transaction((transaction) => transaction.insert(note).values(first).execute());
     const position = (await database.log.position()).sequence;
 
-    // return at once for a position the log has
-    const signal = AbortSignal.timeout(5000);
+    // return at once for a known position, else fail a hung wait in time
+    // NOTE #Robustness: hung once on CI's PostgreSQL
+    const signal = AbortSignal.timeout(1000);
     await database.log.wait(position, signal);
 
     // wake on this connection's next commit
@@ -922,7 +923,7 @@ test("compact unread tables", async () => {
         await transaction.insert(reading).values({ id: "r", scope: "inbox", value: 1 }).execute();
     });
 
-    // compact: the note's change goes and the reading's stays, so a reader of notes lists them again
+    // compact away the note's change, and keep the reading's
     await database.log.compact(now + 1, now);
     expect([
         await refusal(database.log.read({ tables: [note], after: 0 })),
@@ -1009,7 +1010,7 @@ test("log unscoped tables by database", async () => {
     // run in a world of its own
     const world = testSimulation().environment("test");
 
-    // refuse writing the rows while the log has no scope, as one from before scopes
+    // refuse writing the rows while the log has no scope
     const unscoped = await TestDatabase.create([setting], { environment: world });
     onTestFinished(() => unscoped.close());
     await unscoped.database.migrate([setting], { scope: TEST_SCOPE });
@@ -1218,7 +1219,7 @@ test("cache the log position", async () => {
     await database.transaction((transaction) => transaction.insert(note).values(first).execute());
     const afterNote = await counted();
 
-    // know the position from the watch, which an own commit following it raises
+    // read the position from the watch
     expect({ warm, afterLease, afterNote }).toEqual({
         warm: { sequence: 0, statements: 0 },
         afterLease: { sequence: 0, statements: 0 },
@@ -1252,8 +1253,7 @@ onSqlite("log an update's old values, skip a no-op and log a move as two entries
     await update({ title: "Second" });
     await update({ id: "b" });
 
-    // log the old values the diff of the row images finds, which compares JSON values and types,
-    //  so a real column set to an equal integer would log as changed where the column comparison did not
+    // log the old values the row image diff finds by JSON value and type
     expect(await entries()).toEqual([
         { operation: "insert", key: '["a"]', row: loggedNote("a", "First", null), previous: null },
         {
