@@ -15,7 +15,6 @@ import type { ObjectType } from "../object/object.ts";
 import type { TraitTable } from "../object/table.ts";
 import type { TraitBehavior, TraitPermission } from "./trait.ts";
 import { callableTrait } from "./trait.ts";
-import { t } from "@destack/locale";
 
 /** An archivable object type's table, with its archive column. */
 type ArchivableTable = TraitTable<{ readonly archivable: TraitPermission }>;
@@ -80,8 +79,6 @@ export const Archivable = {
         const inverse = kind === "archive" ? "unarchive" : "archive";
 
         return defineMethod<ArchiveConfiguration<Permission> & { table: ArchivableTable }>({
-            title:
-                kind === "archive" ? t.context("action")`Archive` : t.context("action")`Unarchive`,
             kind,
             permission,
             mutates: true,

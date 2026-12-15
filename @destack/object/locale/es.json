@@ -247,7 +247,7 @@
         "1jbmp1vpgkgx4": {
             "source": "Unarchive",
             "context": "action",
-            "locations": ["src/object/object.ts", "src/trait/archivable.ts"],
+            "locations": ["src/object/object.ts"],
             "translation": "Desarchivar"
         },
         "1lrjzcbp0prpr": {
@@ -1131,18 +1131,6 @@
             "locations": ["src/link/link.ts"],
             "translation": "Destino"
         },
-        "3txpb5ok4j4l8": {
-            "source": "Purge",
-            "context": "action",
-            "locations": ["src/trait/trashable.ts"],
-            "translation": "Purgar"
-        },
-        "3tzlzacou4b1l": {
-            "source": "Restoration",
-            "context": "title",
-            "locations": ["src/trait/trashable.ts"],
-            "translation": "Restauración"
-        },
         "3vvs7aqax6q": {
             "source": [
                 ".input {$count :number}",
@@ -1183,11 +1171,7 @@
         "5eu527w7lqs9": {
             "source": "Restore",
             "context": "action",
-            "locations": [
-                "src/object/object.ts",
-                "src/trait/provisioned.ts",
-                "src/trait/trashable.ts"
-            ],
+            "locations": ["src/object/object.ts", "src/trait/provisioned.ts"],
             "translation": "Restaurar"
         },
         "5xzxl6wei2zj": {
@@ -1235,7 +1219,7 @@
         "98jouda88jdp": {
             "source": "Archive",
             "context": "action",
-            "locations": ["src/object/object.ts", "src/trait/archivable.ts"],
+            "locations": ["src/object/object.ts"],
             "translation": "Archivar"
         },
         "9grglk8eooyh": {

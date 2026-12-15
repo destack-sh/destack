@@ -204,7 +204,6 @@ export const Trashable = {
         // restore within the recovery window, undone by deleting again
         if (kind === "restore") {
             return defineMethod<RestorationConfiguration & { table: TrashableTable }>({
-                title: t.context("action")`Restore`,
                 ...restorationShape(kind, permission),
                 isPredicted: true,
                 result: "object",
@@ -220,7 +219,6 @@ export const Trashable = {
         // purge a retained record by the type's handler, which destroys its content
         else if (options.retain === "record") {
             return defineMethod<RestorationConfiguration & { table: RetainedTable }>({
-                title: t.context("action")`Purge`,
                 ...restorationShape(kind, permission),
                 isPredicted: false,
                 result: "value",
@@ -241,7 +239,6 @@ export const Trashable = {
         // purge any other object, removing it
         else {
             return defineMethod<RestorationConfiguration & { table: TrashableTable }>({
-                title: t.context("title")`Restoration`,
                 ...restorationShape(kind, permission),
                 isPredicted: true,
                 result: "value",
