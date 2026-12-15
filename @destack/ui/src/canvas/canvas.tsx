@@ -20,7 +20,7 @@ import {
     useActions,
     useLocale,
 } from "@destack/view";
-import { Swatch, SWATCHES } from "@destack/style";
+import { SwatchName, SWATCHES } from "@destack/style";
 import { present } from "@destack/schema";
 import { resetZoom, zoomIn, zoomOut, zoomToFit, zoomToSelection } from "../action/action.ts";
 import { Button } from "../button/index.ts";
@@ -29,6 +29,8 @@ import { MenuAction } from "../menu/index.ts";
 import { Icon } from "../icon/index.ts";
 import { type ElementProperties, renderElement } from "../render/index.ts";
 import { ToggleGroup, ToggleGroupItem } from "../toggle-group/index.ts";
+import { Tooltip, TooltipContent, TooltipTrigger } from "../tooltip/index.ts";
+import { KbdShortcut } from "../kbd/index.ts";
 import {
     type CanvasBox,
     CANVAS_TOOLS,
@@ -261,6 +263,7 @@ const styles = style.create({
         whiteSpace: "pre",
         fontFamily: font.text,
         lineHeight: LINE_HEIGHT,
+        pointerEvents: "auto",
     }),
     overlay: {
         position: "absolute",
@@ -574,8 +577,9 @@ export function CanvasShapes(properties: CanvasShapesProperties): JSX.Element {
 
     return (
         <div {...style.attrs(styles.world(transform()))}>
-            <For each={ordered()}>
-                {(shape) => <ShapeView shape={shape} embed={properties.children} />}
+            {/* Each shape by its id, kept while it moves or restyles */}
+            <For each={ordered()} keyed={(shape) => shape.id}>
+                {(shape) => <ShapeView shape={shape()} embed={properties.children} />}
             </For>
         </div>
     );
@@ -869,14 +873,17 @@ export function CanvasSelection(): JSX.Element {
     };
     const isArrow = () => single()?.form.kind === "arrow";
     const isResizable = () => canvas.movable(canvas.selection()).length > 0;
-    const box = () => {
-        // frame a lone turned shape in its own box, turned with it, else the box around all
-        const lone = single();
-        const selected =
-            lone === undefined ? canvas.selected(canvas.selection()) : canvas.box(lone);
+    const box = createMemo(
+        () => {
+            // frame a lone turned shape in its own box, turned with it, else the box around all
+            const lone = single();
+            const selected =
+                lone === undefined ? canvas.selected(canvas.selection()) : canvas.box(lone);
 
-        return selected === undefined ? undefined : canvas.toScreen(selected);
-    };
+            return selected === undefined ? undefined : canvas.toScreen(selected);
+        },
+        { equals: (one, other) => CanvasState.isSame(one, other) },
+    );
     const turn = () => `rotate(${String(single()?.rotation ?? 0)}rad)`;
     const isRotatable = () => {
         // turn a selection of shapes drawn in boxes of their own
@@ -1035,18 +1042,31 @@ export function CanvasToolbar(properties: CanvasElementProperties): JSX.Element 
                 >
                     <For each={CANVAS_TOOLS}>
                         {(tool) => {
-                            // label each tool with its key
+                            // say each tool's title and its keys in a tooltip
                             const choice = TOOLS[tool];
                             const keys = () => actions.shortcut(useTool, { tool });
-                            const label = () =>
-                                [locale().render(choice.title), keys()]
-                                    .filter((each) => each !== undefined)
-                                    .join(" ");
 
                             return (
-                                <ToggleGroupItem value={tool} isIconOnly aria-label={label()}>
-                                    <Icon icon={choice.icon} />
-                                </ToggleGroupItem>
+                                <Tooltip>
+                                    <TooltipTrigger
+                                        render={(attributes) => (
+                                            <ToggleGroupItem
+                                                {...attributes}
+                                                value={tool}
+                                                isIconOnly
+                                                aria-label={locale().render(choice.title)}
+                                            >
+                                                <Icon icon={choice.icon} />
+                                            </ToggleGroupItem>
+                                        )}
+                                    />
+                                    <TooltipContent>
+                                        {locale().render(choice.title)}
+                                        <Show when={keys()}>
+                                            {(shortcut) => <KbdShortcut keys={shortcut()} />}
+                                        </Show>
+                                    </TooltipContent>
+                                </Tooltip>
                             );
                         }}
                     </For>
@@ -1084,7 +1104,9 @@ export function CanvasStylePanel(properties: CanvasElementProperties): JSX.Eleme
                                     {(each) => (
                                         <button
                                             type="button"
-                                            aria-label={locale().render(Swatch.choices[each].title)}
+                                            aria-label={locale().render(
+                                                SwatchName.choices[each].title,
+                                            )}
                                             aria-pressed={
                                                 current().color === each ? "true" : "false"
                                             }
