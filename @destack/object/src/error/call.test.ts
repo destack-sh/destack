@@ -212,3 +212,14 @@ test("copy waits into Retry-After", async () => {
         [503, null, "unavailable"],
     ]);
 });
+
+test("answer an abort and a passed deadline by their codes", () => {
+    // answer a request its client closed, and one past its deadline
+    const { telemetry } = testSimulation().environment("test");
+    const answers = [
+        new DOMException("The connection was closed.", "AbortError"),
+        new DOMException("signal timed out", "TimeoutError"),
+    ].map((error) => CallError.response(error, telemetry).status);
+
+    expect(answers).toEqual([499, 504]);
+});

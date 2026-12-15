@@ -294,8 +294,13 @@ export class CallError<Code extends ORPCErrorCode, Data> extends ORPCError<Code,
 
     /** Convert a failure to an error safe for clients. */
     static report(error: unknown, telemetry: Environment["telemetry"]): CallError<string, unknown> {
-        // read the call error
-        const failure = CallError.of(error);
+        // read the call error, else convert a declared failure such as an abort
+        const declaration = Failure.find(error);
+        const failure =
+            CallError.of(error) ??
+            (declaration === undefined
+                ? undefined
+                : CallError.of(Failure.error(declaration, { cause: error })));
 
         // describe invalid input by its issues
         if (
