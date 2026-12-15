@@ -646,6 +646,7 @@
                 "@destack/theme/src/token/generate.ts",
                 "@destack/ui/scripts/emoji.ts",
                 "@destack/ui/src/chart/generate.ts",
+                "@destack/universe/src/cloudflare/database.ts",
                 "@destack/universe/src/cloudflare/worker.ts",
                 "@destack/update/src/test/command.ts",
                 "@destack/view/src/build/prerender/program.ts",
