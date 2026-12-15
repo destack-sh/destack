@@ -162,7 +162,7 @@ class LookupGroup {
     readonly #objects = new Map<string, LookupObject>();
     /** The owner the group started under, which owns the reads of its objects. */
     readonly #owner: Owner | null = getOwner();
-    /** The read of each held object, which all its readers share, and what ends it. */
+    /** The one read of each held object, with what ends it. */
     readonly #reads = new Map<
         string,
         { readonly read: Accessor<LookupObject | undefined>; readonly dispose: () => void }
@@ -190,7 +190,7 @@ class LookupGroup {
             onCleanup(() => stopping.abort());
             const signal = AbortSignal.any([stopping.signal, mount.signal]);
 
-            return follow(mount, type, held, signal, (object) => this.#share(object));
+            return follow(mount, type, held, signal, (object) => this.#reuse(object));
         });
     }
 
@@ -220,7 +220,7 @@ class LookupGroup {
 
     /** Find a held object as its type presents it, undefined when missing to the reader. */
     find(id: string): LookupObject | undefined {
-        // read it through the read its readers share, starting it for the first
+        // read it through its one read, starting that for the first reader
         const found = this.#reads.get(id);
         if (found !== undefined) {
             return found.read();
@@ -239,7 +239,7 @@ class LookupGroup {
     }
 
     /** Reuse the last read's object for an unchanged row, so readers follow only changes. */
-    #share(object: LookupObject): LookupObject {
+    #reuse(object: LookupObject): LookupObject {
         // compare the row with the last read's, by its canonical JSON
         const last = this.#objects.get(object.row.id);
         const isSame =
@@ -265,7 +265,7 @@ async function* follow(
     reference: ObjectTypeReference & { readonly scope: string },
     ids: readonly string[],
     signal: AbortSignal,
-    share: (object: LookupObject) => LookupObject,
+    reuse: (object: LookupObject) => LookupObject,
 ): AsyncGenerator<LookupRead> {
     // take the scope's replica and the type
     const { replica, type } = await openType(mount, reference, signal);
@@ -280,7 +280,7 @@ async function* follow(
         const live = replica.$collection(type).findMany({ where, with: type.extended }).subscribe();
         try {
             for await (const found of Subscription.values(live, signal)) {
-                const objects = found.map((row) => share({ type, row: objectRow(row) }));
+                const objects = found.map((row) => reuse({ type, row: objectRow(row) }));
                 yield { objects: new Map(objects.map((object) => [object.row.id, object])) };
             }
         } finally {
