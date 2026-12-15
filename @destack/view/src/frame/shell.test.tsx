@@ -288,6 +288,50 @@ test("answer the shell's prompt through the page's own", async () => {
     });
 });
 
+test("show a mounted panel the entry its frame kept before it connected", async () => {
+    // keep the tab's entry on a panel's frame, then connect the mounted panel over a port
+    const element = document.createElement("div");
+    document.body.append(element);
+    const closing = new AbortController();
+    onTestFinished(() => void [closing.abort(), element.remove()]);
+    const { port1, port2 } = new MessageChannel();
+    const frame = new Frame({
+        navigate: ignore,
+        traverse: ignore,
+        open: ignore,
+        run: ignore,
+        blur: ignore,
+        prompt: async () => null,
+    });
+    frame.show({ key: "entry-2", path: "/task-1", index: 1, state: null, type: "push" });
+    frame.connect(
+        port1,
+        closing.signal,
+        TelemetryScope.of(import.meta.destack.package, testHost().telemetry).log,
+    );
+    const shell = new Shell(
+        {
+            kind: "mount",
+            origin: "https://home.example.test",
+            port: port2,
+            element,
+            url: "https://tasks.example.test/main?category=main&panel=inspector",
+            category: "main",
+            panel: "inspector",
+        },
+        { base: "", view: "main" },
+        new ActionRegistry(),
+        { navigation: new MemoryNavigation("https://home.example.test/tasks") },
+        closing.signal,
+    );
+
+    // follow the kept entry, as the screens of the same tab do
+    await vi.waitFor(() => expect(shell.navigation.currentEntry.key).toBe("entry-2"));
+    expect(shell.navigation.currentEntry.url).toBe(
+        "https://tasks.example.test/main/task-1?category=main&panel=inspector",
+    );
+});
+
 test("connect a mounted app to its frame over a port, focus staying in its element", async () => {
     // mount an app beside a button
     const element = document.createElement("div");
