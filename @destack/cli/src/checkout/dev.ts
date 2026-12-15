@@ -30,7 +30,7 @@ const OUTPUTS_OPTION = {
 /** The start of a target that is a path or a package, such as `./tasks` or `@ada/tasks`. */
 const TARGET_PATTERN = /^[./@]/u;
 
-/** Select a checkout in this computer's sandbox, which the computer then develops live. */
+/** Select a checkout in this computer's sandbox for the computer to develop live. */
 export const devCommand: CommandBody = {
     arguments: [
         {
@@ -63,7 +63,7 @@ export const devCommand: CommandBody = {
             );
         }
 
-        // link the engine's packages, which a fresh clone lacks
+        // link the engine's packages
         const { Project } = await context.module(() => import("@destack/check/project"));
         const project = await Project.open(specifier.directory, context.environment);
         await project.link();
@@ -99,7 +99,7 @@ export const devCommand: CommandBody = {
             });
         }
 
-        // point the installation at the checkout, else install one in the sandbox following it
+        // point the installation at the checkout, else install one
         const source = {
             kind: "checkout",
             machine: checkout.machine,
@@ -123,9 +123,9 @@ export const devCommand: CommandBody = {
                 fallback: PackageName.split(checkout.package.name).local,
                 output: { package: checkout.package.name, directory: checkout.path },
                 detail: `${checkout.package.name} from checkout '${checkout.path}'`,
-            }).install(spaceId, undefined, { kind: "none" }, context));
+            }).install(spaceId, undefined, { kind: "none" }, "trusted", context));
 
-        // print where the installation answers, as a development server prints its address
+        // print the installation's address
         const session = await context.session();
         const universe = await session.credential.issuer.universe();
         const address = await context.spaceAddress(spaceId);
@@ -201,7 +201,7 @@ async function publish(
     json: boolean,
     values: CommandCall["options"],
 ): Promise<void> {
-    // build the package in the home of its name's account, whose forge holds its repository and releases
+    // build the package in its account's home
     const read = await readPackageJson(
         await context.environment.files.realPath(directory),
         await context.engine(),
@@ -212,7 +212,7 @@ async function publish(
     // build the package in the home
     const built = await build(context, directory, json, values, home, "release");
 
-    // publish the build and the account's builds it pins that the forge lacks, as the person
+    // publish the build and the pinned builds the forge lacks
     const consent = values["yes"] === true ? "approve" : "ask";
     const stack = await context.package(installationPackage, await context.place(home), consent);
     const channel = values["channel"];
@@ -265,7 +265,7 @@ async function build(
     const stack = await context.package(installationPackage, await context.place(space));
     const named = CommandOption.string(values["outputs"], "outputs");
 
-    // TODO #Robustness: read the package.json of the pushed commit, which a release builds
+    // TODO #Robustness: read the package.json of the pushed commit
     const read = await readPackageJson(
         await context.environment.files.realPath(directory),
         await context.engine(),
@@ -273,7 +273,7 @@ async function build(
     const implied = outputsOf(read);
     const outputs = named?.split(",") ?? Object.keys(implied);
 
-    // create the build of the pushed commit, which the computer holding the checkout compiles
+    // create the build of the pushed commit
     const created = await stack.build.create({
         spaceId: space,
         source: {
@@ -307,7 +307,7 @@ async function follow(
     id: Identifier<"build">,
     json: boolean,
 ): Promise<stackObject.Build> {
-    // stream the space's build until an interrupt, which leaves the build running for whoever shares it
+    // stream the space's build until an interrupt
     const stack = await context.connection(installationPackage, await context.place(space));
     using interrupt = new Interrupt(context.environment.process);
 
@@ -333,7 +333,7 @@ async function follow(
         }
     }
 
-    // end as interrupted, else refuse a build followed no longer
+    // end as interrupted, else refuse a lost build
     interrupt.require();
     throw CliError.of(
         "FOLLOW_UNAVAILABLE",

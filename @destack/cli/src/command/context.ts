@@ -28,7 +28,7 @@ import accountPackage from "@destack/account/package";
 
 /** The origin of a client before the machine it calls, never resolving (RFC 2606). */
 const UNRESOLVED_ORIGIN = "https://unresolved.invalid";
-/** The prefix of a person's handle, as people write it. */
+/** The prefix of a person's handle. */
 const HANDLE_PREFIX = "@";
 /** How long Bun may take: 5 minutes, a cold cache of a few hundred packages. */
 export const INSTALL_MILLISECONDS = 5 * 60_000;
@@ -46,7 +46,7 @@ export class CommandContext implements AsyncDisposable {
     readonly environment: CommandEnvironment;
     /** The terminal the command line writes its output and diagnostics to. */
     readonly terminal: Terminal;
-    /** Open this computer's device, which its machine created at its first start. */
+    /** Open this computer's device, created by its machine at its first start. */
     readonly #open: () => Promise<ComputerDevice>;
     /** This computer's device, opened on first use. */
     #device: Promise<ComputerDevice> | undefined;
@@ -83,7 +83,7 @@ export class CommandContext implements AsyncDisposable {
         this.terminal = new Terminal(environment.process, environment);
     }
 
-    /** Close something once the command line ran, as its connections close. */
+    /** Close something after the command line ran. */
     defer(close: () => void | Promise<void>): void {
         this.#closing.defer(close);
     }
@@ -93,7 +93,7 @@ export class CommandContext implements AsyncDisposable {
         await this.#closing.disposeAsync();
     }
 
-    /** Import a module as one operation of real work, which the environment's scheduler orders. */
+    /** Import a module as one operation of real work, ordered by the environment's scheduler. */
     module<Module>(load: () => Promise<Module>): Promise<Module> {
         return this.environment.scheduler.run(load);
     }
@@ -105,7 +105,7 @@ export class CommandContext implements AsyncDisposable {
         return this.#device;
     }
 
-    /** Read the person signed in on this machine, as `@me` reads, absent before anyone signs in. */
+    /** Read the person signed in on this machine (`@me`), absent before anyone signs in. */
     async me(): Promise<string | undefined> {
         return (await this.login())?.subject.id;
     }
@@ -292,7 +292,7 @@ export class CommandContext implements AsyncDisposable {
         );
     }
 
-    /** Open the registry of a package name's account, in its region's home, as the person. */
+    /** Open the registry of a package name's account in its region's home as the person. */
     async registry(name: string): Promise<{
         /** The registry's client. */
         readonly client: ObjectClient<ObjectsOf<typeof registryPackage>>;
@@ -301,7 +301,7 @@ export class CommandContext implements AsyncDisposable {
         /** The account of the name's handle. */
         readonly account: AccountReference;
     }> {
-        // find the account of the name's handle and its home, whose forge serves its packages
+        // find the account of the name's handle and its home with the forge of its packages
         const device = await this.device();
         const account = await this.claimant(PackageName.split(name).handle);
         const home = Account.home(account.id);
@@ -348,6 +348,7 @@ export class CommandContext implements AsyncDisposable {
                 packageId: forgePackage.id,
                 name: FORGE_INSTALLATION,
                 source: { kind: "distribution" },
+                trust: "trusted",
             });
             await new InstallationWatch(created.id, home, this).current(false, true);
         }
@@ -387,7 +388,7 @@ export class CommandContext implements AsyncDisposable {
         return opened;
     }
 
-    /** Open a client of a package of the machine serving a space, as the person. */
+    /** Open a client of a package of the machine serving a space as the person. */
     async package<Handle extends Package>(
         handle: Handle,
         location: PlacementEndpoint,
@@ -512,14 +513,14 @@ export class CommandContext implements AsyncDisposable {
         );
     }
 
-    /** Open the engine of the CLI's own toolchain, which every package it reads runs on. */
+    /** Open the engine of the CLI's own toolchain for every package it reads. */
     async engine(): Promise<Resolver> {
         const { Toolchain } = await this.module(() => import("@destack/check/toolchain"));
 
         return await Toolchain.workspace().engine(this.environment.files);
     }
 
-    /** Report whether the person confirms a question on a terminal or a pipe, unless approved. */
+    /** Report whether the person confirms a question on a terminal or a pipe, if not approved. */
     async isConfirmed(isApproved: boolean, question: string): Promise<boolean> {
         return isApproved || (await this.terminal.prompt.confirm(question)) === "yes";
     }

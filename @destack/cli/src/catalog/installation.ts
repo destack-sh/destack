@@ -2,7 +2,7 @@ import { type InstallationSource, LATEST_CHANNEL, ReleaseSource } from "@destack
 import objectPackage from "@destack/object/package";
 import { type PackageId, PackageName } from "@destack/package";
 import { MAIN_DATABASE } from "@destack/installation/declare";
-import { database } from "@destack/installation/object";
+import { database, type Installation } from "@destack/installation/object";
 import { Release } from "@destack/registry/object";
 import { RegistryError } from "@destack/registry/error";
 import { type Identifier, present, schema } from "@destack/schema";
@@ -126,6 +126,7 @@ export const installCommand: CommandBody = {
             argument: "name",
         },
         ...INSTALLATION_PARENT_OPTIONS,
+        trust: { type: "boolean", description: "Let its views run in Home's page" },
         yes: { type: "boolean", description: "Approve each plan the installation waits on" },
     },
     isJson: true,
@@ -152,6 +153,7 @@ export const installCommand: CommandBody = {
             space,
             named,
             InstallationParentOption.read(options),
+            options["trust"] === true ? "trusted" : undefined,
             context,
         );
         await new InstallationWatch(id, space, context).current(options["yes"] === true, json);
@@ -235,7 +237,7 @@ export const uninstallCommand: CommandBody = {
     },
 };
 
-/** Delete the data a space keeps of a package no installation runs, which cannot be undone. */
+/** Delete the data a space keeps of a package no installation runs, for good. */
 export const purgeCommand: CommandBody = {
     arguments: [{ name: "package", usage: "@scope/name" }],
     options: { yes: { type: "boolean", description: "Purge without asking" } },
@@ -432,6 +434,7 @@ export class InstallationTarget {
         space: Identifier<"space">,
         asked: string | undefined,
         parent: InstallationParentOption,
+        trust: Installation["trust"] | undefined,
         context: CommandContext,
     ): Promise<{ readonly id: Identifier<"installation">; readonly name: string }> {
         // read the package's installation, of which a space has one, and the one of that name
@@ -477,6 +480,7 @@ export class InstallationTarget {
                 source,
                 ...(found === undefined ? {} : { parent: { id: found.id } }),
                 name,
+                trust: trust ?? "untrusted",
             });
 
             return { id: created.id, name };
@@ -497,6 +501,7 @@ export class InstallationTarget {
                 source,
                 ...placed,
                 kind: "manual",
+                ...(trust === undefined ? {} : { trust }),
             });
 
             return { id: installed.id, name };
