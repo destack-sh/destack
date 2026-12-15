@@ -3,8 +3,10 @@ import { Reference, Scenario, type SetStep } from "@destack/scenario";
 import { OriginPath } from "@destack/package";
 import { JsonValue, present, schema } from "@destack/schema";
 import { inject, type TestContext } from "@destack/test";
-import { Driver } from "@destack/test/scenario";
+import { Driver, STEP_LIMIT } from "@destack/test/scenario";
+import { Deadline } from "@destack/environment";
 import { testHost } from "@destack/test/host";
+import { Failure } from "@destack/error";
 import { PageDebugger } from "./debugger.ts";
 import type { JSX } from "@solidjs/web";
 import {
@@ -183,7 +185,15 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
                 ? await ScenarioTab.show(scenario, simulation, host, testContext)
                 : await ScenarioTab.space(scenario, host, testContext);
         const load = present(tab.load, "the tab's load");
-        const screen = new BrowserScreen(tab.page, tab.time, tab.pointer, tab.errors, load);
+        const telemetry = TelemetryScope.of(import.meta.destack.package, simulation.telemetry);
+        const screen = new BrowserScreen(
+            tab.page,
+            tab.time,
+            tab.pointer,
+            tab.errors,
+            load,
+            telemetry,
+        );
         Driver.report(scenario, "page", opened);
 
         // wait for the page to settle before pausing its clock
@@ -209,8 +219,7 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
         );
         tab.page.on("load", driver.#reloaded);
 
-        // take the start's steps with real input, unprofiled, but for the properties the view took
-        //  as it opened, its opening calls taken as done
+        // take the start's steps with real input, except properties and opening calls
         for (const step of Scenario.start(scenario)) {
             if (!("set" in Object(step))) {
                 await driver.#act(step);
@@ -230,7 +239,9 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
     async halt(): Promise<string> {
         // sample the page's stacks and unsettled tasks, and save the halted step's trace when the run profiles
         const stacks = await this.#tab.debugger.stacks();
-        const pending = await this.#screen.call("synthetic", "pending");
+        const pending = await this.#screen
+            .call("synthetic", "pending")
+            .catch((error: unknown) => `(${Failure.of(error).message})`);
         if (this.#profiler !== undefined) {
             await this.#trace();
         }
@@ -426,7 +437,7 @@ class ScenarioTab {
         tab.errors.length = 0;
 
         // trace where the page is once its test fails, from before it loads, as its load may hang
-        await BrowserScreen.trace(tab.page, scenario.name, testContext);
+        BrowserScreen.trace(tab.page, tab.debugger, scenario.name, testContext);
 
         // profile the page's start when the run profiles
         const { profiler } = tab;
@@ -514,7 +525,7 @@ class ScenarioTab {
         // open the view at the universe, which sends the page on to its installation's origin
         const kind = scenario.globals?.pointer ?? "mouse";
         const tab = await ScenarioTab.#open(scenario.name, kind, "real", host, false);
-        await BrowserScreen.trace(tab.page, scenario.name, testContext);
+        BrowserScreen.trace(tab.page, tab.debugger, scenario.name, testContext);
         const view = scenario.of.categories.includes("main") ? {} : { view: scenario.of.name };
         const address = ViewAddress.of({
             space: host.space,
@@ -611,7 +622,7 @@ class ScenarioTab {
     /** Show a scenario in place of the last one, once it draws. */
     async #replace(address: ScenarioAddress): Promise<void> {
         // ask the page's ScenarioPage to show it, which answers once it draws
-        await this.page.evaluate(
+        const drawn = this.page.evaluate(
             async ({ global, shown }) => {
                 // find the exposed page's show, refusing a page without one
                 const parts: unknown = Reflect.get(globalThis, global);
@@ -631,6 +642,12 @@ class ScenarioTab {
                 await Reflect.apply(show, page, [JSON.parse(shown)]);
             },
             { global: TEST_GLOBAL, shown: JSON.stringify(address) },
+        );
+
+        // fail a page that does not draw within a step's limit
+        await Deadline.after(STEP_LIMIT, testHost().clock).race(
+            drawn,
+            `the scenario page did not show '${address.name}' within ${String(STEP_LIMIT)} ms`,
         );
     }
 

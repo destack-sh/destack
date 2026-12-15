@@ -2,11 +2,15 @@ import { JsonValue, present, schema } from "@destack/schema";
 import { OriginPath } from "@destack/package";
 import { LOG_LEVEL_VARIABLE } from "@destack/environment/line";
 import type { TestContext } from "@destack/test";
+import { Deadline } from "@destack/environment";
 import { testHost } from "@destack/test/host";
+import { STEP_LIMIT } from "@destack/test/scenario";
+import type { TelemetryScope } from "@destack/telemetry";
 import type { Frame, Page, Response } from "playwright";
 import { FRAME_INTERVAL, TEST_GLOBAL, type TestTarget } from "../scenario/page/screen.ts";
 import type { ScreenTime } from "../scenario/page/page.ts";
 import { LOCATED_OBSERVATIONS, Locator, Observation, type Step } from "../scenario/index.ts";
+import type { PageDebugger } from "./debugger.ts";
 import type { BrowserPointer, ViewportPoint } from "./pointer.ts";
 
 /** The page's function receiving the causes of its uncaught errors. */
@@ -46,12 +50,6 @@ console.error = (...values) => {
 };
 `;
 
-/** The address of the script a hung page's trace runs, which pauses there when the page is idle. */
-const PROBE_URL = "destack-probe";
-
-/** The script a hung page's trace runs, named so its frame tells an idle page from a busy one. */
-const PROBE_SCRIPT = `void 0;\n//# sourceURL=${PROBE_URL}`;
-
 /** The viewport of a scenario's page: a common laptop's, at 1x. */
 export const VIEWPORT = { width: 1280, height: 800 };
 
@@ -73,6 +71,8 @@ export class BrowserScreen {
     readonly #errors: string[];
     /** The server's answer to the page's load. */
     readonly #load: Response;
+    /** The world's telemetry, to time steps in. */
+    readonly #telemetry: TelemetryScope;
 
     /** Create the screen of a loaded page, its pointer and the errors it collects. */
     constructor(
@@ -81,6 +81,7 @@ export class BrowserScreen {
         pointer: BrowserPointer,
         errors: string[],
         load: Response,
+        telemetry: TelemetryScope,
     ) {
         // set the page, how its time passes, the pointer, the errors and the load's answer
         this.page = page;
@@ -88,6 +89,7 @@ export class BrowserScreen {
         this.#pointer = pointer;
         this.#errors = errors;
         this.#load = load;
+        this.#telemetry = telemetry;
     }
 
     /** Collect a page's errors and warnings, printing its other log at the run's level. */
@@ -124,59 +126,18 @@ export class BrowserScreen {
     }
 
     /** Print where a page's scripts are once its test fails, such as a loop a hung step is in. */
-    static async trace(
+    static trace(
         page: Page,
+        pageDebugger: PageDebugger,
         name: string,
         testContext: TestContext | undefined,
-    ): Promise<void> {
-        // trace only a page playing in a test, never one building an image
-        if (testContext === undefined) {
-            return;
-        }
-
-        // print where the page is once its own test fails, even beside concurrent ones
-        const { process } = testHost();
-        testContext.onTestFailed(async () => {
-            // trace only a page that hung in its step, as a finished test closed its own
-            if (page.isClosed()) {
-                return;
+    ): void {
+        // print where the page is once its test fails, unless the test closed it
+        testContext?.onTestFailed(async () => {
+            if (!page.isClosed()) {
+                const stacks = await pageDebugger.stacks();
+                testHost().process.stderr.writeSync(`${name}: page ran:\n${stacks}\n`);
             }
-
-            // read each script's address, which the debugger reports for every parsed script as it starts
-            const session = await page.context().newCDPSession(page);
-            const urls = new Map<string, string>();
-            session.on(
-                "Debugger.scriptParsed",
-                ({ scriptId, url }) => void urls.set(scriptId, url),
-            );
-            await session.send("Debugger.enable");
-
-            // pause the page: in the script running now, else in a probe it runs once idle
-            type Paused = Parameters<Parameters<typeof session.once<"Debugger.paused">>[1]>[0];
-            const paused = new Promise<Paused>((resolve) => {
-                session.once("Debugger.paused", resolve);
-            });
-            await session.send("Debugger.pause");
-            void session.send("Runtime.evaluate", { expression: PROBE_SCRIPT }).catch(() => {});
-            const { callFrames } = await paused;
-
-            // read the stack, idle where the probe is on top
-            const [top] = callFrames;
-            const isIdle = top !== undefined && urls.get(top.location.scriptId) === PROBE_URL;
-            const frames = callFrames.map(({ functionName, location }) => {
-                // print each frame as a stack trace does, counting from one
-                const url = urls.get(location.scriptId) ?? location.scriptId;
-                const line = location.lineNumber + 1;
-                const column = (location.columnNumber ?? 0) + 1;
-
-                return `    at ${functionName === "" ? "<anonymous>" : functionName} (${url}:${line}:${column})`;
-            });
-
-            // print the stack, else that the page waits idle, then let it go on
-            const report = isIdle ? "idle, waiting" : `busy\n${frames.join("\n")}`;
-            process.stderr.writeSync(`${name}: page ${report}\n`);
-            await session.send("Debugger.resume");
-            await session.detach();
         });
     }
 
@@ -191,6 +152,17 @@ export class BrowserScreen {
 
     /** Take one input step as a person would, then let the page settle and fail on its errors. */
     async act(step: Step): Promise<void> {
+        // send the input, then let the page settle and fail on its errors
+        const attributes = { "destack.test.step": Object.keys(step).join(", ") };
+        await this.#telemetry.span("destack.test.screen.input", attributes, async () =>
+            this.#input(step),
+        );
+        await this.settle();
+        this.requireClean();
+    }
+
+    /** Send one input step to the page as a person would. */
+    async #input(step: Step): Promise<void> {
         // focus, point, click or scroll
         const { keyboard } = this.page;
         if ("focus" in step) {
@@ -240,6 +212,13 @@ export class BrowserScreen {
             await (SCROLL_KEYS.has(key)
                 ? this.#scroll(() => keyboard.press(key))
                 : keyboard.press(key));
+        }
+        // hold or let go of a modifier, which the mouse's events carry
+        // NOTE #Incomplete: a pen's and a finger's protocol events leave the held modifiers out
+        else if ("keyDown" in step) {
+            await keyboard.down(step.keyDown);
+        } else if ("keyUp" in step) {
+            await keyboard.up(step.keyUp);
         } else if ("fill" in step) {
             await this.#focus(step.fill, true);
             await (step.value === "" ? keyboard.press("Delete") : keyboard.insertText(step.value));
@@ -248,14 +227,20 @@ export class BrowserScreen {
         else {
             throw new TypeError(`a screen takes no '${Object.keys(step).join(", ")}' step`);
         }
-
-        // let the page settle and fail on its errors
-        await this.settle();
-        this.requireClean();
     }
 
     /** Read one observation: the served document, a screenshot, or what the screen reads. */
     async observe(observation: Observation): Promise<JsonValue> {
+        // read the observation in its own span
+        const attributes = { "destack.test.observation": Object.keys(observation).join(", ") };
+
+        return await this.#telemetry.span("destack.test.screen.observe", attributes, async () =>
+            this.#observe(observation),
+        );
+    }
+
+    /** Read one observation from the page, its frames or the load. */
+    async #observe(observation: Observation): Promise<JsonValue> {
         // read the markup the server sent for the load
         if ("document" in observation) {
             return await this.#load.text();
@@ -294,31 +279,42 @@ export class BrowserScreen {
     /** Wait for the page's work, then its transitions and animations, to end. */
     async settle(): Promise<void> {
         // wait out the page's loads, refusing the page's errors first when they never end
-        await this.call("screen", "settle").catch((error: unknown) => {
-            this.requireClean();
-            throw error;
-        });
+        const { span } = this.#telemetry;
+        const page = { "destack.test.frame": "" };
+        await span("destack.test.screen.settle", page, async () =>
+            this.call("screen", "settle").catch((error: unknown) => {
+                this.requireClean();
+                throw error;
+            }),
+        );
 
-        // settle each framed scenario page
+        // settle each framed scenario page, by its frame's title
         const framed = this.#framed();
         for (const frame of framed) {
-            await BrowserScreen.ready(frame);
-            await this.#call(frame, "screen", "settle", []);
+            const title = (await (await frame.frameElement()).getAttribute("title")) ?? "";
+            await span("destack.test.screen.settle", { "destack.test.frame": title }, async () => {
+                await BrowserScreen.ready(frame);
+                await this.#call(frame, "screen", "settle", []);
+            });
         }
 
         // settle the page again for messages from the framed pages, such as a title
         if (framed.length > 0) {
-            await this.call("screen", "settle");
+            await span("destack.test.screen.settle", page, async () =>
+                this.call("screen", "settle"),
+            );
         }
 
         // wait for every animation that ends, passing a paused page's time as it plays
-        const ended = this.page.evaluate(async () => {
-            const ending = document
-                .getAnimations()
-                .filter((each) => Number.isFinite(each.effect?.getComputedTiming().endTime));
-            await Promise.allSettled(ending.map(async (each) => each.finished));
+        await span("destack.test.screen.animations", {}, async () => {
+            const ended = this.page.evaluate(async () => {
+                const ending = document
+                    .getAnimations()
+                    .filter((each) => Number.isFinite(each.effect?.getComputedTiming().endTime));
+                await Promise.allSettled(ending.map(async (each) => each.finished));
+            });
+            await this.#pass(ended);
         });
-        await this.#pass(ended);
     }
 
     /** Refuse a page that threw or logged an error. */
@@ -376,9 +372,12 @@ export class BrowserScreen {
             [TEST_GLOBAL, target, verb, values] as const,
         );
 
-        // pass a paused page's time while the verb waits for its target, as it passes for a waiting person
-        await this.#pass(answer);
-        const result: unknown = await answer;
+        // pass a paused page's time while the verb waits, failing after a step's limit
+        const answered = this.#pass(answer).then(async () => await answer);
+        const result: unknown = await Deadline.after(STEP_LIMIT, testHost().clock).race(
+            answered,
+            `the page does not answer '${target}.${verb}' within ${String(STEP_LIMIT)} ms`,
+        );
 
         return schema.json().parse(result);
     }
@@ -419,10 +418,15 @@ export class BrowserScreen {
         target: Locator,
         position: { readonly x: number; readonly y: number } | undefined,
     ): Promise<void> {
-        // read the point of the element in the page, add the offset of the frame, and move there
-        const { frame, locator, offset } = await this.#enter(target);
-        const point = Point.parse(await this.#call(frame, "screen", "point", [locator, position]));
-        const to = { x: offset.x + point.x, y: offset.y + point.y };
+        // locate the element's point in its frame, add the frame's offset, and move there
+        const to = await this.#telemetry.span("destack.test.screen.locate", {}, async () => {
+            const { frame, locator, offset } = await this.#enter(target);
+            const point = Point.parse(
+                await this.#call(frame, "screen", "point", [locator, position]),
+            );
+
+            return { x: offset.x + point.x, y: offset.y + point.y };
+        });
 
         // refuse a point outside the viewport, where a pointer reaches no element
         const isShown = to.x >= 0 && to.y >= 0 && to.x < VIEWPORT.width && to.y < VIEWPORT.height;
