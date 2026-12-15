@@ -1,4 +1,10 @@
-import type { Action, ActionInput, ActionInputs, Choice, ValuesOf } from "@destack/object";
+import {
+    type Action,
+    type ActionInput,
+    type ActionInputs,
+    Choice,
+    type ValuesOf,
+} from "@destack/object";
 import { type JsonValue, mapValues } from "@destack/schema";
 import { ObjectReference } from "@destack/sync";
 import { type Accessor, createEffect, createMemo, createSignal, untrack } from "solid-js";
@@ -130,7 +136,6 @@ export function useAction<Inputs extends ActionInputs>(
 
         return own === undefined ? [] : actions.chosen(own.action, own.input, own.element);
     });
-    const [stored, setStored] = createSignal<readonly JsonValue[]>([], { ownedWrite: true });
 
     // follow the rows of the targets, again once the places around give others
     const subject = createMemo(
@@ -143,37 +148,50 @@ export function useAction<Inputs extends ActionInputs>(
         },
         { equals: (before, after) => isSameSubject(before, after) },
     );
+    const [stored, setStored] = createSignal<{
+        readonly subject: ReturnType<typeof subject>;
+        readonly values: readonly JsonValue[];
+    }>({ subject: undefined, values: [] }, { ownedWrite: true });
     createEffect(
         () => (handled() === undefined ? subject() : undefined),
-        (own) => {
-            // forget those of another place
-            setStored([]);
-
-            return own === undefined
+        (own) =>
+            own === undefined
                 ? undefined
-                : untrack(() => actions.follow(own.action, own.input, own.targets, setStored));
-        },
+                : untrack(() =>
+                      actions.follow(own.action, own.input, own.targets, (values) =>
+                          setStored({ subject: own, values }),
+                      ),
+                  ),
     );
-    const values = () => handled() ?? stored();
+
+    // read the rows of the subject followed now, none until they come
+    const values = () => {
+        const current = stored();
+
+        return handled() ?? (current.subject === subject() ? current.values : []);
+    };
     const keys = createMemo(() => new Set(values().map((value) => JSON.stringify(value))));
 
     // title each chosen value
-    const chosen = createMemo((): readonly Choice[] | Promise<readonly Choice[]> => {
-        // keep an unset value only where the input lists one, such as no priority
-        const own = place();
-        const asked = input();
-        const isNoneListed =
-            asked?.type.kind === "choice" &&
-            asked.type.choices.some((choice) => choice.value === null);
-        const set = values().filter((value) => value !== null || isNoneListed);
-        if (own === undefined || asked === undefined || set.length === 0) {
-            return [];
-        }
+    const chosen = createMemo(
+        (): readonly Choice[] | Promise<readonly Choice[]> => {
+            // drop an unset value unless the input lists one, such as no priority
+            const own = place();
+            const asked = input();
+            const isNoneListed =
+                asked?.type.kind === "choice" &&
+                asked.type.choices.some((choice) => choice.value === null);
+            const set = values().filter((value) => value !== null || isNoneListed);
+            if (own === undefined || asked === undefined || set.length === 0) {
+                return [];
+            }
 
-        return Promise.all(
-            set.map((value) => actions.choice(own.action, asked, own.element, value, locale())),
-        );
-    });
+            return Promise.all(
+                set.map((value) => actions.choice(own.action, asked, own.element, value, locale())),
+            );
+        },
+        { equals: (one, other) => Choice.isSame(one, other) },
+    );
 
     return {
         isEnabled,
