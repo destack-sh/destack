@@ -1,10 +1,18 @@
 import { principal } from "@destack/access";
 import { eq } from "@destack/db";
 import { argument, plural, t } from "@destack/locale";
-import { schema } from "@destack/schema";
+import { present, schema } from "@destack/schema";
 import { Scope } from "@destack/sync";
 import { expect, test } from "@destack/test";
-import { ActionInput, defineObject, definePackage, field, shareable } from "../index.ts";
+import {
+    ActionInput,
+    defineObject,
+    definePackage,
+    field,
+    Place,
+    selected,
+    shareable,
+} from "../index.ts";
 import objectPackage from "../package.ts";
 import { TestObjectStore, testIdentity } from "../test/index.ts";
 import { users } from "../../tests/fixture/user.ts";
@@ -318,4 +326,75 @@ test("refuse members without a JSON column or a camelCase key", () => {
         "kind 'bound-note' is invalid: must be a camelCase identifier",
         "member 'Width' is invalid: must be a camelCase identifier",
     ]);
+});
+
+test("merge struct and variant patches on update", async () => {
+    // draw a box at a place and size
+    await using objects = await TestObjectStore.open({
+        packages: [canvasPackage],
+        owners: [principal.user.reference(Scope.universe.id, users.alice)],
+    });
+    const canvas = objects.as(users.alice).client(canvasPackage);
+    const { scope } = objects;
+    const box = await canvas.shape.create({
+        scope,
+        position: { x: 10, y: 20 },
+        form: { kind: "box", geo: "rectangle" },
+        size: { width: 100, height: 50 },
+    });
+    const line = await canvas.shape.create({
+        scope,
+        position: { x: 0, y: 0 },
+        form: { kind: "path", points: [1, 2], end: { kind: "free", point: { x: 5, y: 5 } } },
+    });
+
+    // patch one member of each field
+    await canvas.shape.update({ scope, id: box.id, position: { y: 30 } });
+    await canvas.shape.update({ scope, id: box.id, size: { height: 60 } });
+    await canvas.shape.update({ scope, id: line.id, form: { points: [3, 4] } });
+    const patched = await canvas.shape.get({ scope, id: box.id });
+    const redrawn = await canvas.shape.get({ scope, id: line.id });
+
+    // clear its optional size
+    await canvas.shape.update({ scope, id: box.id, size: null });
+    const cleared = await canvas.shape.get({ scope, id: box.id });
+
+    // expect the other members unchanged
+    expect({
+        patched: { position: patched.position, size: patched.size },
+        redrawn: redrawn.form,
+        cleared: cleared.size,
+    }).toEqual({
+        patched: { position: { x: 10, y: 30 }, size: { width: 100, height: 60 } },
+        redrawn: { kind: "path", points: [3, 4], end: { kind: "free", point: { x: 5, y: 5 } } },
+        cleared: null,
+    });
+});
+
+test("check a variant patch in its setter", async () => {
+    // patch the form by one member, then by an unknown member
+    const call = present(shape.setter("form").call, "the setter's call");
+    const place = new Place().with(selected(shape), [
+        shape.policy.reference("device-1", "shape-1"),
+    ]);
+    const runner = {
+        context: {
+            subject: principal.user.reference(Scope.universe.id, users.alice),
+            scope: "device-1",
+            installation: undefined,
+            moment: { now: 0, timeZone: "UTC" },
+        },
+        typeOf: () => shape,
+        read: async () => [{ id: "shape-1" }],
+    };
+    const patched = await call.calls(call.resolve([place], { form: { points: [3, 4] } }), runner);
+    const refused = await call.calls(call.resolve([place], { form: { radius: 1 } }), runner).then(
+        () => "taken",
+        (error: unknown) => String(error),
+    );
+
+    expect({ patched, refused }).toEqual({
+        patched: [{ scope: "device-1", input: { id: "shape-1", form: { points: [3, 4] } } }],
+        refused: `FamilyError: invalid input: form: it takes an object whose "kind" is one of "box", "path", "embed", "group"`,
+    });
 });

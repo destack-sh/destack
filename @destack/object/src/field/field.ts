@@ -606,6 +606,7 @@ export type VariantValue<Kinds, Mode extends "select" | "insert" = "select"> = {
 /** A struct field's signature: its members' columns, values and fields. */
 type StructConfiguration<Members> = FieldConfigurationOf<{
     value: never;
+    patched: true;
     parts: StructParts<Members>;
     record: StructValue<Members>;
     input: StructValue<Members, "insert">;
@@ -615,6 +616,7 @@ type StructConfiguration<Members> = FieldConfigurationOf<{
 /** A variant field's signature: its kind's and members' columns, values and fields. */
 type VariantConfiguration<Kinds> = FieldConfigurationOf<{
     value: never;
+    patched: true;
     parts: VariantParts<Kinds>;
     record: VariantValue<Kinds>;
     input: VariantValue<Kinds, "insert">;
@@ -1202,18 +1204,79 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
         return undefined;
     }
 
-    /** The schema of a merge patch of the field's value, absent for a field of no JSON object. */
+    /** The schema of a merge patch of the field's value, none for a value writes replace whole. */
     get patch(): schema.Schema<JsonValue> | undefined {
-        // build it once, as fields never change
-        if (this.#patch === undefined) {
-            const built =
-                this.source.builder === "json"
-                    ? MergePatch.schema(this.source.arguments[0])
-                    : undefined;
-            this.#patch = built ?? null;
+        // build the patch schema once
+        const { source } = this;
+        if (this.#patch !== undefined) {
+            return this.#patch ?? undefined;
+        }
+
+        // patch a JSON object by merge patch
+        if (source.builder === "json") {
+            this.#patch = MergePatch.schema(source.arguments[0]) ?? null;
+        }
+        // patch a struct by its members
+        else if (source.builder === "struct") {
+            this.#patch = Field.#patchObject(source.arguments[0]);
+        }
+        // patch a variant by its kinds' members
+        else if (source.builder === "variant") {
+            this.#patch = Field.#patchUnion(source.arguments[0]);
+        }
+        // replace any other value whole
+        else {
+            this.#patch = null;
         }
 
         return this.#patch ?? undefined;
+    }
+
+    /** Apply a merge patch to a stored value by member, replacing a variant of another kind. */
+    merge(stored: JsonValue, patch: JsonValue): JsonValue {
+        // merge a JSON object by its patch
+        const { source } = this;
+        if (source.builder === "json") {
+            return MergePatch.apply(stored, patch);
+        }
+        // replace a value without members whole
+        else if (
+            (source.builder !== "struct" && source.builder !== "variant") ||
+            !JsonValue.isObject(stored) ||
+            !JsonValue.isObject(patch)
+        ) {
+            return patch;
+        }
+
+        // read the stored kind's members, none for a patch of another kind
+        const kind = patch[VARIANT_TAG] ?? stored[VARIANT_TAG];
+        const members =
+            source.builder === "struct"
+                ? source.arguments[0]
+                : typeof kind === "string" && kind === stored[VARIANT_TAG]
+                  ? source.arguments[0][kind]?.members
+                  : undefined;
+
+        // start another kind from the given members
+        if (members === undefined) {
+            return Object.fromEntries(
+                JsonValue.entries(patch).filter(([, value]) => value !== null),
+            );
+        }
+
+        // merge each given member
+        const merged: Record<string, JsonValue> = Object.fromEntries(JsonValue.entries(stored));
+        for (const [name, value] of JsonValue.entries(patch)) {
+            const member = members[name];
+            if (value === null) {
+                delete merged[name];
+            } else {
+                merged[name] =
+                    member === undefined ? value : member.merge(stored[name] ?? null, value);
+            }
+        }
+
+        return merged;
     }
 
     /** List the issues of a JSON value the field does not take, at a path. */
@@ -1879,6 +1942,32 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
         );
 
         return schema.discriminatedUnion(VARIANT_TAG, [present(first, "a kind"), ...rest]);
+    }
+
+    /** Build the schema of a variant's patches: each kind's members, under an optional tag. */
+    static #patchUnion(kinds: VariantKinds): schema.Schema<JsonObject> {
+        const [first, ...rest] = Object.entries(kinds).map(([kind, { members }]) =>
+            schema
+                .object({ [VARIANT_TAG]: schema.literal(kind).exactOptional() })
+                .extend(Field.#patchObject(members).shape),
+        );
+
+        return schema.union([present(first, "a kind"), ...rest]);
+    }
+
+    /** Build the schema of a struct's patches: members optional, null clearing an optional one. */
+    static #patchObject(
+        members: FieldMembers,
+    ): schema.Object<Record<string, schema.Schema<JsonValue | null | undefined>>> {
+        return schema.object(
+            Object.fromEntries(
+                Object.entries(members).map(([name, member]) => {
+                    const value = member.patch ?? member.json;
+
+                    return [name, (member.required ? value : value.nullable()).exactOptional()];
+                }),
+            ),
+        );
     }
 
     /** Build the schema of a struct's members, an optional member absent from its values. */
@@ -2740,7 +2829,7 @@ export const field = {
         return new TextField(types);
     },
 
-    /** A value of several members, each stored in its own column. */
+    /** A value of several members, each stored in a column, which an update merge patches. */
     struct<const Members extends FieldMembers>(
         members: Members,
     ): Field<StructConfiguration<Members>> {
@@ -2757,7 +2846,7 @@ export const field = {
         });
     },
 
-    /** A value of one of several kinds, its kind and each kind's members in their own columns. */
+    /** A value of one of several kinds, each member in a column, which an update merge patches. */
     variant<const Kinds extends VariantKinds>(kinds: Kinds): Field<VariantConfiguration<Kinds>> {
         // refuse a variant without kinds, a kind outside camelCase, and a member in the kind's place
         if (Object.keys(kinds).length === 0) {

@@ -379,17 +379,22 @@ export class ActionCall {
 
     /** Write the calls of resolved inputs, refusing objects the action does not apply to. */
     async calls(resolved: ActionArguments, runner: ActionRunner): Promise<ScopedInput[]> {
-        // refuse a missing input, and one whose value it does not take
+        // refuse a missing input or a value it does not take
         const { values, initial = {} } = resolved;
         const { object, method } = this;
+        const isUpdate = object.method(method).kind === "update";
         for (const input of this.inputs) {
             const value = values[input.name];
+            const patch = isUpdate ? object.fields[input.name]?.patch : undefined;
+            const isTaken =
+                value === undefined ||
+                (patch === undefined ? input.takes(value) : patch.safeParse(value).success);
             if (value === undefined && input.presence === "required") {
                 throw ObjectError.of(
                     "CALL_BLOCKED",
                     `cannot call '${object.name}.${method}': input '${input.name}' is missing`,
                 );
-            } else if (value !== undefined && !input.takes(value)) {
+            } else if (!isTaken) {
                 throw refuseInput(values, [
                     {
                         path: [input.name],

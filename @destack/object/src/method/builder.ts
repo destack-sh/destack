@@ -1,4 +1,4 @@
-import { present, type JsonObject, JsonValue, MergePatch, schema } from "@destack/schema";
+import { present, type JsonObject, JsonValue, schema } from "@destack/schema";
 import type { PolicyDescription } from "@destack/access";
 import {
     type Expression,
@@ -796,17 +796,18 @@ export class MethodBuilder<
                 output: schemas.row,
             }),
             handler: (context) => {
-                // apply each JSON object's merge patch to its stored value
+                // merge each patched field into its stored value
                 const { fields } = context.object;
                 const input: JsonObject = context.input;
                 const target: Readonly<Record<string, unknown>> = context.target;
-                const patched = JsonValue.entries(input).map(([name, value]): [string, JsonValue] =>
-                    fields[name]?.patch === undefined || value === null
-                        ? [name, value]
-                        : [
-                              name,
-                              MergePatch.apply(schema.json().parse(target[name] ?? null), value),
-                          ],
+                const patched = JsonValue.entries(input).map(
+                    ([name, value]): [string, JsonValue] => {
+                        const field = fields[name];
+
+                        return field?.patch === undefined || value === null
+                            ? [name, value]
+                            : [name, field.merge(schema.json().parse(target[name] ?? null), value)];
+                    },
                 );
 
                 // read the written fields from JSON, each reference as one value
