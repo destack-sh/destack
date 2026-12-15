@@ -187,10 +187,11 @@ export class UndoStack {
             next.groups.length === last.groups.length &&
             next.groups.every((group, position) => group === last.groups[position]);
         while (!signal.aborted) {
-            // wait for a change
+            // wait for a change to the undo stack itself
             await this.client.$database.log.waitUntil(
                 async () => !isSame(await this.#history()),
                 signal,
+                { tables: [undoEntry] },
             );
 
             // yield the history

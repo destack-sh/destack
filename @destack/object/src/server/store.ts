@@ -3348,6 +3348,10 @@ export class ObjectStore {
         const from = run.calls.some((call) => call.object.definition.tracked !== undefined)
             ? transaction.base
             : undefined;
+        const decidingTables = this.authorizer.schema.decidingTables;
+        let sharedAuthorization:
+            | { readonly authorization: Authorization; readonly writes: number }
+            | undefined;
         const executed: unknown[] = [];
         for (const [index, call] of run.calls.entries()) {
             // read who the call acts as
@@ -3358,12 +3362,34 @@ export class ObjectStore {
                     ? run.caller
                     : AccessContext.of(await Grant.chain(transaction.view(), call.as, now), now);
 
-            // authorize the call
-            const current = await this.#authorizeRun(transaction, {
-                ...run,
-                caller,
-                calls: [call],
-            });
+            // authorize the call, reusing the batch caller's authorization while deciding tables stay unchanged
+            let current: Authorization;
+            if (call.as === undefined) {
+                const writes = transaction.changes.writes(decidingTables);
+                if (sharedAuthorization === undefined || sharedAuthorization.writes !== writes) {
+                    const resolved = await this.authorize(transaction, run.scope, caller, {
+                        request: run.id,
+                    });
+                    sharedAuthorization = {
+                        authorization:
+                            run.manager === undefined ? resolved : resolved.applying(run.manager),
+                        writes,
+                    };
+                }
+                current = sharedAuthorization.authorization;
+                this.#requireHere(current, [call]);
+                if (principal.installation.is(this.principal)) {
+                    current.requireUncapped([call]);
+                }
+            }
+            // authorize a delegated call directly
+            else {
+                current = await this.#authorizeRun(transaction, {
+                    ...run,
+                    caller,
+                    calls: [call],
+                });
+            }
             const options: CallOptions = {
                 prepared: run.prepared[index],
                 ...(from === undefined ? {} : { from }),
@@ -5520,13 +5546,14 @@ export class ObjectStore {
     async isTableEmpty(table: Table, transaction: Transaction): Promise<boolean> {
         // reuse the cached empty check while this table's commit version has not advanced
         const name = table[TABLE].sqlName;
-        const { commits } = this.database.state;
-        const version = commits.isVersioned(name) ? commits.versions([name])[0] : undefined;
+        const version = transaction.database.cacheVersions([name])?.[0];
         if (version !== undefined && this.#emptyTables.get(name) === version) {
             return true;
         }
         const row = await transaction.read(table).findFirst({});
-        if (row === undefined && version !== undefined) {
+        const after =
+            version !== undefined ? transaction.database.cacheVersions([name])?.[0] : undefined;
+        if (row === undefined && version !== undefined && after === version) {
             this.#emptyTables.set(name, version);
         }
 
