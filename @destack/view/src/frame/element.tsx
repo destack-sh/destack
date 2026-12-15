@@ -5,8 +5,14 @@ import { present, schema } from "@destack/schema";
 import type { JSX } from "../solid/component.ts";
 import type { Address } from "@destack/object";
 import { Opened, OpenPath } from "../declare/address.ts";
+import { ViewState } from "../declare/state.ts";
 import type { ViewCategory } from "@destack/package";
-import { CATEGORY_PARAMETER, PANEL_PARAMETER, ViewContext } from "../declare/context.ts";
+import {
+    BUILD_PARAMETER,
+    CATEGORY_PARAMETER,
+    PANEL_PARAMETER,
+    ViewContext,
+} from "../declare/context.ts";
 import { useActions } from "../page/action.ts";
 import { CONSENT_EVENT, useEnvironment, useMount, type ViewMount } from "../page/context.ts";
 import { ViewErrored } from "../page/status.tsx";
@@ -191,10 +197,16 @@ export function FrameElement(properties: ElementView): JSX.Element {
                 </Show>
             }
         >
-            {/* Failure, in the element's styles */}
+            {/* Failure, in the element's styles: a panel leaves a missing grant to its screens */}
             {(refused) => (
                 <div {...style.attrs(properties.xstyle)}>
-                    <ViewErrored failure={refused} retry={launched.load} />
+                    <Show
+                        when={
+                            properties.panel === undefined || ViewState.of(refused) !== "ungranted"
+                        }
+                    >
+                        <ViewErrored failure={refused} retry={launched.load} />
+                    </Show>
                 </div>
             )}
         </Show>
@@ -229,7 +241,7 @@ function useLaunch(
         const launched: Promise<Opened> =
             address instanceof URL
                 ? Promise.resolve({ location: address.href, isolation: "frame" })
-                : launch(mount().origin, address, launchSignal);
+                : launch(mount(), address, launchSignal);
         launched.then(
             (answer) => {
                 // name the category the view opens in, and the panel it opens where given
@@ -278,14 +290,11 @@ function useLaunch(
     return { opened, failed, load };
 }
 
-/** Launch an address through the page's origin, answering its view's address at its origin. */
-async function launch(
-    origin: ViewMount["origin"],
-    address: Address,
-    signal: AbortSignal,
-): Promise<Opened> {
-    // call the open path as the page
-    const endpoint = origin(OpenPath.of(address));
+/** Launch an address through the page's origin, answering where its view opens and how it runs. */
+async function launch(mount: ViewMount, address: Address, signal: AbortSignal): Promise<Opened> {
+    // call the open path as the page, naming the build it runs
+    const build = new URLSearchParams({ [BUILD_PARAMETER]: mount.context.build });
+    const endpoint = mount.origin(`${OpenPath.of(address)}&${build.toString()}`);
     const json = { accept: "application/json" };
     const response = await endpoint.fetch(new Request(endpoint.url, { headers: json, signal }));
     if (!response.ok) {
