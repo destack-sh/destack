@@ -604,3 +604,35 @@ test("cut a bent arrow where its curve leaves each outline, its middle out by th
         [193.427, 38.434],
     ]);
 });
+
+test("free the ends of arrows bound to a removed shape where they met it", () => {
+    // bind an arrow from a box to a diamond, then remove the diamond
+    const arrow: CanvasForm = {
+        kind: "arrow",
+        start: { kind: "bound", shape: "draft", anchor: { x: 0.5, y: 0.5 } },
+        end: { kind: "bound", shape: "review", anchor: { x: 0.5, y: 0.5 } },
+        bend: 0,
+        startHead: "none",
+        endHead: "arrow",
+    };
+    const { canvas, writes } = canvasOf([
+        shapeOf("draft", null, { kind: "box", width: 180, height: 96, outline: "rectangle" }, 48),
+        shapeOf("review", null, { kind: "box", width: 180, height: 120, outline: "diamond" }, 340),
+        shapeOf("toReview", null, arrow),
+    ]);
+    canvas.remove(["review"]);
+
+    expect(writes).toEqual([
+        {
+            added: [],
+            updated: [
+                {
+                    ...shapeOf("toReview", null, arrow),
+                    form: { ...arrow, end: { kind: "free", point: { x: 337, y: 56 } } },
+                },
+            ],
+            removed: ["review"],
+            moves: [],
+        },
+    ]);
+});
