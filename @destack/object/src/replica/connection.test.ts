@@ -271,12 +271,18 @@ test("fail follows of a dropped socket", async () => {
     });
 });
 
-test("resume follows at once after their server goes away or restarts", async () => {
-    // state a wait of none for each close a server makes by design, which telemetry reads as a resume
+test("resume follows at once after a planned close", async () => {
+    // state a wait of none for each planned close, which telemetry reads as a resume
     expect([
+        await lose(WebSocketClosure.normal, "the space stopped"),
         await lose(WebSocketClosure.goingAway, "the server stopped"),
         await lose(WebSocketClosure.restart, "the instance stopped: open anew"),
     ]).toEqual([
+        [
+            "SERVICE_UNAVAILABLE",
+            0,
+            `connection is unavailable: the socket to '${TEST_CONNECTION_URL}' closed with '1000': 'the space stopped'`,
+        ],
         [
             "SERVICE_UNAVAILABLE",
             0,

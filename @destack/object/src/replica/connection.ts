@@ -984,8 +984,8 @@ class ObjectConnectionSocket {
                 ? `connection is unavailable: the socket to '${url}' closed with '${code}'`
                 : `connection is unavailable: the socket to '${url}' closed with '${code}': '${reason}'`;
 
-        // resume at once after a server goes away or restarts, which it closes with by design
-        const isPlanned = code === WebSocketClosure.goingAway || code === WebSocketClosure.restart;
+        // resume at once after a close either end makes on purpose: a normal end, going away or a restart
+        const isPlanned = WebSocketClosure.isPlanned(code);
 
         return SyncError.of("CONNECTION_UNAVAILABLE", message, isPlanned ? { retryAfter: 0 } : {});
     }
