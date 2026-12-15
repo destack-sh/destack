@@ -301,7 +301,7 @@ export class ActionCall {
 
     /** Resolve the inputs from what is given and the places around, the nearest first. */
     resolve(places: readonly Place[], given: JsonObject): ActionResolution {
-        // give what a created object starts with to the inputs setting it, and the rest to the object
+        // give the values of the groups around to the inputs setting them, and the rest to the object
         const starting = Object.entries(
             this.target === undefined ? creating(this.object).read(places) : {},
         );
@@ -359,6 +359,24 @@ export class ActionCall {
         };
     }
 
+    /** Whether the call moves its objects. */
+    get #isMove(): boolean {
+        return this.object.method(this.method).kind === "move";
+    }
+
+    /** Place each moved object after the one before it, the first where its input says. */
+    static #chain(called: readonly ScopedInput[]): ScopedInput[] {
+        return called.map((each, index) => {
+            // keep the first one's place, and a move that takes no place
+            const before = called[index - 1];
+            if (before === undefined || each.input["after"] === undefined) {
+                return each;
+            }
+
+            return { ...each, input: { ...each.input, after: before.input[TARGET_FIELD] ?? null } };
+        });
+    }
+
     /** Write the calls of resolved inputs, refusing objects the action does not apply to. */
     async calls(resolved: ActionArguments, runner: ActionRunner): Promise<ScopedInput[]> {
         // refuse a missing input, and one whose value it does not take
@@ -391,7 +409,7 @@ export class ActionCall {
         // call the method once for each target, once under each parent, else once for its scope
         const { target, parent } = this;
         if (target !== undefined) {
-            return ActionCall.#references(values[target]).map((reference) => {
+            const called = ActionCall.#references(values[target]).map((reference) => {
                 const given = { values: { ...values, [target]: reference }, rows, context };
 
                 return {
@@ -402,6 +420,9 @@ export class ActionCall {
                     },
                 };
             });
+
+            // move several objects after one another, keeping their order, the first after the anchor
+            return this.#isMove ? ActionCall.#chain(called) : called;
         } else if (parent !== undefined) {
             return ActionCall.#references(values[parent]).map((reference) => {
                 const given = { values: { ...values, [parent]: reference }, rows, context };

@@ -7,7 +7,16 @@ import { nth, present, schema } from "@destack/schema";
 import { RequestId, Scope } from "@destack/sync";
 import { testCallKey } from "@destack/object/test";
 import { expect, onTestFinished, refusal, test } from "@destack/test";
-import { defineObject, field, type MethodInput, tablesOf, nested, orderable } from "../index.ts";
+import {
+    defineObject,
+    field,
+    type MethodInput,
+    type ObjectType,
+    nested,
+    orderable,
+    Place,
+    tablesOf,
+} from "../index.ts";
 import { openSpace, space, spacePrincipal } from "../test/space.ts";
 import { userContext, users } from "../../tests/fixture/user.ts";
 import objectPackage from "../package.ts";
@@ -68,13 +77,49 @@ const card = defineObject(
     }),
 );
 
-/** Serve items and cards over a fresh database of each dialect. */
+/** Tickets ordered within their owner, their state a column outside the ordering. */
+const ticket = defineObject(
+    {
+        name: "ticket",
+        plural: "tickets",
+        title: t`${plural(argument("count"), { one: "Ticket", other: "Tickets" })}`,
+        scope: space,
+        fields: {
+            owner: field.reference(principal.user).caller(),
+            name: field.string(),
+            size: field.integer({ 1: { title: t`Small` }, 2: { title: t`Large` } }).optional(),
+            status: field.state({
+                initial: "todo",
+                final: ["done"],
+                states: {
+                    todo: { title: t`To do` },
+                    started: { title: t`Started` },
+                    done: { title: t`Done` },
+                },
+                transitions: {
+                    start: { from: ["todo"], to: "started", permission: "write" },
+                    complete: { from: ["started"], to: "done", permission: "write" },
+                },
+            }),
+        },
+        access: {
+            permissions: { read: relation("owner"), write: relation("owner") },
+        },
+        traits: [orderable({ within: "owner", move: "write" })],
+    },
+    (method) => ({
+        create: method.create(),
+        update: method.update(),
+    }),
+);
+
+/** Serve items, cards and tickets over a fresh database of each dialect. */
 async function serve(world: Environment) {
     const storage = await TestDatabase.create(
         defineDatabase({
             name: "order",
             ...tablesOf({
-                packages: [objectPackage, { objects: { item, card }, tables: [] }],
+                packages: [objectPackage, { objects: { item, card, ticket }, tables: [] }],
                 follows: [],
                 tables: [],
             }),
@@ -88,7 +133,7 @@ async function serve(world: Environment) {
         chain: async () => undefined,
         environment: world,
         principal: spacePrincipal(spaceId),
-        servers: serversOf([item, card]),
+        servers: serversOf([item, card, ticket]),
         callKey: testCallKey,
         events: await testEvents(storage.database, world),
         origin: { package: item.package },
@@ -251,6 +296,139 @@ test("move between field values", async () => {
             ["ship", "celebrate"],
         ],
     ]);
+});
+
+test("move between states along their transitions", async () => {
+    // run in a world of its own
+    const world = testSimulation().environment("test");
+
+    const store = await serve(world);
+    const context = userContext(users.frank, spaceId, { environment: world });
+    const create = (name: string) =>
+        store
+            .mutate(context.access(), {
+                id: RequestId.create(store.environment),
+                calls: [ticket.call("create", { spaceId, name })],
+            })
+            .then(([written]) => written);
+    const move = (input: MethodInput<typeof ticket, "move">) =>
+        store
+            .mutate(context.access(), {
+                id: RequestId.create(store.environment),
+                calls: [ticket.call("move", { spaceId, ...input })],
+            })
+            .then(([written]) => written);
+
+    // read each state's column in order
+    const order = async () => {
+        const listed = await store.query(context.access(), ticket.call("list", { spaceId }));
+        const rows = listed.items.toSorted((left, right) =>
+            left.position < right.position ? -1 : 1,
+        );
+
+        return ["todo", "started"].map((status) =>
+            rows.filter((row) => row.status === status).map((row) => row.name),
+        );
+    };
+
+    // add three tickets, then start the second one first in its column
+    const plan = await create("plan");
+    const build = await create("build");
+    const ship = await create("ship");
+    const input = { id: build.id, status: "started", after: null } as const;
+    const moved = await move(input);
+    const after = await order();
+
+    // refuse a move no transition makes
+    const refused = await refusal(move({ id: ship.id, status: "done" }));
+
+    // undo the move by its inverse, which writes back only what the move wrote
+    const undone = present(
+        ticket.methods.move.inverse?.({
+            object: ticket,
+            name: "move",
+            input: { spaceId, ...input },
+            before: build,
+            after: moved,
+        }),
+        "the calls undoing the move",
+    );
+    expect(undone.map((call) => call.input)).toEqual([
+        { spaceId, id: build.id, status: "todo", position: build.position },
+    ]);
+
+    expect({ after, refused, plan: plan.status }).toEqual({
+        after: [["plan", "ship"], ["build"]],
+        refused: [
+            "PRECONDITION_FAILED",
+            "TRANSITION_BLOCKED",
+            "cannot move ticket 'status' from 'todo' to 'done': missing transition",
+        ],
+        plan: "todo",
+    });
+});
+
+test("move selected tickets into a column by the move action", async () => {
+    // run in a world of its own
+    const world = testSimulation().environment("test");
+
+    const store = await serve(world);
+    const context = userContext(users.frank, spaceId, { environment: world });
+    const create = (name: string) =>
+        store
+            .mutate(context.access(), {
+                id: RequestId.create(store.environment),
+                calls: [ticket.call("create", { spaceId, name })],
+            })
+            .then(([written]) => written);
+    const plan = await create("plan");
+    const build = await create("build");
+    const ship = await create("ship");
+    const rows = [plan, build, ship];
+
+    // drop the last two, selected in their order, first in the started column
+    const call = present(ticket.action("move").call, "the move action's call");
+    const moving: ObjectType = ticket;
+    const selection = Place.selected([build, ship].map((row) => ticket.reference(spaceId, row.id)));
+    const resolved = call.resolve([selection], { after: null, status: "started" });
+    const calls = await call.calls(resolved, {
+        context: {
+            subject: principal.user.reference("universe", users.frank),
+            scope: spaceId,
+            installation: undefined,
+            moment: { now: 0, timeZone: "UTC" },
+        },
+        typeOf: () => moving,
+        read: async (_type, references) =>
+            rows.filter((row) => references.some(({ id }) => id === row.id)),
+    });
+    await store.mutate(context.access(), {
+        id: RequestId.create(store.environment),
+        calls: calls.map((each) => moving.call("move", { spaceId, ...each.input })),
+    });
+
+    // read the tickets in order with their states
+    const listed = await store.query(context.access(), ticket.call("list", { spaceId }));
+    const order = listed.items
+        .toSorted((left, right) => (left.position < right.position ? -1 : 1))
+        .map((row) => [row.name, row.status]);
+
+    // take the size by its field's choices, as people set it
+    const size = present(call.inputs.find((input) => input.name === "size")?.type, "the size");
+    expect(size.kind === "choice" ? size.choices.map((each) => each.value) : size).toEqual([1, 2]);
+
+    expect({ inputs: calls.map((each) => each.input), order }).toEqual({
+        inputs: [
+            { id: build.id, status: "started", after: null },
+            { id: ship.id, status: "started", after: build.id },
+        ],
+        order: [
+            ["build", "started"],
+            ["ship", "started"],
+            ["plan", "todo"],
+        ],
+    });
+    expect(plan.status).toBe("todo");
 });
 
 test("keep a plain list's order", async () => {
