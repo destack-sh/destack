@@ -5488,6 +5488,12 @@
             "locations": ["src/diff/diff.scenario.tsx"],
             "translation": "De wijzigingen van een functie in de kleuren van haar taal."
         },
+        "2ucdtvjw9hsep": {
+            "source": "Text size",
+            "context": "label",
+            "locations": ["src/canvas/canvas.tsx"],
+            "translation": "Tekstgrootte"
+        },
         "2ujiei0acqrta": {
             "source": "purple",
             "context": "option",

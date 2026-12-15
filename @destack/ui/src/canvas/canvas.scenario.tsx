@@ -15,10 +15,22 @@ import {
 import type { CanvasShape, CanvasStyle } from "./state.ts";
 
 /** The look of the plan's steps. */
-const STEP: CanvasStyle = { color: "blue", fill: "semi", dash: "solid", stroke: "medium" };
+const STEP: CanvasStyle = {
+    color: "blue",
+    fill: "semi",
+    dash: "solid",
+    stroke: "medium",
+    text: "medium",
+};
 
 /** The look of the plan's arrows. */
-const LINK: CanvasStyle = { color: "gray", fill: "none", dash: "solid", stroke: "medium" };
+const LINK: CanvasStyle = {
+    color: "gray",
+    fill: "none",
+    dash: "solid",
+    stroke: "medium",
+    text: "medium",
+};
 
 /** A release plan: a frame of steps joined by arrows, a decision, a note and a sketch. */
 const PLAN: readonly CanvasShape[] = [

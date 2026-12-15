@@ -101,7 +101,13 @@ const SIZED_KINDS: ReadonlySet<CanvasForm["kind"]> = new Set([
 const CLIP_TYPE = "application/x-destack-canvas";
 
 /** The look of new shapes until a person picks another. */
-const FIRST_STYLE: CanvasStyle = { color: "gray", fill: "none", dash: "solid", stroke: "medium" };
+const FIRST_STYLE: CanvasStyle = {
+    color: "gray",
+    fill: "none",
+    dash: "solid",
+    stroke: "medium",
+    text: "medium",
+};
 
 /** A point in canvas or screen pixels. */
 export const CanvasPoint = schema
@@ -134,6 +140,8 @@ export const CanvasStyle = schema
         dash: schema.enum(["solid", "dashed", "dotted"]),
         /** How thick its edge is. */
         stroke: schema.enum(["small", "medium", "large"]),
+        /** How large its text is. */
+        text: schema.enum(["small", "medium", "large", "huge"]),
     })
     .readonly();
 /** How a shape is drawn. */

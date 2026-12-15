@@ -53,6 +53,12 @@ const GRID = 24;
 /** The canvas pixels of each edge thickness. */
 const STROKES = { small: 1.5, medium: 2.5, large: 4 } as const;
 
+/** A label's text in canvas pixels: the body's 16, one size down, two up, each about half again. */
+const TEXT_SIZES = { small: 12, medium: 16, large: 24, huge: 36 } as const;
+
+/** The line height of labels, a ratio of their text size that reads well in short lines. */
+const LINE_HEIGHT = 1.4;
+
 /** The percent of its hue a highlighter shows, about a third, so text below it reads. */
 const HIGHLIGHT_SHARE = 35;
 
@@ -175,10 +181,10 @@ const styles = style.create({
         overflowWrap: "anywhere",
         whiteSpace: "pre-wrap",
         fontFamily: font.text,
-        fontSize: 16,
-        lineHeight: "24px",
+        lineHeight: LINE_HEIGHT,
     },
     labelAt: (ink: string) => ({ color: ink }),
+    textAt: (size: string) => ({ fontSize: size }),
     fillAt: (fill: string) => ({ backgroundColor: fill }),
     edgeAt: (edge: string) => ({ borderColor: edge }),
     note: {
@@ -190,16 +196,12 @@ const styles = style.create({
         justifyContent: "flex-start",
         padding: space[4],
         textAlign: "start",
-        fontSize: 18,
-        lineHeight: "26px",
     },
     textLabel: {
         alignItems: "flex-start",
         justifyContent: "flex-start",
         paddingInline: 0,
         textAlign: "start",
-        fontSize: 18,
-        lineHeight: "24px",
     },
     frame: {
         borderRadius: radius[3],
@@ -258,8 +260,7 @@ const styles = style.create({
         backgroundColor: color.background,
         whiteSpace: "pre",
         fontFamily: font.text,
-        fontSize: 16,
-        lineHeight: "24px",
+        lineHeight: LINE_HEIGHT,
     }),
     overlay: {
         position: "absolute",
@@ -681,6 +682,7 @@ function BoxView(properties: {
                         kind() === "note" && styles.noteLabel,
                         kind() === "text" && styles.textLabel,
                         styles.labelAt(kind() === "text" ? hueOf().text : ink()),
+                        styles.textAt(textOf(properties.shape.style)),
                     )}
                 >
                     <Show when={isEditing()} fallback={properties.shape.label}>
@@ -803,6 +805,7 @@ function ArrowView(properties: { readonly shape: CanvasShape }): JSX.Element {
                             `${String(curve().middle.y)}px`,
                         ),
                         styles.labelAt(swatches[properties.shape.style.color].text),
+                        styles.textAt(textOf(properties.shape.style)),
                         canvas.frameOf(properties.shape) !== undefined && styles.arrowLabelFramed,
                     )}
                 >
@@ -1171,6 +1174,23 @@ export function CanvasStylePanel(properties: CanvasElementProperties): JSX.Eleme
                                 <ToggleGroupItem value="medium">M</ToggleGroupItem>
                                 <ToggleGroupItem value="large">L</ToggleGroupItem>
                             </ToggleGroup>
+
+                            {/* Text size */}
+                            <ToggleGroup
+                                value={current().text}
+                                disallowEmptySelection
+                                aria-label={locale().render(t.context("label")`Text size`)}
+                                onValueChange={(value: string) =>
+                                    pickFrom(value, ["small", "medium", "large", "huge"], (size) =>
+                                        canvas.restyle({ text: size }),
+                                    )
+                                }
+                            >
+                                <ToggleGroupItem value="small">S</ToggleGroupItem>
+                                <ToggleGroupItem value="medium">M</ToggleGroupItem>
+                                <ToggleGroupItem value="large">L</ToggleGroupItem>
+                                <ToggleGroupItem value="huge">XL</ToggleGroupItem>
+                            </ToggleGroup>
                         </>
                     );
                 },
@@ -1179,7 +1199,7 @@ export function CanvasStylePanel(properties: CanvasElementProperties): JSX.Eleme
     );
 }
 
-/** Render the zoom: out, the zoom that fits on press, and in. */
+/** Render the zoom: out, the menu of zoom actions under its percent, and in. */
 export function CanvasZoom(properties: CanvasElementProperties): JSX.Element {
     const canvas = useCanvas();
     const locale = useLocale();
@@ -1727,6 +1747,11 @@ function paintOf(look: CanvasStyle, isFillable: boolean): style.Styles {
               : "none";
 
     return styles.paint(fill, hue.mark, width, dashes);
+}
+
+/** Read the size of a style's text in canvas pixels. */
+function textOf(look: CanvasStyle): string {
+    return `${String(TEXT_SIZES[look.text])}px`;
 }
 
 /** Read the look of a stroke's pen in its hue: filled, without a line. */

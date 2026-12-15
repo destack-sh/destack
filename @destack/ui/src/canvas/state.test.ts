@@ -11,7 +11,13 @@ import {
 } from "./state.ts";
 
 /** The look every shape of these tests takes. */
-const LOOK = { color: "gray", fill: "none", dash: "solid", stroke: "medium" } as const;
+const LOOK = {
+    color: "gray",
+    fill: "none",
+    dash: "solid",
+    stroke: "medium",
+    text: "medium",
+} as const;
 
 /** Build a shape at the top or in a parent. */
 function shapeOf(id: string, parent: string | null, form: CanvasForm, x = 0): CanvasShape {

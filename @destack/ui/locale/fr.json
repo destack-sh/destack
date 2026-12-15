@@ -5488,6 +5488,12 @@
             "locations": ["src/diff/diff.scenario.tsx"],
             "translation": "Les modifications d'une fonction aux couleurs de son langage."
         },
+        "2ucdtvjw9hsep": {
+            "source": "Text size",
+            "context": "label",
+            "locations": ["src/canvas/canvas.tsx"],
+            "translation": "Taille du texte"
+        },
         "2ujiei0acqrta": {
             "source": "purple",
             "context": "option",
