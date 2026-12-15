@@ -2,8 +2,11 @@ import { t } from "@destack/locale";
 import { defineInteraction, defineScenario, Scenario, SetStep } from "@destack/scenario";
 import type { Simulation } from "@destack/environment/simulation";
 import { schema } from "@destack/schema";
+import { join } from "node:path";
 import { expect, test } from "vitest";
+import { testHost } from "../host/host.ts";
 import {
+    ARTIFACT_DIRECTORY,
     checkDeterminism,
     Driver,
     type DriverType,
@@ -376,7 +379,7 @@ test("halt a step past its limit", async () => {
     expect(failures).toEqual(['{"mark":{}}: did not finish within 50 ms\nthe tally ran: mark']);
 });
 
-test("save what a halted step's page shows", async () => {
+test("save what a hung step's page shows before halting it", async () => {
     // hang on the second mark, then refuse observations
     await using started = await Driver.start(createTallyMarkTwice, TallyDriver);
     let marks = 0;
@@ -414,10 +417,17 @@ test("save what a halted step's page shows", async () => {
         limit: 50,
     });
 
-    // save the files of the hung step after its halt
+    // save the files of the hung step while it is still observable
+    const { workingDirectory } = testHost().process;
+    const path = join(
+        workingDirectory,
+        ARTIFACT_DIRECTORY,
+        "createTally.markTwice",
+        "2.marks.json",
+    );
     expect(failures).toEqual([
         '{"mark":{}}: did not finish within 50 ms\nthe tally ran: mark',
-        "step 2 could not save 'marks.json': the tally is unobservable",
+        `step 2 saved '${path}'`,
     ]);
 });
 

@@ -62,7 +62,7 @@ const COUNT_VARIABLE = "DESTACK_BENCH_COUNT";
 const DATA_URL = /^data:[a-z]+\/[a-z0-9.+-]+;base64,(.*)$/su;
 
 /** The directory of a run's artifacts below the package, such as failed steps' markup. */
-const ARTIFACT_DIRECTORY = ".destack/test";
+export const ARTIFACT_DIRECTORY = ".destack/test";
 
 /** The results directory below the workspace root. */
 const BENCH_DIRECTORY = "target/bench";
@@ -377,21 +377,21 @@ export const Driver = {
                     }
                 }
 
-                // halt the driver and end the play once the step runs past its limit
+                // save what the page shows within a step's limit, before the halt
                 if (taken === undefined) {
-                    const halted = (await driver.halt?.()) ?? "";
-                    failures.push(
-                        `${labelOf(entry)}: did not finish within ${limit} ms\n${halted}`,
-                    );
-                    ending = "halted";
-
-                    // save what the page shows within a step's limit
                     const saving = Driver.saveFailure(driver, scenario, index, files);
                     saved.push(
                         ...((await within(saving, options.limit)) ?? [
                             `step ${index + 1} could not save within ${options.limit} ms`,
                         ]),
                     );
+
+                    // halt the driver and end the play
+                    const halted = (await driver.halt?.()) ?? "";
+                    failures.push(
+                        `${labelOf(entry)}: did not finish within ${limit} ms\n${halted}`,
+                    );
+                    ending = "halted";
                     break;
                 }
 
