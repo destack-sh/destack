@@ -5,6 +5,7 @@ import { Message } from "@destack/locale";
 import { ObjectError } from "../error/error.ts";
 import { type JsonObject, present, schema } from "@destack/schema";
 import { ObjectLayout } from "../layout/layout.ts";
+import type { ChoiceValue } from "../field/choice.ts";
 
 /** Which finished objects a view shows: all, those of the past day, week or month, or none. */
 export const ObjectCompleted = schema.enum(["all", "day", "week", "month", "none"]);
@@ -121,14 +122,14 @@ export const ObjectViewArrangement = Object.assign(arrangementShape, {
 export type ObjectRow = JsonObject & { readonly id: string; readonly scope: string };
 
 /** The values a view's field groups by in order, or the objects they refer to, or none. */
-export type ObjectGroupListing = readonly (string | number)[] | readonly JsonObject[] | undefined;
+export type ObjectGroupListing = readonly ChoiceValue[] | readonly JsonObject[] | undefined;
 
 /** One group of a view's objects: a value of a field, its objects, and the groups inside it. */
 export class ObjectGroup<Row extends JsonObject = ObjectRow> {
     /** The field it groups by, null for the one group of a view grouping none. */
     readonly by: string | null;
     /** The value, null for the objects without one of the listed values. */
-    readonly value: string | number | null;
+    readonly value: ChoiceValue | null;
     /** The objects with the value. */
     readonly rows: readonly Row[];
     /** The object the value refers to, for a group by a reference, else none. */

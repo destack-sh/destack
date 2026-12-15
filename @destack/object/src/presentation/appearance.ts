@@ -1,4 +1,4 @@
-import { Hue } from "@destack/style";
+import { Hue, type Swatch } from "@destack/style";
 import { ActionContext } from "../declare/template.ts";
 import { type JsonObject, schema, present } from "@destack/schema";
 import { type Localization, t } from "@destack/locale";
@@ -6,6 +6,7 @@ import type { ObjectType } from "../object/object.ts";
 import { Numbered } from "../trait/numbered.ts";
 import { Icon, Presentation } from "../trait/presentable.ts";
 import type { Choice } from "./choice.ts";
+import { ChoiceValue } from "../field/choice.ts";
 import { ValueType } from "./value.ts";
 
 /** How an object looks wherever it shows: its title, icon, color and card. */
@@ -17,7 +18,7 @@ export interface ObjectAppearance {
     /** The object's icon, none when its type shows none. */
     readonly icon: Icon | undefined;
     /** The object's color, stored or by the first condition it meets, none without one. */
-    readonly color: Hue | undefined;
+    readonly color: Swatch | undefined;
     /** The object's subtitle as plain text, else its first extension's, none without one. */
     readonly description: string | undefined;
     /** The values its card shows beside the title by field name, such as a task's status. */
@@ -109,7 +110,7 @@ export const ObjectAppearance = {
         row: JsonObject,
         context: ActionContext,
         localization: Localization,
-    ): Hue | undefined {
+    ): Swatch | undefined {
         // color by the first condition the row meets
         const { color } = type.presentation;
         if (color === undefined || "conditions" in color) {
@@ -139,11 +140,10 @@ export const ObjectAppearance = {
         // read the value as the field's choice, none without one
         const value = row[name];
         const field = present(type.fields[name], `field '${name}'`);
-        const chosen = schema.union([schema.string(), schema.number()]);
 
         return value === null || value === undefined
             ? undefined
-            : field.choice(chosen.parse(value), localization);
+            : field.choice(ChoiceValue.parse(value), localization);
     },
 
     /** Read an object's title, key, type and number or identifier, else untitled. */

@@ -173,7 +173,7 @@ import {
 import { expiring, type ExpiryRule } from "../trait/expiring.ts";
 import { Timed, timed, type TimedDefinition } from "../trait/timed.ts";
 import type { ObjectTreeLayout } from "../layout/tree.ts";
-import type { Outcome } from "../field/choice.ts";
+import type { ChoiceValue, Outcome } from "../field/choice.ts";
 import { published, type PublishedDefinition } from "../trait/published.ts";
 import {
     type RoleFieldsOf,
@@ -1949,7 +1949,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         view: ObjectView,
         by: string,
         properties: Readonly<Record<string, Field>> = {},
-    ): readonly (string | number)[] | undefined {
+    ): readonly ChoiceValue[] | undefined {
         return this.grouping(view, by, properties).field.choices?.map((choice) => choice.value);
     }
 
