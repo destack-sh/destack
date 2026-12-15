@@ -141,7 +141,9 @@ export function ObjectChip(properties: ObjectChipProperties): JSX.Element {
     // show the parts with an absent choice while the read waits or after it fails
     const locale = useLocale();
     const unread = (status: "waiting" | "failed"): ObjectChipState => ({
-        reference: properties.reference,
+        get reference() {
+            return properties.reference;
+        },
         choice: () => absent(properties.reference, status, locale()),
         isRead: false,
     });
@@ -329,7 +331,9 @@ function Found(properties: {
     const locale = useLocale();
     const choice = useChoice(() => properties.reference);
     const state: ObjectChipState = {
-        reference: properties.reference,
+        get reference() {
+            return properties.reference;
+        },
         choice: () => choice() ?? absent(properties.reference, "missing", locale()),
         isRead: true,
     };
