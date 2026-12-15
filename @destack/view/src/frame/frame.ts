@@ -18,6 +18,7 @@ import type {
     FrameDirection,
     FrameDocument,
     FrameEntry,
+    FrameReading,
     FrameEdge,
     FrameLifecycle,
     FrameSync,
@@ -51,6 +52,12 @@ export interface FrameShell {
     readonly blur: (direction: FrameDirection) => void;
     /** Prompt the person for an action's inputs where they work, null once they cancel. */
     readonly prompt: (question: FrameQuestion) => Promise<ActionAnswer | null>;
+    /** Read the shell's actions where the person is, and the objects they selected there. */
+    readonly read: () => Promise<FrameReading>;
+    /** Start an action of the shell where the person is, once the app closes. */
+    readonly start: (action: DeclarationReference) => void;
+    /** Close the app. */
+    readonly close: () => void;
 }
 
 /** A framed app as its shell sees it: what it shows and runs, and its status. */
@@ -180,6 +187,10 @@ export class Frame {
                 log.info("destack.frame.shown", this.#attributes());
             },
             "action.prompt": (question: FrameQuestion) => this.#shell.prompt(question),
+            "actions.read": async () => await this.#shell.read(),
+            "action.start": ({ action }: { readonly action: DeclarationReference }) =>
+                this.#shell.start(action),
+            "frame.close": () => this.#shell.close(),
         };
     }
 

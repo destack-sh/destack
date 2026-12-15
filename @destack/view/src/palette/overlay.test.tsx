@@ -4,7 +4,7 @@ import { DeclarationReference } from "@destack/package/declare";
 import { expect, onTestFinished, test } from "@destack/test";
 import { defineAction, Keybinding, Place } from "@destack/object";
 import { ActionRegistry, undo } from "../page/action.ts";
-import type { PaletteMessage } from "./message.ts";
+import { flush } from "../solid/reactive.ts";
 import { PaletteOverlay } from "./overlay.ts";
 
 /** The package serving the page. */
@@ -63,14 +63,6 @@ function palette(overrides: Readonly<Record<string, string | null>> = {}) {
     const overlay = new PaletteOverlay({
         actions,
         declared: [{ ...archive.reference, description: archive.describe() }],
-        navigation: {
-            currentEntry: {
-                url: "http://notes--personal--florian.localhost:7470/home",
-                key: "entry-1",
-                index: 0,
-                state: null,
-            },
-        },
         localization: () => Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" }),
     });
     const stopping = new AbortController();
@@ -80,66 +72,21 @@ function palette(overrides: Readonly<Record<string, string | null>> = {}) {
     return { overlay, actions, ran, stop: () => stopping.abort() };
 }
 
-/** Read the palette's dialog and frame from the document. */
-function opened(): { readonly dialog: HTMLDialogElement; readonly frame: HTMLIFrameElement } {
-    const dialog = document.querySelector("dialog[data-slot='command-palette']");
-    const frame = dialog?.querySelector("iframe");
-    if (!(dialog instanceof HTMLDialogElement) || !(frame instanceof HTMLIFrameElement)) {
-        throw new TypeError("no palette is open");
-    }
-    onTestFinished(() => dialog.remove());
-
-    return { dialog, frame };
-}
-
-/** Ask the page to run an action, as the palette's frame does. */
-function run(action: typeof copyLink): PaletteMessage {
-    return { action: "action.run", reference: action.reference };
-}
-
-/** Read the names of the actions the page listed to a palette's frame. */
-function listedNames(sent: readonly PaletteMessage[]): string[] {
-    return sent.flatMap((message) =>
-        message.action === "actions.listed" ? message.actions.map((action) => action.name) : [],
-    );
-}
-
 /** Choose undo in the desktop's Edit menu, which dispatches it to the focused page. */
 function chooseUndo(): void {
     window.dispatchEvent(new CustomEvent("destack:action", { detail: "undo" }));
 }
 
-/** Send the page a message as a window would. */
-function post(data: PaletteMessage, source: unknown): void {
-    const event = new window.MessageEvent("message", { data });
-    Object.defineProperty(event, "source", { value: source });
-    window.dispatchEvent(event);
-}
-
-test("relay actions to the palette", () => {
-    // open the palette and answer its frame's list request, recording what the page sends it
+test("read and start actions at a focus, closing the palette", async () => {
+    // open the palette over the page, read its actions, and start one
     const { overlay, ran } = palette();
     overlay.open(null);
-    const { dialog, frame } = opened();
-    const sent: unknown[] = [];
-    const target = frame.contentWindow;
-    if (target === null) {
-        throw new TypeError("the palette's frame has no window");
-    }
-    target.postMessage = (message: unknown) => void sent.push(message);
-    post({ action: "actions.list" }, target);
+    const read = await overlay.read(null);
+    overlay.start(copyLink.reference, null);
+    flush();
+    const closed = overlay.opening();
 
-    // let another window ask to run one, then the frame
-    post(run(copyLink), window);
-    const before = [...ran];
-    post(run(copyLink), target);
-
-    // open the palette again and run the zoom action from its new frame
-    overlay.open(null);
-    const again = opened();
-    post(run(zoom), again.frame.contentWindow);
-
-    // expect the listing, nothing run for the other window, and the frame's run once the dialog closed
+    // expect the actions with their keys and the selection, and the run once it closed
     const listed = (name: string, title: string, keybinding: string) => ({
         kind: "action",
         packageId: copyLink.package.id,
@@ -149,59 +96,41 @@ test("relay actions to the palette", () => {
         keybinding,
         call: null,
     });
-    expect({ sent, before, ran, isOpen: [dialog.isConnected, again.dialog.isConnected] }).toEqual({
-        sent: [
-            {
-                action: "actions.listed",
-                actions: [
-                    listed("copy-link", "Copy Link", "mod+shift+c"),
-                    { ...listed("zoom", "Zoom In", "mod+shift+i"), category: "View" },
-                    listed("send", "Send", "mod+shift+s"),
-                ],
-                selection: [NOTE],
-            },
-        ],
-        before: [],
-        ran: ["copy", "zoom"],
-        isOpen: [false, false],
+    expect({ read, closed, ran }).toEqual({
+        read: {
+            actions: [
+                listed("copy-link", "Copy Link", "mod+shift+c"),
+                { ...listed("zoom", "Zoom In", "mod+shift+i"), category: "View" },
+                listed("send", "Send", "mod+shift+s"),
+            ],
+            selection: [NOTE],
+        },
+        closed: null,
+        ran: ["copy"],
     });
 });
 
-test("run where the palette opened", () => {
-    // handle bold in an editor, and record what the page sends each palette's frame
+test("read and run at the focus", async () => {
+    // handle bold in an editor
     const { overlay, actions, ran } = palette();
     const editor = document.createElement("textarea");
     document.body.append(editor);
     onTestFinished(() => editor.remove());
     actions.handle(bold, { run: () => void ran.push("bold") }, editor);
-    const list = (focus: Element | null) => {
-        const sent: PaletteMessage[] = [];
-        overlay.open(focus);
-        const { dialog, frame } = opened();
-        const target = frame.contentWindow;
-        if (target === null) {
-            throw new TypeError("the palette's frame has no window");
-        }
-        target.postMessage = (message: PaletteMessage) => void sent.push(message);
-        post({ action: "actions.list" }, target);
+    const names = async (focus: Element | null) =>
+        (await overlay.read(focus)).actions.map((action) => action.name);
 
-        return { sent, target, dialog };
-    };
+    // list from the page, then list from the editor and run bold from it
+    const atPage = await names(null);
+    const atEditor = await names(editor);
+    overlay.start(bold.reference, editor);
 
-    // list from the page and close that palette, then list from the editor and run bold from it
-    const atPage = list(null);
-    atPage.dialog.close();
-    const atEditor = list(editor);
-    post(run(bold), atEditor.target);
-
-    expect({ atPage: listedNames(atPage.sent), atEditor: listedNames(atEditor.sent), ran }).toEqual(
-        {
-            atPage: ["copy-link", "zoom", "send"],
-            // the innermost element's actions first
-            atEditor: ["bold", "copy-link", "zoom", "send"],
-            ran: ["bold"],
-        },
-    );
+    expect({ atPage, atEditor, ran }).toEqual({
+        atPage: ["copy-link", "zoom", "send"],
+        // the innermost element's actions first
+        atEditor: ["bold", "copy-link", "zoom", "send"],
+        ran: ["bold"],
+    });
 });
 
 test("run keys and open actions", () => {
@@ -239,13 +168,13 @@ test("run keys and open actions", () => {
 
     // open the palette at the archive action
     press("a");
-    const { frame } = opened();
-    const action = new URL(frame.src).searchParams.get("action");
+    flush();
+    const action = rebound.overlay.opening()?.action;
 
     expect({ first: ranBefore, rebound: rebound.ran, action }).toEqual({
         first: ["copy", "send"],
         rebound: ["copy"],
-        action: DeclarationReference.key(archive.reference),
+        action: archive.reference,
     });
 });
 
@@ -284,14 +213,6 @@ test("route Edit menu undo", () => {
     const overlay = new PaletteOverlay({
         actions,
         declared: [],
-        navigation: {
-            currentEntry: {
-                url: "http://notes.localhost:7470/home",
-                key: "entry-1",
-                index: 0,
-                state: null,
-            },
-        },
         localization: () => Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" }),
     });
     const stopping = new AbortController();

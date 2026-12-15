@@ -1,16 +1,17 @@
-import { OriginPath } from "@destack/package";
+import { HOME_INSTALLATION } from "@destack/account/object";
+import type { SpaceAddress } from "@destack/account/address";
 import { DeclarationReference } from "@destack/package/declare";
+import { PALETTE_VIEW, ViewAddress } from "../declare/address.ts";
+import { ACTION_PARAMETER, FOCUS_PARAMETER } from "../declare/context.ts";
 import { present } from "@destack/schema";
-import { Keybinding } from "@destack/object";
+import { type Address, Keybinding } from "@destack/object";
 import type { ActionDeclaration } from "./declaration.ts";
 import type { ActionEntry } from "./entry.ts";
-import { PaletteMessage } from "./message.ts";
-import { type ActionRegistry, redo, undo } from "../page/action.ts";
-import { ACTION_PARAMETER, FOCUS_PARAMETER } from "../declare/context.ts";
-import { Keyboard, type Localization, t } from "@destack/locale";
-import * as style from "@destack/style";
-import { color, radius, shadow, stroke } from "@destack/theme/tokens.stylex";
-import type { Navigation } from "@destack/environment/browser";
+import { type ActionRegistry, palette, redo, undo } from "../page/action.ts";
+import type { FrameReading } from "../frame/method.ts";
+import { Keyboard, type Localization } from "@destack/locale";
+import { type Accessor, createSignal } from "../solid/reactive.ts";
+import { createContext, useContext } from "../solid/context.ts";
 
 /** The event a standard action the desktop's Edit menu chooses arrives as, its name the detail. */
 const ACTION_EVENT = "destack:action";
@@ -18,58 +19,42 @@ const ACTION_EVENT = "destack:action";
 /** The standard actions the desktop's Edit menu runs, which a focused field runs itself. */
 const EDIT_ACTIONS = [undo, redo];
 
-/** The palette's size over a view, in CSS pixels, as the desktop's floating palette takes it. */
-const PALETTE_SIZE = { width: 680, height: 420 } as const;
-
-/** The styles of the palette's dialog and frame over a view. */
-const styles = style.create({
-    dialog: {
-        width: `min(${PALETTE_SIZE.width}px, 90vw)`,
-        height: `${PALETTE_SIZE.height}px`,
-        maxWidth: "none",
-        marginBlockStart: "15vh",
-        padding: 0,
-        borderWidth: stroke.border,
-        borderStyle: "solid",
-        borderColor: color.border,
-        borderRadius: radius[5],
-        overflow: "hidden",
-        backgroundColor: "Canvas",
-        boxShadow: shadow.overlay,
-        "::backdrop": {
-            backgroundColor: color.scrim,
-        },
-    },
-    frame: {
-        width: "100%",
-        height: "100%",
-        borderWidth: 0,
-    },
-});
+/** Where a person opened the palette, and the action they asked for there, null for none. */
+export interface PaletteOpening {
+    /** The element the person was at, null for the page itself. */
+    readonly focus: Element | null;
+    /** The action the palette opens at, null for its list. */
+    readonly action: DeclarationReference | null;
+}
 
 /** The command palette over a page, and the one place the page's key combinations run. */
 export class PaletteOverlay {
+    /** Where the palette is open, null while closed. */
+    readonly opening: Accessor<PaletteOpening | null>;
     /** The actions the page's components handle. */
     readonly #actions: ActionRegistry;
     /** The method actions the page's package declares, with their declared key combinations. */
     readonly #declared: readonly ActionDeclaration[];
-    /** The page's navigation, whose location the palette opens over. */
-    readonly #navigation: Pick<Navigation, "currentEntry">;
     /** Read the page's localization now. */
     readonly #localization: () => Localization;
+    /** Set where the palette is open. */
+    readonly #setOpening: (opening: PaletteOpening | null) => void;
 
     /** Serve the palette over a page with its handled actions and its package's declared ones. */
     constructor(options: {
         readonly actions: ActionRegistry;
         readonly declared: readonly ActionDeclaration[];
-        readonly navigation: Pick<Navigation, "currentEntry">;
         readonly localization: () => Localization;
     }) {
-        // set the handled and declared actions, the navigation and what the page reads now
+        // set the handled and declared actions and what the page reads now, closed
         this.#actions = options.actions;
         this.#declared = options.declared;
-        this.#navigation = options.navigation;
         this.#localization = options.localization;
+        const [opening, setOpening] = createSignal<PaletteOpening | null>(null, {
+            ownedWrite: true,
+        });
+        this.opening = opening;
+        this.#setOpening = setOpening;
     }
 
     /** Run what the person's keys bind until aborted: a handled action, else the palette at it. */
@@ -142,90 +127,47 @@ export class PaletteOverlay {
         return [...actions, ...declared];
     }
 
-    /** Open the palette over a focus in a modal dialog framing its space's origin. */
+    /** Open the palette over a focus, at an action when one is asked for. */
     open(focus: Element | null, action?: DeclarationReference): void {
-        // open the palette over this page through the open path, at an action when one is asked for
-        const query = new URLSearchParams({ [FOCUS_PARAMETER]: this.#navigation.currentEntry.url });
-        if (action !== undefined) {
-            query.set(ACTION_PARAMETER, DeclarationReference.key(action));
-        }
-        const url = `${OriginPath.open}?${query.toString()}`;
-
-        // show it in a modal dialog above the page
-        const localization = this.#localization();
-        const dialog = document.createElement("dialog");
-        dialog.dataset["slot"] = "command-palette";
-        const name = localization.render(t.context("title")`Command palette`);
-        dialog.setAttribute("aria-label", name);
-        dialog.className = readClass(styles.dialog);
-        const frame = document.createElement("iframe");
-        frame.src = url;
-        frame.title = name;
-        frame.className = readClass(styles.frame);
-        dialog.append(frame);
-        document.body.append(dialog);
-        dialog.showModal();
-
-        // answer the frame's messages until the dialog closes on Escape, a click on the backdrop or its message
-        const closing = new AbortController();
-        dialog.addEventListener("close", () => {
-            dialog.remove();
-            closing.abort();
-        });
-        window.addEventListener(
-            "message",
-            (event) => {
-                if (event.source === frame.contentWindow) {
-                    void this.#answer(event.data, frame, dialog, focus).catch((error: unknown) =>
-                        globalThis.reportError(error),
-                    );
-                }
-            },
-            { signal: closing.signal },
-        );
-        dialog.addEventListener("click", (event) => {
-            if (event.target === dialog) {
-                dialog.close();
-            }
-        });
-        frame.focus();
+        this.#setOpening({ focus, action: action ?? null });
     }
 
-    /** Answer one message of the palette's frame. */
-    async #answer(
-        data: unknown,
-        frame: HTMLIFrameElement,
-        dialog: HTMLDialogElement,
-        focus: Element | null,
-    ): Promise<void> {
-        // close the palette
-        const message = PaletteMessage.parse(data);
-        if (message.action === "palette.close") {
-            dialog.close();
+    /** Address the palette view of a space's Home over a location, at an opening's action. */
+    static address(space: SpaceAddress, location: string, opening: PaletteOpening): Address {
+        // ask for the location, and the action where the opening has one
+        const query = new URLSearchParams({ [FOCUS_PARAMETER]: location });
+        if (opening.action !== null) {
+            query.set(ACTION_PARAMETER, DeclarationReference.key(opening.action));
         }
-        // list the handled actions and the selection to the frame's origin
-        else if (message.action === "actions.list") {
-            const listed: PaletteMessage = {
-                action: "actions.listed",
-                actions: this.#entries(focus),
-                selection: this.#actions.nearest(focus).selection(focus),
-            };
-            const target = present(frame.contentWindow, "the palette's frame window");
-            target.postMessage(listed, new URL(frame.src).origin);
-        }
-        // run an action once the palette closes, where the person was when it opened
-        else if (message.action === "action.run") {
-            dialog.close();
-            const action = present(
-                this.#actions.nearest(focus).find(message.reference),
-                `the action ${message.reference.name}`,
-            );
-            this.#actions.nearest(focus).start(action, focus);
-        }
-        // refuse a message only the page sends
-        else {
-            throw new TypeError(`the palette's frame sent '${message.action}'`);
-        }
+
+        return ViewAddress.of({
+            space,
+            installation: HOME_INSTALLATION,
+            view: PALETTE_VIEW,
+            path: `/?${query.toString()}`,
+        });
+    }
+
+    /** Close the palette. */
+    close(): void {
+        this.#setOpening(null);
+    }
+
+    /** Start an action at a focus, closing the palette first. */
+    start(reference: DeclarationReference, focus: Element | null): void {
+        // close the palette, then start the action at the focus
+        this.close();
+        const actions = this.#actions.nearest(focus);
+        const action = present(actions.find(reference), `the action ${reference.name}`);
+        actions.start(action, focus);
+    }
+
+    /** Read the actions handled at a focus, and the objects selected there. */
+    async read(focus: Element | null): Promise<FrameReading> {
+        return {
+            actions: await this.#entries(focus),
+            selection: [...this.#actions.nearest(focus).selection(focus)],
+        };
     }
 
     /** Report whether a target is a field, which handles keys such as undo itself. */
@@ -245,7 +187,7 @@ export class PaletteOverlay {
     }
 
     /** List the actions handled at a focus as the palette offers them, with their keys. */
-    #entries(focus: Element | null): ActionEntry[] {
+    async #entries(focus: Element | null): Promise<ActionEntry[]> {
         // find the keys there
         const localization = this.#localization();
         const bindings = this.keybindings(focus);
@@ -262,9 +204,11 @@ export class PaletteOverlay {
                 ]),
         );
 
-        return this.#actions
-            .nearest(focus)
-            .actions(focus)
+        // offer what the rows there allow, leaving out the palette itself
+        const allowed = await this.#actions.nearest(focus).at(focus);
+
+        return allowed
+            .filter((action) => action !== palette)
             .map((action) => ({
                 kind: "action",
                 packageId: action.package.id,
@@ -278,12 +222,10 @@ export class PaletteOverlay {
     }
 }
 
-/** Read the class names of a StyleX style, which always compiles to some. */
-function readClass(styled: style.Styles): string {
-    const { class: names } = style.attrs(styled);
-    if (names === undefined) {
-        throw new TypeError("a palette style compiled to no class");
-    }
+/** The palette over the page, null for a page without one. */
+export const PaletteContext = createContext<PaletteOverlay | null>(null);
 
-    return names;
+/** Read the palette over the page, failing outside a page with one. */
+export function usePalette(): PaletteOverlay {
+    return present(useContext(PaletteContext), "the palette over the page");
 }

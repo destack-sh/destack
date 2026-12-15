@@ -1,5 +1,5 @@
 import { IconSprite } from "@destack/icon";
-import { createSignal } from "solid-js";
+import { createComponent, createSignal } from "solid-js";
 import { render } from "@solidjs/web";
 import { TelemetryScope } from "@destack/telemetry";
 import { Failure } from "@destack/error";
@@ -42,8 +42,8 @@ import { recordVisits } from "./visit.ts";
 import { DeviceRequest, DeviceRole } from "./request.ts";
 import { mountPackages } from "../page/view.ts";
 import { PageAuthorization } from "./authorization.ts";
-import { PaletteOverlay } from "../palette/overlay.ts";
-import { ActionRegistry, palette } from "../page/action.ts";
+import { PaletteContext, PaletteOverlay } from "../palette/overlay.ts";
+import { ActionRegistry } from "../page/action.ts";
 import { ViewError } from "../error/error.ts";
 import { ReloadStream } from "./reload.ts";
 import { IconSpriteDocument } from "../page/sprite.ts";
@@ -426,15 +426,26 @@ export async function mount(
                     document.addEventListener("DOMContentLoaded", resolve, { once: true });
                 });
             }
+            // render under the palette, which runs the person's key combinations
+            const overlay = new PaletteOverlay({
+                actions,
+                declared: declared.actions,
+                localization,
+            });
             const dispose = await instruments.span("destack.page.render", {}, () =>
                 render(
                     () =>
-                        page.content(opened.mount, {
-                            actions,
-                            localization,
-                            environment: rendered,
-                            theme: page.theme,
-                            sprite: started.sprite,
+                        createComponent(PaletteContext, {
+                            value: overlay,
+                            get children() {
+                                return page.content(opened.mount, {
+                                    actions,
+                                    localization,
+                                    environment: rendered,
+                                    theme: page.theme,
+                                    sprite: started.sprite,
+                                });
+                            },
                         }),
                     document.body,
                 ),
@@ -446,15 +457,8 @@ export async function mount(
                 actions.offer(action);
             }
 
-            // run the person's key combinations and open the command palette over the view
-            const overlay = new PaletteOverlay({
-                actions,
-                declared: declared.actions,
-                navigation,
-                localization,
-            });
+            // run the person's key combinations
             overlay.listen(stopping.signal);
-            actions.handle(palette, { run: (event) => overlay.open(event.element) });
 
             // record a visit of the view as it loads and each time it moves to another path
             const scope = TelemetryScope.of({ ...view.package, version: release }, telemetry);

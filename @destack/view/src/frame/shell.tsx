@@ -24,6 +24,7 @@ import { type StatusEntry, useStatuses } from "../status/status.ts";
 import { Keybinding } from "@destack/object";
 import { FrameChannel, type FrameHandlers } from "./channel.ts";
 import { FrameNavigation } from "./navigation.ts";
+import type { FrameReading } from "./method.ts";
 import type {
     FrameAction,
     FrameDirection,
@@ -204,6 +205,21 @@ export class Shell {
     /** Move focus out of the app into the shell. */
     blur(direction: FrameDirection): void {
         this.#channel.notify("focus.leave", { direction });
+    }
+
+    /** Read the shell's actions where the person is, and the objects they selected there. */
+    async read(): Promise<FrameReading> {
+        return await this.#channel.request("actions.read", {});
+    }
+
+    /** Ask the shell to start one of its actions where the person is, closing the app first. */
+    start(action: DeclarationReference): void {
+        this.#channel.notify("action.start", { action });
+    }
+
+    /** Ask the shell to close the app. */
+    close(): void {
+        this.#channel.notify("frame.close", {});
     }
 
     /** Tell the shell the app painted its first content. */

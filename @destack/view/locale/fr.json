@@ -159,6 +159,12 @@
             "locations": ["src/setting/layout.ts"],
             "translation": "Les largeurs auxquelles tu as redimensionné les panneaux et panneaux latéraux."
         },
+        "23b9clemxj1h5": {
+            "source": "Command palette",
+            "context": "action",
+            "locations": ["src/page/action.ts"],
+            "translation": "Palette de commandes"
+        },
         "256e6tx0bbzob": {
             "source": "Sign in",
             "context": "action",
@@ -372,12 +378,6 @@
             "locations": ["src/declare/state.ts"],
             "translation": "Un problème est survenu"
         },
-        "3ue98s1oyp9y1": {
-            "source": "Command Palette",
-            "context": "action",
-            "locations": ["src/page/action.ts"],
-            "translation": "Palette de commandes"
-        },
         "3uzymu9m6axi2": {
             "source": "Enter a web address",
             "locations": ["src/form/form.ts"],
@@ -493,7 +493,7 @@
         "qhdm0ccvskev": {
             "source": "Command palette",
             "context": "title",
-            "locations": ["src/palette/overlay.ts"],
+            "locations": [],
             "translation": "Palette de commandes"
         },
         "rweb7q2g1y90": {

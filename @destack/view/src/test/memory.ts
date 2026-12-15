@@ -122,6 +122,9 @@ export default async function setup(project: TestProject): Promise<() => Promise
     });
     started.defer(async () => listener.stop(true));
 
+    // open the package's own views where its page answers, as each fixture app's at its own server
+    apps.set(server.installation, listener.url.origin);
+
     // launch the headless Chromium every scenario of the run connects to
     const browser = await chromium.launchServer({ headless: true });
     started.defer(async () => browser.close());
