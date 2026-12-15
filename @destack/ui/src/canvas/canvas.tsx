@@ -59,8 +59,8 @@ const TEXT_SIZES = { small: 12, medium: 16, large: 24, huge: 36 } as const;
 /** The line height of labels, a ratio of their text size that reads well in short lines. */
 const LINE_HEIGHT = 1.4;
 
-/** The percent of its hue a highlighter shows, about a third, so text below it reads. */
-const HIGHLIGHT_SHARE = 35;
+/** The percent of its hue's fill a highlighter shows, half, so it reads as a marker over text. */
+const HIGHLIGHT_SHARE = 50;
 
 /** The most screen pixels a kept stroke strays from the drawn one, half a pixel showing none. */
 const SIMPLIFY_DISTANCE = 0.5;
@@ -1756,11 +1756,11 @@ function textOf(look: CanvasStyle): string {
 
 /** Read the look of a stroke's pen in its hue: filled, without a line. */
 function inkOf(shape: CanvasShape): style.Styles {
-    // fill ink in the hue's mark, and a highlighter in its mark a third through
+    // fill ink in the hue's mark, and a highlighter in its fill half through
     const hue = swatches[shape.style.color];
     const isHighlighter = shape.form.kind === "stroke" && shape.form.pen === "highlighter";
     const fill = isHighlighter
-        ? `color-mix(in oklab, ${hue.mark} ${String(HIGHLIGHT_SHARE)}%, transparent)`
+        ? `color-mix(in oklab, ${hue.solid} ${String(HIGHLIGHT_SHARE)}%, transparent)`
         : hue.mark;
 
     return styles.paint(fill, "none", 0, "none");
