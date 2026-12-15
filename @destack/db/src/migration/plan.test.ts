@@ -2566,35 +2566,15 @@ test("key home rows uniquely", async () => {
     });
 });
 
-test("refuse a database in an older format", async () => {
-    const database = await open([folderOne]);
-    await database.migrate([folderOne], { scope: TEST_SCOPE });
-    const epoch = placed(LOG_EPOCH, database.state);
-    const stamped = `UPDATE ${placed(STAMP, database.state)} SET digest = '${"0".repeat(64)}'`;
-
-    // write the previous format, and stale the stamp so the migration plans
-    await database.executeScript(
-        [`UPDATE ${epoch} SET format = 'destack.db.database/5'`, stamped].join(";\n"),
-        new Set(),
-    );
-
-    // refuse it with the range this code reads
-    expect(await refusal(database.migrate([folderOne], { scope: TEST_SCOPE }))).toEqual([
-        "INTERNAL_SERVER_ERROR",
-        "MIGRATION_BROKEN",
-        "database is not supported: format 'destack.db.database/5' is not supported: this reads 'destack.db.database/9' to 'destack.db.database/11': create the database again",
-    ]);
-});
-
-test("refuse a database in an older format before reading its replicas", async () => {
+test("refuse a database in a newer format before reading its replicas", async () => {
     const database = await open([folderOne]);
     const replicated = new Set([folderOne[TABLE].sqlName]);
     await database.migrate([folderOne], { scope: TEST_SCOPE, replicated });
 
-    // write the previous format and the state table it had, without its replica flag
+    // write a newer format and a state table without its replica flag
     await database.executeScript(
         [
-            `UPDATE ${placed(LOG_EPOCH, database.state)} SET format = 'destack.db.database/5'`,
+            `UPDATE ${placed(LOG_EPOCH, database.state)} SET format = 'destack.db.database/2'`,
             `ALTER TABLE ${placed(STATE, database.state)} DROP COLUMN is_replicated`,
         ].join(";\n"),
         new Set(),
@@ -2605,7 +2585,7 @@ test("refuse a database in an older format before reading its replicas", async (
         [
             "INTERNAL_SERVER_ERROR",
             "MIGRATION_BROKEN",
-            "database is not supported: format 'destack.db.database/5' is not supported: this reads 'destack.db.database/9' to 'destack.db.database/11': create the database again",
+            "database is not supported: format 'destack.db.database/2' is not supported: this reads 'destack.db.database/1' to 'destack.db.database/1': create the database again",
         ],
     );
 });
