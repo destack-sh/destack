@@ -208,6 +208,12 @@ export class Authorizer {
     /** The canonical form of each caller list a key wrote, by list. */
     readonly #lists = new WeakMap<readonly unknown[], string>();
 
+    /** The canonical form of each caller context a key wrote, excluding time. */
+    readonly #contexts = new WeakMap<AccessContext, string>();
+
+    /** The canonical form of each caller attributes map a key wrote. */
+    readonly #attributes = new WeakMap<AccessContext["attributes"], string>();
+
     /** The cache of each database connection's resolved accesses and bindings. */
     readonly #caches = new WeakMap<DatabaseConnection["state"], AuthorizerCache>();
 
@@ -573,7 +579,7 @@ export class Authorizer {
         return placement === undefined ? context : { ...context, placement };
     }
 
-    /** Key a resolution by its inputs apart from time, each list of the caller written once. */
+    /** Key a resolution by its inputs apart from time, caching the caller context once. */
     #keyOf(
         scope: string,
         context: AccessContext,
@@ -581,24 +587,68 @@ export class Authorizer {
         isApproved: boolean,
         isWithin: boolean,
     ): string {
-        // write the caller's lists once per list, which every call of a session shares
-        const { subject, actors, groups, contacts, grants, permissions, credential } = context;
-        const { linkSecrets, attributes } = context;
-        const lists = [actors, groups, contacts, grants, permissions, linkSecrets].map((list) =>
-            this.#written(list),
+        // reuse the canonical caller context and combine it with scope and flags without re-sorting keys
+        const caller = this.#contextKey(context);
+        const flags = `${isApproved ? 1 : 0}${isWithin ? 1 : 0}`;
+        if (links === undefined) {
+            return `${caller}\0${scope}\0${flags}`;
+        }
+        const writtenLinks = canonicalize(
+            links.map((link) => ({ ...link, movedTo: link.movedTo ?? null })),
         );
 
-        return canonicalize({
-            scope,
-            subject,
-            lists,
-            credential: credential ?? null,
-            attributes,
-            links: links?.map((link) => ({ ...link, movedTo: link.movedTo ?? null })) ?? null,
-            placement: context.placement === undefined ? null : this.#written(context.placement),
-            isApproved,
-            isWithin,
-        });
+        return `${caller}\0${scope}\0${flags}\0${writtenLinks}`;
+    }
+
+    /** Write a caller context canonically once per instance, excluding time. */
+    #contextKey(context: AccessContext): string {
+        // reuse the context's canonical form when already written
+        const known = this.#contexts.get(context);
+        if (known !== undefined) {
+            return known;
+        }
+
+        // write each caller list and attribute map once by reference
+        const { subject, actors, groups, contacts, grants, permissions, credential } = context;
+        const { linkSecrets, attributes, placement } = context;
+        const writtenAttributes = this.#writtenAttributes(attributes);
+        const writtenCredential = credential === undefined ? "" : canonicalize(credential);
+        const writtenPlacement = placement === undefined ? "" : this.#written(placement);
+        const written = [
+            canonicalize(subject),
+            this.#written(actors),
+            this.#written(groups),
+            this.#written(contacts),
+            this.#written(grants),
+            this.#written(permissions),
+            this.#written(linkSecrets),
+            writtenCredential,
+            writtenAttributes,
+            writtenPlacement,
+        ].join("\0");
+        this.#contexts.set(context, written);
+
+        return written;
+    }
+
+    /** Write a caller attributes map canonically once per object reference. */
+    #writtenAttributes(attributes: AccessContext["attributes"]): string {
+        // reuse the map's canonical form, else canonicalize non-empty maps once
+        const known = this.#attributes.get(attributes);
+        if (known !== undefined) {
+            return known;
+        }
+        let hasAttributes = false;
+        for (const name in attributes) {
+            if (Object.hasOwn(attributes, name)) {
+                hasAttributes = true;
+                break;
+            }
+        }
+        const written = hasAttributes ? canonicalize(attributes) : "{}";
+        this.#attributes.set(attributes, written);
+
+        return written;
     }
 
     /** Build the cache key of a permission check on one object under a resolved access. */
