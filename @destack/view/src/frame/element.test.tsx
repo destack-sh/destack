@@ -2,11 +2,12 @@ import { CONSENT_EVENT } from "../page/context.ts";
 import { principal } from "@destack/access";
 import { Failure } from "@destack/error";
 import { SpaceAddress } from "@destack/account/address";
-import { Digest } from "@destack/schema";
+import { Digest, present } from "@destack/schema";
 import { Scope } from "@destack/sync";
 import { expect, test } from "@destack/test";
 import { type Opened, OpenPath, ViewAddress } from "../declare/address.ts";
 import { BUILD_PARAMETER, ViewContext } from "../declare/context.ts";
+import { ViewState } from "../declare/state.ts";
 import { ViewMount } from "../page/context.ts";
 import { MountRoot } from "../page/mount.ts";
 import { changed, render } from "../test/dom.ts";
@@ -109,7 +110,7 @@ function frameBoard(
         </MountRoot>
     ));
 
-    return { container, calls };
+    return { container, calls, frame };
 }
 
 test("frame a launched view", async () => {
@@ -164,11 +165,15 @@ test("leave a panel's missing grant to its view's screens", async () => {
         data: { installation: "tasks" },
     });
     const answers = [Response.json(refusal, { status: 403 })];
-    const { container } = frameBoard(answers, new EventTarget(), undefined, "inspector");
+    const { container, frame } = frameBoard(answers, new EventTarget(), undefined, "inspector");
     await changed(container, () => container.firstElementChild !== null, RENDER_MILLISECONDS);
 
-    // leave the panel's place empty, since its view's screens ask for the grant once
-    expect([container.querySelector("iframe"), container.innerHTML]).toEqual([null, "<div></div>"]);
+    // leave the panel's place empty, and tell its shell the frame waits on the grant
+    expect([
+        container.querySelector("iframe"),
+        container.innerHTML,
+        ViewState.of(present(frame.failure(), "the panel's failure")),
+    ]).toEqual([null, "<div></div>", "ungranted"]);
 });
 
 test("ask for a refused launch's grant on continue", async () => {

@@ -227,7 +227,6 @@ function useLaunch(
     //  each launch ending the one before it
     const mount = useMount();
     const [opened, setOpened] = createSignal<Opened>();
-    const [failure, setFailure] = createSignal<Failure>();
     let launching = new AbortController();
     const load = () => {
         // end the launch before, forget the app's failure, and launch under a new signal
@@ -254,16 +253,13 @@ function useLaunch(
                 if (panel !== undefined) {
                     at.searchParams.set(PANEL_PARAMETER, panel);
                 }
-                setFailure(undefined);
                 setOpened({ location: at.href, isolation: answer.isolation });
             },
             (error: unknown) => {
-                // show and log a refused launch
+                // show and log a refused launch as the frame's failure, which its shell reads too
                 if (!launchSignal.aborted) {
-                    const refusal = Failure.of(error);
-                    log.info("destack.frame.refused", Failure.attributes(refusal));
                     setOpened(undefined);
-                    setFailure(refusal);
+                    properties.frame.fail(error, log);
                 }
             },
         );
@@ -284,8 +280,8 @@ function useLaunch(
         { signal },
     );
 
-    // fail on a refused launch, else on an app that failed to load or connect
-    const failed = () => failure() ?? properties.frame.failure() ?? undefined;
+    // fail on a refused launch, or on an app that failed to load or connect
+    const failed = () => properties.frame.failure() ?? undefined;
 
     return { opened, failed, load };
 }
