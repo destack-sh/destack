@@ -191,6 +191,10 @@ const styles = style.create({
     content: {
         outlineStyle: { default: "none", [media.forcedColors]: "solid" },
         outlineWidth: stroke.border,
+        // set its text and the keys that run it in a row, while it shows
+        display: { default: null, ":popover-open": "flex" },
+        alignItems: "center",
+        gap: space[2],
         width: "fit-content",
         maxWidth: `min(${WIDTH}, 100vw - 2 * ${space[1]})`,
         inset: "auto",

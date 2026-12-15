@@ -1,5 +1,3 @@
-import * as style from "@destack/style";
-import { space } from "@destack/theme/tokens.stylex";
 import { type Action, type ActionInputs, type ValuesOf } from "@destack/object";
 import { Icon } from "@destack/ui/icon";
 import type { IconName } from "@destack/icon";
@@ -15,15 +13,8 @@ import {
 } from "@destack/view";
 import { contentOr, mergeProperties, type RenderAttributes } from "../render/index.ts";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../tooltip/index.ts";
+import { KbdShortcut } from "../kbd/index.ts";
 import { Button, type ButtonProperties } from "../button/index.ts";
-
-/** The style of the keys in a button's tooltip. */
-const styles = style.create({
-    keys: {
-        marginInlineStart: space[2],
-        opacity: 0.7,
-    },
-});
 
 /** The properties of a button that runs an action. */
 export interface ActionButtonProperties<Inputs extends ActionInputs = ActionInputs> extends Omit<
@@ -151,13 +142,7 @@ export function ActionButton<Inputs extends ActionInputs>(
             />
             <TooltipContent>
                 {title()}
-                <Show when={keys()}>
-                    {(shortcut) => (
-                        <span {...style.attrs(styles.keys)}>
-                            {actions.keyboard().format(shortcut())}
-                        </span>
-                    )}
-                </Show>
+                <Show when={keys()}>{(shortcut) => <KbdShortcut keys={shortcut()} />}</Show>
             </TooltipContent>
         </Tooltip>
     );
