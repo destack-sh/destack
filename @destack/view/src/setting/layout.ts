@@ -29,3 +29,16 @@ export const shell = defineSetting({
     scope: "user",
     apply: "immediate",
 });
+
+/** The sections a person folded, by their type's key and field, kept per person. */
+export const sections = defineSetting({
+    name: "sections",
+    group: layoutGroup,
+    isHidden: true,
+    title: t.context("title")`Sections`,
+    description: t`The sections you folded in inspectors and property panels.`,
+    schema: schema.array(schema.string()),
+    default: [],
+    scope: "user",
+    apply: "immediate",
+});
