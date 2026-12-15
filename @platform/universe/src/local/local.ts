@@ -1336,16 +1336,11 @@ export class LocalUniverse {
 
     /** Start this computer's machine on loopback against the universe, until it answers. */
     async #startMachine(): Promise<LocalProcess> {
-        // stop a machine a client started on the universe's directory
+        // address the machine of the universe's directory
         const { environment } = this;
         const { home } = this;
         const machine = new MachineProcess(home.directory, environment);
         const deadline = environment.clock.timeout(MACHINE_START_MILLISECONDS);
-        if (
-            (await ComputerDevice.inspect(home.directory, environment, deadline)).kind === "running"
-        ) {
-            await machine.stop();
-        }
 
         // pass on the variables the checkout's program reads
         const inherited = INHERITED.flatMap((variable) => {
@@ -1353,10 +1348,10 @@ export class LocalUniverse {
 
             return value === undefined ? [] : [[variable, value] as const];
         });
-        // start it, waiting for its notification that it serves until it exits or the deadline passes
+        // start it in place of a client's, waiting until it serves, exits or the deadline passes
         let child: LocalProcess | undefined;
         try {
-            await machine.listen(deadline, undefined, async () => {
+            await machine.replace(deadline, undefined, async () => {
                 // run the checkout's program as its machine against the universe, printing its lines
                 const started = LocalProcess.start(
                     "machine",
