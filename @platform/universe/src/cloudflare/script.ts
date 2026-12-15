@@ -24,7 +24,7 @@ import { PLATFORM, type PlatformRegion, REGIONS } from "../platform/index.ts";
 import { CloudflareCredentials } from "./credential.ts";
 import type { CloudflareApi } from "./api.ts";
 import { present, schema } from "@destack/schema";
-import { FileSystemError, HostAddress, HttpTransport } from "@destack/environment";
+import { FileSystemError, HostAddress, HttpTransport, Telemetry } from "@destack/environment";
 
 /** The name of the universe's database on its server. */
 export const UNIVERSE_DATABASE = "destack";
@@ -657,17 +657,31 @@ export class WorkerScript {
         return clock.now() - asked;
     }
 
-    /** Ask the script at an address until it listens and serves, within the deadline. */
-    async ask(url: string, request: RequestInit): Promise<Response> {
+    /** Ask the script at an address in one span until it serves, within the deadline. */
+    ask(url: string, request: RequestInit): Promise<Response> {
+        const { scope } = this.deployment;
+
+        return scope.span("platform.script.ask", { "url.full": url }, () =>
+            this.#ask(url, request),
+        );
+    }
+
+    /** Ask until the script answers, each attempt untraced but carrying the trace. */
+    async #ask(url: string, request: RequestInit): Promise<Response> {
+        // ask through the untraced network, as an attempt failing while the script starts is expected
+        const { network, clock, telemetry } = this.deployment.environment;
+        const source = HttpTransport.sourceOf(network);
+        const headers = new Headers(request.headers);
+        Telemetry.inject(headers, telemetry);
+
         // ask until the script answers, retrying a refused connection, a starting server and an unrouted workers.dev script
-        const { network, clock } = this.deployment.environment;
         const asked = clock.now();
         const isRouting = this.target.kind === "database";
         let reason = "nothing answered";
         while (clock.now() - asked <= ANSWER_MILLISECONDS) {
             // request the address, a refused connection meaning nothing listens yet
-            const answered = await network
-                .fetch(new Request(url, request))
+            const answered = await source
+                .fetch(new Request(url, { ...request, headers }))
                 .catch((error: unknown) => new Error(String(error)));
             if (answered instanceof Error) {
                 reason = `the request failed with ${answered.message}`;
