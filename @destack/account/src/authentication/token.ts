@@ -1,5 +1,6 @@
 import { defineErrorFamily, type FamilyError, type ReasonOf } from "@destack/error";
 import { HttpTransport } from "@destack/environment";
+import { t } from "@destack/locale";
 import { schema } from "@destack/schema";
 import { AccountError, type AccountReason } from "../error/error.ts";
 import { GrantDetail } from "./request.ts";
@@ -37,14 +38,18 @@ export const OAuthError = defineErrorFamily(
             // invalid
             AUTHENTICATION_INVALID: {},
             AUTHORIZATION_INVALID: {},
-            CLIENT_INVALID: {},
+            CLIENT_INVALID: { description: t`This app may not sign you in with Destack.` },
             CONSENT_INVALID: {},
             GRANT_INVALID: {},
             GRANT_TYPE_INVALID: {},
             POLLING_INVALID: {},
-            REQUEST_INVALID: {},
+            REQUEST_INVALID: {
+                description: t`This sign-in link is broken. Go back to the app and try again.`,
+            },
             REQUEST_OBJECT_INVALID: {},
-            REQUEST_URI_INVALID: {},
+            REQUEST_URI_INVALID: {
+                description: t`This sign-in expired. Go back to the app and try again.`,
+            },
             RESPONSE_TYPE_INVALID: {},
             SCOPE_INVALID: {},
             TARGET_INVALID: {},
@@ -56,7 +61,7 @@ export const OAuthError = defineErrorFamily(
             LOGIN_REQUIRED: {},
 
             // unauthenticated
-            CLIENT_UNAUTHENTICATED: {},
+            CLIENT_UNAUTHENTICATED: { description: t`This app is unknown to Destack.` },
             TOKEN_UNAUTHENTICATED: {},
         },
     },
