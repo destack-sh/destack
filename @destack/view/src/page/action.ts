@@ -128,7 +128,7 @@ interface Handling {
 /** Read the place where a person is in an element, such as the rows they selected. */
 type PlaceAt = (element: Element | null) => Place;
 
-/** What an element of a page, or the page itself, gives the actions in it, followed on its own. */
+/** What an element of a page, or the page itself, gives the actions in it, its places followed. */
 class ActionElement {
     /** The element, absent for the page itself. */
     readonly element: Element | undefined;
@@ -136,7 +136,7 @@ class ActionElement {
     readonly handlers = new Map<string, Handling[]>();
     /** The places it gives, the latest last. */
     places: readonly PlaceAt[] = [];
-    /** Count the changes, which readers of the element follow. */
+    /** Count the changes to the places, which readers of the element follow. */
     readonly #revision: Accessor<number>;
     /** Replace the count of changes. */
     readonly #setRevision: Setter<number>;
@@ -150,12 +150,12 @@ class ActionElement {
         this.#setRevision = setRevision;
     }
 
-    /** Follow the changes to the element's actions. */
+    /** Follow the changes to the element's places. */
     follow(): void {
         this.#revision();
     }
 
-    /** Tell the readers of the element's actions they changed, except on a server. */
+    /** Tell the readers of the element's places they changed, except on a server. */
     changed(): void {
         if (!isServer) {
             this.#setRevision((count) => count + 1);
@@ -265,7 +265,7 @@ export class ActionRegistry {
     readonly #actions = new Map<string, Action>();
     /** The number of handlers of each action, by setting key. */
     readonly #counts = new Map<string, number>();
-    /** The count of times each action was added or dropped, which readers of one action follow. */
+    /** The count of times each action's handlers changed, which readers of one action follow. */
     readonly #versions = new Map<string, Signal<number>>();
     /** The count of times any action was added or dropped, which listings of the actions follow. */
     readonly #listing = createSignal(0, { ownedWrite: true });
@@ -378,7 +378,6 @@ export class ActionRegistry {
         };
         const given = this.#upsert(element);
         given.handlers.set(key, [...(given.handlers.get(key) ?? []), stored]);
-        given.changed();
         this.#count(key, action, 1);
 
         return () => {
@@ -389,7 +388,6 @@ export class ActionRegistry {
             } else {
                 given.handlers.set(key, left);
             }
-            given.changed();
             this.#count(key, action, -1);
         };
     }
@@ -1218,10 +1216,13 @@ export class ActionRegistry {
 
     /** Find where an action runs for an element: there, else where the person last was. */
     placeOf(action: Action, element: Element): Element | null {
+        // run it there, following where the person last was only when it does not apply there
+        if (this.has(action, element)) {
+            return element;
+        }
         const last = this.last();
-        const visited = last?.isConnected === true ? last : null;
 
-        return this.has(action, element) ? element : visited;
+        return last?.isConnected === true ? last : null;
     }
 
     /** Offer an action calling a method wherever it applies, until it stops. */
@@ -1430,30 +1431,36 @@ export class ActionRegistry {
 
     /** Count the handlers of an action, adding it with the first and dropping it with the last. */
     #count(key: string, action: Action, step: 1 | -1): void {
+        // drop the action with its last handler, which listings follow
         const count = (this.#counts.get(key) ?? 0) + step;
         if (count === 0) {
             this.#counts.delete(key);
             this.#actions.delete(key);
-            this.#invalidate(key);
-        } else {
+            this.#invalidate(key, "listing");
+        }
+        // add it with its first handler
+        else if (count === 1 && step === 1) {
             this.#counts.set(key, count);
-            if (count === 1 && step === 1) {
-                this.#actions.set(key, action);
-                this.#invalidate(key);
-            }
+            this.#actions.set(key, action);
+            this.#invalidate(key, "listing");
+        }
+        // tell only its readers of another handler
+        else {
+            this.#counts.set(key, count);
+            this.#invalidate(key, "action");
         }
     }
 
-    /** Read the action under a key, following it. */
+    /** Read the action under a key, following its handlers. */
     #action(key: string): Action | undefined {
-        // follow the key's count of adds and drops
+        // follow the key's count of handler changes
         const [version] = this.#version(key);
         version();
 
         return this.#actions.get(key);
     }
 
-    /** Read the count of adds and drops of an action, zero at first. */
+    /** Read the count of handler changes of an action, zero at first. */
     #version(key: string): Signal<number> {
         // take the key's count, else start it apart from the reader, which it outlives
         const found = this.#versions.get(key);
@@ -1466,12 +1473,16 @@ export class ActionRegistry {
         return version;
     }
 
-    /** Tell readers of an action that it was added or dropped, except on a server. */
-    #invalidate(key: string): void {
-        if (!isServer) {
-            const [, setVersion] = this.#version(key);
+    /** Tell readers of an action its handlers changed, and listings when it comes or goes. */
+    #invalidate(key: string, scope: "action" | "listing"): void {
+        // write no signal on a server, which renders once
+        if (isServer) {
+            return;
+        }
+        const [, setVersion] = this.#version(key);
+        setVersion((count) => count + 1);
+        if (scope === "listing") {
             const [, setListed] = this.#listing;
-            setVersion((count) => count + 1);
             setListed((count) => count + 1);
         }
     }
@@ -2156,6 +2167,8 @@ export class ActionRegistry {
     /** Choose who handles an action: the innermost around the focus, else the page's latest. */
     #chosen(key: string, focus: Element | null): Handling | undefined {
         // take the first enabled handler of the innermost element that has one, the page's latest
+        const [version] = this.#version(key);
+        version();
         for (const given of this.#path(focus)) {
             const enabled = (given.handlers.get(key) ?? []).filter(
                 ({ handler }) => handler.isEnabled?.(focus) ?? true,
