@@ -1,7 +1,7 @@
 import { Hue } from "@destack/style";
 import { ActionContext } from "../declare/template.ts";
 import { type JsonObject, schema, present } from "@destack/schema";
-import type { Localization } from "@destack/locale";
+import { type Localization, t } from "@destack/locale";
 import type { ObjectType } from "../object/object.ts";
 import { Numbered } from "../trait/numbered.ts";
 import { Icon, Presentation } from "../trait/presentable.ts";
@@ -10,8 +10,10 @@ import { ValueType } from "./value.ts";
 
 /** How an object looks wherever it shows: its title, icon, color and card. */
 export interface ObjectAppearance {
-    /** The object's title, else its identifier. */
+    /** The object's title, else its key, number or identifier, else untitled. */
     readonly title: string;
+    /** Whether the object has no title of its own, so its title reads untitled. */
+    readonly isUntitled: boolean;
     /** The object's icon, none when its type shows none. */
     readonly icon: Icon | undefined;
     /** The object's color, stored or by the first condition it meets, none without one. */
@@ -31,8 +33,12 @@ export const ObjectAppearance = {
         context: ActionContext,
         localization: Localization,
     ): ObjectAppearance {
+        // read its own title, else untitled
+        const titled = ObjectAppearance.titled(type, row, localization);
+
         return {
-            title: ObjectAppearance.title(type, row, localization),
+            title: titled ?? ObjectAppearance.untitled(localization),
+            isUntitled: titled === undefined,
             icon: ObjectAppearance.icon(type, row, localization),
             color: ObjectAppearance.color(type, row, context, localization),
             description: ObjectAppearance.description(type, row, localization),
@@ -140,8 +146,21 @@ export const ObjectAppearance = {
             : field.choice(chosen.parse(value), localization);
     },
 
-    /** Read an object's title, else its key, else its type and number, else its identifier. */
+    /** Read an object's title, key, type and number or identifier, else untitled. */
     title(type: ObjectType, row: JsonObject, localization: Localization): string {
+        return (
+            ObjectAppearance.titled(type, row, localization) ??
+            ObjectAppearance.untitled(localization)
+        );
+    },
+
+    /** Read what an object without a title of its own reads as. */
+    untitled(localization: Localization): string {
+        return localization.render(t.context("title")`Untitled`);
+    },
+
+    /** Read an object's own title, key, type and number or identifier, none without one. */
+    titled(type: ObjectType, row: JsonObject, localization: Localization): string | undefined {
         // read the title, the key and the number it has
         const title = Presentation.title(type.presentation, row, localization);
         const keyed = type.readKey(row);
@@ -162,9 +181,11 @@ export const ObjectAppearance = {
             return `${name} ${number}`;
         }
         // read the identifier people use, such as TRK-214
-        else {
+        else if (type.numbering !== undefined && typeof number === "number") {
             return ObjectAppearance.identifier(type, row);
         }
+
+        return undefined;
     },
 
     /** Read the label people read for an object: its key, else its title. */

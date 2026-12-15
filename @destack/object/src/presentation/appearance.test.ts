@@ -112,12 +112,14 @@ test("read appearance and card", () => {
     }).toEqual({
         appearance: {
             title: "Write docs",
+            isUntitled: false,
             icon: undefined,
             color: "cyan",
             card: { state: "started", dueAt: 1000 },
         },
         projectAppearance: {
             title: "Launch",
+            isUntitled: false,
             icon: { icon: "folder" },
             color: undefined,
             card: {},
@@ -231,10 +233,16 @@ test("title every type", () => {
         fields: [named, labelled, bare].map((type) => type.presentation.title),
         decorated: Object.hasOwn(named.fields, "icon") || Object.hasOwn(named.fields, "color"),
     }).toEqual({
-        named: { title: "Archive", icon: undefined, color: undefined, card: {} },
+        named: {
+            title: "Archive",
+            isUntitled: false,
+            icon: undefined,
+            color: undefined,
+            card: {},
+        },
         labelled: "Pro",
         keyed: "tasks",
-        bare: "x1",
+        bare: "Untitled",
         counted: "INV-7",
         cycled: "Cycle 3",
         fields: ["name", "name", undefined],

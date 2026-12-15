@@ -26,6 +26,8 @@ export interface Choice {
     readonly excerpt?: string | undefined;
     /** The values an object's card shows by field name, none for a plain value. */
     readonly card?: JsonObject | undefined;
+    /** Whether an object's title reads untitled, as it has none of its own. */
+    readonly isUntitled?: boolean | undefined;
 }
 
 /** One of the values a person picks, groups or filters by, with how it looks. */
