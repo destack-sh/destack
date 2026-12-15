@@ -1,4 +1,4 @@
-import type { Hue } from "@destack/style";
+import type { Swatch } from "@destack/style";
 import { type Localization, t } from "@destack/locale";
 import type { ActionContext } from "../declare/template.ts";
 import type { JsonObject, JsonValue } from "@destack/schema";
@@ -19,7 +19,7 @@ export interface Choice {
     /** The icon, none without one. */
     readonly icon?: Icon | undefined;
     /** The color, none without one. */
-    readonly color?: Hue | undefined;
+    readonly color?: Swatch | undefined;
     /** One sentence on when to choose it, none without one. */
     readonly description?: string | undefined;
     /** The passage a search matched, none without one. */

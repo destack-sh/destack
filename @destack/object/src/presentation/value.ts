@@ -1,6 +1,6 @@
 import { type Localization, Message } from "@destack/locale";
 import { type JsonObject, JsonValue, schema, toJsonSchema } from "@destack/schema";
-import { FieldChoice } from "../field/choice.ts";
+import { ChoiceValue, FieldChoice } from "../field/choice.ts";
 import { StateMachine, type StateStage } from "../field/field.ts";
 import { TimeUnit } from "../field/unit.ts";
 import type { ActionInput } from "../declare/input.ts";
@@ -111,7 +111,7 @@ export const ValueType = {
         value: JsonValue,
         localization: Localization,
     ): Choice {
-        const chosen = schema.union([schema.string(), schema.number()]).parse(value);
+        const chosen = ChoiceValue.parse(value);
         const listed = type.choices.find((each) => each.value === chosen);
 
         return Choice.of(listed ?? { value: chosen }, localization);

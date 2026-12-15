@@ -54,7 +54,7 @@ import { Policy } from "@destack/access";
 import { FractionalIndex } from "./fractional-index.ts";
 import { type ObjectFileLimits, ObjectFile } from "../file/file.ts";
 import type { MethodVisibility } from "../method/method.ts";
-import { ChoiceDefinition, type FieldChoice } from "./choice.ts";
+import { ChoiceDefinition, type ChoiceValue, type FieldChoice } from "./choice.ts";
 import { Choice } from "../presentation/choice.ts";
 
 import {
@@ -258,10 +258,15 @@ export type FieldSource =
           readonly arguments: readonly [] | readonly [schema.Schema<number>];
       }
     | {
+          readonly builder: "boolean";
+          readonly arguments:
+              | readonly []
+              | readonly [{ readonly false: ChoiceDefinition; readonly true: ChoiceDefinition }];
+      }
+    | {
           readonly builder:
               | "bigint"
               | "binary"
-              | "boolean"
               | "time"
               | "date"
               | "fractionalIndex"
@@ -1156,15 +1161,15 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
     }
 
     /** Read a stored value as a choice, titled as stored where the field lists it no more. */
-    choice(value: string | number, localization: Localization): Choice {
+    choice(value: ChoiceValue, localization: Localization): Choice {
         const listed = this.choices?.find((each) => each.value === value);
 
         return Choice.of(listed ?? { value }, localization);
     }
 
-    /** The values an enum, a state or an integer with choices takes, with how each looks. */
+    /** The values an enum, a state, an integer or a truth with choices takes, as each looks. */
     get choices(): readonly FieldChoice[] | undefined {
-        // read the builder's values, a machine's states, or an integer's choices
+        // read the builder's values, a machine's states, or an integer's or a truth's choices
         const { machine, source } = this;
         const [chosen] = source.builder === "integer" ? source.arguments : [];
 
@@ -1183,6 +1188,15 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
         // read an integer's declared choices, each by its number
         else if (chosen !== undefined && !(chosen instanceof schema.Schema)) {
             return Object.entries(chosen).map(([key, look]) => ({ value: Number(key), ...look }));
+        }
+        // read a truth's declared choices, false then true
+        else if (source.builder === "boolean" && source.arguments[0] !== undefined) {
+            const looks = source.arguments[0];
+
+            return [
+                { value: false, ...looks.false },
+                { value: true, ...looks.true },
+            ];
         }
 
         return undefined;
@@ -2591,9 +2605,12 @@ export const field = {
         );
     },
 
-    /** True or false. */
-    boolean() {
-        return Field.required({ builder: "boolean", arguments: [] }, boolean);
+    /** True or false, each value with how it looks when given. */
+    boolean(choices?: { readonly false: ChoiceDefinition; readonly true: ChoiceDefinition }) {
+        return Field.required(
+            { builder: "boolean", arguments: choices === undefined ? [] : [choices] },
+            boolean,
+        );
     },
 
     /** An instant in UTC epoch milliseconds. */

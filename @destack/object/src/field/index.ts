@@ -11,7 +11,7 @@ export {
     type StateStage,
 } from "./field.ts";
 export { TimeUnit } from "./unit.ts";
-export { ChoiceDefinition, FieldChoice, Outcome } from "./choice.ts";
+export { ChoiceDefinition, ChoiceValue, FieldChoice, Outcome } from "./choice.ts";
 export { FractionalIndex } from "./fractional-index.ts";
 export {
     ObjectFileLimits,
