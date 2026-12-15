@@ -148,25 +148,25 @@ test("extend list queries", () => {
     const children = { where: { parent: { id: "task-1" } } };
 
     expect({
-        board: task.viewed(board, query, {
+        board: task.narrow(board, query, {
             subject: undefined,
             scope: "space-1",
             installation: undefined,
             moment: { now: 0, timeZone: "UTC" },
         }),
-        list: task.viewed(list, query, {
+        list: task.narrow(list, query, {
             subject: undefined,
             scope: "space-1",
             installation: undefined,
             moment: { now: 0, timeZone: "UTC" },
         }),
-        nested: task.viewed({ ...list, hasNested: true }, query, {
+        nested: task.narrow({ ...list, hasNested: true }, query, {
             subject: undefined,
             scope: "space-1",
             installation: undefined,
             moment: { now: 0, timeZone: "UTC" },
         }),
-        children: task.viewed(list, children, {
+        children: task.narrow(list, children, {
             subject: undefined,
             scope: "space-1",
             installation: undefined,
@@ -211,9 +211,9 @@ test("order a view by its groups, then by its own order, else by place", () => {
     const query: { readonly orderBy?: Readonly<Record<string, "asc" | "desc">> } = {};
 
     expect({
-        placed: card.viewed(board, query, CONTEXT).orderBy,
-        sorted: card.viewed(sorted, query, CONTEXT).orderBy,
-        ungrouped: card.viewed({ ...board, groupBy: [] }, query, CONTEXT).orderBy,
+        placed: card.narrow(board, query, CONTEXT).orderBy,
+        sorted: card.narrow(sorted, query, CONTEXT).orderBy,
+        ungrouped: card.narrow({ ...board, groupBy: [] }, query, CONTEXT).orderBy,
     }).toEqual({
         placed: { state: "asc", position: "asc", id: "asc" },
         sorted: { state: "asc", title: "asc" },

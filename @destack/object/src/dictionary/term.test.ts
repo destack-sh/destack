@@ -167,7 +167,7 @@ test("find a page by the text of its term", async () => {
         viewed: (
             await wiki.page.findMany({
                 scope,
-                ...page.viewed(
+                ...page.narrow(
                     DICTIONARY,
                     {},
                     {

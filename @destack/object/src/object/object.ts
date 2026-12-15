@@ -1850,7 +1850,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
     }
 
     /** Narrow a list query to what a view shows where it runs, in its group order. */
-    viewed<Query extends { readonly where?: object; readonly orderBy?: object }>(
+    narrow<Query extends { readonly where?: object; readonly orderBy?: object }>(
         view: ObjectView,
         query: Query,
         context: ActionContext,

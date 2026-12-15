@@ -87,7 +87,7 @@ const TASK = {
 
 test("derive views and narrow queries by a declared one", () => {
     // read the task's derived views, and extend a query by a page's view
-    const query = task.viewed(OPEN, { where: { project: { id: "project-1" } } }, CONTEXT);
+    const query = task.narrow(OPEN, { where: { project: { id: "project-1" } } }, CONTEXT);
 
     expect({
         views: task.views.map((view) => view.name),

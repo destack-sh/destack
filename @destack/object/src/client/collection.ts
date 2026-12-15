@@ -532,7 +532,7 @@ class Collection<Object extends ObjectType, Objects extends ObjectType> {
 
         return view === undefined
             ? query
-            : this.object.viewed(view, query, this.#context(), window);
+            : this.object.narrow(view, query, this.#context(), window);
     }
 
     /** Narrow a query to the rows living in a scope, for a replica holding several scopes. */
