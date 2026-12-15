@@ -30,6 +30,7 @@ export async function region(
         packageId: relayPackage.id,
         name: "relay",
         source: { kind: "distribution" },
+        trust: "trusted",
     });
 
     // route both domains to its names mount
