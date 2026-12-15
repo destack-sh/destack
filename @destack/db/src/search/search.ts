@@ -39,16 +39,22 @@ export const SEARCH_LATER = 1;
 /** A match's place in a text: its first character, and the one after its last. */
 export type SearchRange = readonly [start: number, end: number];
 
+/** Matches quoted phrases inside a search string. */
+const QUOTED_PHRASE = /"([^"]+)"/gu;
+
 /** What someone searches for, matched alike in SQLite, PostgreSQL and memory. */
 export class Search {
     /** The words, folded. */
     readonly words: readonly string[];
+    /** Quoted multi-word phrases, each as folded adjacent words. */
+    readonly phrases: readonly (readonly string[])[];
     /** The tokens each match needs, a word's last character left out after its pairs. */
     readonly tokens: readonly string[];
 
-    /** Search for some folded words. */
-    constructor(words: readonly string[]) {
+    /** Search for some folded words and optional quoted phrases. */
+    constructor(words: readonly string[], phrases: readonly (readonly string[])[] = []) {
         this.words = words;
+        this.phrases = phrases;
         this.tokens = words.flatMap((word) => {
             const pairs = Tokenizer.pairs(word);
 
@@ -56,9 +62,9 @@ export class Search {
         });
     }
 
-    /** Read a search from what someone typed: its first words, none for blank text. */
+    /** Read a search from what someone typed: its words and phrases, none for blank text. */
     static of(text: string): Search {
-        return new Search(Tokenizer.words(text).slice(0, MAX_WORDS));
+        return new Search(Tokenizer.words(text).slice(0, MAX_WORDS), extractPhrases(text));
     }
 
     /** Read a condition's search, refusing one of no words or of too many. */
@@ -73,7 +79,7 @@ export class Search {
             );
         }
 
-        return new Search(words);
+        return new Search(words, extractPhrases(text));
     }
 
     /** Whether it has no words, so every text matches. */
@@ -81,11 +87,28 @@ export class Search {
         return this.words.length === 0;
     }
 
-    /** Report whether each token starts a word of some texts, as a row matches. */
+    /** Report whether each token starts a word and every quoted phrase appears contiguously. */
     isIn(texts: readonly string[]): boolean {
         const line = texts.map((text) => Tokenizer.line(text)).join("");
+        if (!this.tokens.every((token) => line.includes(startOf(token)))) {
+            return false;
+        }
 
-        return this.tokens.every((token) => line.includes(startOf(token)));
+        return this.matchesPhrases(texts);
+    }
+
+    /** Report whether every quoted phrase appears as contiguous words in at least one text. */
+    matchesPhrases(texts: readonly string[]): boolean {
+        if (this.phrases.length === 0) {
+            return true;
+        }
+        const lines = texts.map((text) => Tokenizer.line(text));
+
+        return this.phrases.every((phrase) => {
+            const needle = ` ${phrase.join(" ")}`;
+
+            return lines.some((line) => line.includes(needle));
+        });
     }
 
     /** Score how well texts match, the title first, undefined where a word is nowhere in them. */
@@ -301,4 +324,21 @@ function typosOf(word: string, term: string, isStart: boolean): number {
 
     // compare with the whole term, or with the start of it nearest the word
     return isStart ? Math.min(...last) : (last[width] ?? Infinity);
+}
+
+/** Extract quoted multi-word phrases as folded word arrays. */
+function extractPhrases(text: string): (readonly string[])[] {
+    const phrases: (readonly string[])[] = [];
+    for (const match of text.matchAll(QUOTED_PHRASE)) {
+        const inner = match[1];
+        if (inner === undefined) {
+            continue;
+        }
+        const words = Tokenizer.words(inner);
+        if (words.length >= 2) {
+            phrases.push(words);
+        }
+    }
+
+    return phrases;
 }
