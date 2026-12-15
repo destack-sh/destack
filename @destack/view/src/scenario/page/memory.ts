@@ -1,3 +1,4 @@
+import { Failure } from "@destack/error";
 import { type Environment, TaskGroup } from "@destack/environment";
 import { MemoryMachine } from "./machine.ts";
 import { MemoryPort } from "./port.ts";
@@ -505,9 +506,16 @@ export class MemorySpace {
             await memory.scope(scopes[name], name === "account" ? account : space);
         }
 
-        // make the scenario's calls on the page that homes the space, batching independent mutations
+        // make the scenario's calls on the page that homes the space, failing the play on a refusal
         if (joined === null && properties.calls.length > 0) {
-            await memory.calls(properties.calls);
+            try {
+                await memory.calls(properties.calls);
+            } catch (error) {
+                const failure = Failure.of(error);
+                throw new TypeError(`scenario calls are invalid: ${failure.message}`, {
+                    cause: error,
+                });
+            }
         }
 
         return memory;

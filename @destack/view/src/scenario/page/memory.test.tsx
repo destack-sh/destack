@@ -14,7 +14,7 @@ import { worldTelemetry } from "@destack/object/test";
 import { defineScenario } from "@destack/scenario";
 import { viewInteraction } from "../interaction.ts";
 import { schema } from "@destack/schema";
-import { expect, onTestFinished, test } from "@destack/test";
+import { expect, onTestFinished, test, vi } from "@destack/test";
 import { defineView } from "../../declare/view.ts";
 import { useClient, useQuery, useSetting } from "../../scope/index.ts";
 import { recents } from "../../palette/setting.ts";
@@ -101,6 +101,36 @@ test("render over a scenario's calls", async () => {
 
     // list the cards in the view's order
     await changed(element, () => element.textContent === "ApplesBread", RENDER_MILLISECONDS);
+});
+
+/** The view whose card the home refuses. */
+export const cardsRefused = defineScenario({
+    of: cards,
+    interaction: viewInteraction,
+    name: "refused",
+    description: t`The view whose card the home refuses.`,
+    when: [{ call: "card.create", as: "owner", input: { title: 1 } }],
+});
+
+test("fail a page whose scenario call is refused", async () => {
+    // catch the page's report of its failure, which fails a play
+    const reported = Promise.withResolvers<unknown>();
+    const report = vi.spyOn(globalThis, "reportError").mockImplementation((error) => {
+        reported.resolve(error);
+    });
+    onTestFinished(() => report.mockRestore());
+
+    // render the view over the refused call
+    const element = document.createElement("main");
+    const frame = { scenario: cardsRefused, objects: [card], dependencies: async () => [] };
+    const rendered = renderScenario(element, frame, testBrowser());
+    onTestFinished(() => rendered[Symbol.dispose]());
+
+    // report the refusal as the scenario's own failure, not as a state the view shows
+    const error = await reported.promise;
+    expect(String(error)).toEqual(
+        "TypeError: scenario calls are invalid: invalid input: title: invalid input: expected string, received number",
+    );
 });
 
 /** Report the view's telemetry, as a page gives it. */
