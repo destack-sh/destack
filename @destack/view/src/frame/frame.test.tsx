@@ -105,6 +105,9 @@ function frameApp() {
 
             return ANSWER;
         },
+        actions: async () => ({ actions: [], objects: [] }),
+        start: () => {},
+        close: () => {},
     });
     frame.forward([PALETTE]);
     frame.attach(

@@ -8,9 +8,10 @@ import { ViewPath } from "@destack/package/manifest";
 import { LocationState } from "../location/location.ts";
 import { ActionAnswer } from "../page/action.ts";
 import { StatusEntry } from "../status/status.ts";
+import { ActionEntry } from "../palette/entry.ts";
 
 /** The format of the protocol both sides of a frame speak. */
-export const FRAME_FORMAT = new Format("@destack/view", "frame", { current: 22, oldest: 22 });
+export const FRAME_FORMAT = new Format("@destack/view", "frame", { current: 23, oldest: 23 });
 
 /** A side of a frame: the framed app, or the shell around it. */
 export type FrameSide = "frame" | "shell";
@@ -284,6 +285,22 @@ export const FRAME_METHODS = {
     "sync.set": FrameMethod.define({ from: "frame", parameters: FrameSync }),
     /** Show the app's content once its first render paints, which the shell hides until then. */
     "content.show": FrameMethod.define({ from: "frame", parameters: schema.object({}) }),
+    /** Read the actions the shell runs where the person is, and the objects they selected there. */
+    "actions.read": FrameMethod.define({
+        from: "frame",
+        parameters: schema.object({}),
+        result: schema.object({
+            actions: schema.array(ActionEntry),
+            objects: schema.array(ObjectReference),
+        }),
+    }),
+    /** Start an action of the shell where the person is, once the app closes. */
+    "action.start": FrameMethod.define({
+        from: "frame",
+        parameters: schema.object({ action: DeclarationReference }),
+    }),
+    /** Close the app. */
+    "frame.close": FrameMethod.define({ from: "frame", parameters: schema.object({}) }),
 };
 
 /** The name of a method of the frame protocol. */

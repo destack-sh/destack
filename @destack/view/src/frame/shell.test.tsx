@@ -111,6 +111,9 @@ async function connect(actions: ActionRegistry, panel: string | null = null) {
             "status.hide": ignore,
             "sync.set": ignore,
             "content.show": ignore,
+            "actions.read": () => ({ actions: [], objects: [] }),
+            "action.start": ignore,
+            "frame.close": ignore,
             "action.prompt": (question) => {
                 prompted.push(question);
 
@@ -302,6 +305,9 @@ test("show a mounted panel the entry its frame kept, and the objects kept in it 
         run: ignore,
         blur: ignore,
         prompt: async () => null,
+        actions: async () => ({ actions: [], objects: [] }),
+        start: ignore,
+        close: ignore,
     });
     frame.show({ key: "entry-2", path: "/task-1", index: 1, state: null, type: "push" });
     frame.connect(
@@ -367,6 +373,9 @@ test("connect a mounted app to its frame over a port, focus staying in its eleme
         run: ignore,
         blur: ignore,
         prompt: async () => null,
+        actions: async () => ({ actions: [], objects: [] }),
+        start: ignore,
+        close: ignore,
     });
     const { log } = TelemetryScope.of(import.meta.destack.package, testHost().telemetry);
     const logged = vi.spyOn(log, "info");

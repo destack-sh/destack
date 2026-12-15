@@ -46,6 +46,9 @@ function openPair(run: (action: DeclarationReference) => void) {
             "sync.set": (sync) => void synced.push(sync),
             "content.show": ignore,
             "action.prompt": () => null,
+            "actions.read": () => ({ actions: [], objects: [] }),
+            "action.start": ignore,
+            "frame.close": ignore,
         },
         closing.signal,
     );

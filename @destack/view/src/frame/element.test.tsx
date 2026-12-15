@@ -117,6 +117,9 @@ function showBoard(options: {
         run: () => {},
         blur: () => {},
         prompt: async () => null,
+        actions: async () => ({ actions: [], objects: [] }),
+        start: () => {},
+        close: () => {},
     });
     const { container } = render(() => (
         <MountRoot mount={mount}>
