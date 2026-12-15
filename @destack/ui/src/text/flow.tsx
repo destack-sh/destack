@@ -27,6 +27,9 @@ export const NESTED_INDENT = "1.5em";
 /** The average groups per chunk: 10,000 blocks make ~160 chunks that an edit restyles alone. */
 const CHUNK_GROUPS = 64;
 
+/** The most groups per chunk: four times the average, which a hash cut passes in 2% of chunks. */
+const CHUNK_LIMIT = 4 * CHUNK_GROUPS;
+
 /** The FNV-1a offset basis. */
 const HASH_BASIS = 0x81_1c_9d_c5;
 
@@ -118,15 +121,16 @@ export interface Chunk {
 
 /** Groups the browser lays out apart, so an edit in a long text restyles only their own. */
 export const Chunk = {
-    /** Cut groups into chunks where a key's hash says, reusing the unchanged chunks of before. */
+    /** Cut groups into chunks where a key's hash says or one is full, reusing unchanged chunks. */
     cut(groups: readonly Group[], before: readonly Chunk[]): Chunk[] {
-        // cut where a key's hash says, never after a heading
+        // cut where a key's hash says or a chunk is full, never after a heading
         const chunks: { readonly key: string; readonly groups: Group[] }[] = [];
         for (const group of groups) {
             const last = chunks.at(-1);
             const previous = last?.groups.at(-1);
-            const isCut =
-                hashOf(group.key) % CHUNK_GROUPS === 0 && previous?.blocks[0]?.type !== "heading";
+            const isDue =
+                hashOf(group.key) % CHUNK_GROUPS === 0 || (last?.groups.length ?? 0) >= CHUNK_LIMIT;
+            const isCut = isDue && previous?.blocks[0]?.type !== "heading";
             if (last === undefined || isCut) {
                 chunks.push({ key: group.key, groups: [group] });
             } else {

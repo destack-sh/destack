@@ -5,6 +5,7 @@ import { expect, test } from "@destack/test";
 import { createSignal, flush } from "@destack/view";
 import { markup, render, testWorld } from "@destack/view/test";
 import { Text, type TextReveal, TextLine } from "./index.ts";
+import { Chunk, type Group } from "./flow.tsx";
 
 /** Render Markdown and read its markup inside the prose and page elements. */
 function drawn(text: string): string {
@@ -272,4 +273,17 @@ test("draw a version's suggestions as insertions and deletions", () => {
         ["INS", "our"],
         ["DEL", "the"],
     ]);
+});
+
+test("cut a long text into chunks no longer than the limit", () => {
+    // cut a thousand groups whose key never hashes to a cut
+    const groups: Group[] = Array.from({ length: 1000 }, () => ({
+        key: "line",
+        list: null,
+        blocks: [],
+    }));
+    const sizes = Chunk.cut(groups, []).map((chunk) => chunk.groups.length);
+
+    // expect full chunks, then the rest
+    expect(sizes).toEqual([256, 256, 256, 232]);
 });
