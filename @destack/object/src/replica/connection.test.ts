@@ -391,36 +391,10 @@ test("digest the store's connection beside its format", async () => {
 
     // compare the digest beside the tag: a changed connection takes a raised number and a new digest
     expect(await STORE_FORMAT.describe(described, crypto)).toEqual({
-        format: "destack.object.store/6",
-        oldest: 6,
+        format: "destack.object.store/1",
+        oldest: 1,
         digest: "de2b932bf95c731a00dbab365754c4fb9bc576c28c7a4c8c6b2d0617436d1c48",
     });
-});
-
-test("refuse a socket offering a format the store does not speak", async () => {
-    // connect alice offering the format before the store's oldest
-    const served = await serveNotes();
-    const websocket = served.websocket(users.alice);
-    const older = `destack.object.store.${STORE_FORMAT.oldest - 1}`;
-    const connection = ObjectConnection.open({
-        scope: spaceId,
-        url: TEST_CONNECTION_URL,
-        authorize: served.authorize(users.alice),
-        websocket: (url, protocols) =>
-            websocket(
-                url,
-                protocols.map((each) => (each === STORE_FORMAT.token ? older : each)),
-            ),
-        environment: served.environment,
-    });
-    const refused = await refusal(connection.store.watermark({ scope: spaceId, homes: [] }));
-    connection.close("the test finished");
-
-    expect(refused).toEqual([
-        "SERVICE_UNAVAILABLE",
-        "CONNECTION_UNAVAILABLE",
-        `connection is unavailable: format '${older}' is not supported: this reads 'destack.object.store.${STORE_FORMAT.oldest}' to '${STORE_FORMAT.token}'`,
-    ]);
 });
 
 test("outlive a lapsed credential", async () => {

@@ -62,7 +62,7 @@ import { ObjectFileClient } from "../file/client.ts";
 import type { EncodedSearchResult } from "../client/search.ts";
 
 /** The format of a store's connection, offered and selected as a WebSocket subprotocol. */
-export const STORE_FORMAT = new Format("@destack/object", "store", { current: 6, oldest: 6 });
+export const STORE_FORMAT = new Format("@destack/object", "store", { current: 1, oldest: 1 });
 
 /** The text frame a client probes its socket's liveness with, which the server's host answers. */
 export const CONNECTION_PING = "ping";
