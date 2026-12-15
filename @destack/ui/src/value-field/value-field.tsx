@@ -29,6 +29,7 @@ import {
 import { Input } from "../input/index.ts";
 import { Icon } from "@destack/ui/icon";
 import { Switch } from "../switch/index.ts";
+import { ToggleGroup, ToggleGroupItem } from "../toggle-group/index.ts";
 import { NumberInput } from "./dimension.tsx";
 import { ValueSet } from "./group.tsx";
 import { ChoiceInput, type InputProperties, keyOf } from "./input.tsx";
@@ -344,14 +345,43 @@ function TextInput(properties: ValueInputProperties): JSX.Element {
 
 /** Render the input of a yes or no. */
 function BooleanInput(properties: ValueInputProperties): JSX.Element {
+    // key the two values as choices are keyed, and read the panel's size
+    const locale = useLocale();
+    const fieldSize = useFieldSize();
+    const choose = (key: string): void => properties.onValueChange(key === keyOf(true));
+
     return (
-        <Switch
-            aria-label={properties["aria-label"]}
-            aria-describedby={properties["aria-describedby"]}
-            checked={properties.value === true}
-            disabled={properties.disabled}
-            onCheckedChange={(isOn) => properties.onValueChange(isOn)}
-        />
+        <Show
+            when={fieldSize === "sm"}
+            fallback={
+                <Switch
+                    aria-label={properties["aria-label"]}
+                    aria-describedby={properties["aria-describedby"]}
+                    checked={properties.value === true}
+                    disabled={properties.disabled}
+                    onCheckedChange={(isOn) => properties.onValueChange(isOn)}
+                />
+            }
+        >
+            {/* Off and on as segments filling the column, as a dense panel's other choices */}
+            <ToggleGroup
+                variant="segmented"
+                size={fieldSize}
+                aria-label={properties["aria-label"]}
+                aria-describedby={properties["aria-describedby"]}
+                disabled={properties.disabled === true}
+                value={keyOf(properties.value)}
+                disallowEmptySelection
+                onValueChange={choose}
+            >
+                <ToggleGroupItem value={keyOf(false)}>
+                    {locale().render(t.context("option")`Off`)}
+                </ToggleGroupItem>
+                <ToggleGroupItem value={keyOf(true)}>
+                    {locale().render(t.context("option")`On`)}
+                </ToggleGroupItem>
+            </ToggleGroup>
+        </Show>
     );
 }
 
