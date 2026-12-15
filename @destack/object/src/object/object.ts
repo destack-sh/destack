@@ -1119,11 +1119,14 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return this.derived.ordering();
     }
 
-    /** The order the objects list in by default: by place, by number, else none. */
+    /** The order the objects list in by default: by sibling group and place, by number, else none. */
     get order(): Readonly<Record<string, "asc">> | undefined {
-        // by the place a person gives each
-        if (this.ordering !== undefined) {
-            return { position: "asc", id: "asc" };
+        // by the place a person gives each, compared among its siblings alone
+        const { ordering } = this;
+        if (ordering !== undefined) {
+            const within = Object.fromEntries(ordering.within.map((column) => [column, "asc"]));
+
+            return { ...within, position: "asc", id: "asc" };
         }
         // by the number the store issues each
         else if (this.numbering !== undefined) {
