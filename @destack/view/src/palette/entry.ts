@@ -1,11 +1,7 @@
-import { Search } from "@destack/db";
 import { DeclarationName, PackageId } from "@destack/package";
-import { type Identifier, schema } from "@destack/schema";
+import { schema } from "@destack/schema";
 import { ObjectReference } from "@destack/sync";
 import { Shortcut } from "@destack/locale";
-
-/** How much higher an entry ranks for the focused window. */
-const BOOSTS = { space: 0.25, installation: 0.5, object: 1 } as const;
 
 /** The identity of an entry's space. */
 const SpaceId = schema.identifier("space");
@@ -133,87 +129,6 @@ export const PaletteFocus = Object.assign(paletteFocus, {
 });
 /** What the window the palette opens over shows. */
 export type PaletteFocus = schema.Infer<typeof paletteFocus>;
-
-/** The palette's ranking of entries and their sources. */
-export const Palette = {
-    /** Rank the entries that match a query. */
-    rank(entries: readonly PaletteEntry[], query: string, focus: PaletteFocus): PaletteEntry[] {
-        const search = Search.of(query);
-        const scored = entries.flatMap((entry) => {
-            const match = Palette.match(entry, search);
-
-            return match === undefined
-                ? []
-                : [{ entry, score: match + Palette.boost(entry, focus) }];
-        });
-
-        return scored
-            .toSorted(
-                (left, right) =>
-                    right.score - left.score || left.entry.title.localeCompare(right.entry.title),
-            )
-            .map(({ entry }) => entry);
-    },
-
-    /** Score how an entry's words match a search, undefined where they do not. */
-    match(entry: PaletteEntry, search: Search): number | undefined {
-        const installation = "installation" in entry ? entry.installation : "";
-        const category = "category" in entry ? (entry.category ?? "") : "";
-
-        return search.score([entry.title, installation, category]);
-    },
-
-    /** Score how an entry relates to the focused window. */
-    boost(entry: PaletteEntry, focus: PaletteFocus): number {
-        // read the entry's space and installation against the focus
-        const space = Palette.space(entry);
-        const installation =
-            entry.kind === "view"
-                ? entry.installation
-                : entry.kind === "action"
-                  ? entry.call?.installation
-                  : undefined;
-        const isSpace = space !== undefined && space === focus.space;
-        const isInstallation = isSpace && installation === focus.installation;
-
-        // read whether an action's call acts on the focused objects' type
-        const call = entry.kind === "action" ? entry.call : null;
-        const isObject = call !== null && PaletteFocus.ids(focus, call).length > 0;
-
-        return (
-            (isSpace ? BOOSTS.space : 0) +
-            (isInstallation ? BOOSTS.installation : 0) +
-            (isObject ? BOOSTS.object : 0)
-        );
-    },
-
-    /** Read the space an entry belongs to, absent for a window or an action of the page. */
-    space(entry: PaletteEntry): Identifier<"space"> | undefined {
-        if (entry.kind === "window") {
-            return undefined;
-        } else if (entry.kind === "action") {
-            return entry.call?.space;
-        } else if (entry.kind === "space") {
-            return entry.id;
-        }
-
-        return entry.space;
-    },
-
-    /** Read the source an entry comes from: its kind's, or the package declaring it. */
-    source(entry: PaletteEntry): PaletteSource {
-        const sources = { window: "windows", space: "spaces", object: "recent" } as const;
-
-        return entry.kind === "view" || entry.kind === "action"
-            ? entry.packageId
-            : sources[entry.kind];
-    },
-
-    /** Report whether the person's sources offer an entry: every source but those turned off. */
-    isOffered(entry: PaletteEntry, sources: PaletteSources): boolean {
-        return sources[Palette.source(entry)] !== false;
-    },
-};
 
 /** A view the palette offers. */
 export type ViewEntry = Extract<PaletteEntry, { readonly kind: "view" }>;

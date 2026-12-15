@@ -1,7 +1,10 @@
 import { PackageId } from "@destack/package";
 import { schema } from "@destack/schema";
 import { expect, test } from "@destack/test";
-import { Palette, type PaletteEntry } from "./entry.ts";
+import { Localization, SOURCE_LOCALE } from "@destack/locale";
+import { ActionRegistry } from "../page/action.ts";
+import type { PaletteEntry } from "./entry.ts";
+import { Palette } from "./palette.ts";
 
 /** The package declaring the tasks and their actions. */
 const TASKS = PackageId.parse("package-019f5530-8000-7000-8000-0000000000a1");
@@ -51,9 +54,16 @@ const ENTRIES: readonly PaletteEntry[] = [
     },
 ];
 
+/** A palette over a page with no actions, which ranks entries. */
+const palette = new Palette({
+    actions: new ActionRegistry(),
+    declared: [],
+    localization: () => Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" }),
+});
+
 /** Rank the entries for a query and focus, reading their titles. */
-function titles(query: string, focus: Parameters<typeof Palette.rank>[2]): string[] {
-    return Palette.rank(ENTRIES, query, focus).map((entry) => entry.title);
+function titles(query: string, focus: Parameters<Palette["rank"]>[2]): string[] {
+    return palette.rank(ENTRIES, query, focus).map((entry) => entry.title);
 }
 
 test("rank entries by match", () => {
@@ -91,10 +101,10 @@ test("offer every source's entries", () => {
         },
     ];
     const offered = (sources: Readonly<Record<string, boolean>>) =>
-        entries.filter((entry) => Palette.isOffered(entry, sources)).map((entry) => entry.title);
+        entries.filter((entry) => palette.isOffered(entry, sources)).map((entry) => entry.title);
 
     expect([
-        entries.map((entry) => [Palette.source(entry), Palette.space(entry)]),
+        entries.map((entry) => [palette.source(entry), palette.space(entry)]),
         offered({}),
         offered({ [TASKS]: false, spaces: true }),
         offered({ spaces: false, windows: false, recent: false }),

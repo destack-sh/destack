@@ -85,7 +85,7 @@ export const redo = defineAction({
 /** Open the command palette over the page, from anywhere in it. */
 export const palette = defineAction({
     name: "palette",
-    title: t.context("action")`Command Palette`,
+    title: t.context("action")`Command palette`,
     keybinding: "mod+k",
     focus: "any",
 });

@@ -78,6 +78,9 @@ export const ViewAddress = {
     },
 };
 
+/** The view of a space's Home that offers the command palette, under its reserved name. */
+export const PALETTE_VIEW = "command";
+
 /** The path at Home's origin showing an object in its package's app, under Home's reserved name. */
 export const ObjectPath = {
     /** The pattern of Home's screen showing objects. */

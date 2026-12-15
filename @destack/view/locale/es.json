@@ -159,6 +159,12 @@
             "locations": ["src/setting/layout.ts"],
             "translation": "Los anchos a los que arrastraste los paneles y paneles laterales."
         },
+        "23b9clemxj1h5": {
+            "source": "Command palette",
+            "context": "action",
+            "locations": ["src/page/action.ts"],
+            "translation": "Paleta de comandos"
+        },
         "256e6tx0bbzob": {
             "source": "Sign in",
             "context": "action",
@@ -372,12 +378,6 @@
             "locations": ["src/declare/state.ts"],
             "translation": "Algo salió mal"
         },
-        "3ue98s1oyp9y1": {
-            "source": "Command Palette",
-            "context": "action",
-            "locations": ["src/page/action.ts"],
-            "translation": "Paleta de comandos"
-        },
         "3uzymu9m6axi2": {
             "source": "Enter a web address",
             "locations": ["src/form/form.ts"],
@@ -489,12 +489,6 @@
             "context": "title",
             "locations": ["src/setting/display.ts"],
             "translation": "Fuente"
-        },
-        "qhdm0ccvskev": {
-            "source": "Command palette",
-            "context": "title",
-            "locations": ["src/palette/overlay.ts"],
-            "translation": "Paleta de comandos"
         },
         "rweb7q2g1y90": {
             "source": "Enter a date",

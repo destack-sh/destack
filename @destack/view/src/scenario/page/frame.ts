@@ -7,6 +7,7 @@ import type { BrowserEnvironment } from "@destack/environment/browser";
 import type { JSX } from "@solidjs/web";
 import { render } from "@solidjs/web";
 import { type Accessor, createComponent } from "solid-js";
+import { PaletteContext, Palette } from "../../palette/palette.ts";
 import { type Catalog, Localization, LocaleTag, SOURCE_LOCALE } from "@destack/locale";
 import { ActionHost, ActionRegistry } from "../../page/action.ts";
 import { ViewRoot } from "../../page/mount.ts";
@@ -277,21 +278,31 @@ export function renderScenario<Of, Step, Observation, Scope, Instance>(
     const restyle = (next: Theme, display: Display) =>
         restyleFrame(container, personStyle(given, next, display));
 
-    // render the declaration under its package's root as every page does, removing the frame on unmount
+    // render the declaration under its package's root and the palette
+    const palette = new Palette({
+        actions,
+        declared: frame.declared?.actions ?? [],
+        localization,
+    });
     const dispose = render(
         () =>
-            createComponent(ViewRoot, {
-                package: frame.scenario.package,
-                environment,
-                actions,
-                localization,
-                theme: shown,
-                sprite: new IconSprite(
-                    new IconLibrary(frame.declared?.icons ?? []),
-                    new IconSpriteDocument(document),
-                ),
+            createComponent(PaletteContext, {
+                value: palette,
                 get children() {
-                    return renderFrame(frame, opened, restyle, localize);
+                    return createComponent(ViewRoot, {
+                        package: frame.scenario.package,
+                        environment,
+                        actions,
+                        localization,
+                        theme: shown,
+                        sprite: new IconSprite(
+                            new IconLibrary(frame.declared?.icons ?? []),
+                            new IconSpriteDocument(document),
+                        ),
+                        get children() {
+                            return renderFrame(frame, opened, restyle, localize);
+                        },
+                    });
                 },
             }),
         container,

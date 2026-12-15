@@ -57,7 +57,13 @@ import { CONTEXT_SCOPES, SCENARIO_ADDRESS, ViewContext } from "../../declare/con
 import type { View, ViewProperties } from "../../declare/view.ts";
 import { type Component, type JSX, createComponent } from "../../solid/component.ts";
 import { Loading } from "../../solid/loading.ts";
-import { createEffect, createMemo, createSignal, onCleanup } from "../../solid/reactive.ts";
+import {
+    createEffect,
+    createMemo,
+    createSignal,
+    onCleanup,
+    untrack,
+} from "../../solid/reactive.ts";
 import { type Accessor, useContext } from "solid-js";
 import { useEnvironment, ViewHost, ViewMount } from "../../page/context.ts";
 import { useDisplay, useTheme } from "../../page/theme.ts";
@@ -114,9 +120,13 @@ export interface MemoryViewProperties {
 
 /** Render a view in a memory space, after the calls its scenario makes. */
 export function MemoryView(properties: MemoryViewProperties): JSX.Element {
-    // open the view at its location in a history of its own, at its root with its defaults by default
+    // open the view at its start location in a history of its own
     const { view } = properties;
-    const location = view.properties.parse({ path: "/", state: {}, ...properties.location });
+    const location = view.properties.parse({
+        path: "/",
+        state: {},
+        ...untrack(() => ({ ...properties.location })),
+    });
     const host = useEnvironment();
     const state = view.writeState(view.state.parse(location.state));
     const query = new URLSearchParams(state).toString();
