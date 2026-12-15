@@ -4,6 +4,9 @@ import { createEventListener, makeEventListener } from "./event-listener.ts";
 import { access, createHydratableSignal, type FalsyValue, type MaybeAccessor } from "./utils.ts";
 import { useEnvironment } from "../page/context.ts";
 
+/** The layers that move the focus into them as they open, as dialogs and popovers do. */
+const LAYERS = "dialog, [popover]";
+
 /** Call back as an element gains and loses the focus, until cleanup or the returned function. */
 export function makeFocusListener(
     target: Element,
@@ -43,11 +46,14 @@ export function createFocusSignal(target: MaybeAccessor<Element>): Accessor<bool
 
 /** Focus the element the ref receives once settled, when it has the `autofocus` attribute. */
 export function autofocus(): (element: HTMLElement) => void {
-    // focus it once settled, unless another element has the focus
+    // focus it once settled while nothing has the focus, or as its dialog or popover opens
     let target: HTMLElement | undefined;
     onSettled(() => {
+        // take the focus from the page, or from outside a layer that just opened
         const active = document.activeElement;
-        const isFree = active === null || active === document.body;
+        const layer = target?.closest(LAYERS) ?? null;
+        const isOpening = layer !== null && (active === null || !layer.contains(active));
+        const isFree = active === null || active === document.body || isOpening;
         if (isFree && target?.hasAttribute("autofocus") === true) {
             target.focus({ preventScroll: true });
         }

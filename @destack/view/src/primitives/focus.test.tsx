@@ -79,6 +79,31 @@ test("leave the focus where a person types", () => {
     expect(isKept).toBe(true);
 });
 
+test("move the focus into a popover that opens from a button", () => {
+    // press a button, then open a popover with an autofocused input from it
+    const { tab } = testWorld();
+    const opener = button();
+    opener.focus();
+    const layer = document.createElement("div");
+    layer.setAttribute("popover", "manual");
+    const asking = document.createElement("input");
+    asking.setAttribute("autofocus", "");
+    layer.append(asking);
+    document.body.append(layer);
+    const dispose = createPageRoot((disposeRoot) => {
+        autofocus()(asking);
+
+        return disposeRoot;
+    }, tab);
+    flush();
+    const isMoved = document.activeElement === asking;
+    dispose();
+    layer.remove();
+    opener.remove();
+
+    expect(isMoved).toBe(true);
+});
+
 test("focus accessor elements", async () => {
     const { simulation, tab } = testWorld();
     const first = button();
