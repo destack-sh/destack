@@ -1200,19 +1200,22 @@ export class LocalUniverse {
             host: new URL(deployment.machineOrigin(served)).host,
             ...PLACEHOLDER_WORKER,
         });
-        const scripts = WorkerScript.all(
-            deployment,
-            universe,
-            PLACEHOLDER_IDENTIFIER,
-            region,
-            releases,
-        ).filter(([script]) => script.target.kind !== "tail");
+        const scripts = WorkerScript.all(deployment).filter(
+            (script) => script.target.kind !== "tail",
+        );
         const supply = await WorkerScript.supply(build, definition);
 
         // start every script at once, the universe reached through the platform region's machine
         await Promise.all(
-            scripts.map(([script, configuration]) =>
-                this.#startWorker(script, configuration, supply, custody, mail, stack),
+            scripts.map((script) =>
+                this.#startWorker(
+                    script,
+                    script.configure(universe, PLACEHOLDER_IDENTIFIER, region, releases),
+                    supply,
+                    custody,
+                    mail,
+                    stack,
+                ),
             ),
         );
 

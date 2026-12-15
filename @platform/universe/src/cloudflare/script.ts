@@ -26,6 +26,9 @@ import type { CloudflareApi } from "./api.ts";
 import { present, schema } from "@destack/schema";
 import { FileSystemError, HostAddress, HttpTransport } from "@destack/environment";
 
+/** The name of the universe's database on its server. */
+export const UNIVERSE_DATABASE = "destack";
+
 /** The pause before asking again when nothing listens at a Worker's origin yet: 0.2 s. */
 const CONNECT_RETRY_MILLISECONDS = 200;
 
@@ -160,29 +163,34 @@ export class WorkerScript {
         this.target = target;
     }
 
-    /** Configure a universe's scripts in deploy order: the universe, then each machine and tail. */
-    static all(
-        deployment: Deployment,
+    /** List a universe's scripts in deploy order: the universe, then each machine and tail. */
+    static all(deployment: Deployment): WorkerScript[] {
+        return [
+            new WorkerScript(deployment, { kind: "universe" }),
+            ...REGIONS.flatMap((region) => [
+                new WorkerScript(deployment, { kind: "machine", region }),
+                new WorkerScript(deployment, { kind: "tail", region }),
+            ]),
+        ];
+    }
+
+    /** Configure the universe, a machine binding its region, or a tail binding its objects. */
+    configure(
         universe: UniverseOutputs,
         hyperdrive: string,
         region: (region: PlatformRegion) => RegionOutputs,
         releases: string,
-    ): (readonly [WorkerScript, WranglerConfiguration])[] {
-        // configure the universe binding its declaration
-        const script = new WorkerScript(deployment, { kind: "universe" });
-        const scripts = [[script, script.universe(universe, hyperdrive, releases)] as const];
-
-        // configure each region's managed machine before the tail binding its objects
-        for (const served of REGIONS) {
-            const tail = new WorkerScript(deployment, { kind: "tail", region: served });
-            const machine = new WorkerScript(deployment, { kind: "machine", region: served });
-            scripts.push(
-                [machine, machine.machine(region(served), served, releases)],
-                [tail, tail.tail(served)],
-            );
+    ): WranglerConfiguration {
+        const { target } = this;
+        if (target.kind === "universe") {
+            return this.universe(universe, hyperdrive, releases);
+        } else if (target.kind === "machine") {
+            return this.machine(region(target.region), target.region, releases);
+        } else if (target.kind === "tail") {
+            return this.tail(target.region);
+        } else {
+            return this.database(universe, UNIVERSE_DATABASE);
         }
-
-        return scripts;
     }
 
     /** Supply the bundles' modules. */

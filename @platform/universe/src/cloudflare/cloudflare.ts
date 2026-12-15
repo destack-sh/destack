@@ -8,10 +8,7 @@ import { Deployment } from "../deployment/deployment.ts";
 import { Root, type RegionOutputs, type UniverseOutputs } from "../deployment/root.ts";
 import { CloudflareApi } from "./api.ts";
 import { CloudflareCredentials } from "./credential.ts";
-import { type Supply, WorkerScript } from "./script.ts";
-
-/** The name of the universe's database on its server. */
-const UNIVERSE_DATABASE = "destack";
+import { type Supply, UNIVERSE_DATABASE, WorkerScript } from "./script.ts";
 
 /** The bytes of the bearer token the deploy calls the database Worker with, 256 bits. */
 const TOKEN_BYTES = 32;
@@ -109,12 +106,13 @@ export class Cloudflare {
         }
 
         // deploy every script in order, the universe first and each machine before its tail
-        const scripts = WorkerScript.all(deployment, outputs, hyperdrive, outputsOf, releases);
+        const scripts = WorkerScript.all(deployment);
         const providers = deployment.providers((id) =>
             Root.required(Deployment.providerSecret(id), environment),
         );
-        for (const [script, configuration] of scripts) {
+        for (const script of scripts) {
             const { target } = script;
+            const configuration = script.configure(outputs, hyperdrive, outputsOf, releases);
             const access =
                 target.kind === "machine" || target.kind === "tail"
                     ? outputsOf(target.region).access
@@ -124,7 +122,7 @@ export class Cloudflare {
         }
 
         // check every deployed origin answers once it started, a tail answering none
-        for (const [script] of scripts) {
+        for (const script of scripts) {
             if (script.target.kind !== "tail") {
                 const started = await script.waitReady();
                 deployment.scope.log.info("platform.deployment.answered", {
