@@ -475,26 +475,53 @@ export class ChangeSet {
         return false;
     }
 
-    /** Group consecutive inserts, plain updates or deletes of one table, other updates one each. */
+    /** Group non-single changes between single updates by operation and table in FK-safe order. */
     static #runs(changes: Iterable<RowChange>, dialect: Dialect): RowChange[][] {
+        // split around single-row updates, coalescing each phase into per-table batches
         const runs: RowChange[][] = [];
+        const inserts = new Map<Table, RowChange[]>();
+        const updates = new Map<Table, RowChange[]>();
+        const deletes = new Map<Table, RowChange[]>();
+        const flush = () => {
+            // apply inserts (referenced tables first), then plain updates, then deletes (referencing tables first)
+            for (const table of orderTables(inserts.keys(), "parentsFirst")) {
+                const batch = inserts.get(table);
+                if (batch !== undefined) {
+                    runs.push(batch);
+                }
+            }
+            for (const batch of updates.values()) {
+                runs.push(batch);
+            }
+            for (const table of orderTables(deletes.keys(), "childrenFirst")) {
+                const batch = deletes.get(table);
+                if (batch !== undefined) {
+                    runs.push(batch);
+                }
+            }
+            inserts.clear();
+            updates.clear();
+            deletes.clear();
+        };
+
+        // group each non-single change by operation and table, flushing around single updates
         for (const change of changes) {
-            // extend a run of the same table's same batched operation, else start another
-            const current = runs.at(-1);
             const operation = ChangeSet.#operation(change, dialect);
-            const last = current === undefined ? undefined : nth(current, 0);
-            const isExtended =
-                current !== undefined &&
-                last !== undefined &&
-                last.table === change.table &&
-                operation !== "single" &&
-                ChangeSet.#operation(last, dialect) === operation;
-            if (isExtended) {
-                current.push(change);
-            } else {
+            if (operation === "single") {
+                flush();
                 runs.push([change]);
+                continue;
+            }
+            const target =
+                operation === "insert" ? inserts : operation === "update" ? updates : deletes;
+            const existing = target.get(change.table);
+            if (existing === undefined) {
+                target.set(change.table, [change]);
+            } else {
+                existing.push(change);
             }
         }
+        flush();
 
         return runs;
     }
@@ -1009,6 +1036,7 @@ export class Transaction {
 
         // refuse a duplicate of a unique key, reading each table once and all tables together
         const tables = new Map<Table, RowChange[]>();
+        // group each non-single change by operation and table, flushing around single updates
         for (const change of changes) {
             const written = tables.get(change.table);
             if (written === undefined) {
@@ -1320,6 +1348,42 @@ function covering(table: Table, key: UniqueKey): (row: Row) => boolean {
     );
 
     return (row) => Predicate.matches(predicate, row);
+}
+
+/** Order tables by foreign-key dependencies while keeping insertion order for independent ones. */
+function orderTables(
+    tables: Iterable<Table>,
+    direction: "parentsFirst" | "childrenFirst",
+): Table[] {
+    // skip topological sorting for zero or one table
+    const list = [...tables];
+    if (list.length <= 1) {
+        return list;
+    }
+
+    // map SQL table names to tables present in this batch
+    const byName = new Map(list.map((table) => [table[TABLE].sqlName, table]));
+    const visited = new Set<Table>();
+    const ordered: Table[] = [];
+    const visit = (table: Table) => {
+        if (visited.has(table)) {
+            return;
+        }
+        visited.add(table);
+        for (const [, column] of table[TABLE].entries) {
+            const targetName = column.definition.reference?.column().table;
+            const target = targetName === undefined ? undefined : byName.get(targetName);
+            if (target !== undefined && target !== table) {
+                visit(target);
+            }
+        }
+        ordered.push(table);
+    };
+    for (const table of list) {
+        visit(table);
+    }
+
+    return direction === "parentsFirst" ? ordered : ordered.toReversed();
 }
 
 /** Decide whether a row change differs from the row before: a creation, removal or change. */
