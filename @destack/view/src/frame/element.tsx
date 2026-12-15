@@ -109,7 +109,7 @@ export function FrameElement(properties: ElementView): JSX.Element {
         // attach it over a port
         const attaching = present(mount().attach, "a browser page mounting the view");
         const { port1, port2 } = new MessageChannel();
-        properties.frame.connect(port1, signal, log);
+        properties.frame.connect(port1, into, signal, log);
         const { origin } = new URL(environment.navigation.currentEntry.url);
         await attaching(
             module,

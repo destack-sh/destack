@@ -102,7 +102,7 @@ export class Frame {
     /** The entry the shell shows the app at, which a new channel learns, none before the first. */
     #entry: FrameEntry | undefined;
     /** The element framing the app, none before it attaches. */
-    #element: HTMLIFrameElement | undefined;
+    #element: HTMLElement | undefined;
     /** The channel the app opened last, which requests wait for. */
     #channel = Promise.withResolvers<FrameChannel<"shell">>();
     /** Whether the app opened a channel since it last loaded. */
@@ -147,8 +147,9 @@ export class Frame {
         );
     }
 
-    /** Follow a mounted app on a port until the signal aborts, logging its steps. */
-    connect(port: MessagePort, signal: AbortSignal, log: Log): void {
+    /** Follow a mounted app in its element on a port until the signal aborts, logging its steps. */
+    connect(port: MessagePort, element: HTMLElement, signal: AbortSignal, log: Log): void {
+        this.#element = element;
         this.#open(new FrameChannel(port, this.#handlers(log), signal), log);
     }
 
@@ -196,7 +197,14 @@ export class Frame {
 
     /** Read the attributes of the frame's records: its element's title, where it has an element. */
     #attributes(): Record<string, string> {
-        return this.#element === undefined ? {} : { "destack.frame.title": this.#element.title };
+        // name an iframe by its title, and a mounted app's region by its label
+        const element = this.#element;
+        const title =
+            element instanceof HTMLIFrameElement
+                ? element.title
+                : (element?.ariaLabel ?? undefined);
+
+        return title === undefined ? {} : { "destack.frame.title": title };
     }
 
     /** Switch to an app's new channel. */

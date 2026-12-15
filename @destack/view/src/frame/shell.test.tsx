@@ -306,6 +306,7 @@ test("show a mounted panel the entry its frame kept before it connected", async 
     frame.show({ key: "entry-2", path: "/task-1", index: 1, state: null, type: "push" });
     frame.connect(
         port1,
+        element,
         closing.signal,
         TelemetryScope.of(import.meta.destack.package, testHost().telemetry).log,
     );
@@ -337,6 +338,7 @@ test("connect a mounted app to its frame over a port, focus staying in its eleme
     const element = document.createElement("div");
     const inside = document.createElement("button");
     const outside = document.createElement("button");
+    element.ariaLabel = "Tasks";
     element.append(inside);
     document.body.append(outside, element);
     const closing = new AbortController();
@@ -352,11 +354,9 @@ test("connect a mounted app to its frame over a port, focus staying in its eleme
         blur: ignore,
         prompt: async () => null,
     });
-    frame.connect(
-        port1,
-        closing.signal,
-        TelemetryScope.of(import.meta.destack.package, testHost().telemetry).log,
-    );
+    const { log } = TelemetryScope.of(import.meta.destack.package, testHost().telemetry);
+    const logged = vi.spyOn(log, "info");
+    frame.connect(port1, element, closing.signal, log);
     const shell = new Shell(
         {
             kind: "mount",
@@ -382,8 +382,10 @@ test("connect a mounted app to its frame over a port, focus staying in its eleme
     frame.focus("first");
     await expect.poll(() => document.activeElement).toBe(inside);
 
-    expect({ navigated, opened }).toEqual({
+    // log the opened channel under the region's label
+    expect({ navigated, opened, logged: logged.mock.calls[0] }).toEqual({
         navigated: [TASK],
         opened: [{ object: NOTE, placement: BESIDE }],
+        logged: ["destack.frame.opened", { "destack.frame.title": "Tasks" }],
     });
 });
