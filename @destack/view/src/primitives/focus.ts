@@ -43,8 +43,7 @@ export function createFocusSignal(target: MaybeAccessor<Element>): Accessor<bool
 
 /** Focus the element the ref receives once settled, when it has the `autofocus` attribute. */
 export function autofocus(): (element: HTMLElement) => void {
-    // focus it as the platform does only on load or opening, without scrolling the page,
-    //  unless another element holds the focus, which HTML's autofocus leaves too
+    // focus it once settled, unless another element has the focus
     let target: HTMLElement | undefined;
     onSettled(() => {
         const active = document.activeElement;
