@@ -16,8 +16,8 @@ import type { BrowserPointer, ViewportPoint } from "./pointer.ts";
 /** The page's function receiving the causes of its uncaught errors. */
 const CAUSES_BINDING = "__destackCauses";
 
-/** The start of a finding Solid logs, its code in brackets, which Screen.faults reports instead. */
-const SOLID_FINDING = /^\[[A-Z_]+\] /u;
+/** The start of a diagnostic Solid logs, its code in brackets, which Screen.faults reports. */
+const SOLID_DIAGNOSTIC = /^\[[A-Z_]+\] /u;
 
 /** The page's script handing the test each uncaught error's causes and each warning's stack. */
 const CAUSES_SCRIPT = `
@@ -43,14 +43,14 @@ addEventListener("error", (event) => report(event.error));
 addEventListener("unhandledrejection", (event) => report(event.reason));
 const warn = console.warn;
 console.warn = (...values) => {
-    if (!${SOLID_FINDING}.test(String(values[0]))) {
+    if (!${SOLID_DIAGNOSTIC}.test(String(values[0]))) {
         void globalThis.${CAUSES_BINDING}("warned at: " + (new Error().stack ?? ""));
     }
     warn.apply(console, values);
 };
 const error = console.error;
 console.error = (...values) => {
-    if (!${SOLID_FINDING}.test(String(values[0]))) {
+    if (!${SOLID_DIAGNOSTIC}.test(String(values[0]))) {
         void globalThis.${CAUSES_BINDING}("logged at: " + (new Error().stack ?? ""));
     }
     error.apply(console, values);
@@ -121,9 +121,9 @@ export class BrowserScreen {
 
         // record each logged error and warning with its source, such as a failed resource
         page.on("console", (message) => {
-            // record warnings and errors, leaving Solid's findings to Screen.faults
-            const isFinding = SOLID_FINDING.test(message.text());
-            if ((message.type() === "error" || message.type() === "warning") && !isFinding) {
+            // record warnings and errors, leaving Solid's diagnostics to Screen.faults
+            const isDiagnostic = SOLID_DIAGNOSTIC.test(message.text());
+            if ((message.type() === "error" || message.type() === "warning") && !isDiagnostic) {
                 const { url } = message.location();
                 errors.push(
                     url === undefined || url === ""

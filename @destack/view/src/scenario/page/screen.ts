@@ -34,16 +34,16 @@ const WAIT_TIMEOUT = 5000;
 /** The characters of a loading frame's text a refused settle shows, enough to tell its screen. */
 const TEXT_LENGTH = 80;
 
-/** The components around a node a finding shows, the nearest ones, enough to find its part. */
+/** The components around a node a diagnostic shows, the nearest ones, enough to find its part. */
 const PLACE_DEPTH = 4;
 
-/** The characters of a node's code a finding shows, enough to find it in the source. */
+/** The characters of a node's code a diagnostic shows, enough to find it in the source. */
 const SOURCE_LENGTH = 400;
 
 /** The latest runs a screen tells apart, many times the runs of one flush. */
 const RUNS = 2000;
 
-/** The latest re-runs or abandoned flights of a node a screen times, past any rate finding. */
+/** The latest re-runs or abandoned flights of a node a screen times, past any rate diagnostic. */
 const NODE_RUNS = 1000;
 
 /** The elements a person types in or presses, besides hidden ones. */
@@ -68,9 +68,9 @@ const LOADING = '[data-slot="loading"]';
 /** How often a waiting step looks for its target again, one frame at 60 Hz. */
 export const FRAME_INTERVAL = 16;
 
-/** A finding Solid reported about a page's graph. */
-interface ScreenFinding {
-    /** The finding's code, such as UNSTABLE_LIST_IDENTITY. */
+/** A diagnostic Solid reported about a page's graph. */
+interface ScreenDiagnostic {
+    /** The diagnostic's code, such as UNSTABLE_LIST_IDENTITY. */
     readonly code: string;
     /** What Solid says about it, up to its advice: the nodes and signals involved. */
     readonly message: string;
@@ -90,8 +90,8 @@ export class Screen {
     readonly #idle: () => Promise<void>;
     /** The page's clock, which bounds how long a step waits for its target. */
     readonly #clock: Pick<Clock, "sleep">;
-    /** The findings Solid reported about the page's graph, each with the code of its node. */
-    readonly #findings: ScreenFinding[] = [];
+    /** The diagnostics Solid reported about the page's graph, each with the code of its node. */
+    readonly #diagnostics: ScreenDiagnostic[] = [];
     /** The compute functions of the latest runs, by their sequence number. */
     readonly #runs = new Map<number, { readonly toString: () => string } | undefined>();
     /** The writes that caused each node's latest re-run, by node. */
@@ -140,7 +140,7 @@ export class Screen {
             }
         });
 
-        // store each finding with the code of its node, which tells anonymous nodes apart
+        // store each diagnostic with the code of its node, which tells anonymous nodes apart
         const diagnostics = OBSERVE?.diagnostics.subscribe((event, subject) => {
             // store only warnings and errors, as the console shows them too
             if (event.severity === "info" || !this.#isInWindow(event.data, subject)) {
@@ -149,9 +149,9 @@ export class Screen {
             const compute: unknown =
                 subject === undefined ? undefined : Reflect.get(subject, "_fn");
 
-            // store it once the node's run ends, as Solid tells the causes of a run after its findings
+            // store it once the node's run ends, as Solid tells the causes of a run after its diagnostics
             queueMicrotask(() => {
-                this.#findings.push({
+                this.#diagnostics.push({
                     code: event.code,
                     message: event.message.split(" — ")[0] ?? event.message,
                     source: typeof compute === "function" ? compute.toString() : undefined,
@@ -180,7 +180,7 @@ export class Screen {
         return (subject === undefined ? [] : (this.#causes.get(subject) ?? []))
             .flatMap((change) => [change, ...rootsOf(change).filter((root) => root !== change)])
             .map(({ name, origin }) => {
-                // stringify the originating effect lazily only when reporting a finding
+                // stringify the originating effect lazily only when reporting a diagnostic
                 const compute = origin?.run === undefined ? undefined : this.#runs.get(origin.run);
                 const effect = compute === undefined ? undefined : compute.toString();
 
@@ -197,12 +197,12 @@ export class Screen {
             });
     }
 
-    /** Report whether a finding has no rate, or its events fall in its window of real time. */
+    /** Report whether a diagnostic has no rate, or its events fall in its window of real time. */
     #isInWindow(
         data: Readonly<Record<string, unknown>> | undefined,
         subject: object | undefined,
     ): boolean {
-        // take the count and window of a rate finding about a node
+        // take the count and window of a rate diagnostic about a node
         const runs = data?.["runs"];
         const abandoned = data?.["abandoned"];
         const window = data?.["windowMs"];
@@ -296,7 +296,7 @@ export class Screen {
         }
     }
 
-    /** List the page's faults: controls out of sight, raw JSON, and Solid's findings. */
+    /** List the page's faults: controls out of sight, raw JSON, and Solid's diagnostics. */
     faults(): string[] {
         // read each shown control and each shown text of the page
         const body = this.container.ownerDocument.body;
@@ -319,8 +319,8 @@ export class Screen {
                 : [];
         });
 
-        // tell each finding of Solid's by the code of its node, as its names may not say which
-        const found = this.#findings.map(
+        // tell each diagnostic of Solid's by the code of its node, as its names may not say which
+        const found = this.#diagnostics.map(
             ({ code, message, source, writes, place }) =>
                 `${code} (${message}) in ${source?.slice(0, SOURCE_LENGTH) ?? "an unnamed node"}, written by ${writes.join(", ")}, at ${place}`,
         );
