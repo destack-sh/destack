@@ -37,6 +37,7 @@ import { color } from "@destack/theme/tokens.stylex";
 import type { View } from "@destack/view/declare";
 import type { PanelRegion } from "@destack/package/manifest";
 import { present } from "@destack/schema";
+import { usePalette } from "@destack/view/palette";
 import { shell } from "@destack/view/setting";
 import { ActionDialog, ActionMenu, ShortcutDialog, ShortcutHint } from "../action/index.ts";
 import { Button } from "../button/index.ts";
@@ -234,8 +235,9 @@ function FrameWindow(properties: { readonly view: View }): JSX.Element {
     const listening = navigation.on((change) => setEntry(entryOf(change)));
     onCleanup(() => listening[Symbol.dispose]());
 
-    // make each panel's frame, the view's and the frame's own, moving and prompting in the page
+    // make each panel's frame, answering it in the page
     const actions = useActions();
+    const palette = usePalette();
     const link = useLink(properties.view);
     const panels = Frame.panels(properties.view.panels);
     const frames = new Map(
@@ -260,6 +262,12 @@ function FrameWindow(properties: { readonly view: View }): JSX.Element {
                     const at = tabbable.findIndex((each) => each === document.activeElement);
                     const step = direction === "forward" ? 1 : -1;
                     tabbable.at((at + step) % tabbable.length)?.focus();
+                },
+                actions: async () => await palette.actions(document.activeElement),
+                start: (reference) => palette.start(reference, document.activeElement),
+                close: () => {
+                    const folded = untrack(layout).folded.filter((each) => each !== panel.region);
+                    void store({ ...untrack(layout), folded: [...folded, panel.region] });
                 },
             }),
         ]),
