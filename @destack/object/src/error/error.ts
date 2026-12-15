@@ -77,6 +77,7 @@ export const ObjectError = defineErrorFamily({
         PARENT_TYPE_INVALID: {},
         PART_INVALID: {},
         PERMISSION_INVALID: {},
+        PLACE_INVALID: {},
         PUBLICATION_INVALID: {},
         QUORUM_INVALID: {},
         READABLE_INVALID: {},

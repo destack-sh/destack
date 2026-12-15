@@ -18,15 +18,11 @@ import {
 } from "../method/procedure.ts";
 import { Step } from "../method/step.ts";
 import type { Field } from "../field/field.ts";
-import { FractionalIndex } from "../field/fractional-index.ts";
 import type { ObjectDefinition, ObjectType, UpdateField } from "../object/object.ts";
 import type { NestedDefinition } from "./nested.ts";
 import { Orderable, type Ordering } from "./orderable.ts";
 import { Transitions } from "./transition.ts";
 import type { TraitBehavior } from "./trait.ts";
-
-/** The sibling a moved object goes after, null for the first place. */
-const ANCHOR = schema.string().nullable();
 
 /** What a type's objects move between: parents, values of a field, and places among siblings. */
 export interface Movement {
@@ -157,7 +153,16 @@ export const Move = {
                 const written = Move.written(input, movement);
                 const changes = Table.parse(table, written);
                 const position =
-                    ordering === undefined ? {} : { position: await Move.place(context, changes) };
+                    ordering === undefined
+                        ? {}
+                        : {
+                              position: await Orderable.at(
+                                  context.object,
+                                  { ...context.target, ...changes },
+                                  context.input,
+                                  context,
+                              ),
+                          };
 
                 return context.update({ ...changes, ...position });
             },
@@ -200,32 +205,6 @@ export const Move = {
     /** Decide whether a move's input has a parent, none included. */
     takesParent(input: JsonObject): boolean {
         return input["parent"] !== undefined;
-    },
-
-    /** Place a moved object where its input says: at a position, after a sibling, first or last. */
-    async place(
-        context: MethodCall<{ readonly table: Table }, unknown>,
-        changes: Readonly<Record<string, unknown>>,
-    ): Promise<string> {
-        // take an exact position as given
-        const { object } = context;
-        const input: JsonObject = context.input;
-        const { after, position } = input;
-        if (after !== undefined && position !== undefined) {
-            throw ObjectError.of(
-                "MOVE_INVALID",
-                `move of ${object.name} is invalid: takes either after or position`,
-            );
-        } else if (position !== undefined) {
-            return FractionalIndex.parse(position);
-        }
-
-        return await Orderable.place(
-            object,
-            { ...context.target, ...changes },
-            after === undefined ? "last" : { after: ANCHOR.parse(after) },
-            context,
-        );
     },
 
     /** Move an object back to its former place, unless its parent or field changed since. */

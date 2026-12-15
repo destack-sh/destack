@@ -72,6 +72,8 @@ export interface ObjectSchema {
     readonly destination: InputObject["shape"];
     /** The place among its siblings a moved object of an ordered type takes. */
     readonly placement: InputObject["shape"];
+    /** The sibling a created object of an ordered type goes after, none for an unordered type. */
+    readonly anchor: InputObject["shape"];
     /** The field identifying a mutation: its request identifier or client. */
     readonly replay: InputObject["shape"];
     /** The columns a server-only creation writes for the calling principal it records. */
@@ -230,6 +232,7 @@ export function objectSchema(object: ObjectType): ObjectSchema {
             after: id.nullable().exactOptional(),
             position: FractionalIndex.exactOptional(),
         },
+        anchor: object.ordering === undefined ? {} : { after: id.nullable().exactOptional() },
         replay:
             object.storage === "ephemeral"
                 ? { writerId: WriterId }
@@ -481,6 +484,17 @@ export type TemplateFields<Object extends ObjectType> = "templateId" extends key
     Object["table"]
 >
     ? { template: schema.ExactOptional<typeof ObjectReference> }
+    : {};
+
+/** The sibling a creation of an ordered object goes after, first for null, else last. */
+export type AnchorFields<Object extends ObjectType> = "position" extends keyof SelectRecord<
+    Object["table"]
+>
+    ? {
+          after: schema.ExactOptional<
+              schema.Schema<schema.Output<RowIdSchema<Object["table"]>> | null, string | null>
+          >;
+      }
     : {};
 
 /** A child row's parent-selecting field, by its table. */

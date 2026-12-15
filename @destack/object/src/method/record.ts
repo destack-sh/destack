@@ -63,6 +63,7 @@ export const ObjectRecord = {
             ...schemas.created,
             ...schemas.parent,
             ...schemas.template,
+            ...schemas.anchor,
             ...schemas.replay,
             ...written,
             ...LabelFields,
