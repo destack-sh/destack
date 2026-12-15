@@ -1,7 +1,14 @@
+import { present } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { ObjectReference } from "@destack/sync";
 import { createRoot } from "@destack/view";
-import { type CanvasDraft, type CanvasForm, type CanvasShape, CanvasState } from "./state.ts";
+import {
+    type CanvasChange,
+    type CanvasDraft,
+    type CanvasForm,
+    type CanvasShape,
+    CanvasState,
+} from "./state.ts";
 
 /** The look every shape of these tests takes. */
 const LOOK = { color: "gray", fill: "none", dash: "solid", stroke: "medium" } as const;
@@ -19,28 +26,38 @@ function rounded(value: number): number {
 /** The box form the tests draw. */
 const BOX: CanvasForm = { kind: "box", width: 40, height: 40, outline: "rectangle" };
 
-/** Run a canvas over some shapes, recording what it tells its owner. */
+/** Run a canvas over some shapes, recording each change it tells its owner, and its parts. */
 function canvasOf(shapes: readonly CanvasShape[]) {
+    const writes: CanvasChange[] = [];
     const orders: [string, string | null][] = [];
     const drafts: CanvasDraft[] = [];
     const changes: CanvasShape[] = [];
     const deletes: (readonly string[])[] = [];
+    const identifiers = [1, 2, 3, 4, 5, 6, 7, 8].map((count) => `copy-${String(count)}`);
     const canvas = createRoot(
         () =>
             new CanvasState({
                 shapes,
-                onShapeOrder: (id, after) => orders.push([id, after]),
-                onShapeCreate: (draft) => {
-                    drafts.push(draft);
-
-                    return `copy-${String(drafts.length)}`;
+                newId: () => present(identifiers.shift(), "a new shape identifier"),
+                onShapesChange: (change) => {
+                    // record the change, and each of its parts
+                    writes.push(change);
+                    orders.push(
+                        ...change.moves.map(({ id, after }): [string, string | null] => [
+                            id,
+                            after,
+                        ]),
+                    );
+                    drafts.push(...change.added.map(({ id: _id, ...draft }) => draft));
+                    changes.push(...change.updated);
+                    if (change.removed.length > 0) {
+                        deletes.push(change.removed);
+                    }
                 },
-                onShapeChange: (shape) => changes.push(shape),
-                onShapeDelete: (identifiers) => deletes.push(identifiers),
             }),
     );
 
-    return { canvas, orders, drafts, changes, deletes };
+    return { canvas, writes, orders, drafts, changes, deletes };
 }
 
 /** Lock shapes once selected, answering each change's lock. */
@@ -303,6 +320,27 @@ test("group shapes in their place, and ungroup them where they stood", () => {
             deletes: [["g"]],
         },
     });
+});
+
+test("write each gesture as one change", () => {
+    const shapes = ["a", "b", "c"].map((id, index) => shapeOf(id, null, BOX, 40 * index));
+    const count = (act: (canvas: CanvasState) => void) => {
+        // select both boxes and act, counting the changes told
+        const { canvas, writes } = canvasOf(shapes);
+        canvas.select(["a", "b"]);
+        act(canvas);
+
+        return writes.length;
+    };
+
+    // group, duplicate, flip, remove and raise two of three shapes, each in one change
+    expect([
+        count((canvas) => canvas.group()),
+        count((canvas) => canvas.duplicate()),
+        count((canvas) => canvas.flip("horizontal")),
+        count((canvas) => canvas.remove(["a", "b"])),
+        count((canvas) => canvas.arrange("front")),
+    ]).toEqual([1, 1, 1, 1, 1]);
 });
 
 test("scale a selection by the box around it, a group's shapes and a stroke's points with it", () => {

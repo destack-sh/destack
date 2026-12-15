@@ -392,15 +392,7 @@ export type CanvasProperties = CanvasElementProperties & CanvasOptions;
 /** Share a canvas's shapes, camera, tool and selection with its parts. */
 export function Canvas(properties: CanvasProperties): JSX.Element {
     const canvas = new CanvasState(properties);
-    const rest = omit(
-        properties,
-        "shapes",
-        "onShapeCreate",
-        "onShapeChange",
-        "onShapeDelete",
-        "onShapeSelect",
-        "onShapeOrder",
-    );
+    const rest = omit(properties, "shapes", "newId", "onShapesChange", "onShapeSelect");
 
     return (
         <CanvasContext value={canvas}>

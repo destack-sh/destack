@@ -257,8 +257,36 @@ const CanvasClip = schema.object({
     shapes: schema.array(CanvasShape).readonly(),
 });
 
-/** A shape a person draws, before its owner gives it an identifier. */
+/** A shape a person draws, before it has an identifier. */
 export type CanvasDraft = Omit<CanvasShape, "id">;
+
+/** A shape drawn after a sibling, first among its siblings for null. */
+export interface CanvasMove {
+    /** The shape. */
+    readonly id: string;
+    /** The sibling it draws after, null for the first. */
+    readonly after: string | null;
+}
+
+/** One gesture's writes to a canvas's shapes, which their owner applies as one. */
+export interface CanvasChange {
+    /** The shapes drawn, parents before the shapes inside them and arrows last. */
+    readonly added: readonly CanvasShape[];
+    /** The shapes edited. */
+    readonly updated: readonly CanvasShape[];
+    /** The shapes removed, each with the shapes inside it. */
+    readonly removed: readonly string[];
+    /** The shapes that draw after another sibling. */
+    readonly moves: readonly CanvasMove[];
+}
+
+/** The verbs of canvas changes. */
+export const CanvasChange = {
+    /** Read a change of some parts, the others empty. */
+    of(parts: Partial<CanvasChange>): CanvasChange {
+        return { added: [], updated: [], removed: [], moves: [], ...parts };
+    },
+};
 
 /** What a press on the canvas does, in the toolbar's order. */
 export const CANVAS_TOOLS = [
@@ -298,14 +326,10 @@ export type CanvasHandle =
 export interface CanvasOptions {
     /** The shapes, back to front. */
     readonly shapes: readonly CanvasShape[];
-    /** Create a shape a person drew, answering its identifier. */
-    readonly onShapeCreate?: (draft: CanvasDraft) => string;
-    /** Change a shape a person edited. */
-    readonly onShapeChange?: (shape: CanvasShape) => void;
-    /** Delete the shapes a person removed. */
-    readonly onShapeDelete?: (identifiers: readonly string[]) => void;
-    /** Move a shape after a sibling in the order shapes draw in, first for null. */
-    readonly onShapeOrder?: (id: string, after: string | null) => void;
+    /** Create the identifier of a new shape. */
+    readonly newId: () => string;
+    /** Apply one gesture's change as one write: added, updated, moved, then removed. */
+    readonly onShapesChange?: (change: CanvasChange) => void;
     /** Tell the owner the shapes a person selects, as they change. */
     readonly onShapeSelect?: (identifiers: readonly string[]) => void;
 }
@@ -912,15 +936,15 @@ export class CanvasState {
                 run: ({ values }) => this.nudge(values.direction, values.step),
             }),
             handle(duplicateItems, {
-                isEnabled: () => isSelected() && this.options.onShapeCreate !== undefined,
+                isEnabled: () => isSelected() && this.options.onShapesChange !== undefined,
                 run: () => void this.duplicate(),
             }),
             handle(arrangeShapes, {
-                isEnabled: () => isSelected() && this.options.onShapeOrder !== undefined,
+                isEnabled: () => isSelected() && this.options.onShapesChange !== undefined,
                 run: ({ values }) => this.arrange(values.order),
             }),
             handle(removeItems, {
-                isEnabled: () => isSelected() && this.options.onShapeDelete !== undefined,
+                isEnabled: () => isSelected() && this.options.onShapesChange !== undefined,
                 run: () => this.remove(untrack(this.selection)),
             }),
 
@@ -928,14 +952,14 @@ export class CanvasState {
             handle(groupShapes, {
                 isEnabled: () =>
                     isSelected() &&
-                    this.options.onShapeCreate !== undefined &&
+                    this.options.onShapesChange !== undefined &&
                     untrack(() => this.isGroupable(this.movable(this.selection()))),
                 run: () => this.group(),
             }),
             handle(ungroupShapes, {
                 isEnabled: () =>
                     isSelected() &&
-                    this.options.onShapeDelete !== undefined &&
+                    this.options.onShapesChange !== undefined &&
                     untrack(() => this.movable(this.selection())).some(
                         (shape) => shape.form.kind === "group",
                     ),
@@ -993,16 +1017,27 @@ export class CanvasState {
 
     /** Tell the owner the shapes a person settled on, the ones that changed alone. */
     commit(): void {
-        // tell the owner each shape that changed
-        const edits = this.#edits;
+        this.#write(CanvasChange.of({ updated: this.#takeEdits() }));
+    }
+
+    /** Take the shapes in flight that differ from the owner's, settled, dropping the preview. */
+    #takeEdits(): CanvasShape[] {
+        // keep each shape that changed
         const owners = new Map(this.options.shapes.map((shape) => [shape.id, shape]));
-        for (const shape of edits.values()) {
-            const settled = CanvasState.#settle(shape);
-            if (JSON.stringify(owners.get(shape.id)) !== JSON.stringify(settled)) {
-                this.options.onShapeChange?.(settled);
-            }
-        }
+        const settled = [...this.#edits.values()]
+            .map((shape) => CanvasState.#settle(shape))
+            .filter((shape) => JSON.stringify(owners.get(shape.id)) !== JSON.stringify(shape));
         this.revert();
+
+        return settled;
+    }
+
+    /** Tell the owner a change as one write, unless it changes nothing. */
+    #write(change: CanvasChange): void {
+        const { added, updated, removed, moves } = change;
+        if (added.length + updated.length + removed.length + moves.length > 0) {
+            this.options.onShapesChange?.(change);
+        }
     }
 
     /** Change one shape at once. */
@@ -1014,10 +1049,12 @@ export class CanvasState {
     /** Create a shape a person drew, select it, and edit its text when it is mostly text. */
     create(draft: CanvasDraft): void {
         // ask the owner to keep the shape
-        const id = this.options.onShapeCreate?.(CanvasState.#settle(draft));
-        if (id === undefined) {
+        if (this.options.onShapesChange === undefined) {
             return;
         }
+        const id = this.options.newId();
+        const added = [{ id, ...CanvasState.#settle(draft) }];
+        this.#write(CanvasChange.of({ added }));
 
         // write a text or note at once, else select the shape
         const isText = draft.form.kind === "text" || draft.form.kind === "note";
@@ -1086,11 +1123,10 @@ export class CanvasState {
                 this.preview([freed]);
             }
         }
-        this.commit();
 
-        // remove the shapes once no arrow binds to them, and drop them from the selection
+        // remove the shapes with the freed arrows, and drop them from the selection
+        this.#write(CanvasChange.of({ updated: this.#takeEdits(), removed: identifiers }));
         if (identifiers.length > 0) {
-            this.options.onShapeDelete?.(identifiers);
             this.#setSelection(untrack(this.selection).filter((id) => !removed.has(id)));
             this.#setErasing([]);
         }
@@ -1215,10 +1251,10 @@ export class CanvasState {
             const view = untrack(this.view);
             const middle = this.toCanvas({ x: view.width / 2, y: view.height / 2 });
             const draft = untrack(() => this.draft("text", middle));
-            const id = this.options.onShapeCreate?.({ ...draft, label: text });
-            if (id !== undefined) {
-                this.#setSelection([id]);
-            }
+            const id = this.options.newId();
+            const added = [{ ...draft, id, label: text }];
+            this.#write(CanvasChange.of({ added }));
+            this.#setSelection([id]);
 
             return true;
         }
@@ -1247,25 +1283,24 @@ export class CanvasState {
             ...shapes.filter((shape) => shape.form.kind === "arrow"),
         ];
 
-        // create each copy, the roots shifted, the others where they stood in their copied parent
-        const copies = new Map<string, string>();
+        // copy each, the roots shifted, the others where they stood in their copied parent
+        const copies = new Map(ordered.map((shape) => [shape.id, this.options.newId()]));
         const isRoot = new Set(roots.map((shape) => shape.id));
-        for (const { id, ...draft } of ordered) {
-            const shift = isRoot.has(id) ? step : 0;
+        const added = ordered.map((shape) => {
+            const shift = isRoot.has(shape.id) ? step : 0;
             const parent =
-                draft.parent === null ? null : (copies.get(draft.parent) ?? draft.parent);
-            const form = CanvasState.#rebound(draft.form, copies);
-            const copy = this.options.onShapeCreate?.({
-                ...draft,
+                shape.parent === null ? null : (copies.get(shape.parent) ?? shape.parent);
+
+            return {
+                ...shape,
+                id: present(copies.get(shape.id), `the copy of shape '${shape.id}'`),
                 parent,
-                form,
-                x: draft.x + shift,
-                y: draft.y + shift,
-            });
-            if (copy !== undefined) {
-                copies.set(id, copy);
-            }
-        }
+                form: CanvasState.#rebound(shape.form, copies),
+                x: shape.x + shift,
+                y: shape.y + shift,
+            };
+        });
+        this.#write(CanvasChange.of({ added }));
 
         // select the roots' copies
         const selected = roots.flatMap((shape) => copies.get(shape.id) ?? []);
@@ -1289,32 +1324,33 @@ export class CanvasState {
         const base = parent === undefined ? { x: 0, y: 0 } : untrack(() => this.origin(parent));
         const x = box.x - base.x;
         const y = box.y - base.y;
-        const id = this.options.onShapeCreate?.({
-            parent: first.parent,
-            x,
-            y,
-            rotation: 0,
-            isLocked: false,
-            style: first.style,
-            label: "",
-            form: { kind: "group" },
-        });
-        if (id === undefined) {
-            return;
-        }
+        const id = this.options.newId();
+        const added = [
+            {
+                id,
+                parent: first.parent,
+                x,
+                y,
+                rotation: 0,
+                isLocked: false,
+                style: first.style,
+                label: "",
+                form: { kind: "group" as const },
+            },
+        ];
 
-        // move the shapes into it, where they stood
-        this.preview(
-            roots.map((shape) => ({ ...shape, parent: id, x: shape.x - x, y: shape.y - y })),
-        );
-        this.commit();
-
-        // draw the group where the topmost of them drew, and select it
+        // draw the group where the topmost of them drew
         const chosen = new Set(roots.map((shape) => shape.id));
         const siblings = untrack(this.children).get(first.parent) ?? [];
         const top = siblings.findLastIndex((shape) => chosen.has(shape.id));
         const after = siblings.slice(0, top).findLast((shape) => !chosen.has(shape.id));
-        this.options.onShapeOrder?.(id, after?.id ?? null);
+        const moves = [{ id, after: after?.id ?? null }];
+
+        // move the shapes into it where they stood, in one change, and select it
+        this.preview(
+            roots.map((shape) => ({ ...shape, parent: id, x: shape.x - x, y: shape.y - y })),
+        );
+        this.#write(CanvasChange.of({ added, updated: this.#takeEdits(), moves }));
         this.#setSelection([id]);
     }
 
@@ -1345,11 +1381,11 @@ export class CanvasState {
             })),
         );
         this.preview(freed);
-        this.commit();
 
-        // delete the empty groups, and select their shapes
+        // delete the empty groups in the same change, and select their shapes
+        const removed = groups.map((group) => group.id);
+        this.#write(CanvasChange.of({ updated: this.#takeEdits(), removed }));
         if (groups.length > 0) {
-            this.options.onShapeDelete?.(groups.map((group) => group.id));
             this.#setSelection(freed.map((shape) => shape.id));
         }
     }
@@ -1426,8 +1462,8 @@ export class CanvasState {
         const shapes = untrack(() => this.#gather(roots));
         const flipped = new Set(shapes.map((shape) => shape.id));
 
-        // mirror points across it, offsets and shares of a box within it, and arrow ends
-        // negate with `0 - value`, which leaves no -0 on 0 as a unary minus does
+        // mirror points, a box's offsets and shares, and arrow ends across it
+        //  as `0 - value`, which leaves no -0 where a unary minus would
         const mirror = (point: CanvasPoint): CanvasPoint =>
             isLevel
                 ? { x: 2 * middle.x - point.x, y: point.y }
@@ -1498,6 +1534,7 @@ export class CanvasState {
         // reorder the shapes of each parent with selected ones
         const selected = new Set(untrack(this.selection));
         const children = untrack(this.children);
+        const moves: CanvasMove[] = [];
         for (const siblings of children.values()) {
             // place the selected siblings anew, the others staying in their order
             const isSelected = (shape: CanvasShape) => selected.has(shape.id);
@@ -1514,10 +1551,13 @@ export class CanvasState {
                 const isShifted = after !== before || (after !== null && moved.has(after));
                 if (isSelected(shape) && isShifted) {
                     moved.add(shape.id);
-                    this.options.onShapeOrder?.(shape.id, after);
+                    moves.push({ id: shape.id, after });
                 }
             }
         }
+
+        // tell the owner every move as one change
+        this.#write(CanvasChange.of({ moves }));
     }
 
     /** Read a new shape of a tool's kind over a dragged box, or a click's default size. */
