@@ -90,10 +90,15 @@ export function useQuery<Value>(query: () => ObjectQuery<Value>): QueryAccessor<
     // build the query in a box, as a memo awaits a bare thenable
     const built = createMemo(() => ({ query: query() }));
 
-    // follow its plain reads until the next build or the mount's end
+    // read the plain query anew only once it asks another question
+    const question = createMemo(() => ({ plain: built().query.plain }), {
+        equals: (one, other) => one.plain.isSame(other.plain),
+    });
+
+    // follow its plain reads until the next question or the mount's end
     const follow = createMemo(() => {
-        // follow until the next build or the mount's end, counted as the world's work until its first value
-        const { plain } = built().query;
+        // follow until the next question or the mount's end, as the world's work until its first value
+        const { plain } = question();
         const mount = mounted();
         const signal = stopAtCleanup(plain, mount.signal);
         const live = Subscription.counted(plain.subscribe(), environment.scheduler);
@@ -129,7 +134,7 @@ export function useQuery<Value>(query: () => ObjectQuery<Value>): QueryAccessor<
 
     // follow whether the query's remote answers
     const connection = createMemo(() => {
-        const current = built().query;
+        const current = question().plain;
         const signal = stopAtCleanup(current, mounted().signal);
 
         return current.connection.watch(signal);
@@ -459,9 +464,11 @@ export class QueryState<Value> {
         first.promise.catch(() => {});
         const state = new QueryState(first.promise, live.ready);
 
-        // take a new value as the latest
-        const take = (value: Value) => {
+        // take a new value as the latest, reusing the parts equal to the latest's
+        const take = (next: Value) => {
             const latest = untrack(state.latest);
+            // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- sharing reuses the shape of the new value, its equal parts from the previous one
+            const value = latest === undefined ? next : (share(latest.value, next) as Value);
             if (latest === undefined || latest.value !== value) {
                 state.#setLatest({ value });
                 first.resolve(value);
@@ -529,4 +536,45 @@ export class QueryState<Value> {
 /** Report whether a query's value holds nothing: no rows, or no object. */
 function isNone(value: unknown): boolean {
     return Array.isArray(value) ? value.length === 0 : value === undefined || value === null;
+}
+
+/** Reuse the parts of a new value equal to the previous one's, plain objects and arrays deeply. */
+function share(previous: unknown, next: unknown): unknown {
+    // reuse the same value
+    if (Object.is(previous, next)) {
+        return previous;
+    }
+    // share each item by position, reusing the previous array when every item is the same
+    else if (Array.isArray(previous) && Array.isArray(next)) {
+        const items = next.map((item: unknown, index) => share(previous[index], item));
+        const isSame =
+            items.length === previous.length &&
+            items.every((item, index) => item === previous[index]);
+
+        return isSame ? previous : items;
+    }
+    // share each field by key, reusing the previous object when every field is the same
+    else if (isPlain(previous) && isPlain(next)) {
+        const keys = Object.keys(next);
+        const fields = keys.map((key) => [key, share(previous[key], next[key])] as const);
+        const isSame =
+            keys.length === Object.keys(previous).length &&
+            fields.every(([key, field]) => Object.hasOwn(previous, key) && field === previous[key]);
+
+        return isSame ? previous : Object.fromEntries(fields);
+    }
+    // take any other value anew
+    else {
+        return next;
+    }
+}
+
+/** Check whether a value is a plain object, which a value shares field by field. */
+function isPlain(value: unknown): value is Record<string, unknown> {
+    if (typeof value !== "object" || value === null) {
+        return false;
+    }
+    const prototype: unknown = Object.getPrototypeOf(value);
+
+    return prototype === Object.prototype || prototype === null;
 }

@@ -1,7 +1,7 @@
 import { ObjectFile, type ObjectRow, type ObjectType, ScopePath } from "@destack/object";
 import { type ObjectReplica, Subscription } from "@destack/object/client";
-import { type JsonObject, schema } from "@destack/schema";
-import { type ObjectReference, ObjectTypeReference } from "@destack/sync";
+import { canonicalize, type JsonObject, schema } from "@destack/schema";
+import { ObjectReference, ObjectTypeReference } from "@destack/sync";
 import { useContext } from "solid-js";
 import { ViewError } from "../error/error.ts";
 import { ObjectLookupContext, type ViewMount } from "../page/context.ts";
@@ -114,9 +114,12 @@ export function useObject(
         throw new TypeError("an object lookup needs a mounted view around it");
     }
 
-    // read the object anew only when the reference changes, nothing without one
+    // read the object anew only when the reference points elsewhere, nothing without one
+    const target = createMemo(reference, {
+        equals: (one, other) => ObjectReference.isSame(one, other),
+    });
     const held = createMemo(() => {
-        const given = reference();
+        const given = target();
 
         return given === undefined ? () => undefined : lookup.hold(given);
     });
@@ -134,8 +137,13 @@ export function useObjects(
         throw new TypeError("an object lookup needs a mounted view around it");
     }
 
-    // hold each object anew only when the references change
-    const held = createMemo(() => references().map((reference) => lookup.hold(reference)));
+    // read each object anew only when the references point elsewhere
+    const targets = createMemo(references, {
+        equals: (one, other) =>
+            one.length === other.length &&
+            one.every((each, index) => ObjectReference.isSame(each, other[index])),
+    });
+    const held = createMemo(() => targets().map((reference) => lookup.hold(reference)));
 
     return () => held().flatMap((read) => read() ?? []);
 }
@@ -148,6 +156,8 @@ class LookupGroup {
     readonly #change: () => void;
     /** The latest read of the held objects, pending until the first and throwing a failed one. */
     readonly #read: Accessor<LookupRead>;
+    /** The objects of the last read, by id, which the next read reuses for unchanged rows. */
+    readonly #objects = new Map<string, LookupObject>();
 
     /** Follow the objects of a type and scope through a mount's replicas. */
     constructor(mount: ViewMount, type: ObjectTypeReference & { readonly scope: string }) {
@@ -171,7 +181,7 @@ class LookupGroup {
             onCleanup(() => stopping.abort());
             const signal = AbortSignal.any([stopping.signal, mount.signal]);
 
-            return follow(mount, type, held, signal);
+            return follow(mount, type, held, signal, (object) => this.#share(object));
         });
     }
 
@@ -185,32 +195,42 @@ class LookupGroup {
         }
     }
 
-    /** Release an object for a reader, dropping it from the query after the last. */
+    /** Release an object for a reader, leaving the query after the last at the next object held. */
     release(id: string): void {
+        // leave the query as it is, since a new reader may ask for the object in a later flush
         const count = (this.#holds.get(id) ?? 0) - 1;
         if (count > 0) {
             this.#holds.set(id, count);
         } else {
             this.#holds.delete(id);
-            this.#change();
+            this.#objects.delete(id);
         }
     }
 
     /** Find a held object as its type presents it, undefined when missing to the reader. */
     find(id: string): LookupObject | undefined {
-        const { type, rows } = this.#read();
-        const row = rows.get(id);
+        return this.#read().objects.get(id);
+    }
 
-        return row === undefined || type === undefined ? undefined : { type, row };
+    /** Reuse the last read's object for an unchanged row, so readers follow only changes. */
+    #share(object: LookupObject): LookupObject {
+        // compare the row with the last read's, by its canonical JSON
+        const last = this.#objects.get(object.row.id);
+        const isSame =
+            last !== undefined &&
+            last.type === object.type &&
+            canonicalize(last.row) === canonicalize(object.row);
+        const next = isSame ? last : object;
+        this.#objects.set(object.row.id, next);
+
+        return next;
     }
 }
 
-/** One read of a group's objects: the type and what it found. */
+/** One read of a group's objects. */
 interface LookupRead {
-    /** The type the replica holds, none where it holds no such type. */
-    readonly type?: ObjectType;
-    /** The objects found, by id. */
-    readonly rows: ReadonlyMap<string, ObjectRow>;
+    /** The objects found, by id, empty where the replica has no such type. */
+    readonly objects: ReadonlyMap<string, LookupObject>;
 }
 
 /** Follow the objects of a type and scope by id until the signal aborts. */
@@ -219,13 +239,14 @@ async function* follow(
     reference: ObjectTypeReference & { readonly scope: string },
     ids: readonly string[],
     signal: AbortSignal,
+    share: (object: LookupObject) => LookupObject,
 ): AsyncGenerator<LookupRead> {
     // take the scope's replica and the type
     const { replica, type } = await openType(mount, reference, signal);
 
     // find nothing of a type the replica lacks, or without ids
     if (type === undefined || ids.length === 0) {
-        yield { rows: new Map() };
+        yield { objects: new Map() };
     }
     // follow the objects live by id
     else {
@@ -233,9 +254,8 @@ async function* follow(
         const live = replica.$collection(type).findMany({ where, with: type.extended }).subscribe();
         try {
             for await (const found of Subscription.values(live, signal)) {
-                const rows = found.map((row) => objectRow(row));
-                const byId = new Map(rows.map((row) => [row.id, row]));
-                yield { type, rows: byId };
+                const objects = found.map((row) => share({ type, row: objectRow(row) }));
+                yield { objects: new Map(objects.map((object) => [object.row.id, object])) };
             }
         } finally {
             await live.close();
