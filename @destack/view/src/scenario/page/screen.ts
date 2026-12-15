@@ -43,7 +43,7 @@ const SOURCE_LENGTH = 400;
 /** The latest runs a screen tells apart, many times the runs of one flush. */
 const RUNS = 2000;
 
-/** The latest re-runs of one node a screen times, more than the runs of any rate finding. */
+/** The latest re-runs or abandoned flights of a node a screen times, past any rate finding. */
 const NODE_RUNS = 1000;
 
 /** The elements a person types in or presses, besides hidden ones. */
@@ -97,7 +97,9 @@ export class Screen {
     /** The writes that caused each node's latest re-run, by node. */
     readonly #causes = new WeakMap<object, readonly ChangeRecord[]>();
     /** The real times of each node's latest re-runs, by node. */
-    readonly #times = new WeakMap<object, number[]>();
+    readonly #reruns = new WeakMap<object, number[]>();
+    /** The real times of each node's latest abandoned flights, by node. */
+    readonly #abandons = new WeakMap<object, number[]>();
 
     /** Create a screen of an element, its page settling by a wait. */
     constructor(container: HTMLElement, idle: () => Promise<void>, clock: Pick<Clock, "sleep">) {
@@ -118,13 +120,20 @@ export class Screen {
         OBSERVE?.records.subscribe("rerun", (event, node) => {
             // store its causes and its real time
             this.#causes.set(node, event.causes);
-            this.#times.set(node, [...(this.#times.get(node) ?? []), now()].slice(-NODE_RUNS));
+            this.#reruns.set(node, timed(this.#reruns.get(node)));
 
             // store its code by run, forgetting the oldest
             const compute: unknown = Reflect.get(node, "_fn");
             this.#runs.set(event.run, typeof compute === "function" ? compute.toString() : "");
             if (this.#runs.size > RUNS) {
                 this.#runs.delete(this.#runs.keys().next().value ?? event.run);
+            }
+        });
+
+        // store the real time of each abandoned flight
+        OBSERVE?.records.subscribe("flight", (event, node) => {
+            if (event.outcome === "abandoned") {
+                this.#abandons.set(node, timed(this.#abandons.get(node)));
             }
         });
 
@@ -143,26 +152,7 @@ export class Screen {
                     code: event.code,
                     message: event.message.split(" — ")[0] ?? event.message,
                     source: typeof compute === "function" ? compute.toString() : undefined,
-                    writes: (subject === undefined ? [] : (this.#causes.get(subject) ?? []))
-                        .flatMap((change) => [
-                            change,
-                            ...rootsOf(change).filter((root) => root !== change),
-                        ])
-                        .map(({ name, origin }) => {
-                            const effect =
-                                origin?.run === undefined ? undefined : this.#runs.get(origin.run);
-
-                            // name the effect that wrote it, else the kind of writer
-                            if (effect !== undefined) {
-                                return `${name} by ${effect.slice(0, SOURCE_LENGTH)}`;
-                            } else if (origin !== undefined) {
-                                const writer = [origin.kind, origin.name, origin.target];
-
-                                return `${name} by ${writer.filter((each) => each !== undefined).join(" ")}`;
-                            }
-
-                            return name;
-                        }),
+                    writes: this.#writes(subject),
                     place: [
                         ...(event.ownerPath ?? [])
                             .filter((name) => name.startsWith("<"))
@@ -174,25 +164,49 @@ export class Screen {
         });
     }
 
-    /** Report whether a finding has no rate, or its runs fall in its window of real time. */
+    /** List the writes that caused a node's latest run, each with its writer. */
+    #writes(subject: object | undefined): string[] {
+        return (subject === undefined ? [] : (this.#causes.get(subject) ?? []))
+            .flatMap((change) => [change, ...rootsOf(change).filter((root) => root !== change)])
+            .map(({ name, origin }) => {
+                const effect = origin?.run === undefined ? undefined : this.#runs.get(origin.run);
+
+                // name the effect that wrote it, else the kind of writer
+                if (effect !== undefined) {
+                    return `${name} by ${effect.slice(0, SOURCE_LENGTH)}`;
+                } else if (origin !== undefined) {
+                    const writer = [origin.kind, origin.name, origin.target];
+
+                    return `${name} by ${writer.filter((each) => each !== undefined).join(" ")}`;
+                }
+
+                return name;
+            });
+    }
+
+    /** Report whether a finding has no rate, or its events fall in its window of real time. */
     #isInWindow(
         data: Readonly<Record<string, unknown>> | undefined,
         subject: object | undefined,
     ): boolean {
-        // take the runs and window of a rate finding about a node
+        // take the count and window of a rate finding about a node
         const runs = data?.["runs"];
+        const abandoned = data?.["abandoned"];
         const window = data?.["windowMs"];
-        if (typeof runs !== "number" || typeof window !== "number" || subject === undefined) {
+        const count =
+            typeof runs === "number" ? runs : typeof abandoned === "number" ? abandoned : undefined;
+        if (count === undefined || typeof window !== "number" || subject === undefined) {
             return true;
         }
 
-        // time its last runs on the real clock, which a paused page clock leaves running
-        const times = (this.#times.get(subject) ?? []).slice(-runs);
+        // time its last runs or abandoned flights on the real clock
+        const recorded = typeof runs === "number" ? this.#reruns : this.#abandons;
+        const times = (recorded.get(subject) ?? []).slice(-count);
         const first = times[0];
         const last = times.at(-1);
 
         return (
-            times.length === runs &&
+            times.length === count &&
             first !== undefined &&
             last !== undefined &&
             last - first <= window
@@ -644,6 +658,11 @@ function isModal(dialog: Element): boolean {
     const isMatched = typeof CSS !== "undefined" && CSS.supports("selector(:modal)");
 
     return isMatched && dialog.matches(":modal");
+}
+
+/** Add the real time now to a node's latest times, forgetting the oldest. */
+function timed(times: readonly number[] | undefined): number[] {
+    return [...(times ?? []), now()].slice(-NODE_RUNS);
 }
 
 /** Read the real time in milliseconds, which the browser stamps events with past a faked clock. */
