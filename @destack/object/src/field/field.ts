@@ -902,7 +902,7 @@ interface FieldOptions<Configuration extends FieldConfiguration> {
     readonly isOpen?: boolean;
     /** Whether a reference points into its object's own scope, storing no scope of its own. */
     readonly isLocal?: boolean;
-    /** Whether people never set the value by hand, so no input shows it. */
+    /** Whether no input shows the value. */
     readonly isHidden?: boolean;
     /** How a sensitive value is encrypted at rest, randomly unless a lookup finds it by value. */
     readonly encryption?: Encryption;
@@ -956,7 +956,7 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
     readonly isOpen: boolean;
     /** Whether a reference points into its object's own scope, storing no scope of its own. */
     readonly isLocal: boolean;
-    /** Whether people never set the value by hand, so no input shows it. */
+    /** Whether no input shows the value. */
     readonly isHidden: boolean;
     /** How a sensitive value is encrypted at rest, randomly unless a lookup finds it by value. */
     readonly encryption: Encryption;
