@@ -69,13 +69,13 @@ test("roundtrip frames", async () => {
     });
 });
 
-test("send going away", () => {
+test("send an internal error for a lost connection", () => {
     // frame the abnormal closure a socket reports after a lost connection
     const frame = WebSocketFrame.close(1006, "lost");
 
     expect([frame.opcode, frame.closing()]).toEqual([
         WebSocketOpcode.close,
-        { code: 1001, reason: "lost" },
+        { code: 1011, reason: "lost" },
     ]);
 });
 
