@@ -2,18 +2,14 @@ import type { Search } from "@destack/db";
 import { type NumberFormat, t } from "@destack/locale";
 import type { IconName } from "@destack/icon/name";
 import { ActionInput, type ActionType, Choice, ValueType } from "@destack/object";
-import { canonicalize, type JsonValue, PlainDate, SchemaReference } from "@destack/schema";
-import * as style from "@destack/style";
 import {
-    createMemo,
-    createSignal,
-    flush,
-    Show,
-    type JSX,
-    untrack,
-    useContext,
-    useLocale,
-} from "@destack/view";
+    canonicalize,
+    type JsonObject,
+    JsonValue,
+    PlainDate,
+    SchemaReference,
+} from "@destack/schema";
+import { createMemo, Show, type JSX, untrack, useContext, useLocale } from "@destack/view";
 import { useSchemaInputs } from "./inputs.tsx";
 import { ListInput } from "./list.tsx";
 import { StructInput, VariantInput } from "./structure.tsx";
@@ -32,13 +28,11 @@ import { Icon } from "@destack/ui/icon";
 import { Switch } from "../switch/index.ts";
 import { ToggleGroup, ToggleGroupItem } from "../toggle-group/index.ts";
 import { NumberInput } from "./dimension.tsx";
-import { ValueSet } from "./group.tsx";
-import { ChoiceInput, type InputProperties, keyOf } from "./input.tsx";
+import { ChoiceInput, type InputProperties, keyOf, type Mixed, mixedOf } from "./input.tsx";
 import {
     ValueHeadingContext,
     ValueMarkContext,
     ValueLabel,
-    ValueMixed,
     ValueReset,
     type ValueState,
 } from "./state.tsx";
@@ -46,13 +40,6 @@ import { ValueLineContext } from "./line.tsx";
 import { FoundInput } from "./found.tsx";
 import { ObjectValueInput } from "./object.tsx";
 import { NumberFieldInput, NumberFieldPrefix } from "../number-field/index.ts";
-
-/** The styles of inputs of values. */
-const styles = style.create({
-    frame: {
-        display: "contents",
-    },
-});
 
 /** The kinds of values a person gives. */
 export type ValueKind = ActionType["kind"];
@@ -71,17 +58,82 @@ export interface ValueInputProperties<Type extends ActionType = ActionType> exte
     readonly search?: Search | undefined;
 }
 
-/** The mark of a value that several objects edited at once hold differently. */
-export const MIXED: unique symbol = Symbol("mixed");
+/** The value several objects share, and where their values differ. */
+export class Shared {
+    /** The value all share, a struct's or variant's shared members only, none where none is. */
+    readonly value: JsonValue | undefined;
+    /** Where the values differ. */
+    readonly mixed: Mixed;
 
-/** Read the value several objects share: the one all hold, none where none does, else mixed. */
-export function sharedValue(
-    values: readonly (JsonValue | undefined)[],
-): JsonValue | undefined | typeof MIXED {
-    // compare each value's canonical JSON with the first's
-    const keys = values.map((value) => (value === undefined ? "" : canonicalize(value)));
+    /** Create a shared value and where the values differ. */
+    constructor(value: JsonValue | undefined, mixed: Mixed) {
+        this.value = value;
+        this.mixed = mixed;
+    }
 
-    return keys.every((key) => key === keys[0]) ? values[0] : MIXED;
+    /** Report whether values are alike, none counting as one. */
+    static isAlike(values: readonly (JsonValue | undefined)[]): boolean {
+        const keys = values.map((value) => (value === undefined ? "" : canonicalize(value)));
+
+        return keys.every((key) => key === keys[0]);
+    }
+
+    /** Read the value several objects share, a struct and a variant of one kind by member. */
+    static of(values: readonly (JsonValue | undefined)[], type: ActionType): Shared {
+        // share alike values whole
+        if (Shared.isAlike(values)) {
+            return new Shared(values[0], false);
+        }
+
+        // share structs and same-kind variants by member
+        const structure = type.kind === "json" ? ActionInput.structure(type) : type;
+        const objects = values.flatMap((value) =>
+            value !== undefined && JsonValue.isObject(value) ? [value] : [],
+        );
+        const tag = structure?.kind === "variant" ? structure.tag : undefined;
+        const kind = tag === undefined ? undefined : objects[0]?.[tag];
+        const isOneKind = tag === undefined || objects.every((object) => object[tag] === kind);
+        const isStructured = objects.length === values.length && isOneKind;
+        let members: readonly ActionInput[] | undefined;
+        // take a struct's members
+        if (isStructured && structure?.kind === "struct") {
+            members = structure.members;
+        }
+        // take the shared kind's members of a variant
+        else if (isStructured && structure?.kind === "variant") {
+            members = structure.kinds.find((each) => each.value === kind)?.members;
+        }
+
+        // differ in whole without members to share
+        if (members === undefined) {
+            return new Shared(undefined, true);
+        }
+
+        // share each member by its type
+        const shared = members.map((member) => {
+            const each = Shared.of(
+                objects.map((object) => object[member.name]),
+                member.type,
+            );
+
+            return { name: member.name, value: each.value, mixed: each.mixed };
+        });
+
+        // read the shared members
+        const given: [string, JsonValue][] = shared.flatMap((each) =>
+            each.value === undefined ? [] : [[each.name, each.value]],
+        );
+        const value: JsonObject = Object.fromEntries(
+            tag === undefined || kind === undefined ? given : [[tag, kind], ...given],
+        );
+        const mixed: Mixed = Object.fromEntries(
+            shared.flatMap((each): [string, Mixed][] =>
+                each.mixed === false ? [] : [[each.name, each.mixed]],
+            ),
+        );
+
+        return new Shared(value, mixed);
+    }
 }
 
 /** How a value's input lays out: one control under a label, or a set under a legend. */
@@ -89,8 +141,10 @@ export type ValueLayout = "control" | "fieldset";
 
 /** The properties of a value's field: its label, where its value stands, and its input. */
 export interface ValueFieldProperties<Value> {
-    /** The value: one given, none to leave the inherited one in force, or mixed across objects. */
-    readonly value: Value | undefined | typeof MIXED;
+    /** The value: one given, none to leave the inherited one in force. */
+    readonly value: Value | undefined;
+    /** Where the values of the objects it edits differ, false where they agree. */
+    readonly mixed: Mixed;
     /** The value in force while none is given, such as a declared default, none for none. */
     readonly inherited?: Value | undefined;
     /** Handle the value changing, undefined to give it back to the one in force. */
@@ -117,18 +171,15 @@ export interface ValueFieldProperties<Value> {
     readonly children: (input: InputProperties<Value>) => JSX.Element;
 }
 
-/** Render a value's field: its label, state and input, or a mark of mixed values. */
+/** Render a value's field: its label, state and input. */
 export function ValueField<Value>(properties: ValueFieldProperties<Value>): JSX.Element {
     // read where the value stands, and show the value given, else the one in force
     const isFieldset = untrack(() => properties.layout === "fieldset");
     const fieldSize = useFieldSize();
     const state = (): ValueState =>
-        properties.value === MIXED ? "mixed" : properties.value === undefined ? "unset" : "set";
-    const shown = (): Value | undefined => {
-        const { value } = properties;
-
-        return value === MIXED || value === undefined ? properties.inherited : value;
-    };
+        properties.mixed !== false ? "mixed" : properties.value === undefined ? "unset" : "set";
+    const shown = (): Value | undefined =>
+        properties.mixed === true ? undefined : (properties.value ?? properties.inherited);
     const name = (): string => properties.label ?? properties["aria-label"] ?? "";
 
     // mark the input with the icon, and with the title inside a line, where no label shows
@@ -142,19 +193,6 @@ export function ValueField<Value>(properties: ValueFieldProperties<Value>): JSX.
         },
     };
 
-    // edit mixed values from a press on their mark, focus in the input, until a value is given
-    const [isEditing, setEditing] = createSignal(false);
-    const give = (value: Value): void => {
-        setEditing(false);
-        properties.onValueChange(value);
-    };
-    let frame: HTMLElement | undefined;
-    const edit = (): void => {
-        setEditing(true);
-        flush();
-        frame?.querySelector<HTMLElement>("input, select, textarea, button")?.focus();
-    };
-
     // offer to give a given value back to the one in force
     const reset = (
         <Show when={state() !== "unset" && properties.onReset}>
@@ -162,10 +200,7 @@ export function ValueField<Value>(properties: ValueFieldProperties<Value>): JSX.
                 <ValueReset
                     label={name()}
                     disabled={properties.disabled}
-                    onReset={() => {
-                        setEditing(false);
-                        onReset()();
-                    }}
+                    onReset={() => onReset()()}
                 />
             )}
         </Show>
@@ -174,47 +209,36 @@ export function ValueField<Value>(properties: ValueFieldProperties<Value>): JSX.
     // give the state and reset to the legend of a set, none to a part without a label
     const heading = untrack(() => properties.label) === undefined ? null : { state, reset };
 
-    // show the input, or the mark of mixed values until a person edits them, inside the field's context
-    const input = (): JSX.Element => (
-        <div ref={(element) => (frame = element)} {...style.attrs(styles.frame)}>
-            <Show
-                when={state() === "mixed" && !isEditing()}
-                fallback={properties.children({
-                    get value() {
-                        return shown();
-                    },
-                    onValueChange: give,
-                    get label() {
-                        return isFieldset ? properties.label : undefined;
-                    },
-                    get "aria-label"() {
-                        // label the input itself where no label shows
-                        if (isInLine) {
-                            return name();
-                        }
-                        // label it by the field's own label, else as asked
-                        else {
-                            return properties.label === undefined
-                                ? properties["aria-label"]
-                                : undefined;
-                        }
-                    },
-                    get required() {
-                        return properties.required;
-                    },
-                    get disabled() {
-                        return properties.disabled;
-                    },
-                })}
-            >
-                <ValueMixed
-                    aria-label={properties["aria-label"]}
-                    disabled={properties.disabled}
-                    onEdit={edit}
-                />
-            </Show>
-        </div>
-    );
+    // show the input inside the field's context
+    const input = (): JSX.Element =>
+        properties.children({
+            get value() {
+                return shown();
+            },
+            get mixed() {
+                return properties.mixed;
+            },
+            onValueChange: (value) => properties.onValueChange(value),
+            get label() {
+                return isFieldset ? properties.label : undefined;
+            },
+            get "aria-label"() {
+                // label the input itself where no label shows
+                if (isInLine) {
+                    return name();
+                }
+                // label it by the field's own label, else as asked
+                else {
+                    return properties.label === undefined ? properties["aria-label"] : undefined;
+                }
+            },
+            get required() {
+                return properties.required;
+            },
+            get disabled() {
+                return properties.disabled;
+            },
+        });
 
     return (
         <ValueMarkContext value={mark}>
@@ -222,14 +246,7 @@ export function ValueField<Value>(properties: ValueFieldProperties<Value>): JSX.
                 when={properties.label !== undefined && !isFieldset && !isInLine}
                 fallback={
                     // a set draws its legend with the state, as a part without a label shows none
-                    <ValueHeadingContext value={heading}>
-                        <Show
-                            when={isFieldset && state() === "mixed" && !isEditing()}
-                            fallback={input()}
-                        >
-                            <ValueSet label={properties.label}>{input()}</ValueSet>
-                        </Show>
-                    </ValueHeadingContext>
+                    <ValueHeadingContext value={heading}>{input()}</ValueHeadingContext>
                 }
             >
                 {/* A control under its label, or beside it */}
@@ -352,12 +369,15 @@ function SchemaValueInput(
 
 /** Render the input of a text. */
 function TextInput(properties: ValueInputProperties): JSX.Element {
+    const locale = useLocale();
+
     return (
         <Input
             aria-label={properties["aria-label"]}
             aria-describedby={properties["aria-describedby"]}
             required={properties.required}
             disabled={properties.disabled}
+            placeholder={mixedOf(properties.mixed, locale)}
             value={typeof properties.value === "string" ? properties.value : ""}
             onInput={({ currentTarget }) =>
                 properties.onValueChange(

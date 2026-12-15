@@ -21,6 +21,7 @@ export function TransformInput(properties: InputProperties<Transform>): JSX.Elem
             {/* Position and rotation */}
             <FieldGroup columns={3}>
                 <DimensionInput
+                    mixed={properties.mixed}
                     aria-label={locale().render(t.context("label")`Across`)}
                     disabled={properties.disabled === true}
                     value={transform().x}
@@ -30,6 +31,7 @@ export function TransformInput(properties: InputProperties<Transform>): JSX.Elem
                     <NumberFieldInput />
                 </DimensionInput>
                 <DimensionInput
+                    mixed={properties.mixed}
                     aria-label={locale().render(t.context("label")`Down`)}
                     disabled={properties.disabled === true}
                     value={transform().y}
@@ -39,6 +41,7 @@ export function TransformInput(properties: InputProperties<Transform>): JSX.Elem
                     <NumberFieldInput />
                 </DimensionInput>
                 <NumberInput
+                    mixed={properties.mixed}
                     aria-label={locale().render(t.context("label")`Rotation`)}
                     min={-360}
                     max={360}
@@ -58,6 +61,7 @@ export function TransformInput(properties: InputProperties<Transform>): JSX.Elem
             <ValueSet label={locale().render(t.context("label")`Scale`)}>
                 <FieldGroup columns={2}>
                     <NumberInput
+                        mixed={properties.mixed}
                         aria-label={locale().render(t.context("label")`Width scale`)}
                         step={0.1}
                         disabled={properties.disabled}
@@ -68,6 +72,7 @@ export function TransformInput(properties: InputProperties<Transform>): JSX.Elem
                         <NumberFieldInput />
                     </NumberInput>
                     <NumberInput
+                        mixed={properties.mixed}
                         aria-label={locale().render(t.context("label")`Height scale`)}
                         step={0.1}
                         disabled={properties.disabled}

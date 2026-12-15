@@ -59,6 +59,7 @@ export function PositionInput(properties: InputProperties<Position>): JSX.Elemen
             {/* How it is placed */}
             <FieldGroup columns={1}>
                 <ChoiceInput
+                    mixed={properties.mixed}
                     aria-label={locale().render(t.context("label")`Placement`)}
                     required
                     disabled={properties.disabled}
@@ -72,6 +73,7 @@ export function PositionInput(properties: InputProperties<Position>): JSX.Elemen
             <FieldGroup columns={2}>
                 <div {...style.attrs(valueStyles.group)}>
                     <ChoiceInput
+                        mixed={properties.mixed}
                         aria-label={locale().render(t.context("label")`Across`)}
                         required
                         disabled={properties.disabled}
@@ -82,6 +84,7 @@ export function PositionInput(properties: InputProperties<Position>): JSX.Elemen
                         }
                     />
                     <ChoiceInput
+                        mixed={properties.mixed}
                         aria-label={locale().render(t.context("label")`Down`)}
                         required
                         disabled={properties.disabled}
@@ -152,6 +155,7 @@ function OffsetsInput(properties: {
             <Show when={pinned()}>
                 {(edge) => (
                     <DimensionInput
+                        mixed={false}
                         aria-label={name(edge().kind)}
                         disabled={properties.disabled}
                         value={edge().offset}
@@ -167,6 +171,7 @@ function OffsetsInput(properties: {
             <Show when={centered()}>
                 {(middle) => (
                     <DimensionInput
+                        mixed={false}
                         aria-label={name("center")}
                         disabled={properties.disabled}
                         value={middle().offset}
@@ -185,6 +190,7 @@ function OffsetsInput(properties: {
                 {(insets) => (
                     <>
                         <DimensionInput
+                            mixed={false}
                             aria-label={name("start")}
                             disabled={properties.disabled}
                             value={insets().start}
@@ -196,6 +202,7 @@ function OffsetsInput(properties: {
                             <NumberFieldInput />
                         </DimensionInput>
                         <DimensionInput
+                            mixed={false}
                             aria-label={name("end")}
                             disabled={properties.disabled}
                             value={insets().end}
@@ -213,6 +220,7 @@ function OffsetsInput(properties: {
                 {(scale) => (
                     <>
                         <NumberInput
+                            mixed={false}
                             aria-label={name("start")}
                             min={0}
                             max={1}
@@ -228,6 +236,7 @@ function OffsetsInput(properties: {
                             <NumberFieldInput />
                         </NumberInput>
                         <NumberInput
+                            mixed={false}
                             aria-label={name("end")}
                             min={0}
                             max={1}

@@ -92,6 +92,7 @@ function RowsInput(
     };
     const item = (value: JsonValue | undefined, change: (value: JsonValue | undefined) => void) => (
         <ValueInput
+            mixed={properties.mixed}
             type={properties.item}
             value={value}
             onValueChange={change}

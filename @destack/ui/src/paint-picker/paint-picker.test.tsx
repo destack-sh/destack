@@ -153,6 +153,7 @@ test("edit fill layers", () => {
     const [value, setValue] = createSignal<Fill[]>([white]);
     const { container } = render(() => (
         <FillStackInput
+            mixed={false}
             aria-label="Fill"
             disabled={false}
             value={value()}

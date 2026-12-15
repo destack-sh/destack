@@ -42,6 +42,7 @@ export function FilterInput(properties: InputProperties<Filter>): JSX.Element {
         <ValueSet aria-label={properties["aria-label"]} xstyle={valueStyles.grid}>
             {/* Kind */}
             <ChoiceInput
+                mixed={properties.mixed}
                 aria-label={locale().render(t.context("label")`Kind`)}
                 required
                 disabled={properties.disabled}
@@ -54,6 +55,7 @@ export function FilterInput(properties: InputProperties<Filter>): JSX.Element {
             <Show when={radius()}>
                 {(blur) => (
                     <DimensionInput
+                        mixed={properties.mixed}
                         aria-label={locale().render(t.context("label")`Radius`)}
                         units={["px", "rem"]}
                         disabled={properties.disabled === true}
@@ -65,6 +67,7 @@ export function FilterInput(properties: InputProperties<Filter>): JSX.Element {
             <Show when={angle()}>
                 {(turn) => (
                     <NumberInput
+                        mixed={properties.mixed}
                         aria-label={locale().render(t.context("label")`Angle`)}
                         format={{ style: "unit", unit: "degree", unitDisplay: "narrow" }}
                         disabled={properties.disabled}
@@ -81,6 +84,7 @@ export function FilterInput(properties: InputProperties<Filter>): JSX.Element {
             <Show when={amount()}>
                 {(scaled) => (
                     <NumberInput
+                        mixed={properties.mixed}
                         aria-label={locale().render(t.context("label")`Amount`)}
                         min={0}
                         step={0.05}
@@ -130,6 +134,7 @@ export function FilterStackInput(properties: InputProperties<Filter[]>): JSX.Ele
             >
                 {(filter, index) => (
                     <FilterInput
+                        mixed={properties.mixed}
                         aria-label={locale().render(t.context("label")`Filter ${index + 1}`)}
                         disabled={properties.disabled}
                         value={filter()}

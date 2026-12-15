@@ -810,6 +810,7 @@ function ActionCreation(properties: ActionInputsProperties): JSX.Element {
                 <Show when={icon}>
                     {(input) => (
                         <GlyphInput
+                            mixed={false}
                             type={input().type}
                             aria-label={input().title(locale())}
                             required={false}
@@ -1034,6 +1035,7 @@ function ActionChip(properties: {
                     when={isListed()}
                     fallback={
                         <ValueInput
+                            mixed={false}
                             type={input.type}
                             aria-label={input.title(locale())}
                             disabled={false}

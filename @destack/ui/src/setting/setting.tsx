@@ -253,6 +253,7 @@ export function SettingControl(properties: {
 
     return (
         <ValueInput
+            mixed={false}
             type={setting.type}
             choices={setting.choices(locale())}
             value={schema.json().parse(value())}

@@ -158,6 +158,7 @@ export const MotionField = defineComponent({
 
                         {/* How it moves between states, enters and exits */}
                         <TransitionInput
+                            mixed={false}
                             label={locale().render(t.context("label")`Transition`)}
                             aria-label={undefined}
                             disabled={properties.disabled}
@@ -220,6 +221,7 @@ export const MotionField = defineComponent({
                                     return (
                                         <>
                                             <ChoiceInput
+                                                mixed={false}
                                                 aria-label={locale().render(
                                                     t.context("label")`State`,
                                                 )}
@@ -351,6 +353,7 @@ export const MotionField = defineComponent({
                         <ValueSet label={locale().render(t.context("label")`Stagger`)}>
                             <FieldGroup columns={2}>
                                 <TimeInput
+                                    mixed={false}
                                     aria-label={locale().render(t.context("label")`Delay`)}
                                     icon="hourglass"
                                     disabled={properties.disabled}
@@ -360,6 +363,7 @@ export const MotionField = defineComponent({
                                     }
                                 />
                                 <ChoiceInput
+                                    mixed={false}
                                     aria-label={locale().render(t.context("label")`Starts from`)}
                                     required
                                     disabled={properties.disabled}

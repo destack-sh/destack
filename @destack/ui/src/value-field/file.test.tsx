@@ -32,6 +32,7 @@ function open() {
             <Form form={shown}>
                 <FilesContext value={{ collection: client, object: null }}>
                     <FileInput
+                        mixed={false}
                         type={{ kind: "json", schema: {} }}
                         aria-label="Attachment"
                         required={false}

@@ -264,6 +264,7 @@ export function FontWeightInput(properties: InputProperties<Bindable<FontWeight>
             {(weight, bind) => (
                 <InputGroup>
                     <ChoiceInput
+                        mixed={properties.mixed}
                         aria-label={properties["aria-label"]}
                         required
                         disabled={properties.disabled}
@@ -284,6 +285,7 @@ export function FontStyleInput(properties: InputProperties<FontStyle>): JSX.Elem
 
     return (
         <ChoiceInput
+            mixed={properties.mixed}
             aria-label={properties["aria-label"]}
             required
             disabled={properties.disabled}
@@ -298,6 +300,7 @@ export function FontStyleInput(properties: InputProperties<FontStyle>): JSX.Elem
 export function FontFeaturesInput(properties: InputProperties<FontFeatures>): JSX.Element {
     return (
         <TagsInput
+            mixed={properties.mixed}
             aria-label={properties["aria-label"]}
             disabled={properties.disabled}
             value={properties.value}
@@ -313,6 +316,7 @@ export function FontFeaturesInput(properties: InputProperties<FontFeatures>): JS
 export function FontVariationsInput(properties: InputProperties<FontVariations>): JSX.Element {
     return (
         <TagsInput
+            mixed={properties.mixed}
             aria-label={properties["aria-label"]}
             disabled={properties.disabled}
             value={properties.value}

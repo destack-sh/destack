@@ -41,6 +41,7 @@ export function MotionValueInput(properties: InputProperties<MotionValue>): JSX.
         case "opacity":
             return (
                 <OpacityInput
+                    mixed={properties.mixed}
                     {...input}
                     value={of("opacity").value}
                     onValueChange={(next) =>
@@ -51,6 +52,7 @@ export function MotionValueInput(properties: InputProperties<MotionValue>): JSX.
         case "transform":
             return (
                 <TransformInput
+                    mixed={properties.mixed}
                     {...input}
                     value={of("transform").value}
                     onValueChange={(next) =>
@@ -61,6 +63,7 @@ export function MotionValueInput(properties: InputProperties<MotionValue>): JSX.
         case "filters":
             return (
                 <FilterStackInput
+                    mixed={properties.mixed}
                     {...input}
                     value={of("filters").value}
                     onValueChange={(next) =>
@@ -71,6 +74,7 @@ export function MotionValueInput(properties: InputProperties<MotionValue>): JSX.
         case "shadows":
             return (
                 <ShadowStackInput
+                    mixed={properties.mixed}
                     {...input}
                     value={of("shadows").value}
                     onValueChange={(next) =>
@@ -81,6 +85,7 @@ export function MotionValueInput(properties: InputProperties<MotionValue>): JSX.
         case "corners":
             return (
                 <CornersInput
+                    mixed={properties.mixed}
                     {...input}
                     value={of("corners").value}
                     onValueChange={(next) =>
@@ -91,6 +96,7 @@ export function MotionValueInput(properties: InputProperties<MotionValue>): JSX.
         case "background":
             return (
                 <ColorInput
+                    mixed={properties.mixed}
                     {...input}
                     value={of("background").value}
                     onValueChange={(next) =>
@@ -101,6 +107,7 @@ export function MotionValueInput(properties: InputProperties<MotionValue>): JSX.
         case "color":
             return (
                 <ColorInput
+                    mixed={properties.mixed}
                     {...input}
                     value={of("color").value}
                     onValueChange={(next) =>
@@ -111,6 +118,7 @@ export function MotionValueInput(properties: InputProperties<MotionValue>): JSX.
         case "width":
             return (
                 <SizingInput
+                    mixed={properties.mixed}
                     {...input}
                     value={of("width").value}
                     onValueChange={(next) =>
@@ -121,6 +129,7 @@ export function MotionValueInput(properties: InputProperties<MotionValue>): JSX.
         case "height":
             return (
                 <SizingInput
+                    mixed={properties.mixed}
                     {...input}
                     value={of("height").value}
                     onValueChange={(next) =>

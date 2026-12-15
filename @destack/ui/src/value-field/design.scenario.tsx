@@ -27,7 +27,6 @@ import {
     FilterStackInput,
     type InputProperties,
     LayoutInput,
-    MIXED,
     OpacityInput,
     OverflowInput,
     PositionInput,
@@ -37,7 +36,7 @@ import {
     TextFormatInput,
     TransformInput,
     TypographyInput,
-    sharedValue,
+    Shared,
     ValueField,
     type ValueLayout,
 } from "./index.ts";
@@ -133,11 +132,13 @@ function DesignPanel(properties: {
             ),
         );
 
-    // read a value the objects share by its schema, else the mark of mixed values
+    // read the shared value by its schema
+    const isAlike = (name: string): boolean =>
+        Shared.isAlike(objects().map((object) => object[name]));
     const read = <Value,>(name: string, definition: schema.Schema<Value>) => {
-        const shared = sharedValue(objects().map((object) => object[name]));
+        const value = objects()[0]?.[name];
 
-        return shared === MIXED || shared === undefined ? shared : definition.parse(shared);
+        return isAlike(name) && value !== undefined ? definition.parse(value) : undefined;
     };
 
     // render a value's field under its label, its input given
@@ -152,6 +153,7 @@ function DesignPanel(properties: {
             label={locale().render(label)}
             layout={layout}
             value={read(name, definition)}
+            mixed={!isAlike(name)}
             onValueChange={(value) => give(name, value)}
             onReset={() => give(name, undefined)}
         >

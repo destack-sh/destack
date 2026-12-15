@@ -150,6 +150,7 @@ export function AnimationField(properties: {
             <Field orientation="horizontal">
                 <FieldLabel>{locale().render(t.context("label")`Duration`)}</FieldLabel>
                 <TimeInput
+                    mixed={false}
                     aria-label={locale().render(t.context("label")`Duration`)}
                     icon="timer"
                     disabled={properties.disabled}
@@ -160,6 +161,7 @@ export function AnimationField(properties: {
             <Field orientation="horizontal">
                 <FieldLabel>{locale().render(t.context("label")`Delay`)}</FieldLabel>
                 <TimeInput
+                    mixed={false}
                     aria-label={locale().render(t.context("label")`Delay`)}
                     icon="hourglass"
                     disabled={properties.disabled}
@@ -171,6 +173,7 @@ export function AnimationField(properties: {
                 <FieldLabel>{locale().render(t.context("label")`Iterations`)}</FieldLabel>
                 <div {...style.attrs(styles.iterations)}>
                     <NumberInput
+                        mixed={false}
                         aria-label={locale().render(t.context("label")`Iterations`)}
                         min={1}
                         step={1}
@@ -201,6 +204,7 @@ export function AnimationField(properties: {
                 </div>
             </Field>
             <ValueField
+                mixed={false}
                 label={locale().render(t.context("label")`Direction`)}
                 orientation="horizontal"
                 required
@@ -217,6 +221,7 @@ export function AnimationField(properties: {
                 )}
             </ValueField>
             <ValueField
+                mixed={false}
                 label={locale().render(t.context("label")`Fill`)}
                 orientation="horizontal"
                 required
@@ -237,6 +242,7 @@ export function AnimationField(properties: {
 
             {/* What its progress follows: time, a scroll, or the element's view */}
             <ValueField
+                mixed={false}
                 label={locale().render(t.context("label")`Timeline`)}
                 orientation="horizontal"
                 required
@@ -256,6 +262,7 @@ export function AnimationField(properties: {
                 {(timeline) => (
                     <>
                         <ValueField
+                            mixed={false}
                             label={locale().render(t.context("label")`Axis`)}
                             orientation="horizontal"
                             required
@@ -274,6 +281,7 @@ export function AnimationField(properties: {
                             )}
                         </ValueField>
                         <ValueField
+                            mixed={false}
                             label={locale().render(t.context("label")`Scroller`)}
                             orientation="horizontal"
                             required
@@ -376,6 +384,7 @@ function RangeOffsetInput(properties: {
             <FieldLabel>{locale().render(properties.label)}</FieldLabel>
             <ValueSet xstyle={styles.range}>
                 <ChoiceInput
+                    mixed={false}
                     aria-label={locale().render(properties.label)}
                     required
                     disabled={properties.disabled}
@@ -389,6 +398,7 @@ function RangeOffsetInput(properties: {
                     }
                 />
                 <NumberInput
+                    mixed={false}
                     aria-label={locale().render(properties.offsetLabel)}
                     disabled={properties.disabled}
                     value={properties.value.percent}

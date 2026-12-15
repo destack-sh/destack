@@ -222,6 +222,7 @@ export function FillStackInput(properties: InputProperties<Fill[]>): JSX.Element
                         >
                             {(color) => (
                                 <ColorInput
+                                    mixed={properties.mixed}
                                     aria-label={label()}
                                     disabled={isDisabled()}
                                     value={color()}

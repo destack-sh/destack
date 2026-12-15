@@ -86,6 +86,7 @@ export function TypographyInput(properties: InputProperties<Bindable<Typography>
                                 {/* Fonts */}
                                 <FieldGroup columns={1}>
                                     <FontFamilyInput
+                                        mixed={properties.mixed}
                                         aria-label={locale().render(
                                             t.context("label")`Font family`,
                                         )}
@@ -98,12 +99,14 @@ export function TypographyInput(properties: InputProperties<Bindable<Typography>
                                 {/* Weight and size */}
                                 <FieldGroup columns={2}>
                                     <FontWeightInput
+                                        mixed={properties.mixed}
                                         aria-label={locale().render(t.context("label")`Weight`)}
                                         value={shown().fontWeight}
                                         disabled={properties.disabled}
                                         onValueChange={(fontWeight) => change({ fontWeight })}
                                     />
                                     <DimensionInput
+                                        mixed={properties.mixed}
                                         aria-label={locale().render(t.context("label")`Size`)}
                                         units={["px", "rem", "em"]}
                                         disabled={properties.disabled}
@@ -120,6 +123,7 @@ export function TypographyInput(properties: InputProperties<Bindable<Typography>
                                 {/* Line height and letter spacing */}
                                 <FieldGroup columns={2}>
                                     <NumberInput
+                                        mixed={properties.mixed}
                                         aria-label={locale().render(
                                             t.context("label")`Line height`,
                                         )}
@@ -136,6 +140,7 @@ export function TypographyInput(properties: InputProperties<Bindable<Typography>
                                         <NumberFieldInput />
                                     </NumberInput>
                                     <DimensionInput
+                                        mixed={properties.mixed}
                                         aria-label={locale().render(
                                             t.context("label")`Letter spacing`,
                                         )}

@@ -674,6 +674,7 @@ export function FilterEditor(properties: {
                             <Show when={entered()}>
                                 {(type) => (
                                     <ValueInput
+                                        mixed={false}
                                         aria-label={labelOf(place, title() ?? "")}
                                         disabled={undefined}
                                         type={type()}

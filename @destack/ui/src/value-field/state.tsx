@@ -5,7 +5,6 @@ import * as style from "@destack/style";
 import { color, space } from "@destack/theme/tokens.stylex";
 import { type Accessor, createContext, type JSX, Show, useContext, useLocale } from "@destack/view";
 import { Button } from "../button/index.ts";
-import { useFieldState } from "../field/state.ts";
 import { FieldLabel } from "../field/field.tsx";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../tooltip/index.ts";
 
@@ -30,11 +29,6 @@ export const stateStyles = style.create({
         textOverflow: "ellipsis",
         whiteSpace: "nowrap",
         unicodeBidi: "plaintext",
-    },
-    mixed: {
-        width: "100%",
-        justifyContent: "flex-start",
-        color: color.mutedForeground,
     },
 });
 
@@ -126,34 +120,6 @@ export function ValueReset(properties: {
             onClick={() => properties.onReset()}
         >
             <Icon icon="rotate-ccw" />
-        </Button>
-    );
-}
-
-/** Render the mark of values several objects hold apart, which a press turns into the input. */
-export function ValueMixed(properties: {
-    /** What the value is called, where no field's label says so. */
-    readonly "aria-label"?: string | undefined;
-    /** Whether it takes no input. */
-    readonly disabled: boolean | undefined;
-    /** Start editing every object's value at once. */
-    readonly onEdit: () => void;
-}): JSX.Element {
-    // take the field's id, so its label names the mark as it names the input after it
-    const locale = useLocale();
-    const field = useFieldState();
-
-    return (
-        <Button
-            variant="outline"
-            id={field?.id}
-            aria-label={properties["aria-label"]}
-            aria-describedby={field?.attributes()["aria-describedby"]}
-            disabled={properties.disabled}
-            xstyle={stateStyles.mixed}
-            onClick={() => properties.onEdit()}
-        >
-            {locale().render(t.context("option")`Mixed`)}
         </Button>
     );
 }

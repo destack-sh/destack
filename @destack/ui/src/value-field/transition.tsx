@@ -42,6 +42,7 @@ export function TransitionInput(properties: InputProperties<Transition>): JSX.El
                     {/* How long it takes and waits */}
                     <FieldGroup columns={2}>
                         <TimeInput
+                            mixed={properties.mixed}
                             aria-label={locale().render(t.context("label")`Duration`)}
                             icon="timer"
                             disabled={properties.disabled}
@@ -49,6 +50,7 @@ export function TransitionInput(properties: InputProperties<Transition>): JSX.El
                             onValueChange={(duration) => change({ duration })}
                         />
                         <TimeInput
+                            mixed={properties.mixed}
                             aria-label={locale().render(t.context("label")`Delay`)}
                             icon="hourglass"
                             disabled={properties.disabled}

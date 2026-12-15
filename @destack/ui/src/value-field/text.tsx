@@ -92,6 +92,7 @@ export function TextFormatInput(properties: InputProperties<TextFormat>): JSX.El
                         <FieldSizeContext value="sm">
                             <FieldGroup>
                                 <ValueField
+                                    mixed={false}
                                     label={locale().render(t.context("label")`Wrap`)}
                                     required
                                     disabled={properties.disabled}
@@ -111,6 +112,7 @@ export function TextFormatInput(properties: InputProperties<TextFormat>): JSX.El
                                     )}
                                 </ValueField>
                                 <ValueField
+                                    mixed={false}
                                     label={locale().render(t.context("label")`Truncation`)}
                                     required
                                     disabled={properties.disabled}
@@ -138,6 +140,7 @@ export function TextFormatInput(properties: InputProperties<TextFormat>): JSX.El
                                     {(count) => (
                                         <FieldGroup columns={2}>
                                             <NumberInput
+                                                mixed={properties.mixed}
                                                 aria-label={locale().render(
                                                     t.context("label")`Lines`,
                                                 )}
@@ -168,6 +171,7 @@ export function TextFormatInput(properties: InputProperties<TextFormat>): JSX.El
             {/* Alignment */}
             <FieldGroup columns={1}>
                 <ChoiceInput
+                    mixed={properties.mixed}
                     aria-label={locale().render(t.context("label")`Align`)}
                     required
                     disabled={properties.disabled}
@@ -180,6 +184,7 @@ export function TextFormatInput(properties: InputProperties<TextFormat>): JSX.El
             {/* Case and decoration */}
             <FieldGroup columns={2}>
                 <ChoiceInput
+                    mixed={properties.mixed}
                     aria-label={locale().render(t.context("label")`Case`)}
                     required
                     disabled={properties.disabled}
@@ -188,6 +193,7 @@ export function TextFormatInput(properties: InputProperties<TextFormat>): JSX.El
                     onValueChange={(next) => change({ case: TextCase.parse(next) })}
                 />
                 <ChoiceInput
+                    mixed={properties.mixed}
                     aria-label={locale().render(t.context("label")`Decoration`)}
                     required
                     disabled={properties.disabled}
@@ -225,12 +231,14 @@ export function TextStrokeInput(properties: InputProperties<TextStroke>): JSX.El
             {(current) => (
                 <ValueSet aria-label={properties["aria-label"]} xstyle={valueStyles.row}>
                     <ColorInput
+                        mixed={properties.mixed}
                         aria-label={locale().render(t.context("label")`Color`)}
                         disabled={properties.disabled}
                         value={current().color}
                         onValueChange={(color) => change({ color })}
                     />
                     <DimensionInput
+                        mixed={properties.mixed}
                         aria-label={locale().render(t.context("label")`Width`)}
                         units={["px", "em"]}
                         disabled={properties.disabled === true}

@@ -8,7 +8,7 @@ import { ChoiceIcon } from "../choice-icon/index.ts";
 import { ValueLine } from "./line.tsx";
 import { useFieldSize } from "../field/index.ts";
 import { ToggleGroup, ToggleGroupItem } from "../toggle-group/index.ts";
-import { ChoiceInput, keyOf, SEGMENTS } from "./input.tsx";
+import { ChoiceInput, keyOf, type Mixed, SEGMENTS } from "./input.tsx";
 import { ValueField, ValueInput, type ValueInputProperties } from "./value-field.tsx";
 
 /** Render the input of a struct: each member's input under its title. */
@@ -20,6 +20,7 @@ export function StructInput(
             <MembersInput
                 members={properties.type.members}
                 value={objectOf(properties.value)}
+                mixed={properties.mixed}
                 disabled={properties.disabled}
                 onValueChange={properties.onValueChange}
             />
@@ -46,6 +47,7 @@ export function VariantInput(
                 <KindInput
                     kinds={properties.type.kinds.map((each) => Choice.of(each, locale()))}
                     value={kind()?.value}
+                    isMixed={properties.mixed === true}
                     disabled={properties.disabled}
                     onValueChange={choose}
                 />
@@ -57,6 +59,7 @@ export function VariantInput(
                     <MembersInput
                         members={chosen().members}
                         value={value()}
+                        mixed={properties.mixed}
                         disabled={properties.disabled}
                         onValueChange={properties.onValueChange}
                     />
@@ -72,6 +75,8 @@ function KindInput(properties: {
     readonly kinds: readonly Choice[];
     /** The kind given, none while none is. */
     readonly value: JsonValue | undefined;
+    /** Whether the objects it edits are of different kinds. */
+    readonly isMixed: boolean;
     /** Whether it takes no input. */
     readonly disabled: boolean | undefined;
     /** Handle another kind being chosen. */
@@ -93,6 +98,7 @@ function KindInput(properties: {
                     disabled={properties.disabled}
                     choices={properties.kinds}
                     value={properties.value}
+                    mixed={properties.isMixed}
                     onValueChange={properties.onValueChange}
                 />
             }
@@ -125,6 +131,8 @@ function MembersInput(properties: {
     readonly members: readonly ActionInput[];
     /** The object the members are keys of. */
     readonly value: JsonObject;
+    /** Where the values of the objects it edits differ. */
+    readonly mixed: Mixed;
     /** Whether it takes no input. */
     readonly disabled: boolean | undefined;
     /** Handle the object changing. */
@@ -153,6 +161,7 @@ function MembersInput(properties: {
                             <MemberInput
                                 member={present(line[0], "a line's member")}
                                 value={properties.value}
+                                mixed={properties.mixed}
                                 disabled={properties.disabled}
                                 change={change}
                             />
@@ -164,6 +173,7 @@ function MembersInput(properties: {
                                     <MemberInput
                                         member={member}
                                         value={properties.value}
+                                        mixed={properties.mixed}
                                         disabled={properties.disabled}
                                         change={change}
                                     />
@@ -183,6 +193,8 @@ interface MemberProperties {
     readonly member: ActionInput;
     /** The object the member is a key of. */
     readonly value: JsonObject;
+    /** Where the values of the objects it edits differ. */
+    readonly mixed: Mixed;
     /** Whether it takes no input. */
     readonly disabled: boolean | undefined;
     /** Set the member's key, or take it out to give none. */
@@ -198,6 +210,7 @@ function MemberInput(properties: MemberProperties): JSX.Element {
             label={properties.member.title(locale())}
             icon={properties.member.icon}
             value={properties.value[properties.member.name] ?? undefined}
+            mixed={memberOf(properties.mixed, properties.member.name)}
             inherited={properties.member.default}
             onValueChange={(next) => properties.change(properties.member.name, next)}
             onReset={
@@ -211,6 +224,11 @@ function MemberInput(properties: MemberProperties): JSX.Element {
             {(field) => <ValueInput {...field} type={properties.member.type} />}
         </ValueField>
     );
+}
+
+/** Read where a member's values differ: everywhere where the whole differs, else by its name. */
+function memberOf(mixed: Mixed, name: string): Mixed {
+    return typeof mixed === "boolean" ? mixed : (mixed[name] ?? false);
 }
 
 /** Read a value as an object of members, an empty one while none is given. */

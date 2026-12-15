@@ -2,7 +2,7 @@ import type { ActionInput } from "@destack/object";
 import type { JsonValue } from "@destack/schema";
 import { type JSX, useLocale } from "@destack/view";
 import type { FieldOrientation } from "../field/index.ts";
-import { type InputProperties, type MIXED, ValueField } from "../value-field/index.ts";
+import { type InputProperties, ValueField } from "../value-field/index.ts";
 
 /** The properties of an input's field. */
 export interface ActionInputFieldProperties {
@@ -10,8 +10,8 @@ export interface ActionInputFieldProperties {
     readonly input: ActionInput;
     /** Whether the label sits above the field or beside it, above by default. */
     readonly orientation?: FieldOrientation | undefined;
-    /** The value given, none to leave the default in force, or mixed across objects. */
-    readonly value: JsonValue | undefined | typeof MIXED;
+    /** The value given, none to leave the default in force. */
+    readonly value: JsonValue | undefined;
     /** Handle a person giving a value, undefined to give none. */
     readonly onValueChange: (value: JsonValue | undefined) => void;
     /** Render the input of the value, such as a value input of the input's type. */
@@ -32,6 +32,7 @@ export function ActionInputField(properties: ActionInputFieldProperties): JSX.El
 
     return (
         <ValueField<JsonValue | undefined>
+            mixed={false}
             label={label()}
             icon={input().icon}
             description={description()}

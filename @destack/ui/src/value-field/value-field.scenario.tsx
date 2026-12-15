@@ -68,6 +68,7 @@ export const valueFieldKinds = defineScenario({
                 <Field>
                     <FieldLabel>Title</FieldLabel>
                     <ValueInput
+                        mixed={false}
                         aria-label={undefined}
                         type={{ kind: "text", form: "plain" }}
                         {...of("title")}
@@ -76,6 +77,7 @@ export const valueFieldKinds = defineScenario({
                 <Field>
                     <FieldLabel>Share</FieldLabel>
                     <ValueInput
+                        mixed={false}
                         aria-label={undefined}
                         type={{
                             kind: "number",
@@ -90,6 +92,7 @@ export const valueFieldKinds = defineScenario({
                 <Field orientation="horizontal">
                     <FieldLabel>Pinned</FieldLabel>
                     <ValueInput
+                        mixed={false}
                         aria-label={undefined}
                         type={{ kind: "boolean" }}
                         {...of("pinned")}
@@ -98,6 +101,7 @@ export const valueFieldKinds = defineScenario({
                 <Field>
                     <FieldLabel>Due</FieldLabel>
                     <ValueInput
+                        mixed={false}
                         aria-label={undefined}
                         type={{ kind: "time", unit: "millisecond", precision: "minute" }}
                         {...of("due")}
@@ -106,6 +110,7 @@ export const valueFieldKinds = defineScenario({
                 <Field>
                     <FieldLabel>State</FieldLabel>
                     <ValueInput
+                        mixed={false}
                         aria-label={undefined}
                         type={{
                             kind: "choice",
@@ -122,6 +127,7 @@ export const valueFieldKinds = defineScenario({
                 <Field>
                     <FieldLabel>Person</FieldLabel>
                     <ValueInput
+                        mixed={false}
                         aria-label={undefined}
                         type={{ kind: "person" }}
                         choices={PEOPLE}
@@ -189,6 +195,7 @@ export const valueFieldStructure = defineScenario({
                     return (
                         <>
                             <ValueField<JsonValue | undefined>
+                                mixed={false}
                                 label={input.title(locale())}
                                 value={given()[name]}
                                 onValueChange={(value) =>
@@ -250,6 +257,7 @@ export const valueFieldPaints = defineScenario({
         return (
             <div {...style.attrs(styles.form)}>
                 <ValueField
+                    mixed={false}
                     label="Label"
                     disabled={properties.disabled}
                     value={label()}
@@ -259,6 +267,7 @@ export const valueFieldPaints = defineScenario({
                     {(input) => <ColorInput {...input} />}
                 </ValueField>
                 <ValueField
+                    mixed={false}
                     label="Palette"
                     disabled={properties.disabled}
                     value={palette()}
@@ -268,6 +277,7 @@ export const valueFieldPaints = defineScenario({
                     {(input) => <PaletteInput {...input} minItems={2} maxItems={5} />}
                 </ValueField>
                 <ValueField
+                    mixed={false}
                     label="Card"
                     disabled={properties.disabled}
                     value={card()}
@@ -277,6 +287,7 @@ export const valueFieldPaints = defineScenario({
                     {(input) => <PaintInput {...input} />}
                 </ValueField>
                 <ValueField
+                    mixed={false}
                     label="Background"
                     layout="fieldset"
                     disabled={properties.disabled}
@@ -326,6 +337,7 @@ export const valueFieldPlan = defineScenario({
         return (
             <div {...style.attrs(styles.form)}>
                 <ValueField
+                    mixed={false}
                     label="Dates"
                     disabled={properties.disabled}
                     value={dates()}
@@ -335,6 +347,7 @@ export const valueFieldPlan = defineScenario({
                     {(input) => <DateRangeInput {...input} />}
                 </ValueField>
                 <ValueField
+                    mixed={false}
                     label="Estimate"
                     disabled={properties.disabled}
                     value={estimate()}
@@ -344,6 +357,7 @@ export const valueFieldPlan = defineScenario({
                     {(input) => <DurationInput {...input} />}
                 </ValueField>
                 <ValueField
+                    mixed={false}
                     label="Review"
                     disabled={properties.disabled}
                     value={review()}
@@ -353,6 +367,7 @@ export const valueFieldPlan = defineScenario({
                     {(input) => <RecurrenceInput {...input} />}
                 </ValueField>
                 <ValueField
+                    mixed={false}
                     label="Budget"
                     disabled={properties.disabled}
                     value={budget()}
@@ -362,6 +377,7 @@ export const valueFieldPlan = defineScenario({
                     {(input) => <MoneyInput {...input} />}
                 </ValueField>
                 <ValueField
+                    mixed={false}
                     label="Priority"
                     disabled={properties.disabled}
                     value={priority()}
@@ -371,6 +387,7 @@ export const valueFieldPlan = defineScenario({
                     {(input) => <RatingInput {...input} most={5} />}
                 </ValueField>
                 <ValueField<string | undefined>
+                    mixed={false}
                     label="Brief"
                     disabled={properties.disabled}
                     value={brief()}

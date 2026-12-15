@@ -13,6 +13,7 @@ export function OverflowInput(properties: InputProperties<Overflow>): JSX.Elemen
 
     return (
         <ChoiceInput
+            mixed={properties.mixed}
             aria-label={properties["aria-label"]}
             required
             disabled={properties.disabled}

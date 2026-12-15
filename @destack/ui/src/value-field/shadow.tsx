@@ -66,6 +66,7 @@ export function ShadowInput(properties: InputProperties<Shadow>): JSX.Element {
             {/* Color, and whether it falls inside */}
             <div {...style.attrs(valueStyles.row)}>
                 <ColorInput
+                    mixed={properties.mixed}
                     aria-label={locale().render(t.context("label")`Color`)}
                     disabled={properties.disabled}
                     value={shadow().color}
@@ -86,6 +87,7 @@ export function ShadowInput(properties: InputProperties<Shadow>): JSX.Element {
                 <For each={SHADOW_LENGTHS}>
                     {([key, label]) => (
                         <DimensionInput
+                            mixed={properties.mixed}
                             aria-label={locale().render(label)}
                             units={["px", "rem"]}
                             disabled={properties.disabled === true}
@@ -118,6 +120,7 @@ export function ShadowStackInput(properties: InputProperties<Bindable<Shadow[]>>
         >
             {(shadows, bind) => (
                 <ShadowList
+                    mixed={properties.mixed}
                     label={properties.label}
                     aria-label={properties["aria-label"]}
                     disabled={properties.disabled}
@@ -191,6 +194,7 @@ function ShadowList(
                                 />
                                 <PopoverContent aria-label={label()} xstyle={styles.popover}>
                                     <ShadowInput
+                                        mixed={properties.mixed}
                                         aria-label={locale().render(
                                             t.context("label")`Shadow ${index + 1}`,
                                         )}
@@ -205,6 +209,7 @@ function ShadowList(
 
                             {/* Outside the box, or inside it */}
                             <ChoiceInput
+                                mixed={properties.mixed}
                                 aria-label={locale().render(t.context("label")`Kind`)}
                                 required
                                 disabled={properties.disabled}

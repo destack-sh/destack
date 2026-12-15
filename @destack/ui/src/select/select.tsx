@@ -53,10 +53,15 @@ const SELECT_VARIANTS = {
 
 /** The styles of a select, its picker and its options. */
 const styles = style.create({
+    // mute the placeholder option
     select: {
         width: "fit-content",
         height: size[2],
         whiteSpace: "nowrap",
+        color: {
+            default: null,
+            ":has(option[data-slot=select-placeholder]:checked)": color.mutedForeground,
+        },
         cursor: { default: "pointer", ":disabled": "not-allowed" },
     },
     sm: {
@@ -96,10 +101,7 @@ const styles = style.create({
             ":hover": { default: null, [media.hover]: color.hover },
             ":focus": color.selected,
         },
-        color: {
-            default: "inherit",
-            ":focus": color.foreground,
-        },
+        color: color.foreground,
         outlineStyle: "none",
         cursor: { default: "default", ":disabled": "not-allowed" },
         "::checkmark": {

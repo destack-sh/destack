@@ -52,6 +52,7 @@ export function StrokeInput(properties: InputProperties<Stroke>): JSX.Element {
                     {/* Color */}
                     <FieldGroup columns={1}>
                         <ColorInput
+                            mixed={properties.mixed}
                             aria-label={locale().render(t.context("label")`Color`)}
                             disabled={properties.disabled}
                             value={current().color}
@@ -62,6 +63,7 @@ export function StrokeInput(properties: InputProperties<Stroke>): JSX.Element {
                     {/* Where it runs, and its weight */}
                     <FieldGroup columns={2}>
                         <ChoiceInput
+                            mixed={properties.mixed}
                             aria-label={locale().render(t.context("label")`Position`)}
                             required
                             disabled={properties.disabled}
@@ -70,6 +72,7 @@ export function StrokeInput(properties: InputProperties<Stroke>): JSX.Element {
                             onValueChange={(next) => change({ align: StrokeAlign.parse(next) })}
                         />
                         <DimensionInput
+                            mixed={properties.mixed}
                             aria-label={locale().render(t.context("label")`Weight`)}
                             disabled={properties.disabled === true}
                             value={current().width}
@@ -85,6 +88,7 @@ export function StrokeInput(properties: InputProperties<Stroke>): JSX.Element {
                     {/* How it is drawn */}
                     <FieldGroup columns={1}>
                         <ChoiceInput
+                            mixed={properties.mixed}
                             aria-label={locale().render(t.context("label")`Style`)}
                             required
                             disabled={properties.disabled}

@@ -894,7 +894,7 @@ Each field takes one kind of value.
 | Field         | What it takes                                                           |
 | ------------- | ----------------------------------------------------------------------- |
 | `NumberField` | a number, as people of the language write it                            |
-| `ValueField`  | any input, with its state, a reset and a mark for mixed values          |
+| `ValueField`  | any input, with its state, a reset, and mixed values shown in the input |
 | `ValueInput`  | any kind an action asks for, such as `PaintInput` or `ShadowStackInput` |
 
 A `NumberField` sets a zoom with its buttons, and a `ValueField` takes a rating by its stars.
@@ -945,6 +945,7 @@ export function Priority(properties: {
         <ValueField
             label="Priority"
             value={properties.value}
+            mixed={false}
             onValueChange={properties.onValueChange}
         >
             {(input) => <RatingInput {...input} most={5} />}
@@ -956,17 +957,11 @@ export function Priority(properties: {
 ### Edit a selection
 
 A small `FieldGroup` lays out the fields densely.
-Each `ValueField` shows its label, its inherited value while unset, a reset, and a mark where the selected objects differ.
+Each `ValueField` shows its label, its inherited value while unset, a reset, and "Mixed" in its input where the selected objects differ.
 
 ```tsx
 import { FieldGroup, FieldLegend, FieldSet, FieldSizeContext } from "@destack/ui/field";
-import {
-    CornersInput,
-    MIXED,
-    OpacityInput,
-    sharedValue,
-    ValueField,
-} from "@destack/ui/value-field";
+import { CornersInput, OpacityInput, Shared, ValueField } from "@destack/ui/value-field";
 import { Corners, Opacity } from "@destack/style";
 import type { JsonObject, JsonValue, schema } from "@destack/schema";
 import { createSignal } from "@destack/view";
@@ -974,10 +969,11 @@ import { createSignal } from "@destack/view";
 /** Edit the corners and opacity of the shapes selected. */
 export function Appearance(properties: { readonly shapes: readonly JsonObject[] }) {
     const [shapes, setShapes] = createSignal(properties.shapes);
+    const isAlike = (name: string) => Shared.isAlike(shapes().map((shape) => shape[name]));
     const read = <Value,>(name: string, definition: schema.Schema<Value>) => {
-        const shared = sharedValue(shapes().map((shape) => shape[name]));
+        const value = shapes()[0]?.[name];
 
-        return shared === MIXED || shared === undefined ? shared : definition.parse(shared);
+        return isAlike(name) && value !== undefined ? definition.parse(value) : undefined;
     };
     const give =
         (name: string) =>
@@ -997,6 +993,7 @@ export function Appearance(properties: { readonly shapes: readonly JsonObject[] 
                         label="Opacity"
                         layout="fieldset"
                         value={read("opacity", Opacity)}
+                        mixed={!isAlike("opacity")}
                         inherited={Opacity.initial}
                         onValueChange={give("opacity")}
                         onReset={() => give("opacity")(undefined)}
@@ -1007,6 +1004,7 @@ export function Appearance(properties: { readonly shapes: readonly JsonObject[] 
                         label="Corners"
                         layout="fieldset"
                         value={read("corners", Corners)}
+                        mixed={!isAlike("corners")}
                         inherited={Corners.initial}
                         onValueChange={give("corners")}
                         onReset={() => give("corners")(undefined)}

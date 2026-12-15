@@ -164,6 +164,7 @@ function TimingFieldBody(
             {/* Kind, then how it eases over its time, an own curve edited on a plot */}
             <FieldGroup columns={1}>
                 <ChoiceInput
+                    mixed={false}
                     aria-label={locale().render(t.context("label")`Kind`)}
                     required
                     disabled={properties.disabled}
@@ -211,6 +212,7 @@ function TimingFieldBody(
             <Show when={curve()}>
                 {(current) => (
                     <CubicBezierInput
+                        mixed={false}
                         aria-label={locale().render(t.context("label")`Easing`)}
                         disabled={properties.disabled}
                         value={current()}
@@ -224,6 +226,7 @@ function TimingFieldBody(
                 {(current) => (
                     <FieldGroup columns={2}>
                         <NumberInput
+                            mixed={false}
                             aria-label={locale().render(t.context("label")`Steps`)}
                             min={1}
                             step={1}
@@ -239,6 +242,7 @@ function TimingFieldBody(
                             <NumberFieldInput />
                         </NumberInput>
                         <ChoiceInput
+                            mixed={false}
                             aria-label={locale().render(t.context("label")`Jump`)}
                             required
                             disabled={properties.disabled}
@@ -260,6 +264,7 @@ function TimingFieldBody(
                 {(current) => (
                     <FieldGroup columns={2}>
                         <TimeInput
+                            mixed={false}
                             aria-label={locale().render(t.context("label")`Duration`)}
                             icon="timer"
                             disabled={properties.disabled}
@@ -271,6 +276,7 @@ function TimingFieldBody(
                             }}
                         />
                         <NumberInput
+                            mixed={false}
                             aria-label={locale().render(t.context("label")`Bounce`)}
                             min={0}
                             max={1}

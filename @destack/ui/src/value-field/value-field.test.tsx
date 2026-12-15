@@ -25,8 +25,8 @@ import {
     FilterStackInput,
     FontFeaturesInput,
     type InputProperties,
+    type Mixed,
     LayoutInput,
-    MIXED,
     MoneyInput,
     NumberInput,
     PaletteInput,
@@ -35,7 +35,7 @@ import {
     ShadowStackInput,
     SizeInput,
     StrokeInput,
-    sharedValue,
+    Shared,
     TextFormatInput,
     TransitionInput,
     TypographyInput,
@@ -53,6 +53,7 @@ function draw<Value extends JsonValue | undefined>(
     const [shown, show] = createSignal<{ readonly value: Value | undefined }>({ value: start });
     const { container } = render(() => (
         <Input
+            mixed={false}
             aria-label={undefined}
             disabled={false}
             value={shown().value}
@@ -562,38 +563,89 @@ test("reset to inherited", () => {
     ]);
 });
 
-test("edit mixed values", () => {
-    // press the mark, which the label names and which hands the focus to the input
+test("show mixed values in their input", () => {
+    // show mixed values as a placeholder, then type one
     const { container, given, type } = drawLabelled<JsonValue | undefined>(
-        { label: "Title", start: MIXED, inherited: undefined },
+        { label: "Title", start: undefined, mixed: true, inherited: "Sea" },
         (input) => <ValueInput {...input} type={{ kind: "text", form: "plain" }} />,
     );
-    const mark = present(
-        [...container.querySelectorAll("button")].find((button) => nameOf(button) === "Mixed"),
-        "the mark of mixed values",
-    );
+    const input = present(container.querySelector("input"), "the input");
     const label = container.querySelector("label")?.getAttribute("for");
-    const before = { text: mark.textContent, isNamed: label === mark.id };
-    mark.click();
-    flush();
-    const isFocused = document.activeElement === container.querySelector("input");
+    const before = {
+        value: input.value,
+        placeholder: input.placeholder,
+        isNamed: label === input.id,
+        state: container.querySelector("[data-state]")?.getAttribute("data-state"),
+    };
     type("Lake");
 
-    expect([before, isFocused, given]).toEqual([{ text: "Mixed", isNamed: true }, true, ["Lake"]]);
+    expect([before, given]).toEqual([
+        { value: "", placeholder: "Mixed", isNamed: true, state: "mixed" },
+        ["Lake"],
+    ]);
 });
 
-test("share equal values", () => {
+test("share alike values by member", () => {
+    // a point, and a shape that is a box or a line
+    const number: ActionType = { kind: "number" };
+    const point: ActionType = {
+        kind: "struct",
+        members: [member("x", number), member("y", number)],
+    };
+    const shape: ActionType = {
+        kind: "variant",
+        tag: "kind",
+        kinds: [
+            { value: "box", title: "Box", members: [member("width", number)] },
+            { value: "line", title: "Line", members: [member("end", point)] },
+        ],
+    };
+
     expect(
         [
-            [
-                { x: 1, y: 2 },
-                { y: 2, x: 1 },
-            ],
-            [undefined, undefined],
-            [1, 2],
-            [undefined, 1],
-        ].map((values) => sharedValue(values)),
-    ).toEqual([{ x: 1, y: 2 }, undefined, MIXED, MIXED]);
+            Shared.of(
+                [
+                    { x: 1, y: 2 },
+                    { y: 2, x: 1 },
+                ],
+                point,
+            ),
+            Shared.of([undefined, undefined], number),
+            Shared.of([1, 2], number),
+            Shared.of([undefined, 1], number),
+            Shared.of(
+                [
+                    { x: 1, y: 2 },
+                    { x: 3, y: 2 },
+                ],
+                point,
+            ),
+            Shared.of([{ x: 1, y: 2 }, undefined], point),
+            Shared.of(
+                [
+                    { kind: "line", end: { x: 1, y: 2 } },
+                    { kind: "line", end: { x: 1, y: 3 } },
+                ],
+                shape,
+            ),
+            Shared.of(
+                [
+                    { kind: "box", width: 1 },
+                    { kind: "line", end: { x: 1, y: 2 } },
+                ],
+                shape,
+            ),
+        ].map(({ value, mixed }) => ({ value, mixed })),
+    ).toEqual([
+        { value: { x: 1, y: 2 }, mixed: false },
+        { value: undefined, mixed: false },
+        { value: undefined, mixed: true },
+        { value: undefined, mixed: true },
+        { value: { y: 2 }, mixed: { x: true } },
+        { value: undefined, mixed: true },
+        { value: { kind: "line", end: { x: 1 } }, mixed: { end: { y: true } } },
+        { value: undefined, mixed: true },
+    ]);
 });
 
 test("add a stroke", () => {
@@ -638,34 +690,42 @@ test("reset composite values", () => {
     expect([isInLegend, given]).toEqual([true, [undefined]]);
 });
 
+/** Read a required member of a type, labelled by its name. */
+function member(name: string, type: ActionType): ActionInput {
+    return new ActionInput({ name, label: name, presence: "required", type });
+}
+
 /** Draw a labelled value's field from a start and the value in force, recording what it gives. */
 function drawLabelled<Value extends JsonValue | undefined>(
     options: {
         readonly label: string;
         readonly layout?: "control" | "fieldset";
-        readonly start: Value | undefined | typeof MIXED;
+        readonly start: Value | undefined;
+        readonly mixed?: Mixed;
         readonly inherited: Value | undefined;
     },
     input: (properties: InputProperties<Value>) => JSX.Element,
 ) {
     stubPopovers();
     const given: (Value | undefined)[] = [];
-    const [shown, show] = createSignal<{ readonly value: Value | undefined | typeof MIXED }>({
-        value: options.start,
-    });
+    const [shown, show] = createSignal<{
+        readonly value: Value | undefined;
+        readonly mixed: Mixed;
+    }>({ value: options.start, mixed: options.mixed ?? false });
     const { container } = render(() => (
         <ValueField
             label={options.label}
             layout={options.layout}
             value={shown().value}
+            mixed={shown().mixed}
             inherited={options.inherited}
             onValueChange={(next) => {
                 given.push(next);
-                show({ value: next });
+                show({ value: next, mixed: false });
             }}
             onReset={() => {
                 given.push(undefined);
-                show({ value: undefined });
+                show({ value: undefined, mixed: false });
             }}
         >
             {input}

@@ -47,6 +47,7 @@ export function CubicBezierInput(properties: InputProperties<Bindable<CubicBezie
             {(curve, bind) => (
                 <div {...style.attrs(valueStyles.item)}>
                     <CurveSelect
+                        mixed={properties.mixed}
                         aria-label={properties["aria-label"]}
                         disabled={properties.disabled}
                         value={curve()}

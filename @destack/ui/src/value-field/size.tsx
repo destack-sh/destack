@@ -183,6 +183,7 @@ export function SizingInput(properties: InputProperties<Sizing>): JSX.Element {
         <ValueSet label={properties.label} aria-label={properties["aria-label"]}>
             <FieldGroup columns={2}>
                 <ChoiceInput
+                    mixed={properties.mixed}
                     aria-label={locale().render(t.context("label")`Sizing`)}
                     required
                     disabled={properties.disabled}
@@ -201,6 +202,7 @@ export function SizingInput(properties: InputProperties<Sizing>): JSX.Element {
                 <Show when={length()}>
                     {(fixed) => (
                         <DimensionInput
+                            mixed={properties.mixed}
                             aria-label={name() ?? locale().render(t.context("label")`Length`)}
                             disabled={properties.disabled}
                             value={fixed()}
@@ -265,6 +267,7 @@ function SideInput(properties: {
         >
             {(fixed) => (
                 <DimensionInput
+                    mixed={false}
                     aria-label={label()}
                     disabled={properties.disabled}
                     value={fixed()}
@@ -388,6 +391,7 @@ function LimitInput(properties: {
         <Show when={length()} fallback={<span />}>
             {(set) => (
                 <DimensionInput
+                    mixed={false}
                     aria-label={locale().render(properties.limit.title)}
                     disabled={properties.disabled}
                     value={set()}

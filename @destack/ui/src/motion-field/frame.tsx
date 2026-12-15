@@ -71,6 +71,7 @@ export function FrameField(properties: {
             <For each={values()}>
                 {(each, index) => (
                     <ValueField
+                        mixed={false}
                         label={locale().render(MOTION_PROPERTIES[each.property].title)}
                         layout="fieldset"
                         value={each}
@@ -85,6 +86,7 @@ export function FrameField(properties: {
 
             {/* How it moves to them */}
             <TransitionInput
+                mixed={false}
                 label={locale().render(t.context("label")`Transition`)}
                 aria-label={undefined}
                 disabled={properties.disabled}

@@ -9,7 +9,7 @@ import { NumberField, NumberFieldInput } from "../number-field/index.ts";
 import { contentOr } from "../render/index.ts";
 import { TokenBinding } from "./bindable.tsx";
 import { ValueSet, valueStyles } from "./group.tsx";
-import { ChoiceInput, type InputProperties } from "./input.tsx";
+import { ChoiceInput, type InputProperties, mixedOf } from "./input.tsx";
 
 /** Render the input of a length, or a reference to a dimension token in its place. */
 export function DimensionInput(
@@ -63,10 +63,13 @@ export function NumberInput(
         readonly format?: NumberFormat | undefined;
     },
 ): JSX.Element {
+    const locale = useLocale();
+
     return (
         <NumberField
             aria-label={properties["aria-label"]}
             aria-describedby={properties["aria-describedby"]}
+            placeholder={mixedOf(properties.mixed, locale)}
             min={properties.min}
             max={properties.max}
             step={properties.step}
@@ -111,6 +114,7 @@ export function KeywordInput<Value extends Keyword>(
     return (
         <ValueSet aria-label={properties["aria-label"]} xstyle={valueStyles.row}>
             <ChoiceInput
+                mixed={properties.mixed}
                 aria-label={locale().render(t.context("label")`Kind`)}
                 required
                 disabled={properties.disabled}
@@ -121,6 +125,7 @@ export function KeywordInput<Value extends Keyword>(
             <Show when={properties.value?.length}>
                 {(length) => (
                     <DimensionInput
+                        mixed={properties.mixed}
                         aria-label={locale().render(t.context("label")`Length`)}
                         disabled={properties.disabled}
                         value={length()}

@@ -255,6 +255,7 @@ export function TrackField(properties: {
                             <FieldLabel>{locale().render(t.context("label")`Offset`)}</FieldLabel>
                             <div {...style.attrs(fieldStyles.row)}>
                                 <NumberInput
+                                    mixed={false}
                                     aria-label={locale().render(t.context("label")`Offset`)}
                                     min={0}
                                     max={1}
@@ -293,6 +294,7 @@ export function TrackField(properties: {
                             </div>
                         </Field>
                         <ValueField
+                            mixed={false}
                             label={locale().render(t.context("label")`Value`)}
                             layout="fieldset"
                             value={MotionValue.parse({

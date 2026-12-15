@@ -28,6 +28,7 @@ function draw<Value extends JsonValue | undefined>(
             }}
         >
             <Input
+                mixed={false}
                 aria-label="Radius"
                 disabled={false}
                 value={shown().value}

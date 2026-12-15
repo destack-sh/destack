@@ -37,6 +37,7 @@ export function OpacityInput(properties: InputProperties<Opacity>): JSX.Element 
                     }}
                 />
                 <NumberInput
+                    mixed={properties.mixed}
                     aria-label={label()}
                     min={0}
                     max={1}

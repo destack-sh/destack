@@ -110,6 +110,7 @@ export function LayoutInput(properties: InputProperties<Layout>): JSX.Element {
                     <FieldGroup columns={2}>
                         <div {...style.attrs(valueStyles.group)}>
                             <ChoiceInput
+                                mixed={properties.mixed}
                                 aria-label={locale().render(t.context("label")`Direction`)}
                                 required
                                 disabled={properties.disabled}
@@ -120,6 +121,7 @@ export function LayoutInput(properties: InputProperties<Layout>): JSX.Element {
                                 }
                             />
                             <DimensionInput
+                                mixed={properties.mixed}
                                 aria-label={locale().render(t.context("label")`Gap`)}
                                 disabled={properties.disabled === true}
                                 value={current().gap}
@@ -143,6 +145,7 @@ export function LayoutInput(properties: InputProperties<Layout>): JSX.Element {
 
                     {/* Padding, a set of its own */}
                     <BoxSidesInput
+                        mixed={properties.mixed}
                         label={locale().render(t.context("label")`Padding`)}
                         aria-label={undefined}
                         disabled={properties.disabled}

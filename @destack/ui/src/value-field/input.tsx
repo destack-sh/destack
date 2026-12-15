@@ -1,11 +1,11 @@
 import type { Choice } from "@destack/object";
 import { type JsonValue, schema } from "@destack/schema";
 import * as style from "@destack/style";
-import { For, type JSX, Show, useLocale } from "@destack/view";
+import { type Accessor, For, type JSX, Show, useLocale } from "@destack/view";
 import { color, radius, size, space, stroke } from "@destack/theme/tokens.stylex";
 import { swatches } from "@destack/theme/swatch";
 import { Icon } from "@destack/ui/icon";
-import { t } from "@destack/locale";
+import { type Localization, t } from "@destack/locale";
 import { Checkbox, CheckboxGroup } from "../checkbox/index.ts";
 import { useFieldSize } from "../field/index.ts";
 import { Item, ItemActions, ItemContent, ItemMedia, ItemTitle } from "../item/index.ts";
@@ -73,6 +73,8 @@ const styles = style.create({
 export interface InputProperties<Value> {
     /** The value, none while none is given. */
     readonly value: Value | undefined;
+    /** Where the values of the objects it edits differ. */
+    readonly mixed: Mixed;
     /** Handle the value changing. */
     readonly onValueChange: (value: Value) => void;
     /** What a set of parts is called, shown as its legend, none for one control. */
@@ -85,6 +87,14 @@ export interface InputProperties<Value> {
     readonly disabled: boolean | undefined;
     /** Whether a form needs a value. */
     readonly required?: boolean | undefined;
+}
+
+/** Where the values of several objects differ: in whole, nowhere, or member by member. */
+export type Mixed = boolean | { readonly [member: string]: Mixed };
+
+/** Read the placeholder of an input whose objects' values differ in whole, none otherwise. */
+export function mixedOf(mixed: Mixed, locale: Accessor<Localization>): string | undefined {
+    return mixed === true ? locale().render(t.context("option")`Mixed`) : undefined;
 }
 
 /** Render the input of a choice: swatches for colors, segments for a few, else a list. */
@@ -123,9 +133,10 @@ export function ChoiceInput(
                         disabled={properties.disabled}
                         value={keyOf(properties.value)}
                         placeholder={
-                            properties.required === true
+                            mixedOf(properties.mixed, locale) ??
+                            (properties.required === true
                                 ? locale().render(t.context("option")`Choose…`)
-                                : undefined
+                                : undefined)
                         }
                         onValueChange={choose}
                     >

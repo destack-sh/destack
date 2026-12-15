@@ -1,6 +1,6 @@
 import { t } from "@destack/locale";
 import { type ActionInput, type ObjectRow, type ObjectType, Property } from "@destack/object";
-import { type JsonValue, present } from "@destack/schema";
+import { type JsonValue, MergePatch, present } from "@destack/schema";
 import * as style from "@destack/style";
 import { text } from "@destack/theme/text";
 import { color, radius, size, space, stroke, weight } from "@destack/theme/tokens.stylex";
@@ -31,9 +31,8 @@ import { addProperty } from "./actions.ts";
 import { type ElementProperties, renderElement } from "../render/index.ts";
 import {
     ABSENT,
-    MIXED,
     ObjectFieldValue,
-    sharedValue,
+    Shared,
     ValueField,
     ValueInput,
     ValueLine,
@@ -293,19 +292,34 @@ function ObjectPropertyInput(
     const [element, setElement] = createSignal<HTMLElement | undefined>(undefined, {
         ownedWrite: true,
     });
-    const set = (value: JsonValue | undefined) =>
-        actions.start(properties.object.setter(properties.name), element() ?? null, {
-            [properties.name]: value ?? null,
-        });
 
-    // show the value the objects share, else the mark of mixed values
-    const shared = () =>
-        sharedValue(properties.rows.map((row) => row[properties.name] ?? undefined));
+    // read the shared value
+    const shared = createMemo(() =>
+        Shared.of(
+            properties.rows.map((row) => row[properties.name] ?? undefined),
+            properties.input.type,
+        ),
+    );
+
+    // write a patched field as a diff, any other field whole
+    const isMerged = (): boolean => properties.object.fields[properties.name]?.patch !== undefined;
+    const set = (value: JsonValue | undefined) => {
+        const before = shared().value;
+        const written =
+            value === undefined || before === undefined || !isMerged()
+                ? (value ?? null)
+                : MergePatch.diff(before, value);
+
+        return actions.start(properties.object.setter(properties.name), element() ?? null, {
+            [properties.name]: written,
+        });
+    };
 
     return (
         <span ref={setElement} {...style.attrs(styles.input)}>
             <ValueField<JsonValue | undefined>
-                value={shared()}
+                value={shared().value}
+                mixed={shared().mixed}
                 onValueChange={set}
                 aria-label={properties.input.title(locale())}
                 icon={properties.input.icon}
@@ -363,9 +377,9 @@ function ObjectPropertyValue(properties: ObjectPropertyProperties): JSX.Element 
     // show one object's value where all share it, else that they differ
     const locale = useLocale();
     const shown = () => {
-        const shared = sharedValue(properties.rows.map((row) => row[properties.name] ?? undefined));
+        const values = properties.rows.map((row) => row[properties.name] ?? undefined);
 
-        return shared === MIXED ? undefined : properties.rows[0];
+        return Shared.isAlike(values) ? properties.rows[0] : undefined;
     };
 
     return (

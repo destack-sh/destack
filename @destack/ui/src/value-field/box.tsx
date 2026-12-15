@@ -136,6 +136,7 @@ function SidesInput<Key extends string>(properties: {
                 fallback={
                     <FieldGroup columns={1}>
                         <DimensionInput
+                            mixed={false}
                             aria-label={locale().render(properties.every)}
                             disabled={properties.disabled}
                             value={present(lengths()[0], "the first length")}
@@ -155,6 +156,7 @@ function SidesInput<Key extends string>(properties: {
                     <For each={properties.keys}>
                         {(key) => (
                             <DimensionInput
+                                mixed={false}
                                 aria-label={locale().render(properties.labels[key])}
                                 disabled={properties.disabled}
                                 value={properties.value[key]}
