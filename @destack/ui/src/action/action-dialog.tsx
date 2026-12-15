@@ -214,13 +214,15 @@ const styles = style.create({
 });
 
 /** A question on screen, the choices of its inputs, and its answer. */
-interface Asking {
+interface Prompt {
     /** The question. */
     readonly question: ActionQuestion;
     /** The choices of each input a person picks. */
     readonly choices: ReadonlyMap<string, readonly Choice[]>;
     /** What the action runs on, where something says so. */
     readonly target: string | undefined;
+    /** The prompt it opens within, shown again once it is answered. */
+    readonly outer: Prompt | undefined;
     /** Whether the question is on screen, closing once answered. */
     readonly isOpen: Accessor<boolean>;
     /** Answer the question, cancelled without values. */
@@ -232,14 +234,14 @@ export function ActionDialog(): JSX.Element {
     // show one question at a time, with the choices of its inputs
     const actions = useActions();
     const locale = useLocale();
-    const [asking, setAsking] = createSignal<Asking | undefined>(undefined, { ownedWrite: true });
+    const [prompt, setPrompt] = createSignal<Prompt | undefined>(undefined, { ownedWrite: true });
     onCleanup(() => {
-        // cancel each question on screen, the outer ones after those asked within them
-        for (let current = untrack(asking); current?.isOpen() === true; current = untrack(asking)) {
+        // cancel each question on screen, inner ones first
+        for (let current = untrack(prompt); current !== undefined; current = current.outer) {
             current.answer(undefined);
         }
     });
-    const prompt: ActionPrompt = async (question) => {
+    const ask: ActionPrompt = async (question) => {
         // read the choices of each input but objects, which their picker follows once opened
         const { action, element } = question;
         const choices = new Map(
@@ -258,38 +260,40 @@ export function ActionDialog(): JSX.Element {
 
         // read what it runs on, and the question on screen it asks within, such as a pick creating
         const target = await actions.targetTitle(action, element, locale());
-        const outer = untrack(asking);
+        const outer = untrack(prompt);
 
         // answer once the person gives the values or cancels, then show the outer question again,
         //  so a question shows while on top and unanswered, closing in place when it is the last
         return new Promise<ActionAnswer | undefined>((resolve) => {
             const [isAnswered, setAnswered] = createSignal(false, { ownedWrite: true });
-            const shown: Asking = {
+            const shown: Prompt = {
                 question,
                 choices,
                 target,
-                isOpen: () => !isAnswered() && asking() === shown,
+                outer,
+                isOpen: () => !isAnswered() && prompt() === shown,
                 answer: (answer) => {
-                    if (untrack(shown.isOpen)) {
+                    // answer once
+                    if (!untrack(isAnswered)) {
                         setAnswered(true);
                         if (outer !== undefined) {
-                            setAsking(outer);
+                            setPrompt(outer);
                         }
                         resolve(answer);
                     }
                 },
             };
-            setAsking(shown);
+            setPrompt(shown);
         });
     };
 
     // prompt while what is around it is open, as a closed dialog shows nothing
     createEffect(useContext(OpenContext), (isShown) =>
-        isShown ? untrack(() => actions.prompt(prompt)) : undefined,
+        isShown ? untrack(() => actions.prompt(ask)) : undefined,
     );
 
     // pick the one input left where it has choices
-    const picked = (current: Asking): ActionInput | undefined => {
+    const picked = (current: Prompt): ActionInput | undefined => {
         const [single, ...others] = current.question.asked;
         const isListed =
             single !== undefined &&
@@ -300,14 +304,14 @@ export function ActionDialog(): JSX.Element {
     };
 
     return (
-        <Show when={asking()} keyed>
+        <Show when={prompt()} keyed>
             {(current) => (
                 <Show
                     when={current.question.asked.length > 0}
-                    fallback={<ActionConfirm asking={current} />}
+                    fallback={<ActionConfirm prompt={current} />}
                 >
-                    <Show when={picked(current)} fallback={<ActionForm asking={current} />}>
-                        {(input) => <ActionPick asking={current} input={input()} />}
+                    <Show when={picked(current)} fallback={<ActionForm prompt={current} />}>
+                        {(input) => <ActionPick prompt={current} input={input()} />}
                     </Show>
                 </Show>
             )}
@@ -318,13 +322,13 @@ export function ActionDialog(): JSX.Element {
 /** Render an input's choices: beside the button that asked, else over the page. */
 function ActionPick(properties: {
     /** The question. */
-    readonly asking: Asking;
+    readonly prompt: Prompt;
     /** The input to pick. */
     readonly input: ActionInput;
 }): JSX.Element {
     // title the list by the action, and start on the one value it has
     const locale = useLocale();
-    const { question, answer } = properties.asking;
+    const { question, answer } = properties.prompt;
     const { action, element } = question;
     const title = () => locale().render(action.title);
     const own = useAction(() => ({ action, element, given: question.values }));
@@ -348,10 +352,10 @@ function ActionPick(properties: {
     };
     const list = () => (
         <ActionChoices
-            asking={properties.asking}
+            prompt={properties.prompt}
             input={properties.input}
             chosen={chosen()}
-            listed={properties.asking.choices.get(properties.input.name) ?? []}
+            listed={properties.prompt.choices.get(properties.input.name) ?? []}
             values={question.values}
             onPick={pick}
         />
@@ -360,7 +364,7 @@ function ActionPick(properties: {
     // stand beside the button that asked
     if (element instanceof HTMLButtonElement) {
         return (
-            <Popover open={properties.asking.isOpen()} onOpenChange={close}>
+            <Popover open={properties.prompt.isOpen()} onOpenChange={close}>
                 <PopoverContent anchor={element} align="start" xstyle={styles.beside}>
                     <Command aria-label={title()} {...start}>
                         {list()}
@@ -373,12 +377,12 @@ function ActionPick(properties: {
     return (
         <CommandDialog
             size="sm"
-            open={properties.asking.isOpen()}
+            open={properties.prompt.isOpen()}
             title={title()}
             onOpenChange={close}
             {...start}
         >
-            <Show when={properties.asking.target}>
+            <Show when={properties.prompt.target}>
                 {(target) => (
                     <div data-slot="action-target" {...style.attrs(styles.target)}>
                         <Badge variant="soft" color="gray" xstyle={styles.targetText}>
@@ -395,7 +399,7 @@ function ActionPick(properties: {
 /** The properties of an input's choices. */
 interface ActionChoicesProperties {
     /** The question. */
-    readonly asking: Asking;
+    readonly prompt: Prompt;
     /** The input to pick. */
     readonly input: ActionInput;
     /** The values it has, as JSON. */
@@ -412,7 +416,7 @@ interface ActionChoicesProperties {
 function ActionChoices(properties: ActionChoicesProperties): JSX.Element {
     // pick an object from those the input offers, live, besides those the other inputs have
     const actions = useActions();
-    const { question } = properties.asking;
+    const { question } = properties.prompt;
     const input = untrack(() => properties.input);
     const { type } = input;
     const client = actions.clientOf(question.action, input, question.element);
@@ -450,7 +454,7 @@ function ActionObjects(properties: ActionChoicesProperties): JSX.Element {
     const creating = creationType(types);
     const create = async (type: ObjectType, title: string) => {
         // run the creation with the text as its title, and leave it once canceled
-        const { element } = properties.asking.question;
+        const { element } = properties.prompt.question;
         const creation = present(type.creation(), "the type's creation");
         const field = present(type.presentation.title, "the type's title field");
         const results = await actions.run(creation, element, { [field]: title });
@@ -503,7 +507,7 @@ function ActionObjects(properties: ActionChoicesProperties): JSX.Element {
 function ActionValues(properties: ActionChoicesProperties): JSX.Element {
     // title the search by the value a creation asks for, else by the action
     const locale = useLocale();
-    const { action } = properties.asking.question;
+    const { action } = properties.prompt.question;
     const input = untrack(() => properties.input);
     const listed = untrack(() => properties.listed);
     const digits = numbered(() => listed, properties.onPick);
@@ -574,11 +578,11 @@ function ActionChoiceMarks(properties: {
 /** Render a confirmation before an action removes for good. */
 function ActionConfirm(properties: {
     /** The question. */
-    readonly asking: Asking;
+    readonly prompt: Prompt;
 }): JSX.Element {
     // count the objects it removes
     const locale = useLocale();
-    const { question, answer } = properties.asking;
+    const { question, answer } = properties.prompt;
     const { action, values } = question;
     const target = action.call?.target;
     const given = target === undefined ? undefined : values[target];
@@ -586,7 +590,7 @@ function ActionConfirm(properties: {
 
     return (
         <AlertDialog
-            open={properties.asking.isOpen()}
+            open={properties.prompt.isOpen()}
             onOpenChange={(isOpen) => {
                 if (!isOpen) {
                     answer(undefined);
@@ -626,12 +630,12 @@ type ActionValues = Record<string, JsonValue | undefined>;
 /** Ask for an action's values in a form: a creation's under its title, the rest as fields. */
 function ActionForm(properties: {
     /** The question. */
-    readonly asking: Asking;
+    readonly prompt: Prompt;
 }): JSX.Element {
     // start from the values the place gives, with required switches off
     const locale = useLocale();
     const actions = useActions();
-    const { question, answer } = properties.asking;
+    const { question, answer } = properties.prompt;
     const { action } = question;
     const isCreation = action.call?.isCreation === true;
     const inputs = inputsOf(question);
@@ -680,7 +684,7 @@ function ActionForm(properties: {
 
     return (
         <Dialog
-            open={properties.asking.isOpen()}
+            open={properties.prompt.isOpen()}
             onOpenChange={(isOpen) => {
                 if (!isOpen) {
                     answer(undefined);
@@ -708,7 +712,7 @@ function ActionForm(properties: {
                             when={isCreation}
                             fallback={
                                 <ActionFields
-                                    asking={properties.asking}
+                                    prompt={properties.prompt}
                                     inputs={inputs}
                                     values={values}
                                     onValueChange={give}
@@ -716,7 +720,7 @@ function ActionForm(properties: {
                             }
                         >
                             <ActionCreation
-                                asking={properties.asking}
+                                prompt={properties.prompt}
                                 inputs={inputs}
                                 values={values}
                                 onValueChange={give}
@@ -750,7 +754,7 @@ function ActionForm(properties: {
 /** The properties of the inputs of a form. */
 interface ActionInputsProperties {
     /** The question. */
-    readonly asking: Asking;
+    readonly prompt: Prompt;
     /** The inputs the form shows. */
     readonly inputs: readonly ActionInput[];
     /** The values given so far. */
@@ -767,7 +771,7 @@ function ActionCreation(properties: ActionInputsProperties): JSX.Element {
     const heading = inputs.find(
         ({ presence, type }) => presence === "required" && type.kind === "text",
     );
-    const presentation = properties.asking.question.action.call?.object.presentation;
+    const presentation = properties.prompt.question.action.call?.object.presentation;
     const icon = inputs.find(({ name }) => name === fieldOf(presentation?.icon));
     const tint = inputs.find(({ name }) => name === fieldOf(presentation?.color));
     const chips = inputs.filter((input) => input !== tint && CHIP_KINDS.has(input.type.kind));
@@ -863,7 +867,7 @@ function ActionCreation(properties: ActionInputsProperties): JSX.Element {
                 <For each={chips}>
                     {(input) => (
                         <ActionChip
-                            asking={properties.asking}
+                            prompt={properties.prompt}
                             input={input}
                             value={values()[input.name]}
                             values={values()}
@@ -895,13 +899,13 @@ function ActionFields(properties: ActionInputsProperties): JSX.Element {
                                     <ValueInput
                                         {...field}
                                         type={input.type}
-                                        choices={properties.asking.choices.get(input.name) ?? []}
+                                        choices={properties.prompt.choices.get(input.name) ?? []}
                                     />
                                 }
                             >
                                 {/* An object, picked from those it offers as they change */}
                                 <ActionObjectInput
-                                    asking={properties.asking}
+                                    prompt={properties.prompt}
                                     input={input}
                                     values={properties.values()}
                                     field={field}
@@ -918,7 +922,7 @@ function ActionFields(properties: ActionInputsProperties): JSX.Element {
 /** Render a form's object input as a button that opens its picker, labelled by its field. */
 function ActionObjectInput(properties: {
     /** The question. */
-    readonly asking: Asking;
+    readonly prompt: Prompt;
     /** The input it sets. */
     readonly input: ActionInput;
     /** The values every input has. */
@@ -947,7 +951,7 @@ function ActionObjectInput(properties: {
 
     return (
         <ActionChip
-            asking={properties.asking}
+            prompt={properties.prompt}
             input={properties.input}
             value={properties.field.value}
             values={properties.values}
@@ -960,7 +964,7 @@ function ActionObjectInput(properties: {
 /** Render one property of a creation as a chip: its value, else its name, set from a list. */
 function ActionChip(properties: {
     /** The question. */
-    readonly asking: Asking;
+    readonly prompt: Prompt;
     /** The input the chip sets. */
     readonly input: ActionInput;
     /** The value given, none for its default. */
@@ -976,7 +980,7 @@ function ActionChip(properties: {
     const locale = useLocale();
     const input = untrack(() => properties.input);
     const isObject = input.type.kind === "object" || input.type.kind === "person";
-    const listed = (): readonly Choice[] => properties.asking.choices.get(input.name) ?? [];
+    const listed = (): readonly Choice[] => properties.prompt.choices.get(input.name) ?? [];
     const [isOpen, setOpen] = createSignal(false);
     const shown = () => properties.value ?? input.default;
     const found = () => {
@@ -1040,7 +1044,7 @@ function ActionChip(properties: {
                 >
                     <Command aria-label={input.title(locale())}>
                         <ActionChoices
-                            asking={properties.asking}
+                            prompt={properties.prompt}
                             input={input}
                             listed={listed()}
                             values={properties.values}
@@ -1109,17 +1113,14 @@ function numbered(
     return { isNumbered, pick };
 }
 
-/** List the inputs a question shows: a creation's every one but optional JSON, else those asked. */
+/** List the inputs a question shows: a creation's asked ones and its icon, else those asked. */
 function inputsOf(question: ActionQuestion): readonly ActionInput[] {
     // ask a creation for what it needs, its plain values and its icon, the rest for what is left
     const { call } = question.action;
     const icon = fieldOf(call?.object.presentation.icon);
 
     return call?.isCreation === true
-        ? question.action.inputs.filter(
-              ({ name, presence, type }) =>
-                  presence === "required" || type.kind !== "json" || name === icon,
-          )
+        ? question.action.inputs.filter((each) => each.isAsked || each.name === icon)
         : question.asked;
 }
 
