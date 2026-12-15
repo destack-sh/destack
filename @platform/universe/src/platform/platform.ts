@@ -1,6 +1,7 @@
 import type { PlatformDefinition } from "@destack/account/server";
 import { HOME_INSTALLATION } from "@destack/account/object";
 import forgePackage, { FORGE_INSTALLATION } from "@destack/forge/package";
+import observabilityPackage, { OBSERVABILITY_INSTALLATION } from "@destack/observability/package";
 import { PackageId } from "@destack/package";
 import { nth } from "@destack/schema";
 import { PLATFORM_HANDLES } from "@platform/distribution";
@@ -196,9 +197,14 @@ export const PLATFORM = {
         "upsetjs",
     ],
     transfers: {},
-    // install the forge from the distribution and Home at its latest release in every space
+    // install the forge and observability from the distribution and Home at its latest release in every space
     installations: [
         { name: FORGE_INSTALLATION, packageId: forgePackage.id, source: { kind: "distribution" } },
+        {
+            name: OBSERVABILITY_INSTALLATION,
+            packageId: observabilityPackage.id,
+            source: { kind: "distribution" },
+        },
         {
             name: HOME_INSTALLATION,
             packageId: HOME_PACKAGE,
