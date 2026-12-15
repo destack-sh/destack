@@ -11,6 +11,7 @@ import {
     type Accessor,
     createContext,
     createEffect,
+    createMemo,
     createSignal,
     createUniqueId,
     For,
@@ -35,6 +36,7 @@ import {
     ListBoxContext,
     ListBoxState,
     ListBoxEmpty,
+    ListBoxFilteredContext,
     ListBoxItem,
     type ListBoxItemAttributes,
     ListBoxLoading,
@@ -88,6 +90,14 @@ const styles = style.create({
     },
 });
 
+/** A plain-array lookup registered by `ComboboxItems` so labels work without mounted items. */
+interface ComboboxSource {
+    /** Look up the display text for a chosen value, undefined when absent. */
+    readonly labelOf: (value: string) => string | undefined;
+    /** Report whether any item has a matching value (lowercase). */
+    readonly hasLowered: (lowered: string) => boolean;
+}
+
 /** The chosen values and open state of a combobox. */
 export class ComboboxState {
     /** The search typed into the input, which filters the list box. */
@@ -104,6 +114,8 @@ export class ComboboxState {
     readonly items: CollectionBuilder<string>;
     /** The text of each value chosen here, which the chips show. */
     readonly #labels: Map<string, string>;
+    /** Plain-array item sources registered by `ComboboxItems` for unmounted label lookups. */
+    readonly #sources: CollectionBuilder<ComboboxSource>;
     /** What a person types, undefined while the chosen value shows. */
     readonly #typed: Accessor<string | undefined>;
     /** Replace what a person types. */
@@ -122,8 +134,17 @@ export class ComboboxState {
     /** Create a combobox whose list chooses its values, open when its properties ask for it. */
     constructor(properties: ComboboxProperties) {
         // follow the chosen values, the open state and the typed text
+        this.properties = properties;
         this.#state = new OpenState(properties, createUniqueId());
         this.selection = new Selection(properties);
+        this.isOpen = this.#state.isOpen;
+        this.items = new CollectionBuilder();
+        this.#labels = new Map();
+        this.#sources = new CollectionBuilder();
+        this.#input = undefined;
+        this.#anchor = undefined;
+        this.#content = undefined;
+        this.#unplace = () => undefined;
         const [typed, setTyped] = createSignal(
             untrack(() => properties.defaultInputValue),
             { ownedWrite: true },
@@ -148,24 +169,37 @@ export class ComboboxState {
             autocomplete: this.autocomplete,
             onAction: (option) => this.choose(option.value(), option.text()),
         });
-        this.properties = properties;
-        this.isOpen = this.#state.isOpen;
-        this.items = new CollectionBuilder();
-        this.#labels = new Map();
-        this.#input = undefined;
-        this.#anchor = undefined;
-        this.#content = undefined;
-        this.#unplace = () => undefined;
 
         // stop placing the overlay and drop its anchor once its owner goes away
         onCleanup(() => this.#unplace());
     }
 
+    /** Register a plain-array item source for label and creation lookups without mounted items. */
+    registerSource(source: ComboboxSource): void {
+        this.#sources.add(source);
+    }
+
     /** Return the text of a chosen value, its option's, else the value itself. */
     labelOf(value: string): string {
-        const option = this.list.options.items().find((each) => each.value() === value);
+        // check cached chosen labels first
+        const remembered = this.#labels.get(value);
+        if (remembered !== undefined) {
+            return remembered;
+        }
 
-        return this.#labels.get(value) ?? option?.text() ?? value;
+        // check mounted options, then registered plain-array sources
+        const option = this.list.options.items().find((each) => each.value() === value);
+        if (option !== undefined) {
+            return option.text();
+        }
+        for (const source of this.#sources.items()) {
+            const label = source.labelOf(value);
+            if (label !== undefined) {
+                return label;
+            }
+        }
+
+        return value;
     }
 
     /** Leave the search, showing the text of the chosen value again. */
@@ -290,9 +324,23 @@ export class ComboboxState {
 
     /** Report whether no item stands for a text, ignoring case, so an option can create it. */
     isNew(typed: string): boolean {
+        // reject empty input and any mounted option matching ignoring case
         const lowered = typed.toLowerCase();
+        if (lowered === "") {
+            return false;
+        }
+        if (this.items.items().some((item) => item.toLowerCase() === lowered)) {
+            return false;
+        }
 
-        return lowered !== "" && !this.items.items().some((item) => item.toLowerCase() === lowered);
+        // check plain-array item sources registered by ComboboxItems
+        for (const source of this.#sources.items()) {
+            if (source.hasLowered(lowered)) {
+                return false;
+            }
+        }
+
+        return true;
     }
 }
 
@@ -436,16 +484,136 @@ function ComboboxTrigger(properties: { readonly disabled: boolean }): JSX.Elemen
     );
 }
 
+/** A render function for one data-driven combobox item. */
+type ComboboxItemRenderer<Item> = (item: Item, index: Accessor<number>) => JSX.Element;
+
+/** The properties of a combobox's list content, supporting static children or data-driven items. */
+export type ComboboxContentProperties<Item = never> = ComboboxElementProperties<
+    Omit<JSX.HTMLAttributes<HTMLDivElement>, "ref" | "onKeyDown" | "onFocusOut" | "children">
+> &
+    (
+        | {
+              /** The static option elements. */
+              readonly children?: JSX.Element;
+              readonly items?: undefined;
+              readonly itemValue?: undefined;
+              readonly itemText?: undefined;
+              readonly itemKeywords?: undefined;
+              readonly limit?: undefined;
+          }
+        | {
+              /** Plain items to filter before mounting, kept unmounted while closed. */
+              readonly items: readonly Item[];
+              /** Read the value an item stands for. */
+              readonly itemValue: (item: Item) => string;
+              /** Read the text an item shows and matches, its value by default. */
+              readonly itemText?: ((item: Item) => string) | undefined;
+              /** Read further words a search matches for an item. */
+              readonly itemKeywords?: ((item: Item) => readonly string[]) | undefined;
+              /** Maximum number of matching items to mount at once, all matches by default. */
+              readonly limit?: number | undefined;
+              /** Render a matching item, optionally beside parts such as `ComboboxEmpty`. */
+              readonly children:
+                  | ComboboxItemRenderer<Item>
+                  | readonly (JSX.Element | ComboboxItemRenderer<Item>)[];
+          }
+    );
+
 /** Render the list box of options below the input. */
-export function ComboboxContent(
-    properties: ComboboxElementProperties<
-        Omit<JSX.HTMLAttributes<HTMLDivElement>, "ref" | "onKeyDown" | "onFocusOut">
-    >,
+export function ComboboxContent<Item = never>(
+    properties: ComboboxContentProperties<Item>,
 ): JSX.Element {
     // show and hide the list as the combobox opens and closes
     const combobox = useCombobox();
     const { scheduler } = useEnvironment();
     createEffect(combobox.isOpen, (isOpen) => untrack(() => combobox.sync(isOpen)));
+
+    // register a plain-array lookup when data-driven items are provided so labels work while closed
+    const hasItems = untrack(() => properties.items !== undefined);
+    if (hasItems) {
+        combobox.registerSource({
+            labelOf: (target) => {
+                // locate the matching item by value and format its label
+                const items = properties.items;
+                const getValue = properties.itemValue;
+                if (items === undefined || getValue === undefined) {
+                    return undefined;
+                }
+                const found = items.find((item) => getValue(item) === target);
+                if (found === undefined) {
+                    return undefined;
+                }
+
+                return properties.itemText === undefined
+                    ? getValue(found)
+                    : properties.itemText(found);
+            },
+            hasLowered: (lowered) => {
+                // check whether any plain item matches ignoring case
+                const items = properties.items;
+                const getValue = properties.itemValue;
+                if (items === undefined || getValue === undefined) {
+                    return false;
+                }
+
+                return items.some((item) => getValue(item).toLowerCase() === lowered);
+            },
+        });
+    }
+
+    // filter plain items in one memo only while the combobox is open
+    const shown = createMemo<readonly Item[]>(() => {
+        // return no items while closed or when no data-driven items are provided
+        const items = properties.items;
+        if (items === undefined || !combobox.isOpen()) {
+            return [];
+        }
+        const getValue = properties.itemValue;
+        let matched: readonly Item[];
+        if (getValue !== undefined && combobox.autocomplete.isFiltering()) {
+            const getLabel = properties.itemText;
+            const getKeywords = properties.itemKeywords;
+            matched = items.filter((item) => {
+                // extract plain value, label and keywords without per-item signals
+                const value = getValue(item);
+                const label = getLabel === undefined ? value : getLabel(item);
+                const words = getKeywords === undefined ? [label] : [label, ...getKeywords(item)];
+
+                return combobox.autocomplete.matches(
+                    () => value,
+                    () => words,
+                );
+            });
+        } else {
+            matched = items;
+        }
+
+        // cap mounted items when a limit is requested
+        const limit = properties.limit;
+
+        return limit !== undefined && matched.length > limit ? matched.slice(0, limit) : matched;
+    });
+
+    // omit data-driven props before forwarding attributes to ListBox
+    const rest = omit(
+        properties,
+        "items",
+        "itemValue",
+        "itemText",
+        "itemKeywords",
+        "limit",
+        "children",
+    );
+
+    // render one child part, expanding item renderer functions over the filtered plain items
+    const renderPart = (part: JSX.Element | ComboboxItemRenderer<Item>): JSX.Element =>
+        typeof part === "function" ? (
+            <ListBoxFilteredContext value={true}>
+                <For each={shown()}>{(item, index) => part(item, index)}</For>
+            </ListBoxFilteredContext>
+        ) : (
+            part
+        );
 
     return (
         <Overlay>
@@ -455,7 +623,7 @@ export function ComboboxContent(
                 data-slot="combobox-content"
                 data-side="bottom"
                 data-align="start"
-                {...properties}
+                {...rest}
                 ref={(element) => {
                     TopLayer.of(element).watch(element, scheduler);
                     combobox.setContent(element);
@@ -467,7 +635,17 @@ export function ComboboxContent(
                     Position.beside("bottom", "start"),
                     properties.xstyle,
                 ]}
-            />
+            >
+                {hasItems ? (
+                    <Show when={combobox.isOpen()}>
+                        {Array.isArray(properties.children)
+                            ? properties.children.map((part) => renderPart(part))
+                            : renderPart(properties.children)}
+                    </Show>
+                ) : typeof properties.children === "function" ? null : (
+                    properties.children
+                )}
+            </ListBox>
         </Overlay>
     );
 }

@@ -6,6 +6,7 @@ import {
     ComboboxChip,
     ComboboxChipRemove,
     ComboboxChips,
+    ComboboxContent,
     ComboboxInput,
     ComboboxItem,
     ComboboxItemIndicator,
@@ -167,4 +168,58 @@ test("open on input click", () => {
         input?.selectionStart,
         input?.selectionEnd,
     ]).toEqual(["true", 0, 4]);
+});
+
+test("filter data-driven items without mounting them while closed", () => {
+    // build a large plain list of options
+    const zones = Array.from({ length: 450 }, (_, index) => ({
+        id: `zone-${index}`,
+        label:
+            index === 300 ? "Europe/Zurich" : index === 100 ? "Asia/Tokyo" : `Region/Zone-${index}`,
+    }));
+    stubPopovers();
+    const chosen: unknown[] = [];
+    const { container } = render(() => (
+        <Combobox defaultValue="zone-300" onValueChange={(value) => void chosen.push(value)}>
+            <ComboboxInput aria-label="Time zone" />
+            <ComboboxContent
+                items={zones}
+                itemValue={(zone) => zone.id}
+                itemText={(zone) => zone.label}
+            >
+                {(zone) => (
+                    <ComboboxItem value={zone.id} textValue={zone.label}>
+                        {zone.label}
+                    </ComboboxItem>
+                )}
+            </ComboboxContent>
+        </Combobox>
+    ));
+    flush();
+
+    // verify the chosen label resolves while zero options are mounted
+    const input = container.querySelector("input");
+    const closedLabel = input?.value;
+    const closedOptions = container.querySelectorAll("[role=option]").length;
+
+    // type a query to open and mount only matching options
+    if (input !== null) {
+        input.value = "tokyo";
+        input.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    }
+    flush();
+    const matched = [...container.querySelectorAll("[role=option]")].map(
+        (option) => option.textContent,
+    );
+
+    // choose the matched option
+    container.querySelector<HTMLElement>("[role=option]")?.click();
+    flush();
+
+    expect({ closedLabel, closedOptions, matched, chosen }).toEqual({
+        closedLabel: "Europe/Zurich",
+        closedOptions: 0,
+        matched: ["Asia/Tokyo"],
+        chosen: ["zone-100"],
+    });
 });

@@ -43,6 +43,9 @@ const ListBoxGroupContext = createContext<ListBoxGroupState | null>(null);
 /** Describe the nearest option by an element's id, null outside one. */
 const ListBoxItemContext = createContext<((id: string) => void) | null>(null);
 
+/** Whether mounted options inside this subtree were already filtered before mounting. */
+export const ListBoxFilteredContext = createContext<boolean>(false);
+
 /** The attributes of a note in place of options: an option nobody picks. */
 const NOTE = { role: "option", "aria-disabled": "true", "aria-selected": "false" } as const;
 
@@ -112,6 +115,8 @@ export interface ListBoxOption {
     readonly isDisabled: Accessor<boolean>;
     /** Whether the option shows whatever the search. */
     readonly isForced: Accessor<boolean>;
+    /** Whether this option was already filtered against the search before mounting. */
+    readonly isFiltered?: boolean;
     /** Run the option's own action, as a click or Enter does. */
     readonly act: () => void;
     /** The option's element, which orders it among the others, undefined until it renders. */
@@ -518,10 +523,16 @@ export const ListBoxItem = defineComponent({
         );
         let element: HTMLDivElement | undefined;
         const [content, setContent] = createSignal("", { ownedWrite: true });
-        onSettled(() => {
-            setContent(element === undefined ? "" : readText(element).trim());
-        });
+        const hasExplicitText = untrack(
+            () => properties.value !== undefined && properties.textValue !== undefined,
+        );
+        if (!hasExplicitText) {
+            onSettled(() => {
+                setContent(element === undefined ? "" : readText(element).trim());
+            });
+        }
         const descriptions = new CollectionBuilder<string>();
+        const isFiltered = useContext(ListBoxFilteredContext);
         const option: ListBoxOption = {
             key: createUniqueId(),
             section: useContext(ListBoxGroupContext)?.key ?? UNSECTIONED,
@@ -530,6 +541,7 @@ export const ListBoxItem = defineComponent({
             keywords: () => properties.keywords ?? [],
             isDisabled: () => properties.disabled,
             isForced: () => properties.forceMount === true,
+            isFiltered,
             act: () => properties.onSelect?.(option.value()),
             element: () => element,
         };
@@ -713,11 +725,19 @@ function sectioned(
     options: readonly ListBoxOption[],
     autocomplete: AutocompleteState | undefined,
 ): CollectionSection<ListBoxOption>[] {
+    // skip filtering when no options are mounted
+    if (options.length === 0) {
+        return [];
+    }
+
+    // check whether a search filters options before reading per-option accessors
+    const isFiltering = autocomplete !== undefined && autocomplete.isFiltering();
     const sections = new Map<string, ListBoxOption[]>();
     for (const option of options) {
-        // show a forced option, else one the search matches
+        // show pre-filtered or forced options, else ones the search matches
         if (
-            autocomplete !== undefined &&
+            isFiltering &&
+            option.isFiltered !== true &&
             !option.isForced() &&
             !autocomplete.matches(
                 () => option.value(),

@@ -141,16 +141,21 @@ export class AutocompleteState {
         this.target()?.focus.reset();
     }
 
+    /** Report whether the search currently filters items. */
+    isFiltering(): boolean {
+        return this.#properties.filter !== null && !this.search().isEmpty;
+    }
+
     /** Report whether an item matches the search, reading its words only while a search filters. */
     matches(value: () => string, keywords: () => readonly string[]): boolean {
         // show every item without a search or filtering
-        const filter = this.#properties.filter;
-        if (filter === null || this.search().isEmpty) {
+        if (!this.isFiltering()) {
             return true;
         }
 
         // match by the owner's filter, else by the item's words
-        if (filter !== undefined) {
+        const filter = this.#properties.filter;
+        if (filter !== undefined && filter !== null) {
             return filter(value(), this.value().trim(), keywords());
         }
 

@@ -2,7 +2,7 @@ import { t } from "@destack/locale";
 import { Currency, Money, present } from "@destack/schema";
 import * as style from "@destack/style";
 import { size } from "@destack/theme/tokens.stylex";
-import { createMemo, For, type JSX, useLocale } from "@destack/view";
+import { createMemo, type JSX, useLocale } from "@destack/view";
 import { NumberField } from "../number-field/index.ts";
 import {
     Combobox,
@@ -81,17 +81,15 @@ export function MoneyInput(properties: InputProperties<Money>): JSX.Element {
                     disabled={properties.disabled}
                     xstyle={styles.currency}
                 />
-                <ComboboxContent>
+                <ComboboxContent items={currencies()} itemValue={(code) => code} itemText={titleOf}>
                     <ComboboxEmpty>
                         {locale().render(t.context("title")`No results.`)}
                     </ComboboxEmpty>
-                    <For each={currencies()}>
-                        {(code) => (
-                            <ComboboxItem value={code} textValue={titleOf(code)}>
-                                {titleOf(code)}
-                            </ComboboxItem>
-                        )}
-                    </For>
+                    {(code) => (
+                        <ComboboxItem value={code} textValue={titleOf(code)}>
+                            {titleOf(code)}
+                        </ComboboxItem>
+                    )}
                 </ComboboxContent>
             </Combobox>
         </ValueSet>
