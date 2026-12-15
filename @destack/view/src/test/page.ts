@@ -4,7 +4,9 @@ import { OriginPath } from "@destack/package";
 import { JsonValue, present, schema } from "@destack/schema";
 import { inject, type TestContext } from "@destack/test";
 import { Driver } from "@destack/test/scenario";
+import { Deadline } from "@destack/environment";
 import { testHost } from "@destack/test/host";
+import { Failure } from "@destack/error";
 import { PageDebugger } from "./debugger.ts";
 import type { JSX } from "@solidjs/web";
 import {
@@ -37,6 +39,9 @@ import { BrowserScreen, VIEWPORT } from "./screen.ts";
 
 /** The milliseconds a page may take to load. */
 const LOAD_TIME = 60_000;
+
+/** The milliseconds a scenario page has to show a scenario in place of the last, a step's limit. */
+const SHOW_TIME = 10_000;
 
 /** The trace categories of a step: style, layout, paint and V8 samples, as DevTools records. */
 const STEP_TRACING = [
@@ -230,7 +235,9 @@ export class BrowserViewDriver implements Driver<Step, Observation> {
     async halt(): Promise<string> {
         // sample the page's stacks and unsettled tasks, and save the halted step's trace when the run profiles
         const stacks = await this.#tab.debugger.stacks();
-        const pending = await this.#screen.call("synthetic", "pending");
+        const pending = await this.#screen
+            .call("synthetic", "pending")
+            .catch((error: unknown) => `(${Failure.of(error).message})`);
         if (this.#profiler !== undefined) {
             await this.#trace();
         }
@@ -426,7 +433,7 @@ class ScenarioTab {
         tab.errors.length = 0;
 
         // trace where the page is once its test fails, from before it loads, as its load may hang
-        await BrowserScreen.trace(tab.page, scenario.name, testContext);
+        BrowserScreen.trace(tab.page, tab.debugger, scenario.name, testContext);
 
         // profile the page's start when the run profiles
         const { profiler } = tab;
@@ -514,7 +521,7 @@ class ScenarioTab {
         // open the view at the universe, which sends the page on to its installation's origin
         const kind = scenario.globals?.pointer ?? "mouse";
         const tab = await ScenarioTab.#open(scenario.name, kind, "real", host, false);
-        await BrowserScreen.trace(tab.page, scenario.name, testContext);
+        BrowserScreen.trace(tab.page, tab.debugger, scenario.name, testContext);
         const view = scenario.of.categories.includes("main") ? {} : { view: scenario.of.name };
         const address = ViewAddress.of({
             space: host.space,
@@ -611,7 +618,7 @@ class ScenarioTab {
     /** Show a scenario in place of the last one, once it draws. */
     async #replace(address: ScenarioAddress): Promise<void> {
         // ask the page's ScenarioPage to show it, which answers once it draws
-        await this.page.evaluate(
+        const drawn = this.page.evaluate(
             async ({ global, shown }) => {
                 // find the exposed page's show, refusing a page without one
                 const parts: unknown = Reflect.get(globalThis, global);
@@ -631,6 +638,12 @@ class ScenarioTab {
                 await Reflect.apply(show, page, [JSON.parse(shown)]);
             },
             { global: TEST_GLOBAL, shown: JSON.stringify(address) },
+        );
+
+        // fail once the page does not draw in time, such as while its script runs without end
+        await Deadline.after(SHOW_TIME, testHost().clock).race(
+            drawn,
+            `the scenario page did not show '${address.name}' within ${String(SHOW_TIME)} ms`,
         );
     }
 

@@ -6,6 +6,12 @@ import type { CDPSession } from "playwright";
 /** The milliseconds a page has to answer a pause, far past its next statement. */
 const PAUSE_TIME = 5000;
 
+/** The address of the script a pause runs, where an idle page pauses. */
+const PROBE_URL = "destack-probe";
+
+/** The script a pause runs, named so its frame tells an idle page from a busy one. */
+const PROBE_SCRIPT = `void 0;\n//# sourceURL=${PROBE_URL}`;
+
 /** The stacks a report samples: three tell a loop from one long call. */
 const SAMPLES = 3;
 
@@ -92,6 +98,10 @@ export class PageDebugger {
         });
         await this.session.send("Debugger.pause");
 
+        // pause in a probe once the page is idle, as a pause waits for the next statement,
+        //  ignoring its answer: a page that navigates away drops it, and the wait below reports that
+        void this.session.send("Runtime.evaluate", { expression: PROBE_SCRIPT }).catch(() => {});
+
         // wait for the pause
         const unanswered = testHost()
             .clock.sleep(PAUSE_TIME)
@@ -99,6 +109,14 @@ export class PageDebugger {
         const answer = await Promise.race([paused, unanswered]);
         if (answer === undefined) {
             return `    (the page does not pause within ${String(PAUSE_TIME)} ms)`;
+        }
+
+        // write that the page is idle where the probe is on top
+        const [top] = answer;
+        if (top !== undefined && this.#scripts.get(top.location.scriptId)?.url === PROBE_URL) {
+            await this.session.send("Debugger.resume");
+
+            return "    (idle, waiting)";
         }
 
         // write the frames at each end

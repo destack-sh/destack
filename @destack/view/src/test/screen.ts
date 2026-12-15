@@ -2,11 +2,13 @@ import { JsonValue, present, schema } from "@destack/schema";
 import { OriginPath } from "@destack/package";
 import { LOG_LEVEL_VARIABLE } from "@destack/environment/line";
 import type { TestContext } from "@destack/test";
+import { Deadline } from "@destack/environment";
 import { testHost } from "@destack/test/host";
 import type { Frame, Page, Response } from "playwright";
 import { FRAME_INTERVAL, TEST_GLOBAL, type TestTarget } from "../scenario/page/screen.ts";
 import type { ScreenTime } from "../scenario/page/page.ts";
 import { LOCATED_OBSERVATIONS, Locator, Observation, type Step } from "../scenario/index.ts";
+import type { PageDebugger } from "./debugger.ts";
 import type { BrowserPointer, ViewportPoint } from "./pointer.ts";
 
 /** The page's function receiving the causes of its uncaught errors. */
@@ -46,11 +48,8 @@ console.error = (...values) => {
 };
 `;
 
-/** The address of the script a hung page's trace runs, which pauses there when the page is idle. */
-const PROBE_URL = "destack-probe";
-
-/** The script a hung page's trace runs, named so its frame tells an idle page from a busy one. */
-const PROBE_SCRIPT = `void 0;\n//# sourceURL=${PROBE_URL}`;
+/** The milliseconds a page has to answer a call, the step limit of a whole step. */
+const CALL_TIME = 10_000;
 
 /** The viewport of a scenario's page: a common laptop's, at 1x. */
 export const VIEWPORT = { width: 1280, height: 800 };
@@ -124,59 +123,19 @@ export class BrowserScreen {
     }
 
     /** Print where a page's scripts are once its test fails, such as a loop a hung step is in. */
-    static async trace(
+    static trace(
         page: Page,
+        pageDebugger: PageDebugger,
         name: string,
         testContext: TestContext | undefined,
-    ): Promise<void> {
-        // trace only a page playing in a test, never one building an image
-        if (testContext === undefined) {
-            return;
-        }
-
-        // print where the page is once its own test fails, even beside concurrent ones
-        const { process } = testHost();
-        testContext.onTestFailed(async () => {
-            // trace only a page that hung in its step, as a finished test closed its own
-            if (page.isClosed()) {
-                return;
+    ): void {
+        // print where the page is once its own test fails, even beside concurrent ones,
+        //  except for a page building an image and one its finished test closed
+        testContext?.onTestFailed(async () => {
+            if (!page.isClosed()) {
+                const stacks = await pageDebugger.stacks();
+                testHost().process.stderr.writeSync(`${name}: page ran:\n${stacks}\n`);
             }
-
-            // read each script's address, which the debugger reports for every parsed script as it starts
-            const session = await page.context().newCDPSession(page);
-            const urls = new Map<string, string>();
-            session.on(
-                "Debugger.scriptParsed",
-                ({ scriptId, url }) => void urls.set(scriptId, url),
-            );
-            await session.send("Debugger.enable");
-
-            // pause the page: in the script running now, else in a probe it runs once idle
-            type Paused = Parameters<Parameters<typeof session.once<"Debugger.paused">>[1]>[0];
-            const paused = new Promise<Paused>((resolve) => {
-                session.once("Debugger.paused", resolve);
-            });
-            await session.send("Debugger.pause");
-            void session.send("Runtime.evaluate", { expression: PROBE_SCRIPT }).catch(() => {});
-            const { callFrames } = await paused;
-
-            // read the stack, idle where the probe is on top
-            const [top] = callFrames;
-            const isIdle = top !== undefined && urls.get(top.location.scriptId) === PROBE_URL;
-            const frames = callFrames.map(({ functionName, location }) => {
-                // print each frame as a stack trace does, counting from one
-                const url = urls.get(location.scriptId) ?? location.scriptId;
-                const line = location.lineNumber + 1;
-                const column = (location.columnNumber ?? 0) + 1;
-
-                return `    at ${functionName === "" ? "<anonymous>" : functionName} (${url}:${line}:${column})`;
-            });
-
-            // print the stack, else that the page waits idle, then let it go on
-            const report = isIdle ? "idle, waiting" : `busy\n${frames.join("\n")}`;
-            process.stderr.writeSync(`${name}: page ${report}\n`);
-            await session.send("Debugger.resume");
-            await session.detach();
         });
     }
 
@@ -376,9 +335,13 @@ export class BrowserScreen {
             [TEST_GLOBAL, target, verb, values] as const,
         );
 
-        // pass a paused page's time while the verb waits for its target, as it passes for a waiting person
-        await this.#pass(answer);
-        const result: unknown = await answer;
+        // pass a paused page's time while the verb waits for its target, as it passes for a waiting person,
+        //  failing a page that does not answer in time, such as one whose script runs without end
+        const answered = this.#pass(answer).then(async () => await answer);
+        const result: unknown = await Deadline.after(CALL_TIME, testHost().clock).race(
+            answered,
+            `the page does not answer '${target}.${verb}' within ${String(CALL_TIME)} ms`,
+        );
 
         return schema.json().parse(result);
     }
