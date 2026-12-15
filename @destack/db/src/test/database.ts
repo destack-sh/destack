@@ -11,7 +11,7 @@ import { Dialect } from "../dialect/dialect.ts";
 import { TABLE, Table } from "../table/table.ts";
 import type * as declaration from "../declare/database.ts";
 import { createStamp, createState, declareState, type TableState } from "../migration/state.ts";
-import { DATABASE_MANAGER, STATE } from "../log/format.ts";
+import { DATABASE_FORMAT, DATABASE_MANAGER, STATE } from "../log/format.ts";
 import * as sqlite from "../bun/connection.ts";
 import * as postgresql from "../postgres/index.ts";
 import { AesColumnCipher } from "../database/cipher.ts";
@@ -512,7 +512,7 @@ class TestSchema {
         scope: string,
         template?: PostgresImage,
     ): Promise<TestSchema> {
-        // derive the schema names from the digest of the state, the statements creating it, log and records
+        // derive the schema names from the digest of the format, the state, its statements, log and records
         const server = await TestServer.of(address);
         const { session } = server;
         const created = planTables({
@@ -524,6 +524,7 @@ class TestSchema {
             empty: new Set(),
         });
         const layout = JSON.stringify([
+            DATABASE_FORMAT.tag,
             state,
             created.steps.map((step) => step.statements),
             createLog("postgresql"),
