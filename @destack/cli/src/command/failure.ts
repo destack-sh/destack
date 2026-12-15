@@ -72,8 +72,8 @@ export class CommandFailure {
     constructor(error: unknown) {
         // find the first failure with a code, which the HTTP client wraps
         this.error = error;
-        this.cause = Failure.causes(error).find((cause) => Failure.declared(cause) !== undefined);
-        this.failure = Failure.declared(this.cause);
+        this.cause = Failure.causes(error).find((cause) => Failure.find(cause) !== undefined);
+        this.failure = Failure.find(this.cause);
     }
 
     /** Read the code the failure reports in the call error vocabulary. */
