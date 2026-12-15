@@ -83,6 +83,8 @@ export function defineConfiguration(
                           // run one browser scenario file at a time so WASM workers do not starve on small runners
                           fileParallelism: false,
                           maxConcurrency: 4,
+                          // run after the parallel projects, as projects of other worker counts take their own group
+                          sequence: { groupOrder: 1 },
                       }
                     : {}),
             },
