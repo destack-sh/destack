@@ -408,6 +408,27 @@ test("read a method's action inputs", () => {
     ]);
 });
 
+test("give an action its targets", () => {
+    // declare actions on the selected notes, on the current note, and on nothing
+    const mark = note.action("mark");
+    const open = defineAction(
+        { name: "note.open", title: t`Open`, input: { note: current(note) } },
+        { package: notes },
+    );
+    const pin = defineAction({ name: "pin", title: t`Pin` }, { package: notes });
+    const target = note.policy.reference("device-1", "note-1");
+
+    // expect the selected as a list, the current as one, and refusals for several and for nothing
+    expect([mark.on([target]), open.on([target])]).toEqual([
+        { target: [target] },
+        { note: target },
+    ]);
+    expect(() => open.on([target, target])).toThrow(
+        new TypeError("'note.open' takes one target: got 2"),
+    );
+    expect(() => pin.on([target])).toThrow(new TypeError("'the target of pin' is missing"));
+});
+
 test("query and call targets", async () => {
     // store a device's tasks locally, one open and one done
     const environment = testSimulation().environment("device");

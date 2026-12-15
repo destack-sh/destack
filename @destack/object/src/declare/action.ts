@@ -7,8 +7,8 @@ import {
     PackageError,
 } from "@destack/package";
 import { DeclarationReference } from "@destack/package/declare";
-import { type JsonObject, mapValues } from "@destack/schema";
-import type { ObjectTypeReference } from "@destack/sync";
+import { type JsonObject, mapValues, present } from "@destack/schema";
+import type { ObjectReference, ObjectTypeReference } from "@destack/sync";
 import { Casing } from "../object/name.ts";
 import { type MethodMessage, TITLE_MESSAGES } from "../method/message.ts";
 import type { ObjectType } from "../object/object.ts";
@@ -174,6 +174,26 @@ export class Action<Inputs extends ActionInputs = ActionInputs> {
     /** The word for the action on its object, as a command line writes it. */
     get verb(): string {
         return Casing.kebab(this.name.slice(this.name.lastIndexOf(".") + 1));
+    }
+
+    /** Point the action at objects as its target input's value, a list where it takes several. */
+    on(references: readonly ObjectReference[]): JsonObject {
+        // take the target's objects, refusing a target of other values
+        const target = present(this.target, `the target of ${this.name}`);
+        const objects = present(target.objects, `the objects of ${this.name}'s target`);
+
+        // give selected objects as a list
+        if (objects.source === "selected") {
+            return { [target.name]: references };
+        }
+        // give one object as itself
+        else if (references.length === 1) {
+            return { [target.name]: references[0] };
+        }
+        // refuse several for one
+        else {
+            throw new TypeError(`'${this.name}' takes one target: got ${references.length}`);
+        }
     }
 
     /** Read a message of the action over the objects some values give it, or their one title. */
