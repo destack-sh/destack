@@ -29,8 +29,10 @@ export interface RefreshOptions {
     readonly database: DatabaseConnection;
     /** The account objects, which rotate and revoke tokens. */
     readonly objects: Pick<ObjectStore, "mutate" | "as">;
-    /** The clock tokens are checked at, the WebCrypto digesting them and the randomness. */
-    readonly environment: Pick<Environment, "clock" | "crypto" | "random">;
+    /** The clock, WebCrypto, randomness and optional network for CIMD. */
+    readonly environment: Pick<Environment, "clock" | "crypto" | "random"> & {
+        readonly network?: Pick<Environment["network"], "fetch">;
+    };
 }
 
 /** Renew a client's tokens with its refresh token, rotating it (RFC 6749 6). */
@@ -87,7 +89,7 @@ export function refreshGrant(options: RefreshOptions): GrantType {
                 contacts: await User.contacts(database, consent.scope),
             },
             row.expiresAt,
-            PackageResource.audience(resource),
+            PackageResource.audience(resource, options.universe),
             environment.clock.now(),
         );
 

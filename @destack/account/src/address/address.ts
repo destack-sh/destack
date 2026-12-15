@@ -65,6 +65,15 @@ export const OAUTH_PATH = "/oauth";
 /** The path of destack.json's JSON Schema below the universe's origin. */
 const SCHEMA_PATH = "/schemas/destack.json";
 
+/** The paths of the universe's MCP Streamable HTTP endpoint and RFC 9728 metadata. */
+const MCP_PATHS: ReadonlySet<string> = new Set([
+    "/mcp",
+    "/mcp/readonly",
+    "/.well-known/oauth-protected-resource",
+    "/.well-known/oauth-protected-resource/mcp",
+    "/.well-known/oauth-protected-resource/mcp/readonly",
+]);
+
 /** The paths of the universe's pages people sign in, consent and approve devices on. */
 export const UNIVERSE_PAGES = {
     signIn: "/sign-in",
@@ -74,7 +83,7 @@ export const UNIVERSE_PAGES = {
 } as const;
 
 /** What a path at the universe's origin addresses. */
-export type UniversePath = "issuer" | "link" | "npm" | "schema" | "package";
+export type UniversePath = "issuer" | "link" | "npm" | "schema" | "mcp" | "package";
 
 /** A link at the universe's origin: an account's app or repository. */
 export type UniverseLink =
@@ -149,6 +158,8 @@ export class UniverseOrigin {
             return "npm";
         } else if (pathname === SCHEMA_PATH) {
             return "schema";
+        } else if (MCP_PATHS.has(pathname)) {
+            return "mcp";
         } else if (PackageMount.parse(pathname) !== undefined) {
             return "package";
         }

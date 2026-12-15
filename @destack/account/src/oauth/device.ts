@@ -64,8 +64,10 @@ export interface DeviceOptions {
     readonly database: DatabaseConnection;
     /** The account objects, which store the codes, consents and devices' clients. */
     readonly objects: Pick<ObjectStore, "mutate" | "as" | "database" | "environment">;
-    /** The clock, the randomness of codes and the WebCrypto digesting them. */
-    readonly environment: Pick<Environment, "clock" | "crypto" | "random">;
+    /** The clock, the randomness of codes, WebCrypto and optional network for CIMD. */
+    readonly environment: Pick<Environment, "clock" | "crypto" | "random"> & {
+        readonly network?: Pick<Environment["network"], "fetch">;
+    };
     /** The page people enter user codes on. */
     readonly verification: URL;
     /** Read the session a browser's request signs in, none for a signed-out browser. */
@@ -162,7 +164,12 @@ export class DeviceAuthorizationEndpoint {
 
         return {
             row,
-            party: await OAuthClient.find(row.clientId, database, this.#options.universe),
+            party: await OAuthClient.find(
+                row.clientId,
+                database,
+                this.#options.universe,
+                this.#options.environment.network,
+            ),
             decision: DeviceAuthorization.decision(row),
         };
     }
@@ -376,7 +383,7 @@ export function deviceGrant(options: Omit<DeviceOptions, "verification" | "sessi
                 contacts: await User.contacts(database, decision.userId),
             },
             Number.POSITIVE_INFINITY,
-            PackageResource.audience(resource),
+            PackageResource.audience(resource, options.universe),
             now,
         );
 

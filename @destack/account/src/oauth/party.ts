@@ -40,7 +40,39 @@ const INSTALLATION_SCOPES: readonly string[] = ["openid", "profile", "email"];
 /** The grants an installation's origin uses: the code a person's sign-in returns to it. */
 const INSTALLATION_GRANTS: ReadonlySet<string> = new Set(["authorization_code"]);
 
-/** How the server knows a client: a device, a registered application, or an origin. */
+/** The default grants a Client ID Metadata Document client uses when omitted. */
+const DOCUMENT_DEFAULT_GRANTS: readonly string[] = ["authorization_code", "refresh_token"];
+
+/** The maximum byte length accepted for a fetched Client ID Metadata Document: 64 KiB. */
+const MAX_DOCUMENT_BYTES = 64 * 1024;
+
+/** Pattern matching dotted-quad IPv4 literals rejected for CIMD URLs to prevent SSRF. */
+const IPV4_PATTERN = /^\d{1,3}(?:\.\d{1,3}){3}$/u;
+
+/** Local or private host suffixes rejected for CIMD URLs to prevent SSRF. */
+const PRIVATE_HOST_SUFFIXES: readonly string[] = [".localhost", ".local", ".internal"];
+
+/** An OAuth Client ID Metadata Document (draft-ietf-oauth-client-id-metadata-document). */
+export const ClientMetadataDocument = schema.object({
+    /** The client identifier URL, which must match the fetched URL exactly. */
+    client_id: schema.string().min(1),
+    /** Optional human-readable name shown on the consent page. */
+    client_name: schema.string().min(1).exactOptional(),
+    /** The redirect URIs registered by the client. */
+    redirect_uris: schema.array(schema.url()).min(1),
+    /** Optional grant types requested by the client. */
+    grant_types: schema.array(schema.string().min(1)).exactOptional(),
+    /** Optional response types requested by the client. */
+    response_types: schema.array(schema.string().min(1)).exactOptional(),
+    /** Only public clients (`none`) are supported for metadata documents. */
+    token_endpoint_auth_method: schema.literal("none").exactOptional(),
+    /** Optional space-separated scopes the client may request. */
+    scope: schema.string().min(1).exactOptional(),
+});
+/** An OAuth Client ID Metadata Document. */
+export type ClientMetadataDocument = schema.Infer<typeof ClientMetadataDocument>;
+
+/** How the server knows a client: a device, an application, an origin, or a CIMD document. */
 export type OAuthClientRegistration =
     | {
           /** A device's client, known by its identifier and its loopback redirect. */
@@ -61,6 +93,12 @@ export type OAuthClientRegistration =
           readonly installation: string | null;
           /** The address of the installation's space, whose key signs the client's requests. */
           readonly space: string;
+      }
+    | {
+          /** A public client discovered from its HTTPS Client ID Metadata Document URL. */
+          readonly kind: "document";
+          /** The validated metadata document fetched from `clientId`. */
+          readonly metadata: ClientMetadataDocument;
       };
 
 /** A client of the authorization server: a device, an application, or an origin. */
@@ -71,19 +109,58 @@ export class OAuthClient {
     readonly name: string;
     /** How the server knows the client. */
     readonly registration: OAuthClientRegistration;
+    /** The universe this client is authenticating against. */
+    readonly #universe: UniverseOrigin;
 
-    /** Describe a client by its identifier, name and registration. */
-    private constructor(clientId: string, name: string, registration: OAuthClientRegistration) {
+    /** Describe a client by its identifier, name, registration and universe. */
+    private constructor(
+        clientId: string,
+        name: string,
+        registration: OAuthClientRegistration,
+        universe: UniverseOrigin,
+    ) {
+        // store the client's identifier, display name, registration, and universe
         this.clientId = clientId;
         this.name = name;
         this.registration = registration;
+        this.#universe = universe;
+    }
+
+    /** Report whether a client identifier is a public HTTPS CIMD URL. */
+    static isMetadataUrl(clientId: string): boolean {
+        // require a public https URL with a non-root path, no userinfo, no fragment, and no dot segments
+        const url = URL.parse(clientId);
+        if (
+            url === null ||
+            url.protocol !== "https:" ||
+            url.pathname === "/" ||
+            url.username !== "" ||
+            url.password !== "" ||
+            url.hash !== ""
+        ) {
+            return false;
+        }
+        const host = url.hostname.toLowerCase();
+        const isPrivateHost =
+            host === "localhost" ||
+            host.startsWith("[") ||
+            IPV4_PATTERN.test(host) ||
+            PRIVATE_HOST_SUFFIXES.some((suffix) => host.endsWith(suffix));
+        if (isPrivateHost) {
+            return false;
+        }
+        const rawPath = clientId.slice(url.origin.length).split("?")[0] ?? "";
+        const segments = rawPath.split("/");
+
+        return !segments.some((segment) => segment === "." || segment === "..");
     }
 
     /** Find a client by its identifier, refusing an unknown or withdrawn one. */
     static async find(
         clientId: string,
-        database: DatabaseConnection,
+        database: Pick<DatabaseConnection, "snapshot" | "select">,
         universe: UniverseOrigin,
+        network?: Pick<Environment["network"], "fetch">,
     ): Promise<OAuthClient> {
         // read a device's client, accepting one its program has yet to register
         if (client.identifies(clientId)) {
@@ -98,7 +175,12 @@ export class OAuthClient {
                 );
             }
 
-            return new OAuthClient(clientId, row?.name ?? DEVICE_CLIENT_NAME, { kind: "device" });
+            return new OAuthClient(
+                clientId,
+                row?.name ?? DEVICE_CLIENT_NAME,
+                { kind: "device" },
+                universe,
+            );
         }
 
         // read an installation's origin, its own identifier, named by its installation, else its hostname for a digest label
@@ -106,12 +188,25 @@ export class OAuthClient {
         if (origin !== undefined) {
             const name = origin.digest === undefined ? origin.name : new URL(clientId).hostname;
 
-            return new OAuthClient(clientId, name, {
-                kind: "installation",
-                origin: clientId,
-                installation: origin.digest === undefined ? origin.name : null,
-                space: SpaceAddress.of({ space: origin.space, handle: origin.handle }),
-            });
+            return new OAuthClient(
+                clientId,
+                name,
+                {
+                    kind: "installation",
+                    origin: clientId,
+                    installation: origin.digest === undefined ? origin.name : null,
+                    space: SpaceAddress.of({ space: origin.space, handle: origin.handle }),
+                },
+                universe,
+            );
+        }
+
+        // read a Client ID Metadata Document URL when network access is available
+        if (OAuthClient.isMetadataUrl(clientId) && network !== undefined) {
+            const metadata = await OAuthClient.#fetchDocument(clientId, network);
+            const name = metadata.client_name ?? new URL(clientId).hostname;
+
+            return new OAuthClient(clientId, name, { kind: "document", metadata }, universe);
         }
 
         // read a registered application
@@ -129,10 +224,12 @@ export class OAuthClient {
             );
         }
 
-        return new OAuthClient(clientId, registration.name, {
-            kind: "application",
-            application: registration,
-        });
+        return new OAuthClient(
+            clientId,
+            registration.name,
+            { kind: "application", application: registration },
+            universe,
+        );
     }
 
     /** The application's registration, absent for another client. */
@@ -142,10 +239,17 @@ export class OAuthClient {
 
     /** Refuse scopes beyond the client's registered ones, every supported one otherwise. */
     requireScopes(scopes: readonly string[]): void {
+        // determine the allowed scope list by client registration kind
+        const supported: readonly string[] = OAUTH_SCOPES;
         const allowed: readonly string[] =
             this.registration.kind === "installation"
                 ? INSTALLATION_SCOPES
-                : (this.application?.scopes ?? OAUTH_SCOPES);
+                : this.registration.kind === "document" &&
+                    this.registration.metadata.scope !== undefined
+                  ? this.registration.metadata.scope
+                        .split(/\s+/u)
+                        .filter((each) => supported.includes(each))
+                  : (this.application?.scopes ?? OAUTH_SCOPES);
         if (scopes.some((scope) => !allowed.includes(scope))) {
             throw OAuthError.of(
                 "SCOPE_INVALID",
@@ -154,16 +258,20 @@ export class OAuthClient {
         }
     }
 
-    /** Refuse a resource of no package, and any resource for an application. */
+    /** Refuse an unknown resource, and any resource for an application. */
     requireResource(resource: string | undefined): void {
-        // refuse a resource of no package
-        if (resource !== undefined && PackageResource.package(resource) === undefined) {
+        // refuse a resource that is neither a package nor a space MCP endpoint
+        const isKnown =
+            resource === undefined ||
+            PackageResource.package(resource) !== undefined ||
+            PackageResource.isMcpEndpoint(resource, this.#universe);
+        if (!isKnown) {
             throw OAuthError.of(
                 "TARGET_INVALID",
                 `resource '${resource}' is invalid: missing package`,
             );
         }
-        // refuse a package for an application
+        // refuse a package or space endpoint for an application
         else if (resource !== undefined && this.registration.kind === "application") {
             throw OAuthError.of(
                 "TARGET_INVALID",
@@ -197,6 +305,12 @@ export class OAuthClient {
                 );
             }
         }
+        // match a Client ID Metadata Document's redirect URIs exactly
+        else if (registration.kind === "document") {
+            if (!registration.metadata.redirect_uris.includes(uri)) {
+                throw OAuthError.of("REQUEST_INVALID", "redirect_uri is invalid: not registered");
+            }
+        }
         // match a device's loopback redirect on any port
         else {
             const url = URL.parse(uri);
@@ -224,10 +338,76 @@ export class OAuthClient {
                 ? new Set(registration.application.grantTypes)
                 : registration.kind === "installation"
                   ? INSTALLATION_GRANTS
-                  : DEVICE_GRANTS;
+                  : registration.kind === "document"
+                    ? new Set(registration.metadata.grant_types ?? DOCUMENT_DEFAULT_GRANTS)
+                    : DEVICE_GRANTS;
         if (!grants.has(grantType)) {
             throw OAuthError.of("CLIENT_INVALID", `client is invalid: may not use '${grantType}'`);
         }
+    }
+
+    /** Fetch and validate a Client ID Metadata Document from its HTTPS URL. */
+    static async #fetchDocument(
+        clientId: string,
+        network: Pick<Environment["network"], "fetch">,
+    ): Promise<ClientMetadataDocument> {
+        // fetch the metadata document without following redirects and refuse non-2xx or oversized bodies
+        let response: Response;
+        try {
+            response = await network.fetch(
+                new Request(clientId, {
+                    headers: { accept: "application/json" },
+                    redirect: "error",
+                }),
+            );
+        } catch (cause) {
+            throw OAuthError.of(
+                "CLIENT_UNAUTHENTICATED",
+                `authentication required: could not fetch client metadata '${clientId}'`,
+                { cause },
+            );
+        }
+        if (!response.ok) {
+            throw OAuthError.of(
+                "CLIENT_UNAUTHENTICATED",
+                `authentication required: client metadata '${clientId}' answered '${response.status}'`,
+            );
+        }
+        const contentType = response.headers.get("content-type");
+        if (contentType !== null && !contentType.toLowerCase().includes("json")) {
+            throw OAuthError.of(
+                "CLIENT_INVALID",
+                `client '${clientId}' is invalid: metadata document is not JSON`,
+            );
+        }
+        const text = await response.text();
+        if (new TextEncoder().encode(text).byteLength > MAX_DOCUMENT_BYTES) {
+            throw OAuthError.of(
+                "CLIENT_INVALID",
+                `client '${clientId}' is invalid: metadata document exceeds ${MAX_DOCUMENT_BYTES} bytes`,
+            );
+        }
+
+        // parse the JSON document and require client_id to match the URL exactly
+        let parsed: unknown;
+        try {
+            parsed = JSON.parse(text);
+        } catch (cause) {
+            throw OAuthError.of(
+                "CLIENT_INVALID",
+                `client '${clientId}' is invalid: metadata document is not JSON`,
+                { cause },
+            );
+        }
+        const document = ClientMetadataDocument.safeParse(parsed);
+        if (!document.success || document.data.client_id !== clientId) {
+            throw OAuthError.of(
+                "CLIENT_INVALID",
+                `client '${clientId}' is invalid: metadata document does not match client_id`,
+            );
+        }
+
+        return document.data;
     }
 
     /** Read the installation origin a client identifier is: a space's or a loopback one. */
@@ -258,8 +438,10 @@ export interface ClientAuthenticationOptions {
     readonly database: DatabaseConnection;
     /** The universe, below whose domains installations' clients answer. */
     readonly universe: UniverseOrigin;
-    /** The WebCrypto digesting a client's secret. */
-    readonly environment: Pick<Environment, "crypto">;
+    /** The WebCrypto digesting a client's secret and optional network fetching CIMD documents. */
+    readonly environment: Pick<Environment, "crypto"> & {
+        readonly network?: Pick<Environment["network"], "fetch">;
+    };
 }
 
 /** The authentication of a client by its secret, or by its identifier alone. */
@@ -310,8 +492,8 @@ export const ClientAuthentication = {
 
         // find the client and how it sent its secret
         const { database, universe } = options;
-        const { crypto } = options.environment;
-        const party = await OAuthClient.find(clientId, database, universe);
+        const { crypto, network } = options.environment;
+        const party = await OAuthClient.find(clientId, database, universe, network);
         const method = party.application?.tokenEndpointAuthMethod ?? "none";
         const sent = isBasic ? "client_secret_basic" : "client_secret_post";
 

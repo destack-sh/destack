@@ -115,8 +115,10 @@ export interface AuthorizationOptions {
     readonly database: DatabaseConnection;
     /** The account objects, which store requests, consents, codes and devices' clients. */
     readonly objects: Pick<ObjectStore, "mutate" | "as" | "database" | "environment">;
-    /** The clock, the randomness of codes and the WebCrypto digesting them. */
-    readonly environment: Pick<Environment, "clock" | "crypto" | "random">;
+    /** The clock, the randomness of codes, WebCrypto and optional network for CIMD. */
+    readonly environment: Pick<Environment, "clock" | "crypto" | "random"> & {
+        readonly network?: Pick<Environment["network"], "fetch">;
+    };
     /** The sign-in page, which continues a request once the person signs in. */
     readonly signIn: URL;
     /** The consent page, which decides a request. */
@@ -176,6 +178,7 @@ export class AuthorizationEndpoint {
             request.clientId,
             this.#options.database,
             this.#options.universe,
+            this.#options.environment.network,
         );
         const session = await this.#session(headers);
         const standing =
@@ -381,6 +384,7 @@ export class AuthorizationEndpoint {
             clientId,
             this.#options.database,
             this.#options.universe,
+            this.#options.environment.network,
         );
         party.requireEnabled();
 
@@ -992,7 +996,7 @@ export function codeGrant(
         const authentication = await AccountAuthentication.person(
             database,
             { userId: consent.scope, clientId: party.clientId, sessionId: consented.id },
-            PackageResource.audience(resource),
+            PackageResource.audience(resource, options.universe),
             environment.clock.now(),
         );
 

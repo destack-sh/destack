@@ -255,6 +255,7 @@ export class AuthorizationServer {
             prompt_values_supported: Prompt.options,
             claims_supported: CLAIMS,
             authorization_response_iss_parameter_supported: true,
+            client_id_metadata_document_supported: true,
         };
     }
 }

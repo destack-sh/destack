@@ -110,7 +110,7 @@ export class NativeClient {
 #### Issuer
 
 An `Issuer` signs people in by redirect, code or page session, and `Issuer.signOut` ends a page's session.
-The issuer serves its metadata at `/.well-known/openid-configuration`, its keys at `/.well-known/jwks.json`, and its endpoints below `/oauth`.
+The issuer serves its metadata at `/.well-known/openid-configuration` (with Client ID Metadata Documents and RFC 8707 space `/mcp` resources), its keys at `/.well-known/jwks.json`, and its endpoints below `/oauth`.
 
 ```ts
 import type { Issuer } from "@destack/account/client";

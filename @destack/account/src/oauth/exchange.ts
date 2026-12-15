@@ -312,8 +312,17 @@ async function subjectOf(
         );
     }
 
-    // verify an access token for the account package, refusing a machine's
-    const verified = await verifier.verify(token, { audience: accountPackage.id, now });
+    // verify an access token for the account package or universe MCP, refusing a machine's
+    const origin = new URL(options.issuer).origin;
+    const verified = await verifier.verify(token, {
+        audience: accountPackage.id,
+        now,
+        resource: [
+            PackageId.resource(accountPackage.id),
+            `${origin}/mcp`,
+            `${origin}/mcp/readonly`,
+        ],
+    });
     if (principal.machine.is(verified.caller.subject)) {
         throw AccountError.of(
             "MACHINE_ASSERTION_DENIED",

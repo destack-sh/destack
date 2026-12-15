@@ -1,8 +1,12 @@
 import { PackageId } from "@destack/package";
+import { LOOPBACK_DOMAIN, SpaceOrigin, type UniverseOrigin } from "../address/address.ts";
 import accountPackage from "../package.ts";
 import { OAuthError } from "../authentication/token.ts";
 
-/** The packages as the resources the token endpoint issues tokens for (RFC 8707). */
+/** The HTTP paths of a universe's or space's MCP Streamable HTTP endpoints. */
+const MCP_ENDPOINT_PATHS: ReadonlySet<string> = new Set(["/mcp", "/mcp/readonly"]);
+
+/** The packages and MCP endpoints the token endpoint issues tokens for (RFC 8707). */
 export const PackageResource = {
     /** Read the package of a resource identifier, absent for any other identifier. */
     package(identifier: string): PackageId | undefined {
@@ -12,10 +16,36 @@ export const PackageResource = {
         return id.success && PackageId.resource(id.data) === identifier ? id.data : undefined;
     },
 
-    /** Read the package a resource asks tokens for, the account package without one. */
-    audience(identifier: string | undefined): PackageId {
-        // ask for the account package without a resource
-        if (identifier === undefined) {
+    /** Report whether a resource URL addresses a universe or space MCP endpoint. */
+    isMcpEndpoint(identifier: string, universe: UniverseOrigin): boolean {
+        // require `/mcp` or `/mcp/readonly` with no query or fragment under this universe or its spaces
+        const url = URL.parse(identifier);
+        if (
+            url === null ||
+            !MCP_ENDPOINT_PATHS.has(url.pathname) ||
+            url.search !== "" ||
+            url.hash !== ""
+        ) {
+            return false;
+        }
+        const isUniverse = url.origin === universe.origin;
+        const isUniverseSpace =
+            universe.url(url.hostname) === url.origin &&
+            SpaceOrigin.parse(url.hostname, universe.domains.space) !== undefined;
+        const isLoopbackSpace =
+            url.protocol === "http:" &&
+            SpaceOrigin.parse(url.hostname, LOOPBACK_DOMAIN) !== undefined;
+
+        return isUniverse || isUniverseSpace || isLoopbackSpace;
+    },
+
+    /** Read the package a resource asks tokens for, the account package without one or for MCP. */
+    audience(identifier: string | undefined, universe?: UniverseOrigin): PackageId {
+        // ask for the account package without a resource or for an MCP endpoint
+        if (
+            identifier === undefined ||
+            (universe !== undefined && PackageResource.isMcpEndpoint(identifier, universe))
+        ) {
             return accountPackage.id;
         }
 
