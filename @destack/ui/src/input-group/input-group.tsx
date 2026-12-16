@@ -3,6 +3,7 @@ import { field } from "@destack/object";
 import * as style from "@destack/style";
 import {
     color,
+    icon,
     motion,
     radius,
     size,
@@ -19,6 +20,7 @@ import { JoinContext, useJoin } from "../join/index.ts";
 import { Textarea, type TextareaProperties } from "../textarea/index.ts";
 import { addonMarker, controlMarker, groupMarker, multilineMarker } from "./marker.stylex.ts";
 import { renderElement, type Render } from "../render/index.ts";
+import { icons } from "../icon/icons.stylex.ts";
 import { useFieldSize } from "../field/field.tsx";
 import {
     type ComponentProperties,
@@ -131,7 +133,9 @@ const styles = style.create({
         minHeight: space[9],
         paddingBlock: space[3],
     },
+    // set the icon at a button's size, beside the group's buttons
     addon: {
+        [icons.size]: icon.base,
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
