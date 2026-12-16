@@ -54,9 +54,9 @@ export interface Output {
     readonly writeSync: (chunk: string | Uint8Array) => void;
     /** Whether a terminal is attached. */
     readonly isTerminal: boolean;
-    /** The terminal's width in characters as it stands now, absent without a terminal. */
+    /** The terminal's width in characters as it stands now, absent without a terminal or a size. */
     readonly columns: number | undefined;
-    /** The terminal's height in lines as it stands now, absent without a terminal. */
+    /** The terminal's height in lines as it stands now, absent without a terminal or a size. */
     readonly rows: number | undefined;
 }
 

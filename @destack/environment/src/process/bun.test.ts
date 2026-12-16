@@ -38,6 +38,18 @@ import { BunProcess } from ${JSON.stringify(join(import.meta.dirname, "bun.ts"))
 new BunProcess().stdout.writeSync("x".repeat(4 * 1024 * 1024));
 `;
 
+test("read a terminal's size, absent off a terminal or for one reporting zero", () => {
+    expect([
+        BunProcess.size({ isTTY: true, columns: 120, rows: 40 }),
+        BunProcess.size({ isTTY: true, columns: 0, rows: 0 }),
+        BunProcess.size({ isTTY: false, columns: 120, rows: 40 }),
+    ]).toEqual([
+        { columns: 120, rows: 40 },
+        { columns: undefined, rows: undefined },
+        { columns: undefined, rows: undefined },
+    ]);
+});
+
 test("report an error without ending the process", async () => {
     // run a child that reports an error while it listens for failures
     const simulation = testSimulation({ seed: 1, start: START });
