@@ -1752,6 +1752,18 @@ export class ActionRegistry {
             throw new TypeError(`the page runs no action '${key}' now`);
         }
 
+        // log the start with what runs it
+        const environment = this.#environment;
+        if (environment !== undefined) {
+            TelemetryScope.of(import.meta.destack.package, environment.telemetry).log.info(
+                "destack.action.started",
+                {
+                    "destack.action.key": key,
+                    "destack.action.runner": handler === undefined ? "call" : "handler",
+                },
+            );
+        }
+
         // resolve the inputs, and ask for those left, while creating more, or before removing for good
         const first = this.#resolve(action, element, given);
         const asked =
