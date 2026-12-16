@@ -110,7 +110,7 @@ const styles = style.create({
         overflowX: "auto",
         overscrollBehaviorX: "contain",
         scrollSnapType: "x proximity",
-        paddingBlockEnd: space[2],
+        paddingBlock: space[3],
         // keep room for the cards' edges, and the columns in line with a page's column at full bleed
         paddingInline: `max(${space[3]}, ${bleed.inset})`,
         scrollPaddingInline: `max(${space[3]}, ${bleed.inset})`,
@@ -295,6 +295,9 @@ const styles = style.create({
         borderRadius: radius[3],
         backgroundColor: color.card,
         boxShadow: CARD_SHADOW,
+    },
+    itemTitle: {
+        fontWeight: weight.medium,
     },
     lifting: {
         cursor: { default: "grab", ":active": "grabbing" },
@@ -2443,6 +2446,13 @@ export function BoardItem(properties: BoardItemProperties): JSX.Element {
             ]}
         />
     );
+}
+
+/** Render the title of a card, the words it is known by. */
+export function BoardItemTitle(
+    properties: SortableElementProperties<JSX.HTMLAttributes<HTMLSpanElement>>,
+): JSX.Element {
+    return renderElement("span", "board-item-title", properties, styles.itemTitle);
 }
 
 /** Render the button that lifts the nearest card, for cards with controls inside them. */
