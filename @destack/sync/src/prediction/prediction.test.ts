@@ -874,3 +874,50 @@ test("drop committed pending mutations carried on a snapshot without re-predicti
         layers: 1,
     });
 });
+
+test("confirm a diverged update in place when no higher layer reads its tables", async () => {
+    // predict an update whose server value differs (such as a server-stamped updatedAt)
+    const simulation = testSimulation({ seed: 1, start: START });
+    const client = await open({
+        simulation,
+        tables: [note, ...replicaTables, ...predictionTables],
+    });
+    const notes = new Replica({ name: "notes", scope: "inbox", tables: [note] });
+    let repredicted = 0;
+    const prediction = predicting([note], async (transaction, predicted) => {
+        repredicted += 1;
+        await predict(transaction, predicted);
+    });
+    await replicate(
+        notes,
+        client,
+        [page(1, [{ id: "a", title: "before" }], { reset: true })],
+        prediction,
+    );
+    await prediction.predict(client, IDS[0], "tab-1", async (transaction) => {
+        await transaction.update(note).set({ title: "client-ts" }).where(eq(note.id, "a"));
+
+        return { kind: "add", calls: [noteCall("a", "client-ts")], result: undefined };
+    });
+
+    // deliver the server's row with a different column value on the same key
+    await replicate(
+        notes,
+        client,
+        [page(2, [{ id: "a", title: "server-ts" }], { mutations: [IDS[0]] })],
+        prediction,
+    );
+
+    // converge to the server's row in place without rebasing or re-predicting
+    expect({
+        notes: await client.select({ id: note.id, title: note.title }).from(note),
+        pending: await prediction.pending(client),
+        layers: await prediction.layers(client),
+        repredicted,
+    }).toEqual({
+        notes: [{ id: "a", title: "server-ts" }],
+        pending: [],
+        layers: [],
+        repredicted: 0,
+    });
+});

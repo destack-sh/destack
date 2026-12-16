@@ -531,10 +531,11 @@ export class Prediction {
             remainingByLayer.set(entry.key, elsewhere);
         }
 
-        // require the page's changes to match the prefix's local rows exactly
+        // require the page's changes to match the prefix's keys and live/delete polarity
         if (incoming.size !== expected.size) {
             return { kind: "rebase", reason: "diverged", origins };
         }
+        let isExact = true;
         for (const [key, change] of expected) {
             const arrived = incoming.get(key);
             if (arrived === undefined) {
@@ -545,28 +546,33 @@ export class Prediction {
                     return { kind: "rebase", reason: "diverged", origins };
                 }
             } else {
-                if (
-                    arrived.operation === "delete" ||
-                    !JsonValue.equals(change.table[TABLE].encode(change.after), arrived.encoded)
-                ) {
+                if (arrived.operation === "delete") {
                     return { kind: "rebase", reason: "diverged", origins };
+                }
+                if (!JsonValue.equals(change.table[TABLE].encode(change.after), arrived.encoded)) {
+                    isExact = false;
                 }
             }
         }
 
-        // require no higher layer to write over any confirmed row key
-        const incomingKeys = new Set<string>();
-        for (const [key, entry] of incoming) {
-            const name = entry.table[TABLE].sqlName;
-            incomingKeys.add(Prediction.#encodedKey(name, entry.table, entry.encoded) ?? key);
-        }
-        for (const entry of active.slice(prefixLength)) {
-            const entryTables = LayerTables.parse(JSON.parse(entry.tables));
-            if (!entryTables.some((name) => touchedTables.has(name))) {
-                continue;
+        // require no higher layer to write over confirmed keys, or read any touched table when values diverged
+        if (active.length > prefixLength) {
+            const incomingKeys = new Set<string>();
+            for (const [key, entry] of incoming) {
+                const name = entry.table[TABLE].sqlName;
+                incomingKeys.add(Prediction.#encodedKey(name, entry.table, entry.encoded) ?? key);
             }
-            if (Prediction.#touchesIncoming(entry.changes, tableByName, incomingKeys)) {
-                return { kind: "rebase", reason: "read", origins };
+            for (const entry of active.slice(prefixLength)) {
+                const entryTables = LayerTables.parse(JSON.parse(entry.tables));
+                if (!entryTables.some((name) => touchedTables.has(name))) {
+                    continue;
+                }
+                if (!isExact) {
+                    return { kind: "rebase", reason: "diverged", origins };
+                }
+                if (Prediction.#touchesIncoming(entry.changes, tableByName, incomingKeys)) {
+                    return { kind: "rebase", reason: "read", origins };
+                }
             }
         }
 
