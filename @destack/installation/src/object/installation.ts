@@ -12,6 +12,7 @@ import {
     type GrantContext,
     WILDCARD,
     PermissionSet,
+    DESCRIBE,
 } from "@destack/access";
 import {
     and,
@@ -72,6 +73,9 @@ import { IconName } from "@destack/icon/name";
 
 /** The description of a wildcard. */
 const WILDCARD_DESCRIPTION = t`Read and change everything you can here.`;
+
+/** The consent text for DESCRIBE. */
+const DESCRIBE_DESCRIPTION = t`See the titles of everything you can read here.`;
 
 /** The milliseconds a caller waits for an installation not served yet: a deploy takes seconds. */
 const NOT_SERVED_RETRY_MILLISECONDS = 1000;
@@ -769,6 +773,10 @@ export const Installation = {
             const { permission } = entry;
             if (permission === WILDCARD) {
                 return { entry, within, description: WILDCARD_DESCRIPTION };
+            }
+            // explain DESCRIBE
+            else if (permission === DESCRIBE) {
+                return { entry, within, description: DESCRIBE_DESCRIPTION };
             }
 
             // find the type keyed by the permission's policy
