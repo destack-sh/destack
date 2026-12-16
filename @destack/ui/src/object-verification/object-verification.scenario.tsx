@@ -38,18 +38,6 @@ const row = {
     title: "Onboarding",
 };
 
-/** A guide nobody verified yet, which shows nothing. */
-export const objectVerificationUnverified = defineScenario({
-    of: ObjectVerification,
-    name: "unverified",
-    render: () => (
-        <ObjectVerification
-            object={guide}
-            row={{ ...row, verifiedBy: null, verifiedUntil: null, flaggedBy: null }}
-        />
-    ),
-});
-
 /** A guide verified until the start of 2099. */
 export const objectVerificationVerified = defineScenario({
     of: ObjectVerification,
