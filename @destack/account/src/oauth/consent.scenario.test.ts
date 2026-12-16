@@ -276,7 +276,7 @@ test("grant space permissions implicitly, asking consent for the rest", async ()
         [delegate, spaceId]: readonly [typeof notes, Identifier<"space">],
         scope: string,
         within: "space" | "account",
-        credential: string | null = sessionId,
+        credential: typeof sessionId | null = sessionId,
     ) =>
         fixture.identityOf(delegate).exchange(accountPackage.id, {
             subject: owner.subject,
