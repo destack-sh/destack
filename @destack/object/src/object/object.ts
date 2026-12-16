@@ -1812,7 +1812,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                     ? `${layout.kind}-${Casing.kebab(layout.by)}`
                     : layout.kind,
             title: ObjectLayout.titles[layout.kind],
-            hasNested: true,
+            children: "tree" as const,
             layout,
         }));
     }
@@ -1855,7 +1855,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         const isParented =
             tree !== undefined && (asked.includes("parent") || asked.includes(tree.parent));
         const top =
-            tree === undefined || view.hasNested === true || isParented
+            tree === undefined || (view.children ?? "none") !== "none" || isParented
                 ? []
                 : [this.table[TABLE].compare(tree.parent, { isNull: true })];
         const unfinished =

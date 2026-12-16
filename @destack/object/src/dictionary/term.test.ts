@@ -40,7 +40,7 @@ const page = defineObject(
 const DICTIONARY = {
     name: "dictionary",
     title: t`Dictionary`,
-    hasNested: true,
+    children: "tree" as const,
     where: { term: true },
     orderBy: { title: "asc" as const },
     groupBy: ["title"],

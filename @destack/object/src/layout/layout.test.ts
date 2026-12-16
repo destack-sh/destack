@@ -101,32 +101,32 @@ test("offer a feed of events", () => {
             {
                 name: "table",
                 title: t.context("option")`Table`,
-                hasNested: true,
+                children: "tree",
                 layout: { kind: "table" },
             },
             {
                 name: "list",
                 title: t.context("option")`List`,
-                hasNested: true,
+                children: "tree",
                 layout: { kind: "list" },
             },
             {
                 name: "board",
                 title: t.context("option")`Board`,
-                hasNested: true,
+                children: "tree",
                 layout: { kind: "board" },
             },
             {
                 name: "feed",
                 title: t.context("option")`Feed`,
-                hasNested: true,
+                children: "tree",
                 layout: { kind: "feed" },
             },
         ],
         view: {
             name: "feed",
             title: t.context("option")`Feed`,
-            hasNested: true,
+            children: "tree",
             layout: { kind: "feed" },
         },
     });
@@ -168,7 +168,7 @@ test("extend list queries", () => {
             installation: undefined,
             moment: { now: 0, timeZone: "UTC" },
         }),
-        nested: task.narrow({ ...list, hasNested: true }, query, {
+        nested: task.narrow({ ...list, children: "tree" }, query, {
             subject: undefined,
             scope: "space-1",
             installation: undefined,

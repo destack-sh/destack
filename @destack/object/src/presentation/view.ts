@@ -12,6 +12,11 @@ export const ObjectCompleted = schema.enum(["all", "day", "week", "month", "none
 /** Which objects in a final state a view shows. */
 export type ObjectCompleted = schema.Infer<typeof ObjectCompleted>;
 
+/** How a view shows the children of objects: none, all in a flat list, or as a tree. */
+export const ObjectChildren = schema.enum(["none", "flat", "tree"]);
+/** How a view shows the children of objects. */
+export type ObjectChildren = schema.Infer<typeof ObjectChildren>;
+
 /** A view's name: lowercase words joined by hyphens, as deep links and flags write it. */
 export const ObjectViewName = schema.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/u);
 
@@ -36,8 +41,8 @@ const viewShape = schema.object({
     groupBy: schema.array(schema.string().min(1)).readonly().exactOptional(),
     /** Whether the groups without objects show. */
     hasEmptyGroups: schema.boolean().exactOptional(),
-    /** Whether objects nested in others show under them, else only the top ones show. */
-    hasNested: schema.boolean().exactOptional(),
+    /** How the children of objects show, none when absent. */
+    children: ObjectChildren.exactOptional(),
     /** How the objects draw. */
     layout: ObjectLayout,
     /** The fields shown beside the title, the layout's default when absent. */
@@ -64,7 +69,7 @@ const arrangementShape = viewShape.pick({
     orderBy: true,
     groupBy: true,
     hasEmptyGroups: true,
-    hasNested: true,
+    children: true,
     layout: true,
     fields: true,
     collapsed: true,
@@ -83,7 +88,7 @@ export const ObjectViewArrangement = Object.assign(arrangementShape, {
             orderBy,
             groupBy,
             hasEmptyGroups,
-            hasNested,
+            children,
             layout,
             fields,
             collapsed,
@@ -97,7 +102,7 @@ export const ObjectViewArrangement = Object.assign(arrangementShape, {
                 orderBy,
                 groupBy,
                 hasEmptyGroups,
-                hasNested,
+                children,
                 layout,
                 fields,
                 collapsed,
