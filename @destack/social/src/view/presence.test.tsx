@@ -71,6 +71,7 @@ function recording(calls: [string, JsonObject][]): ObjectRemote {
         describe: never,
         declarations: never,
         types: never,
+        search: never,
         push: async (home: string, push: Push) => {
             // record each call, answering a presence under one id
             sequence += 1;
