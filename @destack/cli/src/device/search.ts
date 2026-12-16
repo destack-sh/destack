@@ -1,5 +1,4 @@
-import type { EncodedSearchResult } from "@destack/object/client";
-import type { ObjectTypeReference } from "@destack/sync";
+import type { SearchRequest, SearchResult } from "@destack/object/client";
 import { canonicalize } from "@destack/schema";
 import type { Clock } from "@destack/environment";
 import type { CommandBody } from "../command/command.ts";
@@ -12,30 +11,6 @@ const DEFAULT_LIMIT = 20;
 
 /** Polling interval for `destack search --watch`, in milliseconds. */
 const WATCH_INTERVAL_MILLISECONDS = 500;
-
-/** One search invocation's normalized parameters. */
-export interface SpaceSearchQuery {
-    /** The space scope to search within. */
-    readonly scope: string;
-    /** The search query text, empty for recently updated objects. */
-    readonly text: string;
-    /** Optional object type references to narrow the search to. */
-    readonly types?: readonly ObjectTypeReference[];
-    /** Maximum number of hits to return. */
-    readonly limit: number;
-    /** Whether to correct typos when exact search finds nothing. */
-    readonly typos: "correct" | "keep";
-    /** Optional creator or owner subject identifier. */
-    readonly creator?: string;
-    /** Optional immediate parent object identifier. */
-    readonly parent?: string;
-    /** Whether to include archived objects. */
-    readonly includeArchived?: boolean;
-    /** Whether to include trashed objects. */
-    readonly includeDeleted?: boolean;
-    /** Whether to return facet counts over matched hits. */
-    readonly facets?: boolean;
-}
 
 /** Search objects across the active space, optionally watching for live updates. */
 export const searchCommand: CommandBody = {
@@ -106,7 +81,7 @@ export const searchCommand: CommandBody = {
         const parentOption = options["parent"];
 
         // build the search query from CLI arguments and flags
-        const query: SpaceSearchQuery = {
+        const query: SearchRequest = {
             scope: location.placement.space,
             text: words[0] ?? "",
             limit,
@@ -126,7 +101,7 @@ export const searchCommand: CommandBody = {
             void subscription;
             try {
                 for await (const result of SpaceSearch.watch(
-                    (input, signal) => connection.searchStore(input, signal),
+                    (input, signal) => connection.search(input, signal),
                     query,
                     context.environment.clock,
                     controller.signal,
@@ -145,7 +120,7 @@ export const searchCommand: CommandBody = {
         }
 
         // run a single search and print the result
-        const result = await connection.searchStore(query);
+        const result = await connection.search(query);
         await context.terminal.print(
             json ? JSON.stringify(result) : SpaceSearch.render(result, context.terminal),
         );
@@ -156,12 +131,12 @@ export const searchCommand: CommandBody = {
 export const SpaceSearch = {
     /** Yield each distinct search result until aborted, polling on `clock`. */
     async *watch(
-        execute: (query: SpaceSearchQuery, signal: AbortSignal) => Promise<EncodedSearchResult>,
-        query: SpaceSearchQuery,
+        execute: (query: SearchRequest, signal: AbortSignal) => Promise<SearchResult>,
+        query: SearchRequest,
         clock: Pick<Clock, "sleep">,
         signal: AbortSignal,
         intervalMilliseconds: number = WATCH_INTERVAL_MILLISECONDS,
-    ): AsyncGenerator<EncodedSearchResult> {
+    ): AsyncGenerator<SearchResult> {
         // yield initial result and any subsequent result whose canonical payload changes
         let previous: string | undefined;
         while (!signal.aborted) {
@@ -186,7 +161,7 @@ export const SpaceSearch = {
     },
 
     /** Render a search result as concise terminal lines. */
-    render(result: EncodedSearchResult, terminal: Pick<Terminal, "style">): string {
+    render(result: SearchResult, terminal: Pick<Terminal, "style">): string {
         // show a correction notice when typos were fixed
         const lines: string[] = [];
         if (result.isCorrected) {

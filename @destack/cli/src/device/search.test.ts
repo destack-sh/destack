@@ -1,8 +1,9 @@
-import type { EncodedSearchResult } from "@destack/object/client";
+import type { SearchResult } from "@destack/object/client";
 import { schema } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import type { Terminal } from "../terminal/index.ts";
-import { SpaceSearch, type SpaceSearchQuery } from "./search.ts";
+import type { SearchRequest } from "@destack/object/client";
+import { SpaceSearch } from "./search.ts";
 
 /** A sample package identifier for search test hits. */
 const PACKAGE_ID = schema
@@ -19,7 +20,7 @@ const PLAIN_TERMINAL: Pick<Terminal, "style"> = {
 
 test("render search results with excerpts, typo notice, facets, and watch distinct updates", async () => {
     // render a typo-corrected result with an excerpt and type facets
-    const first: EncodedSearchResult = {
+    const first: SearchResult = {
         text: "deployment",
         isCorrected: true,
         hits: [
@@ -53,7 +54,7 @@ test("render search results with excerpts, typo notice, facets, and watch distin
     ).toBe("No matches.");
 
     // watch yields the initial result, suppresses duplicate polls, and emits on change
-    const second: EncodedSearchResult = {
+    const second: SearchResult = {
         ...first,
         hits: [
             ...first.hits,
@@ -72,7 +73,7 @@ test("render search results with excerpts, typo notice, facets, and watch distin
     };
     const sequence = [first, first, second];
     let step = 0;
-    const query: SpaceSearchQuery = {
+    const query: SearchRequest = {
         scope: SPACE_ID,
         text: "deployment",
         limit: 10,
