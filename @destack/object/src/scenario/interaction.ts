@@ -51,11 +51,12 @@ export const CallStep = Object.assign(
 
         /** Read a call's output to bind, with its object's whole reference. */
         output(object: Pick<ObjectType, "package" | "name">, answer: unknown): JsonValue {
-            // keep an answer that is no object with an id
+            // keep an answer that is no object row, such as a grant's relationship
             const output = schema.json().parse(answer);
             const row = JsonValue.isObject(output) ? output : undefined;
             const id = row?.["id"];
-            if (row === undefined || typeof id !== "string") {
+            const scope = row?.["scope"];
+            if (row === undefined || typeof id !== "string" || typeof scope !== "string") {
                 return output;
             }
 
@@ -63,7 +64,7 @@ export const CallStep = Object.assign(
             const reference = ObjectReference.parse({
                 packageId: object.package.id,
                 type: object.name,
-                scope: row["scope"],
+                scope,
                 id,
             });
 
