@@ -28,6 +28,7 @@ const card = defineObject(
         }),
         ping: method.mutation({ title: t`Ping`, permission: "write" }),
         remove: method.delete({ title: t`Remove` }),
+        add: method.create({ title: t`New card` }),
     }),
 );
 
@@ -70,11 +71,12 @@ test("read built-in messages by kind", () => {
     });
 });
 
-test("read custom messages as declared, else around the title", () => {
+test("read custom messages as declared, else by an outcome kind, else around the title", () => {
     expect({
         verify: rendered(card, "verify", 2),
         ping: rendered(card, "ping", 2),
         remove: rendered(card, "remove", 1),
+        add: rendered(card, "add", 1),
     }).toEqual({
         verify: {
             title: "Verify",
@@ -90,13 +92,20 @@ test("read custom messages as declared, else around the title", () => {
             failure: "“⁨Ping⁩” did not work",
             event: "ran “⁨Ping⁩”",
         },
-        // a deletion with its own title reads around the title, over the kind's messages
+        // a deletion and a creation with their own titles keep their kinds' messages
         remove: {
             title: "Remove",
-            question: "⁨Remove⁩?",
-            success: "⁨Remove⁩: done",
-            failure: "“⁨Remove⁩” did not work",
-            event: "ran “⁨Remove⁩”",
+            question: "Move ⁨card⁩ to trash?",
+            success: "⁨Card⁩ moved to trash",
+            failure: "Could not move ⁨card⁩ to trash",
+            event: "moved ⁨card⁩ to trash",
+        },
+        add: {
+            title: "New card",
+            question: "Create ⁨card⁩?",
+            success: "⁨Card⁩ created",
+            failure: "Could not create ⁨card⁩",
+            event: "created ⁨card⁩",
         },
     });
 });
