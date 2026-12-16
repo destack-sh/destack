@@ -62,7 +62,7 @@ import { ObjectFileClient } from "../file/client.ts";
 import type { SearchRequest, SearchResult } from "../client/search.ts";
 
 /** The format of a store's connection, offered and selected as a WebSocket subprotocol. */
-export const STORE_FORMAT = new Format("@destack/object", "store", { current: 3, oldest: 3 });
+export const STORE_FORMAT = new Format("@destack/object", "store", { current: 4, oldest: 4 });
 
 /** The text frame a client probes its socket's liveness with, which the server's host answers. */
 export const CONNECTION_PING = "ping";
@@ -323,12 +323,17 @@ export class ObjectConnection implements ObjectRemote {
             return pushed;
         }
 
-        // read the replica's watermark once it has the home's commit
+        // read the replica's watermark once it has the home's commit, replacing the home's per-outcome watermarks
         const scope = present(this.scope, "the enclosed scope");
         const homes = [pushed.watermark];
         const watermark = await this.#call((store) => store.watermark({ scope, homes }, options));
+        const outcomes = pushed.outcomes.map((entry) =>
+            "value" in entry.outcome
+                ? { id: entry.id, outcome: { value: entry.outcome.value, watermark } }
+                : entry,
+        );
 
-        return { outcomes: pushed.outcomes, queued: pushed.queued, watermark };
+        return { outcomes, queued: pushed.queued, watermark };
     }
 
     /** Answer a reading call at the scope's store, as a signer or the caller. */
