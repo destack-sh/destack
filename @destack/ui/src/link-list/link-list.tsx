@@ -2,18 +2,19 @@ import { type Message } from "@destack/locale";
 import * as style from "@destack/style";
 import type { ObjectReference } from "@destack/sync";
 import { color, space } from "@destack/theme/tokens.stylex";
-import { type JSX, omit, Show, useLocale } from "@destack/view";
+import { type JSX, type LinkAttributes, omit, Show, useContext, useLocale } from "@destack/view";
 import type { ActionInputs, Choice } from "@destack/object";
 import { ActionButton, type ActionButtonProperties } from "../action/index.ts";
 import { ChoiceIcon } from "../choice-icon/index.ts";
 import { useChoice } from "../avatar/index.ts";
 import {
     Item,
-    ItemButton,
     ItemContent,
     type ItemElementProperties,
     ItemGroup,
+    ItemLink,
 } from "../item/index.ts";
+import { ObjectLinkContext } from "../object-chip/index.ts";
 
 /** The styles of a list of links: its rows and kinds. */
 const styles = style.create({
@@ -50,13 +51,12 @@ export interface ObjectLinkItemProperties {
     readonly title: Message | string;
     /** The object at the other end. */
     readonly reference: ObjectReference;
-    /** Open the object. */
-    readonly onOpen: (reference: ObjectReference) => void;
 }
 
-/** Render the link to an object as its face, nothing while the object is unread. */
+/** Render the link to an object as its face, opened where the frame opens it, nothing unread. */
 export function ObjectLinkItem(properties: ObjectLinkItemProperties): JSX.Element {
     const choice = useChoice(() => properties.reference);
+    const link = useContext(ObjectLinkContext);
 
     return (
         <Show when={choice()}>
@@ -64,7 +64,7 @@ export function ObjectLinkItem(properties: ObjectLinkItemProperties): JSX.Elemen
                 <LinkItem
                     title={properties.title}
                     choice={shown()}
-                    onClick={() => properties.onOpen(properties.reference)}
+                    link={link?.(properties.reference)}
                 />
             )}
         </Show>
@@ -77,8 +77,8 @@ export interface LinkItemProperties {
     readonly title: Message | string;
     /** How the object at the other end shows: its title, icon and color. */
     readonly choice: Choice;
-    /** Open the object there. */
-    readonly onClick: () => void;
+    /** The link to the object's page, none where nothing opens it. */
+    readonly link: LinkAttributes | undefined;
 }
 
 /** Render one end of a link: its kind, then the object's icon and title. */
@@ -86,7 +86,7 @@ export function LinkItem(properties: LinkItemProperties): JSX.Element {
     const locale = useLocale();
 
     return (
-        <LinkListItem choice={properties.choice} onClick={() => properties.onClick()}>
+        <LinkListItem choice={properties.choice} link={properties.link}>
             <span {...style.attrs(styles.kind)}>{locale().render(properties.title)}</span>{" "}
             {properties.choice.title}
         </LinkListItem>
@@ -97,19 +97,22 @@ export function LinkItem(properties: LinkItemProperties): JSX.Element {
 export type LinkListItemProperties = ItemElementProperties & {
     /** How the object shows: its icon and color. */
     readonly choice: Choice;
-    /** Open the object. */
-    readonly onClick: () => void;
+    /** The link to the object's page, none where nothing opens it. */
+    readonly link: LinkAttributes | undefined;
     /** The row's title. */
     readonly children: JSX.Element;
 };
 
-/** Render an object's row in a list of links: its icon, then its title opening it. */
+/** Render an object's row in a list of links: its icon, then its title linking its page. */
 export function LinkListItem(properties: LinkListItemProperties): JSX.Element {
     return (
-        <Item {...omit(properties, "choice", "onClick", "children")} size="xs">
+        <Item {...omit(properties, "choice", "link", "children")} size="xs">
             <ChoiceIcon choice={properties.choice} />
             <ItemContent>
-                <ItemButton onClick={() => properties.onClick()}>{properties.children}</ItemButton>
+                {/* Title, a link where something opens the object */}
+                <Show when={properties.link} fallback={<span>{properties.children}</span>}>
+                    {(link) => <ItemLink {...link()}>{properties.children}</ItemLink>}
+                </Show>
             </ItemContent>
         </Item>
     );

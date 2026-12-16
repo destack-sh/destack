@@ -15,7 +15,7 @@ function Links(): JSX.Element {
                     icon: { icon: "contrast" },
                     color: "yellow",
                 }}
-                onClick={() => {}}
+                link={{ href: "#", onClick: (event) => event.preventDefault() }}
             />
             <LinkItem
                 title="Blocked by"
@@ -25,7 +25,7 @@ function Links(): JSX.Element {
                     icon: { icon: "circle-check" },
                     color: "green",
                 }}
-                onClick={() => {}}
+                link={{ href: "#", onClick: (event) => event.preventDefault() }}
             />
             <LinkItem
                 title="Related to"
@@ -35,7 +35,7 @@ function Links(): JSX.Element {
                     icon: { icon: "circle-dashed" },
                     color: "gray",
                 }}
-                onClick={() => {}}
+                link={{ href: "#", onClick: (event) => event.preventDefault() }}
             />
         </LinkList>
     );

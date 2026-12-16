@@ -122,6 +122,13 @@ const styles = style.create({
         font: "inherit",
         textAlign: "start",
         cursor: "pointer",
+    },
+    link: {
+        color: "inherit",
+        textDecorationLine: "none",
+    },
+    // cover the item with the hit area of its button or link
+    area: {
         "::after": {
             content: '""',
             position: "absolute",
@@ -477,9 +484,20 @@ export function ItemDescription(
 export function ItemButton(
     properties: ItemElementProperties<JSX.ButtonHTMLAttributes<HTMLButtonElement>>,
 ): JSX.Element {
-    return renderElement("button", "item-button", properties, [state.focus, styles.button], {
-        type: "button" as const,
-    });
+    return renderElement(
+        "button",
+        "item-button",
+        properties,
+        [state.focus, styles.button, styles.area],
+        { type: "button" as const },
+    );
+}
+
+/** Render the link of an item that opens a page, its hit area covering the item. */
+export function ItemLink(
+    properties: ItemElementProperties<JSX.AnchorHTMLAttributes<HTMLAnchorElement>>,
+): JSX.Element {
+    return renderElement("a", "item-link", properties, [state.focus, styles.link, styles.area]);
 }
 
 /** Render the buttons at the end of an item. */
