@@ -199,6 +199,11 @@ const styles = style.create({
         borderTopWidth: stroke.border,
         borderTopColor: color.border,
     },
+    // sit quiet at the bar's end, after the conditions
+    clear: {
+        marginInlineStart: "auto",
+        color: color.mutedForeground,
+    },
     check: (isOn: boolean) => ({ visibility: isOn ? "visible" : "hidden" }),
 });
 
@@ -1068,6 +1073,7 @@ export function FilterClear(properties: ButtonProperties): JSX.Element {
                 variant="ghost"
                 size="sm"
                 {...mergeProperties({ onClick: () => state.clear() }, properties)}
+                xstyle={[styles.clear, properties.xstyle]}
             >
                 {contentOr(properties, () => locale().render(t.context("action")`Clear`))}
             </Button>
