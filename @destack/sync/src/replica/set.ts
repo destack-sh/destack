@@ -704,15 +704,21 @@ export class ReplicaSet {
 
         return await ReplicaSet.#cache(database).reflections(database, async () => {
             const records = await database
-                .select({ tables: replica.tables, position: replicaPosition })
+                .select({
+                    name: replica.name,
+                    scope: replica.scope,
+                    tables: replica.tables,
+                    position: replicaPosition,
+                })
                 .from(replica)
-                .innerJoin(replicaPosition, POSITIONED);
+                .leftJoin(replicaPosition, POSITIONED);
 
-            return records.flatMap(({ tables, position }) => {
-                const origin = ReplicaRecord.origin(position);
-
-                return origin === undefined ? [] : [{ position: origin, tables }];
-            });
+            return records.map(({ name, scope, tables, position }) => ({
+                name,
+                scope,
+                position: position === null ? undefined : ReplicaRecord.origin(position),
+                tables,
+            }));
         });
     }
 

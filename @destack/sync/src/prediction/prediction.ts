@@ -1,5 +1,5 @@
 import { ReplicaSet } from "../replica/set.ts";
-import { replicaPosition } from "../replica/table.ts";
+import { replicaPosition, type Reflection } from "../replica/table.ts";
 import {
     and,
     asc,
@@ -22,6 +22,7 @@ import {
 import { type DatabaseConnection, ChangeSet, type RowChange } from "@destack/db/database";
 import { present, schema } from "@destack/schema";
 import { Failure } from "@destack/error";
+import { TelemetryScope } from "@destack/telemetry";
 import { Call, type Mutation } from "../call/index.ts";
 import { mutation, layer, checkout, MUTATION_STATES, type Refusal } from "./table.ts";
 
@@ -139,7 +140,8 @@ export class Prediction {
             readonly isMainLine?: boolean;
         } = {},
     ): Promise<{ readonly id: string; readonly result: Result }> {
-        return database.transaction(
+        // predict it, then log it as a new mutation or composed into the latest
+        const added = await database.transaction(
             async (transaction) => {
                 // place the layer on top of the main line with no branch shown, reading only the top
                 const checkedOut = await this.checkedOut(transaction);
@@ -196,6 +198,12 @@ export class Prediction {
             },
             { constraints: "deferred" },
         );
+        Prediction.#scope(database).log.info("destack.prediction.added", {
+            "destack.mutation.id": added.id,
+            "destack.prediction.kind": added.id === id ? "add" : "compose",
+        });
+
+        return added;
     }
 
     /** Read the checked-out branch, absent on the main line and for a client without branches. */
@@ -358,12 +366,10 @@ export class Prediction {
         await this.#revertFrom(transaction, 1);
     }
 
-    /** Settle the queue a completed page covers and predict the stack again over the replica. */
-    async replay(transaction: DatabaseConnection, settled?: LogPosition): Promise<void> {
-        // drop the mutations whose changes the replica has
-        if (settled !== undefined) {
-            await transaction.delete(mutation).where(Prediction.#acknowledged(settled));
-        }
+    /** Drop the mutations every replica of their tables reflects, and predict the stack again. */
+    async replay(transaction: DatabaseConnection): Promise<void> {
+        // drop the reflected mutations
+        await this.#drop(transaction);
 
         // show the main line once the checked-out branch closes
         let branch = await this.checkedOut(transaction);
@@ -554,6 +560,11 @@ export class Prediction {
         // write the restored rows and drop the layers
         await inverse.apply(transaction);
         await transaction.delete(layer).where(gte(layer.position, position));
+    }
+
+    /** List a mutation's read set: the tables its calls read or write, by SQL name. */
+    #readSet(calls: readonly Call[]): string[] {
+        return [...new Set(calls.flatMap((call) => this.#reads(call)))].toSorted();
     }
 
     /** List the tables a layer reads or writes, with the branch rows' table for a branch. */
@@ -819,7 +830,7 @@ export class Prediction {
         }
     }
 
-    /** Record an executed mutation's home position, settling it once a replica reflects it. */
+    /** Record an executed mutation's home position, settling it once every replica reflects it. */
     async acknowledge(
         transaction: DatabaseConnection,
         id: string,
@@ -836,32 +847,72 @@ export class Prediction {
             })
             .where(eq(mutation.id, id));
 
-        // find a replica of the predicted tables whose confirming page arrived first
+        // settle it at once when every replica of the tables it reads already reflects it
+        const [acknowledged] = await transaction
+            .select({ calls: mutation.calls })
+            .from(mutation)
+            .where(eq(mutation.id, id));
+        const tables = this.#readSet(present(acknowledged, `mutation '${id}'`).calls);
         const reflections = await new ReplicaSet(transaction).reflections();
-        const covered = reflections.filter(
-            (reflection) =>
-                reflection.position.log === position.log &&
-                reflection.position.epoch === position.epoch &&
-                reflection.position.sequence >= position.sequence,
-        );
-        if (covered.length === 0) {
+        const { replicas, late } = Prediction.#replicas(position, tables, reflections);
+        const isReflected = replicas.length > 0 && late.length === 0;
+        Prediction.#scope(transaction).log.info("destack.prediction.acknowledged", {
+            "destack.mutation.id": id,
+            "destack.prediction.tables": tables,
+            "destack.prediction.late": late.map(
+                ({ name, scope, position: at }) =>
+                    `${name} ${scope} ${at === undefined ? "unplaced" : `${at.log}:${at.epoch}:${String(at.sequence)}`}`,
+            ),
+            ...Prediction.#position(position),
+        });
+        if (isReflected) {
+            await transaction.log.asReplica(() => this.revert(transaction));
+            await this.replay(transaction);
+        }
+    }
+
+    /** Drop the executed mutations every replica of their tables reflects, and log them. */
+    async #drop(transaction: DatabaseConnection): Promise<void> {
+        // read the executed mutations
+        const executed = await transaction
+            .select({
+                id: mutation.id,
+                calls: mutation.calls,
+                log: mutation.log,
+                epoch: mutation.epoch,
+                sequence: mutation.sequence,
+            })
+            .from(mutation)
+            .where(eq(mutation.state, "executed"));
+        if (executed.length === 0) {
             return;
         }
-        const [predicted] = await transaction
-            .select({ tables: layer.tables })
-            .from(layer)
-            .where(eq(layer.key, id));
-        const tables =
-            predicted === undefined ? [] : LayerTables.parse(JSON.parse(predicted.tables));
-        const reflecting = covered.find((reflection) =>
-            reflection.tables.some((table) => tables.includes(table)),
-        );
 
-        // settle at its position
-        if (reflecting !== undefined) {
-            await transaction.log.asReplica(() => this.revert(transaction));
-            await this.replay(transaction, reflecting.position);
+        // take those every replica of the tables they read reached
+        const reflections = await new ReplicaSet(transaction).reflections();
+        const reflected = executed.flatMap((row) => {
+            const position = {
+                log: present(row.log, "an executed mutation's log"),
+                epoch: present(row.epoch, "an executed mutation's epoch"),
+                sequence: present(row.sequence, "an executed mutation's sequence"),
+            };
+            const tables = this.#readSet(row.calls);
+
+            const { replicas, late } = Prediction.#replicas(position, tables, reflections);
+
+            return replicas.length > 0 && late.length === 0 ? [{ id: row.id, tables }] : [];
+        });
+        if (reflected.length === 0) {
+            return;
         }
+
+        // drop them
+        const ids = reflected.map((row) => row.id);
+        await transaction.delete(mutation).where(inArray(mutation.id, ids));
+        Prediction.#scope(transaction).log.info("destack.prediction.dropped", {
+            "destack.mutation.ids": ids,
+            "destack.prediction.tables": [...new Set(reflected.flatMap((row) => row.tables))],
+        });
     }
 
     /** Settle executed mutations at once, as no replica would confirm their changes. */
@@ -870,6 +921,9 @@ export class Prediction {
         if (ids.length === 0) {
             return;
         }
+        Prediction.#scope(transaction).log.info("destack.prediction.settled", {
+            "destack.mutation.ids": [...ids],
+        });
         await transaction.log.asReplica(() => this.revert(transaction));
         await transaction.delete(mutation).where(inArray(mutation.id, [...ids]));
         await this.replay(transaction);
@@ -877,6 +931,10 @@ export class Prediction {
 
     /** Record the server's rejection of a mutation. */
     async reject(database: DatabaseConnection, id: string, error: Failure): Promise<void> {
+        Prediction.#scope(database).log.info("destack.prediction.rejected", {
+            "destack.mutation.id": id,
+            ...Failure.attributes(error),
+        });
         await database
             .update(mutation)
             .set({ state: "rejected", error })
@@ -945,6 +1003,43 @@ export class Prediction {
         const isLost = sql`${eq(mutation.state, "executed")} AND ${ReplicaSet.reflects(mutation.log)} AND NOT ${ReplicaSet.reflects(mutation.log, mutation.epoch)}`;
 
         return sql`(${isUnexecuted} OR (${isLost}))`;
+    }
+
+    /** Read the telemetry scope of a database's environment. */
+    static #scope(database: DatabaseConnection): TelemetryScope {
+        return TelemetryScope.of(import.meta.destack.package, database.state.environment.telemetry);
+    }
+
+    /** Read a position's telemetry attributes. */
+    static #position(position: LogPosition): Record<string, string | number> {
+        return {
+            "destack.prediction.log": position.log,
+            "destack.prediction.epoch": position.epoch,
+            "destack.prediction.sequence": position.sequence,
+        };
+    }
+
+    /** List the replicas of a mutation's log and read set, and those yet to reach it. */
+    static #replicas(
+        position: LogPosition,
+        tables: readonly string[],
+        reflections: readonly Reflection[],
+    ): { readonly replicas: Reflection[]; readonly late: Reflection[] } {
+        const replicas = reflections.filter(
+            (reflection) =>
+                (reflection.position === undefined || reflection.position.log === position.log) &&
+                reflection.tables.some((table) => tables.includes(table)),
+        );
+        const late = replicas.filter(
+            (reflection) =>
+                !(
+                    reflection.position?.log === position.log &&
+                    reflection.position.epoch === position.epoch &&
+                    reflection.position.sequence >= position.sequence
+                ),
+        );
+
+        return { replicas, late };
     }
 
     /** Match the executed mutations whose changes a position includes. */

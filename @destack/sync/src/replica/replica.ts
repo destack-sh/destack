@@ -1382,8 +1382,8 @@ export class Replica {
                         );
                     }
 
-                    // predict again what the source lacks, at the home position
-                    await rebased?.replay(transaction, origin ?? page.position);
+                    // predict again what the source lacks
+                    await rebased?.replay(transaction);
 
                     return {
                         position,

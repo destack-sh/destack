@@ -203,6 +203,89 @@ test("rebase predicted mutations", async () => {
     expect((await client.select({ id: mutation.id }).from(mutation)).length).toBe(0);
 });
 
+test("keep a prediction until every replica of its tables reflects it", async () => {
+    const simulation = testSimulation({ seed: 1, start: START });
+    const client = await open({
+        simulation,
+        tables: [note, tag, ...replicaTables, ...predictionTables],
+    });
+    const prediction = predicting([note]);
+    const notes = new Replica({ name: "notes", scope: "inbox", tables: [note] });
+    const tags = new Replica({ name: "tags", scope: "inbox", tables: [tag] });
+    const titles = async () =>
+        (await client.select().from(note).orderBy(asc(note.id))).map((row) => [row.id, row.title]);
+    await replicate(notes, client, [page(1, [], { reset: true })], prediction);
+    await replicate(tags, client, [page(1, [], { reset: true })], prediction);
+
+    // predict a note, executed at sequence 2
+    const input = { id: "a", title: "Local" };
+    await prediction.add(client, IDS[0], "tab-1", async (transaction) => {
+        const calls = [{ type: NOTE_TYPE, method: "create", release: RELEASE, edition: 1, input }];
+        await predict(transaction, { id: IDS[0], calls });
+
+        return { kind: "add", calls, result: undefined };
+    });
+    await client.transaction(
+        (transaction) =>
+            prediction.acknowledge(transaction, IDS[0], { log: LOG, epoch: EPOCH, sequence: 2 }),
+        { constraints: "deferred" },
+    );
+
+    // keep it predicted past a page of a replica without its table
+    await replicate(tags, client, [page(3, [])], prediction);
+    const past = await titles();
+
+    // drop it once the replica of its table reflects it
+    await replicate(notes, client, [page(3, [{ id: "a", title: "Server" }])], prediction);
+    expect({ past, reflected: await titles() }).toEqual({
+        past: [["a", "Local"]],
+        reflected: [["a", "Server"]],
+    });
+});
+
+test("drop a prediction past a replica of its tables on another log", async () => {
+    const simulation = testSimulation({ seed: 1, start: START });
+    const client = await open({
+        simulation,
+        tables: [note, ...replicaTables, ...predictionTables],
+    });
+    const prediction = predicting([note]);
+    const notes = new Replica({ name: "notes", scope: "inbox", tables: [note] });
+    const elsewhere = new Replica({ name: "elsewhere", scope: "archive", tables: [note] });
+    const titles = async () =>
+        (await client.select().from(note).orderBy(asc(note.id))).map((row) => [row.id, row.title]);
+    await replicate(notes, client, [page(1, [], { reset: true })], prediction);
+    await replicate(
+        elsewhere,
+        client,
+        [
+            {
+                ...page(1, [], { reset: true }),
+                position: { log: OTHER_LOG, epoch: EPOCH, sequence: 1 },
+            },
+        ],
+        prediction,
+    );
+
+    // predict a note, executed at sequence 2 of the first log
+    const input = { id: "a", title: "Local" };
+    await prediction.add(client, IDS[0], "tab-1", async (transaction) => {
+        const calls = [{ type: NOTE_TYPE, method: "create", release: RELEASE, edition: 1, input }];
+        await predict(transaction, { id: IDS[0], calls });
+
+        return { kind: "add", calls, result: undefined };
+    });
+    await client.transaction(
+        (transaction) =>
+            prediction.acknowledge(transaction, IDS[0], { log: LOG, epoch: EPOCH, sequence: 2 }),
+        { constraints: "deferred" },
+    );
+
+    // drop it once the replica of its log reflects it, the other log's replica far behind
+    await replicate(notes, client, [page(2, [{ id: "a", title: "Server" }])], prediction);
+    expect(await titles()).toEqual([["a", "Server"]]);
+});
+
 test("drop emptied groups", async () => {
     const simulation = testSimulation({ seed: 1, start: START });
     // store one group of notes by title

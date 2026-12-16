@@ -65,8 +65,12 @@ export const replicaScope = defineTable(
 
 /** The home position a replica reflects, and the tables it holds. */
 export interface Reflection {
-    /** The home position. */
-    readonly position: LogPosition;
+    /** The replica's name. */
+    readonly name: string;
+    /** The replicated scope. */
+    readonly scope: string;
+    /** The home position, absent before the replica's first snapshot. */
+    readonly position: LogPosition | undefined;
     /** The replicated tables' SQL names. */
     readonly tables: readonly string[];
 }
