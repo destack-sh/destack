@@ -4,6 +4,7 @@ import { principal, relation, union } from "@destack/access";
 import { Filter } from "@destack/db";
 import { defineObject, field, nested, RICH_TEXT } from "@destack/object";
 import { Mention } from "@destack/object/markdown";
+import { Subject } from "@destack/sync";
 import { schema } from "@destack/schema";
 import { FlagSet } from "./flag.ts";
 import { argument, plural, t } from "@destack/locale";
@@ -246,28 +247,47 @@ test("take a subject flag", async () => {
     });
 });
 
-test("take a text flag as Markdown with mentions", () => {
+test("take a text flag as Markdown with linked and typed mentions", async () => {
     const flags = FlagSet.input(note, "create");
     const filter = flags.filter("user-1", NOW, "UTC");
 
-    // read the body as the spans of a paragraph holding text, bold text and a mention
+    // read a linked mention, a typed key in bold, and typed words in code, a link and an address
     const ben = principal.user.reference("universe", "user-2");
-    const body = `Ask **soon** ${Mention.markdown(ben, "Ben")}`;
+    const mentioned = Subject.parse({ ...ben, type: "task", scope: "space-1", id: "task-1" });
+    const body = `Ask ${Mention.markdown(ben, "Ben")} about **@TASK-1, soon**; not \`@TASK-2\`, [ping @TASK-3](https://destack.app) or a@b.c`;
+    const asked: string[] = [];
+    const find = async (word: string) => {
+        asked.push(word);
+
+        return mentioned;
+    };
+
+    // keep the bold around the found mention, code and links as text, and an email as its link
     expect({
         argument: flags.options()["body"]?.argument,
         input: flags.input({ title: "Seeds", body }, {}, filter),
+        mentioned: await flags.mention({ title: "Seeds", body }, find),
+        asked,
     }).toEqual({
         argument: "markdown",
-        input: {
-            title: "Seeds",
+        input: { title: "Seeds" },
+        mentioned: {
             body: [
                 { node: { type: "paragraph", value: null, depth: 0 } },
                 { text: "Ask " },
-                { text: "soon", marks: { bold: true } },
-                { text: " " },
                 { node: { type: "mention", value: ben } },
+                { text: " about " },
+                { node: { type: "mention", value: mentioned } },
+                { text: ", soon", marks: { bold: true } },
+                { text: "; not " },
+                { text: "@TASK-2", marks: { code: true } },
+                { text: ", " },
+                { text: "ping @TASK-3", marks: { link: { href: "https://destack.app" } } },
+                { text: " or " },
+                { text: "a@b.c", marks: { link: { href: "mailto:a@b.c" } } },
             ],
         },
+        asked: ["TASK-1"],
     });
 });
 

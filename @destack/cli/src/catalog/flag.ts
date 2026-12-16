@@ -8,6 +8,7 @@ import {
     Method,
     type ObjectType,
     type TextSchema,
+    type TextSpan,
 } from "@destack/object";
 import { Markdown } from "@destack/object/markdown";
 import { principal } from "@destack/access";
@@ -40,6 +41,12 @@ import {
 
 import { SOURCE_LOCALIZATION } from "@destack/locale";
 import { CliError } from "../error/index.ts";
+
+/** A typed mention: an at sign and a key, handle or identifier, such as @TASK-1. */
+const MENTION_WORD = /(?<![\p{L}\p{N}_@])@([\p{L}\p{N}_-]+)/gu;
+
+/** The blocks whose text reads as written, with no mentions in it. */
+const LITERAL_BLOCKS: ReadonlySet<string> = new Set(["codeBlock", "mathBlock"]);
 
 /** The options a list reads beside its field flags. */
 export const LIST_OPTIONS = {
@@ -366,7 +373,7 @@ export class SubjectFlag extends Flag {
     }
 }
 
-/** A flag of a text field, taking Markdown with mentions written as `[@Title](destack:…)`. */
+/** A flag of a text field, taking Markdown with mentions such as `@TASK-1`. */
 export class TextFlag extends Flag {
     /** The marks and nodes the field allows, which the Markdown's text keeps. */
     readonly schema: TextSchema;
@@ -381,16 +388,59 @@ export class TextFlag extends Flag {
         this.schema = textSchema;
     }
 
-    /** Read Markdown as the field's spans, dropping what the field does not allow. */
-    override value(text: string): JsonValue {
-        return JsonValue.of(this.schema.flatten(Markdown.parse(text)));
+    /** Read Markdown as the field's spans, each typed mention as the subject found for its word. */
+    async read(text: string, find: (word: string) => Promise<Subject>): Promise<TextSpan[]> {
+        // read the Markdown as the field allows it, and keep it whole without mentions
+        const spans = this.schema.flatten(Markdown.parse(text));
+        if (!this.schema.nodes.has("mention")) {
+            return spans;
+        }
+
+        // find each word typed outside code once
+        let block = "paragraph";
+        const typed = spans.map((span) => {
+            // keep a node, and split text at its words unless code or a link
+            if ("node" in span) {
+                block = this.schema.block(span.node.type) === undefined ? block : span.node.type;
+
+                return { span, parts: undefined };
+            }
+            const { marks } = span;
+            const isLiteral =
+                LITERAL_BLOCKS.has(block) ||
+                marks?.["code"] !== undefined ||
+                marks?.["link"] !== undefined;
+
+            return { span, parts: isLiteral ? undefined : span.text.split(MENTION_WORD) };
+        });
+        const words = new Set(
+            typed.flatMap(({ parts }) => parts?.filter((_, index) => index % 2 === 1) ?? []),
+        );
+        const found = new Map(
+            await Promise.all([...words].map(async (word) => [word, await find(word)] as const)),
+        );
+
+        // split each typed text at its mentions, keeping its marks on the text between
+        return typed.flatMap(({ span, parts }) =>
+            parts === undefined
+                ? [span]
+                : parts.flatMap((part, index): TextSpan[] => {
+                      // write a word as its mention, and other text with the span's marks
+                      const subject = index % 2 === 1 ? present(found.get(part), part) : undefined;
+                      if (subject !== undefined) {
+                          return [{ node: { type: "mention", value: subject } }];
+                      }
+
+                      return part === "" ? [] : [{ ...span, text: part }];
+                  }),
+        );
     }
 
     /** Describe the flag's command-line option: the Markdown it takes. */
     override option(): CommandOption {
         return {
             type: "string",
-            description: `${this.title()}: Markdown, mentions as [@Title](destack:…)`,
+            description: `${this.title()}: Markdown, mentions as @TASK-1, @handle or an identifier`,
             argument: "markdown",
         };
     }
@@ -595,6 +645,26 @@ export class FlagSet {
         return Object.fromEntries(written.flatMap((values) => Object.entries(values)));
     }
 
+    /** Read the texts the text flags give, each typed mention as the subject found for its word. */
+    async mention(
+        options: CommandCall["options"],
+        find: (word: string) => Promise<Subject>,
+    ): Promise<JsonObject> {
+        // read each given text flag's Markdown
+        const written = await Promise.all(
+            this.flags.map(async (flag) => {
+                const given = options[flag.name];
+                if (!(flag instanceof TextFlag) || typeof given !== "string") {
+                    return {};
+                }
+
+                return { [nth(flag.path, 0)]: JsonValue.of(await flag.read(given, find)) };
+            }),
+        );
+
+        return Object.fromEntries(written.flatMap((values) => Object.entries(values)));
+    }
+
     /** Read the columns --fields names, refusing a field the rows lack, absent without it. */
     columns(options: CommandCall["options"]): string[] | undefined {
         // take the named columns, refusing a property the rows lack
@@ -664,7 +734,8 @@ export class FlagSet {
         for (const flag of this.flags) {
             // read each given flag as its path's value, files and people read apart
             const given = options[flag.name];
-            const isApart = flag instanceof FileFlag || flag instanceof SubjectFlag;
+            const isApart =
+                flag instanceof FileFlag || flag instanceof SubjectFlag || flag instanceof TextFlag;
             if (given !== undefined && !isApart) {
                 const value =
                     typeof given === "boolean"

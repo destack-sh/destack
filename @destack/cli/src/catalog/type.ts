@@ -7,7 +7,7 @@ import {
     type ObjectQueryInput,
 } from "@destack/object";
 import { principal } from "@destack/access";
-import { ObjectTypeReference, Scope } from "@destack/sync";
+import { ObjectTypeReference, Scope, type Subject } from "@destack/sync";
 import { type JsonObject, JsonValue, nth, present, schema, type TimeScale } from "@destack/schema";
 import {
     type Command,
@@ -997,6 +997,38 @@ async function identifyFlags(
     });
 }
 
+/** Find the subject a typed mention names: an object by identifier or live key, else a person. */
+async function mentionOf(word: string, context: CommandContext): Promise<Subject> {
+    // find the types whose identifier or live number the word is
+    const discovery = await context.discovery();
+    const known = await Promise.all(
+        discovery.entries.map(async (noun) => {
+            const type = await noun.type({
+                packageId: noun.entry.packageId,
+                type: noun.entry.type,
+            });
+
+            return type.identifies(word) || type.identify(word) === "number" ? [noun] : [];
+        }),
+    );
+    const [noun, ...others] = known.flat();
+
+    // take the one object, else the person of the handle, refusing a word several types know
+    if (others.length > 0) {
+        throw CliError.of(
+            "USAGE_INVALID",
+            `mention '@${word}' is invalid: several nouns know it, so give its identifier`,
+        );
+    } else if (noun !== undefined) {
+        const found = await noun.open(context);
+        const remote = await found.client(context);
+
+        return found.type.reference(scopeOf(remote), await found.identify(word, context));
+    }
+
+    return await context.subject(`@${word}`);
+}
+
 /** Read a method's input: the JSON of --input, with the flags written over it. */
 async function methodInput(
     noun: DiscoveryType,
@@ -1032,10 +1064,11 @@ async function methodInput(
         return value;
     });
 
-    // address the people the subject flags give
+    // address the people the subject flags give, and the subjects mentions in text flags name
     const people = await flags.address(checked, (named) => context.subject(named));
+    const texts = await flags.mention(checked, (word) => mentionOf(word, context));
 
-    return { ...flags.input(checked, given, filter), ...people, ...sent };
+    return { ...flags.input(checked, given, filter), ...people, ...texts, ...sent };
 }
 
 /** Send a file at a path to a type's store, refusing a path without one. */
