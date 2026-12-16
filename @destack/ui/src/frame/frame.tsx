@@ -25,14 +25,7 @@ import {
     ViewBoundary,
 } from "@destack/view";
 import { HOST_PARAMETER } from "@destack/view/declare";
-import {
-    Frame,
-    FrameElement,
-    FrameNavigation,
-    INSPECTOR,
-    useHost,
-    type FrameEntry,
-} from "@destack/view/frame";
+import { Frame, FrameNavigation, INSPECTOR, useHost, type FrameEntry } from "@destack/view/frame";
 import type { NavigationChange } from "@destack/environment/browser";
 import type { ObjectReference } from "@destack/sync";
 import { color } from "@destack/theme/tokens.stylex";
@@ -47,6 +40,7 @@ import { tabbablesIn } from "../focus/index.ts";
 import { Header, type HeaderElementProperties } from "../header/index.ts";
 import { Icon } from "../icon/index.ts";
 import { InspectorPanel } from "../inspector/index.ts";
+import { FramePane } from "./pane.tsx";
 import { ObjectLinkContext } from "../object-chip/index.ts";
 import {
     Shell,
@@ -318,7 +312,7 @@ function FrameWindow(properties: { readonly view: View }): JSX.Element {
     const framed = (region: PanelRegion) => (
         <For each={placed(region)}>
             {(panel) => (
-                <FrameElement
+                <FramePane
                     address={framedAddress()}
                     category="main"
                     panel={panel.name}

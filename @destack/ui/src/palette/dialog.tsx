@@ -13,7 +13,8 @@ import {
     useView,
 } from "@destack/view";
 import { ObjectPath } from "@destack/view/declare";
-import { Frame, FrameElement } from "@destack/view/frame";
+import { Frame } from "@destack/view/frame";
+import { FramePane } from "../frame/index.ts";
 import { type PaletteOpening, usePalette } from "@destack/view/palette";
 import { CommandDialogContent, commandFrame } from "../command/index.ts";
 import { Dialog } from "../dialog/index.ts";
@@ -102,7 +103,7 @@ function PaletteWindow(properties: {
     });
 
     return (
-        <FrameElement
+        <FramePane
             address={address}
             category="command"
             trust="untrusted"
