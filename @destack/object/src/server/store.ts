@@ -4386,7 +4386,10 @@ export class ObjectStore {
         text: string,
         options: SearchOptions,
     ): Promise<SearchResult> {
-        return this.searchIndex.search(caller, scope, text, options);
+        // search the scope's types when the options give none
+        const types = options.types ?? this.objects.filter((type) => type.isSearchableIn(scope));
+
+        return this.searchIndex.search(caller, scope, text, { ...options, types });
     }
 
     /** Authorize a caller for work this store serves: an unmoved scope, in its partition. */

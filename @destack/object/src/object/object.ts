@@ -4295,6 +4295,15 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return this.parent?.once === true;
     }
 
+    /** Whether a search of a scope finds the objects when it names no types. */
+    isSearchableIn(scope: string): boolean {
+        return (
+            this.isSearchable &&
+            !this.isExtension &&
+            this.isGlobal === (scope === Scope.universe.id)
+        );
+    }
+
     /** Whether the objects can be suspended. */
     get isSuspendable(): boolean {
         return this.traits.some((applied) => applied.trait === suspendable);

@@ -1596,7 +1596,7 @@ export class DeviceReplica<
             ...options,
             types:
                 options.types ??
-                this.$objects.value.filter((type) => type.isSearchable),
+                this.$objects.value.filter((type) => type.isSearchableIn(this.$scope)),
         };
 
         // build the live local/predicted subscription first

@@ -582,3 +582,40 @@ test("stop finding a type once a release makes it unsearchable", async () => {
     }).toEqual({ before: [["task", "Order tomato seeds"]], after: [], documents: [] });
 });
 
+test("search a scope's stored types without extensions or the universe's", () => {
+    // find pages in a space, leaving out unstored cursors, page covers and the universe's decks
+    const cursor = defineObject({
+        name: "cursor",
+        plural: "cursors",
+        title: t`${plural(argument("count"), { one: "cursor", other: "cursors" })}`,
+        scope: [space],
+        storage: "ephemeral",
+        fields: {},
+        traits: [searchable({ text: [] })],
+    });
+    const deck = defineObject({
+        name: "deck",
+        plural: "decks",
+        title: t`${plural(argument("count"), { one: "deck", other: "decks" })}`,
+        scope: Scope.universe.id,
+        fields: { title: field.string(schema.string()) },
+        traits: [searchable({ text: ["title"] })],
+    });
+    const cover = defineObject({
+        name: "cover",
+        plural: "covers",
+        title: t`${plural(argument("count"), { one: "cover", other: "covers" })}`,
+        scope: [space],
+        fields: { title: field.string(schema.string()) },
+        nested: { in: page, once: true, add: "write" },
+        traits: [searchable({ text: ["title"] })],
+    });
+    const types = [page, cursor, cover, deck];
+
+    expect(types.filter((type) => type.isSearchableIn("space-1")).map(({ name }) => name)).toEqual([
+        "page",
+    ]);
+    expect(
+        types.filter((type) => type.isSearchableIn(Scope.universe.id)).map(({ name }) => name),
+    ).toEqual(["deck"]);
+});

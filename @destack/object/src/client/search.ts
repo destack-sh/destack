@@ -5,7 +5,7 @@ import type { ObjectType } from "../object/object.ts";
 
 /** What a search looks for. */
 export interface SearchOptions {
-    /** The searchable types to find, or all indexed types when omitted. */
+    /** The types to find, or every one the scope searches when omitted. */
     readonly types?: readonly ObjectType[];
     /** The most objects it finds. */
     readonly limit: number;
