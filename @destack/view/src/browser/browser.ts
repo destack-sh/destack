@@ -299,10 +299,10 @@ async function attach(
 /** Mount a view with its package's theme and actions once its scopes' objects are open. */
 export async function mount(
     module: ViewModule,
-    environment: Environment<"workers" | BrowserCapability>,
+    browser: Environment<"workers" | BrowserCapability>,
 ): Promise<() => Promise<void>> {
     // read the view's context from the page, and the release its package's build serves
-    const end = environment.clock.now();
+    const end = browser.clock.now();
     const { view, declared } = module;
     const element = document.getElementById(CONTEXT_ELEMENT);
     if (element === null) {
@@ -313,7 +313,7 @@ export async function mount(
 
     // export the page's telemetry and uncaught failures once its tabs open: through the person's device,
     //  which stores them until its origin takes them, else straight to the origin for a page without tabs
-    const { network, navigation } = environment;
+    const { network, navigation } = browser;
     const sending = Promise.withResolvers<OtlpSend>();
     const exporter = new OtlpExporter(
         async (signal, body, abort) => (await sending.promise)(signal, body, abort),
@@ -327,7 +327,7 @@ export async function mount(
             { name: view.package.name, version: release },
             { local, meters: () => TelemetryMeterProvider.none() },
         ),
-        environment,
+        browser,
         window,
     );
 
@@ -341,8 +341,8 @@ export async function mount(
         "destack.page.mount",
         { "destack.view.name": view.name },
         async () => {
-            // create the page in the browser's environment
-            const rendered = { ...environment, telemetry };
+            // create the page in the browser's environment, with the page's telemetry
+            const environment = { ...browser, telemetry };
             const page = new ViewPage(view, declared);
 
             // open the view's scopes below the page's base, a person's own scope on this browser's device
@@ -366,7 +366,7 @@ export async function mount(
                 devicing,
                 ViewHost.read(new URL(navigation.currentEntry.url)),
                 stopping.signal,
-                rendered,
+                environment,
             );
 
             // send through a tab once they open, else to the origin, failing the exports once they cannot open
@@ -374,7 +374,7 @@ export async function mount(
                 endpoint: `${context.base}${OriginPath.telemetry}`,
                 isKeepalive: () => document.visibilityState === "hidden",
                 fetch: (request: Request) => network.fetch(request),
-                environment,
+                environment: browser,
             };
             opened.tabs.then(
                 ({ tabs }) => {
@@ -407,7 +407,11 @@ export async function mount(
             const [localization, setLocalization] = createSignal(
                 Localization.of(context.locale, catalogs, { timeZone: context.timeZone }),
             );
-            const started = page.root(rendered, new IconSpriteDocument(document), localization());
+            const started = page.root(
+                environment,
+                new IconSpriteDocument(document),
+                localization(),
+            );
             const actions = new ActionRegistry({ keys: view.keys, environment });
             const attaching = opened.follow(actions, stopping.signal);
 
@@ -442,7 +446,7 @@ export async function mount(
                                 return page.content(opened.mount, {
                                     actions,
                                     localization,
-                                    environment: rendered,
+                                    environment,
                                     theme: page.theme,
                                     sprite: started.sprite,
                                 });
