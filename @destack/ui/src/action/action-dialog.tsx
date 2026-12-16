@@ -200,6 +200,12 @@ const styles = style.create({
     count: {
         color: color.mutedForeground,
     },
+    // a creation's quiet header, on a title's line for the close button
+    kicker: {
+        lineHeight: `calc(${text.lgFontSize} * ${text.lgLineHeight})`,
+        color: color.mutedForeground,
+        fontWeight: weight.medium,
+    },
     // the footer's start, which holds the switch to create more
     more: {
         display: "flex",
@@ -696,7 +702,9 @@ function ActionForm(properties: {
         >
             <DialogContent>
                 <DialogHeader>
-                    <DialogTitle>{locale().render(action.title)}</DialogTitle>
+                    <DialogTitle xstyle={isCreation && [typography.text.sm, styles.kicker]}>
+                        {locale().render(action.title)}
+                    </DialogTitle>
                 </DialogHeader>
                 <Form
                     form={form}

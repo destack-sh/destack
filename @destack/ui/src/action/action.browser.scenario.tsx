@@ -35,6 +35,29 @@ export const actionDuplicate = defineScenario({
     then: [{ texts: { css: "[data-title]" }, is: ["Deploys", "Incidents", "Incidents"] }],
 });
 
+/** Open a new note under the screen's top, its title first and its template as a chip. */
+export const actionCreateOpen = defineScenario({
+    of: wiki,
+    interaction: viewInteraction,
+    name: "createOpen",
+    from: actionNotes,
+    parameters: {},
+    when: [
+        {
+            click: { role: "button", name: "New note" },
+            then: [
+                { focused: {}, is: "Title" },
+                { texts: { css: "[data-slot=action-chips] button" }, is: ["Template"] },
+                { count: { role: "button", name: "Cancel" }, is: 0 },
+                {
+                    middles: { css: "[data-slot=dialog-title], [data-slot=dialog-close]" },
+                    is: [135, 135],
+                },
+            ],
+        },
+    ],
+});
+
 /** Save a note as a template, then make it the default. */
 export const actionCreateFromDefaultTemplate = defineScenario({
     of: wiki,
