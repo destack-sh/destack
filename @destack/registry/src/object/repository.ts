@@ -10,14 +10,13 @@ import {
 } from "@destack/access";
 import { account, space } from "@destack/account/object";
 import type { SelectRecord } from "@destack/db";
-import { defineObject, field } from "@destack/object";
+import { authored, defineObject, field, trashable } from "@destack/object";
 import { Lease } from "@destack/resource";
 import { schema, present } from "@destack/schema";
 import { GitListing, GitReference } from "@destack/git";
 import { RepositoryName } from "@destack/package";
 import { RegistryError } from "../error/index.ts";
 import { VISIBILITIES } from "./package.ts";
-import { trashable } from "@destack/object";
 import { argument, plural, t } from "@destack/locale";
 
 /** Where a repository's authoritative history lives. */
@@ -260,6 +259,7 @@ export const repository = defineObject(
             reserved: ["report"],
         },
         traits: [
+            authored({ by: "write" }),
             trashable({
                 within: { days: 30 },
                 by: "write",
