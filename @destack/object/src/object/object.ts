@@ -2562,14 +2562,20 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                 Orderable.inputs.includes(name) ||
                 (kind === "move" && field !== undefined && name !== "parent");
             const presence = required.includes(name) ? "required" : isLeft ? "default" : "optional";
+            // take a creation's template as the trait does
             if (
                 name === "template" &&
                 kind === "create" &&
                 this.lifecycle.templated !== undefined
             ) {
                 return Templated.input(this, presence);
-            } else if (field === undefined) {
-                return ActionInput.ofSchema(name, properties[name] ?? {}, presence);
+            }
+            // take another input by its schema, a place input labeled as the trait does
+            else if (field === undefined) {
+                const taken = ActionInput.ofSchema(name, properties[name] ?? {}, presence);
+                const label = Orderable.labels[name];
+
+                return label === undefined ? taken : taken.labeled(label);
             }
 
             // give a field's initial value as the default of a creation, except a place input

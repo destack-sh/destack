@@ -1,4 +1,5 @@
 import { type Column, index, type OpenCondition, TABLE, type TableConstraint } from "@destack/db";
+import { type Message, t } from "@destack/locale";
 import { type JsonObject, present, schema } from "@destack/schema";
 import { field } from "../field/field.ts";
 import { FractionalIndex } from "../field/fractional-index.ts";
@@ -7,6 +8,12 @@ import { ObjectError } from "../error/error.ts";
 import type { MethodCall } from "../method/call.ts";
 import type { Erasure, TraitBehavior } from "./trait.ts";
 import { callableTrait } from "./trait.ts";
+
+/** The labels of the inputs placing an object among its siblings, by input. */
+const PLACE_LABELS: Readonly<Record<string, Message>> = {
+    after: t.context("label")`After`,
+    position: t.context("label")`Position`,
+};
 
 /** The options of ordering objects among their siblings. */
 export interface OrderedDefinition<Permissions extends string = string> {
@@ -108,6 +115,9 @@ export const Orderable = {
 
     /** The inputs placing an object among its siblings: after a sibling, or at a position. */
     inputs: ["after", "position"],
+
+    /** The labels of the inputs placing an object. */
+    labels: PLACE_LABELS,
 
     /** Place an object where an input says: at its position, after a sibling, first or last. */
     async at(

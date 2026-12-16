@@ -444,6 +444,12 @@
             "locations": ["src/layout/layout.ts"],
             "translation": "Chronologie"
         },
+        "1y28ymvc0tb3o": {
+            "source": "Position",
+            "context": "label",
+            "locations": ["src/trait/orderable.ts"],
+            "translation": "Position"
+        },
         "1y2r0x4infzol": {
             "source": "Remove term",
             "context": "action",
@@ -1176,6 +1182,12 @@
             "context": "action",
             "locations": ["src/template/template.ts"],
             "translation": "Ne plus utiliser par défaut"
+        },
+        "3o86ms1zqknin": {
+            "source": "After",
+            "context": "label",
+            "locations": ["src/trait/orderable.ts"],
+            "translation": "Après"
         },
         "3pahpf30r1b0c": {
             "source": "Edit text",

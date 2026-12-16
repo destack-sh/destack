@@ -179,6 +179,24 @@ export class ActionInput {
         });
     }
 
+    /** Copy the input under a label. */
+    labeled(label: Message): ActionInput {
+        const { name, presence, type, variable, icon, description, isHidden } = this;
+        const given = this.default === undefined ? {} : { default: this.default };
+
+        return new ActionInput({
+            name,
+            label,
+            presence,
+            type,
+            variable,
+            icon,
+            description,
+            isHidden,
+            ...given,
+        });
+    }
+
     /** Narrow an input of objects to some types, unchanged for undefined. */
     narrow(types: readonly ObjectTypeReference[] | undefined): ActionInput {
         return types === undefined || this.type.kind !== "object"
