@@ -15,7 +15,7 @@ import { MountPath, Capability, MAIN_CAPABILITY } from "./description.ts";
 import type { Action } from "./action.ts";
 import type { ProcedureRouter } from "../procedure/index.ts";
 import { GrantDeclaration, type PermissionSet, type Policy } from "@destack/access";
-import type { ObjectTypeReference } from "@destack/sync";
+import { ObjectTypeReference } from "@destack/sync";
 import { ResourceDeclaration } from "@destack/resource";
 import { type CamelCase, Casing } from "../object/name.ts";
 import { objectView } from "../presentation/stored.ts";
@@ -36,7 +36,7 @@ export interface ObjectDeclaration {
     /** Its name within its package. */
     readonly name: string;
     /** Its declaring package and name. */
-    readonly typeReference: { readonly packageId: string; readonly type: string };
+    readonly typeReference: ObjectTypeReference;
     /** The phases its code attaches to its methods, by method name. */
     readonly hooks: Readonly<Record<string, readonly string[]>>;
     /** The declaration's procedures. */
@@ -45,6 +45,14 @@ export interface ObjectDeclaration {
     readonly requireValid: () => void;
     /** Every permission roles may grant on its objects, in the scope a grant on them applies. */
     readonly permissionSet: PermissionSet;
+}
+
+/** A view of a package. */
+export interface PackageView extends Declaration {
+    /** The object types the view reads and changes. */
+    readonly objects: readonly Pick<ObjectDeclaration, "typeReference">[];
+    /** The permissions the view's pages ask for. */
+    readonly permissions: GrantDeclaration;
 }
 
 /** How people recognise a package: its title, description and icon. */
@@ -66,7 +74,7 @@ export interface PackageOptions {
     /** The other packages whose objects and mounts the package serves, such as a registry. */
     readonly protocols?: readonly Package[];
     /** The views the package offers. */
-    readonly views?: readonly Declaration[];
+    readonly views?: readonly PackageView[];
     /** The actions the package declares: its objects' method calls, and its views' operations. */
     readonly actions?: readonly Action[];
     /** The mounts serving protocols others define below the package. */
@@ -248,9 +256,7 @@ function handleOf<const Options extends PackageOptions, Identity extends object>
             Keyed<Exclude<Listed<Options["resources"]>, ResourceOf<Listed<Options["resources"]>>>>
         >(secrets, (each) => each),
         capabilities:
-            reason === undefined
-                ? declaredOf(options)
-                : capabilitiesOf(options, objects, views, reason),
+            reason === undefined ? declaredOf(options) : capabilitiesOf(options, objects, reason),
         errors: options.errors?.describe() ?? [],
     };
 
@@ -313,8 +319,7 @@ function declaredOf(options: PackageOptions): Record<string, Capability> {
 /** Read a package's capabilities, the main one granting what its views show. */
 function capabilitiesOf(
     options: PackageOptions,
-    objects: Readonly<Record<string, { readonly permissionSet: PermissionSet }>>,
-    views: Readonly<Record<string, unknown>>,
+    objects: Readonly<Record<string, ObjectDeclaration>>,
     reason: Message,
 ): Record<string, Capability> {
     // default the main capability to the package's description
@@ -329,15 +334,24 @@ function capabilitiesOf(
         );
     }
 
-    // grant view users the package's types, saved views and properties
-    const shown =
-        Object.keys(views).length === 0 ? [] : [...Object.values(objects), objectView, property];
+    // grant view users the package's types each view reads, with saved views and properties
+    const views = options.views ?? [];
+    const shown = views.flatMap((view) => {
+        const opened = new Set(
+            view.objects.map((each) => ObjectTypeReference.key(each.typeReference)),
+        );
+        const own = Object.values(objects).filter((object) =>
+            opened.has(ObjectTypeReference.key(object.typeReference)),
+        );
+
+        return opened.size === 0 ? [] : [...own, objectView, property];
+    });
+
+    // merge them with the main grants and each view's permissions
     const grants = GrantDeclaration.merge([
         ...shown.map((object) => ({ user: object.permissionSet })),
         GrantDeclaration.parse(main.grants ?? {}),
-        ...(options.views ?? []).flatMap((view) =>
-            "permissions" in view ? [GrantDeclaration.parse(view.permissions)] : [],
-        ),
+        ...views.map((view) => view.permissions),
     ]);
 
     return { ...declared, [MAIN_CAPABILITY]: { ...main, grants } };

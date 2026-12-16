@@ -17,7 +17,7 @@ import { t, argument, plural } from "@destack/locale";
 import { defineDatabase, TABLE } from "@destack/db";
 import { TestDatabase } from "@destack/db/test";
 import type { Environment } from "@destack/environment";
-import { RequestId } from "@destack/sync";
+import { ObjectTypeReference, RequestId } from "@destack/sync";
 import {
     defineObject,
     field,
@@ -360,7 +360,10 @@ test("refuse foreign type listings", () => {
         ...query({}),
         package: { name: "@destack/board" },
         name: "card",
-        typeReference: { packageId: "package-01996ab0-0000-7000-8000-00000000c002", type: "card" },
+        typeReference: ObjectTypeReference.parse({
+            packageId: "package-01996ab0-0000-7000-8000-00000000c002",
+            type: "card",
+        }),
     };
 
     expect(() =>
@@ -387,7 +390,10 @@ test("refuse mounts on routes", async () => {
     const routed: ObjectDeclaration = {
         package: { name: "@destack/object" },
         name: "note",
-        typeReference: { packageId: "package-01a0d462-1b26-7401-be27-6258e0a32141", type: "note" },
+        typeReference: ObjectTypeReference.parse({
+            packageId: "package-01a0d462-1b26-7401-be27-6258e0a32141",
+            type: "note",
+        }),
         hooks: {},
         procedures: { create: procedure.route({ method: "POST", path: "/notes" }) },
         requireValid: () => {},
