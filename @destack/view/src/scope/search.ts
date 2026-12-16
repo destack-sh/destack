@@ -204,10 +204,12 @@ function listing(
     const best = found.find((each) => !each.isCorrected) ?? found[0];
     const choices = found
         .filter((each) => each.text === best?.text)
-        .flatMap(({ hits, replica }) => hits.map((hit) => ({ hit, context: replica.$context() })))
+        .flatMap(({ hits, replica }) => hits.map((hit) => ({ hit, replica })))
         .toSorted((left, right) => right.hit.relevance - left.hit.relevance)
         .slice(0, limit)
-        .map(({ hit, context }) => Choice.hit(hit, context, locale));
+        .map(({ hit, replica }) =>
+            Choice.hit(replica.$type(hit.reference), hit, replica.$context(), locale),
+        );
 
     return { text: best?.text ?? typed, isCorrected: best?.isCorrected ?? false, choices };
 }

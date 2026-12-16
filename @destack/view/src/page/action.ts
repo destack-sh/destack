@@ -907,10 +907,7 @@ export class ActionRegistry {
     async #type(client: ObjectReplica, reference: ObjectTypeReference): Promise<ObjectType> {
         await client.$declare([{ packageId: reference.packageId, type: reference.type }]);
 
-        return present(
-            client.$objects.value.find((each) => each.isTypeOf(reference)),
-            `the type ${ObjectTypeReference.key(reference)} of scope '${client.$scope}'`,
-        );
+        return client.$type(reference);
     }
 
     /** Read the condition of the objects an input offers, besides those other inputs have. */
@@ -1041,7 +1038,9 @@ export class ActionRegistry {
         const { hits } = await this.#read(live, client.$source.connection);
         const context = client.$context();
 
-        return hits.map((hit) => Choice.hit(hit, context, localization));
+        return hits.map((hit) =>
+            Choice.hit(client.$type(hit.reference), hit, context, localization),
+        );
     }
 
     /** Find the replica of an input's objects: the one its action is on, else the page's. */
