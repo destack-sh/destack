@@ -1,5 +1,6 @@
 import { testSimulation, testEvents, serversOf } from "../test/index.ts";
 import { principal, relation } from "@destack/access";
+import { TestAccess } from "@destack/access/test";
 import { defineDatabase } from "@destack/db";
 import { TestDatabase } from "@destack/db/test";
 import { schema } from "@destack/schema";
@@ -7,6 +8,7 @@ import { RequestId, Scope } from "@destack/sync";
 import { testCallKey } from "@destack/object/test";
 import { expect, onTestFinished, test } from "@destack/test";
 import { defineObject, field, tablesOf, presentable, searchable, TextSequence } from "../index.ts";
+import type { SearchOptions } from "../client/search.ts";
 import { openSpace, space, spacePrincipal } from "../test/space.ts";
 import { userContext, users } from "../../tests/fixture/user.ts";
 import objectPackage from "../package.ts";
@@ -267,6 +269,93 @@ test("search across presentable types with access control, text edits, typo corr
     });
     const afterDelete = await store.search(alice, spaceId, "deployment", { limit: 10 });
     expect(afterDelete.hits.map((hit) => hit.row["title"])).toEqual(["Verify deployment"]);
+});
+
+test("find described objects by their presentation alone, through no other filter", async () => {
+    // serve pages, and write one for Alice with a body word missing from its title and subtitle
+    const world = testSimulation().environment("test");
+    const storage = await TestDatabase.create(
+        defineDatabase({
+            name: "described",
+            ...tablesOf({
+                packages: [objectPackage, { objects: { page }, tables: [] }],
+                follows: [],
+                tables: [],
+            }),
+        }),
+        { environment: world, isMigrated: true },
+    );
+    onTestFinished(() => storage.close());
+    await openSpace(storage.database, world, spaceId);
+    const store = await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
+        chain: async () => undefined,
+        environment: world,
+        principal: spacePrincipal(spaceId),
+        servers: serversOf([page]),
+        callKey: testCallKey,
+        events: await testEvents(storage.database, world),
+        origin: { package: page.package },
+    });
+    const alice = userContext(users.alice, spaceId, { environment: world }).access();
+    const [written] = await store.mutate(alice, {
+        id: RequestId.create(world),
+        calls: [page.call("create", { spaceId, title: "Garden notes", summary: "Seeds" })],
+    });
+    await store.mutate(alice, {
+        id: RequestId.create(world),
+        calls: [
+            page.call("edit", {
+                spaceId,
+                id: written.id,
+                field: "body",
+                edits: new TextSequence().change(
+                    { from: 0, to: 0, insert: "Salary review." },
+                    { run: "r1", offset: 0 },
+                ),
+            }),
+        ],
+    });
+
+    // act for Alice through an app granted only to describe
+    const app = principal.client.reference(Scope.universe.id, "client-app");
+    const granted = await new TestAccess(storage.database, world).replicateGrant(
+        principal.user.reference("universe", users.alice),
+        app,
+        [{ permission: { every: "describe" }, scope: spaceId }],
+    );
+    const described = userContext(users.alice, spaceId, {
+        environment: world,
+        actors: [app],
+        grants: [granted],
+    }).access();
+    const found = async (text: string, filters: Partial<SearchOptions> = {}) => {
+        const result = await store.search(described, spaceId, text, {
+            limit: 5,
+            facets: true,
+            ...filters,
+        });
+
+        return result.hits
+            .map((hit) => ({ row: hit.row, excerpt: hit.excerpt ?? null }))
+            .concat([{ row: { facets: result.facets ?? {} }, excerpt: null }]);
+    };
+
+    // find the page by its title with its presentation alone, never by its body or other filters
+    expect([
+        await found("garden"),
+        await found("salary"),
+        await found("garden", { creator: users.alice }),
+    ]).toEqual([
+        [
+            {
+                row: { id: written.id, title: "Garden notes", summary: "Seeds" },
+                excerpt: null,
+            },
+            { row: { facets: {} }, excerpt: null },
+        ],
+        [{ row: { facets: {} }, excerpt: null }],
+        [{ row: { facets: {} }, excerpt: null }],
+    ]);
 });
 
 test("rank exact title above prefix, subtitle, and body while tallying full facets past limit", async () => {

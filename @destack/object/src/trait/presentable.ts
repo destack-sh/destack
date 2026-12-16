@@ -198,6 +198,40 @@ export const Presentation = Object.assign(PresentationSchema, {
 
         return typeof title === "string" && title !== "" ? title : undefined;
     },
+
+    /** Project a row onto what describing shows: id, title, subtitle, icon, color, cover. */
+    describe(
+        presentation: Presentation,
+        row: Readonly<Record<string, JsonValue | undefined>>,
+    ): Record<string, JsonValue> {
+        // list the fields the presentation reads, leaving out conditions over other fields
+        const { title, subtitle, icon, color, cover } = presentation;
+        const fields = [
+            "id",
+            title,
+            subtitle,
+            icon === undefined || "fixed" in icon
+                ? undefined
+                : "field" in icon
+                  ? icon.field
+                  : icon.choice,
+            color === undefined || "conditions" in color
+                ? undefined
+                : "field" in color
+                  ? color.field
+                  : color.choice,
+            cover?.field,
+        ];
+
+        // take each listed field the row has
+        return Object.fromEntries(
+            fields.flatMap((name) => {
+                const value = name === undefined ? undefined : row[name];
+
+                return name === undefined || value === undefined ? [] : [[name, value]];
+            }),
+        );
+    },
 });
 
 /** Objects shown by title, subtitle, icon, color and cover in pickers, mentions and titles. */
