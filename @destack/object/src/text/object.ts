@@ -1,4 +1,3 @@
-import { through } from "@destack/access";
 import { argument, plural, t } from "@destack/locale";
 import { method } from "../method/builder.ts";
 import { type ObjectDefinition, type ObjectOf, ObjectType } from "../object/object.ts";
@@ -39,8 +38,8 @@ function nestedInOwner<Rows extends typeof textChunkTable | typeof textNodeTable
         ...named,
         represents: policy,
         nested: { in: "any", add: TEXT_READ },
-        relations: { parent: { subjects: [], grantedBy: null, open: true } },
-        permissions: { read: through("parent", TEXT_READ) },
+        relations: policy.definition.relations,
+        permissions: policy.definition.permissions,
         methods,
         mapping: {
             table,
