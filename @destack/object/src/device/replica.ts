@@ -2981,12 +2981,17 @@ function mergeSearchResults(
         return local;
     }
 
+    // answer the local text where it finds something, taking the remote hits only for the same text
+    const isLocal = local.hits.length > 0;
+    const text = isLocal ? local.text : remote.text;
+    const remoteHits = remote.text === text ? remote.hits : [];
+
     // deduplicate by object reference key, keeping local/predicted rows first
     const byReference = new Map<string, Hit>();
     for (const hit of local.hits) {
         byReference.set(sync.ObjectReference.key(hit.reference), hit);
     }
-    for (const hit of remote.hits) {
+    for (const hit of remoteHits) {
         const key = sync.ObjectReference.key(hit.reference);
         if (!byReference.has(key)) {
             byReference.set(key, hit);
@@ -2997,8 +3002,8 @@ function mergeSearchResults(
         .slice(0, limit);
 
     return {
-        text: local.hits.length > 0 ? local.text : remote.text,
-        isCorrected: local.hits.length > 0 ? local.isCorrected : remote.isCorrected,
+        text,
+        isCorrected: isLocal ? local.isCorrected : remote.isCorrected,
         hits: merged,
         ...(remote.facets === undefined ? {} : { facets: remote.facets }),
     };
