@@ -118,13 +118,18 @@ export class Frame {
     constructor(shell: FrameShell) {
         // know nothing of the app until it says, connecting and active
         this.#shell = shell;
-        const owned = (name: string) => ({ ownedWrite: true, name: `frame ${name}` });
-        const [document, setDocument] = createSignal<FrameDocument | null>(null, owned("document"));
-        const [actions, setActions] = createSignal<readonly FrameAction[]>([], owned("actions"));
-        const [sync, setSync] = createSignal<FrameSync>(ObjectSync.connecting, owned("sync"));
-        const [size, setSize] = createSignal<number | null>(null, owned("size"));
-        const [failure, setFailure] = createSignal<Failure | null>(null, owned("failure"));
-        const [isShown, setShown] = createSignal(false, owned("isShown"));
+        const [document, setDocument] = createSignal<FrameDocument | null>(
+            null,
+            frameSignal("document"),
+        );
+        const [actions, setActions] = createSignal<readonly FrameAction[]>(
+            [],
+            frameSignal("actions"),
+        );
+        const [sync, setSync] = createSignal<FrameSync>(ObjectSync.connecting, frameSignal("sync"));
+        const [size, setSize] = createSignal<number | null>(null, frameSignal("size"));
+        const [failure, setFailure] = createSignal<Failure | null>(null, frameSignal("failure"));
+        const [isShown, setShown] = createSignal(false, frameSignal("isShown"));
         this.document = document;
         this.actions = actions;
         this.sync = sync;
@@ -434,4 +439,9 @@ export function useFrames(): Accessor<FrameRegistry> {
     const frames = useContext(FrameContext);
 
     return () => present(frames, "the frames of a mounted view");
+}
+
+/** Read the options of a frame's signal, written by the frame alone and named in traces. */
+function frameSignal(name: string): { readonly ownedWrite: true; readonly name: string } {
+    return { ownedWrite: true, name: `frame ${name}` };
 }
