@@ -187,7 +187,7 @@ export class Reader {
         mapping = this.#authorizer.schema.requireMapping(permission),
     ): Promise<Tree[]> {
         // read the rows' relationships and ancestry in bulk
-        await this.#prefetch(mapping, rows);
+        await this.#prefetch(mapping, rows, permission);
 
         // collect each row's tree, through the permission's expression on rows of the row's type
         const isSameType = mapping.policy === this.#authorizer.schema.policy(permission);
@@ -246,7 +246,11 @@ export class Reader {
     }
 
     /** Read the relationships of rows, ancestors, scope chains and referenced objects in bulk. */
-    async #prefetch(mapping: TableMapping, rows: readonly Row[]): Promise<void> {
+    async #prefetch(
+        mapping: TableMapping,
+        rows: readonly Row[],
+        permission?: PermissionReference,
+    ): Promise<void> {
         // read the ancestry of each scope's rows in every tree of their type
         const definition = mapping.policy.definition;
         const typed = (id: string, within: string): ObjectReference => ({
@@ -316,9 +320,22 @@ export class Reader {
         }
         await read;
 
+        // collect the through arrows reachable from the evaluated permission on this policy
+        const traversed =
+            permission !== undefined &&
+            mapping.policy === this.#authorizer.schema.policy(permission)
+                ? Reader.#traversed(mapping.policy.definition.permissions, permission.name)
+                : new Map<string, Set<string>>();
+
         // read the unread objects the rows reference, and their grants, in bulk for each type and scope
         const referenced = new Map<TableMapping, Map<string, Set<string>>>();
-        const addReferenced = (target: TableMapping | undefined, scope: string, id: string) => {
+        const referencedPermissions = new Map<TableMapping, Set<string>>();
+        const addReferenced = (
+            target: TableMapping | undefined,
+            scope: string,
+            id: string,
+            targetPermissions?: ReadonlySet<string>,
+        ) => {
             if (
                 target !== undefined &&
                 target.policy !== mapping.policy &&
@@ -327,6 +344,13 @@ export class Reader {
                 const scopes = referenced.get(target) ?? new Map<string, Set<string>>();
                 scopes.set(scope, (scopes.get(scope) ?? new Set<string>()).add(id));
                 referenced.set(target, scopes);
+                if (targetPermissions !== undefined) {
+                    const names = referencedPermissions.get(target) ?? new Set<string>();
+                    for (const name of targetPermissions) {
+                        names.add(name);
+                    }
+                    referencedPermissions.set(target, names);
+                }
             }
         };
         for (const columns of Object.values(mapping.references ?? {})) {
@@ -344,7 +368,12 @@ export class Reader {
             }
         }
         for (const [relationName, field] of Object.entries(mapping.relations)) {
-            if (field.key !== undefined) {
+            const targetPermissions = traversed.get(relationName);
+            if (
+                field.key !== undefined ||
+                targetPermissions === undefined ||
+                mapping.policy.definition.relations[relationName]?.isScope === true
+            ) {
                 continue;
             }
             const subjectField = field.subject;
@@ -372,14 +401,63 @@ export class Reader {
                     target?.scope === undefined
                         ? Scope.universe.id
                         : (field.scope ?? TableMapping.scope(mapping, row));
-                addReferenced(target, scope, TableMapping.text(row, field.column));
+                addReferenced(
+                    target,
+                    scope,
+                    TableMapping.text(row, field.column),
+                    targetPermissions,
+                );
             }
         }
         for (const [target, scopes] of referenced) {
+            const targetNames = referencedPermissions.get(target);
+            const targetPermission =
+                targetNames !== undefined && targetNames.size === 1
+                    ? {
+                          packageId: target.policy.definition.packageId,
+                          type: target.policy.definition.name,
+                          name: [...targetNames][0] ?? "",
+                      }
+                    : undefined;
             for (const [scope, ids] of scopes) {
-                await this.#prefetch(target, await this.#rows(target, scope, [...ids]));
+                await this.#prefetch(
+                    target,
+                    await this.#rows(target, scope, [...ids]),
+                    targetPermission,
+                );
             }
         }
+    }
+
+    /** Collect the through arrows reachable from one permission on a policy, by relation name. */
+    static #traversed(
+        permissions: Readonly<Record<string, AccessExpression>>,
+        name: string,
+    ): Map<string, Set<string>> {
+        // walk the permission's expression tree, following local permission references once each
+        const relations = new Map<string, Set<string>>();
+        const seen = new Set<string>([name]);
+        const start = permissions[name];
+        const pending: AccessExpression[] = start === undefined ? [] : [start];
+        for (let expression = pending.pop(); expression !== undefined; expression = pending.pop()) {
+            if (expression.kind === "through") {
+                const names = relations.get(expression.relation) ?? new Set<string>();
+                names.add(expression.permission);
+                relations.set(expression.relation, names);
+            } else if (expression.kind === "permission" && !seen.has(expression.name)) {
+                seen.add(expression.name);
+                const referenced = permissions[expression.name];
+                if (referenced !== undefined) {
+                    pending.push(referenced);
+                }
+            } else if (expression.kind === "union" || expression.kind === "intersection") {
+                pending.push(...expression.expressions);
+            } else if (expression.kind === "exclusion") {
+                pending.push(expression.include, expression.exclude);
+            }
+        }
+
+        return relations;
     }
 
     /** Collect a permission's tree: its expression's, or its bound roles. */
