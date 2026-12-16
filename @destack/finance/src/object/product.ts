@@ -9,7 +9,7 @@ export const product = defineObject(
     {
         name: "product",
         plural: "products",
-        title: t`${plural(argument("count"), { one: "Product", other: "Products" })}`,
+        title: t`${plural(argument("count"), { one: "product", other: "products" })}`,
         scope: space,
         owner: "account",
         fields: {

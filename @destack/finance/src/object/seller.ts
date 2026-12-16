@@ -14,7 +14,7 @@ export const seller = defineObject(
     {
         name: "seller",
         plural: "sellers",
-        title: t`${plural(argument("count"), { one: "Seller", other: "Sellers" })}`,
+        title: t`${plural(argument("count"), { one: "seller", other: "sellers" })}`,
         scope: space,
         owner: "account",
         fields: {

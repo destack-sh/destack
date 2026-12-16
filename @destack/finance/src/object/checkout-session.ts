@@ -15,7 +15,7 @@ export const checkoutSession = defineObject(
     {
         name: "checkout-session",
         plural: "checkoutSessions",
-        title: t`${plural(argument("count"), { one: "Checkout session", other: "Checkout sessions" })}`,
+        title: t`${plural(argument("count"), { one: "checkout session", other: "checkout sessions" })}`,
         scope: space,
         owner: "account",
         fields: {

@@ -63,7 +63,7 @@ export const price = defineObject(
     {
         name: "price",
         plural: "prices",
-        title: t`${plural(argument("count"), { one: "Price", other: "Prices" })}`,
+        title: t`${plural(argument("count"), { one: "price", other: "prices" })}`,
         scope: space,
         fields: {
             /** The currency of the amounts. */

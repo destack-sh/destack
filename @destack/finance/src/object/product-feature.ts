@@ -18,7 +18,7 @@ export const productFeature = defineObject(
     {
         name: "product-feature",
         plural: "productFeatures",
-        title: t`${plural(argument("count"), { one: "Product feature", other: "Product features" })}`,
+        title: t`${plural(argument("count"), { one: "product feature", other: "product features" })}`,
         scope: space,
         fields: {
             /** The package declaring the feature. */
