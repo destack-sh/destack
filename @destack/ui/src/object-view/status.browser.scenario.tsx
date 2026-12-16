@@ -21,7 +21,7 @@ export const objectViewStatusNone = defineScenario({
     name: "none",
     description: t`A space without terms, offering to make one.`,
     parameters: {},
-    render: () => <Terms view="dictionary" />,
+    render: () => <Terms view="all" />,
     then: [
         { count: { text: "No Terms" }, is: 1 },
         { count: { role: "button", name: "Make a term" }, is: 1 },
