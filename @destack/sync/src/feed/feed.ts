@@ -1310,6 +1310,8 @@ export interface FeedOptions {
     readonly request?: StreamRequest;
     /** The scopes whose commits the stream publishes its position past, beside its queries'. */
     readonly scopes?: readonly string[];
+    /** The follower's queued mutation ids, checked against a snapshot's start position. */
+    readonly pending?: readonly string[];
     /** Receive the stream once it starts, to reshape it. */
     readonly opened?: (stream: Stream) => void;
     /** Receive the stream once it ends, however it ends. */

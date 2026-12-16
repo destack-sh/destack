@@ -828,3 +828,49 @@ test("settle a mutation that writes a followed table and an unfollowed table", a
         layers: [],
     });
 });
+
+test("drop committed pending mutations carried on a snapshot without re-predicting them", async () => {
+    // predict two offline inserts before a snapshot carrying the first mutation arrives
+    const simulation = testSimulation({ seed: 1, start: START });
+    const client = await open({
+        simulation,
+        tables: [note, ...replicaTables, ...predictionTables],
+    });
+    const notes = new Replica({ name: "notes", scope: "inbox", tables: [note] });
+    const prediction = predicting([note]);
+    await replicate(notes, client, [page(1, [], { reset: true })], prediction);
+    for (const [index, id] of [
+        [0, "first"],
+        [1, "second"],
+    ] as const) {
+        await prediction.predict(client, IDS[index], "tab-1", async (transaction) => {
+            await transaction.insert(note).values({ ...first, id, title: id });
+
+            return { kind: "add", calls: [noteCall(id)], result: undefined };
+        });
+    }
+
+    // deliver a reset snapshot containing the first mutation's row and listing its id before push returns
+    await replicate(
+        notes,
+        client,
+        [page(5, [{ id: "first", title: "first" }], { reset: true, mutations: [IDS[0]] })],
+        prediction,
+    );
+
+    // drop the committed mutation without hitting a unique violation and keep the second predicted
+    expect({
+        notes: (await client.select({ id: note.id, title: note.title }).from(note)).toSorted(
+            (left, right) => left.id.localeCompare(right.id),
+        ),
+        pending: (await prediction.pending(client)).map((entry) => entry.id),
+        layers: (await prediction.layers(client)).length,
+    }).toEqual({
+        notes: [
+            { id: "first", title: "first" },
+            { id: "second", title: "second" },
+        ],
+        pending: [IDS[1]],
+        layers: 1,
+    });
+});

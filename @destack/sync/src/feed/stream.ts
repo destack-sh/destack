@@ -55,6 +55,8 @@ export class Stream {
     #waiting: string | undefined;
     /** The scopes whose commits the stream publishes its position past, beside its queries'. */
     readonly #scopes: readonly string[];
+    /** The follower's queued mutation ids, checked against a snapshot's start position. */
+    readonly #pending: readonly string[];
 
     /** Create the stream of a subscriber. */
     constructor(
@@ -69,6 +71,7 @@ export class Stream {
         this.#parameters = options.request?.parameters;
         this.#every = options.every;
         this.#scopes = options.scopes ?? [];
+        this.#pending = options.pending ?? [];
         this.#queries = queries;
         this.#audience = audience;
         this.#evaluation = new Evaluation(feed, queries, audience);
@@ -444,10 +447,40 @@ export class Stream {
         // wait for the feed to establish its in-memory window, then hydrate the queries before catching up
         await this.#feed.ready(signal);
         const start = await this.#feed.database.log.position();
+        const prior = await this.#committedBefore(start.sequence);
         this.#evaluation.forget(start);
         const last = yield* await this.#evaluation.hydrate(start);
 
-        return yield* this.#catchUp(start, last, signal);
+        return yield* this.#catchUp(start, last, signal, prior);
+    }
+
+    /** Look up which of the follower's pending mutations committed at or before a sequence. */
+    async #committedBefore(through: number): Promise<CommitRequest[]> {
+        // skip querying when the follower sent no pending mutations or the audience maps none
+        if (this.#pending.length === 0 || this.#audience.request === undefined) {
+            return [];
+        }
+
+        // group pending requests by caller and look them up through the log's unique caller-request index
+        const byCaller = new Map<string, string[]>();
+        for (const id of this.#pending) {
+            const entry = this.#audience.request(id);
+            if (entry === undefined) {
+                continue;
+            }
+            const list = byCaller.get(entry.caller) ?? [];
+            list.push(entry.request);
+            byCaller.set(entry.caller, list);
+        }
+        const commits: CommitRequest[] = [];
+        for (const [caller, requests] of byCaller) {
+            const committed = await this.#feed.database.log.requests(caller, requests, through);
+            for (const request of committed) {
+                commits.push({ caller, request });
+            }
+        }
+
+        return commits;
     }
 
     /** Decide whether more log entries follow a position than one evaluation knows rows. */
@@ -471,12 +504,13 @@ export class Stream {
         position: LogPosition,
         pending: Page,
         signal: AbortSignal,
+        prior: readonly CommitRequest[] = [],
     ): AsyncGenerator<Page, number> {
         // replay the changes except the last page
         const target = (await this.#feed.database.log.position()).sequence;
         let sequence = position.sequence;
         let last = pending;
-        const commits: CommitRequest[] = [];
+        const commits: CommitRequest[] = [...prior];
         while (sequence < target && !signal.aborted) {
             const pages = await this.#evaluation.advance(
                 { ...position, sequence },

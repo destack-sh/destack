@@ -51,6 +51,8 @@ const subscriptionSchema = schema.object({
     origin: schema.string().min(1).exactOptional(),
     /** The position of the source's log the follower waits for. */
     waiting: LogPosition.exactOptional(),
+    /** The follower's queued mutation ids, checked against a snapshot's start position. */
+    pending: schema.array(schema.string().min(1)).exactOptional(),
 });
 /** A follower's subscription to a publication over one scope, from the position it arrived at. */
 export type Subscription = schema.Infer<typeof subscriptionSchema>;
@@ -64,6 +66,7 @@ export const SubscriptionRecord = subscriptionSchema.omit({
     refresh: true,
     origin: true,
     waiting: true,
+    pending: true,
 });
 /** A subscription as a listing decides it and a replica records it. */
 export type SubscriptionRecord = schema.Infer<typeof SubscriptionRecord>;
@@ -208,7 +211,7 @@ export const Subscription = Object.assign(subscriptionSchema, {
 export type RequestKey = Pick<SubscriptionRequest, "name" | "scope" | "target" | "caller">;
 
 /** Where a replica resumes its subscription, and the origin it follows as. */
-export type Resumption = Pick<Subscription, "after" | "previous" | "access" | "origin">;
+export type Resumption = Pick<Subscription, "after" | "previous" | "access" | "origin" | "pending">;
 
 /** Who a publication's replica is for, which authorizes its followers and decides its rows. */
 export const PublicationAudience = schema.enum(["contained", "reader", "caller"]);

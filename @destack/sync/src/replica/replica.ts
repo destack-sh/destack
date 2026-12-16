@@ -1161,8 +1161,24 @@ export class Replica {
                         { links },
                     ),
                 );
-                const pages = source(from, streaming, subscription);
-                const opened = subscription === undefined ? options : { ...options, subscription };
+                const pending =
+                    options.prediction === undefined
+                        ? []
+                        : (await options.prediction.inspect(database)).pending;
+                const resumed: Resumption = pending.length === 0 ? from : { ...from, pending };
+                const known = new Set(pending);
+                const pages = source(resumed, streaming, subscription);
+                const { settle } = options;
+                const boundSettle =
+                    settle === undefined ? undefined : () => settle(known, streaming);
+                const opened: ApplyOptions<Subscription> =
+                    subscription === undefined
+                        ? boundSettle === undefined
+                            ? options
+                            : { ...options, settle: boundSettle }
+                        : boundSettle === undefined
+                          ? { ...options, subscription }
+                          : { ...options, subscription, settle: boundSettle };
                 silence();
                 try {
                     for await (const page of this.apply(database, pages, opened)) {
@@ -1357,6 +1373,11 @@ export class Replica {
         record: ReplicaRecord | undefined,
         options: ApplyOptions,
     ): Promise<{ readonly position: ReplicaPosition; readonly record: ReplicaRecord }> {
+        // wait for pushes started after the stream opened before rebasing a snapshot
+        if (run.isSnapshot && options.settle !== undefined) {
+            await options.settle(new Set(), new AbortController().signal);
+        }
+
         // apply after the database's earlier serialized work
         const completed = await database.state.serialize(() =>
             database.transaction(
@@ -2624,6 +2645,8 @@ export type ApplyOptions<Followed extends SubscriptionRecord = SubscriptionRecor
         readonly confirmed?: (origins: ReadonlyMap<string, readonly string[]>) => void;
         /** Open the machine-bound values a fenced source sealed to this replica. */
         readonly open?: (table: Table, row: Row) => Promise<Row>;
+        /** Wait for pushes started after the stream opened before applying a snapshot. */
+        readonly settle?: (known: ReadonlySet<string>, signal: AbortSignal) => Promise<void>;
     };
 
 /** The inspection of a replica. */

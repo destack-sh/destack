@@ -93,6 +93,10 @@ export interface Audience {
     readonly invalidates: (changes: readonly Change[]) => Promise<Invalidation>;
     /** Read the follower's mutation id from a commit's caller and request, absent for others. */
     readonly mutation?: (caller: string, request: string) => string | undefined;
+    /** Build the log begin key for one of the follower's pending mutation ids. */
+    readonly request?: (
+        id: string,
+    ) => { readonly caller: string; readonly request: string } | undefined;
 }
 
 /** The tables and scopes whose changes decide what a subscriber has. */

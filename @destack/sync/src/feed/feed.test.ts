@@ -4,7 +4,7 @@ import { TestDatabase } from "@destack/db/test";
 import { type JsonObject, nth, schema } from "@destack/schema";
 import { DatabaseError, defineRelations, defineTable, eq, json, TABLE, text } from "@destack/db";
 import { Feed } from "./feed.ts";
-import { EVERYONE } from "./audience.ts";
+import { EVERYONE, type Audience } from "./audience.ts";
 import { Subscription } from "../replica/publication.ts";
 import { replicaTables } from "../replica/table.ts";
 import type { Stream } from "./stream.ts";
@@ -1380,6 +1380,46 @@ async function reopen(
 
     return { rows: replayed([...held, ...moved]), fresh: replayed(fresh), openings, hydrated };
 }
+
+test("include committed pending mutations on a snapshot's final page", async () => {
+    const simulation = testSimulation({ seed: 1, start: START });
+    const database = await open({ simulation });
+    const feed = new Feed(database, [note]);
+    const audience: Audience = {
+        ...EVERYONE,
+        mutation: (caller, request) => (caller === "alice" ? request : undefined),
+        request: (id) => ({ caller: "alice", request: id }),
+    };
+
+    // commit one of alice's pending mutations and one of bob's before the snapshot opens
+    await database.transaction(async (transaction) => {
+        transaction.log.record({ caller: "alice", request: "m-1", results: ["ok"] });
+        await transaction.insert(note).values({ ...first, id: "a", title: "Alice" });
+    });
+    await database.transaction(async (transaction) => {
+        transaction.log.record({ caller: "bob", request: "m-bob", results: ["ok"] });
+        await transaction.insert(note).values({ ...first, id: "b", title: "Bob" });
+    });
+
+    // take a snapshot with one committed and one uncommitted pending mutation id
+    const signal = AbortSignal.timeout(5000);
+    const pages = await take(
+        feed.subscribe({ notes: { table: note, scopes: "every" } }, undefined, signal, {
+            audience,
+            pending: ["m-1", "m-uncommitted"],
+        }),
+        isComplete,
+    );
+    const final = nth(pages, -1);
+
+    expect({
+        rows: replayed(pages).toSorted(),
+        mutations: final.mutations,
+    }).toEqual({
+        rows: ["a", "b"],
+        mutations: ["m-1"],
+    });
+});
 
 /** Report whether a page completes its position. */
 function isComplete(page: Page): boolean {
