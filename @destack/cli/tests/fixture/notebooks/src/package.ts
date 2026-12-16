@@ -1,6 +1,6 @@
 import { space } from "@destack/account/object";
 import { relation } from "@destack/access";
-import { revision, definePackage, defineObject, field, tracked } from "@destack/object";
+import { definePackage, defineObject, field, tracked } from "@destack/object";
 import { schema } from "@destack/schema";
 import { argument, plural, t } from "@destack/locale";
 
@@ -20,7 +20,7 @@ export const notebook = defineObject(
         access: {
             permissions: { read: relation("owner"), manage: relation("owner") },
         },
-        traits: [tracked({ by: "manage", revision })],
+        traits: [tracked({ by: "manage" })],
     },
     (method) => ({
         create: method.create({ permission: "manage", fields: ["title"] }),
