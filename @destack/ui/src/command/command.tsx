@@ -585,7 +585,7 @@ export function CommandInput(
                 "input",
                 "command-input",
                 omit(properties, "onKeyDown", "value", "defaultValue", "onValueChange"),
-                [typography.text.sm, state.typed, styles.input, isDialog && dialogStyles.input],
+                [state.typed, styles.input, isDialog && dialogStyles.input],
                 merge(
                     {
                         "aria-label":
