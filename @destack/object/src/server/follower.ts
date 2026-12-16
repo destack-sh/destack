@@ -580,10 +580,13 @@ export class Follower implements Audience {
             change.operation === "update" &&
             PARENT_COLUMNS.some((column) => change.before[column] !== change.after[column]);
 
-        return isMoved && moved !== null
+        // read the moved row by its type's identifier column
+        const column = object?.mapping.id;
+
+        return isMoved && moved !== null && column !== undefined
             ? {
                   objects: [
-                      { table: change.table, column: "id", id: Follower.#identifier(moved, "id") },
+                      { table: change.table, column, id: Follower.#identifier(moved, column) },
                   ],
                   keys: [],
                   scopes: [],
@@ -770,8 +773,14 @@ export class Follower implements Audience {
         const found = new Map<Table, { readonly column: string; readonly ids: Set<string> }>();
         const isFound = (object: RowKey) => found.get(object.table)?.ids.has(object.id) === true;
         const add = ({ table, column, id }: RowKey) => {
-            const ids = found.get(table)?.ids ?? new Set();
-            found.set(table, { column, ids: ids.add(id) });
+            // refuse a second identifier column, as a table's schema declares one
+            const known = found.get(table);
+            if (known !== undefined && known.column !== column) {
+                throw new TypeError(
+                    `table '${table[TABLE].name}' is invalid: identified by both '${known.column}' and '${column}'`,
+                );
+            }
+            found.set(table, { column, ids: (known?.ids ?? new Set()).add(id) });
         };
         objects.forEach(add);
         let frontier = [...objects];
