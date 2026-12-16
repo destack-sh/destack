@@ -1,5 +1,6 @@
 import { TerminalSize } from "@destack/environment";
-import { space } from "@destack/account/object";
+import { space, user } from "@destack/account/object";
+import { principal } from "@destack/access";
 import { argument, plural, t } from "@destack/locale";
 import {
     defineObject,
@@ -113,6 +114,27 @@ test("show one object", () => {
         person: ["  Launch  card-1", "", "  Author  ada", "  Body    Write the post"].join("\n"),
         program: "id\tcard-1\nheadline\tLaunch\nauthor\tada\nbody\tWrite the post\ncolor\t-",
     });
+});
+
+test("show a person by their address", () => {
+    // write a memo owned by a person whose address the frame knows
+    const memo = defineObject({
+        name: "memo",
+        plural: "memos",
+        title: t`${plural(argument("count"), { one: "memo", other: "memos" })}`,
+        scope: space,
+        fields: { title: field.string(), owner: field.subject() },
+        traits: [presentable({ title: "title" })],
+    });
+    const ada = principal.user.reference("universe", "user-1");
+    const references = new Map([
+        ["owner", new Map([[ada.id, { type: user, row: { id: ada.id }, address: "@ada" }]])],
+    ]);
+    const frame = new Frame(TestCli.terminal(TerminalSize.VT100), CONTEXT, references);
+
+    expect(frame.record({ id: "memo-1", title: "Plan", owner: ada }, memo)).toEqual(
+        ["  Plan  memo-1", "", "  Owner  @ada"].join("\n"),
+    );
 });
 
 test("show rich text whole below the fields", () => {

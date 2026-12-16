@@ -214,15 +214,18 @@ export class Frame {
         return referenced === undefined ? subject.id : this.label(referenced);
     }
 
-    /** Read the identifier a reference field's value refers to, none for no value. */
+    /** Read the identifier a reference or person field's value refers to, none for no value. */
     static #identifier(
         type: ObjectType,
         field: string,
         value: JsonValue | undefined,
     ): string | undefined {
-        const kind = type.fields[field]?.reference ?? "none";
+        const declared = type.fields[field];
+        const isReferring =
+            declared !== undefined &&
+            (declared.reference !== "none" || declared.valueType.kind === "person");
 
-        return kind === "none" || value === null || value === undefined
+        return !isReferring || value === null || value === undefined
             ? undefined
             : ObjectReference.parse(value).id;
     }
@@ -230,9 +233,8 @@ export class Frame {
     /** List the objects rows refer to by field and type, each reference read from its value. */
     static #references(type: ObjectType, rows: readonly JsonObject[]): Reference[] {
         // read each row's reference fields, and the mentions in its rich text
-        const { fields = {} } = type.declared.source;
-        const referred = Object.entries(fields).flatMap(([column, field]) => {
-            const valueType = type.fields[column]?.valueType;
+        const referred = Object.entries(type.fields).flatMap(([column, field]) => {
+            const { valueType } = field;
 
             return rows.flatMap((row) => {
                 const value = row[column];
@@ -240,6 +242,8 @@ export class Frame {
                     return [];
                 } else if (field.isObjectReference) {
                     return [{ column, reference: ObjectReference.parse(value) }];
+                } else if (valueType?.kind === "person") {
+                    return [{ column, reference: Subject.object(Subject.parse(value)) }];
                 } else if (valueType?.kind === "text" && valueType.form === "spans") {
                     return schema
                         .array(TextSpan)
