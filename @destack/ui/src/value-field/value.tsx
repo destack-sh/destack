@@ -14,9 +14,9 @@ import type { Localization } from "@destack/locale";
 import { For, type JSX, Show, useLocale } from "@destack/view";
 import {
     ObjectChip,
-    ObjectChipIcon,
     ObjectChipPreview,
     ObjectChipTitle,
+    ObjectChipAvatar,
     ObjectChipTrigger,
 } from "../object-chip/index.ts";
 import { ChoiceIcon } from "../choice-icon/index.ts";
@@ -128,12 +128,12 @@ function draw(type: ValueType, value: JsonValue | undefined, locale: Localizatio
             </span>
         );
     }
-    // show another object or a principal as its chip
+    // show another object or a principal as its chip, with its avatar
     else if (type.kind === "object" || type.kind === "person") {
         return (
             <ObjectChip reference={ObjectReference.parse(value)}>
                 <ObjectChipTrigger variant="plain">
-                    <ObjectChipIcon />
+                    <ObjectChipAvatar />
                     <ObjectChipTitle />
                 </ObjectChipTrigger>
                 <ObjectChipPreview />
