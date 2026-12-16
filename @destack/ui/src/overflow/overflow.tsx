@@ -81,9 +81,10 @@ const styles = style.create({
         minWidth: 0,
         minHeight: 0,
     },
-    // lay entries out at full width
+    // lay entries out at full width, at least as wide as the overflow
     row: {
         width: "max-content",
+        minWidth: "100%",
     },
     column: {
         flexDirection: "column",
