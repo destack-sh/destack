@@ -65,7 +65,12 @@ test("list choice values in order", () => {
     ).toEqual([
         [
             { value: "low", title: "Low", icon: { icon: "arrow-down" }, color: "gray" },
-            { value: "urgent", title: "Urgent", icon: { icon: "triangle-alert" }, color: "red" },
+            {
+                value: "urgent",
+                title: "Urgent",
+                icon: { icon: "triangle-exclamation-point" },
+                color: "red",
+            },
         ],
         [
             { value: "s", title: "s" },
@@ -150,7 +155,7 @@ test("read stale stored values", () => {
         {
             value: "urgent",
             title: "Urgent",
-            icon: { icon: "triangle-alert" },
+            icon: { icon: "triangle-exclamation-point" },
             color: "red",
         },
         { value: "gone", title: "gone" },
