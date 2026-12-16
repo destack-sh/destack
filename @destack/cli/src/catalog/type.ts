@@ -794,8 +794,17 @@ function getCommand(noun: DiscoveryType, id: string): Command {
             // read it once through the noun's get method
             else {
                 noun.requireFindable(id);
-                const row = await remote.run(noun.type, noun.method("get"), { id });
-                await context.terminal.print(await show(schema.jsonObject().parse(row)));
+                const row = schema
+                    .jsonObject()
+                    .parse(await remote.run(noun.type, noun.method("get"), { id }));
+
+                // write a program the row, and a person the record
+                if (json || !context.terminal.isTerminal) {
+                    await context.terminal.print(await show(row));
+                } else {
+                    const frame = await Frame.of(context, noun, [row], acting);
+                    await context.terminal.print(frame.record(row, noun.type));
+                }
             }
         },
     };
