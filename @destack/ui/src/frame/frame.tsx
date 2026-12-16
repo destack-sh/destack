@@ -29,7 +29,7 @@ import { Frame, FrameNavigation, INSPECTOR, useHost, type FrameEntry } from "@de
 import type { NavigationChange } from "@destack/environment/browser";
 import { color } from "@destack/theme/tokens.stylex";
 import type { View } from "@destack/view/declare";
-import type { PanelRegion, ViewPanel } from "@destack/package/manifest";
+import { type PanelRegion, type ViewPanel, ViewPath } from "@destack/package/manifest";
 import { present } from "@destack/schema";
 import { usePalette } from "@destack/view/palette";
 import { shell } from "@destack/view/setting";
@@ -239,12 +239,12 @@ function FrameWindow(properties: { readonly view: View }): JSX.Element {
     // follow the page's entry, as a shell sends it to the panels of its tab
     const { navigation } = useEnvironment();
     const context = useView();
-    const root = () => `${untrack(context).base}/${untrack(context).view}`;
+    const root = () => untrack(context).root;
     const entryOf = (change: NavigationChange): FrameEntry => {
         const url = new URL(change.entry.url);
 
         return {
-            path: FrameNavigation.path(url, new URL(root(), url), untrack(context).base),
+            path: FrameNavigation.path(url, root()),
             key: change.entry.key,
             index: change.entry.index,
             state: LocationState.nullable().parse(change.entry.state ?? null),
@@ -269,7 +269,7 @@ function FrameWindow(properties: { readonly view: View }): JSX.Element {
             panel.name,
             new Frame({
                 navigate: (path, history, state) => {
-                    const url = new URL(`${root()}${path}`, navigation.currentEntry.url);
+                    const url = new URL(ViewPath.join(root(), path), navigation.currentEntry.url);
                     navigation.navigate(url.href, { history, state });
                 },
                 traverse: (delta) => navigation.go(delta),
