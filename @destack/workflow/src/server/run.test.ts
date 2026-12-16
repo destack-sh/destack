@@ -370,7 +370,7 @@ const stamp = defineObject(
     {
         name: "stamp",
         plural: "stamps",
-        title: t`${plural(argument("count"), { one: "Stamp", other: "Stamps" })}`,
+        title: t`${plural(argument("count"), { one: "stamp", other: "stamps" })}`,
         scope: space,
         fields: { owner: field.subject().caller(), title: field.string() },
         access: {

@@ -236,7 +236,7 @@ function declareRun(
         {
             name: `${name}-run`,
             plural: `${name}-runs`,
-            title: t`${plural(argument("count"), { one: "Run", other: "Runs" })}`,
+            title: t`${plural(argument("count"), { one: "run", other: "runs" })}`,
             identity: "run",
             scope: space,
             fields: {
@@ -393,7 +393,7 @@ function declareStep(name: string, run: RunType, module: ModuleMetadata | undefi
         {
             name: `${name}-step`,
             plural: `${name}-steps`,
-            title: t`${plural(argument("count"), { one: "Step", other: "Steps" })}`,
+            title: t`${plural(argument("count"), { one: "step", other: "steps" })}`,
             identity: "step",
             scope: space,
             fields: {
@@ -449,7 +449,7 @@ function declareTrigger(name: string, module: ModuleMetadata | undefined) {
         {
             name: `${name}-trigger`,
             plural: `${name}-triggers`,
-            title: t`${plural(argument("count"), { one: "Trigger", other: "Triggers" })}`,
+            title: t`${plural(argument("count"), { one: "trigger", other: "triggers" })}`,
             identity: "trigger",
             scope: space,
             fields: {
