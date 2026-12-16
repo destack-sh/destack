@@ -1,5 +1,5 @@
 import { ReplicaSet } from "../replica/set.ts";
-import { replicaPosition, type Reflection } from "../replica/table.ts";
+import { replicaKey, replicaPosition, type Reflection } from "../replica/table.ts";
 import {
     and,
     asc,
@@ -12,6 +12,7 @@ import {
     max,
     ne,
     sql,
+    Key,
     TABLE,
     type SQL,
     Table,
@@ -25,7 +26,14 @@ import type { Page } from "../query/page.ts";
 import { Failure } from "@destack/error";
 import { TelemetryScope } from "@destack/telemetry";
 import { Call, type Mutation } from "../call/index.ts";
-import { mutation, layer, checkout, MUTATION_STATES, type Refusal } from "./table.ts";
+import {
+    mutation,
+    layer,
+    checkout,
+    MUTATION_STATES,
+    type MutationRow,
+    type Refusal,
+} from "./table.ts";
 
 /** A layer's predicted rows before and after, as its JSON text has them. */
 const LayerChanges = schema.array(
@@ -827,15 +835,55 @@ export class Prediction {
         });
     }
 
-    /** Read the mutations the server has not rejected, in order. */
+    /** Read the mutations to predict in order: unrejected, and not yet reflected by their rows. */
     async #queued(
         database: DatabaseConnection,
     ): Promise<{ readonly id: string; readonly calls: Call[]; readonly branch: string | null }[]> {
-        return database
-            .select({ id: mutation.id, calls: mutation.calls, branch: mutation.branch })
+        // read the unrejected mutations in order
+        const rows = await database
+            .select({
+                id: mutation.id,
+                calls: mutation.calls,
+                branch: mutation.branch,
+                log: mutation.log,
+                epoch: mutation.epoch,
+                sequence: mutation.sequence,
+                rows: mutation.rows,
+            })
             .from(mutation)
             .where(ne(mutation.state, "rejected"))
             .orderBy(asc(mutation.position));
+
+        // read the replicas including the executed mutations' rows once, by table and key
+        const reflections = await new ReplicaSet(database).reflections();
+        const keys = rows.flatMap((row) => (row.rows ?? []).map((written) => written.key));
+        const included =
+            keys.length === 0
+                ? []
+                : await database
+                      .select({
+                          name: replicaKey.name,
+                          scope: replicaKey.scope,
+                          table: replicaKey.table,
+                          key: replicaKey.key,
+                      })
+                      .from(replicaKey)
+                      .where(inArray(replicaKey.key, [...new Set(keys)]));
+        const includers = Map.groupBy(included, (each) => canonicalize([each.table, each.key]));
+
+        // leave out an executed mutation whose rows the replicas already reflect
+        return rows.flatMap((row) => {
+            const position =
+                row.log === null || row.epoch === null || row.sequence === null
+                    ? undefined
+                    : { log: row.log, epoch: row.epoch, sequence: row.sequence };
+            const isReflected =
+                position !== undefined &&
+                row.rows !== null &&
+                Prediction.#isReflected(position, row.rows, includers, reflections);
+
+            return isReflected ? [] : [{ id: row.id, calls: row.calls, branch: row.branch }];
+        });
     }
 
     /** Read the mutations waiting for the server, in order, with the branch each pushes to. */
@@ -1007,7 +1055,18 @@ export class Prediction {
         id: string,
         position: LogPosition,
     ): Promise<void> {
-        // record the position for a replica's later page to settle
+        // record the position and the rows the prediction wrote, for a replica's later page to settle
+        const [predicted] = await transaction
+            .select({ changes: layer.changes })
+            .from(layer)
+            .where(eq(layer.key, id));
+        const rows = (predicted === undefined ? [] : this.#decode(predicted.changes)).map(
+            ({ table, before, after }) => ({
+                table: table[TABLE].sqlName,
+                key: Key.name(table, present(after ?? before, "a predicted row's image")),
+                isRemoved: after === null,
+            }),
+        );
         await transaction
             .update(mutation)
             .set({
@@ -1015,6 +1074,7 @@ export class Prediction {
                 log: position.log,
                 epoch: position.epoch,
                 sequence: position.sequence,
+                rows,
             })
             .where(eq(mutation.id, id));
 
@@ -1228,6 +1288,38 @@ export class Prediction {
         );
 
         return { replicas, late };
+    }
+
+    /** Tell whether each kept row's replicas reached a position, and none has a removed row. */
+    static #isReflected(
+        position: LogPosition,
+        rows: readonly MutationRow[],
+        includers: ReadonlyMap<
+            string,
+            readonly { readonly name: string; readonly scope: string }[]
+        >,
+        reflections: readonly Reflection[],
+    ): boolean {
+        // require a reached includer of each kept row and no includer of a removed one, never reflecting no rows
+        return (
+            rows.length > 0 &&
+            rows.every((row) => {
+                const included = includers.get(canonicalize([row.table, row.key])) ?? [];
+                const isReached = included.every((each) => {
+                    const reflection = reflections.find(
+                        (replica) => replica.name === each.name && replica.scope === each.scope,
+                    );
+
+                    return (
+                        reflection?.position?.log === position.log &&
+                        reflection.position.epoch === position.epoch &&
+                        reflection.position.sequence >= position.sequence
+                    );
+                });
+
+                return row.isRemoved ? included.length === 0 : included.length > 0 && isReached;
+            })
+        );
     }
 
     /** Match the executed mutations whose changes a position includes. */

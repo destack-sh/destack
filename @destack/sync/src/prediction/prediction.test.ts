@@ -9,7 +9,7 @@ import { first, note, open, replicate, tag, START } from "../test/fixture.ts";
 import type { Call, Mutation } from "../call/index.ts";
 import { Prediction } from "./prediction.ts";
 import { mutation, predictionTables, type Refusal } from "./table.ts";
-import { schema, found, zip } from "@destack/schema";
+import { schema, found, present, zip } from "@destack/schema";
 import { testSimulation } from "@destack/test/world";
 
 /** The release the calls were made against. */
@@ -51,6 +51,16 @@ async function predict(transaction: DatabaseConnection, predicted: Mutation): Pr
     for (const call of predicted.calls) {
         const { id, title } = NoteInput.parse(call.input);
         await transaction.insert(note).values({ ...first, id, title });
+    }
+}
+
+/** Predict a mutation by appending a mark to each named note's title. */
+async function increment(transaction: DatabaseConnection, predicted: Mutation): Promise<void> {
+    for (const call of predicted.calls) {
+        const { id } = NoteInput.parse(call.input);
+        const [row] = await transaction.select().from(note).where(eq(note.id, id));
+        const title = `${present(row, `note '${id}'`).title}+`;
+        await transaction.update(note).set({ title }).where(eq(note.id, id));
     }
 }
 
@@ -258,6 +268,132 @@ test("rebase a confirmation beside a row a pending layer reads", async () => {
             ["b", "Local"],
             ["z", "Server"],
         ],
+    });
+});
+
+test("predict an executed increment no more once a replica of its table reflects it", async () => {
+    const simulation = testSimulation({ seed: 1, start: START });
+    const client = await open({
+        simulation,
+        tables: [note, ...replicaTables, ...predictionTables],
+    });
+    let replays = 0;
+    const prediction = predicting([note], async (transaction, predicted) => {
+        replays += 1;
+        await increment(transaction, predicted);
+    });
+    const inbox = new Replica({ name: "notes", scope: "inbox", tables: [note] });
+    const archive = new Replica({ name: "archived", scope: "archive", tables: [note] });
+    const titles = async () =>
+        (await client.select().from(note).orderBy(asc(note.id))).map((row) => [row.id, row.title]);
+    await replicate(
+        inbox,
+        client,
+        [page(1, [{ id: "a", title: "0" }], { reset: true })],
+        prediction,
+    );
+    await replicate(archive, client, [page(1, [], { reset: true })], prediction);
+
+    // increment the note, executed at sequence 2
+    const call = { ...noteCall("a"), method: "increment" };
+    await prediction.add(client, IDS[0], "tab-1", async (transaction) => {
+        await increment(transaction, { id: IDS[0], calls: [call] });
+
+        return { kind: "add", calls: [call], result: undefined };
+    });
+    await acknowledge(client, prediction, IDS[0], 2);
+
+    // reflect it in the inbox while the archive lags, then predict the stack again
+    await replicate(inbox, client, [page(2, [{ id: "a", title: "0+" }])], prediction);
+    const reflected = await titles();
+    await client.transaction(async (transaction) => {
+        await transaction.log.asReplica(() => prediction.revert(transaction));
+        await prediction.replay(transaction);
+    });
+
+    // expect the increment once, kept until the archive reflects it too
+    expect({
+        reflected,
+        replayed: await titles(),
+        replays,
+        state: found(await prediction.outcomes(client, [IDS[0]]), IDS[0]).kind,
+    }).toEqual({
+        reflected: [["a", "0+"]],
+        replayed: [["a", "0+"]],
+        replays: 0,
+        state: "executed",
+    });
+});
+
+test("predict an increment until every replica including its row reflects it", async () => {
+    const simulation = testSimulation({ seed: 1, start: START });
+    const client = await open({
+        simulation,
+        tables: [note, ...replicaTables, ...predictionTables],
+    });
+    const prediction = predicting([note], increment);
+    const openNotes = new Replica({ name: "open", scope: "inbox", tables: [note] });
+    const allNotes = new Replica({ name: "all", scope: "inbox", tables: [note] });
+    const title = async () =>
+        (await client.select().from(note).where(eq(note.id, "a"))).map((row) => row.title);
+    await replicate(
+        openNotes,
+        client,
+        [page(1, [{ id: "a", title: "0" }], { reset: true })],
+        prediction,
+    );
+    await replicate(
+        allNotes,
+        client,
+        [page(1, [{ id: "a", title: "0" }], { reset: true })],
+        prediction,
+    );
+
+    // increment the note, executed at sequence 3
+    const call = { ...noteCall("a"), method: "increment" };
+    await prediction.add(client, IDS[0], "tab-1", async (transaction) => {
+        await increment(transaction, { id: IDS[0], calls: [call] });
+
+        return { kind: "add", calls: [call], result: undefined };
+    });
+    const added = await title();
+    await acknowledge(client, prediction, IDS[0], 3);
+
+    // let the note leave the open replica at 3, while the replica of all notes lags
+    const left: Page = {
+        reset: false,
+        complete: true,
+        changes: [{ table: note[TABLE].sqlName, operation: "delete", row: { id: "a" } }],
+        position: { log: LOG, epoch: EPOCH, sequence: 3 },
+    };
+    await replicate(openNotes, client, [left], prediction);
+    const leaving = await title();
+
+    // bring the older note back through the lagging replica, then predict the stack again
+    await replicate(allNotes, client, [page(2, [{ id: "a", title: "0" }])], prediction);
+    const lagging = await title();
+    await client.transaction(async (transaction) => {
+        await transaction.log.asReplica(() => prediction.revert(transaction));
+        await prediction.replay(transaction);
+    });
+    const replayed = await title();
+
+    // settle it once the replica of allNotes notes reaches it
+    await replicate(allNotes, client, [page(3, [{ id: "a", title: "0+" }])], prediction);
+    expect({
+        added,
+        leaving,
+        lagging,
+        replayed,
+        reached: await title(),
+        state: found(await prediction.outcomes(client, [IDS[0]]), IDS[0]).kind,
+    }).toEqual({
+        added: ["0+"],
+        leaving: ["0+"],
+        lagging: ["0+"],
+        replayed: ["0+"],
+        reached: ["0+"],
+        state: "settled",
     });
 });
 

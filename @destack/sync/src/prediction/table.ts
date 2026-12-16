@@ -6,6 +6,18 @@ import { Call } from "../call/index.ts";
 /** The states a mutation passes through in the outbox, in order. */
 export const MUTATION_STATES = ["queued", "sent", "executed", "rejected"] as const;
 
+/** A row an executed mutation's prediction wrote, by table and key. */
+export const MutationRow = schema.object({
+    /** The row's table, by SQL name. */
+    table: schema.string().min(1),
+    /** The row's key, as replicas key the rows they include. */
+    key: schema.string().min(1),
+    /** Whether the prediction removed the row. */
+    isRemoved: schema.boolean(),
+});
+/** A row an executed mutation's prediction wrote, by table and key. */
+export type MutationRow = schema.Infer<typeof MutationRow>;
+
 /** A mutation its home refused, which stays in the outbox until its person dismisses it. */
 export const Refusal = schema.object({
     /** The mutation's identifier, which also gives when it was made. */
@@ -38,6 +50,8 @@ export const mutation = defineTable("mutation", {
     epoch: text("epoch"),
     /** The server log sequence of the mutation's changes. */
     sequence: integer("sequence"),
+    /** The rows the prediction wrote, recorded once the server executed the mutation. */
+    rows: json("rows", schema.array(MutationRow)),
     /** The failure the server recorded. */
     error: json("error", Failure),
 });
