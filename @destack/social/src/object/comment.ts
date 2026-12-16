@@ -258,6 +258,7 @@ export type Excerpt = schema.Infer<typeof Excerpt>;
 export const answer = defineAction({
     name: "comment.reply",
     title: t.context("action")`Reply`,
+    icon: "reply",
     input: { comments: selected(comment), text: schema.string().min(1) },
     call: ({ comments, text }) => comments.prepare("reply", { body: [{ text }] }),
 });
