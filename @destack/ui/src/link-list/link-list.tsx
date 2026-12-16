@@ -1,7 +1,7 @@
 import { type Message } from "@destack/locale";
 import * as style from "@destack/style";
 import type { ObjectReference } from "@destack/sync";
-import { color, space, weight } from "@destack/theme/tokens.stylex";
+import { color, space } from "@destack/theme/tokens.stylex";
 import { type JSX, type LinkAttributes, omit, Show, useContext, useLocale } from "@destack/view";
 import type { ActionInputs, Choice } from "@destack/object";
 import { ActionButton, type ActionButtonProperties } from "../action/index.ts";
@@ -13,7 +13,6 @@ import {
     type ItemElementProperties,
     ItemGroup,
     ItemLink,
-    ItemTitle,
 } from "../item/index.ts";
 import { ObjectNavigationContext } from "../object-chip/index.ts";
 
@@ -25,7 +24,6 @@ const styles = style.create({
     },
     kind: {
         color: color.mutedForeground,
-        fontWeight: weight.regular,
     },
     // set an action as a row, its icon in the column of the rows' icons
     action: {
@@ -111,12 +109,10 @@ export function LinkListItem(properties: LinkListItemProperties): JSX.Element {
         <Item {...omit(properties, "choice", "link", "children")} size="xs">
             <ChoiceIcon choice={properties.choice} />
             <ItemContent>
-                {/* Title, a link where something opens the object */}
-                <ItemTitle>
-                    <Show when={properties.link} fallback={<span>{properties.children}</span>}>
-                        {(link) => <ItemLink {...link()}>{properties.children}</ItemLink>}
-                    </Show>
-                </ItemTitle>
+                {/* Label, a link where something opens the object */}
+                <Show when={properties.link} fallback={<span>{properties.children}</span>}>
+                    {(link) => <ItemLink {...link()}>{properties.children}</ItemLink>}
+                </Show>
             </ItemContent>
         </Item>
     );
