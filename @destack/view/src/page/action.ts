@@ -2059,9 +2059,18 @@ export class ActionRegistry {
             return;
         }
 
+        // log it with its declared reason, none for an undeclared one
+        const reason = error instanceof FamilyError ? error.message : undefined;
+        const environment = this.#environment;
+        if (environment !== undefined) {
+            TelemetryScope.of(import.meta.destack.package, environment.telemetry).log.warn(
+                "destack.action.failed",
+                { "destack.action.key": change.key, "destack.action.reason": reason ?? "" },
+            );
+        }
+
         // report it through the latest part
         const report = this.#reports.at(-1);
-        const reason = error instanceof FamilyError ? error.message : undefined;
         report?.({ ...change, kind: "failed", reason });
 
         // report what no declared error explains, or nobody was told
