@@ -900,9 +900,20 @@ function methodCommand(noun: DiscoveryType, method: string, id: string | undefin
                 for (const [field, text] of Object.entries(written)) {
                     const run = Uuid.v7(context.environment);
                     await remote.run(noun.type, method, { id, field, text, run });
+                }
+
+                // report each replaced text by the object's title and the identifier people use
+                const read = await remote.run(noun.type, noun.method("get"), { id });
+                const row = schema.jsonObject().parse(read);
+                const frame = new Frame(
+                    context.terminal,
+                    await noun.context(context, remote),
+                    new Map(),
+                );
+                for (const field of Object.keys(written)) {
                     const subject = `${Casing.kebab(field)} of ${noun.name}`;
                     await context.terminal.print(
-                        context.terminal.event("Replaced", "done", subject, id),
+                        frame.event("Replaced", subject, noun.type, row, id),
                     );
                 }
 
