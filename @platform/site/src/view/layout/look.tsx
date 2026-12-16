@@ -36,7 +36,7 @@ export function LookMenu() {
     const environment = useEnvironment();
     const [look, setLook] = createSignal<Look>(DEFAULT_LOOK);
     onSettled(() => {
-        const stored = environment.storage.getItem(LOOK_KEY);
+        const stored = environment.storage.local.getItem(LOOK_KEY);
         const parsed: unknown = stored === null ? DEFAULT_LOOK : JSON.parse(stored);
         setLook(Look.parse(parsed));
     });
@@ -60,8 +60,8 @@ export function LookMenu() {
         paint(next);
 
         // store the look and its variables
-        environment.storage.setItem(LOOK_KEY, JSON.stringify(next));
-        environment.storage.setItem(VARIABLES_KEY, JSON.stringify(variablesOf(next)));
+        environment.storage.local.setItem(LOOK_KEY, JSON.stringify(next));
+        environment.storage.local.setItem(VARIABLES_KEY, JSON.stringify(variablesOf(next)));
         setLook(next);
     };
 

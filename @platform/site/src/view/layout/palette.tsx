@@ -32,14 +32,14 @@ export function SitePalette() {
     const [uses, setUses] = createSignal<readonly PaletteUse[]>([], { ownedWrite: true });
     const store = (next: readonly PaletteUse[]) => {
         setUses(next);
-        write(environment.storage, next, captureException);
+        write(environment.storage.local, next, captureException);
     };
 
     // read the uses and load the site's search entries once the page settles
     const [entries, setEntries] = createSignal(siteSearchEntries, { ownedWrite: true });
     const [isPending, setPending] = createSignal(true, { ownedWrite: true });
     onSettled(() => {
-        setUses(read(environment.storage, captureException));
+        setUses(read(environment.storage.local, captureException));
         void loadSearchEntries(environment.network)
             .then((loaded) => setEntries([...siteSearchEntries, ...loaded]))
             .catch((error: unknown) => captureException(error, { tags: { feature: "search" } }))
@@ -122,7 +122,7 @@ function readSections() {
 
 /** Read the visitor's palette uses, none where storage refuses them. */
 function read(
-    storage: BrowserEnvironment["storage"],
+    storage: BrowserEnvironment["storage"]["local"],
     report: (error: unknown) => void,
 ): readonly PaletteUse[] {
     // report storage the browser blocks, rethrowing every other failure
@@ -140,7 +140,7 @@ function read(
 
 /** Store the visitor's palette uses, where storage allows. */
 function write(
-    storage: BrowserEnvironment["storage"],
+    storage: BrowserEnvironment["storage"]["local"],
     uses: readonly PaletteUse[],
     report: (error: unknown) => void,
 ): void {
