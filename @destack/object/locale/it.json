@@ -248,6 +248,12 @@
             "locations": ["src/dictionary/term.ts"],
             "translation": "definizione"
         },
+        "1khrxl9l5aqok": {
+            "source": "position",
+            "context": "label",
+            "locations": ["src/trait/orderable.ts"],
+            "translation": "posizione"
+        },
         "1lrinp1z6qikl": {
             "source": "template",
             "context": "label",
@@ -1436,6 +1442,12 @@
             "context": "label",
             "locations": ["src/trait/nested.ts"],
             "translation": "elemento padre"
+        },
+        "t41z0y38r3xr": {
+            "source": "after",
+            "context": "label",
+            "locations": ["src/trait/orderable.ts"],
+            "translation": "dopo"
         },
         "udjcxby5ke5p": {
             "source": "today",
