@@ -4,7 +4,7 @@ Draw interface icons and app icons.
 
 ## Overview
 
-`@destack/icon` is the icon set of Destack, like Lucide with lighter lines and a filled version of most icons.
+`@destack/icon` is the icon set of Destack: Lucide's names, drawn in our own style with a filled version of most icons.
 You draw interface icons, brand marks in their colors, and app icons in one style.
 
 1. **Names**: draw and store an icon by its name, such as `bell`, `fill/bell` or `app/tasks`.
@@ -172,10 +172,12 @@ just test @destack/icon
 
 ### Lucide
 
-Icons use the names and shapes of Lucide, with lighter lines and a filled version of most icons.
+Icons use the names of the current Lucide release, else Tabler's, else a `<noun>-<mark>` name.
+The drawings are our own: early Macintosh icons, redrawn with clean, light lines.
 
 | Lucide          | `@destack/icon`   | Difference                  |
 | --------------- | ----------------- | --------------------------- |
+| its own shapes  | our own drawings  | one style across the set    |
 | stroke of 2     | stroke of 1.5     | lighter lines               |
 | outline only    | outline and fill  | most icons also filled      |
 | each icon drawn | variants as rules | a fix reaches every variant |
