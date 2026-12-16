@@ -593,6 +593,21 @@ export class Prediction {
             }
         }
 
+        // rebase when any confirmed layer wrote a table no other replica follows
+        const hasElsewhere = prefix.some(
+            (entry) => (remainingByLayer.get(entry.key)?.length ?? 0) > 0,
+        );
+        if (hasElsewhere) {
+            const reflections = await new ReplicaSet(transaction).reflections();
+            const replicated = new Set(reflections.flatMap((reflection) => reflection.tables));
+            for (const entry of prefix) {
+                const elsewhere = remainingByLayer.get(entry.key) ?? [];
+                if (elsewhere.some((change) => !replicated.has(change.table[TABLE].sqlName))) {
+                    return { kind: "rebase", reason: "read", origins };
+                }
+            }
+        }
+
         // drop fully confirmed layers and narrow cross-replica layers to their remaining tables
         const dropped: string[] = [];
         for (const entry of prefix) {

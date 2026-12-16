@@ -785,3 +785,46 @@ test("rebase diverged pages and keep cross-replica rows while another replica la
         layers: [],
     });
 });
+
+test("settle a mutation that writes a followed table and an unfollowed table", async () => {
+    // follow only notes, not tags
+    const simulation = testSimulation({ seed: 1, start: START });
+    const client = await open({
+        simulation,
+        tables: [note, tag, ...replicaTables, ...predictionTables],
+    });
+    const notes = new Replica({ name: "notes", scope: "inbox", tables: [note] });
+    const prediction = new Prediction({
+        tables: [note, tag],
+        predict: async () => {},
+        reads: () => [note[TABLE].sqlName, tag[TABLE].sqlName],
+    });
+    await replicate(notes, client, [page(1, [], { reset: true })], prediction);
+
+    // predict one mutation writing both the followed note table and the unfollowed tag table
+    await prediction.predict(client, IDS[0], "tab-1", async (transaction) => {
+        await transaction.insert(note).values({ ...first, id: "mixed", title: "mixed" });
+        await transaction.insert(tag).values({ id: "t-mixed", scope: "inbox", name: "mixed" });
+
+        return { kind: "add", calls: [noteCall("mixed")], result: undefined };
+    });
+
+    // deliver the note page carrying the mutation id: must settle cleanly without orphaning the unfollowed tag
+    await replicate(
+        notes,
+        client,
+        [page(2, [{ id: "mixed", title: "mixed" }], { mutations: [IDS[0]] })],
+        prediction,
+    );
+    expect({
+        notes: await client.select({ id: note.id, title: note.title }).from(note),
+        tags: await client.select({ id: tag.id }).from(tag),
+        pending: await prediction.pending(client),
+        layers: await prediction.layers(client),
+    }).toEqual({
+        notes: [{ id: "mixed", title: "mixed" }],
+        tags: [],
+        pending: [],
+        layers: [],
+    });
+});
