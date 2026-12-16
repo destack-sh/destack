@@ -29,11 +29,16 @@ export const ABSENT = "–";
 
 /** The styles of a value: a choice's icon beside its title, and absence muted. */
 const styles = style.create({
+    // sit on the title's baseline among words, the icon centred beside it
     choice: {
         display: "inline-flex",
-        alignItems: "center",
+        alignItems: "baseline",
         gap: space[1],
         minWidth: 0,
+    },
+    icon: {
+        display: "inline-flex",
+        alignSelf: "center",
     },
     title: {
         overflow: "hidden",
@@ -123,7 +128,9 @@ function draw(type: ValueType, value: JsonValue | undefined, locale: Localizatio
 
         return (
             <span {...style.attrs(styles.choice)}>
-                <ChoiceIcon choice={choice} />
+                <span {...style.attrs(styles.icon)}>
+                    <ChoiceIcon choice={choice} />
+                </span>
                 <span {...style.attrs(styles.title)}>{choice.title}</span>
             </span>
         );
