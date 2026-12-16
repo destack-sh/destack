@@ -20,6 +20,7 @@ import {
     useNow,
 } from "@destack/view";
 import { Badge } from "../badge/index.ts";
+import { Button } from "../button/index.ts";
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -34,17 +35,18 @@ const VERIFY_DAYS = [30, 90] as const;
 /** The milliseconds of a day. */
 const DAY = 24 * 60 * 60 * 1000;
 
-/** The hue each state shows in. */
-const STATE_HUES: { readonly [State in VerificationState]: Hue } = {
-    unverified: "gray",
+/** The states a badge shows, as an unverified object has nothing to tell. */
+type BadgeState = Exclude<VerificationState, "unverified">;
+
+/** The hue each badge state shows in. */
+const STATE_HUES: { readonly [State in BadgeState]: Hue } = {
     verified: "green",
     expired: "orange",
     flagged: "red",
 };
 
 /** The words each state shows, the verified one apart since it may run until a date. */
-const STATE_TITLES: { readonly [State in Exclude<VerificationState, "verified">]: Message } = {
-    unverified: t.context("label")`Unverified`,
+const STATE_TITLES: { readonly [State in Exclude<BadgeState, "verified">]: Message } = {
     expired: t.context("label")`Verification expired`,
     flagged: t.context("label")`Flagged as outdated`,
 };
@@ -72,6 +74,11 @@ export function ObjectVerification(properties: ObjectVerificationProperties): JS
         Place.current(properties.object.reference(properties.row.scope, properties.row.id)),
     );
     const state = () => Verifiable.state(properties.row, now());
+    const badge = () => badgeState(state());
+    const anchor = (element: HTMLElement) => {
+        current(element);
+        setTrigger(element);
+    };
     const run = (method: string, given: Readonly<Record<string, number | null>> = {}) =>
         actions.start(properties.object.action(method), trigger() ?? null, given);
     const methodTitle = (method: string) =>
@@ -79,21 +86,29 @@ export function ObjectVerification(properties: ObjectVerificationProperties): JS
 
     return (
         <DropdownMenu>
-            {/* State */}
+            {/* State, else a quiet button to verify an unverified object */}
             <DropdownMenuTrigger
                 render={(attributes) => (
-                    <Badge
-                        {...attributes}
-                        ref={(element: HTMLElement) => {
-                            current(element);
-                            setTrigger(element);
-                        }}
-                        variant="soft"
-                        color={STATE_HUES[state()]}
-                        render={(badge) => <button {...badge} type="button" />}
+                    <Show
+                        when={badge()}
+                        fallback={
+                            <Button {...attributes} ref={anchor} variant="ghost" size="sm">
+                                {methodTitle("verify")}
+                            </Button>
+                        }
                     >
-                        {titleOf(state(), properties.row, locale())}
-                    </Badge>
+                        {(each) => (
+                            <Badge
+                                {...attributes}
+                                ref={anchor}
+                                variant="soft"
+                                color={STATE_HUES[each()]}
+                                render={(button) => <button {...button} type="button" />}
+                            >
+                                {titleOf(each(), properties.row, locale())}
+                            </Badge>
+                        )}
+                    </Show>
                 )}
             />
 
@@ -143,18 +158,28 @@ export function ObjectVerificationBadge(
     // read the state once the time is known
     const locale = useLocale();
     const now = useNow();
-    const state = () => Verifiable.state(properties.row, now());
+    const badge = () => badgeState(Verifiable.state(properties.row, now()));
 
+    // show a state that tells something, none for an unverified object
     return (
-        <Badge variant="soft" color={STATE_HUES[state()]}>
-            {titleOf(state(), properties.row, locale())}
-        </Badge>
+        <Show when={badge()}>
+            {(each) => (
+                <Badge variant="soft" color={STATE_HUES[each()]}>
+                    {titleOf(each(), properties.row, locale())}
+                </Badge>
+            )}
+        </Show>
     );
 }
 
+/** Read the state a badge shows, none for an unverified object. */
+function badgeState(state: VerificationState): BadgeState | undefined {
+    return state === "unverified" ? undefined : state;
+}
+
 /** Write a verification's state, a verification's end date where it has one. */
-function titleOf(state: VerificationState, row: VerificationRow, locale: Localization): string {
-    // unverified, expired or flagged
+function titleOf(state: BadgeState, row: VerificationRow, locale: Localization): string {
+    // expired or flagged
     if (state !== "verified") {
         return locale.render(STATE_TITLES[state]);
     }

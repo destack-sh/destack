@@ -4767,12 +4767,6 @@
             "locations": ["src/object-header/text.tsx", "src/text-editor/actions.ts"],
             "translation": "Blokken"
         },
-        "2krip0a0sgw2k": {
-            "source": "Unverified",
-            "context": "label",
-            "locations": ["src/object-verification/object-verification.tsx"],
-            "translation": "Niet geverifieerd"
-        },
         "2kw7q5bu5zmh1": {
             "source": "{$p0} dropped at {$p1}.",
             "locations": ["src/drag/drag.ts"],
@@ -9071,6 +9065,11 @@
             "context": "title",
             "locations": ["src/emoji-picker/emoji-picker.tsx"],
             "translation": "Vlaggen"
+        },
+        "b71wtffizwhs": {
+            "source": "A guide nobody verified yet, offering to verify it.",
+            "locations": ["src/object-verification/object-verification.scenario.tsx"],
+            "translation": "Een gids die nog niemand heeft geverifieerd, met het aanbod om hem te verifiëren."
         },
         "b9hwayuguf5j": {
             "source": "Remove keyframe",
