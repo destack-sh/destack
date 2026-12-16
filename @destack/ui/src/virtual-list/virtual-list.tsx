@@ -445,15 +445,16 @@ export function VirtualList(properties: VirtualListProperties): JSX.Element {
         return Array.from({ length: collection.count() }, (_, index) => String(key(index)));
     });
     const positions = createMemo(() => new Map(keys().map((key, index) => [key, index] as const)));
-    const persisted = createMemo(
-        () =>
-            (host?.persisted() ?? []).flatMap((key) => {
-                const index = positions().get(key);
+    const persisted = createMemo((previous: readonly number[] | undefined) => {
+        // find the index of each key a list around asks for
+        const next = (host?.persisted() ?? []).flatMap((key) => {
+            const index = positions().get(key);
 
-                return index === undefined ? [] : [index];
-            }),
-        { equals: (previous, next) => previous.join() === next.join() },
-    );
+            return index === undefined ? [] : [index];
+        });
+
+        return previous !== undefined && previous.join() === next.join() ? previous : next;
+    });
 
     // say which items are in view
     const fixed = untrack(() => ({

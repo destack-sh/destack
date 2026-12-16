@@ -308,17 +308,15 @@ export class GridListState<Item> {
 
         // render the rows in view, the focused one, and those a list around asks for
         const rowHeight = options.rowHeight ?? ROW_HEIGHT;
-        const persisted = createMemo(
-            () => {
-                // mount the focused item and those a drag holds
-                const { places } = this.#rows();
-                const focused = this.focus.isFocused() ? this.focus.active() : undefined;
-                const keys = [focused, ...(this.#hosts.items()[0]?.persisted() ?? [])];
+        const persisted = createMemo((previous: readonly number[] | undefined) => {
+            // mount the focused item and those a drag holds
+            const { places } = this.#rows();
+            const focused = this.focus.isFocused() ? this.focus.active() : undefined;
+            const keys = [focused, ...(this.#hosts.items()[0]?.persisted() ?? [])];
+            const next = keys.flatMap((key) => (key === undefined ? [] : (places.get(key) ?? [])));
 
-                return keys.flatMap((key) => (key === undefined ? [] : (places.get(key) ?? [])));
-            },
-            { equals: (previous, next) => previous.join() === next.join() },
-        );
+            return previous !== undefined && previous.join() === next.join() ? previous : next;
+        });
 
         // change the estimate only when a variable-height layout's kept row changes size
         const fixedHeight = () => rowHeight;
@@ -327,10 +325,10 @@ export class GridListState<Item> {
                 ? () => fixedHeight
                 : (() => {
                       const sizes = createMemo(
-                          () => {
+                          (previous: ReadonlyMap<string | number, number> | undefined) => {
+                              // measure each row of cells with a size
                               const { keys } = this.#rows();
-
-                              return new Map(
+                              const next = new Map(
                                   this.delegate
                                       .rows()
                                       .flatMap((row, index) =>
@@ -339,12 +337,15 @@ export class GridListState<Item> {
                                               : [],
                                       ),
                               );
-                          },
-                          {
-                              equals: (previous, next) =>
+
+                              // keep the earlier sizes while no kept row changes size
+                              const isSame =
+                                  previous !== undefined &&
                                   [...next].every(
                                       ([key, height]) => (previous.get(key) ?? height) === height,
-                                  ),
+                                  );
+
+                              return isSame ? previous : next;
                           },
                       );
 
