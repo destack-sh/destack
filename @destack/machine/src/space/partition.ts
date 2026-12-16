@@ -1309,6 +1309,8 @@ export class SpacePartition {
             call: async (scope, call, signer) =>
                 // ask the universe as the machine, and for the space as the query's signer
                 (signer === undefined ? machine : await caller(signer, call)).call(scope, call),
+            // search the universe as the machine
+            search: (request, signal) => machine.search(request, signal),
             broadcast: (scope, object, event, signer) =>
                 // send as the machine, or as the event's signer
                 (signer === undefined ? machine : signed(signer.subject)).broadcast(

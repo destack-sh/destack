@@ -12,6 +12,7 @@ import {
     type Signer,
     type StoreDescription,
 } from "@destack/object";
+import type { SearchRequest, SearchResult } from "@destack/object/client";
 import { TaskGroup } from "@destack/environment";
 import { Observable } from "@destack/object/client";
 import objectPackage from "@destack/object/package";
@@ -80,6 +81,11 @@ export class PartitionRemote implements ObjectRemote, Disposable {
     /** Make a reading call at the home as its signer. */
     async call(scope: string, call: sync.Call, signer?: Signer): Promise<JsonValue> {
         return (await this.#signer([call], signer)).call(scope, call);
+    }
+
+    /** Search the scope at its home as the space. */
+    async search(request: SearchRequest, signal?: AbortSignal): Promise<SearchResult> {
+        return (await this.#signer([], undefined)).search(request, signal);
     }
 
     /** Send an event to an object's readers at the home as its signer. */
