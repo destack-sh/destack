@@ -10,7 +10,7 @@ export const deviceSetting = defineObject(
     {
         name: "device-setting",
         plural: "deviceSettings",
-        title: t`${plural(argument("count"), { one: "Device setting", other: "Device settings" })}`,
+        title: t`${plural(argument("count"), { one: "device setting", other: "device settings" })}`,
         scope: device,
         storage: "local",
         fields: {
