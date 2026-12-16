@@ -353,6 +353,19 @@ export class Prediction {
         return cached.tables;
     }
 
+    /** Read the tables each mutation's layer reads or writes, by mutation, absent without a layer. */
+    async layerTables(
+        database: DatabaseConnection,
+        ids: readonly string[],
+    ): Promise<Map<string, readonly string[]>> {
+        const rows = await database
+            .select({ key: layer.key, tables: layer.tables })
+            .from(layer)
+            .where(inArray(layer.key, [...ids]));
+
+        return new Map(rows.map((row) => [row.key, LayerTables.parse(JSON.parse(row.tables))]));
+    }
+
     /** Read each layer's predicted rows before and after, in the order applied. */
     async predicted(database: DatabaseConnection): Promise<RowChange[]> {
         const cached = await this.#loadLayers(database);
@@ -1247,7 +1260,6 @@ export class Prediction {
         database: DatabaseConnection,
         id: string,
         position: LogPosition,
-        writtenTables?: readonly string[],
     ): Promise<boolean> {
         // record the position in memory for a replica's later page to settle without a write transaction
         this.#sent.delete(id);
@@ -1265,18 +1277,10 @@ export class Prediction {
 
             return true;
         }
-        let tables: readonly string[];
-        if (writtenTables !== undefined && writtenTables.length > 0) {
-            tables = writtenTables;
-        } else {
-            const [activeLayer] = await database
-                .select({ tables: layer.tables })
-                .from(layer)
-                .where(eq(layer.key, id));
-            const written =
-                activeLayer === undefined ? [] : LayerTables.parse(JSON.parse(activeLayer.tables));
-            tables = written.length > 0 ? written : this.#readSet(acknowledged.calls);
-        }
+
+        // wait for the tables its layer reads or writes, else the tables its calls read
+        const [written = []] = (await this.layerTables(database, [id])).values();
+        const tables = written.length > 0 ? written : this.#readSet(acknowledged.calls);
         const reflections = await new ReplicaSet(database).reflections();
         // skip a mutation a page already confirmed
         if (!this.#executed.has(id)) {
