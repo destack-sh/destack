@@ -96,19 +96,12 @@ test("comment in threads", async () => {
         ),
     ).toEqual(fixture.forbidden("carol", "article.comment", draft.id));
 
-    // refuse a reply to a reply
-    expect(
-        await refusal(
-            fixture.call(
-                "bob",
-                comment.call("reply", { ...scope, id: reply.id, body: [{ text: "Nope" }] }),
-            ),
-        ),
-    ).toEqual([
-        "BAD_REQUEST",
-        "FIRST_COMMENT_REQUIRED",
-        "thread's first comment is required: only it takes replies and resolves the thread",
-    ]);
+    // answer a reply to a reply in the thread
+    const answer = await fixture.call(
+        "bob",
+        comment.call("reply", { ...scope, id: reply.id, body: [{ text: "Agreed" }] }),
+    );
+    expect(answer.thread?.id).toBe(reply.thread?.id);
 
     // refuse a selection of elements the text never had
     expect(
@@ -203,7 +196,7 @@ test("comment in threads", async () => {
     // let the owner delete another's comment, and refuse a commenter another's
     expect(
         (await fixture.call("alice", article.call("get", { ...scope, id: draft.id }))).commentCount,
-    ).toBe(2);
+    ).toBe(3);
     await fixture.call("alice", comment.call("delete", { ...scope, id: reply.id }));
     await fixture.call(
         "alice",
@@ -216,7 +209,7 @@ test("comment in threads", async () => {
     // count the article's comments, and delete the thread's replies with its first comment
     expect(
         (await fixture.call("alice", article.call("get", { ...scope, id: draft.id }))).commentCount,
-    ).toBe(2);
+    ).toBe(3);
     await fixture.call("alice", comment.call("delete", { ...scope, id: first.id }));
     expect([
         await fixture.list("alice", comment),

@@ -14,7 +14,7 @@ import { ids, TestPackage, TestSpace, type TestSpaceOptions } from "@destack/mac
 import { type Call, Scope, type Subject } from "@destack/sync";
 import { Table } from "@destack/db";
 import { connectBunSqlite } from "@destack/db/bun";
-import { mentioned, presence, reply, thread } from "../object/index.ts";
+import { presence, reply, thread } from "../object/index.ts";
 import socialPackage from "../package.ts";
 import socialServer from "../server.ts";
 import { articlesPackage, articlesServer } from "./article.ts";
@@ -27,7 +27,7 @@ export const SOCIAL: TestPackage = {
     handle: socialPackage,
     build: await testBuild(socialPackage, testHost().crypto, {
         dependencies: [await TestNotification.build(testHost().crypto)],
-        declared: [mentioned, thread, reply].map((declared) => ({
+        declared: [thread, reply].map((declared) => ({
             kind: "notification",
             kindPackageId: notification.package.id,
             name: declared.name,

@@ -1,7 +1,7 @@
 import { testIdentity } from "@destack/object/test";
 import { space } from "@destack/account/object";
-import { notice, announcement, Subscription, subscription } from "@destack/notification/object";
-import { defineObject, definePackage, field, RICH_TEXT } from "@destack/object";
+import { Subscription } from "@destack/notification/object";
+import { defineObject, definePackage, field, RICH_TEXT, tracked } from "@destack/object";
 import { implementPackage } from "@destack/object/server";
 import { PackageVersion } from "@destack/package";
 import { schema } from "@destack/schema";
@@ -36,12 +36,9 @@ export const article = defineObject(
         attachments: [
             comment.attach({ by: "comment" }),
             reaction.attach({ by: "comment" }),
-            notice.attach({ by: "read" }),
-            announcement.attach({ by: "read" }),
-            subscription.attach({ by: "read" }),
             presence.attach({ by: "read" }),
         ],
-        traits: [shareable({})],
+        traits: [shareable({}), tracked({ by: "read" })],
     },
     (method) => ({
         create: method.create({ permission: "manage" }),

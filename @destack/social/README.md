@@ -71,8 +71,8 @@ Reading follows the access of the host, so a person who can read an article can 
 
 #### Threads
 
-A `comment` on a host starts a thread, which takes replies and a resolution.
-The `mention`, `thread` and `reply` notifications reach the people involved, under their notification settings.
+A `comment` on a host starts a thread, which takes replies and a resolution, and the host takes the `tracked` trait for their history.
+The `thread` and `reply` notifications reach the people taking part, and `mentioned` the people a comment mentions.
 
 ```ts
 import type { ObjectClient, ObjectsOf } from "@destack/object/client";
@@ -207,11 +207,11 @@ export async function rate(
 Threads, replies, mentions, reactions, resolution and presence follow Liveblocks.
 Each social row is an object in the space's database: it syncs, and follows its host's access.
 
-| Liveblocks                      | `@destack/social`            | Difference                      |
-| ------------------------------- | ---------------------------- | ------------------------------- |
-| `createThread`, `createComment` | `comment.create`, `reply`    | on any object                   |
-| `markThreadAsResolved`          | `resolve`, `reopen`          |                                 |
-| `addReaction`                   | `reaction.create`            | one per emoji and principal     |
-| inbox notifications             | `mention`, `thread`, `reply` | through `@destack/notification` |
-| `useMyPresence`, `useOthers`    | `presence`                   | an object in memory             |
-| none                            | `favorite`, `review`         |                                 |
+| Liveblocks                      | `@destack/social`              | Difference                      |
+| ------------------------------- | ------------------------------ | ------------------------------- |
+| `createThread`, `createComment` | `comment.create`, `reply`      | on any object                   |
+| `markThreadAsResolved`          | `resolve`, `reopen`            |                                 |
+| `addReaction`                   | `reaction.create`              | one per emoji and principal     |
+| inbox notifications             | `thread`, `reply`, `mentioned` | through `@destack/notification` |
+| `useMyPresence`, `useOthers`    | `presence`                     | an object in memory             |
+| none                            | `favorite`, `review`           |                                 |

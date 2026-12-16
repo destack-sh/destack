@@ -64,20 +64,20 @@ test("notify mentions and replies", async () => {
         await notices("carol"),
         await notices("dave"),
     ]).toEqual([
-        [["thread", "article", "author"]],
+        [["thread", "comment", "author"]],
         [],
-        [["mentioned", "article", "mention"]],
-        [["thread", "article", "subscribed"]],
+        [["mentioned", "comment", "mention"]],
+        [["thread", "comment", "subscribed"]],
     ]);
 
     // carry who mentioned carol and the start of the comment's text
     const mentioned = nth(await fixture.list("carol", notice), 0);
-    expect([mentioned.payload, mentioned.thread]).toEqual([
-        { author: actors.bob, text: "\uFFFC, tighten the intro" },
-        draft.id,
+    expect([mentioned.change, mentioned.thread]).toEqual([
+        { title: "Untitled", text: "@carol@example.test, tighten the intro" },
+        first.id,
     ]);
 
-    // announce replies to the thread's subscribers for their reasons except the mentioned
+    // notify the thread of replies, each person for their own reason
     await fixture.call(
         "carol",
         comment.call("reply", { ...scope, id: first.id, body: [{ text: "Agreed" }] }),
@@ -98,16 +98,16 @@ test("notify mentions and replies", async () => {
         await notices("carol"),
         await notices("dave"),
     ]).toEqual([
-        [["thread", "article", "author"]],
+        [["thread", "comment", "author"]],
         [
             ["reply", "comment", "author"],
             ["mentioned", "comment", "mention"],
         ],
         [
-            ["mentioned", "article", "mention"],
-            ["reply", "comment", "participating"],
+            ["mentioned", "comment", "mention"],
+            ["reply", "comment", "mention"],
         ],
-        [["thread", "article", "subscribed"]],
+        [["thread", "comment", "subscribed"]],
     ]);
 
     // answer the reply from bob's notice, replying in its thread
@@ -175,14 +175,14 @@ test("notify duplicate mentions once", async () => {
         row.name,
         row.parent.type,
         row.reason,
-        row.payload,
+        row.change,
     ]);
     expect(notices).toEqual([
         [
             "mentioned",
-            "article",
+            "comment",
             "mention",
-            { author: actors.alice, text: "\uFFFC, \uFFFC: tighten the intro" },
+            { title: "Untitled", text: "@bob@example.test, @bob@example.test: tighten the intro" },
         ],
     ]);
 
@@ -267,12 +267,15 @@ test("subscribe thread participants", async () => {
             ["article", "author"],
             ["comment", "author"],
         ],
-        [["article", "subscribed"]],
-        [["article", "mention"]],
+        [
+            ["article", "subscribed"],
+            ["comment", "mention"],
+        ],
+        [["comment", "mention"]],
         [],
     ]);
 
-    // subscribe a replier and whom the reply mentions to the thread
+    // subscribe the replier and the mentioned
     const answer = await fixture.call(
         "bob",
         comment.call("reply", {
@@ -285,10 +288,11 @@ test("subscribe thread participants", async () => {
     expect([await subscriptions("bob"), await subscriptions("carol")]).toEqual([
         [
             ["article", "subscribed"],
-            ["comment", "participating"],
+            ["comment", "mention"],
+            ["comment", "author"],
         ],
         [
-            ["article", "mention"],
+            ["comment", "mention"],
             ["comment", "mention"],
         ],
     ]);
@@ -315,11 +319,11 @@ test("subscribe thread participants", async () => {
     );
     await fixture.simulation.idle();
     expect([await subscriptions("carol"), await subscriptions("agent")]).toEqual([
-        [["article", "mention"]],
+        [["comment", "mention"]],
         [["comment", "mention"]],
     ]);
 
-    // subscribe an unsubscribed principal to the thread again once a new reply mentions it
+    // subscribe a principal to each new reply that mentions it
     await fixture.call(
         "bob",
         comment.call("reply", {
@@ -330,7 +334,8 @@ test("subscribe thread participants", async () => {
     );
     await fixture.simulation.idle();
     expect(await subscriptions("carol")).toEqual([
-        ["article", "mention"],
+        ["comment", "mention"],
+        ["comment", "mention"],
         ["comment", "mention"],
     ]);
 });

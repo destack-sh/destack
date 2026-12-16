@@ -3,9 +3,9 @@ import { intersection, permission, relation, through, union } from "@destack/acc
 import { argument, plural, t } from "@destack/locale";
 import { ObjectReference, Subject } from "@destack/sync";
 import { type SelectRecord } from "@destack/db";
-import { notice, announcement, Subscription, subscription } from "@destack/notification/object";
 import { defineNotification } from "@destack/notification/declare";
 import {
+    type IdentifierOf,
     MethodCall,
     Containment,
     defineObject,
@@ -14,14 +14,12 @@ import {
     RICH_TEXT,
     TextSelection,
     TextSpan,
+    tracked,
 } from "@destack/object";
 import { present, schema } from "@destack/schema";
 import { SocialError } from "../error/index.ts";
 import { reaction } from "./reaction.ts";
 import { defineAction, nested, selected } from "@destack/object";
-
-/** The longest excerpt a notification carries: at most 840 bytes, within a payload's 2048. */
-const EXCERPT_LENGTH = 280;
 
 /** A thread's resolution: when and by whom. */
 export const Resolution = schema.object({
@@ -58,12 +56,7 @@ export const comment = defineObject(
             /** The number of reactions. */
             reactionCount: field.rollup("count", "reactions"),
         },
-        attachments: [
-            reaction.attach({ by: "comment" }),
-            subscription.attach({ by: "read" }),
-            notice.attach({ by: "read" }),
-            announcement.attach({ by: "read" }),
-        ],
+        attachments: [reaction.attach({ by: "comment" })],
         constraints: {
             thread: { kind: "index", on: ["thread"] },
             resolution: {
@@ -86,19 +79,12 @@ export const comment = defineObject(
             },
         },
         traits: [
-            nested({
-                in: "any",
-                add: "comment",
-                with: [
-                    subscription.attach({ by: "read" }),
-                    notice.attach({ by: "read" }),
-                    announcement.attach({ by: "read" }),
-                ],
-            }),
+            tracked({ by: "read" }),
+            nested({ in: "any", add: "comment", on: { trait: "authored", by: "read" } }),
         ],
     },
     (method) => ({
-        create: method.create({ permission: "comment", fields: ["body", "selection"] }),
+        create: method.create({ permission: "comment", fields: ["body", "selection", "thread"] }),
         resolve: method.mutation({ title: t.context("action")`Resolve`, permission: "resolve" }),
         reopen: method.mutation({ title: t.context("action")`Reopen`, permission: "resolve" }),
         reply: method.mutation({
@@ -115,7 +101,7 @@ export const comment = defineObject(
     }),
 );
 
-/** A comment: its thread, where its notifications go, its excerpt and its mentions. */
+/** A comment: its thread and its resolution. */
 export class Comment {
     /** The comment's row. */
     readonly row: SelectRecord<typeof comment.table>;
@@ -142,34 +128,6 @@ export class Comment {
               };
     }
 
-    /** Reference where the comment's notifications go: its thread for a reply, else its host. */
-    get source(): ObjectReference {
-        return this.row.thread === null
-            ? { ...this.row.parent, scope: this.row.scope }
-            : this.thread;
-    }
-
-    /** Read where a comment's notices go and which thread they join, from its row. */
-    static notice(row: Comment["row"]): {
-        readonly source: ObjectReference;
-        readonly thread: string;
-    } {
-        return { source: new Comment(row).source, thread: row.parent.id };
-    }
-
-    /** Build the comment's excerpt from its body, without splitting a surrogate pair. */
-    excerpt(body: readonly TextSpan[]): Excerpt {
-        const text = TextSpan.plain(body).slice(0, EXCERPT_LENGTH);
-        const isSplit = /[\uD800-\uDBFF]$/u.test(text);
-
-        return {
-            author: this.row.author,
-            comment: this.row.id,
-            thread: comment.identifier(this.thread.id),
-            text: isSplit ? text.slice(0, -1) : text,
-        };
-    }
-
     /** Require the comment to be the first of its thread. */
     requireFirst(): this {
         if (this.row.thread !== null) {
@@ -182,21 +140,26 @@ export class Comment {
         return this;
     }
 
-    /** Build the calls subscribing its author and announcing a new comment, from its body. */
-    announce(body: readonly TextSpan[]) {
-        // read whether it replies and its author, leaving its mentions to the mention notices
-        const isReply = this.row.thread !== null;
-        const author = this.row.author;
+    /** Require a thread's first comment on the comment's host. */
+    static async requireThread(
+        context: MethodCall,
+        thread: { readonly id: IdentifierOf<typeof comment> },
+    ): Promise<void> {
+        // read the thread's first comment
+        const first = await context.read(comment).findFirst({ where: { id: thread.id } });
+        const host = context.requireParent();
 
-        return [
-            Subscription.subscribe(this.thread, author, isReply ? "participating" : "author"),
-            (isReply ? reply : thread).call({
-                source: this.source,
-                audience: { kind: "subscribers" },
-                thread: this.row.parent.id,
-                payload: this.excerpt(body),
-            }),
-        ];
+        // refuse a missing thread
+        if (first === undefined) {
+            throw SocialError.of("THREAD_BLOCKED", `cannot reply: thread '${thread.id}' not found`);
+        }
+        // refuse a thread on another object
+        else if (ObjectReference.key(first.parent) !== ObjectReference.key(host)) {
+            throw SocialError.of("THREAD_BLOCKED", "cannot reply: the thread is on another object");
+        }
+
+        // refuse a reply as a thread
+        new Comment(first).requireFirst();
     }
 
     /** Require a selection within a text field of the comment's host. */
@@ -240,20 +203,6 @@ export class Comment {
     }
 }
 
-/** A comment as its notifications carry it. */
-export const Excerpt = schema.object({
-    /** The author. */
-    author: Subject,
-    /** The comment. */
-    comment: schema.identifier("comment"),
-    /** The thread's first comment. */
-    thread: schema.identifier("comment"),
-    /** The start of the text. */
-    text: schema.string().max(EXCERPT_LENGTH),
-});
-/** A comment as its notifications carry it. */
-export type Excerpt = schema.Infer<typeof Excerpt>;
-
 /** Reply in a comment's thread. */
 export const answer = defineAction({
     name: "comment.reply",
@@ -266,30 +215,37 @@ export const answer = defineAction({
 /** Reply in the notified comment's thread from a notification, typing the reply. */
 const answerInThread = {
     action: answer,
-    target: "thread",
     text: { placeholder: "Reply", button: "Send" },
 } as const;
 
-/** A comment starts a thread on a subscribed object. */
+/** A comment starts a thread on an object the recipient takes part in. */
 export const thread = defineNotification({
     name: "thread",
     title: t.context("title")`Threads`,
-    description: t`Someone starts a comment thread on something you subscribe to.`,
-    payload: Excerpt,
+    description: t`Someone starts a comment thread on something you take part in.`,
     interruption: "active",
-    content: { title: t.context("title")`New thread`, body: t`${argument("text")}` },
+    content: { title: t`New thread on ${argument("title")}` },
     summary: t`${plural(argument("count"), { one: "# thread", other: "# threads" })}`,
     actions: [answerInThread],
+    on: {
+        object: comment,
+        when: { field: "thread", is: null },
+        audience: { kind: "subscribers", level: "participating", via: ["parent"] },
+    },
 });
 
-/** A comment replies in a subscribed thread. */
+/** A comment replies in a thread the recipient takes part in. */
 export const reply = defineNotification({
     name: "reply",
     title: t.context("title")`Replies`,
-    description: t`Someone replies in a comment thread you subscribe to.`,
-    payload: Excerpt,
+    description: t`Someone replies in a comment thread you take part in.`,
     interruption: "active",
-    content: { title: t.context("title")`New reply`, body: t`${argument("text")}` },
+    content: { title: t`New reply on ${argument("title")}` },
     summary: t`${plural(argument("count"), { one: "# reply", other: "# replies" })}`,
     actions: [answerInThread],
+    on: {
+        object: comment,
+        when: "create",
+        audience: { kind: "subscribers", level: "participating", via: ["thread"] },
+    },
 });
