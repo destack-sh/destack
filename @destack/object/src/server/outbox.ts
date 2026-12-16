@@ -437,9 +437,12 @@ export class Outbox {
             (failures) => RetryPolicy.draw(`${seed} ${failures}`),
         );
         while (!signal.aborted) {
-            // wait for pending mutations
-            await this.prediction.wait(database, signal);
+            // read pending mutations first, sleeping on prediction.wait only when none are ready
             const pending = await this.prediction.send(database, { limit: this.#mutations });
+            if (pending.length === 0) {
+                await this.prediction.wait(database, signal);
+                continue;
+            }
 
             // push the leading mutations of one home, a branch's edits as one push to the branch
             const { home, mutations } = this.#leading(pending.map((entry) => this.#pushed(entry)));
@@ -681,9 +684,9 @@ export class Outbox {
             "destack.outbox.reasons": rejections.map((error) => error.reason),
         });
 
-        // record the whole push in one transaction, reading the home's followed tables once
+        // record the whole push in one transaction, reading the home's tables once
         const { database } = this.#store;
-        const followed = await this.#store.sink.followedTables(pushed.home);
+        const followed = await this.#store.sink.tables(pushed.home);
         const batch = await database.transaction(
             async (transaction) => {
                 // acknowledge followed mutations at the watermark, settling unfollowed ones directly
@@ -816,6 +819,14 @@ export class Outbox {
         for (const [origin, ended] of published) {
             this.#deliver(origin, ended);
         }
+
+        // release in-flight tracking and end local waiters for the refused mutations
+        for (const id of ids) {
+            this.#pushing.delete(id);
+            if (this.#waiting.has(id) && !this.#queuedAt.has(id)) {
+                this.#end(id, { kind: "rejected", error });
+            }
+        }
     }
 
     /** Settle waiting mutations as their outcomes arrive. */
@@ -830,13 +841,18 @@ export class Outbox {
                     if (this.#waiting.size === 0) {
                         return true;
                     }
-                    const outcomes = await this.prediction.outcomes(database, [
-                        ...this.#waiting.keys(),
-                    ]);
+
+                    // leave in-flight pushes to #record and queued mutations to their pages
+                    const check = [...this.#waiting.keys()].filter(
+                        (id) => !this.#queuedAt.has(id) && !this.#pushing.has(id),
+                    );
+                    if (check.length === 0) {
+                        return false;
+                    }
+                    const outcomes = await this.prediction.outcomes(database, check);
                     for (const [id, outcome] of outcomes) {
-                        // leave in-flight pushes to #record and queued mutations to their pages
                         const isEnded = outcome.kind === "settled" || outcome.kind === "rejected";
-                        if (isEnded && !this.#queuedAt.has(id) && !this.#pushing.has(id)) {
+                        if (isEnded) {
                             this.#end(id, outcome);
                         }
                     }

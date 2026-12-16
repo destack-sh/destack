@@ -60,6 +60,10 @@ export class ObjectSink {
     #listedVersion = "";
     /** What the last listing read, which a change must touch to list the requests again. */
     #listedReads = new ReadSet();
+    /** Replicated tables per scope, valid while the subscription tables' commit versions match. */
+    #tablesByScope:
+        | { readonly stamp: string; readonly scopes: Map<string, ReadonlySet<Table>> }
+        | undefined;
 
     /** Follow the replicas a store's subscriber asks for into its database. */
     constructor(store: ObjectStore) {
@@ -285,7 +289,26 @@ export class ObjectSink {
     }
 
     /** List the tables the store follows at a scope, whose replicas confirm their changes. */
-    async followedTables(scope: string): Promise<ReadonlySet<Table>> {
+    async tables(scope: string): Promise<ReadonlySet<Table>> {
+        // reuse the per-scope table set while subscription and scope tables have not committed
+        const { commits } = this.store.database.state;
+        const watched = [
+            replicaRequest[TABLE].sqlName,
+            shapeFollower[TABLE].sqlName,
+            sync.replicaSubscription[TABLE].sqlName,
+            sync.replica[TABLE].sqlName,
+            Scope.table[TABLE].sqlName,
+        ];
+        const stamp = watched.every((table) => commits.isVersioned(table))
+            ? commits.versions(watched).join(",")
+            : undefined;
+        if (stamp !== undefined && this.#tablesByScope?.stamp === stamp) {
+            const cached = this.#tablesByScope.scopes.get(scope);
+            if (cached !== undefined) {
+                return cached;
+            }
+        }
+
         // read the replicas requested at the scope, and the shapes followed there before their request
         const view = this.store.database.snapshot();
         const requested = await view
@@ -302,13 +325,24 @@ export class ObjectSink {
             }
         }
 
-        return new Set([
+        // combine the tables and store them under the current commit version stamp
+        const result = new Set([
             ...requested.flatMap(
                 (request) => this.store.source.buildReplica(request.subscription).tables,
             ),
             ...followers.flatMap((row) => this.#followerTables(row.queries)),
             ...chained.flatMap((replica) => replica.tables),
         ]);
+        if (stamp !== undefined) {
+            const scopes =
+                this.#tablesByScope?.stamp === stamp
+                    ? this.#tablesByScope.scopes
+                    : new Map<string, ReadonlySet<Table>>();
+            scopes.set(scope, result);
+            this.#tablesByScope = { stamp, scopes };
+        }
+
+        return result;
     }
 
     /** List the tables a follower row's queries read. */
