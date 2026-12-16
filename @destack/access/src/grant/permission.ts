@@ -37,11 +37,6 @@ export const GrantPermission = {
     /** The schema of a grant permission. */
     schema: grantPermissionSchema,
 
-    /** Report whether an entry gives a permission. */
-    matches(entry: GrantPermission, permission: PermissionReference): boolean {
-        return GrantPermission.implies(entry.permission, permission);
-    },
-
     /** Write a permission as people read it: the wildcard, `*.describe` or `type.name`. */
     name(permission: GrantPermission["permission"]): string {
         // write the wildcard
@@ -288,7 +283,7 @@ export const GrantPermission = {
     /** Report whether an entry has a permission in a scope, whatever its mode. */
     covers(entry: GrantPermission, permission: PermissionReference, scope: string): boolean {
         return (
-            GrantPermission.matches(entry, permission) &&
+            GrantPermission.implies(entry.permission, permission) &&
             GrantPermission.overlaps(entry.scope, scope)
         );
     },

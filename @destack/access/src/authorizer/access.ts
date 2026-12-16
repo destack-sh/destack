@@ -710,7 +710,7 @@ export class Access {
     isGrantable(permission: PermissionReference): boolean {
         // allow an unlimited caller, or a grant entry giving the permission
         const isGiven = this.permissions?.some((entry) =>
-            GrantPermission.matches(entry, permission),
+            GrantPermission.implies(entry.permission, permission),
         );
         if (isGiven !== false) {
             return true;
@@ -857,7 +857,7 @@ export class Access {
             [
                 AccessContext.assurance(this.context),
                 ...(this.permissions ?? [])
-                    .filter((entry) => GrantPermission.matches(entry, permission))
+                    .filter((entry) => GrantPermission.implies(entry.permission, permission))
                     .map((entry) => entry.assurance),
             ].some((assurance) => Elevation.meets(elevation, assurance, this.context.now))
         );
