@@ -11,7 +11,7 @@ export const channel = defineObject(
     {
         name: "channel",
         plural: "channels",
-        title: t`${plural(argument("count"), { one: "Channel", other: "Channels" })}`,
+        title: t`${plural(argument("count"), { one: "channel", other: "channels" })}`,
         scope: space,
         fields: {
             /** The channel's name. */
