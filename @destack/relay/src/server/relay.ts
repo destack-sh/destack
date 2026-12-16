@@ -6,7 +6,7 @@ import {
 } from "@destack/tunnel";
 import {
     type UniverseOrigin,
-    InstallationOrigin,
+    SpaceOrigin,
     MachineAddress,
     MachineOrigin,
     S3Origin,
@@ -414,7 +414,7 @@ export class Relay {
     /** Find where a name's requests go through the replicas of the directory and the machines. */
     async #resolve(name: string): Promise<Destination> {
         // read the name as a space's origin, a space's S3 origin, a machine's origin or its name
-        const origin = InstallationOrigin.parse(name, this.universe.domains.space);
+        const origin = SpaceOrigin.read(name, this.universe.domains.space);
         const s3 = S3Origin.parse(name, this.universe.domains.space);
         const machineId = MachineOrigin.parse(name, this.universe.domains.machine);
         const computer = MachineAddress.parse(name, this.universe.domains.machine);
