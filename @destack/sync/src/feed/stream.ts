@@ -520,14 +520,13 @@ export class Stream {
     /** Filter a run's recorded requests to this stream's own mutations, preserving order. */
     #mutationsOf(commits: readonly CommitRequest[]): string[] {
         // skip filtering when the audience does not map requests or the run has none
-        const read = this.#audience.mutation;
-        if (read === undefined || commits.length === 0) {
+        if (this.#audience.mutation === undefined || commits.length === 0) {
             return [];
         }
         const seen = new Set<string>();
         const mutations: string[] = [];
         for (const { caller, request } of commits) {
-            const id = read(caller, request);
+            const id = this.#audience.mutation(caller, request);
             if (id !== undefined && !seen.has(id)) {
                 seen.add(id);
                 mutations.push(id);
