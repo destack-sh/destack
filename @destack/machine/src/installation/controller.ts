@@ -171,7 +171,7 @@ type InstallationCall =
 /** Why an application refuses to deploy a build, the lasting failure its Synced records. */
 type Refusal = FamilyError<InstallationReason>;
 
-/** One snapshot of a space's installations and desired revisions for a reconcile pass. */
+/** One snapshot of a space's installations, desired revisions and builds for a reconcile pass. */
 export interface InstallationState {
     /** The snapshot these rows were read from. */
     readonly snapshot: Pick<Snapshot, "read">;
@@ -179,6 +179,8 @@ export interface InstallationState {
     readonly rows: readonly Installation[];
     /** The targeted revisions of those installations, by identifier. */
     readonly revisions: ReadonlyMap<string, InstallationRevision>;
+    /** The builds those revisions target, by identifier. */
+    readonly builds: ReadonlyMap<string, Build>;
 }
 
 /** The controller of an installation: it follows the installation's releases and deploys them. */
@@ -214,14 +216,35 @@ export class InstallationController {
 
     /** Establish its revision's types and deploy it. */
     async deploy(call: InstallationCall): Promise<void> {
-        // establish the types its revision declares, before a server of the space serves them
+        // read the targeted revision and its build once for establish and deploy
         const target = this.#target;
-        await this.#span("establish", () =>
-            InstallationController.establish(call, [target.id], this.#options),
-        );
+        const revision =
+            target.desired === null
+                ? undefined
+                : await call
+                      .read(installationRevision)
+                      .findFirst({ where: { id: target.desired.id } });
+        const image =
+            target.deletedAt === null && revision !== undefined
+                ? (
+                      await Build.require(
+                          { read: (table) => call.read(table) },
+                          revision.scope,
+                          revision.build.id,
+                      )
+                  ).image
+                : undefined;
+
+        // establish the types its revision declares, before a server of the space serves them
+        const isUnserved =
+            image !== undefined && revision !== undefined && target.current?.id !== revision.id;
+        await this.#span("establish", async () => {
+            const images = isUnserved && (await this.#options.space.isPulled(image)) ? [image] : [];
+            await InstallationController.#establishImages(call, images, this.#options);
+        });
 
         // deploy the revision it targets now
-        await this.#span("deploy", () => this.deployTargeted(call));
+        await this.#span("deploy", () => this.#deployRevision(call, revision, image));
     }
 
     /** Follow each installation's channel: its package's claim, then the channel at its home. */
@@ -331,12 +354,12 @@ export class InstallationController {
         ].map((watch) => ({ ...watch, isObserving: true }));
     }
 
-    /** Read every installation and desired revision of a space in two queries. */
+    /** Read every installation, desired revision and build of a space in three queries. */
     static async readState(
         store: ObjectStore,
         spaceId: Identifier<"space">,
     ): Promise<InstallationState> {
-        // read the space's installations and their targeted revisions once
+        // read the space's installations, targeted revisions and builds once
         const snapshot = store.database.snapshot();
         const rows = await snapshot
             .read(installation.table)
@@ -351,8 +374,18 @@ export class InstallationController {
                           .findMany({ where: { id: { in: revisionIds } } })
                   ).map((revision) => [revision.id, revision] as const),
         );
+        const buildIds = [...new Set([...revisions.values()].map((revision) => revision.build.id))];
+        const builds = new Map(
+            buildIds.length === 0
+                ? []
+                : (
+                      await snapshot
+                          .read(stackObject.build.table)
+                          .findMany({ where: { id: { in: buildIds } } })
+                  ).map((built) => [built.id, Build.of(built)] as const),
+        );
 
-        return { snapshot, rows, revisions };
+        return { snapshot, rows, revisions, builds };
     }
 
     /** Plan every installation in a space whose target or bindings moved. */
@@ -367,19 +400,9 @@ export class InstallationController {
         readonly error: Error | undefined;
         readonly state: InstallationState;
     }> {
-        // reuse the pre-read installations and desired revisions, reading their builds once
+        // reuse the pre-read installations, desired revisions and builds
         const current = state ?? (await InstallationController.readState(store, served.id));
-        const { snapshot, rows, revisions } = current;
-        const buildIds = [...new Set([...revisions.values()].map((revision) => revision.build.id))];
-        const builds = new Map(
-            buildIds.length === 0
-                ? []
-                : (
-                      await snapshot
-                          .read(stackObject.build.table)
-                          .findMany({ where: { id: { in: buildIds } } })
-                  ).map((built) => [built.id, Build.of(built)] as const),
-        );
+        const { snapshot, rows, revisions, builds } = current;
 
         // collect every installation whose target, settings or bindings moved
         const pending: Installation[] = [];
@@ -772,17 +795,16 @@ export class InstallationController {
         const failed = new Set<string>();
         const tried = new Set<string>();
         let currentRows: readonly Installation[] = state?.rows ?? [];
+        let nextState: InstallationState | undefined = state;
 
         // deploy ready installations in waves so dependencies unblocking siblings finish in one pass
         for (let pass = 0; pass < 16; pass += 1) {
             const passState =
-                pass === 0 && state !== undefined
-                    ? state
-                    : await InstallationController.readState(store, served.id);
-            const { snapshot, rows, revisions } = passState;
+                nextState ?? (await InstallationController.readState(store, served.id));
+            nextState = undefined;
+            const { snapshot, rows, revisions, builds } = passState;
             currentRows = rows;
-            const main = pass === 0 ? currentMain : await Database.mainMaybe(snapshot, served.id);
-            currentMain = main;
+            const main = currentMain;
             const appliedMain = new Set(main?.appliedStates ?? []);
             const isMainAutoMigrating =
                 main !== undefined &&
@@ -826,9 +848,10 @@ export class InstallationController {
                 }
                 const stale = await InstallationController.#stale(
                     served,
-                    store,
+                    snapshot,
                     row,
                     revisions,
+                    builds,
                     releases,
                 );
                 if (stale.length > 0) {
@@ -865,13 +888,12 @@ export class InstallationController {
                 }
             }
 
-            // check which installations progressed and retry any waiting for a build
-            const afterSnapshot = store.database.snapshot();
-            const afterRows = await afterSnapshot
-                .read(installation.table)
-                .findMany({ where: { scope: served.id } });
+            // check which installations progressed and carry the fresh state into the next pass
+            const afterState = await InstallationController.readState(store, served.id);
+            const afterRows = afterState.rows;
             currentRows = afterRows;
-            currentMain = await Database.mainMaybe(afterSnapshot, served.id);
+            currentMain = await Database.mainMaybe(afterState.snapshot, served.id);
+            nextState = afterState;
             const afterById = new Map(afterRows.map((each) => [each.id, each]));
             let isProgressed = false;
             for (const { row } of ready) {
@@ -1077,9 +1099,10 @@ export class InstallationController {
     /** List what makes a live installation's deploy stale, none while it runs its target. */
     static async #stale(
         served: SpacePartition,
-        store: ObjectStore,
+        snapshot: Pick<Snapshot, "read">,
         row: Installation,
         revisions: InstallationState["revisions"],
+        builds: InstallationState["builds"],
         releases: Readonly<Record<string, string | null>>,
     ): Promise<readonly Staleness[]> {
         // require it live and applied at its latest change, on an image the machine has
@@ -1095,19 +1118,18 @@ export class InstallationController {
         }
 
         // read the image of the revision it targets, retargeted by a moving source
-        const snapshot = store.database.snapshot();
         const revision = present(
             revisions.get(present(row.desired, `the target of ${row.name}`).id),
             `the revision ${row.name} targets`,
         );
-        const built = await Build.require(
-            { read: (table) => snapshot.read(table) },
-            revision.scope,
-            revision.build.id,
+        const built = present(
+            builds.get(revision.build.id),
+            `the build ${revision.build.id} of ${row.name}`,
         );
+        const image = present(built.image, `the image of build ${revision.build.id}`);
 
         // compare what it would apply against now, input by input
-        const inputs = InstallationController.#current(served, applied, built.image, releases);
+        const inputs = InstallationController.#current(served, applied, image, releases);
         const changed = INSTALLATION_INPUTS.filter(
             (key) => canonicalize(inputs[key]) !== canonicalize(applied[key]),
         );
@@ -1213,46 +1235,14 @@ export class InstallationController {
         return undefined;
     }
 
-    /** Establish the policies of the types some installations' targeted revisions declare. */
-    static async establish(
+    /** Establish the policies of the types some pulled images declare. */
+    static async #establishImages(
         call: InstallationCall,
-        ids: readonly Identifier<"installation">[],
+        images: readonly Digest[],
         options: InstallationOptions,
     ): Promise<void> {
-        // read the ones targeting a revision the space does not serve yet
-        const rows = await call
-            .read(installation.table)
-            .findMany({ where: { id: { in: [...ids] } } });
-        const unserved = rows.filter(
-            (row) =>
-                row.deletedAt === null &&
-                row.desired !== null &&
-                row.current?.id !== row.desired.id,
-        );
-        const targeted = unserved.map((row) => present(row.desired, "the revision").id);
-        const revisions = await call
-            .read(installationRevision.table)
-            .findMany({ where: { id: { in: targeted } } });
-
-        // read the image of each one this machine holds
-        const { machine } = options.space;
-        const images: Digest[] = [];
-        for (const row of unserved) {
-            const revision = present(
-                revisions.find((each) => each.id === row.desired?.id),
-                `the revision of ${row.name}`,
-            );
-            const { image } = await Build.require(
-                { read: (table) => call.read(table) },
-                revision.scope,
-                revision.build.id,
-            );
-            if (await options.space.isPulled(image)) {
-                images.push(image);
-            }
-        }
-
         // declare each image's types once what they refer to outside it is known, leaving the others to wait
+        const { machine } = options.space;
         const { store } = call.execution;
         const known = new Map(
             RelationGraph.known(store.relations.objects, KNOWN_TYPES).map(
@@ -1372,18 +1362,6 @@ export class InstallationController {
         return isRetargeted;
     }
 
-    /** Deploy the revision the installation targets now, read as the call left it. */
-    async deployTargeted(call: InstallationCall): Promise<void> {
-        const current = await call
-            .read(installation.table)
-            .findFirst({ where: { id: this.#target.id } });
-        const applying = new InstallationController(
-            present(current, `the installation ${this.#target.id}`),
-            this.#options,
-        );
-        await applying.#deployRevision(call);
-    }
-
     /** Refuse a build of another package, or one whose required space settings are unset. */
     async requireDeployable(call: InstallationCall, digest: Digest): Promise<void> {
         // require a build of the installation's package
@@ -1485,42 +1463,53 @@ export class InstallationController {
     async #redeclare(
         call: MethodCall,
         revision: InstallationRevision,
+        live?: readonly Deployment[],
     ): Promise<PlanWait | undefined> {
         return await this.#options.binder.declare(
             call,
             this.#target,
             {
                 requirements: revision.requirements,
-                running: await this.#running(call),
+                running: await this.#running(call, live),
             },
             revision.bindings,
         );
     }
 
     /** Read the requirements of the revisions the installation's live deployments still run. */
-    async #running(call: MethodCall): Promise<ResourceRequirement[]> {
-        // read the revisions the live deployments run
+    async #running(call: MethodCall, live?: readonly Deployment[]): Promise<ResourceRequirement[]> {
+        // skip reading deployments for a fresh installation that has never deployed
         const target = this.#target;
-        const live = await call.read(deployment).findMany({
-            where: { ...Deployment.live(), installation: { id: target.id } },
-        });
+        if (live === undefined && target.current === null && target.desired === null) {
+            return [];
+        }
+
+        // read the revisions the live deployments run
+        const deployments =
+            live ??
+            (await call.read(deployment).findMany({
+                where: { ...Deployment.live(), installation: { id: target.id } },
+            }));
+        if (deployments.length === 0) {
+            return [];
+        }
         const running = await call.read(installationRevision).findMany({
-            where: { id: { in: [...new Set(live.map((entry) => entry.installationRevision.id))] } },
+            where: {
+                id: { in: [...new Set(deployments.map((entry) => entry.installationRevision.id))] },
+            },
         });
 
         return running.flatMap((revision) => revision.requirements);
     }
 
     /** Deploy the revision of an enabled application, and drain a suspended one. */
-    async #deployRevision(call: InstallationCall): Promise<void> {
-        // read the revision it targets and its live deployments
+    async #deployRevision(
+        call: InstallationCall,
+        revision: InstallationRevision | undefined,
+        image: Digest | undefined,
+    ): Promise<void> {
+        // read the live deployments of the installation
         const target = this.#target;
-        const revision =
-            target.desired === null
-                ? undefined
-                : await call
-                      .read(installationRevision)
-                      .findFirst({ where: { id: target.desired.id } });
         const live = await call.read(deployment).findMany({
             where: {
                 ...Deployment.live(),
@@ -1535,7 +1524,7 @@ export class InstallationController {
             await this.#options.binder.retire(
                 call,
                 target,
-                [...requirements, ...(await this.#running(call))],
+                [...requirements, ...(await this.#running(call, live))],
                 revision.bindings,
             );
             if (await this.#options.binder.isFinalizing(call, target)) {
@@ -1575,7 +1564,7 @@ export class InstallationController {
         }
         // deploy the revision until each workload runs from the output the machine chooses
         else {
-            await this.#deploy(call, revision, live);
+            await this.#deploy(call, revision, live, present(image, `the image of ${target.name}`));
         }
 
         // relate the application as consumer of exactly what its live deployments' revisions bind
@@ -1616,18 +1605,14 @@ export class InstallationController {
         call: InstallationCall,
         revision: InstallationRevision,
         live: readonly Deployment[],
+        image: Digest,
     ): Promise<void> {
         // wait while the stack managing a host installation moves it off a build this machine does not run
         const target = this.#target;
-        const built = await Build.require(
-            { read: (table) => call.read(table) },
-            revision.scope,
-            revision.build.id,
-        );
         if (
             Installation.isSuperseded(
                 target,
-                built.image,
+                image,
                 this.#options.space.machine.distribution.images,
             )
         ) {
@@ -1643,11 +1628,11 @@ export class InstallationController {
         }
 
         // wait for a pull of a build this machine lacks
-        if (!(await this.#options.space.isPulled(built.image))) {
+        if (!(await this.#options.space.isPulled(image))) {
             await call.observe(
                 installation,
                 target,
-                Installation.waitingForBuild(built.image),
+                Installation.waitingForBuild(image),
                 DEPLOY_CONDITION,
             );
 
@@ -1655,17 +1640,19 @@ export class InstallationController {
         }
 
         // read the workloads the machine runs
-        const build = await this.#span("open", () => this.#open(call, revision));
+        const build = await this.#span("open", () =>
+            this.#options.space.root(target.packageId, image),
+        );
         const description = await this.#span("describe", () => PackageDescription.of(build));
 
         // select the workloads the machine runs
-        const { workloads, stranded } = this.#selectWorkloads(built.image, build, description);
+        const { workloads, stranded } = this.#selectWorkloads(image, build, description);
 
         // refuse an unrunnable workload, an undeclared or unentitled capability or directory, or a database
         const refusal = await this.#span(
             "refuse",
             async () =>
-                this.#describeRefusal(built.image, build, stranded, description) ??
+                this.#describeRefusal(image, build, stranded, description) ??
                 (await this.#span("refuse.unentitled", () =>
                     this.#describeUnentitled(call, description),
                 )) ??
@@ -1679,11 +1666,7 @@ export class InstallationController {
         }
 
         // stop for a broken upgrade chain or an approval of the upgrade from the applied release
-        if (
-            await this.#span("upgrade", () =>
-                this.#holdForUpgrade(call, revision, build, built.image),
-            )
-        ) {
+        if (await this.#span("upgrade", () => this.#holdForUpgrade(call, revision, build, image))) {
             return;
         }
 
@@ -1697,7 +1680,7 @@ export class InstallationController {
             replaced.length === 0
         ) {
             // skip a revision applied at this generation against what it would apply against now
-            const inputs = await this.#inputs(call, revision, description, built.image);
+            const inputs = await this.#inputs(call, revision, description, image);
             if (Installation.isCurrent(target, inputs)) {
                 return;
             }
@@ -1707,7 +1690,7 @@ export class InstallationController {
                 return;
             }
             await InstallationAccess.upsert(call, target, description);
-            await this.#redeclare(call, revision);
+            await this.#redeclare(call, revision, live);
             await this.#observeApplied(call, inputs, await InstallationPresentation.of(build));
 
             return;
@@ -1723,15 +1706,20 @@ export class InstallationController {
         }
 
         // attach, drain the replaced deployments and activate the fresh ones
-        await this.#deployPlan(call, revision, {
-            image: built.image,
-            build,
-            workloads,
-            fresh,
-            replaced,
-            requirements,
-            description,
-        });
+        await this.#deployPlan(
+            call,
+            revision,
+            {
+                image,
+                build,
+                workloads,
+                fresh,
+                replaced,
+                requirements,
+                description,
+            },
+            live,
+        );
     }
 
     /** Attach the application's requirements, wait for its space, grant, drain and activate. */
@@ -1739,6 +1727,7 @@ export class InstallationController {
         call: InstallationCall,
         revision: InstallationRevision,
         plan: DeploymentPlan,
+        live: readonly Deployment[],
     ): Promise<void> {
         // wait for a provider of each kind no provider here serves yet
         const target = this.#target;
@@ -1767,7 +1756,7 @@ export class InstallationController {
         }
 
         // declare its own records again: their parents may be provisioned since its revision
-        const deferred = await this.#span("declare", () => this.#redeclare(call, revision));
+        const deferred = await this.#span("declare", () => this.#redeclare(call, revision, live));
 
         // wait for a deferred declaration, else for every resource its revision binds
         const unready =
@@ -1832,8 +1821,10 @@ export class InstallationController {
             }
         });
 
-        // declare again what the revision and the live deployments require, retiring what only drained ones did
-        await this.#span("declare", () => this.#redeclare(call, revision));
+        // declare again after draining replaced deployments to retire what only they required
+        if (replaced.length > 0) {
+            await this.#span("declare", () => this.#redeclare(call, revision));
+        }
 
         // observe the revision applied, presenting the installation as its build's package does
         const inputs = await this.#inputs(call, revision, description, plan.image);
@@ -2258,16 +2249,6 @@ export class InstallationController {
                 activatedAt: call.now,
             }),
         ]);
-    }
-
-    /** Open the build a revision evaluated from the build store. */
-    #open(
-        call: InstallationCall,
-        revision: Pick<InstallationRevision, "id">,
-    ): Promise<BuildReader> {
-        const { packageId } = this.#target;
-
-        return InstallationRevision.reader(call, revision.id, packageId, this.#options.space);
     }
 
     /** Plan the upgrade steps from an applied revision to the next build, kind by kind. */
