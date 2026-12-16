@@ -233,8 +233,9 @@ export class LineExporter {
 
     /** Report a failure of telemetry itself to the runtime's console, as a warning. */
     static reportToConsole(this: void, error: Error): void {
-        // name each gathered error in the text, for consoles that show only text
-        console.warn(`telemetry failed: ${Failure.message(error)}`, error);
+        // write the error and each cause into the text
+        const causes = Failure.causes(error).map((each) => Failure.message(each));
+        console.warn(`telemetry failed: ${causes.join(": ")}`, error);
     }
 
     /** Render a log record in the exporter's format, with the span it was written in. */
