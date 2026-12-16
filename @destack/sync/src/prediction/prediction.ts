@@ -46,8 +46,8 @@ const LayerTables = schema.array(schema.string());
 /** The state of a mutation, settled once its replica reflects its execution and drops it. */
 export type MutationState =
     | {
-          /** Queued, sent, executed on the server, or settled and dropped from the outbox. */
-          readonly kind: "queued" | "sent" | "executed" | "settled";
+          /** Queued, executed on the server, or settled and dropped from the outbox. */
+          readonly kind: "queued" | "executed" | "settled";
       }
     | {
           /** Rejected by the server. */
@@ -125,6 +125,8 @@ export class Prediction {
     readonly #reads: (call: Call) => readonly string[];
     /** The rows branches change, absent for a client without branches. */
     readonly #branches: BranchSource | undefined;
+    /** Mutations claimed by `send()`, held in memory so `predict()` does not compose into them. */
+    readonly #sent = new Set<string>();
 
     /** Predict a queue over some tables. */
     constructor(definition: {
@@ -263,6 +265,7 @@ export class Prediction {
         const isComposable =
             top !== undefined &&
             top.state === "queued" &&
+            !this.#sent.has(top.id) &&
             top.origin === origin &&
             top.branch === null;
         const latest = isComposable ? { id: top.id, calls: top.calls, branch: null } : undefined;
@@ -443,7 +446,7 @@ export class Prediction {
                     const list = origins.get(row.origin) ?? [];
                     list.push(row.id);
                     origins.set(row.origin, list);
-                    if (row.state === "queued" || row.state === "sent") {
+                    if (row.state === "queued") {
                         unlocated.push(row.id);
                     }
                 }
@@ -628,6 +631,9 @@ export class Prediction {
             }
         }
         if (dropped.length > 0) {
+            for (const id of dropped) {
+                this.#sent.delete(id);
+            }
             await transaction.delete(layer).where(inArray(layer.key, dropped));
             await transaction.delete(mutation).where(inArray(mutation.id, dropped));
             Prediction.#scope(transaction).log.info("destack.prediction.confirmed", {
@@ -730,6 +736,9 @@ export class Prediction {
         await transaction.log.asReplica(() => this.#revertFrom(transaction, 1));
         const result = await apply();
         if (options.drop !== undefined && options.drop.length > 0) {
+            for (const id of options.drop) {
+                this.#sent.delete(id);
+            }
             await transaction.delete(mutation).where(inArray(mutation.id, [...options.drop]));
             Prediction.#scope(transaction).log.info("destack.prediction.settled", {
                 "destack.mutation.ids": [...options.drop],
@@ -876,6 +885,7 @@ export class Prediction {
         const isComposable =
             row !== undefined &&
             row.state === "queued" &&
+            !this.#sent.has(top.mutation.id) &&
             row.origin === origin &&
             row.branch === (branch ?? null);
 
@@ -1100,7 +1110,7 @@ export class Prediction {
         }));
     }
 
-    /** Mark the pending mutations sent and read them in order, as a push sends them. */
+    /** Claim the pending mutations in memory and read them in order, as a push sends them. */
     async send(
         database: DatabaseConnection,
         options: {
@@ -1108,34 +1118,28 @@ export class Prediction {
             readonly limit?: number;
         } = {},
     ): Promise<(Mutation & { readonly origin: string; readonly branch?: string })[]> {
-        return database.transaction(async (transaction) => {
-            // claim the pending mutations in one statement so no prediction composes into them
-            const selected = transaction
-                .select({ id: mutation.id })
-                .from(mutation)
-                .where(Prediction.#pending())
-                .orderBy(asc(mutation.position));
-            const bounded = options.limit === undefined ? selected : selected.limit(options.limit);
-            const rows = await transaction
-                .update(mutation)
-                .set({ state: "sent" })
-                .where(inArray(mutation.id, bounded))
-                .returning({
-                    id: mutation.id,
-                    origin: mutation.origin,
-                    calls: mutation.calls,
-                    branch: mutation.branch,
-                    position: mutation.position,
-                });
-            rows.sort((left, right) => left.position - right.position);
+        // read the pending mutations without a write transaction, marking them sent in memory
+        const selected = database
+            .select({
+                id: mutation.id,
+                origin: mutation.origin,
+                calls: mutation.calls,
+                branch: mutation.branch,
+            })
+            .from(mutation)
+            .where(Prediction.#pending())
+            .orderBy(asc(mutation.position));
+        const rows = await (options.limit === undefined ? selected : selected.limit(options.limit));
+        for (const row of rows) {
+            this.#sent.add(row.id);
+        }
 
-            return rows.map((row) => ({
-                id: row.id,
-                origin: row.origin,
-                calls: row.calls,
-                ...(row.branch === null ? {} : { branch: row.branch }),
-            }));
-        });
+        return rows.map((row) => ({
+            id: row.id,
+            origin: row.origin,
+            calls: row.calls,
+            ...(row.branch === null ? {} : { branch: row.branch }),
+        }));
     }
 
     /** Read the pending mutations in order, and count the executed and rejected ones. */
@@ -1242,6 +1246,7 @@ export class Prediction {
         position: LogPosition,
     ): Promise<boolean> {
         // record the position for a replica's later page to settle
+        this.#sent.delete(id);
         await transaction
             .update(mutation)
             .set({
@@ -1317,7 +1322,7 @@ export class Prediction {
             const list = origins.get(row.origin) ?? [];
             list.push(row.id);
             origins.set(row.origin, list);
-            if (row.state === "queued" || row.state === "sent") {
+            if (row.state === "queued") {
                 unlocated.push(row.id);
             }
         }
@@ -1391,6 +1396,9 @@ export class Prediction {
         }
         if (reflected.length > 0) {
             const ids = reflected.map((row) => row.id);
+            for (const id of ids) {
+                this.#sent.delete(id);
+            }
             await transaction.delete(mutation).where(inArray(mutation.id, ids));
             Prediction.#scope(transaction).log.info("destack.prediction.dropped", {
                 "destack.mutation.ids": ids,
@@ -1403,6 +1411,7 @@ export class Prediction {
 
     /** Record the server's rejection of a mutation. */
     async reject(database: DatabaseConnection, id: string, error: Failure): Promise<void> {
+        this.#sent.delete(id);
         Prediction.#scope(database).log.info("destack.prediction.rejected", {
             "destack.mutation.id": id,
             ...Failure.attributes(error),
@@ -1471,7 +1480,7 @@ export class Prediction {
     /** Match the mutations to push: unexecuted, or executed at an epoch the log's replicas left. */
     static #pending(): SQL {
         // push a queued or sent mutation, or an executed one at an epoch no replica of its log reflects
-        const isUnexecuted = inArray(mutation.state, ["queued", "sent"]);
+        const isUnexecuted = eq(mutation.state, "queued");
         const isLost = sql`${eq(mutation.state, "executed")} AND ${ReplicaSet.reflects(mutation.log)} AND NOT ${ReplicaSet.reflects(mutation.log, mutation.epoch)}`;
 
         return sql`(${isUnexecuted} OR (${isLost}))`;

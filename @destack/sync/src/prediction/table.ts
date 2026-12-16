@@ -4,7 +4,7 @@ import { Failure } from "@destack/error";
 import { Call } from "../call/index.ts";
 
 /** The states a mutation passes through in the outbox, in order. */
-export const MUTATION_STATES = ["queued", "sent", "executed", "rejected"] as const;
+export const MUTATION_STATES = ["queued", "executed", "rejected"] as const;
 
 /** A mutation its home refused, which stays in the outbox until its person dismisses it. */
 export const Refusal = schema.object({
