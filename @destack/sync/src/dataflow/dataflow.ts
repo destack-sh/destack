@@ -423,6 +423,11 @@ export class Dataflow implements Arrangement {
         }
     }
 
+    /** Advance the dataflow's recorded position without stepping when no watched row changed. */
+    move(position: LogPosition): void {
+        this.#position = position;
+    }
+
     /** Apply a run of committed changes. */
     step(run: Run): Promise<void> {
         return this.#scope.span("destack.dataflow.step", {}, async (span) => {

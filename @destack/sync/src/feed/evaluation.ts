@@ -563,22 +563,33 @@ export class Evaluation {
                     );
                 }
             }
-            // step each query's changed rows, sending what entered, changed and left the union
+            // step each query whose watched tables and scopes changed, sending what entered, changed and left the union
             else {
                 const patches: Patch[] = [];
                 for (const dataflow of this.#dataflows.values()) {
-                    const run = this.#run(position, changes);
-                    await dataflow.step(run);
-                    patches.push(run.patch);
+                    const reads = dataflow.reads();
+                    const relevant = changes.filter((change) => Watch.matches(reads, change));
+                    // advance position directly when no change matches this query's watches
+                    if (relevant.length === 0) {
+                        dataflow.move(position);
+                    }
+                    // step only the matching changes
+                    else {
+                        const run = this.#run(position, relevant);
+                        await dataflow.step(run);
+                        patches.push(run.patch);
+                    }
                 }
-                const patch = this.#union(patches, true);
-                if (patch.size > 0) {
-                    yield dependent(
-                        await patch.page(position, this.#audience, this.#feed, this.#record, {
-                            reset: false,
-                            complete: isComplete,
-                        }),
-                    );
+                if (patches.length > 0) {
+                    const patch = this.#union(patches, true);
+                    if (patch.size > 0) {
+                        yield dependent(
+                            await patch.page(position, this.#audience, this.#feed, this.#record, {
+                                reset: false,
+                                complete: isComplete,
+                            }),
+                        );
+                    }
                 }
             }
             from = position.sequence;
