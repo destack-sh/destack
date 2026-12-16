@@ -71,6 +71,10 @@ const styles = style.create({
         backgroundColor: color.sidebar,
         color: color.foreground,
     },
+    // let the shell's card show through a panel off the start region
+    card: {
+        backgroundColor: "transparent",
+    },
     // fill the frame or the shell's content with the screen
     screens: {
         display: "flex",
@@ -127,7 +131,14 @@ export function FrameRoot(properties: FrameRootProperties): JSX.Element {
                     <Switch>
                         {/* The panel the shell opens: the view's, else the frame's own */}
                         <Match when={panel !== null}>
-                            <div {...style.attrs(text.sm, styles.panel)}>
+                            <div
+                                {...style.attrs(
+                                    text.sm,
+                                    styles.panel,
+                                    properties.view.panels.find((each) => each.name === panel)
+                                        ?.region !== "start" && styles.card,
+                                )}
+                            >
                                 <Show
                                     when={panel === Frame.inspector && !isDeclared(Frame.inspector)}
                                     fallback={

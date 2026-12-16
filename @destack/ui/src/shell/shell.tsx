@@ -4,7 +4,7 @@ import type { PanelRegion } from "@destack/package/manifest";
 import { present } from "@destack/schema";
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
-import { color, shadow, space, stroke, width } from "@destack/theme/tokens.stylex";
+import { color, radius, shadow, size, space, stroke, width } from "@destack/theme/tokens.stylex";
 import {
     type Accessor,
     createContext,
@@ -62,9 +62,9 @@ const styles = style.create({
     shell: {
         display: "grid",
         gridTemplateAreas:
-            '"rail start content end" "rail status status status"',
-        gridTemplateColumns: "auto auto minmax(0, 1fr) auto",
-        gridTemplateRows: "minmax(0, 1fr) auto",
+            '"rail start content end ." "rail start . . ." "rail status status status status"',
+        gridTemplateColumns: `auto auto minmax(0, 1fr) auto ${space[2]}`,
+        gridTemplateRows: `minmax(0, 1fr) ${space[2]} auto`,
         position: "relative",
         containerType: "inline-size",
         blockSize: VIEWPORT_HEIGHT,
@@ -78,17 +78,35 @@ const styles = style.create({
         minInlineSize: 0,
         minBlockSize: 0,
         containerType: "size",
-        backgroundColor: color.sidebar,
     },
     start: {
+        backgroundColor: color.sidebar,
         gridArea: "start",
         inlineSize: width.sidebar,
         maxInlineSize: `${String(LARGEST_SHARE * 100)}cqw`,
     },
+    // set the end region apart from the content by a gap, its card after the gap
     end: {
         gridArea: "end",
+        paddingInlineStart: space[2],
         inlineSize: width.sidebar,
         maxInlineSize: `${String(LARGEST_SHARE * 100)}cqw`,
+        "::before": {
+            insetInline: `${space[2]} 0`,
+        },
+    },
+    // draw a card under the element, below its header's band
+    card: {
+        isolation: "isolate",
+        "::before": {
+            content: "''",
+            position: "absolute",
+            zIndex: -1,
+            insetBlock: `${size[3]} 0`,
+            insetInline: 0,
+            borderRadius: radius[3],
+            backgroundColor: color.background,
+        },
     },
     // lay a side region over the content as a sheet in a narrow shell, its column taking no room
     sheet: {
@@ -97,6 +115,8 @@ const styles = style.create({
         zIndex: 2,
         maxInlineSize: `${String(SHEET_SHARE * 100)}cqw`,
         boxShadow: shadow.overlay,
+        backgroundColor: color.background,
+        "::before": { display: "none" },
     },
     // dim the content under an open sheet, closing the sheet once pressed
     scrim: {
@@ -108,16 +128,16 @@ const styles = style.create({
         display: "none",
     },
     // take the size the person set
-    inline: (size: string) => ({ inlineSize: size }),
+    inline: (length: string) => ({ inlineSize: length }),
     // fill the room beside the rail, as the size container its frames measure
     content: {
         gridArea: "content",
+        position: "relative",
         display: "flex",
         flexDirection: "column",
         minInlineSize: 0,
         minBlockSize: 0,
         containerType: "size",
-        backgroundColor: color.background,
     },
     // draw the line between the region and the content, in a wider band the pointer grabs
     handle: {
@@ -220,8 +240,8 @@ export class ShellState {
     }
 
     /** Set a region's size in pixels. */
-    resize(region: PanelRegion, size: number): void {
-        this.#change(ShellLayout.resize(this.layout(), region, size));
+    resize(region: PanelRegion, length: number): void {
+        this.#change(ShellLayout.resize(this.layout(), region, length));
     }
 
     /** Fold a region away, or unfold a folded one, a sheet alone at a time while narrow. */
@@ -249,10 +269,10 @@ export function useShell(): ShellState {
 export function Shell(properties: ShellProperties): JSX.Element {
     // measure whether it is narrow in rems of the page's root size
     const [element, setElement] = createSignal<HTMLElement>();
-    const size = createElementSize(element);
+    const box = createElementSize(element);
     const isNarrow = () => {
         // measure nothing before the element has a width, as on the server or before layout
-        const { width: measured } = size;
+        const { width: measured } = box;
         if (measured === null || measured === 0) {
             return false;
         }
@@ -329,7 +349,7 @@ export function ShellEnd(properties: ShellElementProperties<HTMLElement>): JSX.E
 
 /** Render a shell's content, between its rail and over its status bar. */
 export function ShellContent(properties: ShellElementProperties<HTMLElement>): JSX.Element {
-    return renderElement("main", "shell-content", properties, styles.content);
+    return renderElement("main", "shell-content", properties, [styles.card, styles.content]);
 }
 
 /** Render the status bar's button that folds a region away and unfolds it, pressed while shown. */
@@ -362,7 +382,7 @@ function ShellRegion(
     // read the size the person set, or the one the handle moves it to
     const shell = useShell();
     const [moved, setMoved] = createSignal<number | undefined>(undefined, { ownedWrite: true });
-    const size = () => moved() ?? shell.layout().sizes[properties.region];
+    const length = () => moved() ?? shell.layout().sizes[properties.region];
     let element: HTMLElement | undefined;
 
     return renderElement(
@@ -370,11 +390,12 @@ function ShellRegion(
         `shell-${properties.region}`,
         omit(properties, "region", "children"),
         () => {
-            const set = size();
+            const set = length();
             const sized = set === undefined ? undefined : styles.inline(`${String(set)}px`);
 
             return [
                 styles.region,
+                properties.region === "end" && styles.card,
                 styles[properties.region],
                 sized,
                 shell.isNarrow() && [styles.sheet, sheets[properties.region]],
