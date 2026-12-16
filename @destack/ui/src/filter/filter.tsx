@@ -1149,7 +1149,7 @@ export function FilterMatch(properties: ButtonProperties): JSX.Element {
         <Show
             when={index === null || index() === 1}
             fallback={
-                <span data-slot="filter-match" {...style.attrs(text.xs, styles.connective)}>
+                <span data-slot="filter-match" {...style.attrs(text.chrome, styles.connective)}>
                     {index?.() === 0 ? locale().render(t.context("label")`Where`) : word()}
                 </span>
             }
