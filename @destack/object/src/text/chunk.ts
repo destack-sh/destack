@@ -1,6 +1,6 @@
 import { type ObjectReference, Subject } from "@destack/sync";
 import { ObjectError } from "../error/error.ts";
-import { type RecordImage, Table } from "@destack/db";
+import { type RecordImage, type SelectRecord, Table } from "@destack/db";
 import type { RowChange, Snapshot } from "@destack/db/database";
 import { schema, canonicalize, Identifier, JsonValue, present } from "@destack/schema";
 
@@ -41,20 +41,6 @@ const EDIT_INPUT = schema.looseObject({
     field: schema.string(),
     edits: schema.array(TextEdit),
 });
-
-/** Report whether a call's input has a text edit's field and edits. */
-function isEditInput(
-    value: unknown,
-): value is { readonly field: string; readonly edits: readonly TextEdit[] } {
-    return (
-        typeof value === "object" &&
-        value !== null &&
-        "field" in value &&
-        typeof value.field === "string" &&
-        "edits" in value &&
-        Array.isArray(value.edits)
-    );
-}
 
 /** The identifier of a text chunk row. */
 const CHUNK_ID = schema.identifier("chunk");
@@ -250,28 +236,28 @@ export const Chunk = {
 
     /** Apply a call's edits to one text field, writing the changed chunks. */
     async edit(context: MethodCall): Promise<Undo> {
-        if (!isEditInput(context.input)) {
-            throw new TypeError("text edit call input is invalid");
-        }
-        const { field, edits } = context.input;
-        const id = present(context.id, `the edited ${context.object.name}'s identifier`);
+        const { field, edits } = EDIT_INPUT.parse(context.input);
+        const call = targeted(context);
 
-        return { inverse: await Chunk.apply(context, id, field, edits) };
+        return await revise(call, await Chunk.apply(call, call.id, field, edits));
     },
 
     /** Replace one text field by its whole new text as the fewest edits, answering their undo. */
     async replace(context: MethodCall): Promise<Undo> {
         // read the current text
         const { field, text, run } = REPLACE_INPUT.parse(context.input);
-        const id = present(context.id, `the replaced ${context.object.name}'s identifier`);
+        const call = targeted(context);
         const parent = {
-            scope: context.scope,
-            parent: context.object.reference(context.scope, id),
+            scope: call.scope,
+            parent: call.object.reference(call.scope, call.id),
             field,
         };
-        const current = joinChunks(await readChunks(context, parent));
+        const current = joinChunks(await readChunks(call, parent));
 
-        return { inverse: await writeSpans(context, id, field, text, current, run, false) };
+        return await revise(
+            call,
+            await writeSpans(call, call.id, field, text, current, run, false),
+        );
     },
 
     /** Apply edits to one text field of an owner, answering the edits that undo them. */
@@ -409,6 +395,29 @@ function continues(last: TextEdit, edits: readonly TextEdit[], undo: readonly Te
     else {
         return false;
     }
+}
+
+/** A call on one object, whose target it loaded. */
+type TargetedCall = MethodCall<{ readonly table: Table }, unknown, string, SelectRecord<Table>>;
+
+/** Narrow a text method's call to its object, refusing one without it. */
+function targeted(context: MethodCall): TargetedCall {
+    // refuse a call without its object
+    if (!context.isTargeted()) {
+        throw new TypeError(`text edit of ${context.object.name} is invalid: untargeted`);
+    }
+
+    return context;
+}
+
+/** Stamp the owner's next revision when edits changed its text, answering their undo. */
+async function revise(context: TargetedCall, inverse: TextEdit[]): Promise<Undo> {
+    // stamp the revision, time and author as an update of no fields does
+    if (inverse.length > 0) {
+        await context.update({});
+    }
+
+    return { inverse };
 }
 
 /** Write spans over a text as the edits turning it into them, answering their undo. */
