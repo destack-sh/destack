@@ -150,6 +150,14 @@ export const TextChange = {
             end += 1;
         }
 
+        // keep each surrogate pair whole inside the change
+        if (start > 0 && isPairHalf(before[start - 1], "high")) {
+            start -= 1;
+        }
+        if (end > 0 && isPairHalf(before[before.length - end], "low")) {
+            end -= 1;
+        }
+
         return {
             from: start,
             to: before.length - end,
@@ -157,3 +165,12 @@ export const TextChange = {
         };
     },
 };
+
+/** Tell whether a value is the high or the low half of a UTF-16 surrogate pair. */
+export function isPairHalf(value: unknown, half: "high" | "low"): boolean {
+    // read one code unit against its half's range
+    const code = typeof value === "string" && value.length === 1 ? value.charCodeAt(0) : -1;
+    const first = half === "high" ? 0xd800 : 0xdc00;
+
+    return code >= first && code <= first + 0x3ff;
+}
