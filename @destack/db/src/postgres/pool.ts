@@ -200,22 +200,24 @@ export class PostgresPool {
         name: string,
         environment: Pick<DatabaseEnvironment, "clock" | "scheduler">,
     ): Promise<void> {
-        await this.run(environment, async (sql) => {
-            // create it from the pristine template in the byte collation, another creator winning alike
-            try {
-                await sql.unsafe(
-                    `CREATE DATABASE "${name}" TEMPLATE template0 ENCODING 'UTF8' LOCALE_PROVIDER libc LOCALE '${COLLATION}'`,
-                );
-            } catch (error) {
-                const code = errorCode(error);
-                if (code !== DUPLICATE_DATABASE && code !== UNIQUE_VIOLATION) {
-                    throw error;
+        await this.#span("create", name, () =>
+            this.run(environment, async (sql) => {
+                // create it from the pristine template in the byte collation, another creator winning alike
+                try {
+                    await sql.unsafe(
+                        `CREATE DATABASE "${name}" TEMPLATE template0 ENCODING 'UTF8' LOCALE_PROVIDER libc LOCALE '${COLLATION}'`,
+                    );
+                } catch (error) {
+                    const code = errorCode(error);
+                    if (code !== DUPLICATE_DATABASE && code !== UNIQUE_VIOLATION) {
+                        throw error;
+                    }
                 }
-            }
 
-            // set the session defaults one creator at a time, as concurrent changes fail
-            await PostgresPool.#applyDefaults(sql, name);
-        });
+                // set the session defaults one creator at a time, as concurrent changes fail
+                await PostgresPool.#applyDefaults(sql, name);
+            }),
+        );
     }
 
     /** Drop a database of the pool's server with its connections, unless it is gone. */
@@ -223,9 +225,11 @@ export class PostgresPool {
         name: string,
         environment: Pick<DatabaseEnvironment, "clock" | "scheduler">,
     ): Promise<void> {
-        await this.run(environment, async (sql) => {
-            await sql.unsafe(`DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`);
-        });
+        await this.#span("drop", name, () =>
+            this.run(environment, async (sql) => {
+                await sql.unsafe(`DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`);
+            }),
+        );
     }
 
     /** Clone an existing database into a target database, replacing the target if present. */
@@ -234,12 +238,14 @@ export class PostgresPool {
         target: string,
         environment: Pick<DatabaseEnvironment, "clock" | "scheduler">,
     ): Promise<void> {
-        await this.run(environment, async (sql) => {
-            // drop any existing target, clone from template, and apply session defaults
-            await sql.unsafe(`DROP DATABASE IF EXISTS "${target}" WITH (FORCE)`);
-            await sql.unsafe(`CREATE DATABASE "${target}" TEMPLATE "${source}"`);
-            await PostgresPool.#applyDefaults(sql, target);
-        });
+        await this.#span("clone", target, () =>
+            this.run(environment, async (sql) => {
+                // drop any existing target, clone from template, and apply session defaults
+                await sql.unsafe(`DROP DATABASE IF EXISTS "${target}" WITH (FORCE)`);
+                await sql.unsafe(`CREATE DATABASE "${target}" TEMPLATE "${source}"`);
+                await PostgresPool.#applyDefaults(sql, target);
+            }),
+        );
     }
 
     /** Report whether a database exists on the server. */
@@ -252,6 +258,20 @@ export class PostgresPool {
 
             return rows.length > 0;
         });
+    }
+
+    /** Run a change to one of the server's databases in a span naming the database. */
+    #span(
+        verb: "create" | "drop" | "clone",
+        database: string,
+        run: () => Promise<void>,
+    ): Promise<void> {
+        const attributes = {
+            "db.client.connection.pool.name": this.#pool,
+            "db.namespace": database,
+        };
+
+        return this.#scope.span(`destack.pool.${verb}`, attributes, run);
     }
 
     /** Apply the pool's required session defaults to a database under an advisory lock. */
@@ -323,7 +343,11 @@ export class PostgresPool {
 
     /** Close the pool's connections after their queries. */
     async end(): Promise<void> {
-        await Promise.all([...this.#connections, this.listener].map((sql) => sql.end()));
+        await this.#scope.span(
+            "destack.pool.end",
+            { "db.client.connection.pool.name": this.#pool },
+            () => Promise.all([...this.#connections, this.listener].map((sql) => sql.end())),
+        );
     }
 
     /** Reserve an idle connection, failing once none frees within the wait. */
