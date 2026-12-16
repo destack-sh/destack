@@ -79,7 +79,6 @@ export async function serveNotes(
         server: objects.server(notesPackage),
         database: objects.database,
         relations: objects.store.relations,
-        idle: () => objects.simulation.wait(objects.store.idle()),
         environment: objects.environment,
         simulation: objects.simulation,
         clock: objects.clock,

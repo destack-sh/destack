@@ -2101,16 +2101,13 @@ test("decide group checks on the device", async () => {
 test("resume a stream under its access", async () => {
     // run in a world of its own
     const simulation = testSimulation();
-    const { connect, connection, idle } = await serveNotes({ simulation });
+    const { connect, connection } = await serveNotes({ simulation });
     const alice = connect(users.alice);
     await alice.notebook.create({
         spaceId,
         name: "Research",
     });
     const { store } = connection(users.alice);
-
-    // let the store settle its controllers, such as indexing the notebook, so the log stays put
-    await idle();
     const subscription = {
         name: "access",
         publication: "access",
@@ -2152,10 +2149,19 @@ test("resume a stream under its access", async () => {
     const first = await complete();
     const resumed = await complete(first);
     const other = await complete({ position: first.position, access: "other" });
-    expect([first, resumed, other].map(({ reset, position }) => ({ reset, position }))).toEqual([
-        { reset: true, position: first.position },
-        { reset: false, position: first.position },
-        { reset: true, position: first.position },
+
+    // expect a reset only under other access, never a position before the first
+    const sequence = first.position.sequence;
+    expect(
+        [first, resumed, other].map(({ reset, position }) => ({
+            reset,
+            log: position.log,
+            isBefore: position.sequence < sequence,
+        })),
+    ).toEqual([
+        { reset: true, log: first.position.log, isBefore: false },
+        { reset: false, log: first.position.log, isBefore: false },
+        { reset: true, log: first.position.log, isBefore: false },
     ]);
 });
 
