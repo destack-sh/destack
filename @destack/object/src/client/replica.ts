@@ -27,6 +27,8 @@ export interface ObjectReplica<
     readonly $caller: Subject;
     /** The object types the replica holds, followed as declarations add more. */
     readonly $objects: Observable<readonly ObjectType[]>;
+    /** Find one of the replica's types by its reference, refusing one it lacks. */
+    readonly $type: (reference: ObjectTypeReference) => ObjectType;
     /** The environment the replica runs in: its clock, network and randomness. */
     readonly $environment: Environment;
     /** Where the replica's collections read live and call, predictions included. */
@@ -94,7 +96,7 @@ export const ObjectReplica = {
 
     /** Run an action's call: ephemeral and local calls one by one, any other as one mutation. */
     perform<Inputs extends ActionInputs>(
-        replica: Pick<ObjectReplica, "$context" | "$collection" | "$call" | "$objects">,
+        replica: Pick<ObjectReplica, "$context" | "$collection" | "$call" | "$type">,
         action: Action<Inputs>,
         { values, initial = {} }: ActionArguments<Inputs>,
         mutation: ObjectReplica["$mutation"],
@@ -105,11 +107,7 @@ export const ObjectReplica = {
             { values: JsonValue.object(values), initial },
             {
                 context: replica.$context(),
-                typeOf: (reference) =>
-                    present(
-                        replica.$objects.value.find((each) => each.isTypeOf(reference)),
-                        `the type ${reference.type}`,
-                    ),
+                typeOf: (reference) => replica.$type(reference),
                 read: async (type, references) => {
                     // get the referenced objects in one read, from the replica when it has them all
                     const rows = await replica.$collection(type).getMany(references);

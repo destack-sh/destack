@@ -604,6 +604,14 @@ export class DeviceReplica<
         return DeviceReplica.#collected(client);
     }
 
+    /** Find one of the replica's types by its reference, refusing one it lacks. */
+    $type(reference: sync.ObjectTypeReference): ObjectType {
+        return present(
+            this.$objects.value.find((each) => each.isTypeOf(reference)),
+            `the type ${reference.type} of scope '${this.$scope}'`,
+        );
+    }
+
     /** Replicate more object types in the client's scope, as the scope's home describes them. */
     $declare(types: readonly sync.ObjectTypeReference[]): Promise<void> {
         // declare after the declarations before, so each type is added once

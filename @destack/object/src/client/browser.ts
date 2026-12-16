@@ -273,6 +273,14 @@ export class ChannelReplica<
         return await ObjectStoreDescription.read(this.#remote, this.$objects.value);
     }
 
+    /** Find one of the replica's types by its reference, refusing one it lacks. */
+    $type(reference: ObjectTypeReference): ObjectType {
+        return present(
+            this.$objects.value.find((each) => each.isTypeOf(reference)),
+            `the type ${reference.type} of scope '${this.$scope}'`,
+        );
+    }
+
     /** Hold more object types in the tab's scope, as the device's home describes them. */
     $declare(types: readonly ObjectTypeReference[]): Promise<void> {
         // declare after the declarations before, so each type is added once
