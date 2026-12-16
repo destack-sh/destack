@@ -34,7 +34,7 @@ export const shellNarrow = defineScenario({
     ],
 });
 
-/** A space's frame, the rail's places on the lines of the sidebar's rows. */
+/** A space's frame, the rail's places as tiles 48px apart. */
 export const shellRows = defineScenario({
     of: Shell,
     interaction: viewInteraction,
@@ -43,10 +43,8 @@ export const shellRows = defineScenario({
     render: () => <SpaceFrame />,
     then: [
         {
-            middles: {
-                css: "[data-slot=rail-content] [data-slot=rail-item], [data-slot=panel-menu-button]",
-            },
-            is: [60, 89, 118, 60, 89, 118],
+            middles: { css: "[data-slot=rail-content] [data-slot=rail-item]" },
+            is: [80, 128, 176],
         },
     ],
 });
@@ -63,7 +61,7 @@ export const shellHeaderRows = defineScenario({
             starts: {
                 css: "[data-slot=shell-start] :is([data-slot=header-icon], [data-slot=panel-menu-button] > [data-slot=icon])",
             },
-            is: [64, 64, 64, 64],
+            is: [84, 84, 84, 84],
         },
     ],
 });

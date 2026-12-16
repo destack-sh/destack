@@ -44,15 +44,14 @@ const styles = style.create({
         // take the shell's rail column, its whole height
         gridArea: "rail",
     },
-    // stand as high as a pane's header, its content level with the header's
+    // stand the space's tile at the top, apart from the panes' rows
     header: {
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
         alignSelf: "stretch",
         flexShrink: 0,
-        boxSizing: "border-box",
-        blockSize: size[3],
+        paddingBlockStart: space[3],
     },
     // stand each place in a row
     content: {
@@ -62,29 +61,29 @@ const styles = style.create({
         alignSelf: "stretch",
         flexGrow: 1,
         minBlockSize: 0,
-        // stand each place in line with a sidebar's row, as its first row and its gaps
-        gap: stroke.border,
-        paddingBlockStart: `calc((${size[3]} - ${size.row}) / 2)`,
-        paddingInline: space[2],
+        // stand each place as a tile, apart from a sidebar's rows
+        gap: space[2],
+        paddingBlock: space[2],
+        paddingInline: space[3],
         overflowY: "auto",
         scrollbarWidth: "none",
     },
-    // stand as high as the status bar, its content level with the bar's
+    // stand the account's tile at the bottom
     footer: {
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
         alignSelf: "stretch",
         flexShrink: 0,
-        boxSizing: "border-box",
-        blockSize: size[1],
+        paddingBlockEnd: space[3],
     },
-    // stand as high as a sidebar's row, its icon as large as the row's
+    // stand each place as a large rounded tile with a large icon
     item: {
         position: "relative",
-        width: size.row,
-        height: size.row,
-        [icons.size]: icon.base,
+        width: size[3],
+        height: size[3],
+        borderRadius: radius[5],
+        [icons.size]: icon.lg,
     },
     // sit on the mark's corner, small enough to leave the mark readable
     count: {
@@ -107,8 +106,8 @@ const styles = style.create({
         "::before": {
             content: "''",
             position: "absolute",
-            insetInlineStart: `calc(-1 * ${space[2]})`,
-            insetBlock: "25%",
+            insetInlineStart: `calc(-1 * ${space[3]})`,
+            insetBlock: "20%",
             inlineSize: MARK_WIDTH,
             borderStartEndRadius: radius.full,
             borderEndEndRadius: radius.full,
