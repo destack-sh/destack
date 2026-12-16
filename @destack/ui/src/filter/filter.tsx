@@ -1069,7 +1069,7 @@ export function FilterClear(properties: ButtonProperties): JSX.Element {
                 size="sm"
                 {...mergeProperties({ onClick: () => state.clear() }, properties)}
             >
-                {contentOr(properties, () => locale().render(t.context("action")`Clear filters`))}
+                {contentOr(properties, () => locale().render(t.context("action")`Clear`))}
             </Button>
         </Show>
     );

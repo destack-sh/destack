@@ -1787,7 +1787,7 @@
         "1vqjt2w33d0q2": {
             "source": "Clear",
             "context": "action",
-            "locations": ["src/search-field/search-field.tsx"],
+            "locations": ["src/filter/filter.tsx", "src/search-field/search-field.tsx"],
             "translation": "Wissen"
         },
         "1w290cvg9186g": {
@@ -3262,7 +3262,7 @@
         "2jsiivczbz3w1": {
             "source": "Clear filters",
             "context": "action",
-            "locations": ["src/filter/actions.ts", "src/filter/filter.tsx"],
+            "locations": ["src/filter/actions.ts"],
             "translation": "Filters wissen"
         },
         "2jsz5afppgcu0": {
