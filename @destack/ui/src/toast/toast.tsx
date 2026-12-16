@@ -126,6 +126,10 @@ export function useToast(): ToastManager {
 
 /** The styles of a toaster and its toasts. */
 const styles = style.create({
+    // keep the region out of the flow of the page or modal it moves into
+    region: {
+        position: "fixed",
+    },
     toaster: {
         position: "fixed",
         inset: "auto",
@@ -565,6 +569,7 @@ export const Toaster = defineComponent({
                     tabindex={-1}
                     data-slot="toaster"
                     data-position={toaster.position}
+                    {...style.attrs(styles.region)}
                     onFocusIn={(event) =>
                         standing.setFocused(
                             event.target instanceof Element &&
