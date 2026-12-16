@@ -1,3 +1,4 @@
+import type { Message } from "@destack/locale";
 import { Condition, TABLE } from "@destack/db";
 import { type Backlinks, type ObjectConnection } from "@destack/object/client";
 import {
@@ -83,6 +84,9 @@ const YES_OPTION = {
 
 /** The method kinds the singular noun's commands run: getting one object and listing them. */
 const NOUN_KINDS = new Set(["get", "list"]);
+
+/** The method kinds editors call with edit operations, whose text people write through update. */
+const EDITOR_KINDS = new Set(["edit", "contains"]);
 
 /** The most identifiers completion offers for a noun, one terminal screen of candidates. */
 const ID_PAGE = 50;
@@ -602,7 +606,10 @@ function arrangedView(
 function objectCommand(noun: DiscoveryType): CommandBody {
     // call the methods of the scope without an object, such as the noun's create
     const methods = Object.entries(noun.type.methods).filter(
-        ([, method]) => Method.isRouted(method) && !NOUN_KINDS.has(method.kind),
+        ([, method]) =>
+            Method.isRouted(method) &&
+            !NOUN_KINDS.has(method.kind) &&
+            !EDITOR_KINDS.has(method.kind),
     );
     const creates = methods.filter(([, method]) => method.target === "scope");
 
@@ -840,17 +847,30 @@ async function backlinksOf(
     return { ...encoded, backlinks };
 }
 
+/** Render a title for the terminal, a plain string as it is. */
+function plain(title: Message | string): string {
+    return typeof title === "string" ? title : TERMINAL_SOURCE.render(title);
+}
+
 /** Build the command that calls one method, on an object or on the collection. */
 function methodCommand(noun: DiscoveryType, method: string, id: string | undefined): Command {
-    // describe the method by its title, else as a create or a call
+    // describe a transition by the states it leaves and enters, else the method by its title
     const title = noun.type.actionTitle(method, []) ?? noun.type.method(method).title;
     const fallback =
         noun.type.method(method).kind === "create"
             ? `New ${noun.name}`
             : `Call ${noun.name}.${method}`;
+    const entered = noun.type.entered(method);
+    const left = TERMINAL_SOURCE.list(noun.type.left(method).map(plain), { type: "disjunction" });
+    const description =
+        entered !== undefined
+            ? `${left} → ${plain(entered)}`
+            : title === undefined
+              ? fallback
+              : TERMINAL_SOURCE.render(title);
 
     return {
-        description: title === undefined ? fallback : TERMINAL_SOURCE.render(title),
+        description,
         isJson: true,
         get options() {
             return {
