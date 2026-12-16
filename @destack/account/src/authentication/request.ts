@@ -1,5 +1,8 @@
 import {
+    AccessContext,
+    Caller,
     GrantPermission,
+    principal,
     type Permission,
     PermissionReference,
     PermissionScope,
@@ -10,7 +13,11 @@ import { Message } from "@destack/locale";
 import { PackageId } from "@destack/package";
 import { canonicalize, schema } from "@destack/schema";
 import { setting } from "@destack/setting/object";
-import { Subject } from "@destack/sync";
+import { grant } from "@destack/object";
+import type { ObjectStore } from "@destack/object/server";
+import type { Transaction } from "@destack/db/database";
+import type { Environment } from "@destack/environment";
+import { RequestId, Scope, Subject } from "@destack/sync";
 import { HandleAvailability } from "../address/handle.ts";
 import { HOME_INSTALLATION } from "../object/account.ts";
 import { OAUTH_SCOPES } from "../object/application.ts";
@@ -94,6 +101,38 @@ export const GrantDetail = Object.assign(grantDetailSchema, {
                 : detail.permissions.filter((prompt) => !GrantDetail.isImplicit(detail, prompt));
 
         return { ...detail, permissions };
+    },
+
+    /** Merge a detail's permissions into its person's grant, until a session ends if given. */
+    async merge(
+        detail: GrantDetail,
+        person: string,
+        context: {
+            readonly objects: Pick<ObjectStore, "mutate">;
+            readonly environment: Pick<Environment, "clock" | "crypto" | "random">;
+            readonly transaction?: Transaction;
+            readonly session?: { readonly id: string; readonly expiresAt: number };
+        },
+    ): Promise<void> {
+        const { objects, environment, transaction, session } = context;
+        const caller = Caller.of(principal.user.reference(Scope.universe.id, person));
+        await objects.mutate(
+            AccessContext.of(caller, environment.clock.now()),
+            {
+                id: RequestId.create(environment),
+                calls: [
+                    grant.call("merge", {
+                        ...grant.in(person),
+                        delegate: detail.delegate,
+                        permissions: detail.permissions.map((prompt) => prompt.entry),
+                        ...(session === undefined
+                            ? {}
+                            : { sessionId: session.id, expiresAt: session.expiresAt }),
+                    }),
+                ],
+            },
+            transaction === undefined ? {} : { transaction },
+        );
     },
 
     /** Report whether a prompt has implicit consent. */

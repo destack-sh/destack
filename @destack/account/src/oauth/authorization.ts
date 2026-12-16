@@ -1,8 +1,7 @@
 import type { UniverseOrigin } from "../address/address.ts";
 import type { AuthContext } from "better-auth";
 import { type AssertionVerifier, Pkce } from "@destack/access/token";
-import { AccessContext, Caller, Grant, GrantPermission, principal } from "@destack/access";
-import { grant } from "@destack/object";
+import { Grant, GrantPermission, principal } from "@destack/access";
 import { Directory } from "../client/directory.ts";
 import { HOME_INSTALLATION } from "../object/account.ts";
 import { space } from "../object/space.ts";
@@ -250,7 +249,12 @@ export class AuthorizationEndpoint {
                 transaction,
             );
             if (request.grant !== null) {
-                await this.#grant(request.grant, session, decision === "approve-once", transaction);
+                await GrantDetail.merge(request.grant, session.user.id, {
+                    objects: this.#options.objects,
+                    environment: this.#options.environment,
+                    transaction,
+                    ...(decision === "approve-once" ? { session } : {}),
+                });
             }
 
             return this.#issue(request, consent, session, code, transaction);
@@ -270,33 +274,6 @@ export class AuthorizationEndpoint {
         return standing?.sessionId === null || standing?.sessionId === session.id
             ? standing
             : undefined;
-    }
-
-    /** Grant a delegate what the person approved, merged into their grant to it. */
-    async #grant(
-        asked: GrantDetail,
-        session: Session,
-        isOnce: boolean,
-        transaction: Transaction,
-    ): Promise<void> {
-        // merge the asked permissions into the person's grant, as the person
-        const { objects, environment } = this.#options;
-        const person = principal.user.reference(Scope.universe.id, session.user.id);
-        await objects.mutate(
-            AccessContext.of(Caller.of(person), environment.clock.now()),
-            {
-                id: RequestId.create(environment),
-                calls: [
-                    grant.call("merge", {
-                        ...grant.in(session.user.id),
-                        delegate: asked.delegate,
-                        permissions: asked.permissions.map((prompt) => prompt.entry),
-                        ...(isOnce ? { sessionId: session.id, expiresAt: session.expiresAt } : {}),
-                    }),
-                ],
-            },
-            { transaction },
-        );
     }
 
     /** Store a request its client pushes, answering its reference (RFC 9126 2). */
@@ -575,7 +552,12 @@ export class AuthorizationEndpoint {
                 // merge the rest into the person's grant
                 if (remaining !== null && remaining.permissions.length > 0) {
                     const isOnce = standing !== undefined && standing.sessionId !== null;
-                    await this.#grant(remaining, session, isOnce, transaction);
+                    await GrantDetail.merge(remaining, session.user.id, {
+                        objects: this.#options.objects,
+                        environment: this.#options.environment,
+                        transaction,
+                        ...(isOnce ? { session } : {}),
+                    });
                 }
 
                 return this.#issue(stored, accepted, session, code, transaction);

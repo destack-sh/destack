@@ -226,7 +226,7 @@ test("bind exchanged tokens to the client", async () => {
     });
 });
 
-test("ask consent of every delegate without a grant", async () => {
+test("grant space permissions implicitly, asking consent for the rest", async () => {
     // start identities for the owner's home and a shared space, each with an installation
     await using fixture = await TestAccount.open();
     const owner = await fixture.signIn(OWNER_EMAIL);
@@ -276,20 +276,28 @@ test("ask consent of every delegate without a grant", async () => {
         [delegate, spaceId]: readonly [typeof notes, Identifier<"space">],
         scope: string,
         within: "space" | "account",
-        isBound = true,
+        credential: string | null = sessionId,
     ) =>
         fixture.identityOf(delegate).exchange(accountPackage.id, {
             subject: owner.subject,
             partition: spaceId,
-            ...(isBound ? { credential: sessionId } : {}),
+            ...(credential === null ? {} : { credential }),
             requested: requested(delegate, scope, within),
         });
 
-    // ask consent within the shared space, outside it, and without a bound session
-    const within = await refusal(asDelegate([inbox, shared.spaceId], shared.spaceId, "space"));
+    // grant within the shared space, ask consent outside it or unbound, and refuse a forged session
+    await asDelegate([inbox, shared.spaceId], shared.spaceId, "space");
     const outside = await refusal(asDelegate([inbox, shared.spaceId], owner.id, "account"));
     const unbound = await refusal(
-        asDelegate([stranger, shared.spaceId], shared.spaceId, "space", false),
+        asDelegate([stranger, shared.spaceId], shared.spaceId, "space", null),
+    );
+    const forged = await refusal(
+        asDelegate(
+            [stranger, shared.spaceId],
+            shared.spaceId,
+            "space",
+            Identifier.create("session", fixture.environment),
+        ),
     );
 
     // ask consent for the home installation outside the home
@@ -311,16 +319,24 @@ test("ask consent of every delegate without a grant", async () => {
         "CONSENT_REQUIRED",
         `the token endpoint refused the request: consent_required: consent is required: '${owner.id}' has not granted '${delegate.id}' 'client.read'`,
     ];
-    expect({ within, outside, unbound, homeDelegate, homePerson, grants }).toEqual({
-        within: consent(inbox),
+    expect({ outside, unbound, forged, homeDelegate, homePerson, grants }).toEqual({
         outside: consent(inbox),
         unbound: consent(stranger),
+        forged: [
+            "BAD_REQUEST",
+            "GRANT_INVALID",
+            "the token endpoint refused the request: invalid_grant: authentication required: the person's session ended",
+        ],
         homeDelegate: consent(notes),
         homePerson: consent(notes),
         grants: [
             {
                 delegate: home.spaceId,
                 permissions: [{ permission: user.permission("follow"), objectId: owner.id }],
+            },
+            {
+                delegate: inbox.id,
+                permissions: [{ permission: client.permission("read"), scope: shared.spaceId }],
             },
         ],
     });

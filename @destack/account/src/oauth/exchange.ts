@@ -13,6 +13,7 @@ import { Access, type Authorizer } from "@destack/access/authorizer";
 import { and, eq, isNull } from "@destack/db";
 import { type DatabaseConnection, type Snapshot, Transaction } from "@destack/db/database";
 import { CallError } from "@destack/object";
+import type { ObjectStore } from "@destack/object/server";
 import { PackageId } from "@destack/package";
 import { type Identifier, nth, schema } from "@destack/schema";
 import { PartitionId, TokenVerifier } from "@destack/access/token";
@@ -101,6 +102,8 @@ export interface ExchangeOptions {
     readonly issuer: string;
     /** The clock, WebCrypto and network to verify tokens with. */
     readonly environment: Environment;
+    /** The account objects, which merge the grants a person consents to implicitly. */
+    readonly objects: Pick<ObjectStore, "mutate">;
 }
 
 /** Exchange a person's, machine's or installation's token for a token of a package (RFC 8693). */
@@ -176,6 +179,19 @@ async function describe(
     const isAccessToken = asked.subject_token_type === ACCESS_TOKEN_TYPE;
     const lapses = isAccessToken ? [] : [verified.credential.expiresAt];
     const subject = asked.subject === undefined ? undefined : Subject.read(asked.subject);
+
+    // grant what the person consents to implicitly before reading the grants
+    const requested = asked.authorization_details?.[0];
+    await grantImplicit(
+        options,
+        verified.caller,
+        {
+            ...(subject === undefined ? {} : { subject }),
+            ...(requested === undefined ? {} : { requested }),
+            ...(asked.credential === undefined ? {} : { credential: asked.credential }),
+        },
+        now,
+    );
 
     return options.database.transaction(async (transaction) => {
         // describe a person acting through a delegate toward a universe package
@@ -658,6 +674,79 @@ function partiesOf(
     return undefined;
 }
 
+/** Grant a delegate what it asks of a person with implicit consent. */
+async function grantImplicit(
+    options: ExchangeOptions,
+    caller: Caller,
+    input: {
+        readonly subject?: Subject;
+        readonly requested?: GrantDetail;
+        readonly credential?: Identifier<"session"> | Identifier<"client">;
+    },
+    now: number,
+): Promise<void> {
+    // leave an exchange asking no grant of a person, or for another delegate
+    const { requested, credential } = input;
+    const parties = partiesOf(caller, input.subject, requested);
+    if (
+        parties === undefined ||
+        requested === undefined ||
+        !principal.user.is(parties.delegator) ||
+        !Subject.same(requested.delegate, parties.delegate)
+    ) {
+        return;
+    }
+
+    // leave a delegate without the person's session or client
+    if (!principal.user.is(caller.subject) && credential === undefined) {
+        return;
+    }
+
+    // refuse a foreign or ended session or client before granting through it
+    if (credential !== undefined) {
+        await credentialEnd(options.database, credential, parties.delegator, now).catch(
+            refuseUnauthorized("GRANT_INVALID"),
+        );
+    }
+
+    // leave several grants, a grant covering the request, or permissions the person must consent to
+    const live = await liveGrants(options.database.snapshot(), parties, now);
+    const [only, ...others] = live;
+    const uncovered = uncoveredBy(only, requested);
+    const consented = GrantDetail.consent({ ...requested, permissions: uncovered }).permissions;
+    const isCovered = only !== undefined && uncovered.length === 0;
+    if (others.length > 0 || isCovered || consented.length > 0) {
+        return;
+    }
+
+    // merge the rest as the person
+    await GrantDetail.merge({ ...requested, permissions: uncovered }, parties.delegator.id, {
+        objects: options.objects,
+        environment: options.environment,
+    });
+}
+
+/** Read a delegator's live grants to a delegate. */
+async function liveGrants(
+    snapshot: Snapshot,
+    parties: { readonly delegator: Subject; readonly delegate: Subject },
+    now: number,
+): Promise<Grant[]> {
+    const grants = await snapshot.read(accessGrant).findMany({
+        where: { scope: parties.delegator.id, delegate: Subject.object(parties.delegate) },
+    });
+
+    return grants.filter((each) => each.expiresAt === null || each.expiresAt > now);
+}
+
+/** Read the permissions a request asks beyond a grant, all of them without one. */
+function uncoveredBy(only: Grant | undefined, requested: GrantDetail | undefined) {
+    return (requested?.permissions ?? []).filter(
+        (prompt) =>
+            only === undefined || !GrantPermission.includes(only.permissions, [prompt.entry]),
+    );
+}
+
 /** Read the chain of grants an exchange acts under, from the caller or from a person to it. */
 async function readGrants(
     transaction: DatabaseConnection,
@@ -678,13 +767,7 @@ async function readGrants(
     // require the person's only live grant to the delegate
     const parties = partiesOf(caller, input.subject, input.requested);
     if (parties !== undefined && input.grants === undefined) {
-        const grants = await snapshot.read(accessGrant).findMany({
-            where: {
-                scope: parties.delegator.id,
-                delegate: Subject.object(parties.delegate),
-            },
-        });
-        const live = grants.filter((each) => each.expiresAt === null || each.expiresAt > now);
+        const live = await liveGrants(snapshot, parties, now);
         const [only, ...others] = live;
 
         // refuse a grant asked for another delegate than the caller
@@ -697,12 +780,9 @@ async function readGrants(
         }
 
         // ask the person's consent for a missing grant or for permissions it lacks
-        const uncovered = (requested?.permissions ?? []).filter(
-            (prompt) =>
-                only === undefined || !GrantPermission.includes(only.permissions, [prompt.entry]),
-        );
-        const isAsking = only === undefined || uncovered.length > 0;
-        if (requested !== undefined && others.length === 0 && isAsking) {
+        const uncovered = uncoveredBy(only, requested);
+        const isLacking = only === undefined || uncovered.length > 0;
+        if (requested !== undefined && others.length === 0 && isLacking) {
             // list the permissions the grants lack
             const lacking = uncovered.map(({ entry }) => GrantPermission.name(entry.permission));
             const delegator = parties.delegator.id;
