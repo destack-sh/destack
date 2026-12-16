@@ -69,6 +69,11 @@ export const Forwarded = {
         return Forwarded.first(request).host ?? new URL(request.url).host;
     },
 
+    /** Read the host name a request's client asked for, without its port. */
+    hostname(request: Request): string {
+        return new URL(`http://${Forwarded.host(request)}`).hostname;
+    },
+
     /** Copy a request at the host and protocol its client asked for, as its first hop has them. */
     restore(request: Request): Request {
         // keep a request no front door forwarded as it is
