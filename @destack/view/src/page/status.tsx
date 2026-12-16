@@ -66,9 +66,13 @@ export function ViewErrored(properties: ViewErroredProperties): JSX.Element {
         onCleanup(() => environment.clock.clearTimeout(handle));
     }
 
-    // ask the person for the grant, which opens the failed views again
+    // ask the person for the grant, and open the view again once they give it
     const mount = useMount();
-    const consent = () => void mount().consent(properties.failure).catch(reportError);
+    const consent = async () => {
+        if (await mount().consent(properties.failure)) {
+            properties.retry();
+        }
+    };
 
     // sign in again where the failure asks for it, else by loading the page again
     const signIn = () => {
@@ -87,7 +91,11 @@ export function ViewErrored(properties: ViewErroredProperties): JSX.Element {
 
             {/* Ask for the grant, sign in, or retry */}
             {shown() === "ungranted" ? (
-                <button type="button" onClick={consent} {...style.attrs(state.focus, ...ACTION)}>
+                <button
+                    type="button"
+                    onClick={() => void consent().catch(reportError)}
+                    {...style.attrs(state.focus, ...ACTION)}
+                >
                     {locale().render(t.context("action")`Continue`)}
                 </button>
             ) : shown() === "unauthorized" ? (

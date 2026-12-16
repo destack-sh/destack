@@ -7,7 +7,7 @@ import { Loading } from "../solid/loading.ts";
 import type { Localization } from "@destack/locale";
 import { DEFAULT_DISPLAY, type Display, Theme } from "@destack/theme";
 import { destackTheme } from "@destack/theme/declare";
-import { type Accessor, createEffect, createMemo, onCleanup } from "solid-js";
+import { type Accessor, createEffect, createMemo } from "solid-js";
 import { keybindings, sources } from "../palette/setting.ts";
 import { useSetting } from "../scope/scope.ts";
 import {
@@ -34,13 +34,7 @@ import { FrameContext, FrameRegistry } from "../frame/frame.ts";
 import { ShellRoot } from "../frame/shell.tsx";
 import { ObjectLookup } from "../scope/lookup.ts";
 import { StatusContext, StatusRegistry } from "../status/status.ts";
-import {
-    CONSENT_EVENT,
-    ObjectLookupContext,
-    useMount,
-    type ViewMount,
-    ViewMountContext,
-} from "./context.ts";
+import { ObjectLookupContext, type ViewMount, ViewMountContext } from "./context.ts";
 import { ViewErrored, ViewLoading } from "./status.tsx";
 
 /** What a view's components render under, mounted in a page or prerendered as a static page. */
@@ -210,20 +204,12 @@ export function ViewBoundary(properties: {
     /** The children. */
     readonly children: JSX.Element;
 }): JSX.Element {
-    // read the view's wait and failure components, and its mount's consents
     const loading = properties.view.loading ?? ViewLoading;
     const failed = properties.view.error ?? ViewErrored;
-    const mount = useMount();
 
     return createComponent(Errored, {
-        fallback: (thrown: () => unknown, reset: () => void) => {
-            // open the view again at each consent its person gives
-            const closing = new AbortController();
-            mount().consents.addEventListener(CONSENT_EVENT, reset, { signal: closing.signal });
-            onCleanup(() => closing.abort());
-
-            return createComponent(failed, { failure: ViewState.report(thrown()), retry: reset });
-        },
+        fallback: (thrown: () => unknown, reset: () => void) =>
+            createComponent(failed, { failure: ViewState.report(thrown()), retry: reset }),
         get children() {
             return createComponent(Loading, {
                 get fallback() {

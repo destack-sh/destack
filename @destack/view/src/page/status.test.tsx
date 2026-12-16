@@ -8,9 +8,8 @@ import { createMemo } from "../solid/reactive.ts";
 import { changed, render } from "../test/dom.ts";
 import { testWorld } from "../test/browser.ts";
 import type { ViewErroredProperties } from "../declare/view.ts";
-import type { View } from "../declare/view.ts";
 import { framedMount } from "../test/frame.ts";
-import { CONSENT_EVENT, type ViewMount, ViewMountContext } from "./context.ts";
+import { ViewMountContext } from "./context.ts";
 import { ViewContent } from "./mount.ts";
 
 /** The longest a test waits for a render, far above the few microtasks a local resource takes. */
@@ -54,7 +53,11 @@ test("draw failed views", async () => {
     await own.preload();
     await plain.preload();
     await ended.preload();
-    const drawn = [content(own), content(plain), content(ended)];
+    const drawn = [
+        render(() => <ViewContent view={own} />),
+        render(() => <ViewContent view={plain} />),
+        render(() => <ViewContent view={ended} />),
+    ];
 
     // show the own part, the default without a way out, and the default offering to sign in
     expect(drawn.map(({ container }) => container.textContent)).toEqual([
@@ -86,7 +89,7 @@ test("keep a failed screen inside its outlet", async () => {
         },
     });
     await framed.preload();
-    const { container } = content(framed);
+    const { container } = render(() => <ViewContent view={framed} />);
 
     // show the frame, the failure drawn where the screen was
     expect(container.innerHTML).toBe("<nav>Frame</nav><p>NOT_FOUND</p>");
@@ -111,7 +114,7 @@ test("retry transient failures", async () => {
 
     // try again from the runtime's error part
     await flaky.preload();
-    const { container } = content(flaky);
+    const { container } = render(() => <ViewContent view={flaky} />);
     const failed = container.textContent;
     container.querySelector("button")?.click();
     await changed(container, () => container.textContent === "Ready", RENDER_MILLISECONDS);
@@ -149,15 +152,12 @@ test("ask again for what the person lifts", async () => {
 
     // continue from the runtime's error part, the person consenting
     await asking.preload();
-    const consenting = framedMount(null);
-    const { container } = content(asking, {
-        ...consenting,
-        consent: async () => {
-            consenting.consents.dispatchEvent(new Event(CONSENT_EVENT));
-
-            return true;
-        },
-    });
+    const consenting = { ...framedMount(null), consent: async () => true };
+    const { container } = render(() => (
+        <ViewMountContext value={() => consenting}>
+            <ViewContent view={asking} />
+        </ViewMountContext>
+    ));
     const refused = container.textContent;
     container.querySelector("button")?.click();
     await changed(container, () => container.textContent === "Ready", RENDER_MILLISECONDS);
@@ -184,7 +184,7 @@ test("hold the place while pending", async () => {
 
     // draw it before and after the value arrives
     await pending.preload();
-    const { container } = content(pending);
+    const { container } = render(() => <ViewContent view={pending} />);
     const busy = container.querySelector("[aria-busy]")?.getAttribute("aria-busy");
     release("Ready");
     await changed(container, () => container.textContent === "Ready", RENDER_MILLISECONDS);
@@ -212,7 +212,7 @@ test("retry a view once its failure asks", async () => {
         component: async () => ({ default: Offline }),
     });
     await offline.preload();
-    const { container } = content(offline);
+    const { container } = render(() => <ViewContent view={offline} />);
     await changed(
         container,
         () => container.querySelector("[role=alert]") !== null,
@@ -230,12 +230,3 @@ test("retry a view once its failure asks", async () => {
         2,
     ]);
 });
-
-/** Draw a view's content under a mount, as every page does. */
-function content(view: View, mount: ViewMount = framedMount(null)) {
-    return render(() => (
-        <ViewMountContext value={() => mount}>
-            <ViewContent view={view} />
-        </ViewMountContext>
-    ));
-}

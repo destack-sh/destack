@@ -208,7 +208,7 @@ export function FrameElement(properties: FrameElementProperties): JSX.Element {
                             properties.panel === undefined || ViewState.of(refused) !== "ungranted"
                         }
                     >
-                        <ViewErrored failure={refused} retry={() => opened.load("retry")} />
+                        <ViewErrored failure={refused} retry={() => opened.retry()} />
                     </Show>
                 </div>
             )}
@@ -224,7 +224,7 @@ function useView(
 ): {
     readonly shown: Accessor<Shown | undefined>;
     readonly failure: Accessor<Failure | undefined>;
-    readonly load: (reason: FrameLoad) => void;
+    readonly retry: () => void;
 } {
     // open the view
     const mount = useMount();
@@ -315,7 +315,14 @@ function useView(
         { signal },
     );
 
-    return { shown, failure, load };
+    // retry a frame only while it still fails, as a consent may have opened it again already
+    const retry = () => {
+        if (untrack(failure) !== undefined) {
+            load("retry");
+        }
+    };
+
+    return { shown, failure, retry };
 }
 
 /** Find how a page shows an address's view. */
