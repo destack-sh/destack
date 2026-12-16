@@ -94,6 +94,12 @@ const CHANGES: readonly (readonly [string, schema.Schema, schema.Schema, SchemaC
         "incompatible",
     ],
     [
+        "remove a required property",
+        schema.object({ title: schema.string(), size: schema.number() }).strict(),
+        schema.object({ title: schema.string() }).strict(),
+        "incompatible",
+    ],
+    [
         "change a property type",
         schema.object({ title: schema.string() }).strict(),
         schema.object({ title: schema.number() }).strict(),
