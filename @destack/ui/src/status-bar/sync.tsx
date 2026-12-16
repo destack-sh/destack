@@ -104,7 +104,7 @@ export function SyncStatus(): JSX.Element {
             };
         }
         // syncing queries
-        else if (state.pull.pending > 0) {
+        else if (state.pull.isPending) {
             return {
                 text: locale().render(t.context("label")`Syncing`),
                 icon: "cloud-download",
