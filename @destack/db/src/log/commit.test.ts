@@ -9,6 +9,7 @@ import { unique, uniqueIndex } from "../table/constraint.ts";
 import { ChangeSet, Transaction, ReadSet } from "./commit.ts";
 import type { DatabaseConnection } from "../database/connection.ts";
 import { LOG } from "./schema.ts";
+import { DatabaseError } from "../error/error.ts";
 import type { Watermark } from "./position.ts";
 import { STATE } from "./format.ts";
 import { testSimulation } from "@destack/test/world";
@@ -499,6 +500,53 @@ test("refuse raced reads", async () => {
         ],
         "committed",
     ]);
+});
+
+test("run a failure again once a commit changed what it read", async () => {
+    const { database } = await open();
+
+    // scan the inbox, let another commit delete a task the scan found, then refuse it as missing
+    let attempts = 0;
+    const read = await database.commit(async (transaction) => {
+        attempts += 1;
+        const inbox = await transaction
+            .view()
+            .read(task)
+            .findMany({ where: { scope: "inbox" } });
+        if (attempts === 1) {
+            await database.transaction((other) =>
+                other.delete(task).where(eq(task.id, "a")).execute(),
+            );
+        }
+        for (const found of inbox) {
+            if ((await transaction.row(task, { id: found.id })) === null) {
+                throw new TypeError(`task '${found.id}' not found`);
+            }
+        }
+
+        return inbox.map((found) => found.id);
+    });
+
+    // refuse an attempt whose reads stayed current with its own failure, once
+    let refusals = 0;
+    const refused = await refusal(
+        database.commit(async (transaction) => {
+            refusals += 1;
+            await transaction
+                .view()
+                .read(task)
+                .findMany({ where: { scope: "inbox" } });
+            throw DatabaseError.of("CHANGES_NOT_FOUND", "changes of task 'b' not found");
+        }),
+    );
+
+    // run the attempt again over the moved inbox instead of failing on the stale scan
+    expect({ read, attempts, refused, refusals }).toEqual({
+        read: ["b"],
+        attempts: 2,
+        refused: ["NOT_FOUND", "CHANGES_NOT_FOUND", "changes of task 'b' not found"],
+        refusals: 1,
+    });
 });
 
 test("write no records once a commit loses its reads", async () => {
