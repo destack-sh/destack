@@ -500,6 +500,19 @@ export class BunProcess implements Process {
             : new ReadableStream<Uint8Array>({ start: (controller) => controller.close() });
     }
 
+    /** Read a terminal's size, absent off a terminal or at zero. */
+    static size(stream: Pick<NodeJS.WriteStream, "isTTY" | "columns" | "rows">): {
+        readonly columns: number | undefined;
+        readonly rows: number | undefined;
+    } {
+        // read a size only from a sized terminal
+        const isSized = stream.isTTY && stream.columns > 0 && stream.rows > 0;
+
+        return isSized
+            ? { columns: stream.columns, rows: stream.rows }
+            : { columns: undefined, rows: undefined };
+    }
+
     /** Read a standard stream of Node's process, at its file descriptor, as an output. */
     static #output(stream: NodeJS.WriteStream, descriptor: number): Output {
         return {
@@ -528,11 +541,12 @@ export class BunProcess implements Process {
             },
             // ask the descriptor, as Node's isTTY is absent off a terminal
             isTerminal: isatty(descriptor),
+            // read the terminal's size as it stands now
             get columns() {
-                return stream.isTTY ? stream.columns : undefined;
+                return BunProcess.size(stream).columns;
             },
             get rows() {
-                return stream.isTTY ? stream.rows : undefined;
+                return BunProcess.size(stream).rows;
             },
         };
     }
