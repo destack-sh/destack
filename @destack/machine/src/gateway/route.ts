@@ -1,6 +1,6 @@
 import type { DatabaseConnection } from "@destack/db/database";
 import { type Identifier, schema } from "@destack/schema";
-import { InstallationMount, PackageMount } from "@destack/object";
+import { PackageMount } from "@destack/object";
 import { copyRequest } from "@destack/environment";
 import { CLIENT_HEAD_HEADER, ROUTE_HEADER } from "@destack/object/workload";
 import { Route, type RouteRule } from "@destack/installation/object";
@@ -17,7 +17,7 @@ type FilterOf<Kind extends string> = Extract<
 /** What a route does with a request: respond itself, or hand it to a mount, views or a site. */
 export type RouteAction =
     | {
-          /** The route returns a response itself: a redirect, or none for no matching rule. */
+          /** The route returns a response itself: a redirect. */
           readonly kind: "response";
           /** The response. */
           readonly response: Response;
@@ -25,7 +25,9 @@ export type RouteAction =
     | {
           /** The route hands the request to an installation's mount below its package's path. */
           readonly kind: "mount";
-          /** The request below the installation's mount. */
+          /** The installation whose mount serves the request. */
+          readonly installation: Identifier<"installation">;
+          /** The request at the mount's path below the installation. */
           readonly request: Request;
           /** Change the mount's response as the rule's filters ask. */
           readonly respond: (response: Response) => Response;
@@ -71,7 +73,7 @@ export const RouteRequest = {
             throw MachineError.of("ROUTE_NOT_FOUND", `route '${id}' of space '${space}' not found`);
         }
 
-        return RouteRequest.apply(found, space, request, mounts);
+        return RouteRequest.apply(found, request, mounts);
     },
 
     /** Apply a route's most specific matching rule to a request routed to it. */
@@ -79,7 +81,6 @@ export const RouteRequest = {
         route: Pick<Route, "id" | "path" | "rules"> & {
             readonly installation: { readonly id: Identifier<"installation"> } | null;
         },
-        space: Identifier<"space">,
         request: Request,
         mounts: (installationId: Identifier<"installation">) => readonly Mount[],
     ): RouteAction {
@@ -87,7 +88,11 @@ export const RouteRequest = {
         const { id } = route;
         const rule = Route.rule(route, request);
         if (rule === undefined) {
-            return { kind: "response", response: new Response(null, { status: 404 }) };
+            const { pathname } = new URL(request.url);
+            throw MachineError.of(
+                "ROUTE_NOT_FOUND",
+                `rule of route '${id}' for method '${request.method}' at '${pathname}' not found`,
+            );
         }
 
         // redirect, else change the request as the filters ask
@@ -156,13 +161,13 @@ export const RouteRequest = {
                 );
             }
             const url = new URL(changed.url);
-            const installation = InstallationMount.url(changed.url, space, installed.id);
             const below = url.pathname.slice(base.length);
             const path = `${PackageMount.path(mount.packageId)}${mount.path}${below === "/" ? "" : below}`;
 
             return {
                 kind: "mount",
-                request: copyRequest(changed, {}, `${installation}${path}${url.search}`),
+                installation: installed.id,
+                request: copyRequest(changed, {}, new URL(`${path}${url.search}`, url).href),
                 respond,
             };
         }

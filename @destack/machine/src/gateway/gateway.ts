@@ -274,14 +274,9 @@ export class Gateway {
                 );
             } else if (packageId !== undefined) {
                 const served = await this.#space.installation(packageId, request.signal);
-                const url = new URL(request.url);
-                const at = `${InstallationMount.url(request.url, this.#space.id, served.id)}${url.pathname}${url.search}`;
-                const forwarded = copyRequest(request, {}, at);
+                const installed = { spaceId: this.#space.id, installation: served.id, request };
 
-                return (
-                    (await this.#installations(forwarded, voucher)) ??
-                    new Response(null, { status: 404 })
-                );
+                return await this.#installation(installed, voucher);
             }
 
             // hand anything else to the installations, else to the stack's own routes
@@ -409,9 +404,10 @@ export class Gateway {
         }
         // hand the mount its request
         else if (routed.kind === "mount") {
-            const response = await this.#installations(routed.request, voucher);
+            const { installation: mounted, request: below } = routed;
+            const installed = { spaceId: this.#space.id, installation: mounted, request: below };
 
-            return routed.respond(response ?? new Response(null, { status: 404 }));
+            return routed.respond(await this.#installation(installed, voucher));
         }
         // send the request on to the other site
         else {
