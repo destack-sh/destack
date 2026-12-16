@@ -103,6 +103,25 @@ test("derive views and narrow queries by a declared one", () => {
     });
 });
 
+test("read the type's icon without a presented one", () => {
+    // declare an icon beside the type's name, and present none
+    const note = defineObject({
+        name: "note",
+        plural: "notes",
+        title: t`${plural(argument("count"), { one: "note", other: "notes" })}`,
+        icon: "square",
+        scope: space,
+        fields: { title: field.string() },
+        access: {
+            permissions: { read: through("scope", "read"), write: through("scope", "read") },
+        },
+        presentable: {},
+    });
+    const row = { id: "note-1", scope: "space-1", title: "Groceries" };
+
+    expect(ObjectAppearance.icon(note, row, SOURCE)).toEqual({ icon: "square" });
+});
+
 test("read appearance and card", () => {
     expect({
         appearance: ObjectAppearance.of(task, TASK, CONTEXT, SOURCE),

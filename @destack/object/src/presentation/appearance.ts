@@ -85,20 +85,26 @@ export const ObjectAppearance = {
 
     /** Read an object's icon: the type's one, its choice's, or its own, else its type's if any. */
     icon(type: ObjectType, row: JsonObject, localization: Localization): Icon | undefined {
-        // show the type's one icon
+        // fall back to the icon beside the type's name, none without one
         const { icon } = type.presentation;
-        if (icon === undefined || "fixed" in icon) {
-            return icon === undefined ? undefined : { icon: icon.fixed };
+        const typed = type.declared.icon;
+        const fallback = typed === undefined ? undefined : { icon: typed };
+
+        // show the type's icon
+        if (icon === undefined) {
+            return fallback;
+        }
+        // show the type's one icon
+        else if ("fixed" in icon) {
+            return { icon: icon.fixed };
         }
         // show the icon of the choice a field has, such as a task's status
         else if ("choice" in icon) {
             return ObjectAppearance.chosen(type, icon.choice, row, localization)?.icon;
         }
-        // show the icon stored, else the icon beside the type's name, none without either
+        // show the icon stored, else the type's
         else {
             const value = row[icon.field];
-            const typed = type.declared.icon;
-            const fallback = typed === undefined ? undefined : { icon: typed };
 
             return value === null || value === undefined ? fallback : Icon.parse(value);
         }
