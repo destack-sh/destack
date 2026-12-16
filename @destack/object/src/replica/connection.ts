@@ -53,6 +53,8 @@ import {
     type ObjectQueryInput,
     type PushResult,
     type ApplyResult,
+    type PresentRequest,
+    type PresentResult,
     objectStoreProcedures,
     type StoreDescription,
     type ObjectStoreProcedures,
@@ -348,6 +350,19 @@ export class ObjectConnection implements ObjectRemote {
     /** Search a scope at its home. */
     async search(request: SearchRequest, signal?: AbortSignal): Promise<SearchResult> {
         return this.#call((store) => store.search(request, signal === undefined ? {} : { signal }));
+    }
+
+    /** Stream object presentations by reference under DESCRIBE until aborted. */
+    async *present(request: PresentRequest, signal?: AbortSignal): AsyncGenerator<PresentResult> {
+        const stream = await this.#call((store) =>
+            store.present(request, signal === undefined ? {} : { signal }),
+        );
+        for await (const value of stream) {
+            if (signal?.aborted === true) {
+                return;
+            }
+            yield value;
+        }
     }
 
     /** Send an unstored event to an object's readers, as a signing principal or the caller. */

@@ -21,6 +21,7 @@ import type { EventStore } from "@destack/event/store";
 import {
     AccessContext,
     Attribution,
+    DESCRIBE,
     Policy,
     Caller,
     Grant,
@@ -132,6 +133,7 @@ import {
     objectStoreProcedures,
     type PushResult,
     type ApplyResult,
+    type PresentResult,
     type ObjectStoreProcedures,
     type StoreDescription,
     ObjectTypeEntry,
@@ -155,6 +157,7 @@ import { Authorization } from "./authorization.ts";
 import { Reservation } from "../claim/reservation.ts";
 import type { UniverseDirectory } from "./directory.ts";
 import { Published } from "../trait/published.ts";
+import { Presentation } from "../trait/presentable.ts";
 import { EphemeralStorage } from "./ephemeral.ts";
 import { ExternalStorage } from "./external.ts";
 import { ObjectSource } from "./source.ts";
@@ -1896,6 +1899,13 @@ export class ObjectStore {
                         SearchRequest.options(request, this.objects),
                     ),
                 ),
+            present: (request, signal) =>
+                this.present(
+                    callerOf(undefined),
+                    request.scope,
+                    request.references,
+                    signal ?? new AbortController().signal,
+                ),
             call: (scope, call, signer) =>
                 trace(["call"], async () =>
                     schema
@@ -2513,6 +2523,17 @@ export class ObjectStore {
                     input.scope,
                     input.text,
                     options,
+                );
+            }),
+            present: store.present.handler(async ({ input, context }) => {
+                // enter the scope and stream authorized presentations until aborted
+                await this.enter(context, input.scope, false);
+
+                return this.present(
+                    context.access(input.scope),
+                    input.scope,
+                    input.references,
+                    context.signal,
                 );
             }),
             broadcast: store.broadcast.handler(async ({ input, context }) => {
@@ -4438,6 +4459,134 @@ export class ObjectStore {
         const types = options.types ?? this.objects.filter((type) => type.isSearchableIn(scope));
 
         return this.searchIndex.search(caller, scope, text, { ...options, types });
+    }
+
+    /** Stream authorized object presentations until aborted, emitting on changes. */
+    async *present(
+        caller: AccessContext,
+        scope: string,
+        references: readonly ObjectReference[],
+        signal: AbortSignal,
+    ): AsyncGenerator<PresentResult> {
+        // watch each referenced object table and the access decision tables
+        const tables = [
+            ...new Set([
+                ...references.flatMap((reference) => {
+                    const object = this.typeOf({ type: reference });
+
+                    return object === undefined ? [] : [object.table];
+                }),
+                ...decisionTables,
+            ]),
+        ];
+        const tableNames = tables.map((table) => table[TABLE].sqlName);
+
+        // yield initial presentations, then emit again whenever a watched commit changes them
+        let last: string | undefined;
+        while (!signal.aborted) {
+            const { generation } = this.database.state.commits;
+            const current = await this.#present(caller, scope, references);
+            const encoded = canonicalize(current);
+            if (encoded !== last) {
+                last = encoded;
+                yield current;
+            }
+            if (tables.length === 0) {
+                await waitAborted(signal);
+
+                return;
+            }
+            await this.database.log.waitUntil(
+                async (written) => tableNames.some((name) => written.has(name)),
+                signal,
+                { generation, tables },
+            );
+        }
+        signal.throwIfAborted();
+    }
+
+    /** Project authorized object references onto their presentation fields, in input order. */
+    async #present(
+        caller: AccessContext,
+        scope: string,
+        references: readonly ObjectReference[],
+    ): Promise<PresentResult> {
+        if (references.length === 0) {
+            return [];
+        }
+
+        // group references by object type and scope so each table is read once
+        const results: (Record<string, JsonValue> | null)[] = references.map(() => null);
+        const groups = new Map<
+            string,
+            {
+                readonly object: ObjectType;
+                readonly scope: string;
+                readonly entries: { readonly index: number; readonly id: string }[];
+            }
+        >();
+        for (const [index, reference] of references.entries()) {
+            const object = this.typeOf({ type: reference });
+            if (object === undefined) {
+                continue;
+            }
+            const key = `${reference.packageId}\0${reference.type}\0${reference.scope}`;
+            const group = groups.get(key) ?? { object, scope: reference.scope, entries: [] };
+            group.entries.push({ index, id: reference.id });
+            groups.set(key, group);
+        }
+
+        // read and authorize each group with DESCRIBE, falling back to read for non-presentable types
+        const snapshot = this.database.snapshot();
+        const authorization = await this.authorize(
+            Transaction.reading(this.database),
+            scope,
+            caller,
+        );
+        await Promise.all(
+            [...groups.values()].map(async ({ object, scope: referenceScope, entries }) => {
+                // select the weakest presentation permission the type declares
+                const permissionName = object.permissions.includes(DESCRIBE)
+                    ? DESCRIBE
+                    : object.permissions.includes("read")
+                      ? "read"
+                      : undefined;
+                if (permissionName === undefined) {
+                    return;
+                }
+
+                // load matching rows in the referenced scope
+                const ids = [...new Set(entries.map((entry) => entry.id))];
+                const rows = await snapshot.read(object.table).findMany({
+                    where: { id: { in: ids } },
+                });
+                const scoped = rows.filter(
+                    (row) => !Object.hasOwn(row, "scope") || row["scope"] === referenceScope,
+                );
+                if (scoped.length === 0) {
+                    return;
+                }
+
+                // authorize and project onto presentation fields
+                const permitted = await authorization.filterAt(
+                    scoped,
+                    object.permission(permissionName),
+                    snapshot,
+                    referenceScope,
+                );
+                const byId = new Map(
+                    permitted.map((row) => [
+                        row["id"],
+                        Presentation.describe(object.presentation, JsonValue.object(row)),
+                    ]),
+                );
+                for (const { index, id } of entries) {
+                    results[index] = byId.get(id) ?? null;
+                }
+            }),
+        );
+
+        return results;
     }
 
     /** Authorize a caller for work this store serves: an unmoved scope, in its partition. */

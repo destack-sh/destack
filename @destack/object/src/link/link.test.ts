@@ -1,12 +1,25 @@
-import { principal } from "@destack/access";
+import { DESCRIBE, principal } from "@destack/access";
+import { TestAccess } from "@destack/access/test";
+import { TestDatabase } from "@destack/db/test";
+import { TaskGroup } from "@destack/environment";
 import { argument, plural, t } from "@destack/locale";
 import { schema } from "@destack/schema";
-import { Scope, Subject } from "@destack/sync";
-import { expect, test } from "@destack/test";
-import { defineObject, definePackage, field, link, Place, shareable } from "../index.ts";
+import { type ObjectReference, Scope, Subject } from "@destack/sync";
+import { expect, onTestFinished, test } from "@destack/test";
+import { DeviceReplica } from "../device/index.ts";
+import {
+    defineObject,
+    definePackage,
+    field,
+    link,
+    Place,
+    presentable,
+    RICH_TEXT,
+    shareable,
+} from "../index.ts";
 import objectPackage from "../package.ts";
-import { TestObjectStore, testIdentity } from "../test/index.ts";
-import { users } from "../../tests/fixture/user.ts";
+import { TestCaller, TestObjectStore, testIdentity } from "../test/index.ts";
+import { userContext, users } from "../../tests/fixture/user.ts";
 
 /** Notes, which tasks never link to. */
 const note = defineObject(
@@ -67,16 +80,16 @@ test("link and unlink tasks", async () => {
     });
     const ids = { design: design?.id ?? "", build: build?.id ?? "", ship: ship?.id ?? "" };
 
-    // design blocks build, twice, and build relates to ship
-    const blocks = () =>
+    // design relates to build, twice, and build relates to ship
+    const relate = () =>
         work.link.create({
             ...request(),
             ...from(ids.design),
-            kind: "blocks",
+            kind: "related",
             target: Subject.object(reference(ids.build)),
         });
-    await blocks();
-    await blocks();
+    await relate();
+    await relate();
     await work.link.create({
         ...request(),
         ...from(ids.build),
@@ -98,25 +111,62 @@ test("link and unlink tasks", async () => {
             (each) => `${titleOf.get(each.parent.id)} ${each.kind} ${titleOf.get(id)}`,
         );
     };
-    const blocking = await pointing(ids.build);
+    const buildBacklinks = await pointing(ids.build);
     const all = await work.link.findMany({ scope: scope });
     await work.link.unlink({
         ...request(),
         ...from(ids.design),
-        kind: "blocks",
+        kind: "related",
         target: Subject.object(reference(ids.build)),
     });
 
     expect({
-        blocking,
+        buildBacklinks,
         related: await pointing(ids.ship),
         count: all.length,
         unlinked: await pointing(ids.build),
     }).toEqual({
-        blocking: ["Design blocks Build"],
+        buildBacklinks: ["Design related Build"],
         related: ["Build related Ship"],
         count: 2,
         unlinked: [],
+    });
+});
+
+test("refuse derived link kinds on create and unlink", async () => {
+    // serve alice's space with a page mentioning an issue
+    await using objects = await TestObjectStore.open({
+        packages: [workspacePackage],
+        owners: [principal.user.reference(Scope.universe.id, users.alice)],
+    });
+    const client = objects.as(users.alice).client(workspacePackage);
+    const { scope } = objects;
+    const roadmap = await client.page.create({ scope, title: "Roadmap" });
+    const ticket = await client.issue.create({ scope, title: "Ship links" });
+    const target = Subject.object(issue.reference(scope, ticket.id));
+    const parent = {
+        packageId: page.policy.definition.packageId,
+        type: page.name,
+        id: roadmap.id,
+    };
+    await client.page.replace({
+        scope,
+        id: roadmap.id,
+        field: "body",
+        text: [{ node: { type: "mention", value: target } }],
+        run: "body-1",
+    });
+
+    // refuse creating derived kinds directly and unlinking an existing derived link
+    for (const kind of ["mentions", "embeds"] as const) {
+        await expect(client.link.create({ scope, parent, kind, target })).rejects.toMatchObject({
+            code: "BAD_REQUEST",
+        });
+    }
+    await expect(
+        client.link.unlink({ scope, parent, kind: "mentions", target }),
+    ).rejects.toMatchObject({
+        code: "BAD_REQUEST",
     });
 });
 
@@ -199,3 +249,326 @@ test("offer link actions", () => {
 function from(id: string) {
     return { parent: { packageId: task.policy.definition.packageId, type: task.name, id } };
 }
+
+/** Presentable pages with two rich-text fields for mention and embed tests. */
+const page = defineObject(
+    {
+        name: "page",
+        plural: "pages",
+        title: t`${plural(argument("count"), { one: "page", other: "pages" })}`,
+        scope: [principal.space],
+        fields: {
+            title: field.string(schema.string().min(1)),
+            summary: field.text(RICH_TEXT),
+            body: field.text(RICH_TEXT),
+        },
+        attachments: [link.attach({ by: "write" })],
+        traits: [shareable({}), presentable()],
+    },
+    (method) => ({ create: method.create(), update: method.update(), delete: method.delete() }),
+);
+
+/** Presentable issues that pages mention and embed. */
+const issue = defineObject(
+    {
+        name: "issue",
+        plural: "issues",
+        title: t`${plural(argument("count"), { one: "issue", other: "issues" })}`,
+        scope: [principal.space],
+        fields: { title: field.string(schema.string().min(1)) },
+        traits: [shareable({}), presentable()],
+    },
+    (method) => ({ create: method.create(), update: method.update(), delete: method.delete() }),
+);
+
+/** Pages and issues beside the platform's own types. */
+const workspacePackage = definePackage({
+    ...testIdentity,
+    objects: [...Object.values(objectPackage.objects), page, issue],
+});
+
+test("derive mention and embed links from text across fields and views", async () => {
+    // serve alice's space with a page, a sub-page and an issue
+    await using objects = await TestObjectStore.open({
+        packages: [workspacePackage],
+        owners: [principal.user.reference(Scope.universe.id, users.alice)],
+    });
+    const client = objects.as(users.alice).client(workspacePackage);
+    const { scope } = objects;
+    const roadmap = await client.page.create({ scope, title: "Roadmap" });
+    const subpage = await client.page.create({ scope, title: "Details" });
+    const ticket = await client.issue.create({ scope, title: "Ship links" });
+    const ticketReference = issue.reference(scope, ticket.id);
+    const subpageReference = page.reference(scope, subpage.id);
+    const personReference = principal.user.reference(Scope.universe.id, users.bob);
+
+    // mention the issue in both fields, mention a person, and embed the sub-page under two views
+    await client.page.replace({
+        scope,
+        id: roadmap.id,
+        field: "summary",
+        text: [{ node: { type: "mention", value: ticketReference } }],
+        run: "summary-1",
+    });
+    await client.page.replace({
+        scope,
+        id: roadmap.id,
+        field: "body",
+        text: [
+            { node: { type: "mention", value: ticketReference } },
+            { node: { type: "mention", value: personReference } },
+            {
+                node: {
+                    type: "embed",
+                    depth: 0,
+                    value: { object: subpageReference, view: "card" },
+                },
+            },
+            {
+                node: {
+                    type: "embed",
+                    depth: 0,
+                    value: { object: subpageReference, view: "table" },
+                },
+            },
+        ],
+        run: "body-1",
+    });
+
+    // read derived backlinks on the issue and sub-page, and confirm no link was created for the person
+    const readKinds = async (target: "issue" | "page", id: string) => {
+        const found =
+            target === "issue"
+                ? await client.issue.get({ scope, id }, { with: { backlinks: true } })
+                : await client.page.get({ scope, id }, { with: { backlinks: true } });
+
+        return schema
+            .array(Backlink)
+            .parse(Reflect.get(found, "backlinks"))
+            .map((each) => `${each.parent.id}:${each.kind}`);
+    };
+    const initial = {
+        issue: await readKinds("issue", ticket.id),
+        subpage: await readKinds("page", subpage.id),
+        total: (await client.link.findMany({ scope })).length,
+    };
+
+    // remove the body mention and one embed view: both links remain while another reference exists
+    await client.page.replace({
+        scope,
+        id: roadmap.id,
+        field: "body",
+        text: [
+            {
+                node: {
+                    type: "embed",
+                    depth: 0,
+                    value: { object: subpageReference, view: "card" },
+                },
+            },
+        ],
+        run: "body-2",
+    });
+    const afterPartial = {
+        issue: await readKinds("issue", ticket.id),
+        subpage: await readKinds("page", subpage.id),
+    };
+
+    // remove the remaining mention and embed: both derived links are deleted
+    await client.page.replace({
+        scope,
+        id: roadmap.id,
+        field: "summary",
+        text: [],
+        run: "summary-2",
+    });
+    await client.page.replace({
+        scope,
+        id: roadmap.id,
+        field: "body",
+        text: [],
+        run: "body-3",
+    });
+
+    expect({
+        initial,
+        afterPartial,
+        afterCleared: {
+            issue: await readKinds("issue", ticket.id),
+            subpage: await readKinds("page", subpage.id),
+        },
+    }).toEqual({
+        initial: {
+            issue: [`${roadmap.id}:mentions`],
+            subpage: [`${roadmap.id}:embeds`],
+            total: 2,
+        },
+        afterPartial: {
+            issue: [`${roadmap.id}:mentions`],
+            subpage: [`${roadmap.id}:embeds`],
+        },
+        afterCleared: {
+            issue: [],
+            subpage: [],
+        },
+    });
+});
+
+test("read backlinks and live foreign presentations through DESCRIBE", async () => {
+    // serve alice's space with a page mentioning an issue
+    await using objects = await TestObjectStore.open({
+        packages: [workspacePackage],
+        owners: [principal.user.reference(Scope.universe.id, users.alice)],
+    });
+    const alice = objects.as(users.alice).client(workspacePackage);
+    const { scope, store } = objects;
+    const roadmap = await alice.page.create({ scope, title: "Roadmap" });
+    const ticket = await alice.issue.create({ scope, title: "Ship links" });
+    const roadmapReference = page.reference(scope, roadmap.id);
+    const ticketReference = issue.reference(scope, ticket.id);
+    await alice.page.replace({
+        scope,
+        id: roadmap.id,
+        field: "body",
+        text: [{ node: { type: "mention", value: ticketReference } }],
+        run: "body-1",
+    });
+
+    // share the issue with Bob (not the page), so Bob can read the issue but not the mentioning page
+    await alice.relationship.create({
+        scope,
+        object: ticketReference,
+        relation: "viewer",
+        subject: principal.user.reference(Scope.universe.id, users.bob),
+    });
+
+    // grant a tasks frame read on issue and link, and only DESCRIBE on pages
+    const app = principal.client.reference(Scope.universe.id, "tasks-frame");
+    const grant = await new TestAccess(store.database, store.environment).replicateGrant(
+        principal.user.reference(Scope.universe.id, users.alice),
+        app,
+        [
+            { permission: issue.permission("read"), scope },
+            { permission: link.permission("read"), scope },
+            { permission: DESCRIBE, scope },
+        ],
+    );
+    const aliceFrame = userContext(users.alice, scope, {
+        environment: store.environment,
+        actors: [app],
+        grants: [grant],
+    }).access();
+    const bobFrame = userContext(users.bob, scope, {
+        environment: store.environment,
+    }).access();
+
+    // read the first yielded presentation snapshot from the stream
+    const presentOnce = async (
+        caller: typeof aliceFrame,
+        references: readonly ObjectReference[],
+    ) => {
+        const once = new AbortController();
+        try {
+            for await (const result of store.present(caller, scope, references, once.signal)) {
+                once.abort();
+
+                return result;
+            }
+        } finally {
+            once.abort();
+        }
+
+        return null;
+    };
+
+    // alice's DESCRIBE-only frame sees the backlink and presentation; Bob sees neither
+    const frame = new TestCaller(objects, users.alice, false, [app]);
+    const frameClient = frame.client(workspacePackage);
+    const bob = objects.as(users.bob).client(workspacePackage);
+    const frameIssue = await frameClient.issue.get(
+        { scope, id: ticket.id },
+        { with: { backlinks: true } },
+    );
+    const bobIssue = await bob.issue.get({ scope, id: ticket.id }, { with: { backlinks: true } });
+    const frameBacklinks = schema
+        .array(Backlink)
+        .parse(Reflect.get(frameIssue, "backlinks"))
+        .map((each) => `${each.parent.id}:${each.kind}`);
+    const bobBacklinks = schema
+        .array(Backlink)
+        .parse(Reflect.get(bobIssue, "backlinks"))
+        .map((each) => `${each.parent.id}:${each.kind}`);
+    const presented = {
+        alice: await presentOnce(aliceFrame, [roadmapReference, ticketReference]),
+        bob: await presentOnce(bobFrame, [roadmapReference]),
+    };
+
+    // replicate only issue and link on a device, and watch a local issue plus foreign page live
+    const deviceStorage = await TestDatabase.create(DeviceReplica.tables({ issue, link }), {
+        environment: store.environment,
+        dialect: "sqlite",
+        storage: "file",
+    });
+    await DeviceReplica.migrate(deviceStorage.database, scope, { issue, link });
+    const device = await DeviceReplica.open({
+        environment: store.environment,
+        database: deviceStorage.database,
+        objects: { issue, link },
+        scope,
+        caller: principal.user.reference(Scope.universe.id, users.alice),
+        remote: frame.connect(workspacePackage),
+    });
+    const tasks = new TaskGroup();
+    tasks.run((signal) => device.$push(signal));
+    tasks.run((signal) => device.$follow(signal));
+    onTestFinished(async () => {
+        await tasks.close();
+        await device.$close();
+        await deviceStorage.close();
+    });
+
+    // subscribe to the issue with backlinks and present its foreign page source live
+    const liveIssue = device.issue
+        .get({ id: ticket.id }, { with: { backlinks: true } })
+        .subscribe();
+    await liveIssue.ready;
+    const shown = device.$present([ticketReference, roadmapReference]);
+    const stop = new AbortController();
+    onTestFinished(() => stop.abort());
+    const watched = shown.watch(stop.signal);
+    const first = await watched.next();
+    await alice.page.update({ scope, id: roadmap.id, title: "Q4 Roadmap" });
+    const renamed = await watched.next();
+
+    // deleting the page cascades its derived mention link
+    await alice.page.delete({ scope, id: roadmap.id });
+    const afterDelete = await alice.link.findMany({ scope });
+
+    expect({
+        frameBacklinks,
+        bobBacklinks,
+        presented,
+        first: first.done === true ? null : first.value.value,
+        renamed: renamed.done === true ? null : renamed.value.value,
+        afterDeleteCount: afterDelete.length,
+    }).toEqual({
+        frameBacklinks: [`${roadmap.id}:mentions`],
+        bobBacklinks: [],
+        presented: {
+            alice: [
+                { id: roadmap.id, title: "Roadmap", icon: null, color: null },
+                { id: ticket.id, title: "Ship links", icon: null, color: null },
+            ],
+            bob: [null],
+        },
+        first: [
+            { id: ticket.id, title: "Ship links", icon: null, color: null },
+            { id: roadmap.id, title: "Roadmap", icon: null, color: null },
+        ],
+        renamed: [
+            { id: ticket.id, title: "Ship links", icon: null, color: null },
+            { id: roadmap.id, title: "Q4 Roadmap", icon: null, color: null },
+        ],
+        afterDeleteCount: 0,
+    });
+});

@@ -1,7 +1,8 @@
 import { Moment } from "@destack/db";
 import type { Environment } from "@destack/environment";
 import { type JsonObject, JsonValue, present } from "@destack/schema";
-import type { ObjectTypeReference, Subject } from "@destack/sync";
+import type { ObjectReference, ObjectTypeReference, Subject } from "@destack/sync";
+import type { PresentResult } from "../replica/replica.ts";
 import type { Action } from "../declare/action.ts";
 import type { ActionArguments } from "../declare/call.ts";
 import type { ActionContext } from "../declare/template.ts";
@@ -61,6 +62,8 @@ export interface ObjectReplica<
     readonly $context: () => ActionContext;
     /** Search the objects of some types live, the best and newest first. */
     readonly $search: (text: string, options: SearchOptions) => Subscription<SearchResult>;
+    /** Present objects by reference live, projecting local types and streaming foreign ones. */
+    readonly $present?: (references: readonly ObjectReference[]) => Subscription<PresentResult>;
     /** Follow one text field of an object as an editor edits it. */
     readonly $text: (object: ObjectType, id: string, field: string) => TextDocument;
     /** Read a scope and the scopes above it, nearest first, from the replica's access rows. */

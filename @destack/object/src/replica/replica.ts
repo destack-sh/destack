@@ -287,6 +287,24 @@ export const ApplyResult = schema.object({
 /** The position a target's replica reached once it applied pushed pages. */
 export type ApplyResult = schema.Infer<typeof ApplyResult>;
 
+/** The most object references one present request reads at once. */
+export const PRESENT_LIMIT = 500;
+
+/** The input of a presentation lookup: the scope and the object references in order. */
+export const PresentRequest = schema.object({
+    /** The scope in which to authorize and present the references. */
+    scope: schema.string().min(1),
+    /** The object references to present, in order. */
+    references: schema.array(ObjectReference).max(PRESENT_LIMIT),
+});
+/** The input of a presentation lookup: the scope and the object references in order. */
+export type PresentRequest = schema.Infer<typeof PresentRequest>;
+
+/** The output of a presentation lookup: one presentation object or null per requested reference. */
+export const PresentResult = schema.array(schema.record(schema.string(), schema.json()).nullable());
+/** The output of a presentation lookup: one presentation object or null per requested reference. */
+export type PresentResult = schema.Infer<typeof PresentResult>;
+
 /** The procedures a client replica or a database replicating the served one uses. */
 export const objectStoreProcedures = {
     push: Procedure.of({
@@ -527,6 +545,14 @@ export const objectStoreProcedures = {
     })
         .input(SearchRequest)
         .output(SearchResult),
+    present: Procedure.of({
+        package: DEFINING_PACKAGE,
+        authentication: "public",
+        permission: "rows",
+        audit: false,
+    })
+        .input(PresentRequest)
+        .output(eventIterator(PresentResult)),
 };
 
 /** The procedures a client replica or a database replicating the served one uses. */

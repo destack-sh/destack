@@ -88,7 +88,9 @@ import {
     ObjectQueryInput,
     QUERIES_PUBLICATION,
     type ObjectPublication,
+    type PresentResult,
 } from "../replica/replica.ts";
+import { Presentation } from "../trait/presentable.ts";
 import { ObjectKey, ObjectType, type PermissionOf } from "../object/object.ts";
 
 import type { FindResult } from "../query/item.ts";
@@ -1653,6 +1655,214 @@ export class DeviceReplica<
 
         // merge full-space server search_document hits with instant local/predicted hits
         return this.#hybridSearch(local, text, options);
+    }
+
+    /** Present objects by reference live, projecting local types and streaming foreign ones. */
+    $present(references: readonly ObjectReference[]): Subscription<PresentResult> {
+        // partition references into locally replicated types and foreign types
+        const localEntries: {
+            readonly index: number;
+            readonly object: ObjectType;
+            readonly reference: ObjectReference;
+        }[] = [];
+        const foreignEntries: {
+            readonly index: number;
+            readonly reference: ObjectReference;
+        }[] = [];
+        for (const [index, reference] of references.entries()) {
+            const object = this.$objects.value.find(
+                (type) =>
+                    type.typeReference.packageId === reference.packageId &&
+                    type.typeReference.type === reference.type,
+            );
+            if (object !== undefined) {
+                localEntries.push({ index, object, reference });
+            } else {
+                foreignEntries.push({ index, reference });
+            }
+        }
+
+        // combine local and foreign presentations in input order
+        const merge = (
+            local: ReadonlyMap<number, Record<string, JsonValue> | null>,
+            foreign: PresentResult,
+        ): PresentResult => {
+            // place each entry at its input index
+            const result: (Record<string, JsonValue> | null)[] = references.map(() => null);
+            for (const [index, value] of local) {
+                result[index] = value;
+            }
+            for (const [position, entry] of foreignEntries.entries()) {
+                result[entry.index] = foreign[position] ?? null;
+            }
+
+            return result;
+        };
+
+        // build the live subscription, deriving read() from the first yielded value
+        const database = this.$database;
+        const remote = this.#remote;
+        const connections = this.#connections;
+        const foreignRequest = {
+            scope: this.$scope,
+            references: foreignEntries.map((entry) => entry.reference),
+        };
+        const localTables = [...new Set(localEntries.map((entry) => entry.object.table))];
+        const localTableNames = localTables.map((table) => table[TABLE].sqlName);
+        const closing = new AbortController();
+        let latest: { readonly value: PresentResult; readonly position: LogPosition } | undefined;
+        const watch = async function* (
+            this: DeviceReplica<Objects>,
+            signal: AbortSignal,
+        ): AsyncGenerator<{ readonly value: PresentResult; readonly position: LogPosition }> {
+            // initialize local and foreign state
+            const stopped = AbortSignal.any([signal, closing.signal]);
+            let localState = await this.#presentLocal(localEntries);
+            let foreignState: PresentResult = foreignEntries.map(() => null);
+            const notify = new Notify();
+            const tasks = new TaskGroup(stopped);
+
+            // watch local replica tables for changes
+            if (localTables.length > 0) {
+                tasks.run(async (watching) => {
+                    while (!watching.aborted) {
+                        const { generation } = database.state.commits;
+                        await database.log.waitUntil(
+                            async (written) => localTableNames.some((name) => written.has(name)),
+                            watching,
+                            { generation, tables: localTables },
+                        );
+                        localState = await this.#presentLocal(localEntries);
+                        notify.notify();
+                    }
+                });
+            }
+
+            // stream foreign presentations live from the remote when available
+            let foreignReady = Promise.resolve();
+            if (
+                foreignEntries.length > 0 &&
+                remote.present !== undefined &&
+                connections.connection.value.status !== "offline"
+            ) {
+                const first = Promise.withResolvers<void>();
+                foreignReady = first.promise;
+                tasks.run(async (watching) => {
+                    try {
+                        const stream = remote.present?.(foreignRequest, watching);
+                        if (stream === undefined) {
+                            first.resolve();
+
+                            return;
+                        }
+                        for await (const next of stream) {
+                            foreignState = next;
+                            first.resolve();
+                            notify.notify();
+                        }
+                        first.resolve();
+                    } catch (error) {
+                        if (watching.aborted) {
+                            first.resolve();
+                        } else {
+                            first.reject(error);
+                            throw error;
+                        }
+                    }
+                });
+            }
+
+            // yield initial combined state once ready, then each subsequent change
+            try {
+                await foreignReady;
+                let last: string | undefined;
+                while (!stopped.aborted) {
+                    const changed = notify.signal;
+                    const value = merge(localState, foreignState);
+                    const encoded = canonicalize(value);
+                    if (encoded !== last) {
+                        last = encoded;
+                        const position = await database.log.position();
+                        latest = { value, position };
+                        yield latest;
+                    }
+                    await waitAborted(AbortSignal.any([stopped, changed]));
+                }
+                stopped.throwIfAborted();
+            } finally {
+                await tasks.close();
+            }
+        }.bind(this);
+        const read = async (): Promise<PresentResult> => {
+            // take the first value from the live watch and stop it immediately
+            const once = new AbortController();
+            try {
+                for await (const entry of watch(once.signal)) {
+                    once.abort();
+
+                    return entry.value;
+                }
+            } finally {
+                once.abort();
+            }
+
+            return references.map(() => null);
+        };
+
+        return {
+            ready: this.$ready,
+            read,
+            latest: () => latest,
+            watch,
+            close: async () => {
+                closing.abort();
+            },
+        };
+    }
+
+    /** Project locally replicated object references onto their presentation fields. */
+    async #presentLocal(
+        entries: readonly {
+            readonly index: number;
+            readonly object: ObjectType;
+            readonly reference: ObjectReference;
+        }[],
+    ): Promise<Map<number, Record<string, JsonValue> | null>> {
+        // group local references by object type
+        const presented = new Map<number, Record<string, JsonValue> | null>();
+        if (entries.length === 0) {
+            return presented;
+        }
+        const byType = new Map<
+            ObjectType,
+            { readonly index: number; readonly reference: ObjectReference }[]
+        >();
+        for (const entry of entries) {
+            byType.set(entry.object, [...(byType.get(entry.object) ?? []), entry]);
+        }
+
+        // load each local table once and project matched rows
+        const snapshot = this.$database.snapshot();
+        await Promise.all(
+            [...byType.entries()].map(async ([object, grouped]) => {
+                // query matched rows by identifier
+                const ids = [...new Set(grouped.map((entry) => entry.reference.id))];
+                const rows = await snapshot.read(object.table).findMany({
+                    where: { id: { in: ids } },
+                });
+                const byId = new Map(
+                    rows.map((row) => [
+                        row["id"],
+                        Presentation.describe(object.presentation, JsonValue.object(row)),
+                    ]),
+                );
+                for (const { index, reference } of grouped) {
+                    presented.set(index, byId.get(reference.id) ?? null);
+                }
+            }),
+        );
+
+        return presented;
     }
 
     /** Run the local live search subscription with optional typo correction. */
