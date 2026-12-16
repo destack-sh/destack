@@ -1,7 +1,7 @@
 import { principal, relation, through } from "@destack/access";
 import { space } from "@destack/account/object";
 import { argument, plural, t } from "@destack/locale";
-import { revision, defineObject, field, nested, tracked } from "@destack/object";
+import { defineObject, field, nested, tracked } from "@destack/object";
 import { schema } from "@destack/schema";
 
 /** Binders their owner reads, keeping no history of who owns them. */
@@ -32,5 +32,5 @@ export const sheet = defineObject({
     access: {
         permissions: { read: through("parent", "read") },
     },
-    traits: [nested({ in: binder, add: "read" }), tracked({ by: "read", revision })],
+    traits: [nested({ in: binder, add: "read" }), tracked({ by: "read" })],
 });

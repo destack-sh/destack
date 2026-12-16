@@ -1,25 +1,41 @@
 import { space } from "@destack/account/object";
-import { principal, relation, union } from "@destack/access";
+import { principal, relation, through, union } from "@destack/access";
 import { argument, plural, t } from "@destack/locale";
-import { notice, announcement, subscription } from "@destack/notification/object";
-import { defineNotification } from "@destack/notification/declare";
-import { defineObject, field } from "@destack/object";
+import { defineObject, field, nested, RICH_TEXT, tracked } from "@destack/object";
 import { schema } from "@destack/schema";
-import { Subject } from "@destack/sync";
 import { shareable } from "@destack/object";
 
-/** Someone mentions the recipient on a card. */
-export const mention = defineNotification({
-    name: "mention",
-    title: t`Mentions`,
-    description: t`Someone mentions you on a card.`,
-    payload: schema.object({ text: schema.string() }),
-    interruption: "active",
-    content: { title: t`Mentioned`, body: t`${argument("text")}` },
-    summary: t`${plural(argument("count"), { one: "# mention", other: "# mentions" })}`,
-});
+/** Remarks on cards, whose mentions notify the people they name. */
+export const remark = defineObject(
+    {
+        name: "remark",
+        plural: "remarks",
+        title: t`${plural(argument("count"), { one: "remark", other: "remarks" })}`,
+        scope: space,
+        fields: {
+            /** The principal who wrote the remark. */
+            author: field.subject().caller(),
+            /** The text, with its mentions. */
+            body: field.text(RICH_TEXT),
+        },
+        access: {
+            permissions: { read: through("parent", "read"), remark: through("parent", "remark") },
+        },
+        traits: [
+            tracked({ by: "read" }),
+            nested({
+                in: "any",
+                add: "remark",
+            }),
+        ],
+    },
+    (method) => ({
+        create: method.create({ permission: "remark", fields: ["body"] }),
+        update: method.update({ permission: "remark", fields: [] }),
+    }),
+);
 
-/** Cards their owner shares with viewers, mentioning people in remarks. */
+/** Cards their owner shares with viewers, who remark on them. */
 export const card = defineObject(
     {
         name: "card",
@@ -32,11 +48,7 @@ export const card = defineObject(
             /** The title. */
             title: field.string(schema.string().min(1)),
         },
-        attachments: [
-            notice.attach({ by: "read" }),
-            announcement.attach({ by: "read" }),
-            subscription.attach({ by: "read" }),
-        ],
+        attachments: [remark.attach({ by: "read" })],
         access: {
             relations: { viewer: { subjects: [principal.user] } },
             permissions: {
@@ -44,33 +56,24 @@ export const card = defineObject(
                 manage: relation("owner"),
             },
         },
-        traits: [shareable({ by: "manage" })],
+        traits: [shareable({ by: "manage" }), tracked({ by: "read" })],
     },
     (method) => ({
         create: method.create({ permission: "manage", fields: ["title"] }),
-        remark: method.mutation({
-            title: t`Remark`,
-            permission: "read",
-            input: schema.object({ text: schema.string(), mentions: schema.array(Subject) }),
-        }),
     }),
 );
 
-/** The cards, notifying the people a remark mentions. */
-export const cards = card.implement({
+/** The remarks, whose code runs in the board's sandbox. */
+export const remarks = remark.implement({
     methods: {
-        remark: async (call) => {
-            // notify the people the remark mentions
-            await call.mutate(call.caller, [
-                mention.call({
-                    source: call.reference(),
-                    recipients: call.input.mentions,
-                    reason: "mention",
-                    payload: { text: call.input.text },
-                }),
-            ]);
+        create: async (call, next) => {
+            // refuse an empty remark
+            const body = call.input["body"];
+            if (!Array.isArray(body) || body.length === 0) {
+                throw new TypeError("cannot remark: the body is empty");
+            }
 
-            return call.target;
+            return next();
         },
     },
 });

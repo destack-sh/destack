@@ -47,6 +47,7 @@ import { notice } from "@destack/notification/object";
 import * as stackObject from "@destack/installation/object";
 import { ObjectCollection } from "@destack/object/client";
 import boardPackage from "@example/mention/package";
+import { card } from "@example/mention/object";
 import { HOME, TestWorld } from "../test/world.ts";
 import * as scenarios from "../scenario/home.ts";
 
@@ -532,11 +533,10 @@ test("project mentions across computers", async () => {
         relation: "viewer",
         subject: recipient,
     });
-    await client.card.remark({
+    await client.remark.create({
         spaceId,
-        id: created.id,
-        text: "a question for you",
-        mentions: [recipient],
+        parent: card.reference(spaceId, created.id),
+        body: [{ node: { type: "mention", value: recipient } }, { text: " a question for you" }],
     });
 
     // read the owner's notifications from the board's space once one arrives in the home's inbox
@@ -546,7 +546,9 @@ test("project mentions across computers", async () => {
             .filter((row) => row.recipientId === recipient.id && row.scope === spaceId)
             .map((row) => [row.content.body, row.content.title, row.summary]);
     await home.waitUntil(notifications, async () => (await read()).length === 1);
-    expect(await read()).toEqual([["⁨a question for you⁩", "Mentioned", "1 mention"]]);
+    expect(await read()).toEqual([
+        ["@owner@example.test a question for you", "Mentioned in ⁨⁨Remark⁩ on ⁨Launch⁩⁩", "1 mention"],
+    ]);
 });
 
 test("follow the profile of each person who grants into a space", async () => {
