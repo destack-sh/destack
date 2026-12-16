@@ -9,7 +9,7 @@ import { first, note, open, replicate, tag, START } from "../test/fixture.ts";
 import type { Call, Mutation } from "../call/index.ts";
 import { Prediction } from "./prediction.ts";
 import { mutation, predictionTables, type Refusal } from "./table.ts";
-import { schema, found, zip } from "@destack/schema";
+import { schema, found, nth, zip } from "@destack/schema";
 import { testSimulation } from "@destack/test/world";
 
 /** The release the calls were made against. */
@@ -74,7 +74,7 @@ function noteCall(key: string, title = key): Call {
 function page(
     sequence: number,
     rows: readonly { readonly id: string; readonly title: string }[],
-    options: { readonly reset?: boolean } = {},
+    options: { readonly reset?: boolean; readonly mutations?: readonly string[] } = {},
 ): Page {
     return {
         reset: options.reset ?? false,
@@ -84,6 +84,7 @@ function page(
             operation: "insert" as const,
             row: note[TABLE].encode({ ...first, ...row }),
         })),
+        ...(options.mutations === undefined ? {} : { mutations: [...options.mutations] }),
         position: { log: LOG, epoch: EPOCH, sequence },
     };
 }
@@ -109,8 +110,7 @@ async function pushed(
     );
     await client.transaction(async (transaction) => {
         await prediction.reject(transaction, IDS[1], FORBIDDEN);
-        await transaction.log.asReplica(() => prediction.revert(transaction));
-        await prediction.replay(transaction);
+        await prediction.rebase(transaction, async () => {});
     });
 }
 
@@ -131,7 +131,7 @@ test("rebase predicted mutations", async () => {
     // predict three notes
     for (const [id, created] of zip(IDS, NOTES)) {
         const input = { id: created, title: "Local" };
-        await prediction.add(client, id, "tab-1", async (transaction) => {
+        await prediction.predict(client, id, "tab-1", async (transaction) => {
             const calls = [
                 { type: NOTE_TYPE, method: "create", release: RELEASE, edition: 1, input },
             ];
@@ -219,7 +219,7 @@ test("keep a prediction until every replica of its tables reflects it", async ()
 
     // predict a note, executed at sequence 2
     const input = { id: "a", title: "Local" };
-    await prediction.add(client, IDS[0], "tab-1", async (transaction) => {
+    await prediction.predict(client, IDS[0], "tab-1", async (transaction) => {
         const calls = [{ type: NOTE_TYPE, method: "create", release: RELEASE, edition: 1, input }];
         await predict(transaction, { id: IDS[0], calls });
 
@@ -269,7 +269,7 @@ test("drop a prediction past a replica of its tables on another log", async () =
 
     // predict a note, executed at sequence 2 of the first log
     const input = { id: "a", title: "Local" };
-    await prediction.add(client, IDS[0], "tab-1", async (transaction) => {
+    await prediction.predict(client, IDS[0], "tab-1", async (transaction) => {
         const calls = [{ type: NOTE_TYPE, method: "create", release: RELEASE, edition: 1, input }];
         await predict(transaction, { id: IDS[0], calls });
 
@@ -314,7 +314,7 @@ test("drop emptied groups", async () => {
     );
 
     // predict a retitle moving the group's only row
-    await prediction.add(client, IDS[0], "tab-1", async (transaction) => {
+    await prediction.predict(client, IDS[0], "tab-1", async (transaction) => {
         await transaction.update(note).set({ title: "Local" }).where(eq(note.id, "a"));
 
         return {
@@ -347,7 +347,7 @@ test("push unfollowed logs again", async () => {
     const notes = new Replica({ name: "notes", scope: "inbox", tables: [note] });
     await replicate(notes, client, [page(1, [], { reset: true })], prediction);
     for (const [id, created] of zip(IDS, NOTES)) {
-        await prediction.add(client, id, "tab-1", async (transaction) => {
+        await prediction.predict(client, id, "tab-1", async (transaction) => {
             const input = { id: created, title: "Local" };
             const calls = [
                 { type: NOTE_TYPE, method: "create", release: RELEASE, edition: 1, input },
@@ -409,7 +409,7 @@ test("compose into queued mutations", async () => {
 
     // create a note, then retitle it by composing into its creation, from a tab
     const write = (id: string, origin: string, key: string, title: string) =>
-        prediction.add(client, id, origin, async (transaction, latest) => {
+        prediction.predict(client, id, origin, async (transaction, latest) => {
             offered.push(latest?.id);
 
             // retitle a note the latest mutation creates
@@ -433,8 +433,7 @@ test("compose into queued mutations", async () => {
 
     // predict the composed calls again the same way
     await client.transaction(async (transaction) => {
-        await transaction.log.asReplica(() => prediction.revert(transaction));
-        await prediction.replay(transaction);
+        await prediction.rebase(transaction, async () => {});
     });
     expect(await titles()).toEqual([["a", "two"]]);
 
@@ -461,7 +460,7 @@ test("read and count pending mutations", async () => {
     const notes = new Replica({ name: "notes", scope: "inbox", tables: [note] });
     await replicate(notes, client, [page(1, [], { reset: true })], prediction);
     const add = (id: string, key: string) =>
-        prediction.add(client, id, "tab-1", async (transaction) => {
+        prediction.predict(client, id, "tab-1", async (transaction) => {
             const calls = [
                 {
                     type: NOTE_TYPE,
@@ -522,7 +521,7 @@ test("predict branch edits", async () => {
     const notes = new Replica({ name: "notes", scope: "inbox", tables: [note, tag] });
     await replicate(notes, client, [page(1, [], { reset: true })], prediction);
     const add = (id: string, key: string, isMainLine?: boolean) =>
-        prediction.add(
+        prediction.predict(
             client,
             id,
             "tab-1",
@@ -581,5 +580,208 @@ test("predict branch edits", async () => {
             { id: IDS[1], origin: "tab-1", calls: [noteCall("c")], branch: "branch-1" },
             { id: IDS[2], origin: "tab-1", calls: [noteCall("n")] },
         ],
+    });
+});
+
+test("confirm a hundred creates in place without re-predicting", async () => {
+    // set up a replica with a prediction tracking re-predict invocations
+    const simulation = testSimulation({ seed: 1, start: START });
+    const client = await open({
+        simulation,
+        tables: [note, ...replicaTables, ...predictionTables],
+    });
+    let repredicted = 0;
+    const prediction = predicting([note], async (transaction, predicted) => {
+        repredicted += 1;
+        await predict(transaction, predicted);
+    });
+    const notes = new Replica({ name: "notes", scope: "inbox", tables: [note] });
+    await replicate(notes, client, [page(1, [], { reset: true })], prediction);
+
+    // predict a hundred creates, then confirm each from its server page before push answers arrive
+    const count = 100;
+    const ids = Array.from(
+        { length: count },
+        (_, index) => `01996ab0-0000-7000-8000-${String(index + 1).padStart(12, "0")}`,
+    );
+    for (const [index, id] of ids.entries()) {
+        const key = `n${String(index).padStart(3, "0")}`;
+        await prediction.predict(client, id, "tab-1", async (transaction) => {
+            await predict(transaction, { id, calls: [noteCall(key)] });
+
+            return { kind: "add", calls: [noteCall(key)], result: undefined };
+        });
+    }
+    const confirmedOrigins: ReadonlyMap<string, readonly string[]>[] = [];
+    for (const [index, id] of ids.entries()) {
+        const key = `n${String(index).padStart(3, "0")}`;
+        const serverPage = page(index + 2, [{ id: key, title: key }], { mutations: [id] });
+        const applied = notes.apply(client, [serverPage], {
+            prediction,
+            confirmed: (origins) => confirmedOrigins.push(origins),
+        });
+        while ((await applied.next()).done !== true) {
+            // apply each page
+        }
+    }
+
+    // verify zero re-predictions, late acknowledge is a no-op, and relay origins were notified
+    await client.transaction((transaction) =>
+        prediction.acknowledge(transaction, nth(ids, 0), { log: LOG, epoch: EPOCH, sequence: 2 }),
+    );
+    const rows = await client.select({ id: note.id }).from(note);
+    expect({
+        repredicted,
+        rows: rows.length,
+        pending: await prediction.pending(client),
+        layers: await prediction.layers(client),
+        relayed: confirmedOrigins.length,
+    }).toEqual({
+        repredicted: 0,
+        rows: count,
+        pending: [],
+        layers: [],
+        relayed: count,
+    });
+});
+
+test("rebase diverged pages and keep cross-replica rows while another replica lags", async () => {
+    // set up two replicas covering separate tables
+    const simulation = testSimulation({ seed: 1, start: START });
+    const client = await open({
+        simulation,
+        tables: [note, tag, ...replicaTables, ...predictionTables],
+    });
+    let repredicted = 0;
+    const prediction = new Prediction({
+        tables: [note, tag],
+        predict: async (transaction, predicted) => {
+            repredicted += 1;
+            for (const call of predicted.calls) {
+                const { id, title } = NoteInput.parse(call.input);
+                await transaction.insert(note).values({ ...first, id, title });
+                if (id === "cross") {
+                    await transaction
+                        .insert(tag)
+                        .values({ id: "t-cross", scope: "inbox", name: title });
+                }
+            }
+        },
+        reads: () => [note[TABLE].sqlName, tag[TABLE].sqlName],
+    });
+    const notes = new Replica({ name: "notes", scope: "inbox", tables: [note] });
+    const tags = new Replica({ name: "tags", scope: "inbox", tables: [tag] });
+    await replicate(notes, client, [page(1, [], { reset: true })], prediction);
+    await replicate(
+        tags,
+        client,
+        [
+            {
+                reset: true,
+                complete: true,
+                changes: [],
+                position: { log: LOG, epoch: EPOCH, sequence: 1 },
+            },
+        ],
+        prediction,
+    );
+
+    // predict a diverged mutation and a cross-replica mutation above it
+    for (const [id, key] of [
+        [IDS[0], "div"],
+        [IDS[1], "cross"],
+    ] as const) {
+        await prediction.predict(client, id, "tab-1", async (transaction) => {
+            await transaction.insert(note).values({ ...first, id: key, title: key });
+            if (key === "cross") {
+                await transaction.insert(tag).values({ id: "t-cross", scope: "inbox", name: key });
+            }
+
+            return { kind: "add", calls: [noteCall(key)], result: undefined };
+        });
+    }
+
+    // deliver a diverged server row for the first mutation: must rebase to the server title
+    await replicate(
+        notes,
+        client,
+        [page(2, [{ id: "div", title: "server-div" }], { mutations: [IDS[0]] })],
+        prediction,
+    );
+    const afterDiverged = {
+        notes: await client
+            .select({ id: note.id, title: note.title })
+            .from(note)
+            .orderBy(asc(note.id)),
+        repredicted,
+    };
+
+    // deliver only the note part of the cross-replica mutation while tags replica lags at seq 1
+    repredicted = 0;
+    await replicate(
+        notes,
+        client,
+        [page(3, [{ id: "cross", title: "cross" }], { mutations: [IDS[1]] })],
+        prediction,
+    );
+    const whileLagging = {
+        tags: await client.select({ id: tag.id }).from(tag),
+        layers: await prediction.layers(client),
+        repredicted,
+    };
+
+    // deliver an unrelated note update: must not re-run predict on cross
+    await replicate(notes, client, [page(4, [{ id: "other", title: "other" }])], prediction);
+    const afterUnrelated = {
+        tags: await client.select({ id: tag.id }).from(tag),
+        repredicted,
+    };
+
+    // catch up the tags replica to seq 3: cross-replica mutation now drops completely
+    await replicate(
+        tags,
+        client,
+        [
+            {
+                reset: false,
+                complete: true,
+                changes: [
+                    {
+                        table: tag[TABLE].sqlName,
+                        operation: "insert",
+                        row: tag[TABLE].encode({ id: "t-cross", scope: "inbox", name: "cross" }),
+                    },
+                ],
+                mutations: [IDS[1]],
+                position: { log: LOG, epoch: EPOCH, sequence: 3 },
+            },
+        ],
+        prediction,
+    );
+    expect({
+        afterDiverged,
+        whileLagging,
+        afterUnrelated,
+        pending: await prediction.pending(client),
+        layers: await prediction.layers(client),
+    }).toEqual({
+        afterDiverged: {
+            notes: [
+                { id: "cross", title: "cross" },
+                { id: "div", title: "server-div" },
+            ],
+            repredicted: 1,
+        },
+        whileLagging: {
+            tags: [{ id: "t-cross" }],
+            layers: [[tag[TABLE].sqlName]],
+            repredicted: 0,
+        },
+        afterUnrelated: {
+            tags: [{ id: "t-cross" }],
+            repredicted: 0,
+        },
+        pending: [],
+        layers: [],
     });
 });

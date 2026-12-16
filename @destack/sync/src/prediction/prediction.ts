@@ -15,15 +15,17 @@ import {
     TABLE,
     type SQL,
     Table,
+    Key,
     type LogPosition,
     type LogId,
     Change,
 } from "@destack/db";
 import { type DatabaseConnection, ChangeSet, type RowChange } from "@destack/db/database";
-import { present, schema } from "@destack/schema";
+import { JsonValue, present, schema } from "@destack/schema";
 import { Failure } from "@destack/error";
 import { TelemetryScope } from "@destack/telemetry";
 import { Call, type Mutation } from "../call/index.ts";
+import type { Page } from "../query/page.ts";
 import { mutation, layer, checkout, MUTATION_STATES, type Refusal } from "./table.ts";
 
 /** A layer's predicted rows before and after, as its JSON text has them. */
@@ -79,6 +81,25 @@ type Layer =
           readonly branch: string;
       };
 
+/** The outcome of confirming a server page against active prediction layers. */
+export type Confirmation =
+    | {
+          /** The page confirmed in place without reverting or re-predicting. */
+          readonly kind: "confirmed";
+          /** The mutation identifiers dropped or narrowed in place. */
+          readonly ids: readonly string[];
+          /** The located mutation identifiers grouped by origin, for relays to forward. */
+          readonly origins: ReadonlyMap<string, readonly string[]>;
+      }
+    | {
+          /** The page could not confirm in place; the caller must rebase over it. */
+          readonly kind: "rebase";
+          /** Why in-place confirmation did not apply. */
+          readonly reason: "diverged" | "read";
+          /** The located mutation identifiers grouped by origin, for relays to forward. */
+          readonly origins: ReadonlyMap<string, readonly string[]>;
+      };
+
 /** A prediction's calls: a new mutation's, or the latest mutation's calls composed with it. */
 export type Predicted<Result> = {
     /** Whether the calls queue as a new mutation or replace the latest mutation's. */
@@ -127,7 +148,7 @@ export class Prediction {
     }
 
     /** Predict calls on the checked-out branch or main line, queued or composed into the latest. */
-    async add<Result>(
+    async predict<Result>(
         database: DatabaseConnection,
         id: string,
         origin: string,
@@ -288,13 +309,13 @@ export class Prediction {
     async checkout(database: DatabaseConnection, branch: string | undefined): Promise<void> {
         await database.transaction(
             async (transaction) => {
-                // revert, switch the branch shown, and predict again
-                await transaction.log.asReplica(() => this.revert(transaction));
-                await transaction.delete(checkout);
-                if (branch !== undefined) {
-                    await transaction.insert(checkout).values({ id: 1, branch });
-                }
-                await this.replay(transaction);
+                // rebase over the switched branch
+                await this.rebase(transaction, async () => {
+                    await transaction.delete(checkout);
+                    if (branch !== undefined) {
+                        await transaction.insert(checkout).values({ id: 1, branch });
+                    }
+                });
             },
             { constraints: "deferred" },
         );
@@ -366,15 +387,343 @@ export class Prediction {
         return { tables, changes };
     }
 
-    /** Revert every layer, latest first, in a transaction deferring its constraints. */
-    async revert(transaction: DatabaseConnection): Promise<void> {
-        await this.#revertFrom(transaction, 1);
+    /** Confirm an incremental page in place when it repeats bottom layers, else ask to rebase. */
+    async confirm(
+        transaction: DatabaseConnection,
+        page: Page,
+        tables: readonly Table[],
+        home: LogPosition,
+    ): Promise<Confirmation> {
+        // read active layers in apply order first
+        const listedIds = page.mutations ?? [];
+        const active = await transaction
+            .select({
+                key: layer.key,
+                position: layer.position,
+                changes: layer.changes,
+                tables: layer.tables,
+            })
+            .from(layer)
+            .orderBy(asc(layer.position));
+
+        // read and locate page-listed and active-layer mutations in one query
+        const lookupIds =
+            active.length === 0
+                ? [...listedIds]
+                : [...new Set([...listedIds, ...active.map((entry) => entry.key)])];
+        const origins = new Map<string, string[]>();
+        const byId = new Map<
+            string,
+            {
+                readonly id: string;
+                readonly origin: string;
+                readonly state: (typeof MUTATION_STATES)[number];
+                readonly log: string | null;
+                readonly epoch: string | null;
+                readonly sequence: number | null;
+            }
+        >();
+        const listed = new Set(listedIds);
+        if (lookupIds.length > 0) {
+            const mutationRows = await transaction
+                .select({
+                    id: mutation.id,
+                    origin: mutation.origin,
+                    state: mutation.state,
+                    log: mutation.log,
+                    epoch: mutation.epoch,
+                    sequence: mutation.sequence,
+                })
+                .from(mutation)
+                .where(inArray(mutation.id, lookupIds));
+            const unlocated: string[] = [];
+            for (const row of mutationRows) {
+                byId.set(row.id, row);
+                if (listed.has(row.id)) {
+                    const list = origins.get(row.origin) ?? [];
+                    list.push(row.id);
+                    origins.set(row.origin, list);
+                    if (row.state === "queued" || row.state === "sent") {
+                        unlocated.push(row.id);
+                    }
+                }
+            }
+            if (unlocated.length > 0) {
+                await transaction
+                    .update(mutation)
+                    .set({
+                        state: "executed",
+                        log: home.log,
+                        epoch: home.epoch,
+                        sequence: home.sequence,
+                    })
+                    .where(inArray(mutation.id, unlocated));
+            }
+        }
+        if (active.length === 0) {
+            return { kind: "confirmed", ids: [], origins };
+        }
+
+        // decode incoming server changes for replicated tables, keeping encoded JSON for exact comparison
+        const tableByName = new Map(tables.map((table) => [table[TABLE].sqlName, table]));
+        const incoming = new Map<
+            string,
+            {
+                readonly table: Table;
+                readonly operation: "insert" | "update" | "delete";
+                readonly encoded: Readonly<Record<string, unknown>>;
+            }
+        >();
+        const touchedTables = new Set<string>();
+        for (const change of page.changes) {
+            const table = tableByName.get(change.table);
+            if (table === undefined) {
+                continue;
+            }
+            const decoded = Table.decode(table, change.row);
+            if (Key.isPredefined(table, decoded)) {
+                continue;
+            }
+            touchedTables.add(change.table);
+            incoming.set(`${change.table}\0${Key.name(table, decoded)}`, {
+                table,
+                operation: change.operation,
+                encoded: change.row,
+            });
+        }
+
+        // take the longest bottom prefix of layers executed at or before this page's home position
+        //  that either are listed on this page or still carry rows of this replica's tables
+        let prefixLength = 0;
+        for (const entry of active) {
+            const record = byId.get(entry.key);
+            const isListed = listed.has(entry.key);
+            const isExecutedAt =
+                record !== undefined &&
+                record.state === "executed" &&
+                record.log === home.log &&
+                record.epoch === home.epoch &&
+                record.sequence !== null &&
+                record.sequence <= home.sequence &&
+                LayerTables.parse(JSON.parse(entry.tables)).some((name) => tableByName.has(name));
+            if (!isListed && !isExecutedAt) {
+                break;
+            }
+            prefixLength += 1;
+        }
+
+        // without a confirmed prefix, confirm as a no-op when no active layer touches the page's tables
+        if (prefixLength === 0) {
+            const hasOverlap = active.some((entry) =>
+                LayerTables.parse(JSON.parse(entry.tables)).some((name) => touchedTables.has(name)),
+            );
+            if (!hasOverlap && !(await this.includes(transaction, home))) {
+                return { kind: "confirmed", ids: [], origins };
+            }
+
+            return { kind: "rebase", reason: "read", origins };
+        }
+
+        // net the prefix's predicted local changes and track any cross-replica rows per layer
+        const prefix = active.slice(0, prefixLength);
+        const expected = new Map<string, RowChange>();
+        const remainingByLayer = new Map<string, RowChange[]>();
+        for (const entry of prefix) {
+            const decoded = this.#decode(entry.changes);
+            const elsewhere: RowChange[] = [];
+            for (const change of decoded) {
+                const name = change.table[TABLE].sqlName;
+                if (tableByName.has(name)) {
+                    const row = change.after ?? change.before;
+                    if (row !== null) {
+                        const key = `${name}\0${Key.name(change.table, row)}`;
+                        const prior = expected.get(key);
+                        if (prior !== undefined && prior.before === null && change.after === null) {
+                            expected.delete(key);
+                        } else {
+                            expected.set(
+                                key,
+                                prior === undefined ? change : { ...change, before: prior.before },
+                            );
+                        }
+                    }
+                } else {
+                    elsewhere.push(change);
+                }
+            }
+            remainingByLayer.set(entry.key, elsewhere);
+        }
+
+        // require the page's changes to match the prefix's local rows exactly
+        if (incoming.size !== expected.size) {
+            return { kind: "rebase", reason: "diverged", origins };
+        }
+        for (const [key, change] of expected) {
+            const arrived = incoming.get(key);
+            if (arrived === undefined) {
+                return { kind: "rebase", reason: "diverged", origins };
+            }
+            if (change.after === null) {
+                if (arrived.operation !== "delete") {
+                    return { kind: "rebase", reason: "diverged", origins };
+                }
+            } else {
+                if (
+                    arrived.operation === "delete" ||
+                    !JsonValue.equals(change.table[TABLE].encode(change.after), arrived.encoded)
+                ) {
+                    return { kind: "rebase", reason: "diverged", origins };
+                }
+            }
+        }
+
+        // require no higher layer to write over any confirmed row key
+        const incomingKeys = new Set<string>();
+        for (const [key, entry] of incoming) {
+            const name = entry.table[TABLE].sqlName;
+            incomingKeys.add(Prediction.#encodedKey(name, entry.table, entry.encoded) ?? key);
+        }
+        for (const entry of active.slice(prefixLength)) {
+            const entryTables = LayerTables.parse(JSON.parse(entry.tables));
+            if (!entryTables.some((name) => touchedTables.has(name))) {
+                continue;
+            }
+            if (Prediction.#touchesIncoming(entry.changes, tableByName, incomingKeys)) {
+                return { kind: "rebase", reason: "read", origins };
+            }
+        }
+
+        // drop fully confirmed layers and narrow cross-replica layers to their remaining tables
+        const dropped: string[] = [];
+        for (const entry of prefix) {
+            const elsewhere = remainingByLayer.get(entry.key) ?? [];
+            if (elsewhere.length === 0) {
+                dropped.push(entry.key);
+            } else {
+                const remainingTables = [
+                    ...new Set(elsewhere.map((change) => change.table[TABLE].sqlName)),
+                ].toSorted();
+                await transaction
+                    .update(layer)
+                    .set({
+                        changes: this.#encode(elsewhere),
+                        tables: JSON.stringify(remainingTables),
+                    })
+                    .where(eq(layer.key, entry.key));
+            }
+        }
+        if (dropped.length > 0) {
+            await transaction.delete(layer).where(inArray(layer.key, dropped));
+            await transaction.delete(mutation).where(inArray(mutation.id, dropped));
+            Prediction.#scope(transaction).log.info("destack.prediction.confirmed", {
+                "destack.mutation.ids": dropped,
+            });
+        }
+
+        return { kind: "confirmed", ids: dropped, origins };
     }
 
-    /** Drop the mutations every replica of their tables reflects, and predict the stack again. */
-    async replay(transaction: DatabaseConnection): Promise<void> {
-        // drop the reflected mutations
-        await this.#drop(transaction);
+    /** Format a table's encoded primary key values for fast overlap checks without decoding. */
+    static #encodedKey(
+        name: string,
+        table: Table,
+        encoded: Readonly<Record<string, unknown>>,
+    ): string | undefined {
+        const key = table[TABLE].key;
+        if (key.length === 1) {
+            const column = key[0];
+            if (column === undefined) {
+                return undefined;
+            }
+
+            return `${name}\0${String(encoded[column])}`;
+        }
+
+        return `${name}\0${key.map((column) => String(encoded[column])).join("\0")}`;
+    }
+
+    /** Report whether a layer's stored JSON changes write any key present in incomingKeys. */
+    static #touchesIncoming(
+        encoded: string,
+        tableByName: ReadonlyMap<string, Table>,
+        incomingKeys: ReadonlySet<string>,
+    ): boolean {
+        // scan stored changes using encoded key columns to avoid full-row decodes
+        const parsed: unknown = JSON.parse(encoded);
+        if (!Array.isArray(parsed)) {
+            return false;
+        }
+        for (const item of parsed) {
+            if (typeof item !== "object" || item === null) {
+                continue;
+            }
+            const name: unknown = Reflect.get(item, "table");
+            if (typeof name !== "string") {
+                continue;
+            }
+            const table = tableByName.get(name);
+            if (table === undefined) {
+                continue;
+            }
+            const raw: unknown = Reflect.get(item, "after") ?? Reflect.get(item, "before");
+            if (typeof raw !== "object" || raw === null) {
+                continue;
+            }
+            const key = table[TABLE].key;
+            const keyName =
+                key.length === 1 && key[0] !== undefined
+                    ? `${name}\0${String(Reflect.get(raw, key[0]))}`
+                    : `${name}\0${key.map((column) => String(Reflect.get(raw, column))).join("\0")}`;
+            if (incomingKeys.has(keyName)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** Revert active layers, apply server or queue updates, drop reflected ones and re-predict. */
+    async rebase<Result>(
+        transaction: DatabaseConnection,
+        apply: () => Promise<Result>,
+        options: {
+            /** Mutation identifiers carried on the page, located before dropping. */
+            readonly mutations?: readonly string[];
+            /** The home position the mutations executed at. */
+            readonly home?: LogPosition;
+            /** Mutation identifiers to drop directly when no replica follows their tables. */
+            readonly drop?: readonly string[];
+        } = {},
+    ): Promise<{
+        readonly result: Result;
+        readonly origins: ReadonlyMap<string, readonly string[]>;
+    }> {
+        // locate any page mutations and snapshot current layer changes before reverting
+        const origins =
+            options.mutations !== undefined && options.home !== undefined
+                ? await this.#locate(transaction, options.mutations, options.home)
+                : new Map<string, readonly string[]>();
+        const priorRows = await transaction
+            .select({ key: layer.key, changes: layer.changes })
+            .from(layer)
+            .orderBy(asc(layer.position));
+        const priorChanges = new Map(
+            priorRows.map((row) => [row.key, this.#decode(row.changes)] as const),
+        );
+
+        // revert every active layer, then run the caller's update and drop unfollowed mutations
+        await transaction.log.asReplica(() => this.#revertFrom(transaction, 1));
+        const result = await apply();
+        if (options.drop !== undefined && options.drop.length > 0) {
+            await transaction.delete(mutation).where(inArray(mutation.id, [...options.drop]));
+            Prediction.#scope(transaction).log.info("destack.prediction.settled", {
+                "destack.mutation.ids": [...options.drop],
+            });
+        }
+
+        // drop executed mutations whose written tables are reflected, keeping unreflected cross-replica changes
+        const reflections = await new ReplicaSet(transaction).reflections();
+        const carried = await this.#drop(transaction, reflections, priorChanges);
 
         // show the main line once the checked-out branch closes
         let branch = await this.checkedOut(transaction);
@@ -386,8 +735,16 @@ export class Prediction {
             branch = undefined;
         }
 
-        // predict every layer in order
-        await this.#apply(transaction, await this.#stack(transaction, branch), 1, undefined);
+        // predict remaining layers in order, re-applying carried changes for partially reflected ones
+        await this.#apply(
+            transaction,
+            await this.#stack(transaction, branch),
+            1,
+            undefined,
+            carried,
+        );
+
+        return { result, origins };
     }
 
     /** List the layers in apply order: the main line, then the branch's rows and edits. */
@@ -416,9 +773,32 @@ export class Prediction {
         layers: readonly Layer[],
         position: number,
         after: LogId | undefined,
+        carried?: ReadonlyMap<string, readonly RowChange[]>,
     ): Promise<void> {
         let cursor = after;
         for (const [index, entry] of layers.entries()) {
+            // re-apply carried changes directly for partially reflected executed mutations without re-running JS
+            const remaining =
+                entry.kind === "mutation" ? carried?.get(entry.mutation.id) : undefined;
+            if (entry.kind === "mutation" && remaining !== undefined) {
+                const set = new ChangeSet();
+                for (const change of remaining) {
+                    set.write(change);
+                }
+                await set.apply(transaction);
+                const tables = [
+                    ...new Set(remaining.map((change) => change.table[TABLE].sqlName)),
+                ].toSorted();
+                await transaction.insert(layer).values({
+                    key: entry.mutation.id,
+                    position: position + index,
+                    changes: this.#encode(remaining),
+                    tables: JSON.stringify(tables),
+                });
+                cursor = undefined;
+                continue;
+            }
+
             // predict the layer
             const recorded = await this.#record(
                 transaction,
@@ -852,12 +1232,30 @@ export class Prediction {
             })
             .where(eq(mutation.id, id));
 
-        // settle it at once when every replica of the tables it reads already reflects it
+        // settle it at once when every replica of its written tables already reflects it;
+        //  skip when a page already confirmed and dropped the mutation before the push answer arrived
         const [acknowledged] = await transaction
             .select({ calls: mutation.calls })
             .from(mutation)
             .where(eq(mutation.id, id));
-        const tables = this.#readSet(present(acknowledged, `mutation '${id}'`).calls);
+        if (acknowledged === undefined) {
+            return;
+        }
+        const [activeLayer] = await transaction
+            .select({ changes: layer.changes })
+            .from(layer)
+            .where(eq(layer.key, id));
+        const written =
+            activeLayer === undefined
+                ? []
+                : [
+                      ...new Set(
+                          this.#decode(activeLayer.changes).map(
+                              (change) => change.table[TABLE].sqlName,
+                          ),
+                      ),
+                  ];
+        const tables = written.length > 0 ? written : this.#readSet(acknowledged.calls);
         const reflections = await new ReplicaSet(transaction).reflections();
         const { replicas, late } = Prediction.#replicas(position, tables, reflections);
         const isReflected = replicas.length > 0 && late.length === 0;
@@ -871,14 +1269,59 @@ export class Prediction {
             ...Prediction.#position(position),
         });
         if (isReflected) {
-            await transaction.log.asReplica(() => this.revert(transaction));
-            await this.replay(transaction);
+            await this.rebase(transaction, async () => {});
         }
     }
 
-    /** Drop the executed mutations every replica of their tables reflects, and log them. */
-    async #drop(transaction: DatabaseConnection): Promise<void> {
+    /** Record the home position of page-listed mutations, answering their ids grouped by origin. */
+    async #locate(
+        transaction: DatabaseConnection,
+        ids: readonly string[],
+        home: LogPosition,
+    ): Promise<Map<string, string[]>> {
+        // skip when the page lists no mutations
+        const origins = new Map<string, string[]>();
+        if (ids.length === 0) {
+            return origins;
+        }
+
+        // read matching mutations, group by origin for relays, and locate unexecuted ones
+        const rows = await transaction
+            .select({ id: mutation.id, origin: mutation.origin, state: mutation.state })
+            .from(mutation)
+            .where(inArray(mutation.id, [...ids]));
+        const unlocated: string[] = [];
+        for (const row of rows) {
+            const list = origins.get(row.origin) ?? [];
+            list.push(row.id);
+            origins.set(row.origin, list);
+            if (row.state === "queued" || row.state === "sent") {
+                unlocated.push(row.id);
+            }
+        }
+        if (unlocated.length > 0) {
+            await transaction
+                .update(mutation)
+                .set({
+                    state: "executed",
+                    log: home.log,
+                    epoch: home.epoch,
+                    sequence: home.sequence,
+                })
+                .where(inArray(mutation.id, unlocated));
+        }
+
+        return origins;
+    }
+
+    /** Drop reflected executed mutations, returning unreflected cross-replica changes. */
+    async #drop(
+        transaction: DatabaseConnection,
+        reflections: readonly Reflection[],
+        priorChanges: ReadonlyMap<string, readonly RowChange[]>,
+    ): Promise<Map<string, RowChange[]>> {
         // read the executed mutations
+        const carried = new Map<string, RowChange[]>();
         const executed = await transaction
             .select({
                 id: mutation.id,
@@ -890,50 +1333,50 @@ export class Prediction {
             .from(mutation)
             .where(eq(mutation.state, "executed"));
         if (executed.length === 0) {
-            return;
+            return carried;
         }
 
-        // take those every replica of the tables they read reached
-        const reflections = await new ReplicaSet(transaction).reflections();
-        const reflected = executed.flatMap((row) => {
-            // read its position and read set
+        // drop mutations whose written tables are all reflected; carry only unreflected tables' changes
+        const reflected: { readonly id: string; readonly tables: readonly string[] }[] = [];
+        for (const row of executed) {
             const position = {
                 log: present(row.log, "an executed mutation's log"),
                 epoch: present(row.epoch, "an executed mutation's epoch"),
                 sequence: present(row.sequence, "an executed mutation's sequence"),
             };
-            const tables = this.#readSet(row.calls);
-
-            // take it once its replicas all reached the position
-            const { replicas, late } = Prediction.#replicas(position, tables, reflections);
-
-            return replicas.length > 0 && late.length === 0 ? [{ id: row.id, tables }] : [];
-        });
-        if (reflected.length === 0) {
-            return;
+            const prior = priorChanges.get(row.id);
+            const writtenTables =
+                prior !== undefined && prior.length > 0
+                    ? [...new Set(prior.map((change) => change.table[TABLE].sqlName))]
+                    : this.#readSet(row.calls);
+            const { replicas, late } = Prediction.#replicas(position, writtenTables, reflections);
+            // drop mutations whose written tables are all reflected
+            if (replicas.length > 0 && late.length === 0) {
+                reflected.push({ id: row.id, tables: writtenTables });
+            }
+            // keep only changes for tables whose replicas have not yet reached the position
+            else if (prior !== undefined && prior.length > 0 && late.length > 0) {
+                const lateTables = new Set(late.flatMap((replica) => replica.tables));
+                const remaining = prior.filter((change) =>
+                    lateTables.has(change.table[TABLE].sqlName),
+                );
+                if (remaining.length === 0) {
+                    reflected.push({ id: row.id, tables: writtenTables });
+                } else {
+                    carried.set(row.id, remaining);
+                }
+            }
+        }
+        if (reflected.length > 0) {
+            const ids = reflected.map((row) => row.id);
+            await transaction.delete(mutation).where(inArray(mutation.id, ids));
+            Prediction.#scope(transaction).log.info("destack.prediction.dropped", {
+                "destack.mutation.ids": ids,
+                "destack.prediction.tables": [...new Set(reflected.flatMap((row) => row.tables))],
+            });
         }
 
-        // drop them
-        const ids = reflected.map((row) => row.id);
-        await transaction.delete(mutation).where(inArray(mutation.id, ids));
-        Prediction.#scope(transaction).log.info("destack.prediction.dropped", {
-            "destack.mutation.ids": ids,
-            "destack.prediction.tables": [...new Set(reflected.flatMap((row) => row.tables))],
-        });
-    }
-
-    /** Settle executed mutations at once, as no replica would confirm their changes. */
-    async settle(transaction: DatabaseConnection, ids: readonly string[]): Promise<void> {
-        // revert every layer once, drop the mutations, and predict the rest again once
-        if (ids.length === 0) {
-            return;
-        }
-        Prediction.#scope(transaction).log.info("destack.prediction.settled", {
-            "destack.mutation.ids": [...ids],
-        });
-        await transaction.log.asReplica(() => this.revert(transaction));
-        await transaction.delete(mutation).where(inArray(mutation.id, [...ids]));
-        await this.replay(transaction);
+        return carried;
     }
 
     /** Record the server's rejection of a mutation. */

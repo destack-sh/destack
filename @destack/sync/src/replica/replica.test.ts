@@ -730,10 +730,9 @@ test("capture small spaces in one page", async () => {
     const large = await capture();
 
     // read each table once per page of its rows, write each table's rows once,
-    //  read the replica's keys in one pass and prune each table once,
-    //  the target's first commit reading when its log next compacts in two more
+    //  skip key pruning on the first snapshot and buffer small runs in memory
     expect({ small, large }).toEqual({
-        small: { pages: [[true, true, 24]], staged: 0, read: 42, written: 62 },
+        small: { pages: [[true, true, 24]], staged: 0, read: 42, written: 59 },
         large: {
             pages: [
                 [true, false, 500],
@@ -741,7 +740,7 @@ test("capture small spaces in one page", async () => {
             ],
             staged: 1,
             read: 43,
-            written: 63,
+            written: 58,
         },
     });
     expect(await target.select().from(head)).toHaveLength(INSERT_BATCH);

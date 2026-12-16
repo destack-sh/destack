@@ -65,8 +65,21 @@ export class Evaluation {
     #position: LogPosition | undefined;
     /** The expiry of the decisions the waiting streams share, absent while none waits. */
     #expiry: Expiry | undefined;
+    /** The shared feed wait at a sequence, absent while no stream waits. */
+    #waiting:
+        | {
+              readonly sequence: number;
+              readonly promise: Promise<void>;
+              readonly abort: AbortController;
+              count: number;
+          }
+        | undefined;
     /** Cached rowwise check across every dataflow, cleared on reshape. */
     #isRowwise: boolean | undefined;
+    /** Cached watches across every dataflow, cleared on reshape. */
+    #watches: Watch[] | undefined;
+    /** Cached wake routes for the watches, cleared on reshape. */
+    #routes: string[] | undefined;
 
     /** Compile queries for an audience over a feed. */
     constructor(feed: Feed, queries: Readonly<Record<string, Query>>, audience: Audience) {
@@ -74,6 +87,8 @@ export class Evaluation {
         this.#advances = [];
         this.#idle = undefined;
         this.#isRowwise = undefined;
+        this.#watches = undefined;
+        this.#routes = undefined;
         this.#present = new Set<string>();
 
         // compile each query
@@ -141,7 +156,16 @@ export class Evaluation {
 
     /** List the tables and scopes the queries and the audience read. */
     watches(): Watch[] {
-        return [...this.#dataflows.values()].flatMap((dataflow) => dataflow.watches());
+        this.#watches ??= [...this.#dataflows.values()].flatMap((dataflow) => dataflow.watches());
+
+        return this.#watches;
+    }
+
+    /** List the wake routes for this evaluation's watches. */
+    #wakeRoutes(): readonly string[] {
+        this.#routes ??= Watch.routes(this.watches(), []);
+
+        return this.#routes;
     }
 
     /** List the rows the subscriber has, each key with its table. */
@@ -174,7 +198,7 @@ export class Evaluation {
             this.#feed.sequence === sequence &&
             (idle.until === undefined || idle.until > now)
         ) {
-            return { index, from: sequence, pages: [], sequence, until: idle.until };
+            return { index, from: sequence, pages: [], commits: [], sequence, until: idle.until };
         }
 
         return await this.#decide(position);
@@ -209,41 +233,124 @@ export class Evaluation {
 
     /** Wait until the feed passes a change in some scopes, the decisions expire, or aborts. */
     async wait(sequence: number, signal: AbortSignal, scopes: readonly string[]): Promise<void> {
-        // wait only for the feed, without expiry
-        const watched = { watches: this.watches(), scopes };
+        // combine the waiter's signal with the shared expiry signal when decisions can expire
         const until = await this.#audience.until();
-        if (until === undefined) {
-            return this.#feed.next(sequence, signal, watched);
+        let combined = signal;
+        if (until !== undefined) {
+            // wake the waiters of an earlier deadline, and arm one timer for this one
+            if (this.#expiry?.until !== until) {
+                this.#expiry?.expired.abort();
+                this.#expiry?.disarm.abort();
+                const { clock } = this.#feed;
+                const expired = new AbortController();
+                const disarm = new AbortController();
+                void clock.sleep(until - clock.now(), disarm.signal).then(
+                    () => expired.abort(),
+                    () => undefined,
+                );
+                this.#expiry = { until, expired, disarm, signals: new WeakMap() };
+            }
+
+            // wait beside the other streams, reusing the combined signal per waiter
+            const expiry = this.#expiry;
+            let cached = expiry.signals.get(signal);
+            if (cached === undefined) {
+                cached = AbortSignal.any([signal, expiry.expired.signal]);
+                expiry.signals.set(signal, cached);
+            }
+            combined = cached;
         }
 
-        // wake the waiters of an earlier deadline, and arm one timer for this one
-        if (this.#expiry?.until !== until) {
-            this.#expiry?.expired.abort();
-            this.#expiry?.disarm.abort();
-            const { clock } = this.#feed;
-            const expired = new AbortController();
-            const disarm = new AbortController();
-            void clock.sleep(until - clock.now(), disarm.signal).then(
-                () => expired.abort(),
-                () => undefined,
-            );
-            this.#expiry = { until, expired, disarm, signals: new WeakMap() };
+        // wait directly on the feed when extra scopes are watched
+        if (scopes.length > 0) {
+            return this.#feed.next(sequence, combined, { watches: this.watches(), scopes });
         }
 
-        // wait beside the other streams, reusing the combined signal per waiter
-        const expiry = this.#expiry;
-        let combined = expiry.signals.get(signal);
-        if (combined === undefined) {
-            combined = AbortSignal.any([signal, expiry.expired.signal]);
-            expiry.signals.set(signal, combined);
+        // share one feed wait across every stream waiting at the same sequence
+        if (combined.aborted) {
+            return;
         }
-        await this.#feed.next(sequence, combined, watched);
+        const entry = this.#sharedWait(sequence);
+        if (entry === undefined) {
+            return this.#feed.next(sequence, combined, {
+                watches: this.watches(),
+                routes: this.#wakeRoutes(),
+            });
+        }
+        entry.count += 1;
+        try {
+            await new Promise<void>((resolve, reject) => {
+                // resolve on feed wakeup or abort, and reject on feed failure
+                const done = () => {
+                    combined.removeEventListener("abort", onAbort);
+                    resolve();
+                };
+                const fail = (error: unknown) => {
+                    combined.removeEventListener("abort", onAbort);
+                    reject(error);
+                };
+                const onAbort = () => {
+                    resolve();
+                };
+                combined.addEventListener("abort", onAbort, { once: true });
+                entry.promise.then(done, fail);
+            });
+        } finally {
+            entry.count -= 1;
+            if (entry.count === 0) {
+                if (this.#waiting === entry) {
+                    this.#waiting = undefined;
+                }
+                entry.abort.abort();
+            }
+        }
     }
 
-    /** Disarm the expiry timer once no stream uses this evaluation. */
+    /** Reuse or start the shared feed wait at a sequence, absent for a lagging sequence. */
+    #sharedWait(sequence: number):
+        | {
+              readonly sequence: number;
+              readonly promise: Promise<void>;
+              readonly abort: AbortController;
+              count: number;
+          }
+        | undefined {
+        // reuse the active wait at this sequence, or let lagging waiters wait directly
+        if (this.#waiting !== undefined) {
+            if (this.#waiting.sequence === sequence) {
+                return this.#waiting;
+            }
+            if (this.#waiting.sequence > sequence) {
+                return undefined;
+            }
+        }
+
+        // start one feed wait for this sequence
+        const abort = new AbortController();
+        const promise = this.#feed.next(sequence, abort.signal, {
+            watches: this.watches(),
+            routes: this.#wakeRoutes(),
+        });
+        const entry = { sequence, promise, abort, count: 0 };
+        this.#waiting = entry;
+        // clear the shared wait once settled
+        const clear = () => {
+            if (this.#waiting === entry) {
+                this.#waiting = undefined;
+            }
+        };
+        void promise.then(clear, clear);
+
+        return entry;
+    }
+
+    /** Disarm the expiry timer and shared wait once no stream uses this evaluation. */
     disarm(): void {
+        // stop both timers and waits owned by this evaluation
         this.#expiry?.disarm.abort();
         this.#expiry = undefined;
+        this.#waiting?.abort.abort();
+        this.#waiting = undefined;
     }
 
     /** Move to other queries at the current position, sending the difference. */
@@ -297,6 +404,8 @@ export class Evaluation {
         this.#advances = [];
         this.#idle = undefined;
         this.#isRowwise = undefined;
+        this.#watches = undefined;
+        this.#routes = undefined;
 
         // send what entered and left the union at the position
         const patch = this.#union([released, ...patches], false);
@@ -319,7 +428,7 @@ export class Evaluation {
             await this.collect(previous);
         }
         const before = this.rows();
-        await this.#audience.refresh();
+        await this.#refreshAudience();
         const after = await this.collect(position);
 
         // send the difference
@@ -344,15 +453,16 @@ export class Evaluation {
         after: LogPosition,
         isComplete: boolean,
         signal: AbortSignal,
+        commits?: CommitRequest[],
     ): Promise<AsyncGenerator<Page, number>> {
         // skip the span for commits the queries do not watch
         const watches = this.watches();
         if (!this.#feed.isChanged(watches, after.sequence)) {
-            return Promise.resolve(this.#advance(after, isComplete, signal, watches));
+            return Promise.resolve(this.#advance(after, isComplete, signal, watches, commits));
         }
 
         return this.#turn("destack.evaluation.advance", {}, () =>
-            this.#advance(after, isComplete, signal, watches),
+            this.#advance(after, isComplete, signal, watches, commits),
         );
     }
 
@@ -362,6 +472,7 @@ export class Evaluation {
         isComplete: boolean,
         signal: AbortSignal,
         watches: readonly Watch[],
+        commits?: CommitRequest[],
     ): AsyncGenerator<Page, number> {
         // read from the feed or the log
         const { sequence } = after;
@@ -381,15 +492,36 @@ export class Evaluation {
                 break;
             }
 
-            // show the last run at the read's end
+            // show the last run at the read's end, yielding between chunks of a multi-chunk run
             const last = nth(changes, -1).sequence;
             const isLast = index === runs.length - 1;
             const position = { ...after, sequence: isLast ? Math.max(last, read.sequence) : last };
-            await this.#feed.scheduler.yield();
+            if (index > 0) {
+                await this.#feed.scheduler.yield();
+            }
 
-            // read the watermarks the run follows
+            // read the watermarks and recorded requests the run carries
             const transactions = changes.flatMap((change) => change.transaction ?? []);
-            const written = await this.#feed.after(transactions);
+            const entries = await this.#feed.transactions(transactions);
+            const written =
+                entries.length === 0
+                    ? []
+                    : entries.length === 1
+                      ? [...nth(entries, 0).after]
+                      : [
+                            ...new Map(
+                                entries
+                                    .flatMap((entry) => entry.after)
+                                    .map((each) => [JSON.stringify(each), each]),
+                            ).values(),
+                        ];
+            if (commits !== undefined) {
+                for (const entry of entries) {
+                    if (entry.caller !== null && entry.request !== null) {
+                        commits.push({ caller: entry.caller, request: entry.request });
+                    }
+                }
+            }
             const dependent = (page: Page): Page =>
                 written.length === 0 ? page : { ...page, after: written };
 
@@ -399,7 +531,7 @@ export class Evaluation {
 
             // refresh the access, reading the invalidation again under it
             if (invalidation.access.length > 0) {
-                await this.#audience.refresh();
+                await this.#refreshAudience();
                 invalidation = await this.#audience.invalidates(changes);
             }
 
@@ -612,7 +744,7 @@ export class Evaluation {
         // decide the images before the changes, then refresh the access and decide them after
         const was = await this.#selected(previous, images, "before");
         if (rows !== undefined) {
-            await this.#audience.refresh();
+            await this.#refreshAudience();
         }
         const is = await this.#selected(position, images, "after");
 
@@ -709,6 +841,13 @@ export class Evaluation {
         return union;
     }
 
+    /** Refresh the audience and drop cached watches and wake routes. */
+    async #refreshAudience(): Promise<void> {
+        await this.#audience.refresh();
+        this.#watches = undefined;
+        this.#routes = undefined;
+    }
+
     /** Move every query's dataflow to a later position of the same epoch. */
     #move(position: LogPosition): void {
         for (const dataflow of this.#dataflows.values()) {
@@ -731,7 +870,8 @@ export class Evaluation {
     async #pagesAfter(position: LogPosition, index: number): Promise<Advance> {
         // decide what follows
         const pages: Page[] = [];
-        const advancing = await this.advance(position, true, new AbortController().signal);
+        const commits: CommitRequest[] = [];
+        const advancing = await this.advance(position, true, new AbortController().signal, commits);
         let next = await advancing.next();
         while (next.done !== true) {
             pages.push(next.value);
@@ -740,10 +880,11 @@ export class Evaluation {
 
         // refresh once the decisions expired
         const sequence = next.value;
-        const until = await this.#audience.until();
+        let until = await this.#audience.until();
         if (until !== undefined && until <= this.#feed.clock.now()) {
             const at = { ...position, sequence };
             pages.push(await this.redecide(at, at, true, []));
+            until = await this.#audience.until();
         }
 
         // move the last page to the sequence the pages arrive at, past commits outside the queries
@@ -756,8 +897,9 @@ export class Evaluation {
             index,
             from: position.sequence,
             pages,
+            commits,
             sequence,
-            until: await this.#audience.until(),
+            until,
         };
     }
 
@@ -792,6 +934,14 @@ export class Evaluation {
     }
 }
 
+/** A commit's recorded caller and request, filtered per stream audience before sending. */
+export interface CommitRequest {
+    /** The caller recorded on the begin entry. */
+    readonly caller: string;
+    /** The request recorded on the begin entry. */
+    readonly request: string;
+}
+
 /** The pages decided after a sequence, in the order an evaluation decides them. */
 export interface Advance {
     /** Its order among the evaluation's advances. */
@@ -800,6 +950,8 @@ export interface Advance {
     readonly from: number;
     /** The pages, complete at their positions. */
     readonly pages: readonly Page[];
+    /** The recorded requests of the advance's commits, filtered per stream audience. */
+    readonly commits: readonly CommitRequest[];
     /** The sequence the pages arrive at. */
     readonly sequence: number;
     /** When the audience's decisions expire. */

@@ -73,6 +73,8 @@ export const Page = schema.object({
     origin: LogPosition.exactOptional(),
     /** How the homes ended the mutations the subscriber queued at its source. */
     outcomes: schema.array(MutationOutcome).exactOptional(),
+    /** The subscriber's own mutations whose changes the page carries, absent when none. */
+    mutations: schema.array(schema.string().min(1)).exactOptional(),
 });
 /** A page of query rows and aggregates. */
 export type Page = schema.Infer<typeof Page>;

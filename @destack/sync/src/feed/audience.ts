@@ -91,6 +91,8 @@ export interface Audience {
     readonly refresh: () => Promise<void>;
     /** Read what some changes invalidate: the access, every row, or some rows. */
     readonly invalidates: (changes: readonly Change[]) => Promise<Invalidation>;
+    /** Read the follower's mutation id from a commit's caller and request, absent for others. */
+    readonly mutation?: (caller: string, request: string) => string | undefined;
 }
 
 /** The tables and scopes whose changes decide what a subscriber has. */

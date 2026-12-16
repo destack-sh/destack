@@ -48,7 +48,7 @@ import {
 import { Subject } from "../call/subject.ts";
 import type { AggregateGroup } from "../query/aggregate.ts";
 import { Node } from "../query/node.ts";
-import type { Prediction } from "../prediction/prediction.ts";
+import type { Confirmation, Prediction } from "../prediction/prediction.ts";
 import { EVERYONE } from "../feed/audience.ts";
 import { Dataflow } from "../dataflow/dataflow.ts";
 import { Filter } from "../dataflow/filter.ts";
@@ -77,6 +77,9 @@ import { ReplicaRecord, ReplicaSet, type Layouts, type ReplicaPosition } from ".
 /** The staged pages a run's completion reads at once. */
 const STAGED_BATCH = 8;
 
+/** The staged changes held in memory before a run spills to the stage table. */
+const STAGED_MEMORY_ROWS = 10_000;
+
 /** The retained keys a snapshot's completion reads at once. */
 const PRUNE_BATCH = 1000;
 
@@ -95,11 +98,15 @@ const LOSS_RETRY = RetryPolicy.of({ maximumInterval: 5000, jitter: "full" });
 /** A group's values as a retained group's canonical JSON text has them. */
 const GroupValues = schema.record(schema.string(), Scalar);
 
-/** How far an apply got in its stream: its staged pages, its record and the position it reached. */
+/** How far an apply got in its stream: its buffered run, its record and the position it reached. */
 interface ApplyProgress {
-    /** The pages staged of the run so far. */
-    readonly staged: number;
-    /** Whether the staged run is a snapshot. */
+    /** The incomplete pages buffered in memory for the current run. */
+    readonly pages: readonly Page[];
+    /** The changes buffered in memory for the current run. */
+    readonly rows: number;
+    /** The pages spilled to the stage table for the current run. */
+    readonly spilled: number;
+    /** Whether the current run is a snapshot. */
     readonly isSnapshot: boolean;
     /** The parameters the stream reflects from its last reshaped page on. */
     readonly parameters: Page["parameters"];
@@ -927,7 +934,7 @@ export class Replica {
         database.tracker.unmark(ReplicaSet.owner(name, scope));
     }
 
-    /** Receive one page of a stream: stage it, or apply the run it completes. */
+    /** Receive one page of a stream: buffer or spill it, or apply the run it completes. */
     async #receive(
         database: DatabaseConnection,
         page: Page,
@@ -935,7 +942,7 @@ export class Replica {
         progress: ApplyProgress,
     ): Promise<ApplyProgress> {
         // take the apply's progress so far
-        let { staged, isSnapshot, parameters, record, reached, marks } = progress;
+        let { pages, rows, spilled, isSnapshot, parameters, record, reached, marks } = progress;
         const attributed = {
             "destack.replica.name": this.name,
             "destack.replica.scope": this.scope,
@@ -948,26 +955,30 @@ export class Replica {
                 ? options
                 : { ...options, subscription: { ...options.subscription, parameters } };
 
-        // drop staged pages a snapshot replaces
-        if (page.reset && staged > 0) {
-            await database.transaction(
-                async (transaction) =>
-                    await transaction.delete(replicaPage).where(this.#match(replicaPage)),
-            );
-            staged = 0;
+        // drop buffered and spilled pages a snapshot replaces
+        if (page.reset && (pages.length > 0 || spilled > 0)) {
+            if (spilled > 0) {
+                await database.transaction(
+                    async (transaction) =>
+                        await transaction.delete(replicaPage).where(this.#match(replicaPage)),
+                );
+            }
+            pages = [];
+            rows = 0;
+            spilled = 0;
         }
-        if (staged === 0) {
+        if (pages.length === 0 && spilled === 0) {
             isSnapshot = page.reset;
         }
 
         // apply the run a page completes in its span, timed by whether it is a snapshot
         if (page.complete) {
-            const run = { staged, isSnapshot };
+            const run: Stage = { pages, spilled, isSnapshot };
             const kind = { "destack.replica.snapshot": isSnapshot };
             const recorded = record;
             ({ position: reached, record } = await this.#scope(database).span(
                 "destack.replica.apply",
-                { ...attributed, ...kind, "destack.replica.pages": staged + 1 },
+                { ...attributed, ...kind, "destack.replica.pages": pages.length + spilled + 1 },
                 () => this.#complete(database, page, run, recorded, reflected),
                 { duration: { attributes: kind } },
             ));
@@ -978,25 +989,40 @@ export class Replica {
                 new ReplicaSet(database).mark(this, home);
             }
             marks = Replica.#marks(page);
-            staged = 0;
+            pages = [];
+            rows = 0;
+            spilled = 0;
         }
-        // stage a page within a run, its first page dropping an earlier stream's
+        // buffer an incomplete page in memory while the run fits within the memory budget
+        else if (spilled === 0 && rows + page.changes.length <= STAGED_MEMORY_ROWS) {
+            pages = [...pages, page];
+            rows += page.changes.length;
+        }
+        // spill buffered pages and this page to the stage table once the run exceeds the budget
         else {
-            const order = staged;
+            const batch = [...pages, page];
+            const start = spilled;
             await this.#scope(database).span("destack.replica.stage", attributed, () =>
                 database.transaction(async (transaction) => {
-                    if (order === 0) {
+                    if (start === 0) {
                         await transaction.delete(replicaPage).where(this.#match(replicaPage));
                     }
-                    await transaction
-                        .insert(replicaPage)
-                        .values({ name: this.name, scope: this.scope, index: order, page });
+                    await transaction.insert(replicaPage).values(
+                        batch.map((stagedPage, offset) => ({
+                            name: this.name,
+                            scope: this.scope,
+                            index: start + offset,
+                            page: stagedPage,
+                        })),
+                    );
                 }),
             );
-            staged += 1;
+            pages = [];
+            rows = 0;
+            spilled += batch.length;
         }
 
-        return { staged, isSnapshot, parameters, record, reached, marks };
+        return { pages, rows, spilled, isSnapshot, parameters, record, reached, marks };
     }
 
     /** Apply one stream of pages, staging each run until it completes. */
@@ -1008,7 +1034,9 @@ export class Replica {
         // start at the record, staging nothing yet
         const { telemetry } = database.state.environment;
         let progress: ApplyProgress = {
-            staged: 0,
+            pages: [],
+            rows: 0,
+            spilled: 0,
             isSnapshot: false,
             parameters: options.subscription?.parameters,
             record: await this.#record(database),
@@ -1022,7 +1050,8 @@ export class Replica {
         for await (const page of pages) {
             // move past a bare page continuing this stream's run in memory, unless it may settle a prediction
             const received = progress;
-            const { staged, reached, marks } = received;
+            const { reached, marks } = received;
+            const staged = received.pages.length + received.spilled;
             if (
                 page.complete &&
                 reached !== undefined &&
@@ -1318,7 +1347,7 @@ export class Replica {
         };
     }
 
-    /** Apply a run's pages in one transaction around reverted predictions, answering its record. */
+    /** Apply a run's pages in one transaction around confirmed or rebased predictions. */
     async #complete(
         database: DatabaseConnection,
         page: Page,
@@ -1327,17 +1356,9 @@ export class Replica {
         options: ApplyOptions,
     ): Promise<{ readonly position: ReplicaPosition; readonly record: ReplicaRecord }> {
         // apply after the database's earlier serialized work
-        return await database.state.serialize(() =>
+        const completed = await database.state.serialize(() =>
             database.transaction(
                 async (transaction) => {
-                    // rebase onto pages that touch a prediction
-                    const rebased = await Replica.#rebased(
-                        transaction,
-                        page,
-                        run,
-                        options.prediction,
-                    );
-
                     // require the recorded epoch outside a snapshot
                     const layouts = await this.#layouts(transaction);
                     const recorded = this.#recordedPosition(record, layouts);
@@ -1351,50 +1372,95 @@ export class Replica {
                         );
                     }
 
-                    // write a run's rows as a replica after reverting predictions
+                    // try confirming a single incremental page in place before falling back to a rebase
+                    const { prediction } = options;
+                    const home = page.origin ?? page.position;
+                    const isSingle =
+                        !run.isSnapshot &&
+                        run.pages.length === 0 &&
+                        run.spilled === 0 &&
+                        (page.results ?? []).length === 0;
+                    const confirmed: Confirmation | undefined =
+                        prediction !== undefined && isSingle
+                            ? await prediction.confirm(transaction, page, this.tables, home)
+                            : undefined;
+                    const isRebased =
+                        prediction !== undefined &&
+                        (confirmed !== undefined
+                            ? confirmed.kind === "rebase"
+                            : await Replica.#isRebased(transaction, page, run, prediction));
+
+                    // write a run's rows and position, inside a rebase when predictions must be re-applied
                     const retired = this.#retired(transaction, record);
                     const isRegistered = this.#isRegistered(record, layouts, page, options);
                     const isWritten =
-                        rebased !== undefined ||
+                        isRebased ||
                         run.isSnapshot ||
-                        run.staged > 0 ||
+                        run.pages.length > 0 ||
+                        run.spilled > 0 ||
                         page.changes.length > 0 ||
                         (page.results ?? []).length > 0 ||
                         retired.length > 0 ||
                         !isRegistered;
-                    const relayed = isWritten
-                        ? await transaction.log.asReplica(async () => {
-                              await rebased?.revert(transaction);
+                    const write = async (): Promise<ReplicaPosition> => {
+                        // write the run's rows as a replica when anything changed
+                        const relayed = isWritten
+                            ? await transaction.log.asReplica(() =>
+                                  this.#writeRun(transaction, page, run, record, options),
+                              )
+                            : undefined;
 
-                              return await this.#writeRun(transaction, page, run, record, options);
-                          })
-                        : undefined;
+                        // record the watermarks the page follows
+                        if (page.after !== undefined) {
+                            transaction.log.attribute(null, page.after);
+                        }
 
-                    // record the watermarks the page follows
-                    if (page.after !== undefined) {
-                        transaction.log.attribute(null, page.after);
+                        // record the position of a run without rows, unless the record has it
+                        const origin = page.origin ?? relayed;
+                        const position = Replica.#position(page, run, record, origin);
+                        if (!isWritten && !ReplicaRecord.isAt(record, position)) {
+                            await transaction.log.asReplica(() =>
+                                this.#writePosition(transaction, position),
+                            );
+                        }
+
+                        return position;
+                    };
+
+                    // run the write directly when confirmed or unpredicted, else inside prediction.rebase
+                    let position: ReplicaPosition;
+                    let origins: ReadonlyMap<string, readonly string[]> =
+                        confirmed?.origins ?? new Map();
+                    if (isRebased && prediction !== undefined) {
+                        const rebaseOptions =
+                            confirmed === undefined && page.mutations !== undefined
+                                ? { mutations: page.mutations, home }
+                                : {};
+                        const rebased = await prediction.rebase(transaction, write, rebaseOptions);
+                        position = rebased.result;
+                        if (rebased.origins.size > 0) {
+                            origins = rebased.origins;
+                        }
+                    } else {
+                        position = await write();
                     }
-
-                    // record the position of a run without rows, unless the record has it
-                    const origin = page.origin ?? relayed;
-                    const position = Replica.#position(page, run, record, origin);
-                    if (!isWritten && !ReplicaRecord.isAt(record, position)) {
-                        await transaction.log.asReplica(() =>
-                            this.#writePosition(transaction, position),
-                        );
-                    }
-
-                    // predict again what the source lacks
-                    await rebased?.replay(transaction);
 
                     return {
                         position,
                         record: this.#recorded(record, page, position, layouts, options),
+                        origins,
                     };
                 },
                 { constraints: "deferred" },
             ),
         );
+
+        // notify a relay of confirmed mutations grouped by origin after commit
+        if (completed.origins.size > 0) {
+            options.confirmed?.(completed.origins);
+        }
+
+        return { position: completed.position, record: completed.record };
     }
 
     /** Write a run's pages, registration and position, answering its relayed origin. */
@@ -1405,21 +1471,34 @@ export class Replica {
         record: ReplicaRecord | undefined,
         options: ApplyOptions,
     ): Promise<LogPosition | undefined> {
-        // let go of every group on a snapshot, and of the rows of tables the replica stopped replicating
-        if (run.isSnapshot) {
+        // let go of every group on a snapshot past the first, and of rows of retired tables
+        const isFirst = record === undefined || record.log === null;
+        if (run.isSnapshot && !isFirst) {
             await transaction.delete(replicaResult).where(this.#match(replicaResult));
         }
         const retired = this.#retired(transaction, record);
         await this.#excludeAll(transaction, retired);
 
-        // write the staged and completing pages, past the changes of retired tables, and prune what a snapshot left out
+        // write spilled, buffered and completing pages, past retired tables, and prune what a snapshot left out
         const delivered = run.isSnapshot ? this.#deliveries() : undefined;
         const left = new Set(retired.map((table) => table[TABLE].sqlName));
-        const staging = await this.#writeStage(transaction, run.staged, delivered, left, options);
-        const written = (await this.#write(transaction, page, delivered, left, options)) ?? staging;
-        const relayed = page.origin ?? written;
+        let relayed =
+            run.spilled > 0
+                ? await this.#writeStage(transaction, run.spilled, delivered, left, options)
+                : undefined;
+        const tail = [...run.pages, page];
         if (delivered !== undefined) {
-            await this.#pruneUndelivered(transaction, delivered);
+            relayed =
+                (await this.#writeBatch(transaction, tail, delivered, left, options)) ?? relayed;
+        } else {
+            for (const item of tail) {
+                relayed =
+                    (await this.#write(transaction, item, delivered, left, options)) ?? relayed;
+            }
+        }
+        relayed = page.origin ?? relayed;
+        if (delivered !== undefined) {
+            await this.#pruneUndelivered(transaction, delivered, isFirst);
         }
 
         // register what the run follows and publish the position its rows reflect
@@ -1473,7 +1552,7 @@ export class Replica {
         }
     }
 
-    /** Publish the position a run's rows reflect, and drop its staged pages. */
+    /** Publish the position a run's rows reflect, and drop its spilled pages. */
     async #publish(
         transaction: DatabaseConnection,
         page: Page,
@@ -1482,7 +1561,7 @@ export class Replica {
         relayed: LogPosition | undefined,
     ): Promise<void> {
         await this.#writePosition(transaction, Replica.#position(page, run, record, relayed));
-        if (run.staged > 0) {
+        if (run.spilled > 0) {
             await transaction.delete(replicaPage).where(this.#match(replicaPage));
         }
     }
@@ -1688,9 +1767,12 @@ export class Replica {
     async #pruneUndelivered(
         transaction: DatabaseConnection,
         delivered: ReadonlyMap<string, Set<string>>,
+        isFirst: boolean,
     ): Promise<void> {
-        // read the rows the replica includes that the snapshot left out, those of earlier parameters among them
-        const stale = await this.#undelivered(transaction, delivered);
+        // read the rows the replica includes that the snapshot left out, absent on a first snapshot
+        const stale = isFirst
+            ? new Map<string, string[]>()
+            : await this.#undelivered(transaction, delivered);
         for (const table of this.tables.toReversed()) {
             // take them out, then the rows of the replica's scope and condition it did not write
             const name = table[TABLE].sqlName;
@@ -1739,11 +1821,14 @@ export class Replica {
             return batch === undefined ? [] : [[table, batch]];
         });
         for (const [table, batch] of ordered.toReversed()) {
-            const keys = batch.removed.map((row) => Key.name(table, row));
-            await this.#exclude(transaction, table, keys);
+            if (batch.removed.size > 0) {
+                await this.#exclude(transaction, table, [...batch.removed.keys()]);
+            }
         }
         for (const [table, batch] of ordered) {
-            await this.#writeRows(transaction, table, batch);
+            if (batch.shown.size > 0) {
+                await this.#writeRows(transaction, table, batch);
+            }
         }
 
         // retain the groups
@@ -1814,8 +1899,18 @@ export class Replica {
 
     /** Write a table's retained rows of one page and record them as included. */
     async #writeRows(transaction: DatabaseConnection, table: Table, batch: Batch): Promise<void> {
+        // extract retained rows, keys and hidden columns once from the netted map
+        const keys: string[] = [];
+        const shown: Row[] = [];
+        const hidden: (readonly string[])[] = [];
+        for (const [key, entry] of batch.shown) {
+            keys.push(key);
+            shown.push(entry.row);
+            hidden.push(entry.hidden);
+        }
+
         // write the retained rows with hidden columns cleared and record them as included
-        const rows = await this.#conceal(transaction, table, batch.shown, batch.hidden);
+        const rows = await this.#conceal(transaction, table, shown, hidden);
         const isKeyed = table[TABLE].uniqueKeys
             .slice(1)
             .some((unique) => unique.where === undefined);
@@ -1831,11 +1926,11 @@ export class Replica {
                 if (!DatabaseError.is(error, "ROW_EXISTS")) {
                     throw error;
                 }
-                await Replica.#dropStale(transaction, table, batch.shown);
+                await Replica.#dropStale(transaction, table, shown);
                 await transaction.upsert(table, rows);
             }
         }
-        await this.#include(transaction, table, batch.shown, batch.hidden);
+        await this.#include(transaction, table, keys, hidden);
     }
 
     /** Delete rows holding a written row's unique key: stale ones with all replicas' records. */
@@ -2146,17 +2241,17 @@ export class Replica {
     async #include(
         database: DatabaseConnection,
         table: Table,
-        rows: readonly Row[],
+        keys: readonly string[],
         hidden: readonly (readonly string[])[],
     ): Promise<void> {
         const name = table[TABLE].sqlName;
         await database.upsert(
             replicaKey,
-            zip(rows, hidden).map(([row, concealed]) => ({
+            zip(keys, hidden).map(([key, concealed]) => ({
                 name: this.name,
                 scope: this.scope,
                 table: name,
-                key: Key.name(table, row),
+                key,
                 concealed: [...concealed],
             })),
         );
@@ -2237,23 +2332,27 @@ export class Replica {
             return;
         }
 
-        // open the row and note its key for a snapshot's retractions
+        // open the row and net its key in commit order for a snapshot's retractions
         const row =
             open === undefined || change.operation === "delete"
                 ? decoded
                 : await open(table, decoded);
-        if (delivered !== undefined) {
-            found(delivered, change.table).add(Key.name(table, row));
+        const key = Key.name(table, row);
+        let batch = batches.get(table);
+        if (batch === undefined) {
+            batch = { shown: new Map(), removed: new Map() };
+            batches.set(table, batch);
         }
-
-        // add the row to the retained or removed ones
-        const batch = batches.get(table) ?? { shown: [], hidden: [], removed: [] };
-        batches.set(table, batch);
         if (change.operation === "delete") {
-            batch.removed.push(row);
+            batch.shown.delete(key);
+            batch.removed.set(key, row);
+            delivered?.get(change.table)?.delete(key);
         } else {
-            batch.shown.push(row);
-            batch.hidden.push(change.concealed ?? []);
+            batch.removed.delete(key);
+            batch.shown.set(key, { row, hidden: change.concealed ?? [] });
+            if (delivered !== undefined) {
+                found(delivered, change.table).add(key);
+            }
         }
     }
 
@@ -2345,32 +2444,32 @@ export class Replica {
         }
     }
 
-    /** Take the predictions a completing page rebases: a snapshot, run, group or table. */
-    static async #rebased(
+    /** Report whether a multi-page, snapshot or aggregate run must rebase active predictions. */
+    static async #isRebased(
         transaction: DatabaseConnection,
         page: Page,
         run: Stage,
-        prediction: Prediction | undefined,
-    ): Promise<Prediction | undefined> {
-        // skip a replica without predictions
-        if (prediction === undefined) {
-            return undefined;
+        prediction: Prediction,
+    ): Promise<boolean> {
+        // rebase onto a snapshot, a staged run or groups when layers or mutations exist
+        if (
+            run.isSnapshot ||
+            run.pages.length > 0 ||
+            run.spilled > 0 ||
+            (page.results ?? []).length > 0
+        ) {
+            return true;
         }
 
-        // rebase onto a snapshot, a staged run or groups
-        if (run.isSnapshot || run.staged > 0 || (page.results ?? []).length > 0) {
-            return prediction;
-        }
-
-        // rebase onto a page changing a layer's tables or including its mutation, none without layers
+        // rebase onto a page changing a layer's tables or including its mutation
         const layers = await prediction.layers(transaction);
         const tables = new Set(page.changes.map((change) => change.table));
-        const isRebased =
+
+        return (
             layers.length > 0 &&
             (layers.some((read) => read.some((table) => tables.has(table))) ||
-                (await prediction.includes(transaction, page.origin ?? page.position)));
-
-        return isRebased ? prediction : undefined;
+                (await prediction.includes(transaction, page.origin ?? page.position)))
+        );
     }
 
     /** Read the stored rows of a table by the keys of some rows. */
@@ -2468,8 +2567,10 @@ export class Replica {
 
 /** A run of staged pages a completing page applies. */
 interface Stage {
-    /** The staged pages before the completing one. */
-    readonly staged: number;
+    /** The incomplete pages buffered in memory before the completing one. */
+    readonly pages: readonly Page[];
+    /** The pages spilled to the stage table before the completing one. */
+    readonly spilled: number;
     /** Whether the run starts with a snapshot. */
     readonly isSnapshot: boolean;
 }
@@ -2477,14 +2578,12 @@ interface Stage {
 /** A group as predictions change it. */
 type GroupPrediction = Group & { rows: number };
 
-/** A table's staged writes of one page. */
+/** A table's netted writes across a batch of pages. */
 interface Batch {
-    /** The rows the replica retains. */
-    readonly shown: Row[];
-    /** The columns the replica hides on each retained row. */
-    readonly hidden: string[][];
-    /** The rows the replica lets go. */
-    readonly removed: Row[];
+    /** The retained rows and their hidden columns, by row key. */
+    readonly shown: Map<string, { readonly row: Row; readonly hidden: readonly string[] }>;
+    /** The let go rows, by row key. */
+    readonly removed: Map<string, Row>;
 }
 
 /** A group's last change in one page. */
@@ -2517,8 +2616,10 @@ export type RegisterOptions<Followed extends SubscriptionRecord = SubscriptionRe
 /** How a replica applies its source's pages. */
 export type ApplyOptions<Followed extends SubscriptionRecord = SubscriptionRecord> =
     RegisterOptions<Followed> & {
-        /** The client's predictions to rebase. */
+        /** The client's predictions to confirm or rebase. */
         readonly prediction?: Prediction;
+        /** Notify a relay of confirmed mutations grouped by origin after commit. */
+        readonly confirmed?: (origins: ReadonlyMap<string, readonly string[]>) => void;
         /** Open the machine-bound values a fenced source sealed to this replica. */
         readonly open?: (table: Table, row: Row) => Promise<Row>;
     };

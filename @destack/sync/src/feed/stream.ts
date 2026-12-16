@@ -3,7 +3,7 @@ import type { Page, ResultChange, RowChange } from "../query/page.ts";
 import { canonicalize, type JsonObject, JsonValue } from "@destack/schema";
 import type { Query } from "../query/query.ts";
 import type { Audience } from "./audience.ts";
-import { Evaluation } from "./evaluation.ts";
+import { Evaluation, type CommitRequest } from "./evaluation.ts";
 import type { Feed, FeedOptions } from "./feed.ts";
 import { type Clock, Notify } from "@destack/environment";
 import { SyncError } from "../error/error.ts";
@@ -358,29 +358,38 @@ export class Stream {
             }
             // publish the decided pages before waiting or moving on
             else {
-                const { pages, sequence, index } = advance;
+                const { pages, commits, sequence, index, until } = advance;
+                const mutations = this.#mutationsOf(commits);
                 this.#taken = { evaluation: this.#evaluation, index };
-                await this.#feed.scheduler.yield();
-                for (const page of pages) {
+                for (const [at, page] of pages.entries()) {
                     published = page.position.sequence;
-                    yield page;
+                    const isLast = at === pages.length - 1;
+                    yield isLast && mutations.length > 0 ? { ...page, mutations } : page;
                 }
 
-                // publish the decided position after a wake or a beat
+                // publish the decided position after a wake, a beat or the follower's own mutations
                 const isMoved = hasWaited && published < sequence;
-                if (isMoved || beats !== this.#lastBeat || isBeaten) {
+                const hasUnpublishedMutations = pages.length === 0 && mutations.length > 0;
+                if (isMoved || beats !== this.#lastBeat || isBeaten || hasUnpublishedMutations) {
                     published = sequence;
                     this.#lastBeat = beats;
                     yield {
                         reset: false,
                         complete: true,
                         changes: [],
+                        ...(hasUnpublishedMutations ? { mutations } : {}),
                         position: { log, epoch, sequence },
                     };
                 }
-                // wait for a watched commit, a reshape or the next beat, reusing the wake signal
-                else if (
-                    sequence === position.sequence &&
+
+                // wait for a watched commit, a reshape or the next beat once caught up with the feed
+                position = { log, epoch, sequence };
+                const isCaughtUp =
+                    sequence === this.#feed.sequence &&
+                    (until === undefined || until > this.#feed.clock.now());
+                if (
+                    !waking.aborted &&
+                    isCaughtUp &&
                     this.#requested === undefined &&
                     this.#feed.beats.rounds === this.#lastBeat &&
                     !this.#isBeaten
@@ -399,7 +408,6 @@ export class Stream {
                     await this.#evaluation.wait(sequence, cachedWoken, this.#scopes);
                     hasWaited = true;
                 }
-                position = { log, epoch, sequence };
             }
         }
 
@@ -468,8 +476,14 @@ export class Stream {
         const target = (await this.#feed.database.log.position()).sequence;
         let sequence = position.sequence;
         let last = pending;
+        const commits: CommitRequest[] = [];
         while (sequence < target && !signal.aborted) {
-            const pages = await this.#evaluation.advance({ ...position, sequence }, false, signal);
+            const pages = await this.#evaluation.advance(
+                { ...position, sequence },
+                false,
+                signal,
+                commits,
+            );
             let next = await pages.next();
             while (next.done !== true) {
                 // send the pending page unless empty
@@ -490,11 +504,37 @@ export class Stream {
             return sequence;
         }
 
-        // complete the last page at the target
+        // complete the last page at the target with the follower's own mutations
         const final = Math.max(sequence, target);
-        yield { ...last, complete: true, position: { ...position, sequence: final } };
+        const mutations = this.#mutationsOf(commits);
+        yield {
+            ...last,
+            complete: true,
+            ...(mutations.length === 0 ? {} : { mutations }),
+            position: { ...position, sequence: final },
+        };
 
         return final;
+    }
+
+    /** Filter a run's recorded requests to this stream's own mutations, preserving order. */
+    #mutationsOf(commits: readonly CommitRequest[]): string[] {
+        // skip filtering when the audience does not map requests or the run has none
+        const read = this.#audience.mutation;
+        if (read === undefined || commits.length === 0) {
+            return [];
+        }
+        const seen = new Set<string>();
+        const mutations: string[] = [];
+        for (const { caller, request } of commits) {
+            const id = read(caller, request);
+            if (id !== undefined && !seen.has(id)) {
+                seen.add(id);
+                mutations.push(id);
+            }
+        }
+
+        return mutations;
     }
 
     /** Leave a shared evaluation for a separate one of the stream. */
@@ -612,8 +652,9 @@ export class Stream {
             results.set(`${result.query}\n${canonicalize(result.group)}`, result);
         }
 
-        // keep both pages' watermarks
+        // keep both pages' watermarks and mutations
         const after = [...(earlier.after ?? []), ...(later.after ?? [])];
+        const mutations = [...new Set([...(earlier.mutations ?? []), ...(later.mutations ?? [])])];
 
         return {
             reset: earlier.reset,
@@ -621,6 +662,7 @@ export class Stream {
             changes: [...changes.values()],
             ...(results.size === 0 ? {} : { results: [...results.values()] }),
             ...(after.length === 0 ? {} : { after }),
+            ...(mutations.length === 0 ? {} : { mutations }),
             position: later.position,
         };
     }

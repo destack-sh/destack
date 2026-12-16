@@ -11,6 +11,7 @@ import {
     describeLog,
     Change,
     LogPosition,
+    type LogTransaction,
     type Watermark,
 } from "@destack/db";
 import type { DatabaseConnection } from "@destack/db/database";
@@ -128,8 +129,8 @@ export class Feed implements Cache {
     readonly row: Memo<Promise<Row | null>>;
     /** The shared encodings by sequence and key. */
     readonly encodings: Memo<Encoding>;
-    /** The watermarks each transaction follows, read once while the feed stores its changes. */
-    readonly #watermarks = new Map<string, Promise<readonly Watermark[]>>();
+    /** The begin entry each transaction recorded, read once while the feed stores its changes. */
+    readonly #transactions = new Map<string, Promise<LogTransaction | undefined>>();
 
     /** Serve a database's logged tables within the limits. */
     constructor(
@@ -680,30 +681,71 @@ export class Feed implements Cache {
         }
     }
 
-    /** Read the watermarks some transactions follow, each transaction's once while stored. */
-    async after(transactions: readonly string[]): Promise<Watermark[]> {
+    /** Read the begin entries of some transactions, each transaction's once while stored. */
+    async transactions(transactions: readonly string[]): Promise<LogTransaction[]> {
+        // return at once without allocations for empty or single-transaction runs
+        if (transactions.length === 0) {
+            return [];
+        }
+        const first = transactions[0];
+        let isSingle = true;
+        for (let index = 1; index < transactions.length; index += 1) {
+            if (transactions[index] !== first) {
+                isSingle = false;
+                break;
+            }
+        }
+        if (isSingle && first !== undefined) {
+            const known = this.#transactions.get(first);
+            if (known !== undefined) {
+                const entry = await known;
+
+                return entry === undefined ? [] : [entry];
+            }
+        }
+
         // read the transactions not read before in one statement, forgetting a failed read
-        const missing = [...new Set(transactions)].filter((each) => !this.#watermarks.has(each));
+        const unique = isSingle && first !== undefined ? [first] : [...new Set(transactions)];
+        const missing = unique.filter((each) => !this.#transactions.has(each));
         if (missing.length > 0) {
-            const read = this.database.log.watermarks(missing);
+            const read = this.database.log.transactions(missing);
             for (const transaction of missing) {
-                this.#watermarks.set(
+                this.#transactions.set(
                     transaction,
-                    read.then((watermarks) => found(watermarks, transaction)),
+                    read.then((entries) => entries.get(transaction)),
                 );
             }
             read.catch(() => {
                 for (const transaction of missing) {
-                    this.#watermarks.delete(transaction);
+                    this.#transactions.delete(transaction);
                 }
             });
         }
+        if (isSingle && first !== undefined) {
+            const entry = await found(this.#transactions, first);
 
-        // merge the transactions' watermarks, each once
-        const lists = await Promise.all(
-            transactions.map((transaction) => found(this.#watermarks, transaction)),
+            return entry === undefined ? [] : [entry];
+        }
+
+        // collect the present begin entries in transaction order
+        const entries = await Promise.all(
+            unique.map((transaction) => found(this.#transactions, transaction)),
         );
-        const watermarks = lists.flat();
+
+        return entries.filter((entry): entry is LogTransaction => entry !== undefined);
+    }
+
+    /** Read the watermarks some transactions follow, each transaction's once while stored. */
+    async after(transactions: readonly string[]): Promise<Watermark[]> {
+        // collect each transaction's watermarks once
+        const entries = await this.transactions(transactions);
+        if (entries.length === 0) {
+            return [];
+        }
+        if (entries.length === 1) {
+            return [...nth(entries, 0).after];
+        }
+        const watermarks = entries.flatMap((entry) => entry.after);
 
         return [...new Map(watermarks.map((each) => [JSON.stringify(each), each])).values()];
     }
@@ -873,7 +915,11 @@ export class Feed implements Cache {
     async next(
         sequence: number,
         signal: AbortSignal,
-        watched?: { readonly watches: readonly Watch[]; readonly scopes?: readonly string[] },
+        watched?: {
+            readonly watches: readonly Watch[];
+            readonly scopes?: readonly string[];
+            readonly routes?: readonly string[];
+        },
     ): Promise<void> {
         // return immediately when already failed, aborted or passed, without allocating routes
         const isPassed = () =>
@@ -888,7 +934,7 @@ export class Feed implements Cache {
             const routes =
                 watched === undefined
                     ? undefined
-                    : Watch.routes(watched.watches, watched.scopes ?? []);
+                    : (watched.routes ?? Watch.routes(watched.watches, watched.scopes ?? []));
             await new Promise<void>((resolve) => {
                 // wake once past or past a watched change, failed or aborted
                 const wake = () => {
@@ -1093,7 +1139,7 @@ export class Feed implements Cache {
             this.windows.clear();
             this.row.clear();
             this.encodings.clear();
-            this.#watermarks.clear();
+            this.#transactions.clear();
             for (const evaluation of this.#evaluations.values()) {
                 evaluation.disarm();
             }
@@ -1140,11 +1186,11 @@ export class Feed implements Cache {
             this.#changes.push(...page.changes);
             this.#sequence = page.sequence;
 
-            // seed watermarks read inline with the page
-            if (page.watermarks !== undefined) {
-                for (const [transaction, watermarks] of page.watermarks) {
-                    if (!this.#watermarks.has(transaction)) {
-                        this.#watermarks.set(transaction, Promise.resolve(watermarks));
+            // seed transaction entries read inline with the page
+            if (page.transactions !== undefined) {
+                for (const [transaction, entry] of page.transactions) {
+                    if (!this.#transactions.has(transaction)) {
+                        this.#transactions.set(transaction, Promise.resolve(entry));
                     }
                 }
             }
@@ -1156,10 +1202,10 @@ export class Feed implements Cache {
                 const dropped = this.#changes.splice(0, this.#changes.length - this.#memory);
                 this.#start = nth(dropped, -1).sequence;
 
-                // forget the watermarks of the dropped transactions
-                for (const transaction of this.#watermarks.keys()) {
+                // forget the transaction entries of the dropped transactions
+                for (const transaction of this.#transactions.keys()) {
                     if (Number(transaction) <= this.#start) {
-                        this.#watermarks.delete(transaction);
+                        this.#transactions.delete(transaction);
                     }
                 }
 
@@ -1207,25 +1253,36 @@ export class Feed implements Cache {
 
             // collect waiters only when routed subscribers exist
             if (this.#routes.size > 0) {
-                const routes = [
-                    change.scope,
-                    EVERY_SCOPE,
-                    Watch.route(change.table, change.scope),
-                    Watch.route(change.table, EVERY_SCOPE),
-                ];
-                for (const route of routes) {
-                    for (const wake of this.#routes.get(route) ?? []) {
-                        routed.add(wake);
-                    }
-                }
+                this.#collectRoute(change.scope, routed);
+                this.#collectRoute(EVERY_SCOPE, routed);
+                this.#collectRoute(Watch.route(change.table, change.scope), routed);
+                this.#collectRoute(Watch.route(change.table, EVERY_SCOPE), routed);
             }
         }
 
         return routed;
     }
 
+    /** Add every waiter on one route to the set to wake. */
+    #collectRoute(route: string, routed: Set<() => void>): void {
+        const waiting = this.#routes.get(route);
+        if (waiting === undefined) {
+            return;
+        }
+        for (const wake of waiting) {
+            routed.add(wake);
+        }
+    }
+
     /** Wake the subscribers waiting for every page and those a page's changes route to. */
     #wake(routed?: ReadonlySet<() => void>): void {
+        if (routed !== undefined && this.#waiting.size === 0) {
+            for (const wake of routed) {
+                wake();
+            }
+
+            return;
+        }
         const routes =
             routed ?? new Set([...this.#routes.values()].flatMap((waiting) => [...waiting]));
         for (const wake of [...this.#waiting, ...routes]) {
