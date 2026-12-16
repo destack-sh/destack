@@ -66,6 +66,18 @@ const SCROLL_TIME = 500;
 /** The keys that scroll a page by themselves, which a press waits to end. */
 const SCROLL_KEYS: ReadonlySet<string> = new Set(["End", "Home", "PageDown", "PageUp"]);
 
+/** A font face of a page as its document reads it. */
+interface FontFaceState {
+    /** The family, such as "IBM Plex Sans Variable". */
+    readonly family: string;
+    /** The weight or weight range, such as "100 700". */
+    readonly weight: string;
+    /** The style, such as "normal". */
+    readonly style: string;
+    /** Whether the face loaded, loads, failed, or was never asked for. */
+    readonly status: FontFaceLoadStatus;
+}
+
 /** A page's screen in Chromium, which a person's input steps act on and observations read. */
 export class BrowserScreen {
     /** The page. */
@@ -174,6 +186,21 @@ export class BrowserScreen {
         );
         await this.settle();
         await this.requireClean();
+    }
+
+    /** Read a frame's font faces once its loads end. */
+    static async #faces(frame: Frame): Promise<readonly FontFaceState[]> {
+        return frame.evaluate(async () => {
+            const { fonts } = document;
+            await fonts.ready;
+
+            return [...fonts].map(({ family, weight, style, status }) => ({
+                family,
+                weight,
+                style,
+                status,
+            }));
+        });
     }
 
     /** Refuse a page, or a framed page, that shows faults or threw, its faults first. */
@@ -347,6 +374,25 @@ export class BrowserScreen {
                 this.call("screen", "settle"),
             );
         }
+
+        // read every frame's font faces once loaded, and record them on the span
+        await span("destack.test.screen.fonts", {}, async (fonts) => {
+            // read the faces of the page and its framed pages
+            const frames = [this.page.mainFrame(), ...framed];
+            const faces = (
+                await Promise.all(frames.map((frame) => BrowserScreen.#faces(frame)))
+            ).flat();
+            fonts.setAttribute(
+                "destack.test.fonts",
+                faces.map((face) => `${face.family} ${face.weight} ${face.style} ${face.status}`),
+            );
+
+            // refuse a face that did not load
+            const failed = faces.find((face) => face.status === "error");
+            if (failed !== undefined) {
+                throw new TypeError(`font '${failed.family}' is invalid: not loaded`);
+            }
+        });
 
         // finish finite animations immediately on paused time, else wait for them to end
         await span("destack.test.screen.animations", {}, async () => {
