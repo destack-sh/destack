@@ -271,6 +271,55 @@ export class AccessSchema {
         return [...new Set([...this.tableMappings.values()].map((mapping) => mapping.table))];
     }
 
+    /** List the mapped tables whose rows policies may read when deciding access to some tables. */
+    dependencyTables(tables: Iterable<Table>): readonly Table[] {
+        // seed from the policies mapped to the queried tables and field-set tables
+        const seeds = new Set<Table>([...tables, ...this.decidingTables]);
+        const visited = new Set<Policy>();
+        const pending: Policy[] = [];
+        for (const mapping of this.tableMappings.values()) {
+            if (seeds.has(mapping.table) && !visited.has(mapping.policy)) {
+                visited.add(mapping.policy);
+                pending.push(mapping.policy);
+            }
+        }
+
+        // follow policy references and open-relation contributions to closure
+        const result = new Set<Table>();
+        for (let policy = pending.shift(); policy !== undefined; policy = pending.shift()) {
+            const mapped = this.tableMappings.get(AccessSchema.#policyKey(policy));
+            if (mapped !== undefined) {
+                result.add(mapped.table);
+            }
+
+            // enqueue policies referenced directly by relations or scope
+            for (const referenced of policy.references) {
+                if (!visited.has(referenced)) {
+                    visited.add(referenced);
+                    pending.push(referenced);
+                }
+            }
+
+            // enqueue policies contributing to open relations on this policy
+            for (const relation of Object.keys(policy.definition.relations)) {
+                const key = PermissionReference.key({
+                    packageId: policy.definition.packageId,
+                    type: policy.definition.name,
+                    name: relation,
+                });
+                for (const contributor of this.#contributions.get(key) ?? []) {
+                    const target = this.#policies.get(ObjectTypeReference.key(contributor));
+                    if (target !== undefined && !visited.has(target)) {
+                        visited.add(target);
+                        pending.push(target);
+                    }
+                }
+            }
+        }
+
+        return [...result];
+    }
+
     /** Add a contributing type to each open relation it references. */
     #registerContributions(type: Policy): void {
         for (const entry of type.definition.contributes ?? []) {
