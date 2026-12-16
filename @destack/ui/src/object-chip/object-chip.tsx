@@ -298,7 +298,9 @@ export function ObjectPreview(properties: ObjectPreviewProperties): JSX.Element 
                         <div>
                             <div {...style.attrs(text.lg, styles.heading)}>{choice()?.title}</div>
                             <div {...style.attrs(text.xs, styles.type)}>
-                                {locale().render(object.type.declared.title, { count: 1 })}
+                                {locale().capitalize(
+                                    locale().render(object.type.declared.title, { count: 1 }),
+                                )}
                             </div>
                         </div>
                     </div>

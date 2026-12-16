@@ -55,7 +55,7 @@ export function ObjectTermProperties(properties: ObjectTermPropertiesProperties)
     return (
         <ObjectProperties ref={current}>
             <ObjectPropertiesTitle>
-                {locale().render(term.declared.title, { count: 1 })}
+                {locale().capitalize(locale().render(term.declared.title, { count: 1 }))}
             </ObjectPropertiesTitle>
             <ObjectPropertiesValues>
                 <For each={PROPERTIES}>
