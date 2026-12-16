@@ -1,5 +1,6 @@
 import { dirname, join } from "node:path";
 import type { FileSystem } from "@destack/environment";
+import { Failure } from "@destack/error";
 import type { OtlpExport } from "@destack/telemetry/otlp";
 import type { JsonValue } from "@destack/schema";
 
@@ -51,8 +52,12 @@ export class Trace {
         }
         // write the failed world's trace
         catch (error) {
+            // write the trace and name the failure
             const file = await this.write(0, exports(), files);
-            throw new Error(`building '${this.test}' failed, trace: '${file}'`, { cause: error });
+            const message = Failure.message(error);
+            throw new Error(`building '${this.test}' failed with ${message}, trace: '${file}'`, {
+                cause: error,
+            });
         }
     }
 
