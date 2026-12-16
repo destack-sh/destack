@@ -338,7 +338,7 @@ export class Prediction {
 
     /** List the tables each layer reads or writes, empty without predictions. */
     async layers(database: DatabaseConnection): Promise<string[][]> {
-        // read only the table lists inside a transaction where the layer stack is not cached
+        // read the table lists inside a transaction
         const version = database.cacheVersions([layer[TABLE].sqlName])?.[0];
         if (version === undefined) {
             const rows = await database
@@ -531,7 +531,7 @@ export class Prediction {
             remainingByLayer.set(entry.key, elsewhere);
         }
 
-        // require the page's changes to match the prefix's keys and live/delete polarity
+        // require the page to match the prefix
         if (incoming.size !== expected.size) {
             return { kind: "rebase", reason: "diverged", origins };
         }
@@ -555,7 +555,7 @@ export class Prediction {
             }
         }
 
-        // require no higher layer to write over confirmed keys, or read any touched table when values diverged
+        // refuse higher layers over confirmed keys
         if (active.length > prefixLength) {
             const incomingKeys = new Set<string>();
             for (const [key, entry] of incoming) {
@@ -1073,7 +1073,7 @@ export class Prediction {
         return options.limit === undefined ? pending : pending.slice(0, options.limit);
     }
 
-    /** Read all queued mutations and separate the pending ones from in-memory executed ones. */
+    /** Read the queued mutations by status. */
     async #readPending(database: DatabaseConnection): Promise<{
         readonly queued: number;
         readonly pending: (Mutation & { readonly origin: string; readonly branch?: string })[];
@@ -1191,7 +1191,7 @@ export class Prediction {
         signal.throwIfAborted();
     }
 
-    /** Wait until a committed mutation is pending, claiming and returning the next batch. */
+    /** Claim the next batch of pending mutations. */
     async next(
         database: DatabaseConnection,
         signal: AbortSignal,
@@ -1200,7 +1200,7 @@ export class Prediction {
             readonly limit?: number;
         } = {},
     ): Promise<(Mutation & { readonly origin: string; readonly branch?: string })[]> {
-        // read queued mutations once per wakeup, claiming pending ones or sleeping on the minimal table set
+        // read the queued mutations once per wakeup
         const mutationName = mutation[TABLE].sqlName;
         const replicaName = replicaPosition[TABLE].sqlName;
         for (;;) {
@@ -1216,7 +1216,7 @@ export class Prediction {
                 return limited;
             }
 
-            // sleep until a mutation or, while executed ones remain, a replica position changes
+            // sleep until a mutation or position changes
             const tables = queued === 0 ? [mutation] : [mutation, replicaPosition];
             await database.log.waitUntil(
                 async (written) =>
@@ -1270,7 +1270,7 @@ export class Prediction {
                   ];
         const tables = written.length > 0 ? written : this.#readSet(acknowledged.calls);
         const reflections = await new ReplicaSet(database).reflections();
-        // skip rebasing when a replica page already confirmed and dropped the mutation while awaiting
+        // skip a mutation a page already confirmed
         if (!this.#executed.has(id)) {
             return true;
         }

@@ -426,7 +426,7 @@ export class Dataflow implements Arrangement {
         }
     }
 
-    /** Advance the dataflow's recorded position without stepping when no watched row changed. */
+    /** Advance the dataflow's position without stepping. */
     move(position: LogPosition): void {
         this.#position = position;
     }

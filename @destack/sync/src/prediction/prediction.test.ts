@@ -876,7 +876,7 @@ test("drop committed pending mutations carried on a snapshot without re-predicti
 });
 
 test("confirm a diverged update in place when no higher layer reads its tables", async () => {
-    // predict an update whose server value differs (such as a server-stamped updatedAt)
+    // predict an update the server changes
     const simulation = testSimulation({ seed: 1, start: START });
     const client = await open({
         simulation,
@@ -908,7 +908,7 @@ test("confirm a diverged update in place when no higher layer reads its tables",
         prediction,
     );
 
-    // converge to the server's row in place without rebasing or re-predicting
+    // converge to the server's row in place
     expect({
         notes: await client.select({ id: note.id, title: note.title }).from(note),
         pending: await prediction.pending(client),

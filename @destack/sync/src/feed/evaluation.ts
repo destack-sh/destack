@@ -563,7 +563,7 @@ export class Evaluation {
                     );
                 }
             }
-            // step each query whose watched tables and scopes changed, sending what entered, changed and left the union
+            // step each query whose watched rows changed
             else {
                 const patches: Patch[] = [];
                 for (const dataflow of this.#dataflows.values()) {
@@ -716,7 +716,7 @@ export class Evaluation {
         changes: readonly Change[],
         rows: Invalidation["rows"],
     ): Promise<Patch> {
-        // take each changed row's first and last image for tables the queries read
+        // take each queried row's first and last image
         const readTables = new Set(
             [...this.#dataflows.values()].flatMap((dataflow) =>
                 dataflow.reads().map((watch) => watch.table),
