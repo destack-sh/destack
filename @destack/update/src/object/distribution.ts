@@ -59,6 +59,7 @@ export const distribution = defineObject(
 export const checkForUpdates = defineAction({
     name: "distribution.checkForUpdates",
     title: t`Check for Updates…`,
+    icon: "refresh-cw",
     input: { distributions: selected(distribution, { status: "current" }) },
     call: ({ distributions }) => distributions.prepare("stage", {}),
 });
@@ -67,6 +68,7 @@ export const checkForUpdates = defineAction({
 export const restartToUpdate = defineAction({
     name: "distribution.restartToUpdate",
     title: t`Restart to Update`,
+    icon: "rotate-cw",
     input: { distributions: selected(distribution, { status: "staged" }) },
     call: ({ distributions }) => distributions.prepare("activate", {}),
 });
