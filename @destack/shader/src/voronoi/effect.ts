@@ -146,37 +146,37 @@ export const VORONOI_PROPERTIES = {
     scale: PATTERN_SIZING_PROPERTIES.scale.default(0.5),
     colors: field
         .json(Palette.min(1).max(VORONOI_MAX_COLOR_COUNT))
-        .labeled(t.context("label")`Colors`)
+        .labeled(t.context("label")`colors`)
         .described(t`The colors the effect blends, in order.`)
         .default(["#ff8247", "#ffe53d"]),
     stepsPerColor: field
         .integer(schema.number().int().min(1).max(3))
-        .labeled(t.context("label")`Steps per color`)
+        .labeled(t.context("label")`steps per color`)
         .described(t`How many colors lie between each two given ones.`)
         .default(3),
     colorGlow: field
         .json(Color.schema)
-        .labeled(t.context("label")`Glow color`)
+        .labeled(t.context("label")`glow color`)
         .described(t`The color of the glow inside each cell.`)
         .default("#ffffff"),
     colorGap: field
         .json(Color.schema)
-        .labeled(t.context("label")`Gap color`)
+        .labeled(t.context("label")`gap color`)
         .described(t`The color of the gaps between cells.`)
         .default("#2e0000"),
     distortion: field
         .number(schema.number().min(0).max(0.5))
-        .labeled(t.context("label")`Distortion`)
+        .labeled(t.context("label")`distortion`)
         .described(t`How far noise moves the center of each cell.`)
         .default(0.4),
     gap: field
         .number(schema.number().min(0).max(0.1))
-        .labeled(t.context("label")`Gap`)
+        .labeled(t.context("label")`gap`)
         .described(t`The width of the gaps between cells.`)
         .default(0.04),
     glow: field
         .number(schema.number().min(0).max(1))
-        .labeled(t.context("label")`Glow`)
+        .labeled(t.context("label")`glow`)
         .described(t`How strongly each cell glows inside.`)
         .default(0),
 };

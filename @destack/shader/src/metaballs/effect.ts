@@ -121,17 +121,17 @@ export const METABALLS_PROPERTIES = {
     colorBack: COLOR_BACK.default("#000000"),
     colors: field
         .json(Palette.min(1).max(METABALLS_MAX_COLOR_COUNT))
-        .labeled(t.context("label")`Colors`)
+        .labeled(t.context("label")`colors`)
         .described(t`The colors the effect blends, in order.`)
         .default(["#6e33cc", "#ff5500", "#ffc105", "#ffc800", "#f585ff"]),
     count: field
         .number(schema.number().min(1).max(20))
-        .labeled(t.context("label")`Count`)
+        .labeled(t.context("label")`count`)
         .described(t`How many balls there are, a fraction shrinking the last one.`)
         .default(10),
     size: field
         .number(schema.number().min(0).max(1))
-        .labeled(t.context("label")`Size`)
+        .labeled(t.context("label")`size`)
         .described(t`The size of the balls.`)
         .default(0.83),
 };

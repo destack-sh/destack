@@ -147,38 +147,38 @@ export const WARP_PROPERTIES = {
     ...PATTERN_SIZING_PROPERTIES,
     colors: field
         .json(Palette.min(1).max(WARP_MAX_COLOR_COUNT))
-        .labeled(t.context("label")`Colors`)
+        .labeled(t.context("label")`colors`)
         .described(t`The colors the effect blends, in order.`)
         .default(["#121212", "#9470ff", "#121212", "#8838ff"]),
     proportion: PROPORTION.default(0.45),
     softness: field
         .number(schema.number().min(0).max(2))
-        .labeled(t.context("label")`Softness`)
+        .labeled(t.context("label")`softness`)
         .described(t`How smoothly the colors blend, from a hard edge to a smooth gradient.`)
         .default(1),
     distortion: field
         .number(schema.number().min(0).max(1))
-        .labeled(t.context("label")`Distortion`)
+        .labeled(t.context("label")`distortion`)
         .described(t`How strongly noise bends the pattern.`)
         .default(0.25),
     swirl: field
         .number(schema.number().min(0).max(1))
-        .labeled(t.context("label")`Swirl`)
+        .labeled(t.context("label")`swirl`)
         .described(t`How strongly the pattern swirls.`)
         .default(0.8),
     swirlIterations: field
         .integer(schema.number().int().min(2).max(20))
-        .labeled(t.context("label")`Swirl passes`)
+        .labeled(t.context("label")`swirl passes`)
         .described(t`How many swirls lie over each other.`)
         .default(10),
     shapeScale: field
         .number(schema.number().min(0).max(1))
-        .labeled(t.context("label")`Pattern scale`)
+        .labeled(t.context("label")`pattern scale`)
         .described(t`The size of the base pattern.`)
         .default(0.1),
     shape: field
         .enum(WARP_PATTERN_CHOICES)
-        .labeled(t.context("label")`Shape`)
+        .labeled(t.context("label")`shape`)
         .described(t`The base pattern.`)
         .default("checks"),
 };

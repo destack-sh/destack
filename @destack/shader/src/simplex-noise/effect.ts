@@ -99,12 +99,12 @@ export const SIMPLEX_NOISE_PROPERTIES = {
     scale: PATTERN_SIZING_PROPERTIES.scale.default(0.6),
     colors: field
         .json(Palette.min(1).max(SIMPLEX_NOISE_MAX_COLOR_COUNT))
-        .labeled(t.context("label")`Colors`)
+        .labeled(t.context("label")`colors`)
         .described(t`The colors the effect blends, in order.`)
         .default(["#4449CF", "#FFD1E0", "#F94446", "#FFD36B", "#FFFFFF"]),
     stepsPerColor: field
         .integer(schema.number().int().min(1).max(10))
-        .labeled(t.context("label")`Steps per color`)
+        .labeled(t.context("label")`steps per color`)
         .described(t`How many colors lie between each two given ones.`)
         .default(2),
     softness: SOFTNESS.default(0),

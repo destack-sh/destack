@@ -533,117 +533,117 @@ export const PAPER_TEXTURE_PROPERTIES = {
     scale: SIZING_PROPERTIES.scale.default(0.9),
     colorBack: field
         .json(Color.schema)
-        .labeled(t.context("label")`Background`)
+        .labeled(t.context("label")`background`)
         .described(t`The color behind the paper sheet.`)
         .default("#d3d2ab"),
     colorPaper: field
         .json(Color.schema)
-        .labeled(t.context("label")`Paper`)
+        .labeled(t.context("label")`paper`)
         .described(t`The color of the paper sheet.`)
         .default("#ffffff"),
     colorShadow: field
         .json(Color.schema)
-        .labeled(t.context("label")`Shadow`)
+        .labeled(t.context("label")`shadow`)
         .described(t`The color of the patterns on the paper.`)
         .default("#cccccc"),
     blending: field
         .number(schema.number().min(0).max(1))
-        .labeled(t.context("label")`Blending`)
+        .labeled(t.context("label")`blending`)
         .described(t`How much the image blends into the paper.`)
         .default(1),
     distortion: field
         .number(schema.number().min(-1).max(1))
-        .labeled(t.context("label")`Distortion`)
+        .labeled(t.context("label")`distortion`)
         .described(t`How much the image bends with the paper.`)
         .default(0.75),
     clip: field
         .boolean()
-        .labeled(t.context("label")`Clip`)
+        .labeled(t.context("label")`clip`)
         .described(t`Cuts the paper to the image's frame.`)
         .default(false),
     angle: field
         .number(schema.number().min(0).max(360))
-        .labeled(t.context("label")`Angle`)
+        .labeled(t.context("label")`angle`)
         .described(t`The direction the light comes from, in degrees.`)
         .default(300),
     seed: field
         .number(schema.number().min(0).max(1000))
-        .labeled(t.context("label")`Seed`)
+        .labeled(t.context("label")`seed`)
         .described(t`The seed of every pattern on the paper.`)
         .default(4),
     roughness: field
         .number(schema.number().min(0).max(1))
-        .labeled(t.context("label")`Roughness`)
+        .labeled(t.context("label")`roughness`)
         .described(t`The fine grain across the paper.`)
         .default(0.4),
     roughnessSize: field
         .number(schema.number().min(0).max(1))
-        .labeled(t.context("label")`Roughness size`)
+        .labeled(t.context("label")`roughness size`)
         .described(t`The size of the fine grain.`)
         .default(0.5),
     roughnessRows: field
         .number(schema.number().min(0).max(1))
-        .labeled(t.context("label")`Roughness rows`)
+        .labeled(t.context("label")`roughness rows`)
         .described(t`How much the fine grain lines up in rows.`)
         .default(0),
     fiber: field
         .number(schema.number().min(0).max(1))
-        .labeled(t.context("label")`Fiber`)
+        .labeled(t.context("label")`fiber`)
         .described(t`The curly threads across the paper.`)
         .default(0.4),
     fiberSize: field
         .number(schema.number().min(0).max(1))
-        .labeled(t.context("label")`Fiber size`)
+        .labeled(t.context("label")`fiber size`)
         .described(t`The size of the threads.`)
         .default(0.5),
     folds: field
         .number(schema.number().min(0).max(1))
-        .labeled(t.context("label")`Folds`)
+        .labeled(t.context("label")`folds`)
         .described(t`The straight folds across the paper.`)
         .default(0.5),
     foldSizeX: field
         .number(schema.number().min(0).max(1))
-        .labeled(t.context("label")`Vertical fold size`)
+        .labeled(t.context("label")`vertical fold size`)
         .described(t`The size of the vertical folds.`)
         .default(1),
     foldSizeY: field
         .number(schema.number().min(0).max(1))
-        .labeled(t.context("label")`Horizontal fold size`)
+        .labeled(t.context("label")`horizontal fold size`)
         .described(t`The size of the horizontal folds.`)
         .default(1),
     foldOffsetX: field
         .number(schema.number().min(0).max(1))
-        .labeled(t.context("label")`Vertical fold offset`)
+        .labeled(t.context("label")`vertical fold offset`)
         .described(t`How far the vertical folds move across the paper.`)
         .default(0),
     foldOffsetY: field
         .number(schema.number().min(0).max(1))
-        .labeled(t.context("label")`Horizontal fold offset`)
+        .labeled(t.context("label")`horizontal fold offset`)
         .described(t`How far the horizontal folds move across the paper.`)
         .default(0),
     wrinkles: field
         .number(schema.number().min(0).max(1))
-        .labeled(t.context("label")`Wrinkles`)
+        .labeled(t.context("label")`wrinkles`)
         .described(t`The crumpled facets across the paper.`)
         .default(1),
     wrinkleSize: field
         .number(schema.number().min(0).max(1))
-        .labeled(t.context("label")`Wrinkle size`)
+        .labeled(t.context("label")`wrinkle size`)
         .described(t`The size of the facets.`)
         .default(0.65),
     crumples: field
         .number(schema.number().min(0).max(1))
-        .labeled(t.context("label")`Crumples`)
+        .labeled(t.context("label")`crumples`)
         .described(t`The irregular fold lines across the paper.`)
         .default(0),
     crumpleCount: field
         .integer(schema.number().int().min(2).max(15))
-        .labeled(t.context("label")`Crumple count`)
+        .labeled(t.context("label")`crumple count`)
         .described(t`How many facets the fold lines make.`)
         .default(6),
     drops: field
         .number(schema.number().min(0).max(1))
-        .labeled(t.context("label")`Drops`)
+        .labeled(t.context("label")`drops`)
         .described(t`The speckles across the paper.`)
         .default(0.4),
 };

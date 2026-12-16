@@ -30,49 +30,49 @@ const FIT_CODES: Readonly<Record<Fit, number>> = { none: 0, contain: 1, cover: 2
 export const SIZING_PROPERTIES = {
     fit: field
         .enum(FITS)
-        .labeled(t.context("label")`Fit`)
+        .labeled(t.context("label")`fit`)
         .described(t`How the graphic fits its canvas.`)
         .default("contain"),
     scale: field
         .number(schema.number().min(0.01).max(10))
-        .labeled(t.context("label")`Scale`)
+        .labeled(t.context("label")`scale`)
         .described(t`The zoom of the graphic.`)
         .default(1),
     rotation: field
         .number(schema.number().min(0).max(360))
-        .labeled(t.context("label")`Rotation`)
+        .labeled(t.context("label")`rotation`)
         .described(t`The rotation of the graphic, in degrees.`)
         .default(0),
     originX: field
         .number(schema.number().min(0).max(1))
-        .labeled(t.context("label")`Horizontal origin`)
+        .labeled(t.context("label")`horizontal origin`)
         .described(t`The point across the canvas the world size anchors to.`)
         .default(0.5),
     originY: field
         .number(schema.number().min(0).max(1))
-        .labeled(t.context("label")`Vertical origin`)
+        .labeled(t.context("label")`vertical origin`)
         .described(t`The point down the canvas the world size anchors to.`)
         .default(0.5),
     offsetX: field
         .number(schema.number().min(-1).max(1))
-        .labeled(t.context("label")`Horizontal offset`)
+        .labeled(t.context("label")`horizontal offset`)
         .described(t`How far the graphic's center moves across.`)
         .default(0),
     offsetY: field
         .number(schema.number().min(-1).max(1))
-        .labeled(t.context("label")`Vertical offset`)
+        .labeled(t.context("label")`vertical offset`)
         .described(t`How far the graphic's center moves down.`)
         .default(0),
     worldWidth: field
         .number(schema.number().min(0))
-        .labeled(t.context("label")`World width`)
+        .labeled(t.context("label")`world width`)
         .described(
             t`The width of the graphic before it fits the canvas, in pixels, the canvas's at zero.`,
         )
         .default(0),
     worldHeight: field
         .number(schema.number().min(0))
-        .labeled(t.context("label")`World height`)
+        .labeled(t.context("label")`world height`)
         .described(
             t`The height of the graphic before it fits the canvas, in pixels, the canvas's at zero.`,
         )

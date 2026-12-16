@@ -260,63 +260,63 @@ export const PULSING_BORDER_PROPERTIES = {
     colorBack: COLOR_BACK.default("#000000"),
     colors: field
         .json(Palette.min(1).max(PULSING_BORDER_MAX_COLOR_COUNT))
-        .labeled(t.context("label")`Colors`)
+        .labeled(t.context("label")`colors`)
         .described(t`The colors the effect blends, in order.`)
         .default(["#0dc1fd", "#d915ef", "#ff3f2ecc"]),
     roundness: field
         .number(schema.number().min(0).max(1))
-        .labeled(t.context("label")`Roundness`)
+        .labeled(t.context("label")`roundness`)
         .described(t`The radius of the border's corners.`)
         .default(0.25),
     thickness: field
         .number(schema.number().min(0).max(1))
-        .labeled(t.context("label")`Thickness`)
+        .labeled(t.context("label")`thickness`)
         .described(t`The width of the border.`)
         .default(0.1),
     ...MARGIN_PROPERTIES,
     aspectRatio: field
         .enum(PULSING_BORDER_ASPECT_RATIO_CHOICES)
-        .labeled(t.context("label")`Aspect ratio`)
+        .labeled(t.context("label")`aspect ratio`)
         .described(t`Whether the border follows the canvas or stays square.`)
         .default("auto"),
     softness: field
         .number(schema.number().min(0).max(1))
-        .labeled(t.context("label")`Softness`)
+        .labeled(t.context("label")`softness`)
         .described(t`How soft the border's edge is.`)
         .default(0.75),
     intensity: field
         .number(schema.number().min(0).max(1))
-        .labeled(t.context("label")`Intensity`)
+        .labeled(t.context("label")`intensity`)
         .described(t`The thickness of each color spot.`)
         .default(0.2),
     bloom: field
         .number(schema.number().min(0).max(1))
-        .labeled(t.context("label")`Bloom`)
+        .labeled(t.context("label")`bloom`)
         .described(t`How much the spots glow.`)
         .default(0.25),
     spots: field
         .integer(schema.number().int().min(1).max(4))
-        .labeled(t.context("label")`Spots`)
+        .labeled(t.context("label")`spots`)
         .described(t`How many spots each color adds.`)
         .default(4),
     spotSize: field
         .number(schema.number().min(0).max(1))
-        .labeled(t.context("label")`Spot size`)
+        .labeled(t.context("label")`spot size`)
         .described(t`The angular size of each spot.`)
         .default(0.5),
     pulse: field
         .number(schema.number().min(0).max(1))
-        .labeled(t.context("label")`Pulse`)
+        .labeled(t.context("label")`pulse`)
         .described(t`How strongly the border pulses.`)
         .default(0.25),
     smoke: field
         .number(schema.number().min(0).max(1))
-        .labeled(t.context("label")`Smoke`)
+        .labeled(t.context("label")`smoke`)
         .described(t`The noisy smoke around the border.`)
         .default(0.3),
     smokeSize: field
         .number(schema.number().min(0).max(1))
-        .labeled(t.context("label")`Smoke size`)
+        .labeled(t.context("label")`smoke size`)
         .described(t`The size of the smoke.`)
         .default(0.6),
 };

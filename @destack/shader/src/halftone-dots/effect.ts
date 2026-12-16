@@ -357,36 +357,36 @@ export const HALFTONE_DOTS_PROPERTIES = {
     colorFront: COLOR_FRONT.default("#2b2b2b"),
     size: field
         .number(schema.number().min(0).max(1))
-        .labeled(t.context("label")`Size`)
+        .labeled(t.context("label")`size`)
         .described(t`The size of the grid within the image.`)
         .default(0.5),
     radius: field
         .number(schema.number().min(0).max(2))
-        .labeled(t.context("label")`Radius`)
+        .labeled(t.context("label")`radius`)
         .described(t`The largest dot within its cell.`)
         .default(1.25),
     contrast: field
         .number(schema.number().min(0).max(1))
-        .labeled(t.context("label")`Contrast`)
+        .labeled(t.context("label")`contrast`)
         .described(t`The contrast of the image.`)
         .default(0.4),
     originalColors: ORIGINAL_COLORS.default(false),
     inverted: INVERTED.default(false),
     grainMixer: field
         .number(schema.number().min(0).max(1))
-        .labeled(t.context("label")`Edge grain`)
+        .labeled(t.context("label")`edge grain`)
         .described(t`The grain that roughens the edges of the dots.`)
         .default(0.2),
     grainOverlay: GRAIN_OVERLAY.default(0.2),
     grainSize: GRAIN_SIZE.default(0.5),
     grid: field
         .enum(HALFTONE_DOTS_GRID_CHOICES)
-        .labeled(t.context("label")`Grid`)
+        .labeled(t.context("label")`grid`)
         .described(t`The grid the dots lie on.`)
         .default("hex"),
     type: field
         .enum(HALFTONE_DOTS_TYPE_CHOICES)
-        .labeled(t.context("label")`Type`)
+        .labeled(t.context("label")`type`)
         .described(t`The look of the dots.`)
         .default("gooey"),
 };

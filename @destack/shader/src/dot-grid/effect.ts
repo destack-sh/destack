@@ -129,47 +129,47 @@ export const DOT_GRID_PROPERTIES = {
     colorBack: COLOR_BACK.default("#000000"),
     colorFill: field
         .json(Color.schema)
-        .labeled(t.context("label")`Fill`)
+        .labeled(t.context("label")`fill`)
         .described(t`The color inside each shape.`)
         .default("#ffffff"),
     colorStroke: field
         .json(Color.schema)
-        .labeled(t.context("label")`Stroke`)
+        .labeled(t.context("label")`stroke`)
         .described(t`The color of each shape's outline.`)
         .default("#ffaa00"),
     size: field
         .number(schema.number().min(0))
-        .labeled(t.context("label")`Size`)
+        .labeled(t.context("label")`size`)
         .described(t`The size of each shape, in pixels.`)
         .default(2),
     gapX: field
         .number(schema.number().min(2).max(500))
-        .labeled(t.context("label")`Horizontal gap`)
+        .labeled(t.context("label")`horizontal gap`)
         .described(t`The space between columns, in pixels.`)
         .default(32),
     gapY: field
         .number(schema.number().min(2).max(500))
-        .labeled(t.context("label")`Vertical gap`)
+        .labeled(t.context("label")`vertical gap`)
         .described(t`The space between rows, in pixels.`)
         .default(32),
     strokeWidth: field
         .number(schema.number().min(0).max(50))
-        .labeled(t.context("label")`Stroke width`)
+        .labeled(t.context("label")`stroke width`)
         .described(t`The width of each shape's outline, in pixels.`)
         .default(0),
     sizeRange: field
         .number(schema.number().min(0).max(1))
-        .labeled(t.context("label")`Size variation`)
+        .labeled(t.context("label")`size variation`)
         .described(t`How much the size of each shape varies.`)
         .default(0),
     opacityRange: field
         .number(schema.number().min(0).max(1))
-        .labeled(t.context("label")`Opacity variation`)
+        .labeled(t.context("label")`opacity variation`)
         .described(t`How much the opacity of each shape varies.`)
         .default(0),
     shape: field
         .enum(DOT_GRID_SHAPE_CHOICES)
-        .labeled(t.context("label")`Shape`)
+        .labeled(t.context("label")`shape`)
         .described(t`The shape of each dot.`)
         .default("circle"),
 };

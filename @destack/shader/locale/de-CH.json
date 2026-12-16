@@ -2,36 +2,34 @@
     "package": "package-01a1138b-c73c-7e27-8fdb-447090a18b9a",
     "locale": "de-CH",
     "messages": {
-        "107v55sxre1d": {
-            "source": "Pattern scale",
+        "12dj1ipx22p6g": {
+            "source": "fiber size",
             "context": "label",
-            "locations": ["src/warp/effect.ts"],
-            "translation": "Mustergrösse"
+            "locations": ["src/paper-texture/effect.ts"],
+            "translation": "Fasergrösse"
         },
-        "1don1gxlmc74u": {
-            "source": "Size",
-            "context": "label",
-            "locations": [
-                "src/dot-grid/effect.ts",
-                "src/fluted-glass/effect.ts",
-                "src/halftone-cmyk/effect.ts",
-                "src/halftone-dots/effect.ts",
-                "src/metaballs/effect.ts",
-                "src/shader/option.ts",
-                "src/water/effect.ts"
-            ],
-            "translation": "Grösse"
-        },
-        "1gqvtxuya32sy": {
-            "source": "Wrinkle size",
+        "171g25x9d5x8y": {
+            "source": "wrinkle size",
             "context": "label",
             "locations": ["src/paper-texture/effect.ts"],
             "translation": "Faltengrösse"
+        },
+        "1adbf8on3kc2n": {
+            "source": "horizontal fold size",
+            "context": "label",
+            "locations": ["src/paper-texture/effect.ts"],
+            "translation": "Grösse der waagrechten Falten"
         },
         "1hnj63bgn4wr5": {
             "source": "The point across the canvas the world size anchors to.",
             "locations": ["src/shader/sizing.ts"],
             "translation": "Der Punkt auf der Leinwand in der Breite, an dem die Weltgrösse verankert ist."
+        },
+        "1lrg05jz8os3d": {
+            "source": "vertical fold size",
+            "context": "label",
+            "locations": ["src/paper-texture/effect.ts"],
+            "translation": "Grösse der senkrechten Falten"
         },
         "1mnhx8a6dsr9x": {
             "source": "The size of the glass grid.",
@@ -48,11 +46,11 @@
             "locations": ["src/shader/option.ts"],
             "translation": "Die Grösse der Körnung."
         },
-        "1qhe3dfq1l1eb": {
-            "source": "Grain size",
+        "1svjswqm01cgw": {
+            "source": "roughness size",
             "context": "label",
-            "locations": ["src/shader/option.ts"],
-            "translation": "Körnungsgrösse"
+            "locations": ["src/paper-texture/effect.ts"],
+            "translation": "Rauheitsgrösse"
         },
         "1tbhhbykrny7k": {
             "source": "The largest dot within its cell.",
@@ -74,12 +72,6 @@
             "source": "The size of the base pattern.",
             "locations": ["src/warp/effect.ts"],
             "translation": "Die Grösse des Grundmusters."
-        },
-        "27bdefuwbel4v": {
-            "source": "Horizontal fold size",
-            "context": "label",
-            "locations": ["src/paper-texture/effect.ts"],
-            "translation": "Grösse der waagrechten Falten"
         },
         "27ry48wujdagw": {
             "source": "The point down the canvas the world size anchors to.",
@@ -126,6 +118,12 @@
             "locations": ["src/pulsing-border/effect.ts"],
             "translation": "Die Winkelgrösse jedes Flecks."
         },
+        "33yy9vetud4i1": {
+            "source": "smoke size",
+            "context": "label",
+            "locations": ["src/pulsing-border/effect.ts"],
+            "translation": "Rauchgrösse"
+        },
         "379xbkrnr8v9i": {
             "source": "The size of each shape, in pixels.",
             "locations": ["src/dot-grid/effect.ts"],
@@ -141,38 +139,44 @@
             "locations": ["src/halftone-dots/effect.ts"],
             "translation": "Die Grösse des Rasters innerhalb des Bilds."
         },
-        "3gp7k639pmuf8": {
-            "source": "Spot size",
-            "context": "label",
-            "locations": ["src/pulsing-border/effect.ts"],
-            "translation": "Fleckgrösse"
-        },
         "3gx8y9743ukyt": {
             "source": "The size of the gradient.",
             "locations": ["src/static-radial-gradient/effect.ts"],
             "translation": "Die Grösse des Verlaufs."
-        },
-        "3h2lr38ppsn1n": {
-            "source": "Size variation",
-            "context": "label",
-            "locations": ["src/dot-grid/effect.ts"],
-            "translation": "Grössenschwankung"
         },
         "3ici01ls3411d": {
             "source": "The size of the horizontal folds.",
             "locations": ["src/paper-texture/effect.ts"],
             "translation": "Die Grösse der waagrechten Falten."
         },
+        "3icxs6b5gj2ep": {
+            "source": "pattern scale",
+            "context": "label",
+            "locations": ["src/warp/effect.ts"],
+            "translation": "Mustergrösse"
+        },
         "3ijt1zncgmgx5": {
             "source": "The size of the glow in the center.",
             "locations": ["src/god-rays/effect.ts"],
             "translation": "Die Grösse des Leuchtens in der Mitte."
         },
-        "3n2w74wy235nt": {
-            "source": "Smoke size",
+        "3izos8m4579r8": {
+            "source": "spot size",
             "context": "label",
             "locations": ["src/pulsing-border/effect.ts"],
-            "translation": "Rauchgrösse"
+            "translation": "Fleckgrösse"
+        },
+        "3knwhk4gjcgab": {
+            "source": "grain size",
+            "context": "label",
+            "locations": ["src/shader/option.ts"],
+            "translation": "Körnungsgrösse"
+        },
+        "3l0p3xpp8kfrf": {
+            "source": "size variation",
+            "context": "label",
+            "locations": ["src/dot-grid/effect.ts"],
+            "translation": "Grössenschwankung"
         },
         "3qqpabdzslotw": {
             "source": "The size of the threads.",
@@ -184,28 +188,10 @@
             "locations": ["src/shader/option.ts"],
             "translation": "Die Grösse jedes Punkts, in Pixeln."
         },
-        "96ku6abtl8rd": {
-            "source": "Vertical fold size",
-            "context": "label",
-            "locations": ["src/paper-texture/effect.ts"],
-            "translation": "Grösse der senkrechten Falten"
-        },
         "ani2hunqhxho": {
             "source": "Where the colors meet, an even split in the middle.",
             "locations": ["src/shader/option.ts"],
             "translation": "Wo sich die Farben treffen, eine gleichmässige Teilung in der Mitte."
-        },
-        "ckn7t0mkf93s": {
-            "source": "Fiber size",
-            "context": "label",
-            "locations": ["src/paper-texture/effect.ts"],
-            "translation": "Fasergrösse"
-        },
-        "cytf6l3a8j40": {
-            "source": "Roughness size",
-            "context": "label",
-            "locations": ["src/paper-texture/effect.ts"],
-            "translation": "Rauheitsgrösse"
         },
         "fstbat9gub9g": {
             "source": "The size of each halftone cell.",
@@ -217,11 +203,25 @@
             "locations": ["src/paper-texture/effect.ts"],
             "translation": "Die Grösse der feinen Körnung."
         },
-        "xkiwnjf44rrr": {
-            "source": "Glow size",
+        "px2r2os6j7w7": {
+            "source": "glow size",
             "context": "label",
             "locations": ["src/god-rays/effect.ts"],
             "translation": "Leuchtgrösse"
+        },
+        "qdy53elbdgse": {
+            "source": "size",
+            "context": "label",
+            "locations": [
+                "src/dot-grid/effect.ts",
+                "src/fluted-glass/effect.ts",
+                "src/halftone-cmyk/effect.ts",
+                "src/halftone-dots/effect.ts",
+                "src/metaballs/effect.ts",
+                "src/shader/option.ts",
+                "src/water/effect.ts"
+            ],
+            "translation": "Grösse"
         }
     }
 }

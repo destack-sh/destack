@@ -131,32 +131,32 @@ export const WATER_PROPERTIES = {
     colorHighlight: COLOR_HIGHLIGHT.default("#ffffff"),
     highlights: field
         .number(schema.number().min(0).max(1))
-        .labeled(t.context("label")`Highlights`)
+        .labeled(t.context("label")`highlights`)
         .described(t`The highlights along the light patterns.`)
         .default(0.07),
     layering: field
         .number(schema.number().min(0).max(1))
-        .labeled(t.context("label")`Layering`)
+        .labeled(t.context("label")`layering`)
         .described(t`How strongly a second layer of light bends the image.`)
         .default(0.5),
     edges: field
         .number(schema.number().min(0).max(1))
-        .labeled(t.context("label")`Edges`)
+        .labeled(t.context("label")`edges`)
         .described(t`How much the water bends the image's edges.`)
         .default(0.8),
     waves: field
         .number(schema.number().min(0).max(1))
-        .labeled(t.context("label")`Waves`)
+        .labeled(t.context("label")`waves`)
         .described(t`The extra bending of noise.`)
         .default(0.3),
     caustic: field
         .number(schema.number().min(0).max(1))
-        .labeled(t.context("label")`Caustic`)
+        .labeled(t.context("label")`caustic`)
         .described(t`How strongly the light patterns bend the image.`)
         .default(0.1),
     size: field
         .number(schema.number().min(0.01).max(7))
-        .labeled(t.context("label")`Size`)
+        .labeled(t.context("label")`size`)
         .described(t`The size of the pattern within the image.`)
         .default(1),
 };

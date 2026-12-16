@@ -142,42 +142,42 @@ export const GOD_RAYS_PROPERTIES = {
     colorBack: COLOR_BACK.default("#000000"),
     colorBloom: field
         .json(Color.schema)
-        .labeled(t.context("label")`Bloom color`)
+        .labeled(t.context("label")`bloom color`)
         .described(t`The color blended over the rays.`)
         .default("#0000ff"),
     colors: field
         .json(Palette.min(1).max(GOD_RAYS_MAX_COLOR_COUNT))
-        .labeled(t.context("label")`Colors`)
+        .labeled(t.context("label")`colors`)
         .described(t`The colors the effect blends, in order.`)
         .default(["#a600ff6e", "#6200fff0", "#ffffff", "#33fff5"]),
     density: field
         .number(schema.number().min(0).max(1))
-        .labeled(t.context("label")`Density`)
+        .labeled(t.context("label")`density`)
         .described(t`How many rays there are.`)
         .default(0.3),
     spotty: field
         .number(schema.number().min(0).max(1))
-        .labeled(t.context("label")`Spottiness`)
+        .labeled(t.context("label")`spottiness`)
         .described(t`How short and spotty the rays are.`)
         .default(0.3),
     midIntensity: field
         .number(schema.number().min(0).max(1))
-        .labeled(t.context("label")`Glow intensity`)
+        .labeled(t.context("label")`glow intensity`)
         .described(t`The brightness of the glow in the center.`)
         .default(0.4),
     midSize: field
         .number(schema.number().min(0).max(1))
-        .labeled(t.context("label")`Glow size`)
+        .labeled(t.context("label")`glow size`)
         .described(t`The size of the glow in the center.`)
         .default(0.2),
     intensity: field
         .number(schema.number().min(0).max(1))
-        .labeled(t.context("label")`Intensity`)
+        .labeled(t.context("label")`intensity`)
         .described(t`How strongly the rays show.`)
         .default(0.8),
     bloom: field
         .number(schema.number().min(0).max(1))
-        .labeled(t.context("label")`Bloom`)
+        .labeled(t.context("label")`bloom`)
         .described(t`How strongly the bloom color blends over the rays.`)
         .default(0.4),
 };

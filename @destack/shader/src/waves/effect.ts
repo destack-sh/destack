@@ -74,22 +74,22 @@ export const WAVES_PROPERTIES = {
     colorBack: COLOR_BACK.default("#000000"),
     shape: field
         .number(schema.number().min(0).max(3))
-        .labeled(t.context("label")`Shape`)
+        .labeled(t.context("label")`shape`)
         .described(t`The shape of the lines, from straight to sharp.`)
         .default(0),
     frequency: field
         .number(schema.number().min(0).max(2))
-        .labeled(t.context("label")`Frequency`)
+        .labeled(t.context("label")`frequency`)
         .described(t`How often the waves repeat.`)
         .default(0.5),
     amplitude: field
         .number(schema.number().min(0).max(1))
-        .labeled(t.context("label")`Amplitude`)
+        .labeled(t.context("label")`amplitude`)
         .described(t`How tall the waves are.`)
         .default(0.5),
     spacing: field
         .number(schema.number().min(0).max(2))
-        .labeled(t.context("label")`Spacing`)
+        .labeled(t.context("label")`spacing`)
         .described(t`The space between two lines.`)
         .default(1.2),
     proportion: PROPORTION.default(0.1),

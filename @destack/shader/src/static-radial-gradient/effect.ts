@@ -192,43 +192,43 @@ export const STATIC_RADIAL_GRADIENT_PROPERTIES = {
     colorBack: COLOR_BACK.default("#000000"),
     colors: field
         .json(Palette.min(1).max(STATIC_RADIAL_GRADIENT_MAX_COLOR_COUNT))
-        .labeled(t.context("label")`Colors`)
+        .labeled(t.context("label")`colors`)
         .described(t`The colors the effect blends, in order.`)
         .default(["#00bbff", "#00ffe1", "#ffffff"]),
     radius: field
         .number(schema.number().min(0).max(3))
-        .labeled(t.context("label")`Radius`)
+        .labeled(t.context("label")`radius`)
         .described(t`The size of the gradient.`)
         .default(0.8),
     focalDistance: field
         .number(schema.number().min(0).max(3))
-        .labeled(t.context("label")`Focal distance`)
+        .labeled(t.context("label")`focal distance`)
         .described(t`How far the focal point lies from the center.`)
         .default(0.99),
     focalAngle: field
         .number(schema.number().min(0).max(360))
-        .labeled(t.context("label")`Focal angle`)
+        .labeled(t.context("label")`focal angle`)
         .described(t`The direction of the focal point, in degrees.`)
         .default(0),
     falloff: field
         .number(schema.number().min(-1).max(1))
-        .labeled(t.context("label")`Falloff`)
+        .labeled(t.context("label")`falloff`)
         .described(t`How the colors spread from the center.`)
         .default(0.24),
     mixing: MIXING.default(0.5),
     distortion: field
         .number(schema.number().min(0).max(1))
-        .labeled(t.context("label")`Distortion`)
+        .labeled(t.context("label")`distortion`)
         .described(t`How strongly the circles bend.`)
         .default(0.0),
     distortionShift: field
         .number(schema.number().min(-1).max(1))
-        .labeled(t.context("label")`Distortion shift`)
+        .labeled(t.context("label")`distortion shift`)
         .described(t`The phase of the bending.`)
         .default(0),
     distortionFreq: field
         .number(schema.number().min(0).max(20))
-        .labeled(t.context("label")`Distortion frequency`)
+        .labeled(t.context("label")`distortion frequency`)
         .described(t`How often the circles bend.`)
         .default(12),
     grainMixer: GRAIN_MIXER.default(0.0),

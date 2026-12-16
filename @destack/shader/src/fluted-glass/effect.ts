@@ -396,63 +396,63 @@ export const FLUTED_GLASS_PROPERTIES = {
     colorBack: COLOR_BACK.default("#00000000"),
     colorShadow: field
         .json(Color.schema)
-        .labeled(t.context("label")`Shadow`)
+        .labeled(t.context("label")`shadow`)
         .described(t`The color of the shadows.`)
         .default("#000000"),
     colorHighlight: COLOR_HIGHLIGHT.default("#ffffff"),
     shadows: field
         .number(schema.number().min(0).max(1))
-        .labeled(t.context("label")`Shadows`)
+        .labeled(t.context("label")`shadows`)
         .described(t`The shading along the glass shape.`)
         .default(0.25),
     size: field
         .number(schema.number().min(0).max(1))
-        .labeled(t.context("label")`Size`)
+        .labeled(t.context("label")`size`)
         .described(t`The size of the glass grid.`)
         .default(0.5),
     angle: field
         .number(schema.number().min(0).max(180))
-        .labeled(t.context("label")`Angle`)
+        .labeled(t.context("label")`angle`)
         .described(t`The direction of the grid, in degrees.`)
         .default(0),
     distortionShape: field
         .enum(FLUTED_GLASS_DISTORTION_SHAPE_CHOICES)
-        .labeled(t.context("label")`Distortion shape`)
+        .labeled(t.context("label")`distortion shape`)
         .described(t`The shape each stripe of glass bends the image in.`)
         .default("prism"),
     highlights: field
         .number(schema.number().min(0).max(1))
-        .labeled(t.context("label")`Highlights`)
+        .labeled(t.context("label")`highlights`)
         .described(t`The thin highlights along the glass shape.`)
         .default(0.1),
     shape: field
         .enum(FLUTED_GLASS_GRID_SHAPE_CHOICES)
-        .labeled(t.context("label")`Shape`)
+        .labeled(t.context("label")`shape`)
         .described(t`The pattern of the glass grid.`)
         .default("lines"),
     distortion: field
         .number(schema.number().min(0).max(1))
-        .labeled(t.context("label")`Distortion`)
+        .labeled(t.context("label")`distortion`)
         .described(t`How strongly each stripe bends the image.`)
         .default(0.5),
     shift: field
         .number(schema.number().min(-1).max(1))
-        .labeled(t.context("label")`Shift`)
+        .labeled(t.context("label")`shift`)
         .described(t`How far the image moves against the grid.`)
         .default(0),
     blur: field
         .number(schema.number().min(0).max(1))
-        .labeled(t.context("label")`Blur`)
+        .labeled(t.context("label")`blur`)
         .described(t`How much the glass blurs the image.`)
         .default(0),
     edges: field
         .number(schema.number().min(0).max(1))
-        .labeled(t.context("label")`Edges`)
+        .labeled(t.context("label")`edges`)
         .described(t`How much the glass bends and softens the image's edges.`)
         .default(0.25),
     stretch: field
         .number(schema.number().min(0).max(1))
-        .labeled(t.context("label")`Stretch`)
+        .labeled(t.context("label")`stretch`)
         .described(t`The extra bending along the grid lines.`)
         .default(0),
     ...MARGIN_PROPERTIES,

@@ -315,94 +315,94 @@ export const HALFTONE_CMYK_PROPERTIES = {
     colorBack: COLOR_BACK.default("#fbfaf5"),
     colorC: field
         .json(Color.schema)
-        .labeled(t.context("label")`Cyan`)
+        .labeled(t.context("label")`cyan`)
         .described(t`The cyan ink.`)
         .default("#00b4ff"),
     colorM: field
         .json(Color.schema)
-        .labeled(t.context("label")`Magenta`)
+        .labeled(t.context("label")`magenta`)
         .described(t`The magenta ink.`)
         .default("#fc519f"),
     colorY: field
         .json(Color.schema)
-        .labeled(t.context("label")`Yellow`)
+        .labeled(t.context("label")`yellow`)
         .described(t`The yellow ink.`)
         .default("#ffd800"),
     colorK: field
         .json(Color.schema)
-        .labeled(t.context("label")`Black`)
+        .labeled(t.context("label")`black`)
         .described(t`The black ink.`)
         .default("#231f20"),
     size: field
         .number(schema.number().min(0).max(1))
-        .labeled(t.context("label")`Size`)
+        .labeled(t.context("label")`size`)
         .described(t`The size of each halftone cell.`)
         .default(0.2),
     contrast: field
         .number(schema.number().min(0).max(2))
-        .labeled(t.context("label")`Contrast`)
+        .labeled(t.context("label")`contrast`)
         .described(t`The contrast of the image.`)
         .default(1),
     softness: field
         .number(schema.number().min(0).max(1))
-        .labeled(t.context("label")`Softness`)
+        .labeled(t.context("label")`softness`)
         .described(t`How soft the edges of the dots are.`)
         .default(1),
     grainSize: GRAIN_SIZE.default(0.5),
     grainMixer: field
         .number(schema.number().min(0).max(1))
-        .labeled(t.context("label")`Edge grain`)
+        .labeled(t.context("label")`edge grain`)
         .described(t`The grain that changes the size of the dots.`)
         .default(0),
     grainOverlay: GRAIN_OVERLAY.default(0),
     gridNoise: field
         .number(schema.number().min(0).max(1))
-        .labeled(t.context("label")`Grid noise`)
+        .labeled(t.context("label")`grid noise`)
         .described(t`How much noise moves the dots and the colors they read.`)
         .default(0.2),
     floodC: field
         .number(schema.number().min(0).max(1))
-        .labeled(t.context("label")`Cyan flood`)
+        .labeled(t.context("label")`cyan flood`)
         .described(t`How much every cyan dot grows.`)
         .default(0.15),
     floodM: field
         .number(schema.number().min(0).max(1))
-        .labeled(t.context("label")`Magenta flood`)
+        .labeled(t.context("label")`magenta flood`)
         .described(t`How much every magenta dot grows.`)
         .default(0),
     floodY: field
         .number(schema.number().min(0).max(1))
-        .labeled(t.context("label")`Yellow flood`)
+        .labeled(t.context("label")`yellow flood`)
         .described(t`How much every yellow dot grows.`)
         .default(0),
     floodK: field
         .number(schema.number().min(0).max(1))
-        .labeled(t.context("label")`Black flood`)
+        .labeled(t.context("label")`black flood`)
         .described(t`How much every black dot grows.`)
         .default(0),
     gainC: field
         .number(schema.number().min(-1).max(1))
-        .labeled(t.context("label")`Cyan gain`)
+        .labeled(t.context("label")`cyan gain`)
         .described(t`How much cyan dots grow with their ink.`)
         .default(0.3),
     gainM: field
         .number(schema.number().min(-1).max(1))
-        .labeled(t.context("label")`Magenta gain`)
+        .labeled(t.context("label")`magenta gain`)
         .described(t`How much magenta dots grow with their ink.`)
         .default(0),
     gainY: field
         .number(schema.number().min(-1).max(1))
-        .labeled(t.context("label")`Yellow gain`)
+        .labeled(t.context("label")`yellow gain`)
         .described(t`How much yellow dots grow with their ink.`)
         .default(0.2),
     gainK: field
         .number(schema.number().min(-1).max(1))
-        .labeled(t.context("label")`Black gain`)
+        .labeled(t.context("label")`black gain`)
         .described(t`How much black dots grow with their ink.`)
         .default(0),
     type: field
         .enum(HALFTONE_CMYK_TYPE_CHOICES)
-        .labeled(t.context("label")`Type`)
+        .labeled(t.context("label")`type`)
         .described(t`The look of the dots.`)
         .default("ink"),
 };

@@ -303,12 +303,12 @@ export const DITHERING_PROPERTIES = {
     colorFront: COLOR_FRONT.default("#00b2ff"),
     shape: field
         .enum(DITHERING_SHAPE_CHOICES)
-        .labeled(t.context("label")`Shape`)
+        .labeled(t.context("label")`shape`)
         .described(t`The pattern the dots draw.`)
         .default("sphere"),
     type: field
         .enum(DITHERING_TYPE_CHOICES)
-        .labeled(t.context("label")`Type`)
+        .labeled(t.context("label")`type`)
         .described(t`The matrix that orders the dots.`)
         .default("4x4"),
     size: DOT_SIZE.default(2),

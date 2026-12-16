@@ -53,12 +53,12 @@ const styles = style.create({
 const SHADER_PROPERTIES = {
     speed: field
         .number(schema.number().min(0).max(20))
-        .labeled(t.context("label")`Speed`)
+        .labeled(t.context("label")`speed`)
         .described(t`How fast its time runs, held still at zero and under reduced motion.`)
         .default(0),
     frame: field
         .number(schema.number().min(0))
-        .labeled(t.context("label")`Frame`)
+        .labeled(t.context("label")`frame`)
         .described(t`The time it draws, in milliseconds.`)
         .default(0),
 };

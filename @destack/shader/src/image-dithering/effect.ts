@@ -225,13 +225,13 @@ export const IMAGE_DITHERING_PROPERTIES = {
     colorHighlight: COLOR_HIGHLIGHT.default("#eaff94"),
     type: field
         .enum(IMAGE_DITHERING_TYPE_CHOICES)
-        .labeled(t.context("label")`Type`)
+        .labeled(t.context("label")`type`)
         .described(t`The matrix that orders the dots.`)
         .default("8x8"),
     size: DOT_SIZE.default(2),
     colorSteps: field
         .integer(schema.number().int().min(1).max(7))
-        .labeled(t.context("label")`Color steps`)
+        .labeled(t.context("label")`color steps`)
         .described(t`How many colors the dots use.`)
         .default(2),
     originalColors: ORIGINAL_COLORS.default(false),

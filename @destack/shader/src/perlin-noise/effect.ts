@@ -177,17 +177,17 @@ export const PERLIN_NOISE_PROPERTIES = {
     softness: SOFTNESS.default(0.1),
     octaveCount: field
         .integer(schema.number().int().min(1).max(8))
-        .labeled(t.context("label")`Octaves`)
+        .labeled(t.context("label")`octaves`)
         .described(t`How many layers of noise add detail.`)
         .default(1),
     persistence: field
         .number(schema.number().min(0.3).max(1))
-        .labeled(t.context("label")`Persistence`)
+        .labeled(t.context("label")`persistence`)
         .described(t`How much each layer of noise adds.`)
         .default(1),
     lacunarity: field
         .number(schema.number().min(1.5).max(10))
-        .labeled(t.context("label")`Lacunarity`)
+        .labeled(t.context("label")`lacunarity`)
         .described(t`How much finer each layer of noise is.`)
         .default(1.5),
 };

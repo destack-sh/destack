@@ -2,12 +2,6 @@
     "package": "package-01a1138b-c73c-7e27-8fdb-447090a18b9a",
     "locale": "es",
     "messages": {
-        "107v55sxre1d": {
-            "source": "Pattern scale",
-            "context": "label",
-            "locations": ["src/warp/effect.ts"],
-            "translation": "Escala del patrón"
-        },
         "10b2w36ra5570": {
             "source": "Fluted glass in the abstract look.",
             "locations": ["src/fluted-glass/fluted-glass.scenario.tsx"],
@@ -17,12 +11,6 @@
             "source": "How fast its time runs, held still at zero and under reduced motion.",
             "locations": ["src/shader/shader.tsx"],
             "translation": "Qué tan rápido corre su tiempo, detenido en cero y con movimiento reducido."
-        },
-        "119rn832igw1t": {
-            "source": "Mixing",
-            "context": "label",
-            "locations": ["src/shader/option.ts"],
-            "translation": "Mezcla"
         },
         "11mda3fnhzwtp": {
             "source": "Fluted glass in the default look.",
@@ -39,27 +27,27 @@
             "locations": ["src/waves/effect.ts"],
             "translation": "Con qué frecuencia se repiten las ondas."
         },
+        "12dj1ipx22p6g": {
+            "source": "fiber size",
+            "context": "label",
+            "locations": ["src/paper-texture/effect.ts"],
+            "translation": "tamaño de fibra"
+        },
+        "13j5o3xc5e0bx": {
+            "source": "bloom color",
+            "context": "label",
+            "locations": ["src/god-rays/effect.ts"],
+            "translation": "color del resplandor"
+        },
         "13qcl0ls2ew44": {
             "source": "The extra bending along the grid lines.",
             "locations": ["src/fluted-glass/effect.ts"],
             "translation": "La curvatura adicional a lo largo de las líneas de la cuadrícula."
         },
-        "13ugtxte49ei1": {
-            "source": "Rotation",
-            "context": "label",
-            "locations": ["src/shader/sizing.ts"],
-            "translation": "Rotación"
-        },
         "13ymiqimmae1a": {
             "source": "God rays in the linear look.",
             "locations": ["src/god-rays/god-rays.scenario.tsx"],
             "translation": "Rayos de luz con el aspecto «lineal»."
-        },
-        "14ayx280ia6xe": {
-            "source": "Speed",
-            "context": "label",
-            "locations": ["src/shader/shader.tsx"],
-            "translation": "Velocidad"
         },
         "14gewsaumgyir": {
             "source": "How many colors lie between each two given ones.",
@@ -88,17 +76,11 @@
             "locations": ["src/dot-grid/effect.ts"],
             "translation": "Triángulo"
         },
-        "16fzgpnhlvk7a": {
-            "source": "Bottom margin",
-            "context": "label",
-            "locations": ["src/shader/option.ts"],
-            "translation": "Margen inferior"
-        },
-        "175omsoqslniu": {
-            "source": "Wrinkles",
+        "171g25x9d5x8y": {
+            "source": "wrinkle size",
             "context": "label",
             "locations": ["src/paper-texture/effect.ts"],
-            "translation": "Arrugas finas"
+            "translation": "tamaño de las arrugas"
         },
         "17r1x9snop2gi": {
             "source": "Stripes",
@@ -142,11 +124,33 @@
             "locations": ["src/fluted-glass/fluted-glass.scenario.tsx"],
             "translation": "Vidrio acanalado con el aspecto «pliegues»."
         },
-        "19w64ydcixk69": {
-            "source": "Caustic",
+        "1a4ib5rsk5kmc": {
+            "source": "intensity",
             "context": "label",
-            "locations": ["src/water/effect.ts"],
-            "translation": "Cáustica"
+            "locations": [
+                "src/god-rays/effect.ts",
+                "src/grain-gradient/effect.ts",
+                "src/pulsing-border/effect.ts"
+            ],
+            "translation": "intensidad"
+        },
+        "1a608lt5ys3ri": {
+            "source": "vertical wave shift",
+            "context": "label",
+            "locations": ["src/static-mesh-gradient/effect.ts"],
+            "translation": "desfase de la onda vertical"
+        },
+        "1a9ips2ginnsq": {
+            "source": "seed",
+            "context": "label",
+            "locations": ["src/paper-texture/effect.ts"],
+            "translation": "semilla"
+        },
+        "1adbf8on3kc2n": {
+            "source": "horizontal fold size",
+            "context": "label",
+            "locations": ["src/paper-texture/effect.ts"],
+            "translation": "tamaño de pliegues horizontales"
         },
         "1apuim7bvj1fx": {
             "source": "How strongly each stripe bends the image.",
@@ -158,11 +162,11 @@
             "locations": ["src/static-mesh-gradient/effect.ts"],
             "translation": "La semilla que coloca las manchas de color."
         },
-        "1b7ncgish78aa": {
-            "source": "Glow",
+        "1b3k2ctik83ou": {
+            "source": "angle",
             "context": "label",
-            "locations": ["src/voronoi/effect.ts"],
-            "translation": "Brillo"
+            "locations": ["src/fluted-glass/effect.ts", "src/paper-texture/effect.ts"],
+            "translation": "ángulo"
         },
         "1b9cfbitpzsls": {
             "source": "Circle",
@@ -181,31 +185,17 @@
             "locations": ["src/shader/option.ts"],
             "translation": "El color detrás del efecto."
         },
-        "1c54d981bt6nk": {
-            "source": "Crumple count",
-            "context": "label",
-            "locations": ["src/paper-texture/effect.ts"],
-            "translation": "Cantidad de arrugas"
-        },
-        "1d9fwl6lxbsyy": {
-            "source": "Persistence",
+        "1d2wjg8sfw0k0": {
+            "source": "octaves",
             "context": "label",
             "locations": ["src/perlin-noise/effect.ts"],
-            "translation": "Persistencia"
+            "translation": "octavas"
         },
-        "1don1gxlmc74u": {
-            "source": "Size",
+        "1deatmo3lio0j": {
+            "source": "swirl passes",
             "context": "label",
-            "locations": [
-                "src/dot-grid/effect.ts",
-                "src/fluted-glass/effect.ts",
-                "src/halftone-cmyk/effect.ts",
-                "src/halftone-dots/effect.ts",
-                "src/metaballs/effect.ts",
-                "src/shader/option.ts",
-                "src/water/effect.ts"
-            ],
-            "translation": "Tamaño"
+            "locations": ["src/warp/effect.ts"],
+            "translation": "pasadas de remolino"
         },
         "1dow32f66n2u2": {
             "source": "Paper texture in the default look.",
@@ -223,76 +213,51 @@
             "locations": ["src/pulsing-border/effect.ts"],
             "translation": "Lienzo"
         },
-        "1ecpwjmp4vw8v": {
-            "source": "Stroke width",
+        "1e6pb91upwj8h": {
+            "source": "mixing",
             "context": "label",
-            "locations": ["src/dot-grid/effect.ts"],
-            "translation": "Grosor del trazo"
+            "locations": ["src/shader/option.ts"],
+            "translation": "mezcla"
+        },
+        "1eh95w9ky2k47": {
+            "source": "waves",
+            "context": "label",
+            "locations": ["src/water/effect.ts"],
+            "translation": "ondas"
         },
         "1emck2pveg46h": {
             "source": "The zoom of the graphic.",
             "locations": ["src/shader/sizing.ts"],
             "translation": "El zoom del gráfico."
         },
-        "1f136kg9vzkv8": {
-            "source": "Spacing",
+        "1fx3bjw1r7imj": {
+            "source": "grid",
             "context": "label",
-            "locations": ["src/waves/effect.ts"],
-            "translation": "Espaciado"
+            "locations": ["src/halftone-dots/effect.ts"],
+            "translation": "cuadrícula"
         },
-        "1fy7c1s0ak8ys": {
-            "source": "Stretch",
+        "1h34nocja8gdc": {
+            "source": "cyan flood",
             "context": "label",
-            "locations": ["src/fluted-glass/effect.ts"],
-            "translation": "Estiramiento"
+            "locations": ["src/halftone-cmyk/effect.ts"],
+            "translation": "relleno cian"
         },
-        "1gnnkuri905hf": {
-            "source": "Focal angle",
+        "1hjkpxehh7k26": {
+            "source": "magenta flood",
             "context": "label",
-            "locations": ["src/static-radial-gradient/effect.ts"],
-            "translation": "Ángulo focal"
-        },
-        "1gqvtxuya32sy": {
-            "source": "Wrinkle size",
-            "context": "label",
-            "locations": ["src/paper-texture/effect.ts"],
-            "translation": "Tamaño de las arrugas"
+            "locations": ["src/halftone-cmyk/effect.ts"],
+            "translation": "relleno magenta"
         },
         "1hnj63bgn4wr5": {
             "source": "The point across the canvas the world size anchors to.",
             "locations": ["src/shader/sizing.ts"],
             "translation": "El punto a lo ancho del lienzo al que se ancla el tamaño de mundo."
         },
-        "1hqhw3pe63wuf": {
-            "source": "Glow intensity",
-            "context": "label",
-            "locations": ["src/god-rays/effect.ts"],
-            "translation": "Intensidad del brillo"
-        },
         "1i720x4t43sef": {
             "source": "Holes",
             "context": "option",
             "locations": ["src/halftone-dots/effect.ts"],
             "translation": "Agujeros"
-        },
-        "1i7rqy6venzgw": {
-            "source": "Distortion",
-            "context": "label",
-            "locations": [
-                "src/fluted-glass/effect.ts",
-                "src/mesh-gradient/effect.ts",
-                "src/paper-texture/effect.ts",
-                "src/static-radial-gradient/effect.ts",
-                "src/voronoi/effect.ts",
-                "src/warp/effect.ts"
-            ],
-            "translation": "Distorsión"
-        },
-        "1iesmktj0rqs0": {
-            "source": "Amplitude",
-            "context": "label",
-            "locations": ["src/waves/effect.ts"],
-            "translation": "Amplitud"
         },
         "1iikcvkcbv84d": {
             "source": "The space between the right edge and the effect.",
@@ -320,74 +285,43 @@
             "locations": ["src/fluted-glass/effect.ts"],
             "translation": "Lente"
         },
-        "1kkev4tvpbpws": {
-            "source": "Cyan",
+        "1kcrwov0zgivh": {
+            "source": "shift",
             "context": "label",
-            "locations": ["src/halftone-cmyk/effect.ts"],
-            "translation": "Cian"
+            "locations": ["src/fluted-glass/effect.ts"],
+            "translation": "desfase"
+        },
+        "1kku7bcgk7pzj": {
+            "source": "horizontal origin",
+            "context": "label",
+            "locations": ["src/shader/sizing.ts"],
+            "translation": "origen horizontal"
         },
         "1kpggxj3z6lzi": {
             "source": "The rotation of the graphic, in degrees.",
             "locations": ["src/shader/sizing.ts"],
             "translation": "La rotación del gráfico, en grados."
         },
-        "1l95ncpffocqc": {
-            "source": "Shadows",
-            "context": "label",
-            "locations": ["src/fluted-glass/effect.ts"],
-            "translation": "Sombras"
-        },
         "1lbtrcfpuri2d": {
             "source": "The pattern the dots draw.",
             "locations": ["src/dithering/effect.ts"],
             "translation": "El patrón que dibujan los puntos."
-        },
-        "1lkagnlcuaaqt": {
-            "source": "Positions",
-            "context": "label",
-            "locations": ["src/static-mesh-gradient/effect.ts"],
-            "translation": "Posiciones"
         },
         "1lph9kgfomval": {
             "source": "Halftone dots in the mosaic look.",
             "locations": ["src/halftone-dots/halftone-dots.scenario.tsx"],
             "translation": "Puntos de semitono con el aspecto «mosaico»."
         },
-        "1lt2ub5vboce7": {
-            "source": "Frequency",
+        "1lrg05jz8os3d": {
+            "source": "vertical fold size",
             "context": "label",
-            "locations": ["src/waves/effect.ts"],
-            "translation": "Frecuencia"
+            "locations": ["src/paper-texture/effect.ts"],
+            "translation": "tamaño de pliegues verticales"
         },
         "1mnhx8a6dsr9x": {
             "source": "The size of the glass grid.",
             "locations": ["src/fluted-glass/effect.ts"],
             "translation": "El tamaño de la cuadrícula de vidrio."
-        },
-        "1mrqlo1pe6jui": {
-            "source": "Gap color",
-            "context": "label",
-            "locations": ["src/voronoi/effect.ts"],
-            "translation": "Color de huecos"
-        },
-        "1mt8u6c9nyf2o": {
-            "source": "Shape",
-            "context": "label",
-            "locations": [
-                "src/dithering/effect.ts",
-                "src/dot-grid/effect.ts",
-                "src/fluted-glass/effect.ts",
-                "src/grain-gradient/effect.ts",
-                "src/warp/effect.ts",
-                "src/waves/effect.ts"
-            ],
-            "translation": "Forma"
-        },
-        "1nag7hbfipyby": {
-            "source": "Angle",
-            "context": "label",
-            "locations": ["src/fluted-glass/effect.ts", "src/paper-texture/effect.ts"],
-            "translation": "Ángulo"
         },
         "1nf9jq639q3j2": {
             "source": "The black and white grain over the result.",
@@ -404,6 +338,12 @@
             "locations": ["src/static-mesh-gradient/effect.ts"],
             "translation": "Con qué fuerza una onda curva los colores en horizontal."
         },
+        "1o3yz2olo8gto": {
+            "source": "frame",
+            "context": "label",
+            "locations": ["src/shader/shader.tsx"],
+            "translation": "fotograma"
+        },
         "1o6ulazjjf882": {
             "source": "God rays in the default look.",
             "locations": ["src/god-rays/god-rays.scenario.tsx"],
@@ -415,6 +355,12 @@
             "locations": ["src/fluted-glass/effect.ts"],
             "translation": "Zigzag"
         },
+        "1oh9uazb9paoj": {
+            "source": "lacunarity",
+            "context": "label",
+            "locations": ["src/perlin-noise/effect.ts"],
+            "translation": "lacunaridad"
+        },
         "1p3yj6gc5xfvu": {
             "source": "How strongly a wave bends the colors down.",
             "locations": ["src/static-mesh-gradient/effect.ts"],
@@ -425,11 +371,11 @@
             "locations": ["src/dot-grid/effect.ts"],
             "translation": "El color del contorno de cada forma."
         },
-        "1qhe3dfq1l1eb": {
-            "source": "Grain size",
+        "1qi1od1jxcdxu": {
+            "source": "highlights",
             "context": "label",
-            "locations": ["src/shader/option.ts"],
-            "translation": "Tamaño del grano"
+            "locations": ["src/fluted-glass/effect.ts", "src/water/effect.ts"],
+            "translation": "brillos"
         },
         "1qrqe5q3731sl": {
             "source": "Gooey",
@@ -437,16 +383,22 @@
             "locations": ["src/halftone-dots/effect.ts"],
             "translation": "Viscoso"
         },
+        "1qx3ogxf2q1cw": {
+            "source": "aspect ratio",
+            "context": "label",
+            "locations": ["src/pulsing-border/effect.ts"],
+            "translation": "relación de aspecto"
+        },
+        "1r2qrigoc82lt": {
+            "source": "contrast",
+            "context": "label",
+            "locations": ["src/halftone-cmyk/effect.ts", "src/halftone-dots/effect.ts"],
+            "translation": "contraste"
+        },
         "1rfe6f1tyllvj": {
             "source": "Warp in the nectar look.",
             "locations": ["src/warp/warp.scenario.tsx"],
             "translation": "Deformación con el aspecto «néctar»."
-        },
-        "1rleyhi42u8o0": {
-            "source": "Layering",
-            "context": "label",
-            "locations": ["src/water/effect.ts"],
-            "translation": "Capas"
         },
         "1rqej1yk5xchz": {
             "source": "The color of the gaps between cells.",
@@ -463,10 +415,40 @@
             "locations": ["src/pulsing-border/effect.ts"],
             "translation": "El grosor de cada mancha de color."
         },
+        "1svjswqm01cgw": {
+            "source": "roughness size",
+            "context": "label",
+            "locations": ["src/paper-texture/effect.ts"],
+            "translation": "tamaño de la rugosidad"
+        },
+        "1sx472nvbig5a": {
+            "source": "fill",
+            "context": "label",
+            "locations": ["src/dot-grid/effect.ts"],
+            "translation": "relleno"
+        },
+        "1t04tyqba6xxv": {
+            "source": "paper",
+            "context": "label",
+            "locations": ["src/paper-texture/effect.ts"],
+            "translation": "papel"
+        },
+        "1t2qibou0jiri": {
+            "source": "bloom",
+            "context": "label",
+            "locations": ["src/god-rays/effect.ts", "src/pulsing-border/effect.ts"],
+            "translation": "resplandor"
+        },
         "1t4ktggik2bxe": {
             "source": "Simplex noise in the first contact look.",
             "locations": ["src/simplex-noise/simplex-noise.scenario.tsx"],
             "translation": "Ruido simplex con el aspecto «primer contacto»."
+        },
+        "1tap88638t75s": {
+            "source": "layering",
+            "context": "label",
+            "locations": ["src/water/effect.ts"],
+            "translation": "capas"
         },
         "1tbhhbykrny7k": {
             "source": "The largest dot within its cell.",
@@ -494,90 +476,60 @@
             "locations": ["src/halftone-cmyk/effect.ts", "src/halftone-dots/effect.ts"],
             "translation": "El aspecto de los puntos."
         },
-        "1uiocostj8sl1": {
-            "source": "Highlight",
-            "context": "label",
-            "locations": ["src/shader/option.ts"],
-            "translation": "Brillo"
-        },
-        "1uj5yav17oz8u": {
-            "source": "Vertical wave shift",
-            "context": "label",
-            "locations": ["src/static-mesh-gradient/effect.ts"],
-            "translation": "Desfase de la onda vertical"
-        },
-        "1ulsl2dplya6m": {
-            "source": "Black flood",
-            "context": "label",
-            "locations": ["src/halftone-cmyk/effect.ts"],
-            "translation": "Relleno negro"
-        },
         "1uogwnbzts6p2": {
             "source": "Cascade",
             "context": "option",
             "locations": ["src/fluted-glass/effect.ts"],
             "translation": "Cascada"
         },
-        "1v95f7tjfnn95": {
-            "source": "Proportion",
+        "1v6tblvlyrtfl": {
+            "source": "world width",
             "context": "label",
-            "locations": ["src/shader/option.ts"],
-            "translation": "Proporción"
+            "locations": ["src/shader/sizing.ts"],
+            "translation": "ancho de mundo"
         },
         "1vbg1qb2svmzb": {
             "source": "Mesh gradient in the purple look.",
             "locations": ["src/mesh-gradient/mesh-gradient.scenario.tsx"],
             "translation": "Degradado de malla con el aspecto «morado»."
         },
-        "1vod2pgzm13dx": {
-            "source": "Distortion shape",
+        "1vkg8hwbn54ni": {
+            "source": "foreground",
             "context": "label",
-            "locations": ["src/fluted-glass/effect.ts"],
-            "translation": "Forma de distorsión"
+            "locations": ["src/shader/option.ts"],
+            "translation": "primer plano"
         },
         "1wpxu8uvclatv": {
             "source": "God rays in the ether look.",
             "locations": ["src/god-rays/god-rays.scenario.tsx"],
             "translation": "Rayos de luz con el aspecto «éter»."
         },
-        "1x5anwprnga3h": {
-            "source": "Grid noise",
-            "context": "label",
-            "locations": ["src/halftone-cmyk/effect.ts"],
-            "translation": "Ruido de cuadrícula"
-        },
-        "1x9aprzxos9tc": {
-            "source": "Pulse",
-            "context": "label",
-            "locations": ["src/pulsing-border/effect.ts"],
-            "translation": "Pulso"
-        },
         "1xb94c1m96vje": {
             "source": "How strongly the pattern swirls.",
             "locations": ["src/warp/effect.ts"],
             "translation": "Con qué fuerza gira el patrón."
         },
-        "1xk7m5lgtme56": {
-            "source": "Seed",
+        "1xm6gtymcmeq2": {
+            "source": "grain overlay",
             "context": "label",
-            "locations": ["src/paper-texture/effect.ts"],
-            "translation": "Semilla"
+            "locations": ["src/shader/option.ts"],
+            "translation": "grano superpuesto"
         },
         "1ydywomrd5bb5": {
             "source": "The size of the facets.",
             "locations": ["src/paper-texture/effect.ts"],
             "translation": "El tamaño de las facetas."
         },
-        "1yoamv6nuuypc": {
-            "source": "Octaves",
-            "context": "label",
-            "locations": ["src/perlin-noise/effect.ts"],
-            "translation": "Octavas"
-        },
         "1ypfsyat2d4yx": {
             "source": "The space between two lines.",
             "locations": ["src/waves/effect.ts"],
             "translation": "El espacio entre dos líneas."
+        },
+        "1z32xqjkt8w95": {
+            "source": "color steps",
+            "context": "label",
+            "locations": ["src/image-dithering/effect.ts"],
+            "translation": "pasos de color"
         },
         "1ziin3j0ruikh": {
             "source": "Static radial gradient in the lo fi look.",
@@ -589,6 +541,18 @@
             "locations": ["src/simplex-noise/simplex-noise.scenario.tsx"],
             "translation": "Ruido simplex con el aspecto «manchas»."
         },
+        "206v92ehs03is": {
+            "source": "roughness rows",
+            "context": "label",
+            "locations": ["src/paper-texture/effect.ts"],
+            "translation": "filas de rugosidad"
+        },
+        "20ib3wbe59inb": {
+            "source": "glow intensity",
+            "context": "label",
+            "locations": ["src/god-rays/effect.ts"],
+            "translation": "intensidad del brillo"
+        },
         "20njaejosvhfl": {
             "source": "The base pattern.",
             "locations": ["src/warp/effect.ts"],
@@ -598,12 +562,6 @@
             "source": "The space between the top edge and the effect.",
             "locations": ["src/shader/option.ts"],
             "translation": "El espacio entre el borde superior y el efecto."
-        },
-        "2184x5fwcnh7w": {
-            "source": "Left margin",
-            "context": "label",
-            "locations": ["src/shader/option.ts"],
-            "translation": "Margen izquierdo"
         },
         "21mh9jk32yyuw": {
             "source": "The size of the base pattern.",
@@ -616,11 +574,11 @@
             "locations": ["src/halftone-cmyk/effect.ts"],
             "translation": "Tinta"
         },
-        "225aprsdn8gb1": {
-            "source": "Bloom color",
+        "22fcznxr9wg33": {
+            "source": "horizontal gap",
             "context": "label",
-            "locations": ["src/god-rays/effect.ts"],
-            "translation": "Color del resplandor"
+            "locations": ["src/dot-grid/effect.ts"],
+            "translation": "espacio horizontal"
         },
         "22k881uf158ay": {
             "source": "Waves in the groovy look.",
@@ -632,6 +590,12 @@
             "locations": ["src/pulsing-border/effect.ts"],
             "translation": "Cuánto brillan las manchas."
         },
+        "22ytl8wwovlfi": {
+            "source": "black",
+            "context": "label",
+            "locations": ["src/halftone-cmyk/effect.ts"],
+            "translation": "negro"
+        },
         "232rqoij36ly3": {
             "source": "Square",
             "context": "option",
@@ -642,40 +606,22 @@
             ],
             "translation": "Cuadrado"
         },
-        "237s7xf2268yz": {
-            "source": "Grid",
+        "23h92h7kfvcqa": {
+            "source": "speed",
             "context": "label",
-            "locations": ["src/halftone-dots/effect.ts"],
-            "translation": "Cuadrícula"
+            "locations": ["src/shader/shader.tsx"],
+            "translation": "velocidad"
         },
-        "23q0cx31hsgix": {
-            "source": "Color steps",
+        "24xsi8e6b8up3": {
+            "source": "cyan gain",
             "context": "label",
-            "locations": ["src/image-dithering/effect.ts"],
-            "translation": "Pasos de color"
-        },
-        "241buxl9hknkj": {
-            "source": "Spottiness",
-            "context": "label",
-            "locations": ["src/god-rays/effect.ts"],
-            "translation": "Moteado"
-        },
-        "259mng6qz1dem": {
-            "source": "Bloom",
-            "context": "label",
-            "locations": ["src/god-rays/effect.ts", "src/pulsing-border/effect.ts"],
-            "translation": "Resplandor"
+            "locations": ["src/halftone-cmyk/effect.ts"],
+            "translation": "ganancia cian"
         },
         "25jknwjcgoyb5": {
             "source": "The space between columns, in pixels.",
             "locations": ["src/dot-grid/effect.ts"],
             "translation": "El espacio entre columnas, en píxeles."
-        },
-        "25jxy02h4pfvi": {
-            "source": "Count",
-            "context": "label",
-            "locations": ["src/metaballs/effect.ts"],
-            "translation": "Cantidad"
         },
         "25kjqyzutgdo": {
             "source": "Dot grid in the default look.",
@@ -687,18 +633,6 @@
             "context": "option",
             "locations": ["src/fluted-glass/effect.ts"],
             "translation": "Líneas"
-        },
-        "25xcihfpr5a3z": {
-            "source": "Thickness",
-            "context": "label",
-            "locations": ["src/pulsing-border/effect.ts"],
-            "translation": "Grosor"
-        },
-        "268gvs2pxuqfz": {
-            "source": "Yellow flood",
-            "context": "label",
-            "locations": ["src/halftone-cmyk/effect.ts"],
-            "translation": "Relleno amarillo"
         },
         "26kocz9s8t6wh": {
             "source": "The color of the glow inside each cell.",
@@ -715,23 +649,23 @@
             "locations": ["src/voronoi/effect.ts"],
             "translation": "Cuánto mueve el ruido el centro de cada celda."
         },
+        "26yuagoh1gdqa": {
+            "source": "blending",
+            "context": "label",
+            "locations": ["src/paper-texture/effect.ts"],
+            "translation": "fusión"
+        },
         "270mf43py9o0c": {
             "source": "Soft",
             "context": "option",
             "locations": ["src/halftone-dots/effect.ts"],
             "translation": "Suave"
         },
-        "27bdefuwbel4v": {
-            "source": "Horizontal fold size",
+        "2739goardn4fa": {
+            "source": "bottom margin",
             "context": "label",
-            "locations": ["src/paper-texture/effect.ts"],
-            "translation": "Tamaño de pliegues horizontales"
-        },
-        "27oiitgt6zd8g": {
-            "source": "Aspect ratio",
-            "context": "label",
-            "locations": ["src/pulsing-border/effect.ts"],
-            "translation": "Relación de aspecto"
+            "locations": ["src/shader/option.ts"],
+            "translation": "margen inferior"
         },
         "27p5yolkmsn5s": {
             "source": "Dot grid in the triangles look.",
@@ -769,16 +703,6 @@
             "locations": ["src/shader/option.ts"],
             "translation": "El espacio entre el borde inferior y el efecto."
         },
-        "291ym4v5exd09": {
-            "source": "Edge grain",
-            "context": "label",
-            "locations": [
-                "src/halftone-cmyk/effect.ts",
-                "src/halftone-dots/effect.ts",
-                "src/shader/option.ts"
-            ],
-            "translation": "Grano de bordes"
-        },
         "29rw5of1ymhj3": {
             "source": "The irregular fold lines across the paper.",
             "locations": ["src/paper-texture/effect.ts"],
@@ -800,6 +724,12 @@
             "locations": ["src/grain-gradient/effect.ts"],
             "translation": "Esquinas"
         },
+        "2ayxjfjnkwf95": {
+            "source": "gap",
+            "context": "label",
+            "locations": ["src/voronoi/effect.ts"],
+            "translation": "hueco"
+        },
         "2azbcxpj4507e": {
             "source": "The color of the shadows.",
             "locations": ["src/fluted-glass/effect.ts"],
@@ -810,11 +740,11 @@
             "locations": ["src/pulsing-border/pulsing-border.scenario.tsx"],
             "translation": "Borde pulsante con el aspecto «línea continua»."
         },
-        "2c5w5ld22zs4z": {
-            "source": "Lacunarity",
+        "2cg11ov0569p9": {
+            "source": "black gain",
             "context": "label",
-            "locations": ["src/perlin-noise/effect.ts"],
-            "translation": "Lacunaridad"
+            "locations": ["src/halftone-cmyk/effect.ts"],
+            "translation": "ganancia negra"
         },
         "2cirecesi3uie": {
             "source": "Ripple",
@@ -827,16 +757,16 @@
             "locations": ["src/paper-texture/effect.ts"],
             "translation": "El tamaño de los pliegues verticales."
         },
-        "2d7ys7qqmm7e8": {
-            "source": "World height",
-            "context": "label",
-            "locations": ["src/shader/sizing.ts"],
-            "translation": "Altura de mundo"
-        },
         "2d944f26m8jjl": {
             "source": "The color blended over the rays.",
             "locations": ["src/god-rays/effect.ts"],
             "translation": "El color mezclado sobre los rayos."
+        },
+        "2diee56fttesp": {
+            "source": "horizontal fold offset",
+            "context": "label",
+            "locations": ["src/paper-texture/effect.ts"],
+            "translation": "desplazamiento de pliegues horizontales"
         },
         "2dym3t1vahtrf": {
             "source": "Static mesh gradient in the sunset look.",
@@ -848,22 +778,28 @@
             "locations": ["src/pulsing-border/effect.ts"],
             "translation": "Cuántas manchas añade cada color."
         },
-        "2f5pqdetndg2m": {
-            "source": "Black",
+        "2fagn0rurvxpq": {
+            "source": "fit",
             "context": "label",
-            "locations": ["src/halftone-cmyk/effect.ts"],
-            "translation": "Negro"
+            "locations": ["src/shader/sizing.ts"],
+            "translation": "ajuste"
+        },
+        "2felqoplbbd6e": {
+            "source": "wrinkles",
+            "context": "label",
+            "locations": ["src/paper-texture/effect.ts"],
+            "translation": "arrugas finas"
         },
         "2fj4zsw5nv07a": {
             "source": "How much black dots grow with their ink.",
             "locations": ["src/halftone-cmyk/effect.ts"],
             "translation": "Cuánto crecen los puntos negros con su tinta."
         },
-        "2fm774ts2z6x0": {
-            "source": "Spots",
+        "2fjcgibpjhw0u": {
+            "source": "magenta",
             "context": "label",
-            "locations": ["src/pulsing-border/effect.ts"],
-            "translation": "Manchas"
+            "locations": ["src/halftone-cmyk/effect.ts"],
+            "translation": "magenta"
         },
         "2frn9rbl2tw04": {
             "source": "How far the graphic's center moves down.",
@@ -880,28 +816,16 @@
             "locations": ["src/halftone-cmyk/halftone-cmyk.scenario.tsx"],
             "translation": "Semitono CMYK con el aspecto predeterminado."
         },
-        "2g7t3g6vmh6hq": {
-            "source": "Fill",
-            "context": "label",
-            "locations": ["src/dot-grid/effect.ts"],
-            "translation": "Relleno"
-        },
         "2gjyr0kn23ci1": {
             "source": "CMYK halftone in the vintage look.",
             "locations": ["src/halftone-cmyk/halftone-cmyk.scenario.tsx"],
             "translation": "Semitono CMYK con el aspecto «vintage»."
         },
-        "2gqw96q45epm3": {
-            "source": "Roughness",
+        "2gpu497c9xtat": {
+            "source": "folds",
             "context": "label",
             "locations": ["src/paper-texture/effect.ts"],
-            "translation": "Rugosidad"
-        },
-        "2h1142hhv54fi": {
-            "source": "Foreground",
-            "context": "label",
-            "locations": ["src/shader/option.ts"],
-            "translation": "Primer plano"
+            "translation": "pliegues"
         },
         "2hd6nsgnksi9f": {
             "source": "How strongly organic noise bends the gradient.",
@@ -912,6 +836,12 @@
             "source": "The height of the graphic before it fits the canvas, in pixels, the canvas's at zero.",
             "locations": ["src/shader/sizing.ts"],
             "translation": "La altura del gráfico antes de ajustarse al lienzo, en píxeles; en cero, la del lienzo."
+        },
+        "2i917gep2rn8d": {
+            "source": "vertical gap",
+            "context": "label",
+            "locations": ["src/dot-grid/effect.ts"],
+            "translation": "espacio vertical"
         },
         "2i92aghe8nzgb": {
             "source": "Waves in the default look.",
@@ -928,39 +858,34 @@
             "locations": ["src/metaballs/metaballs.scenario.tsx"],
             "translation": "Metabolas con el aspecto «solar»."
         },
-        "2jyp675e9c3b6": {
-            "source": "Yellow gain",
-            "context": "label",
-            "locations": ["src/halftone-cmyk/effect.ts"],
-            "translation": "Ganancia amarilla"
-        },
-        "2k75ktmegjnd0": {
-            "source": "Intensity",
-            "context": "label",
-            "locations": [
-                "src/god-rays/effect.ts",
-                "src/grain-gradient/effect.ts",
-                "src/pulsing-border/effect.ts"
-            ],
-            "translation": "Intensidad"
-        },
-        "2kh3y8u03fewt": {
-            "source": "Vertical gap",
-            "context": "label",
-            "locations": ["src/dot-grid/effect.ts"],
-            "translation": "Espacio vertical"
-        },
-        "2khziesrfw0uu": {
-            "source": "Inverted",
+        "2jnihq261sq47": {
+            "source": "right margin",
             "context": "label",
             "locations": ["src/shader/option.ts"],
-            "translation": "Invertido"
+            "translation": "margen derecho"
         },
-        "2kl6yy9ap0fbu": {
-            "source": "Vertical wave",
+        "2jxirigh8cmb6": {
+            "source": "blur",
+            "context": "label",
+            "locations": ["src/fluted-glass/effect.ts"],
+            "translation": "desenfoque"
+        },
+        "2kevxo7qsmzay": {
+            "source": "vertical wave",
             "context": "label",
             "locations": ["src/static-mesh-gradient/effect.ts"],
-            "translation": "Onda vertical"
+            "translation": "onda vertical"
+        },
+        "2kg3mnl477d0c": {
+            "source": "softness",
+            "context": "label",
+            "locations": [
+                "src/halftone-cmyk/effect.ts",
+                "src/pulsing-border/effect.ts",
+                "src/shader/option.ts",
+                "src/warp/effect.ts"
+            ],
+            "translation": "suavidad"
         },
         "2l4dkrm1jqkcb": {
             "source": "Water in the abstract look.",
@@ -972,10 +897,22 @@
             "locations": ["src/halftone-cmyk/effect.ts", "src/halftone-dots/effect.ts"],
             "translation": "El contraste de la imagen."
         },
+        "2lifa0jf1ei47": {
+            "source": "drops",
+            "context": "label",
+            "locations": ["src/paper-texture/effect.ts"],
+            "translation": "gotas"
+        },
         "2lril4zkinig1": {
             "source": "How much the size of each shape varies.",
             "locations": ["src/dot-grid/effect.ts"],
             "translation": "Cuánto varía el tamaño de cada forma."
+        },
+        "2m4dbywg0saoa": {
+            "source": "persistence",
+            "context": "label",
+            "locations": ["src/perlin-noise/effect.ts"],
+            "translation": "persistencia"
         },
         "2m5qj1mkhnacm": {
             "source": "Fluted glass in the waves look.",
@@ -987,11 +924,11 @@
             "locations": ["src/dot-grid/effect.ts"],
             "translation": "Cuánto varía la opacidad de cada forma."
         },
-        "2mh3ly99aryli": {
-            "source": "Swirl",
+        "2mnusjaj787ov": {
+            "source": "shadow",
             "context": "label",
-            "locations": ["src/mesh-gradient/effect.ts", "src/warp/effect.ts"],
-            "translation": "Remolino"
+            "locations": ["src/fluted-glass/effect.ts", "src/paper-texture/effect.ts"],
+            "translation": "sombra"
         },
         "2mv9018jv2uck": {
             "source": "The size of the pattern within the image.",
@@ -1003,12 +940,6 @@
             "locations": ["src/perlin-noise/perlin-noise.scenario.tsx"],
             "translation": "Ruido Perlin con el aspecto «agua pixelada»."
         },
-        "2n158dkk1jau1": {
-            "source": "Gap",
-            "context": "label",
-            "locations": ["src/voronoi/effect.ts"],
-            "translation": "Hueco"
-        },
         "2nlizzspk5z8h": {
             "source": "Mesh gradient in the ink look.",
             "locations": ["src/mesh-gradient/mesh-gradient.scenario.tsx"],
@@ -1018,6 +949,19 @@
             "source": "The color of the paper sheet.",
             "locations": ["src/paper-texture/effect.ts"],
             "translation": "El color de la hoja de papel."
+        },
+        "2nui7gajaxca8": {
+            "source": "shape",
+            "context": "label",
+            "locations": [
+                "src/dithering/effect.ts",
+                "src/dot-grid/effect.ts",
+                "src/fluted-glass/effect.ts",
+                "src/grain-gradient/effect.ts",
+                "src/warp/effect.ts",
+                "src/waves/effect.ts"
+            ],
+            "translation": "forma"
         },
         "2nv6b7htz9xpu": {
             "source": "Image dithering in the natural look.",
@@ -1034,11 +978,11 @@
             "locations": ["src/dot-grid/dot-grid.scenario.tsx"],
             "translation": "Cuadrícula de puntos con el aspecto «papel pintado»."
         },
-        "2obz85e359ppu": {
-            "source": "Highlights",
+        "2o9jf66n0fxoq": {
+            "source": "horizontal offset",
             "context": "label",
-            "locations": ["src/fluted-glass/effect.ts", "src/water/effect.ts"],
-            "translation": "Brillos"
+            "locations": ["src/shader/sizing.ts"],
+            "translation": "desplazamiento horizontal"
         },
         "2olfe16tucogg": {
             "source": "How the colors blend, from hard stripes to a smooth gradient.",
@@ -1055,45 +999,22 @@
             "locations": ["src/fluted-glass/effect.ts"],
             "translation": "Cuánto desenfoca el vidrio la imagen."
         },
-        "2po2n4lcjzq3l": {
-            "source": "Clip",
+        "2q9uxswm24vcz": {
+            "source": "falloff",
             "context": "label",
-            "locations": ["src/paper-texture/effect.ts"],
-            "translation": "Recortar"
+            "locations": ["src/static-radial-gradient/effect.ts"],
+            "translation": "atenuación"
         },
         "2r54d0nmpf3bo": {
             "source": "The size of the smoke.",
             "locations": ["src/pulsing-border/effect.ts"],
             "translation": "El tamaño del humo."
         },
-        "2rcr3qokq951q": {
-            "source": "Fit",
-            "context": "label",
-            "locations": ["src/shader/sizing.ts"],
-            "translation": "Ajuste"
-        },
-        "2rcw0jcncuswv": {
-            "source": "Type",
-            "context": "label",
-            "locations": [
-                "src/dithering/effect.ts",
-                "src/halftone-cmyk/effect.ts",
-                "src/halftone-dots/effect.ts",
-                "src/image-dithering/effect.ts"
-            ],
-            "translation": "Tipo"
-        },
         "2s43i4g9vc50b": {
             "source": "Truchet",
             "context": "option",
             "locations": ["src/grain-gradient/effect.ts"],
             "translation": "Truchet"
-        },
-        "2s5n606scvq7v": {
-            "source": "Vertical fold offset",
-            "context": "label",
-            "locations": ["src/paper-texture/effect.ts"],
-            "translation": "Desplazamiento de pliegues verticales"
         },
         "2sdpese9qjo4w": {
             "source": "How much every yellow dot grows.",
@@ -1109,12 +1030,6 @@
             "source": "Water in the streaming look.",
             "locations": ["src/water/water.scenario.tsx"],
             "translation": "Agua con el aspecto «corriente»."
-        },
-        "2swq9dp98fnxx": {
-            "source": "Folds",
-            "context": "label",
-            "locations": ["src/paper-texture/effect.ts"],
-            "translation": "Pliegues"
         },
         "2t7f3vei39161": {
             "source": "Warp in the passion look.",
@@ -1177,16 +1092,28 @@
             "locations": ["src/halftone-dots/effect.ts"],
             "translation": "Clásico"
         },
-        "2vu9fi6sss9lj": {
-            "source": "Drops",
+        "2vyhonmmvwoxg": {
+            "source": "horizontal wave",
             "context": "label",
-            "locations": ["src/paper-texture/effect.ts"],
-            "translation": "Gotas"
+            "locations": ["src/static-mesh-gradient/effect.ts"],
+            "translation": "onda horizontal"
         },
         "2wagf3oz2hn6l": {
             "source": "The angular size of each spot.",
             "locations": ["src/pulsing-border/effect.ts"],
             "translation": "El tamaño angular de cada mancha."
+        },
+        "2wciofaquejzx": {
+            "source": "magenta gain",
+            "context": "label",
+            "locations": ["src/halftone-cmyk/effect.ts"],
+            "translation": "ganancia magenta"
+        },
+        "2wfnmyvb43rdc": {
+            "source": "pulse",
+            "context": "label",
+            "locations": ["src/pulsing-border/effect.ts"],
+            "translation": "pulso"
         },
         "2wnoxz4rderjy": {
             "source": "None",
@@ -1194,49 +1121,96 @@
             "locations": ["src/shader/sizing.ts"],
             "translation": "Ninguno"
         },
-        "2xgcyr0yub0xg": {
-            "source": "Distortion shift",
+        "2x0gi2kkx00at": {
+            "source": "positions",
             "context": "label",
-            "locations": ["src/static-radial-gradient/effect.ts"],
-            "translation": "Desfase de distorsión"
+            "locations": ["src/static-mesh-gradient/effect.ts"],
+            "translation": "posiciones"
+        },
+        "2xamylj3tf449": {
+            "source": "density",
+            "context": "label",
+            "locations": ["src/god-rays/effect.ts"],
+            "translation": "densidad"
+        },
+        "2xlstihasw1f": {
+            "source": "fiber",
+            "context": "label",
+            "locations": ["src/paper-texture/effect.ts"],
+            "translation": "fibra"
+        },
+        "2y7wn30xgw9ei": {
+            "source": "gap color",
+            "context": "label",
+            "locations": ["src/voronoi/effect.ts"],
+            "translation": "color de huecos"
+        },
+        "2y8wav7irykf": {
+            "source": "colors",
+            "context": "label",
+            "locations": [
+                "src/god-rays/effect.ts",
+                "src/grain-gradient/effect.ts",
+                "src/mesh-gradient/effect.ts",
+                "src/metaballs/effect.ts",
+                "src/pulsing-border/effect.ts",
+                "src/simplex-noise/effect.ts",
+                "src/static-mesh-gradient/effect.ts",
+                "src/static-radial-gradient/effect.ts",
+                "src/voronoi/effect.ts",
+                "src/warp/effect.ts"
+            ],
+            "translation": "colores"
         },
         "2yjmnipu3e7v7": {
             "source": "The shape each stripe of glass bends the image in.",
             "locations": ["src/fluted-glass/effect.ts"],
             "translation": "La forma en que cada franja de vidrio curva la imagen."
         },
-        "2zwpofl3i070z": {
-            "source": "Fiber",
+        "2zosz0iql29kx": {
+            "source": "caustic",
             "context": "label",
-            "locations": ["src/paper-texture/effect.ts"],
-            "translation": "Fibra"
-        },
-        "302sabhppnp32": {
-            "source": "Magenta",
-            "context": "label",
-            "locations": ["src/halftone-cmyk/effect.ts"],
-            "translation": "Magenta"
+            "locations": ["src/water/effect.ts"],
+            "translation": "cáustica"
         },
         "30v38aknopz4k": {
             "source": "How strongly the gradient swirls.",
             "locations": ["src/mesh-gradient/effect.ts"],
             "translation": "Con qué fuerza gira el degradado."
         },
+        "30v47okns3qry": {
+            "source": "distortion frequency",
+            "context": "label",
+            "locations": ["src/static-radial-gradient/effect.ts"],
+            "translation": "frecuencia de distorsión"
+        },
         "30wmhq1k2h5go": {
             "source": "The direction of the focal point, in degrees.",
             "locations": ["src/static-radial-gradient/effect.ts"],
             "translation": "La dirección del punto focal, en grados."
+        },
+        "31n8r8yuw99kl": {
+            "source": "vertical origin",
+            "context": "label",
+            "locations": ["src/shader/sizing.ts"],
+            "translation": "origen vertical"
         },
         "31sdqp97rr9nl": {
             "source": "The width of the graphic before it fits the canvas, in pixels, the canvas's at zero.",
             "locations": ["src/shader/sizing.ts"],
             "translation": "El ancho del gráfico antes de ajustarse al lienzo, en píxeles; en cero, el del lienzo."
         },
-        "31z2582fdyuc5": {
-            "source": "Vertical origin",
+        "31t7u6fmmddfi": {
+            "source": "count",
             "context": "label",
-            "locations": ["src/shader/sizing.ts"],
-            "translation": "Origen vertical"
+            "locations": ["src/metaballs/effect.ts"],
+            "translation": "cantidad"
+        },
+        "31zk7zow2jedg": {
+            "source": "top margin",
+            "context": "label",
+            "locations": ["src/shader/option.ts"],
+            "translation": "margen superior"
         },
         "328ylks6cpesm": {
             "source": "Perlin noise in the worms look.",
@@ -1248,11 +1222,11 @@
             "locations": ["src/grain-gradient/effect.ts"],
             "translation": "La forma del degradado."
         },
-        "32xcvlbuca1im": {
-            "source": "Magenta flood",
+        "32tq9oh5zv5ur": {
+            "source": "focal angle",
             "context": "label",
-            "locations": ["src/halftone-cmyk/effect.ts"],
-            "translation": "Relleno magenta"
+            "locations": ["src/static-radial-gradient/effect.ts"],
+            "translation": "ángulo focal"
         },
         "330oo16ho23m5": {
             "source": "Dithering in the default look.",
@@ -1279,10 +1253,22 @@
             "locations": ["src/halftone-cmyk/effect.ts"],
             "translation": "Cuánto crece cada punto magenta."
         },
+        "33yy9vetud4i1": {
+            "source": "smoke size",
+            "context": "label",
+            "locations": ["src/pulsing-border/effect.ts"],
+            "translation": "tamaño del humo"
+        },
         "3431thpfhqevv": {
             "source": "How far the graphic's center moves across.",
             "locations": ["src/shader/sizing.ts"],
             "translation": "Cuánto se desplaza el centro del gráfico en horizontal."
+        },
+        "34bpx21yvxmof": {
+            "source": "thickness",
+            "context": "label",
+            "locations": ["src/pulsing-border/effect.ts"],
+            "translation": "grosor"
         },
         "34g5gjr812u8h": {
             "source": "Prism",
@@ -1290,22 +1276,22 @@
             "locations": ["src/fluted-glass/effect.ts"],
             "translation": "Prisma"
         },
-        "351d7oo75t28k": {
-            "source": "Horizontal wave",
-            "context": "label",
-            "locations": ["src/static-mesh-gradient/effect.ts"],
-            "translation": "Onda horizontal"
-        },
-        "35d8g10rtxl8y": {
-            "source": "Blur",
-            "context": "label",
-            "locations": ["src/fluted-glass/effect.ts"],
-            "translation": "Desenfoque"
-        },
         "35il5yaddq2il": {
             "source": "Draws with the image's own colors in place of the foreground.",
             "locations": ["src/shader/option.ts"],
             "translation": "Dibuja con los colores propios de la imagen en lugar del primer plano."
+        },
+        "369qzzydpgxg5": {
+            "source": "highlight",
+            "context": "label",
+            "locations": ["src/shader/option.ts"],
+            "translation": "brillo"
+        },
+        "36knridfz93t1": {
+            "source": "distortion shape",
+            "context": "label",
+            "locations": ["src/fluted-glass/effect.ts"],
+            "translation": "forma de distorsión"
         },
         "36myx64cpuu7z": {
             "source": "The space between rows, in pixels.",
@@ -1337,18 +1323,6 @@
             "locations": ["src/metaballs/effect.ts"],
             "translation": "El tamaño de las bolas."
         },
-        "37nsykg077e5k": {
-            "source": "Smoke",
-            "context": "label",
-            "locations": ["src/pulsing-border/effect.ts"],
-            "translation": "Humo"
-        },
-        "37xayammvzw77": {
-            "source": "Edges",
-            "context": "label",
-            "locations": ["src/fluted-glass/effect.ts", "src/water/effect.ts"],
-            "translation": "Bordes"
-        },
         "37zsgdmkcclth": {
             "source": "How many layers of noise add detail.",
             "locations": ["src/perlin-noise/effect.ts"],
@@ -1364,24 +1338,6 @@
             "context": "option",
             "locations": ["src/dithering/effect.ts", "src/grain-gradient/effect.ts"],
             "translation": "Esfera"
-        },
-        "38qlwbju8t3ip": {
-            "source": "Contrast",
-            "context": "label",
-            "locations": ["src/halftone-cmyk/effect.ts", "src/halftone-dots/effect.ts"],
-            "translation": "Contraste"
-        },
-        "38yypfuu78xst": {
-            "source": "Magenta gain",
-            "context": "label",
-            "locations": ["src/halftone-cmyk/effect.ts"],
-            "translation": "Ganancia magenta"
-        },
-        "38znmwsiyt0o1": {
-            "source": "World width",
-            "context": "label",
-            "locations": ["src/shader/sizing.ts"],
-            "translation": "Ancho de mundo"
         },
         "39bmzkduho284": {
             "source": "Paper texture in the flat look.",
@@ -1418,11 +1374,11 @@
             "locations": ["src/water/effect.ts"],
             "translation": "La curvatura adicional del ruido."
         },
-        "3csfhxk701ihw": {
-            "source": "Top margin",
+        "3can2894bgscw": {
+            "source": "world height",
             "context": "label",
-            "locations": ["src/shader/option.ts"],
-            "translation": "Margen superior"
+            "locations": ["src/shader/sizing.ts"],
+            "translation": "altura de mundo"
         },
         "3ctkzqabngxzj": {
             "source": "Metaballs in the background look.",
@@ -1433,6 +1389,12 @@
             "source": "Grain gradient in the blob look.",
             "locations": ["src/grain-gradient/grain-gradient.scenario.tsx"],
             "translation": "Degradado granulado con el aspecto «mancha»."
+        },
+        "3e0rrwy8besax": {
+            "source": "rotation",
+            "context": "label",
+            "locations": ["src/shader/sizing.ts"],
+            "translation": "rotación"
         },
         "3e4yvueua14g": {
             "source": "Dots",
@@ -1449,10 +1411,35 @@
             "locations": ["src/paper-texture/effect.ts"],
             "translation": "Cuánto se alinea el grano fino en filas."
         },
+        "3enx8ak7xrfjk": {
+            "source": "distortion",
+            "context": "label",
+            "locations": [
+                "src/fluted-glass/effect.ts",
+                "src/mesh-gradient/effect.ts",
+                "src/paper-texture/effect.ts",
+                "src/static-radial-gradient/effect.ts",
+                "src/voronoi/effect.ts",
+                "src/warp/effect.ts"
+            ],
+            "translation": "distorsión"
+        },
         "3eqi0n7kyyeoo": {
             "source": "Dithering in the warp look.",
             "locations": ["src/dithering/dithering.scenario.tsx"],
             "translation": "Tramado con el aspecto «deformación»."
+        },
+        "3eshcjtc0kcpw": {
+            "source": "spots",
+            "context": "label",
+            "locations": ["src/pulsing-border/effect.ts"],
+            "translation": "manchas"
+        },
+        "3ewje15ezh9ds": {
+            "source": "crumples",
+            "context": "label",
+            "locations": ["src/paper-texture/effect.ts"],
+            "translation": "arrugas"
         },
         "3fnd35ftutz6s": {
             "source": "Contain",
@@ -1460,17 +1447,17 @@
             "locations": ["src/shader/sizing.ts"],
             "translation": "Contener"
         },
-        "3goluirnw9aug": {
-            "source": "Vertical offset",
+        "3g5uaymvzqhym": {
+            "source": "steps per color",
             "context": "label",
-            "locations": ["src/shader/sizing.ts"],
-            "translation": "Desplazamiento vertical"
+            "locations": ["src/simplex-noise/effect.ts", "src/voronoi/effect.ts"],
+            "translation": "pasos por color"
         },
-        "3gp7k639pmuf8": {
-            "source": "Spot size",
+        "3gdwfgsgmczdn": {
+            "source": "vertical fold offset",
             "context": "label",
-            "locations": ["src/pulsing-border/effect.ts"],
-            "translation": "Tamaño de mancha"
+            "locations": ["src/paper-texture/effect.ts"],
+            "translation": "desplazamiento de pliegues verticales"
         },
         "3gt8qr41ongjd": {
             "source": "Metaballs in the ink drops look.",
@@ -1487,12 +1474,6 @@
             "locations": ["src/voronoi/effect.ts"],
             "translation": "El ancho de los huecos entre celdas."
         },
-        "3h2lr38ppsn1n": {
-            "source": "Size variation",
-            "context": "label",
-            "locations": ["src/dot-grid/effect.ts"],
-            "translation": "Variación de tamaño"
-        },
         "3hac3f4ziajrf": {
             "source": "Dot grid in the tree line look.",
             "locations": ["src/dot-grid/dot-grid.scenario.tsx"],
@@ -1503,11 +1484,11 @@
             "locations": ["src/halftone-dots/effect.ts"],
             "translation": "La cuadrícula sobre la que están los puntos."
         },
-        "3htgk3x40y5vr": {
-            "source": "Scale",
+        "3i1xp8vkn2fws": {
+            "source": "cyan",
             "context": "label",
-            "locations": ["src/shader/sizing.ts"],
-            "translation": "Escala"
+            "locations": ["src/halftone-cmyk/effect.ts"],
+            "translation": "cian"
         },
         "3i30kg6j15w4d": {
             "source": "How much each layer of noise adds.",
@@ -1519,53 +1500,83 @@
             "locations": ["src/pulsing-border/effect.ts"],
             "translation": "El humo ruidoso alrededor del borde."
         },
+        "3i7owmqzm75qg": {
+            "source": "vertical offset",
+            "context": "label",
+            "locations": ["src/shader/sizing.ts"],
+            "translation": "desplazamiento vertical"
+        },
         "3ici01ls3411d": {
             "source": "The size of the horizontal folds.",
             "locations": ["src/paper-texture/effect.ts"],
             "translation": "El tamaño de los pliegues horizontales."
+        },
+        "3icxs6b5gj2ep": {
+            "source": "pattern scale",
+            "context": "label",
+            "locations": ["src/warp/effect.ts"],
+            "translation": "escala del patrón"
         },
         "3ijt1zncgmgx5": {
             "source": "The size of the glow in the center.",
             "locations": ["src/god-rays/effect.ts"],
             "translation": "El tamaño del resplandor en el centro."
         },
-        "3il8siz73p6lr": {
-            "source": "Horizontal origin",
-            "context": "label",
-            "locations": ["src/shader/sizing.ts"],
-            "translation": "Origen horizontal"
-        },
         "3iqlv4hb6ciz9": {
             "source": "The black ink.",
             "locations": ["src/halftone-cmyk/effect.ts"],
             "translation": "La tinta negra."
+        },
+        "3izos8m4579r8": {
+            "source": "spot size",
+            "context": "label",
+            "locations": ["src/pulsing-border/effect.ts"],
+            "translation": "tamaño de mancha"
         },
         "3j8c1f6nw9fpw": {
             "source": "The grain that roughens the edges of the dots.",
             "locations": ["src/halftone-dots/effect.ts"],
             "translation": "El grano que vuelve ásperos los bordes de los puntos."
         },
-        "3k8fg2eah9moj": {
-            "source": "Noise",
+        "3k7d84b59f4b4": {
+            "source": "crumple count",
             "context": "label",
-            "locations": ["src/grain-gradient/effect.ts"],
-            "translation": "Ruido"
+            "locations": ["src/paper-texture/effect.ts"],
+            "translation": "cantidad de arrugas"
+        },
+        "3knwhk4gjcgab": {
+            "source": "grain size",
+            "context": "label",
+            "locations": ["src/shader/option.ts"],
+            "translation": "tamaño del grano"
         },
         "3krj3w7nwacti": {
             "source": "How far the horizontal folds move across the paper.",
             "locations": ["src/paper-texture/effect.ts"],
             "translation": "Cuánto se desplazan los pliegues horizontales por el papel."
         },
-        "3l43f1t7vvky7": {
-            "source": "Shadow",
+        "3l0p3xpp8kfrf": {
+            "source": "size variation",
             "context": "label",
-            "locations": ["src/fluted-glass/effect.ts", "src/paper-texture/effect.ts"],
-            "translation": "Sombra"
+            "locations": ["src/dot-grid/effect.ts"],
+            "translation": "variación de tamaño"
         },
         "3lcgamf47iwvq": {
             "source": "Halftone dots in the led screen look.",
             "locations": ["src/halftone-dots/halftone-dots.scenario.tsx"],
             "translation": "Puntos de semitono con el aspecto «pantalla LED»."
+        },
+        "3lngj54mq3g5i": {
+            "source": "swirl",
+            "context": "label",
+            "locations": ["src/mesh-gradient/effect.ts", "src/warp/effect.ts"],
+            "translation": "remolino"
+        },
+        "3loqu3nwmb4wv": {
+            "source": "stroke width",
+            "context": "label",
+            "locations": ["src/dot-grid/effect.ts"],
+            "translation": "grosor del trazo"
         },
         "3lpopeb2wexz6": {
             "source": "4×4",
@@ -1583,12 +1594,6 @@
             "locations": ["src/halftone-dots/halftone-dots.scenario.tsx"],
             "translation": "Puntos de semitono con el aspecto predeterminado."
         },
-        "3n2w74wy235nt": {
-            "source": "Smoke size",
-            "context": "label",
-            "locations": ["src/pulsing-border/effect.ts"],
-            "translation": "Tamaño del humo"
-        },
         "3o4v90thozmvc": {
             "source": "Mesh gradient in the default look.",
             "locations": ["src/mesh-gradient/mesh-gradient.scenario.tsx"],
@@ -1604,27 +1609,21 @@
             "locations": ["src/shader/sizing.ts"],
             "translation": "Cubriendo el lienzo."
         },
-        "3puksd44x4iey": {
-            "source": "Roundness",
-            "context": "label",
-            "locations": ["src/pulsing-border/effect.ts"],
-            "translation": "Redondez"
-        },
         "3qcije55prtcn": {
             "source": "The fine grain across the paper.",
             "locations": ["src/paper-texture/effect.ts"],
             "translation": "El grano fino por el papel."
         },
+        "3qjcdbwp7xoja": {
+            "source": "inverted",
+            "context": "label",
+            "locations": ["src/shader/option.ts"],
+            "translation": "invertido"
+        },
         "3qqpabdzslotw": {
             "source": "The size of the threads.",
             "locations": ["src/paper-texture/effect.ts"],
             "translation": "El tamaño de los hilos."
-        },
-        "3r7z1nxxhf5hl": {
-            "source": "Horizontal fold offset",
-            "context": "label",
-            "locations": ["src/paper-texture/effect.ts"],
-            "translation": "Desplazamiento de pliegues horizontales"
         },
         "3rgwg7btnkrjp": {
             "source": "The colors the effect blends, in order.",
@@ -1647,11 +1646,17 @@
             "locations": ["src/grain-gradient/effect.ts"],
             "translation": "Cuánto se curvan las bandas de color."
         },
-        "3rq0fii6rpdwg": {
-            "source": "Crumples",
+        "3rjyudwllp13c": {
+            "source": "original colors",
+            "context": "label",
+            "locations": ["src/shader/option.ts"],
+            "translation": "colores originales"
+        },
+        "3s6zittiqe3ez": {
+            "source": "roughness",
             "context": "label",
             "locations": ["src/paper-texture/effect.ts"],
-            "translation": "Arrugas"
+            "translation": "rugosidad"
         },
         "3sxwdzdkiqdr9": {
             "source": "How many balls there are, a fraction shrinking the last one.",
@@ -1663,6 +1668,12 @@
             "locations": ["src/shader/option.ts"],
             "translation": "El tamaño de cada punto, en píxeles."
         },
+        "3t7rgcc0myjzx": {
+            "source": "grid noise",
+            "context": "label",
+            "locations": ["src/halftone-cmyk/effect.ts"],
+            "translation": "ruido de cuadrícula"
+        },
         "3tdf2yk6mbuum": {
             "source": "How much the glass bends and softens the image's edges.",
             "locations": ["src/fluted-glass/effect.ts"],
@@ -1673,11 +1684,11 @@
             "locations": ["src/static-radial-gradient/static-radial-gradient.scenario.tsx"],
             "translation": "Degradado radial estático con el aspecto «sección transversal»."
         },
-        "3tl8iob20iftz": {
-            "source": "Stroke",
+        "3tk9j4yz1necr": {
+            "source": "background",
             "context": "label",
-            "locations": ["src/dot-grid/effect.ts"],
-            "translation": "Trazo"
+            "locations": ["src/paper-texture/effect.ts", "src/shader/option.ts"],
+            "translation": "fondo"
         },
         "3tqgl3tk5rz2h": {
             "source": "Image dithering in the noise look.",
@@ -1689,17 +1700,17 @@
             "locations": ["src/static-mesh-gradient/static-mesh-gradient.scenario.tsx"],
             "translation": "Degradado de malla estático con el aspecto «mar»."
         },
-        "3u55z7qp80lnv": {
-            "source": "Focal distance",
-            "context": "label",
-            "locations": ["src/static-radial-gradient/effect.ts"],
-            "translation": "Distancia focal"
-        },
-        "3usyt5tvda0yy": {
-            "source": "Grain overlay",
+        "3uk8bm1l40cd5": {
+            "source": "proportion",
             "context": "label",
             "locations": ["src/shader/option.ts"],
-            "translation": "Grano superpuesto"
+            "translation": "proporción"
+        },
+        "3ur17uuo5d522": {
+            "source": "roundness",
+            "context": "label",
+            "locations": ["src/pulsing-border/effect.ts"],
+            "translation": "redondez"
         },
         "3uv7vabfufydk": {
             "source": "The grain over the gradient.",
@@ -1711,17 +1722,35 @@
             "locations": ["src/god-rays/god-rays.scenario.tsx"],
             "translation": "Rayos de luz con el aspecto «deformación»."
         },
+        "3va2s7a1y5fuh": {
+            "source": "glow color",
+            "context": "label",
+            "locations": ["src/voronoi/effect.ts"],
+            "translation": "color del brillo"
+        },
+        "3va9q0m5bfi3m": {
+            "source": "yellow gain",
+            "context": "label",
+            "locations": ["src/halftone-cmyk/effect.ts"],
+            "translation": "ganancia amarilla"
+        },
         "3vld2zz6x0rmt": {
             "source": "Hexagonal",
             "context": "option",
             "locations": ["src/halftone-dots/effect.ts"],
             "translation": "Hexagonal"
         },
-        "3vuuuzcdxad7m": {
-            "source": "Blending",
+        "3w3k9fgz2qiz": {
+            "source": "focal distance",
             "context": "label",
-            "locations": ["src/paper-texture/effect.ts"],
-            "translation": "Fusión"
+            "locations": ["src/static-radial-gradient/effect.ts"],
+            "translation": "distancia focal"
+        },
+        "4a0h24ql7nn7": {
+            "source": "spottiness",
+            "context": "label",
+            "locations": ["src/god-rays/effect.ts"],
+            "translation": "moteado"
         },
         "4b49o343977u": {
             "source": "Mesh gradient in the beach look.",
@@ -1732,6 +1761,12 @@
             "source": "The color of the highlights.",
             "locations": ["src/shader/option.ts"],
             "translation": "El color de los brillos."
+        },
+        "4uaf46ymkjh4": {
+            "source": "horizontal wave shift",
+            "context": "label",
+            "locations": ["src/static-mesh-gradient/effect.ts"],
+            "translation": "desfase de la onda horizontal"
         },
         "52q2igxsikqp": {
             "source": "The color behind the paper sheet.",
@@ -1764,34 +1799,10 @@
             "locations": ["src/shader/sizing.ts"],
             "translation": "Cómo se ajusta el gráfico a su lienzo."
         },
-        "77w8cgg65atz": {
-            "source": "Right margin",
-            "context": "label",
-            "locations": ["src/shader/option.ts"],
-            "translation": "Margen derecho"
-        },
         "7e5p3ritm87p": {
             "source": "Pulsing border in the northern lights look.",
             "locations": ["src/pulsing-border/pulsing-border.scenario.tsx"],
             "translation": "Borde pulsante con el aspecto «aurora boreal»."
-        },
-        "8b4st0smjnf9": {
-            "source": "Radius",
-            "context": "label",
-            "locations": ["src/halftone-dots/effect.ts", "src/static-radial-gradient/effect.ts"],
-            "translation": "Radio"
-        },
-        "96ku6abtl8rd": {
-            "source": "Vertical fold size",
-            "context": "label",
-            "locations": ["src/paper-texture/effect.ts"],
-            "translation": "Tamaño de pliegues verticales"
-        },
-        "9l7cdg49y3vy": {
-            "source": "Distortion frequency",
-            "context": "label",
-            "locations": ["src/static-radial-gradient/effect.ts"],
-            "translation": "Frecuencia de distorsión"
         },
         "9tq5wu7mpcub": {
             "source": "Flat",
@@ -1799,16 +1810,11 @@
             "locations": ["src/fluted-glass/effect.ts"],
             "translation": "Plano"
         },
-        "a9pwwkgibngc": {
-            "source": "Softness",
+        "acs5o7o35m87": {
+            "source": "stroke",
             "context": "label",
-            "locations": [
-                "src/halftone-cmyk/effect.ts",
-                "src/pulsing-border/effect.ts",
-                "src/shader/option.ts",
-                "src/warp/effect.ts"
-            ],
-            "translation": "Suavidad"
+            "locations": ["src/dot-grid/effect.ts"],
+            "translation": "trazo"
         },
         "afc91d11qmiq": {
             "source": "Warp",
@@ -1831,11 +1837,23 @@
             "locations": ["src/shader/option.ts"],
             "translation": "Dónde se encuentran los colores; en el medio, un reparto parejo."
         },
+        "aop2yde00360": {
+            "source": "smoke",
+            "context": "label",
+            "locations": ["src/pulsing-border/effect.ts"],
+            "translation": "humo"
+        },
         "awit3q8fkrub": {
             "source": "Random",
             "context": "option",
             "locations": ["src/dithering/effect.ts", "src/image-dithering/effect.ts"],
             "translation": "Aleatorio"
+        },
+        "ay72ok0osl7n": {
+            "source": "edges",
+            "context": "label",
+            "locations": ["src/fluted-glass/effect.ts", "src/water/effect.ts"],
+            "translation": "bordes"
         },
         "b17fz6phjkmr": {
             "source": "How many facets the fold lines make.",
@@ -1853,12 +1871,6 @@
             "locations": ["src/dithering/effect.ts", "src/image-dithering/effect.ts"],
             "translation": "8×8"
         },
-        "blugi6hmcwgf": {
-            "source": "Horizontal gap",
-            "context": "label",
-            "locations": ["src/dot-grid/effect.ts"],
-            "translation": "Espacio horizontal"
-        },
         "bv947t562rjx": {
             "source": "The grain that roughens the edges of shapes.",
             "locations": ["src/shader/option.ts"],
@@ -1874,11 +1886,21 @@
             "locations": ["src/waves/effect.ts"],
             "translation": "La forma de las líneas, de rectas a afiladas."
         },
-        "ckn7t0mkf93s": {
-            "source": "Fiber size",
+        "c76uqzfl08t0": {
+            "source": "distortion shift",
             "context": "label",
-            "locations": ["src/paper-texture/effect.ts"],
-            "translation": "Tamaño de fibra"
+            "locations": ["src/static-radial-gradient/effect.ts"],
+            "translation": "desfase de distorsión"
+        },
+        "c7q99wug7x2x": {
+            "source": "edge grain",
+            "context": "label",
+            "locations": [
+                "src/halftone-cmyk/effect.ts",
+                "src/halftone-dots/effect.ts",
+                "src/shader/option.ts"
+            ],
+            "translation": "grano de bordes"
         },
         "crl7wgdha44u": {
             "source": "Pattern",
@@ -1892,39 +1914,15 @@
             "locations": ["src/fluted-glass/effect.ts"],
             "translation": "Contorno"
         },
-        "cytf6l3a8j40": {
-            "source": "Roughness size",
-            "context": "label",
-            "locations": ["src/paper-texture/effect.ts"],
-            "translation": "Tamaño de la rugosidad"
-        },
         "dq57xxfoxuxh": {
             "source": "How much the image blends into the paper.",
             "locations": ["src/paper-texture/effect.ts"],
             "translation": "Cuánto se funde la imagen con el papel."
         },
-        "dx4qosxnjdj7": {
-            "source": "Yellow",
-            "context": "label",
-            "locations": ["src/halftone-cmyk/effect.ts"],
-            "translation": "Amarillo"
-        },
         "dydts22qs4wk": {
             "source": "The time it draws, in milliseconds.",
             "locations": ["src/shader/shader.tsx"],
             "translation": "El tiempo que dibuja, en milisegundos."
-        },
-        "e4tkpn4eyqgt": {
-            "source": "Black gain",
-            "context": "label",
-            "locations": ["src/halftone-cmyk/effect.ts"],
-            "translation": "Ganancia negra"
-        },
-        "faz0ha10hebb": {
-            "source": "Waves",
-            "context": "label",
-            "locations": ["src/water/effect.ts"],
-            "translation": "Ondas"
         },
         "fes4rhw1ga2e": {
             "source": "How strongly the bloom color blends over the rays.",
@@ -1935,6 +1933,12 @@
             "source": "How much the water bends the image's edges.",
             "locations": ["src/water/effect.ts"],
             "translation": "Cuánto curva el agua los bordes de la imagen."
+        },
+        "foy0dd4p495r": {
+            "source": "frequency",
+            "context": "label",
+            "locations": ["src/waves/effect.ts"],
+            "translation": "frecuencia"
         },
         "fstbat9gub9g": {
             "source": "The size of each halftone cell.",
@@ -1960,6 +1964,18 @@
             "source": "The phase of the wave across.",
             "locations": ["src/static-mesh-gradient/effect.ts"],
             "translation": "La fase de la onda horizontal."
+        },
+        "hqmv95c1odj3": {
+            "source": "yellow flood",
+            "context": "label",
+            "locations": ["src/halftone-cmyk/effect.ts"],
+            "translation": "relleno amarillo"
+        },
+        "ibpa0ygye3d8": {
+            "source": "left margin",
+            "context": "label",
+            "locations": ["src/shader/option.ts"],
+            "translation": "margen izquierdo"
         },
         "ipdyy3nipi3o": {
             "source": "The size of the fine grain.",
@@ -1991,11 +2007,11 @@
             "locations": ["src/warp/warp.scenario.tsx"],
             "translation": "Deformación con el aspecto «tinta viva»."
         },
-        "ka4vc8z27a5w": {
-            "source": "Roughness rows",
+        "kcbb7p9u53g3": {
+            "source": "noise",
             "context": "label",
-            "locations": ["src/paper-texture/effect.ts"],
-            "translation": "Filas de rugosidad"
+            "locations": ["src/grain-gradient/effect.ts"],
+            "translation": "ruido"
         },
         "kdliisa6gvq1": {
             "source": "How smoothly the colors blend, from a hard edge to a smooth gradient.",
@@ -2007,11 +2023,11 @@
             "locations": ["src/voronoi/voronoi.scenario.tsx"],
             "translation": "Voronoi con el aspecto «celdas»."
         },
-        "ksifq8e4wnyj": {
-            "source": "Background",
+        "kufg9qbbh6nb": {
+            "source": "scale",
             "context": "label",
-            "locations": ["src/paper-texture/effect.ts", "src/shader/option.ts"],
-            "translation": "Fondo"
+            "locations": ["src/shader/sizing.ts"],
+            "translation": "escala"
         },
         "kv1s96gqfl9k": {
             "source": "The pattern of the glass grid.",
@@ -2023,11 +2039,11 @@
             "locations": ["src/metaballs/metaballs.scenario.tsx"],
             "translation": "Metabolas con el aspecto predeterminado."
         },
-        "l6hr9vh1vd2l": {
-            "source": "Shift",
+        "l82gtzktzalx": {
+            "source": "radius",
             "context": "label",
-            "locations": ["src/fluted-glass/effect.ts"],
-            "translation": "Desfase"
+            "locations": ["src/halftone-dots/effect.ts", "src/static-radial-gradient/effect.ts"],
+            "translation": "radio"
         },
         "m0pj01itgooh": {
             "source": "Cuts the paper to the image's frame.",
@@ -2044,33 +2060,27 @@
             "locations": ["src/static-radial-gradient/effect.ts"],
             "translation": "La fase de la curvatura."
         },
-        "mjrepqhsjio0": {
-            "source": "Cyan flood",
+        "mq7k89370bi1": {
+            "source": "opacity variation",
             "context": "label",
-            "locations": ["src/halftone-cmyk/effect.ts"],
-            "translation": "Relleno cian"
-        },
-        "n2islc15mq77": {
-            "source": "Falloff",
-            "context": "label",
-            "locations": ["src/static-radial-gradient/effect.ts"],
-            "translation": "Atenuación"
+            "locations": ["src/dot-grid/effect.ts"],
+            "translation": "variación de opacidad"
         },
         "nbbu2fl9twdb": {
             "source": "How much every black dot grows.",
             "locations": ["src/halftone-cmyk/effect.ts"],
             "translation": "Cuánto crece cada punto negro."
         },
-        "nlx3m9rvb89": {
-            "source": "Opacity variation",
-            "context": "label",
-            "locations": ["src/dot-grid/effect.ts"],
-            "translation": "Variación de opacidad"
-        },
         "no7jjzqw50ed": {
             "source": "The magenta ink.",
             "locations": ["src/halftone-cmyk/effect.ts"],
             "translation": "La tinta magenta."
+        },
+        "nx17uvlnytoy": {
+            "source": "glow",
+            "context": "label",
+            "locations": ["src/voronoi/effect.ts"],
+            "translation": "brillo"
         },
         "oggesl6loq6s": {
             "source": "The phase of the wave down.",
@@ -2086,12 +2096,6 @@
             "source": "Paper texture in the spread look.",
             "locations": ["src/paper-texture/paper-texture.scenario.tsx"],
             "translation": "Textura de papel con el aspecto «extendido»."
-        },
-        "oxotnp1qnb0s": {
-            "source": "Frame",
-            "context": "label",
-            "locations": ["src/shader/shader.tsx"],
-            "translation": "Fotograma"
         },
         "oz2bhvhpwkos": {
             "source": "CMYK halftone in the newspaper look.",
@@ -2130,6 +2134,12 @@
             "locations": ["src/warp/effect.ts"],
             "translation": "Cuadros"
         },
+        "px2r2os6j7w7": {
+            "source": "glow size",
+            "context": "label",
+            "locations": ["src/god-rays/effect.ts"],
+            "translation": "tamaño del brillo"
+        },
         "q3x6s0cm68yr": {
             "source": "Voronoi in the default look.",
             "locations": ["src/voronoi/voronoi.scenario.tsx"],
@@ -2155,6 +2165,20 @@
             "locations": ["src/shader/sizing.ts"],
             "translation": "Dentro del lienzo."
         },
+        "qdy53elbdgse": {
+            "source": "size",
+            "context": "label",
+            "locations": [
+                "src/dot-grid/effect.ts",
+                "src/fluted-glass/effect.ts",
+                "src/halftone-cmyk/effect.ts",
+                "src/halftone-dots/effect.ts",
+                "src/metaballs/effect.ts",
+                "src/shader/option.ts",
+                "src/water/effect.ts"
+            ],
+            "translation": "tamaño"
+        },
         "qg80clgfgmy2": {
             "source": "How strongly the rays show.",
             "locations": ["src/god-rays/effect.ts"],
@@ -2165,16 +2189,28 @@
             "locations": ["src/halftone-cmyk/effect.ts"],
             "translation": "La tinta amarilla."
         },
+        "qu2eprpuz0pv": {
+            "source": "yellow",
+            "context": "label",
+            "locations": ["src/halftone-cmyk/effect.ts"],
+            "translation": "amarillo"
+        },
+        "quxkohrhng0": {
+            "source": "amplitude",
+            "context": "label",
+            "locations": ["src/waves/effect.ts"],
+            "translation": "amplitud"
+        },
+        "r0a7zgouob29": {
+            "source": "clip",
+            "context": "label",
+            "locations": ["src/paper-texture/effect.ts"],
+            "translation": "recortar"
+        },
         "r4l3b2fzu2k6": {
             "source": "Perlin noise in the moss look.",
             "locations": ["src/perlin-noise/perlin-noise.scenario.tsx"],
             "translation": "Ruido Perlin con el aspecto «musgo»."
-        },
-        "r5kyvaexsxy1": {
-            "source": "Glow color",
-            "context": "label",
-            "locations": ["src/voronoi/effect.ts"],
-            "translation": "Color del brillo"
         },
         "r6aj34ch0v7x": {
             "source": "The thin highlights along the glass shape.",
@@ -2198,22 +2234,27 @@
             "locations": ["src/dot-grid/effect.ts"],
             "translation": "Rombo"
         },
-        "rodgi1l04583": {
-            "source": "Swirl passes",
-            "context": "label",
-            "locations": ["src/warp/effect.ts"],
-            "translation": "Pasadas de remolino"
-        },
         "s2swtkbgbqix": {
             "source": "Simplex noise in the default look.",
             "locations": ["src/simplex-noise/simplex-noise.scenario.tsx"],
             "translation": "Ruido simplex con el aspecto predeterminado."
         },
-        "szpl9xfxq77c": {
-            "source": "Horizontal wave shift",
+        "sp0tmc65t24f": {
+            "source": "type",
             "context": "label",
-            "locations": ["src/static-mesh-gradient/effect.ts"],
-            "translation": "Desfase de la onda horizontal"
+            "locations": [
+                "src/dithering/effect.ts",
+                "src/halftone-cmyk/effect.ts",
+                "src/halftone-dots/effect.ts",
+                "src/image-dithering/effect.ts"
+            ],
+            "translation": "tipo"
+        },
+        "t2na5w9o6lym": {
+            "source": "black flood",
+            "context": "label",
+            "locations": ["src/halftone-cmyk/effect.ts"],
+            "translation": "relleno negro"
         },
         "t99pop4jb34o": {
             "source": "Static mesh gradient in the default look.",
@@ -2235,79 +2276,38 @@
             "locations": ["src/dithering/dithering.scenario.tsx"],
             "translation": "Tramado con el aspecto «bichos»."
         },
-        "tmrxxgwzvdjb": {
-            "source": "Cyan gain",
-            "context": "label",
-            "locations": ["src/halftone-cmyk/effect.ts"],
-            "translation": "Ganancia cian"
-        },
-        "ttrwruxuvgdv": {
-            "source": "Paper",
-            "context": "label",
-            "locations": ["src/paper-texture/effect.ts"],
-            "translation": "Papel"
-        },
         "u9p945i86kis": {
             "source": "How far the vertical folds move across the paper.",
             "locations": ["src/paper-texture/effect.ts"],
             "translation": "Cuánto se desplazan los pliegues verticales por el papel."
         },
-        "uu3lbmncjy94": {
-            "source": "Original colors",
+        "uhq4j637k3k4": {
+            "source": "spacing",
             "context": "label",
-            "locations": ["src/shader/option.ts"],
-            "translation": "Colores originales"
-        },
-        "uwm8885268x6": {
-            "source": "Horizontal offset",
-            "context": "label",
-            "locations": ["src/shader/sizing.ts"],
-            "translation": "Desplazamiento horizontal"
+            "locations": ["src/waves/effect.ts"],
+            "translation": "espaciado"
         },
         "wc9arxxbhrz5": {
             "source": "Grain gradient in the dots look.",
             "locations": ["src/grain-gradient/grain-gradient.scenario.tsx"],
             "translation": "Degradado granulado con el aspecto «puntos»."
         },
-        "wky2f9ao32jj": {
-            "source": "Colors",
+        "x9thvgjbij2c": {
+            "source": "stretch",
             "context": "label",
-            "locations": [
-                "src/god-rays/effect.ts",
-                "src/grain-gradient/effect.ts",
-                "src/mesh-gradient/effect.ts",
-                "src/metaballs/effect.ts",
-                "src/pulsing-border/effect.ts",
-                "src/simplex-noise/effect.ts",
-                "src/static-mesh-gradient/effect.ts",
-                "src/static-radial-gradient/effect.ts",
-                "src/voronoi/effect.ts",
-                "src/warp/effect.ts"
-            ],
-            "translation": "Colores"
-        },
-        "x1v1x4eqvgu1": {
-            "source": "Density",
-            "context": "label",
-            "locations": ["src/god-rays/effect.ts"],
-            "translation": "Densidad"
+            "locations": ["src/fluted-glass/effect.ts"],
+            "translation": "estiramiento"
         },
         "xdlashu80xy": {
             "source": "How often the circles bend.",
             "locations": ["src/static-radial-gradient/effect.ts"],
             "translation": "Con qué frecuencia se curvan los círculos."
         },
-        "xgsfak1hkkb2": {
-            "source": "Steps per color",
+        "xspkax0tlbf8": {
+            "source": "shadows",
             "context": "label",
-            "locations": ["src/simplex-noise/effect.ts", "src/voronoi/effect.ts"],
-            "translation": "Pasos por color"
-        },
-        "xkiwnjf44rrr": {
-            "source": "Glow size",
-            "context": "label",
-            "locations": ["src/god-rays/effect.ts"],
-            "translation": "Tamaño del brillo"
+            "locations": ["src/fluted-glass/effect.ts"],
+            "translation": "sombras"
         },
         "z5tz23rnfk38": {
             "source": "Waves in the ride the wave look.",

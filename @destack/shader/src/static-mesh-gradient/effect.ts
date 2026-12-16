@@ -136,32 +136,32 @@ export const STATIC_MESH_GRADIENT_PROPERTIES = {
     rotation: SIZING_PROPERTIES.rotation.default(270),
     colors: field
         .json(Palette.min(1).max(STATIC_MESH_GRADIENT_MAX_COLOR_COUNT))
-        .labeled(t.context("label")`Colors`)
+        .labeled(t.context("label")`colors`)
         .described(t`The colors the effect blends, in order.`)
         .default(["#ffad0a", "#6200ff", "#e2a3ff", "#ff99fd"]),
     positions: field
         .number(schema.number().min(0).max(100))
-        .labeled(t.context("label")`Positions`)
+        .labeled(t.context("label")`positions`)
         .described(t`The seed that places the color spots.`)
         .default(2),
     waveX: field
         .number(schema.number().min(0).max(1))
-        .labeled(t.context("label")`Horizontal wave`)
+        .labeled(t.context("label")`horizontal wave`)
         .described(t`How strongly a wave bends the colors across.`)
         .default(1.0),
     waveXShift: field
         .number(schema.number().min(0).max(1))
-        .labeled(t.context("label")`Horizontal wave shift`)
+        .labeled(t.context("label")`horizontal wave shift`)
         .described(t`The phase of the wave across.`)
         .default(0.6),
     waveY: field
         .number(schema.number().min(0).max(1))
-        .labeled(t.context("label")`Vertical wave`)
+        .labeled(t.context("label")`vertical wave`)
         .described(t`How strongly a wave bends the colors down.`)
         .default(1.0),
     waveYShift: field
         .number(schema.number().min(0).max(1))
-        .labeled(t.context("label")`Vertical wave shift`)
+        .labeled(t.context("label")`vertical wave shift`)
         .described(t`The phase of the wave down.`)
         .default(0.21),
     mixing: MIXING.default(0.93),

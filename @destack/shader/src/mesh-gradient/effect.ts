@@ -136,17 +136,17 @@ export const MESH_GRADIENT_PROPERTIES = {
     ...SIZING_PROPERTIES,
     colors: field
         .json(Palette.min(1).max(MESH_GRADIENT_MAX_COLOR_COUNT))
-        .labeled(t.context("label")`Colors`)
+        .labeled(t.context("label")`colors`)
         .described(t`The colors the effect blends, in order.`)
         .default(["#e0eaff", "#241d9a", "#f75092", "#9f50d3"]),
     distortion: field
         .number(schema.number().min(0).max(1))
-        .labeled(t.context("label")`Distortion`)
+        .labeled(t.context("label")`distortion`)
         .described(t`How strongly organic noise bends the gradient.`)
         .default(0.8),
     swirl: field
         .number(schema.number().min(0).max(1))
-        .labeled(t.context("label")`Swirl`)
+        .labeled(t.context("label")`swirl`)
         .described(t`How strongly the gradient swirls.`)
         .default(0.1),
     grainMixer: GRAIN_MIXER.default(0),

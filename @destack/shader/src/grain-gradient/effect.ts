@@ -316,23 +316,23 @@ export const GRAIN_GRADIENT_PROPERTIES = {
     colorBack: COLOR_BACK.default("#000000"),
     colors: field
         .json(Palette.min(1).max(GRAIN_GRADIENT_MAX_COLOR_COUNT))
-        .labeled(t.context("label")`Colors`)
+        .labeled(t.context("label")`colors`)
         .described(t`The colors the effect blends, in order.`)
         .default(["#7300ff", "#eba8ff", "#00bfff", "#2a00ff"]),
     softness: SOFTNESS.default(0.5),
     intensity: field
         .number(schema.number().min(0).max(1))
-        .labeled(t.context("label")`Intensity`)
+        .labeled(t.context("label")`intensity`)
         .described(t`How much the color bands bend.`)
         .default(0.5),
     noise: field
         .number(schema.number().min(0).max(1))
-        .labeled(t.context("label")`Noise`)
+        .labeled(t.context("label")`noise`)
         .described(t`The grain over the gradient.`)
         .default(0.25),
     shape: field
         .enum(GRAIN_GRADIENT_SHAPE_CHOICES)
-        .labeled(t.context("label")`Shape`)
+        .labeled(t.context("label")`shape`)
         .described(t`The shape of the gradient.`)
         .default("corners"),
 };
