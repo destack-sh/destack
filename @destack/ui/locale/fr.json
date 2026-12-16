@@ -294,6 +294,16 @@
             "locations": ["src/emoji-picker/emoji-picker.tsx"],
             "translation": "Symboles"
         },
+        "15s46dhc0zqp8": {
+            "source": [".input {$count :number}", ".match $count", "one {{task}}", "* {{tasks}}"],
+            "locations": ["src/activity/activity.browser.scenario.tsx"],
+            "translation": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{tâche}}",
+                "* {{tâches}}"
+            ]
+        },
         "15xix1mrug6a7": {
             "source": "A pane below this one",
             "locations": ["src/pane/handle.ts"],
@@ -719,11 +729,32 @@
             ],
             "translation": "Vertical"
         },
+        "1e11wnasovwcu": {
+            "source": [
+                ".input {$p0 :number}",
+                ".match $p0",
+                "one {{{$p0} more change}}",
+                "* {{{$p0} more changes}}"
+            ],
+            "locations": ["src/activity/activity.browser.scenario.tsx"],
+            "translation": [
+                ".input {$p0 :number}",
+                ".match $p0",
+                "one {{{$p0} autre modification}}",
+                "* {{{$p0} autres modifications}}"
+            ]
+        },
         "1ea6c3jrss8mf": {
             "source": "Copy availability",
             "context": "action",
             "locations": ["src/event-calendar/actions.ts"],
             "translation": "Copier les disponibilités"
+        },
+        "1ebdutbowq9tw": {
+            "source": "Todo",
+            "context": "option",
+            "locations": ["src/activity/activity.browser.scenario.tsx"],
+            "translation": "À faire"
         },
         "1ebncgt66w3iq": {
             "source": [".input {$count :number}", ".match $count", "one {{guide}}", "* {{guides}}"],
@@ -1712,7 +1743,11 @@
         "1vak460upjtip": {
             "source": "status",
             "context": "label",
-            "locations": ["src/action/action.scenario.tsx", "src/marker/marker.tsx"],
+            "locations": [
+                "src/action/action.scenario.tsx",
+                "src/activity/activity.browser.scenario.tsx",
+                "src/marker/marker.tsx"
+            ],
             "translation": "statut"
         },
         "1vd93sl80zmub": {
@@ -1906,7 +1941,10 @@
         "1z0zdc5iqzugx": {
             "source": "summary",
             "context": "label",
-            "locations": ["src/object-header/object-header.scenario.tsx"],
+            "locations": [
+                "src/activity/activity.browser.scenario.tsx",
+                "src/object-header/object-header.scenario.tsx"
+            ],
             "translation": "résumé"
         },
         "1z3t32sub9dj8": {
@@ -3132,6 +3170,7 @@
             "context": "label",
             "locations": [
                 "src/action/action.scenario.tsx",
+                "src/activity/activity.browser.scenario.tsx",
                 "src/filter/filter.fixture.tsx",
                 "src/object-display/object-display.scenario.tsx",
                 "src/object-list/object-list.scenario.tsx",
@@ -3541,6 +3580,7 @@
             "context": "label",
             "locations": [
                 "src/action/action.scenario.tsx",
+                "src/activity/activity.browser.scenario.tsx",
                 "src/object-display/object-display.scenario.tsx",
                 "src/object-properties/object-properties.scenario.tsx",
                 "src/object-table/object-table.scenario.tsx"
@@ -3563,6 +3603,12 @@
             "context": "title",
             "locations": ["src/icon-picker/icon-picker.tsx"],
             "translation": "Marques"
+        },
+        "2pg5mshtz86b1": {
+            "source": "estimate",
+            "context": "label",
+            "locations": ["src/activity/activity.browser.scenario.tsx"],
+            "translation": "estimation"
         },
         "2plxwawh7lg7": {
             "source": "Mix",
@@ -4865,6 +4911,7 @@
             "source": "Done",
             "context": "option",
             "locations": [
+                "src/activity/activity.browser.scenario.tsx",
                 "src/filter/facet.scenario.tsx",
                 "src/filter/filter.scenario.tsx",
                 "src/object-group/object-group.scenario.tsx",
@@ -5793,7 +5840,10 @@
         "3sb3vhaji2hrv": {
             "source": "Doing",
             "context": "option",
-            "locations": ["src/filter/filter.scenario.tsx"],
+            "locations": [
+                "src/activity/activity.browser.scenario.tsx",
+                "src/filter/filter.scenario.tsx"
+            ],
             "translation": "En cours"
         },
         "3scmvnplhj806": {

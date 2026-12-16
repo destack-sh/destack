@@ -1,18 +1,32 @@
-import { t } from "@destack/locale";
-import { field } from "@destack/object";
+import { type MessagePart, t } from "@destack/locale";
+import { field, type ObjectType, type RevisionLine, ValueType } from "@destack/object";
+import type { IconName } from "@destack/icon/name";
+import { ChoiceIcon } from "../choice-icon/index.ts";
+import { Icon } from "../icon/index.ts";
+import { Value } from "../value-field/index.ts";
 import { swatches } from "@destack/theme/swatch";
 import type { Hue } from "@destack/style";
 import { media } from "@destack/style/media.stylex";
 import * as style from "@destack/style";
 import { text } from "@destack/theme/text";
 import { color, radius, size, space, stroke, weight } from "@destack/theme/tokens.stylex";
-import { createContext, type JSX, omit, useContext } from "@destack/view";
+import { createContext, For, type JSX, omit, useContext, useLocale } from "@destack/view";
 import { type ElementProperties, renderElement } from "../render/index.ts";
 import {
     type ComponentProperties,
     defineComponent,
     type RenderProperties,
 } from "@destack/view/declare";
+
+/** The icon of each kind of change, beside its line. */
+const CHANGE_ICONS: Readonly<Record<RevisionLine["kind"], IconName>> = {
+    create: "circle-plus",
+    update: "pencil",
+    set: "pencil",
+    changed: "pencil",
+    cleared: "eraser",
+    edited: "pencil",
+};
 
 /** The styles of an activity and its parts. */
 const styles = style.create({
@@ -25,6 +39,14 @@ const styles = style.create({
     },
     time: {
         color: color.mutedForeground,
+    },
+    // the words of a change, its values standing out from them
+    change: {
+        color: color.mutedForeground,
+    },
+    value: {
+        color: color.foreground,
+        fontWeight: weight.medium,
     },
     // one line of words, such as who changed what and when
     line: {
@@ -288,4 +310,67 @@ export function ActivityActor(properties: ActivityElementProperties<HTMLSpanElem
 /** Render when something happened in a line, such as a relative time. */
 export function ActivityTime(properties: ActivityElementProperties<HTMLSpanElement>): JSX.Element {
     return renderElement("span", "activity-time", properties, styles.time);
+}
+
+/** The properties of one change of an object's revision. */
+export interface ActivityChangeProperties {
+    /** The object's type, which draws its fields' values. */
+    readonly object: ObjectType;
+    /** The change, as its revision writes it. */
+    readonly line: RevisionLine;
+}
+
+/** Render one change of a revision in words, each value as its field draws it. */
+export function ActivityChange(properties: ActivityChangeProperties): JSX.Element {
+    const locale = useLocale();
+
+    return (
+        <span data-slot="activity-change" {...style.attrs(styles.change)}>
+            <For each={[...locale().renderToParts(properties.line.message)]} keyed={false}>
+                {(part) => <>{placed(part(), properties.object, properties.line)}</>}
+            </For>
+        </span>
+    );
+}
+
+/** Render a part of a change: its words, or the value before or after as its field draws it. */
+function placed(part: MessagePart, object: ObjectType, line: RevisionLine): JSX.Element {
+    // write the words as they read
+    if (part.kind === "text") {
+        return part.text;
+    }
+
+    // draw the value the part names, absent where the field had none
+    const value =
+        part.name === "before" && "before" in line
+            ? line.before
+            : part.name === "after" && "after" in line
+              ? line.after
+              : undefined;
+    if (value === undefined || !("field" in line)) {
+        throw new TypeError(`a revision line has no argument '${part.name}'`);
+    }
+
+    return (
+        <span {...style.attrs(styles.value)}>
+            <Value type={object.valueType(line.field, {})} value={value ?? undefined} />
+        </span>
+    );
+}
+
+/** Render a change's icon: the choice it picked, such as a status, else what it did. */
+export function ActivityChangeIcon(properties: ActivityChangeProperties): JSX.Element {
+    const locale = useLocale();
+    const icon = (): JSX.Element => {
+        // show a picked choice as the choice does
+        const { line, object } = properties;
+        const type = "field" in line ? object.valueType(line.field, {}) : undefined;
+        if (type?.kind === "choice" && "after" in line && line.after !== null) {
+            return <ChoiceIcon choice={ValueType.choice(type, line.after, locale())} />;
+        }
+
+        return <Icon icon={CHANGE_ICONS[line.kind]} />;
+    };
+
+    return <>{icon()}</>;
 }
