@@ -11,7 +11,7 @@ import { StatusEntry } from "../status/status.ts";
 import { ActionEntry } from "../palette/entry.ts";
 
 /** The format of the protocol both sides of a frame speak. */
-export const FRAME_FORMAT = new Format("@destack/view", "frame", { current: 4, oldest: 4 });
+export const FRAME_FORMAT = new Format("@destack/view", "frame", { current: 5, oldest: 5 });
 
 /** A side of a frame: the framed app, or the shell around it. */
 export type FrameSide = "frame" | "shell";
