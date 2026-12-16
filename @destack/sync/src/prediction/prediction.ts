@@ -311,6 +311,16 @@ export class Prediction {
 
     /** List the tables each layer reads or writes, empty without predictions. */
     async layers(database: DatabaseConnection): Promise<string[][]> {
+        // read only the table lists inside a transaction where the layer stack is not cached
+        const version = database.cacheVersions([layer[TABLE].sqlName])?.[0];
+        if (version === undefined) {
+            const rows = await database
+                .select({ tables: layer.tables })
+                .from(layer)
+                .orderBy(asc(layer.position));
+
+            return rows.map((row) => LayerTables.parse(JSON.parse(row.tables)));
+        }
         const cached = await this.#loadLayers(database);
 
         return cached.tables;
@@ -358,11 +368,6 @@ export class Prediction {
 
     /** Revert every layer, latest first, in a transaction deferring its constraints. */
     async revert(transaction: DatabaseConnection): Promise<void> {
-        // skip reverting when no prediction layers exist
-        if ((await this.#loadLayers(transaction)).tables.length === 0) {
-            return;
-        }
-
         await this.#revertFrom(transaction, 1);
     }
 

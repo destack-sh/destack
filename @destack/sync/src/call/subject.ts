@@ -86,6 +86,12 @@ export const Subject = Object.assign(shape, {
 
     /** Compare two subjects completely. */
     same(left: Subject, right: Subject): boolean {
-        return Subject.key(left) === Subject.key(right);
+        return (
+            left.id === right.id &&
+            left.type === right.type &&
+            left.scope === right.scope &&
+            left.packageId === right.packageId &&
+            left.relation === right.relation
+        );
     },
 });

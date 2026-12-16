@@ -1,5 +1,5 @@
 import { type ColumnValue, type Row, Condition, Predicate, type Scalar, Change } from "@destack/db";
-import { canonicalize, found, zip } from "@destack/schema";
+import { canonicalize, found, JsonValue, zip } from "@destack/schema";
 import type { Node } from "../query/node.ts";
 import { NOWHERE, Pipeline, type Context } from "./pipeline.ts";
 import { Watch } from "../feed/audience.ts";
@@ -586,7 +586,7 @@ export class Aggregation extends Pipeline {
         left: Readonly<Record<string, Scalar>>,
         right: Readonly<Record<string, Scalar>>,
     ): boolean {
-        return canonicalize(left) === canonicalize(right);
+        return JsonValue.equals(left, right);
     }
 
     /** Write a group's result as text, empty once the group is empty. */
@@ -795,7 +795,7 @@ export class Mirror extends Pipeline {
         }
         for (const [name, group] of groups) {
             const shown = this.#shown.get(name);
-            if (shown === undefined || canonicalize(shown.values) !== canonicalize(group.values)) {
+            if (shown === undefined || !JsonValue.equals(shown.values, group.values)) {
                 this.#shown.set(name, group);
                 this.context.sink.result(run, node, group.group, Mirror.#result(group));
             }

@@ -24,7 +24,7 @@ import {
 } from "@destack/db";
 import { type DatabaseConnection, ReadSet, Snapshot } from "@destack/db/database";
 import { SyncError } from "../error/error.ts";
-import { schema, canonicalize, found } from "@destack/schema";
+import { schema, found, JsonValue } from "@destack/schema";
 import { PublicationAudience, type SubscriptionRecord } from "./publication.ts";
 import { Subject } from "../call/subject.ts";
 import { scopeTable } from "../scope/table.ts";
@@ -1007,7 +1007,7 @@ export class ReplicaSet {
 
         return (
             recorded !== undefined &&
-            canonicalize(recorded) === canonicalize(ReplicaSet.subscribed(subscription))
+            JsonValue.equals(recorded, ReplicaSet.subscribed(subscription))
         );
     }
 

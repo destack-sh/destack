@@ -37,7 +37,7 @@ import {
 } from "@destack/db/database";
 import type { QuerySelection, Query, Item } from "../query/query.ts";
 import { SyncError } from "../error/error.ts";
-import { schema, canonicalize, found, zip, type JsonObject, type JsonValue } from "@destack/schema";
+import { schema, canonicalize, found, zip, type JsonObject, JsonValue } from "@destack/schema";
 import { Page, type ResultChange, type RowChange } from "../query/page.ts";
 import {
     PublicationAudience,
@@ -432,7 +432,7 @@ export class Replica {
         // leave rows that say the same
         const living = ReplicaSet.sortedLiving(this.#living());
         const stored = record?.living ?? {};
-        if (canonicalize(stored) === canonicalize(living)) {
+        if (JsonValue.equals(stored, living)) {
             return;
         }
 
@@ -476,10 +476,8 @@ export class Replica {
         // require a record, with the page's scopes and subjects when it moves them
         if (
             record === undefined ||
-            (page.scopes !== undefined &&
-                canonicalize(record.scopes) !== canonicalize(page.scopes)) ||
-            (page.subjects !== undefined &&
-                canonicalize(record.subjects) !== canonicalize(page.subjects)) ||
+            (page.scopes !== undefined && !JsonValue.equals(record.scopes, page.scopes)) ||
+            (page.subjects !== undefined && !JsonValue.equals(record.subjects, page.subjects)) ||
             (page.access !== undefined && record.access !== page.access)
         ) {
             return false;
@@ -491,14 +489,16 @@ export class Replica {
             subscription === undefined
                 ? record.subscription === undefined
                 : record.audience === audience &&
-                  canonicalize(record.subscription ?? null) ===
-                      canonicalize(ReplicaSet.subscribed(subscription));
+                  JsonValue.equals(
+                      record.subscription ?? null,
+                      ReplicaSet.subscribed(subscription),
+                  );
 
         return (
             isSubscribed &&
-            canonicalize(record.layouts) === canonicalize(layouts) &&
-            canonicalize(record.tables) === canonicalize([...this.#replicated.keys()]) &&
-            canonicalize(record.living) === canonicalize(ReplicaSet.sortedLiving(this.#living()))
+            JsonValue.equals(record.layouts, layouts) &&
+            JsonValue.equals(record.tables, [...this.#replicated.keys()]) &&
+            JsonValue.equals(record.living, ReplicaSet.sortedLiving(this.#living()))
         );
     }
 
@@ -597,8 +597,10 @@ export class Replica {
         const isOther =
             subscribed !== undefined &&
             (reflected === undefined ||
-                canonicalize({ ...reflected, parameters: null }) !==
-                    canonicalize({ ...subscribed, parameters: null }));
+                !JsonValue.equals(
+                    { ...reflected, parameters: null },
+                    { ...subscribed, parameters: null },
+                ));
 
         // snapshot without a position, or for another subscription than the reflected one
         const access = record?.access ?? undefined;
@@ -611,7 +613,7 @@ export class Replica {
         else if (
             subscribed !== undefined &&
             reflected !== undefined &&
-            canonicalize(reflected.parameters) !== canonicalize(subscribed.parameters)
+            !JsonValue.equals(reflected.parameters, subscribed.parameters)
         ) {
             this.#logReshaped(database, reflected.parameters, subscribed.parameters);
 
@@ -1567,8 +1569,7 @@ export class Replica {
         // name the parameters whose canonical values differ
         const names = new Set([...Object.keys(reflected), ...Object.keys(subscribed)]);
         const changed = [...names].filter(
-            (name) =>
-                canonicalize(reflected[name] ?? null) !== canonicalize(subscribed[name] ?? null),
+            (name) => !JsonValue.equals(reflected[name] ?? null, subscribed[name] ?? null),
         );
         const reshaped = {
             "destack.replica.name": this.name,

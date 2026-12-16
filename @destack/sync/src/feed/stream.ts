@@ -1,6 +1,6 @@
 import { DatabaseError, TABLE, type Table, LogPosition } from "@destack/db";
 import type { Page, ResultChange, RowChange } from "../query/page.ts";
-import { canonicalize, type JsonObject } from "@destack/schema";
+import { canonicalize, type JsonObject, JsonValue } from "@destack/schema";
 import type { Query } from "../query/query.ts";
 import type { Audience } from "./audience.ts";
 import { Evaluation } from "./evaluation.ts";
@@ -309,7 +309,7 @@ export class Stream {
         this.#waiting = waiting;
 
         // move in place to the queries of changed parameters, as the subscriber decided
-        if (canonicalize(row.parameters) !== canonicalize(this.#parameters ?? null)) {
+        if (!JsonValue.equals(row.parameters, this.#parameters ?? null)) {
             this.#parameters = row.parameters;
             this.reshape(await request.queries(row.parameters), row.parameters);
         }
