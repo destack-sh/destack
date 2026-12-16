@@ -4736,12 +4736,6 @@
             "locations": ["src/object-header/text.tsx", "src/text-editor/actions.ts"],
             "translation": "Blöcke"
         },
-        "2krip0a0sgw2k": {
-            "source": "Unverified",
-            "context": "label",
-            "locations": ["src/object-verification/object-verification.tsx"],
-            "translation": "Nicht verifiziert"
-        },
         "2kw7q5bu5zmh1": {
             "source": "{$p0} dropped at {$p1}.",
             "locations": ["src/drag/drag.ts"],
@@ -8933,6 +8927,12 @@
             "locations": ["src/marker/marker.scenario.tsx"],
             "translation": "Was ein Assistent für eine Antwort tat, der letzte Schritt läuft noch."
         },
+        "8hczsg7188bf": {
+            "source": "Set",
+            "context": "action",
+            "locations": ["src/object-properties/object-properties.tsx"],
+            "translation": "Festlegen"
+        },
         "8nbnsxd5mebv": {
             "source": "Play",
             "context": "action",
@@ -11193,6 +11193,12 @@
             "context": "title",
             "locations": ["src/text-editor/actions.ts"],
             "translation": "Überprüfen"
+        },
+        "2krip0a0sgw2k": {
+            "source": "Unverified",
+            "context": "label",
+            "locations": ["src/object-verification/object-verification.tsx"],
+            "translation": "Nicht verifiziert"
         }
     }
 }

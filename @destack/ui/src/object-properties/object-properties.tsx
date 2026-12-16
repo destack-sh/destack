@@ -30,7 +30,6 @@ import {
 import { addProperty } from "./actions.ts";
 import { type ElementProperties, renderElement } from "../render/index.ts";
 import {
-    ABSENT,
     ObjectFieldValue,
     Shared,
     ValueField,
@@ -403,7 +402,7 @@ function ObjectPropertyValue(properties: ObjectPropertyProperties): JSX.Element 
             <ActionSelect
                 size="sm"
                 action={properties.object.setter(properties.name)}
-                placeholder={ABSENT}
+                placeholder={locale().render(t.context("action")`Set`)}
                 icon={properties.object.fields[properties.name]?.icon}
                 xstyle={styles.value}
             />
@@ -445,7 +444,7 @@ export function ObjectCustomProperties(properties: ObjectCustomPropertiesPropert
                         <ActionSelect
                             size="sm"
                             action={setter()}
-                            placeholder={ABSENT}
+                            placeholder={locale().render(t.context("action")`Set`)}
                             xstyle={styles.value}
                         />
                     </PropertyRow>
