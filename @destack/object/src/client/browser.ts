@@ -163,9 +163,14 @@ export class ChannelReplica<
             ObjectClient<Objects>;
     }
 
-    /** Search the objects of some of the tab's types live at the device. */
+    /** Search the objects of some types live at the device, holding the hits' types in the tab. */
     $search(text: string, options: SearchOptions): Subscription<SearchResult> {
-        return this.#remote.search(this.$scope, this.$objects.value, text, options);
+        return this.#remote.search(
+            this.$scope,
+            (described, references) => this.#hold(described, references),
+            text,
+            options,
+        );
     }
 
     /** Read and call one of the tab's object types, refusing one it does not hold. */
@@ -293,8 +298,29 @@ export class ChannelReplica<
             return;
         }
 
-        // hold them at the device, then declare them as it describes them
-        const described = await this.#remote.declare(this.$scope, lacking);
+        // hold them at the device, then in the tab as it describes them
+        this.#hold(await this.#remote.declare(this.$scope, lacking), lacking);
+    }
+
+    /** Hold the referenced types the tab lacks as described, answering every type it holds. */
+    #hold(
+        described: readonly ObjectDescription[],
+        references: readonly ObjectTypeReference[],
+    ): readonly ObjectType[] {
+        // take the types the tab lacks
+        const held = new Set(
+            this.$objects.value.map((object) => ObjectTypeReference.key(object.typeReference)),
+        );
+        const lacking = [
+            ...new Map(
+                references.map((each) => [ObjectTypeReference.key(each), each] as const),
+            ).values(),
+        ].filter((each) => !held.has(ObjectTypeReference.key(each)));
+        if (lacking.length === 0) {
+            return this.$objects.value;
+        }
+
+        // declare the descriptions the pool lacks, then read the lacking types
         const pool = this.#pool;
         pool.declare(described.filter((each) => !pool.objects.has(ObjectDescription.key(each))));
         const declared = lacking.map((reference) => {
@@ -305,6 +331,8 @@ export class ChannelReplica<
 
         // tell the tab's readers, with the text types beside types with text
         this.$objects.set(RelationGraph.withText([...this.$objects.value, ...declared]));
+
+        return this.$objects.value;
     }
 
     /** Open another scope's tab over this one's party on the device's channel. */

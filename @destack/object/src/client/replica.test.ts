@@ -1731,6 +1731,28 @@ test("share a device between tabs", async () => {
     // expect one more query followed while the tab read it, and it unfollowed once kept
     expect([added.length, await isUnfollowed()]).toEqual([1, true]);
 
+    // find notebooks through a tab holding only edits, holding the notebook type as the device describes it
+    const edits = ChannelReplica.open({
+        environment,
+        name: "notes",
+        objects: { edit },
+        scope: spaceId,
+        caller,
+        election: openElection(worker, environment),
+    });
+    await edits.$ready;
+    const isHeld = () => edits.$objects.value.some((type) => type.isTypeOf(notebook.typeReference));
+    const wasHeld = isHeld();
+    const found = edits.$search(" ", { types: [notebook], limit: 5 });
+    const { hits: notebookHits } = await found.read();
+    await found.close();
+    expect([
+        wasHeld,
+        notebookHits.map((hit) => [hit.type.name, hit.row["name"]]),
+        isHeld(),
+    ]).toEqual([false, [["notebook", "Travel"]], true]);
+    await edits.$close();
+
     // hand the device over once the leading tab closes, and go on writing through the second
     await first.$close();
     const packing = second.note.create({ parent: { id: id }, title: "Packing" });
@@ -1738,6 +1760,7 @@ test("share a device between tabs", async () => {
     expect((await alice.note.findMany({ scope: spaceId })).map((item) => item.title)).toEqual([
         "Packing",
     ]);
+
     await second.$close();
 });
 

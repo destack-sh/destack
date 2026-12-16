@@ -1582,14 +1582,14 @@ export class DeviceReplica<
 
     /** Search the objects of some types live, the best and newest first, all for an empty text. */
     $search(text: string, options: SearchOptions): Subscription<SearchResult> {
-        // default to all searchable and presentable types in the scope when types are omitted
-        const resolved =
-            options.types !== undefined
-                ? { ...options, types: options.types }
-                : {
-                      ...options,
-                      types: this.$objects.value.filter((type) => SearchProjector.indexes(type)),
-                  };
+        // search held indexed types here, and every indexed type at the home when types are omitted
+        const isAny = options.types === undefined;
+        const resolved = {
+            ...options,
+            types:
+                options.types ??
+                this.$objects.value.filter((type) => SearchProjector.indexes(type)),
+        };
 
         // build the live local/predicted subscription first
         const local = this.#localSearch(text, resolved);
@@ -1603,7 +1603,7 @@ export class DeviceReplica<
         }
 
         // merge full-space server search_document hits with instant local/predicted hits
-        return this.#hybridSearch(local, text, resolved);
+        return this.#hybridSearch(local, text, resolved, isAny);
     }
 
     /** Run the local live search subscription with optional typo correction. */
@@ -1642,14 +1642,12 @@ export class DeviceReplica<
         local: Subscription<SearchResult>,
         text: string,
         resolved: SearchOptions & { readonly types: readonly ObjectType[] },
+        isAny: boolean,
     ): Subscription<SearchResult> {
         // fire the server search in parallel, aborting cleanly on close
         const aborting = new AbortController();
-        const typesByKey = new Map(
-            resolved.types.map((type) => [sync.ObjectTypeReference.key(type.typeReference), type]),
-        );
         let remoteResult: SearchResult | undefined;
-        const remoteReady = this.#fetchRemoteSearch(text, resolved, typesByKey, aborting.signal)
+        const remoteReady = this.#fetchRemoteSearch(text, resolved, isAny, aborting.signal)
             .then((result) => {
                 remoteResult = result;
             })
@@ -1707,7 +1705,7 @@ export class DeviceReplica<
     async #fetchRemoteSearch(
         text: string,
         resolved: SearchOptions & { readonly types: readonly ObjectType[] },
-        typesByKey: ReadonlyMap<string, ObjectType>,
+        isAny: boolean,
         signal: AbortSignal,
     ): Promise<SearchResult | undefined> {
         // query the remote store when a search procedure is available
@@ -1719,7 +1717,7 @@ export class DeviceReplica<
             {
                 scope: this.$scope,
                 text,
-                types: resolved.types.map((type) => type.typeReference),
+                ...(isAny ? {} : { types: resolved.types.map((type) => type.typeReference) }),
                 limit: resolved.limit,
                 ...(resolved.typos === undefined ? {} : { typos: resolved.typos }),
                 ...(resolved.creator === undefined ? {} : { creator: resolved.creator }),
@@ -1740,25 +1738,24 @@ export class DeviceReplica<
             },
             signal,
         );
-        const hits: Hit[] = [];
-        for (const hit of encoded.hits) {
-            const type = typesByKey.get(
-                sync.ObjectTypeReference.key({
-                    packageId: hit.reference.packageId,
-                    type: hit.reference.type,
-                }),
-            );
-            if (type === undefined) {
-                continue;
-            }
-            hits.push({
-                type,
-                reference: hit.reference,
-                row: hit.row,
-                relevance: hit.relevance,
-                ...(hit.excerpt === undefined ? {} : { excerpt: hit.excerpt }),
-            });
-        }
+        // hold the hits' types, as another app's types are held once a view reads them
+        const references = encoded.hits.map(({ reference: { packageId, type } }) => ({
+            packageId,
+            type,
+        }));
+        await this.$declare(references);
+
+        // read each hit with its type
+        const hits = encoded.hits.map((hit): Hit => ({
+            type: present(
+                this.$objects.value.find((type) => type.isTypeOf(hit.reference)),
+                `the type ${hit.reference.type} of a hit`,
+            ),
+            reference: hit.reference,
+            row: hit.row,
+            relevance: hit.relevance,
+            ...(hit.excerpt === undefined ? {} : { excerpt: hit.excerpt }),
+        }));
 
         return {
             text: encoded.text,
