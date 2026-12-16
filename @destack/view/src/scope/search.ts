@@ -90,6 +90,9 @@ export function useSearch(
     });
     const settled = () => (text() === undefined ? undefined : debounced());
 
+    // the choices listed last, reused while they look the same
+    let shown: readonly Choice[] = [];
+
     // follow the settled text in the scopes it searches until either changes
     const { scope, types, where, ...rest } = options;
     const searched = () => {
@@ -129,9 +132,13 @@ export function useSearch(
         const stopping = new AbortController();
         onCleanup(() => stopping.abort());
 
-        return follow(searches, stopping.signal, (results) =>
-            listing(typed, results, options.limit, locale()),
-        );
+        return follow(searches, stopping.signal, (results) => {
+            // keep each choice that looks the same, so its row stays mounted
+            const listed = listing(typed, results, options.limit, locale());
+            shown = Choice.reuse(shown, listed.choices);
+
+            return { ...listed, choices: shown };
+        });
     });
 
     return {
