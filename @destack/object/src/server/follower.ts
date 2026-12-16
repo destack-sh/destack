@@ -617,12 +617,8 @@ export class Follower implements Audience {
     /** Report whether a change only decides the follower's via scopes, which replicate it again. */
     #isRelayed(change: Change): boolean {
         const isVia = this.#via.some((relay) => Watch.matches(relay.watches, change));
-        const isAccessChange =
-            this.#store.authorizer.schema.decidingTables.includes(change.table) ||
-            change.operation !== "update" ||
-            PARENT_COLUMNS.some((column) => change.before[column] !== change.after[column]);
 
-        return isVia && isAccessChange && !Watch.matches(this.#deciding(), change);
+        return isVia && !Watch.matches(this.#deciding(), change);
     }
 
     /** Report whether a change may alter the follower's access, unlike another identity's role. */
@@ -933,15 +929,16 @@ export class Follower implements Audience {
             return [];
         }
 
-        // watch the chain's access rows, and parented mapped types whose moves alter access
+        // watch the chain's access rows, and the rows of every mapped type anywhere, which policies read
         const { authorizer } = this.#store;
         const access = authorizer.chain.watch(
             [...this.chain, ...this.#below],
             this.#authorization.access.authority.subjects,
         );
-        const mapped = authorizer.schema.mappedTables
-            .filter((table) => this.#objects.get(table)?.parent !== undefined)
-            .map((table): Watch => ({ table, scopes: "every" }));
+        const mapped = authorizer.schema.mappedTables.map((table): Watch => ({
+            table,
+            scopes: "every",
+        }));
 
         return [...access, ...mapped];
     }
