@@ -277,7 +277,7 @@ export class GridListState<Item> {
         this.delegate = new GridDelegate(
             this.collection,
             this.columns,
-            layout === undefined ? undefined : (keys) => this.#break(keys, layout, width()),
+            layout === undefined ? undefined : (items) => this.#break(items, layout, width()),
             options.hasEmptySections,
         );
         this.#rows = createMemo(() => this.#index());
@@ -823,14 +823,11 @@ export class GridListState<Item> {
         });
     }
 
-    /** Break a section's keys into rows as a layout breaks their items. */
-    #break(keys: readonly string[], layout: RowLayout, width: number): readonly GridLine[] {
+    /** Break a section's items into rows of their keys as a layout breaks them. */
+    #break(items: readonly Item[], layout: RowLayout, width: number): readonly GridLine[] {
         // stand one in a row until the grid list is measured
-        const ratios = keys.map((key) => {
-            const item = this.collection.item(key);
-
-            return item === undefined ? 1 : (this.#options.ratio?.(item) ?? 1);
-        });
+        const keys = items.map((item) => this.collection.keyOf(item));
+        const ratios = items.map((item) => this.#options.ratio?.(item) ?? 1);
         if (width === 0) {
             return keys.map((key) => ({ keys: [key], size: undefined }));
         }

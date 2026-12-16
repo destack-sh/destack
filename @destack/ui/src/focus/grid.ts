@@ -46,8 +46,8 @@ export interface GridLine {
     readonly size: GridSize | undefined;
 }
 
-/** Break a section's keys into rows. */
-export type GridBreaks = (keys: readonly string[]) => readonly GridLine[];
+/** Break a section's items into rows of their keys. */
+export type GridBreaks<Item> = (items: readonly Item[]) => readonly GridLine[];
 
 /** A key's place in a grid: its row among every row and its column. */
 export interface GridPlace {
@@ -76,7 +76,7 @@ export class GridDelegate<Item> implements KeyboardDelegate<string> {
     constructor(
         collection: Collection<Item>,
         columns: Accessor<number>,
-        breaks?: GridBreaks,
+        breaks?: GridBreaks<Item>,
         hasEmptySections = false,
     ) {
         // break the keys of each section into rows
@@ -273,7 +273,7 @@ function isSameRow(one: GridRow, other: GridRow): boolean {
 function layOut<Item>(
     sections: readonly CollectionSection<Item>[],
     collection: Collection<Item>,
-    breaks: number | GridBreaks,
+    breaks: number | GridBreaks<Item>,
     hasEmptySections: boolean,
 ): GridLayout {
     // lay out every section, placing each key in its row and column
@@ -320,9 +320,8 @@ function layOut<Item>(
         }
 
         // place each key in its custom-broken row
-        const keys = items.map((item) => collection.keyOf(item));
         let start = 0;
-        for (const line of breaks(keys)) {
+        for (const line of breaks(items)) {
             const rowIndex = rows.length;
             let column = 0;
             for (const key of line.keys) {
