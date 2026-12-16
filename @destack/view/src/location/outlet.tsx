@@ -248,7 +248,11 @@ function followShell<State extends schema.Object>(
                 object: present(current(), "the current object"),
             };
         },
-        { equals: (before, after) => canonicalize(before) === canonicalize(after) },
+        // compare them once they have a value
+        {
+            equals: (before, after) =>
+                before !== undefined && canonicalize(before) === canonicalize(after),
+        },
     );
     createEffect(document, (described) => shell.describe(described));
 

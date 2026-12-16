@@ -5,7 +5,7 @@ import { principal } from "@destack/access";
 import { Digest, schema } from "@destack/schema";
 import { ViewDescription } from "@destack/package/manifest";
 import { Scope } from "@destack/sync";
-import { expect, onTestFinished, test } from "@destack/test";
+import { expect, onTestFinished, test, vi } from "@destack/test";
 import { defineScreen, defineView, type View } from "../declare/view.ts";
 import { ActionRegistry } from "../page/action.ts";
 import { ViewMount } from "../page/context.ts";
@@ -19,6 +19,11 @@ import { defineObject, field } from "@destack/object";
 import { space } from "@destack/account/object";
 import { none } from "@destack/access";
 import { IconSpriteDocument } from "../page/sprite.ts";
+import { MemoryNavigation } from "@destack/environment/browser";
+import { FrameChannel } from "../frame/channel.ts";
+import type { FrameDocument } from "../frame/method.ts";
+import { Shell, ShellContext } from "../frame/shell.tsx";
+import { SettingPreview } from "../setting/preview.ts";
 import { ViewContent } from "../page/mount.ts";
 
 /** The visitor the pages render for. */
@@ -344,4 +349,75 @@ test("show each path's own objects, moving between paths alone", async () => {
 
     // show the second note
     await expect.poll(() => element.textContent).toBe(second);
+});
+
+test("describe the shown screen to the shell framing its view", async () => {
+    // take the port the shell sends its parent, closing both ends after the test
+    const closing = new AbortController();
+    onTestFinished(() => closing.abort());
+    const connected = Promise.withResolvers<MessagePort>();
+    const { parent } = window;
+    const posting = parent.postMessage.bind(parent);
+    onTestFinished(() => void (parent.postMessage = posting));
+    parent.postMessage = (_message: unknown, _origin: unknown, transfer?: Transferable[]) => {
+        const [port] = transfer ?? [];
+        if (port instanceof MessagePort) {
+            connected.resolve(port);
+        }
+    };
+    const shell = new Shell(
+        { kind: "frame", origin: "https://home.example.test", category: "main", panel: null },
+        { root: "/main" },
+        new ActionRegistry(),
+        new SettingPreview(),
+        { navigation: new MemoryNavigation("https://tasks.example.test/main/board") },
+        closing.signal,
+    );
+
+    // answer as the shell, keeping each document the app describes
+    const documents: FrameDocument[] = [];
+    const ignore = () => undefined;
+    new FrameChannel<"shell">(
+        await connected.promise,
+        {
+            "navigation.navigate": ignore,
+            "navigation.traverse": ignore,
+            "document.set": (described) => void documents.push(described),
+            "object.open": ignore,
+            "actions.set": ignore,
+            "keybinding.run": ignore,
+            "focus.leave": ignore,
+            "size.set": ignore,
+            "status.show": ignore,
+            "status.hide": ignore,
+            "toast.show": ignore,
+            "toast.dismiss": ignore,
+            "sync.set": ignore,
+            "content.show": ignore,
+            "actions.read": () => ({ actions: [], objects: [] }),
+            "action.start": ignore,
+            "frame.close": ignore,
+            "action.prompt": () => null,
+        },
+        closing.signal,
+    );
+
+    // show the board screen, an outlet inside the shell
+    const { all } = screens();
+    const main = defineView({
+        name: "main",
+        title: t`Main`,
+        categories: ["main"],
+        screens: all,
+        component: async () => ({ default: () => <p /> }),
+    });
+    show(main, "/board", () => (
+        <ShellContext value={shell}>
+            <Outlet view={main} />
+        </ShellContext>
+    ));
+
+    // describe the board by its title, without an object
+    await vi.waitFor(() => expect(documents).toHaveLength(1));
+    expect(documents).toEqual([{ title: "Board", icon: null, object: null }]);
 });
