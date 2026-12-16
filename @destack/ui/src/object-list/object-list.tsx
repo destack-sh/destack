@@ -85,13 +85,15 @@ const styles = style.create({
     },
     // indent a nested object's icon under the title of the object it is under
     itemIcon: (depth: number) => ({
-        position: "relative",
-        display: "inline-flex",
+        display: "inline-grid",
+        gridTemplate: `${icon.base} / ${icon.base}`,
+        placeItems: "unsafe center",
         flexShrink: 0,
         marginInlineStart: `calc(${String(depth)} * (${icon.base} + ${space.rowGap}))`,
     }),
     // hide the icon of an object with others under it while its row is pointed at
     itemGlyph: {
+        gridArea: "1 / 1",
         display: "inline-flex",
         opacity: {
             default: 1,
@@ -99,13 +101,9 @@ const styles = style.create({
             [style.when.ancestor(":focus-within", cellMarker)]: 0,
         },
     },
-    // show the fold in the icon's place while its row is pointed at
+    // show the fold centered in the icon's place while its row is pointed at
     itemFold: {
-        position: "absolute",
-        inset: 0,
-        display: "inline-flex",
-        alignItems: "center",
-        justifyContent: "center",
+        gridArea: "1 / 1",
         opacity: {
             default: 0,
             [style.when.ancestor(":hover", cellMarker)]: 1,
