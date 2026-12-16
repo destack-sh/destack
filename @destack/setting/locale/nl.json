@@ -8,19 +8,19 @@
             "locations": ["src/package.ts"],
             "translation": "Instellingen"
         },
-        "265xtlailarg2": {
+        "25qajg96rtqk2": {
             "source": [
                 ".input {$count :number}",
                 ".match $count",
-                "one {{Setting}}",
-                "* {{Settings}}"
+                "one {{setting}}",
+                "* {{settings}}"
             ],
             "locations": ["src/object/setting.ts"],
             "translation": [
                 ".input {$count :number}",
                 ".match $count",
-                "one {{Instelling}}",
-                "* {{Instellingen}}"
+                "one {{instelling}}",
+                "* {{instellingen}}"
             ]
         },
         "2kgmn1y99t2z8": {
@@ -34,26 +34,26 @@
             "locations": ["src/setting/setting.ts"],
             "translation": "{$setting} wijzigen"
         },
-        "41a7p27l7tyz": {
-            "source": "Resolve",
-            "context": "action",
-            "locations": ["src/object/setting.ts"],
-            "translation": "Bepalen"
-        },
-        "z5w13jqietm2": {
+        "3vxg2tj73qo8a": {
             "source": [
                 ".input {$count :number}",
                 ".match $count",
-                "one {{Device setting}}",
-                "* {{Device settings}}"
+                "one {{device setting}}",
+                "* {{device settings}}"
             ],
             "locations": ["src/object/device-setting.ts"],
             "translation": [
                 ".input {$count :number}",
                 ".match $count",
-                "one {{Apparaatinstelling}}",
-                "* {{Apparaatinstellingen}}"
+                "one {{apparaatinstelling}}",
+                "* {{apparaatinstellingen}}"
             ]
+        },
+        "41a7p27l7tyz": {
+            "source": "Resolve",
+            "context": "action",
+            "locations": ["src/object/setting.ts"],
+            "translation": "Bepalen"
         }
     }
 }

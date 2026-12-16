@@ -8,12 +8,12 @@
             "locations": ["src/package.ts"],
             "translation": "Einstellungen"
         },
-        "265xtlailarg2": {
+        "25qajg96rtqk2": {
             "source": [
                 ".input {$count :number}",
                 ".match $count",
-                "one {{Setting}}",
-                "* {{Settings}}"
+                "one {{setting}}",
+                "* {{settings}}"
             ],
             "locations": ["src/object/setting.ts"],
             "translation": [
@@ -34,18 +34,12 @@
             "locations": ["src/setting/setting.ts"],
             "translation": "{$setting} ändern"
         },
-        "41a7p27l7tyz": {
-            "source": "Resolve",
-            "context": "action",
-            "locations": ["src/object/setting.ts"],
-            "translation": "Auflösen"
-        },
-        "z5w13jqietm2": {
+        "3vxg2tj73qo8a": {
             "source": [
                 ".input {$count :number}",
                 ".match $count",
-                "one {{Device setting}}",
-                "* {{Device settings}}"
+                "one {{device setting}}",
+                "* {{device settings}}"
             ],
             "locations": ["src/object/device-setting.ts"],
             "translation": [
@@ -54,6 +48,12 @@
                 "one {{Geräteeinstellung}}",
                 "* {{Geräteeinstellungen}}"
             ]
+        },
+        "41a7p27l7tyz": {
+            "source": "Resolve",
+            "context": "action",
+            "locations": ["src/object/setting.ts"],
+            "translation": "Auflösen"
         }
     }
 }
