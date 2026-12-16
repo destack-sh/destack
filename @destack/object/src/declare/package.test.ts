@@ -1,6 +1,7 @@
 import { testIdentity } from "../test/index.ts";
 import { Permission, principal } from "@destack/access";
 import { PackageVersion, PackageId } from "@destack/package";
+import { ObjectTypeReference } from "@destack/sync";
 import { expect, test, refusal } from "@destack/test";
 import { Procedure } from "../procedure/index.ts";
 import { defineMount, definePackage, type ObjectDeclaration } from "./package.ts";
@@ -22,7 +23,10 @@ const create = Procedure.of({
 const note: ObjectDeclaration = {
     package: { name: "@destack/object" },
     name: "note",
-    typeReference: { packageId: "package-01a0d462-1b26-7401-be27-6258e0a32141", type: "note" },
+    typeReference: ObjectTypeReference.parse({
+        packageId: "package-01a0d462-1b26-7401-be27-6258e0a32141",
+        type: "note",
+    }),
     hooks: {},
     procedures: { create },
     requireValid: () => {},
@@ -122,7 +126,7 @@ test("refuse duplicate names", async () => {
             definePackage({
                 ...testIdentity,
                 mounts: [npm],
-                views: [npm],
+                views: [{ ...npm, objects: [], permissions: {} }],
             }),
         ),
         await refusal(() =>
@@ -178,30 +182,29 @@ test("bundle capability needs", () => {
     ]).toEqual([importing, [["unrecognized_keys", "sandbox.camera"]]]);
 });
 
-test("grant view users their types", () => {
-    // declare notes read in their space, with a view and without, a mount standing in for the view
+test("grant view users the types their views open", () => {
+    // declare notes read in their space, and a package without views, with a view of no objects and with a notes view
     const read = Permission.parse({
         packageId: note.typeReference.packageId,
         type: "note",
         name: "read",
     });
     const readable = { ...note, permissionSet: { space: [read] } };
-    const view = defineMount({ name: "notes", path: "/notes" });
-    const viewed = definePackage({ ...testIdentity, objects: [readable], views: [view] });
-    const unviewed = definePackage({ ...testIdentity, objects: [readable] });
+    const mount = defineMount({ name: "notes", path: "/notes" });
+    const packages = [
+        [],
+        [{ ...mount, objects: [], permissions: {} }],
+        [{ ...mount, objects: [readable], permissions: {} }],
+    ].map((views) => definePackage({ ...testIdentity, objects: [readable], views }));
 
-    // grant view users the notes, saved views and properties
+    // grant only the notes view's users the notes, saved views and properties
     const presented = [objectView, property].flatMap((type) =>
         type.grantable.map((name) => type.policy.permission(name)),
     );
-    expect([viewed.capabilities, unviewed.capabilities]).toEqual([
-        {
-            main: {
-                reason: testIdentity.description,
-                on: "install",
-                grants: { user: { space: [read, ...presented] } },
-            },
-        },
-        { main: { reason: testIdentity.description, on: "install", grants: {} } },
+    const main = { reason: testIdentity.description, on: "install" };
+    expect(packages.map((each) => each.capabilities)).toEqual([
+        { main: { ...main, grants: {} } },
+        { main: { ...main, grants: {} } },
+        { main: { ...main, grants: { user: { space: [read, ...presented] } } } },
     ]);
 });

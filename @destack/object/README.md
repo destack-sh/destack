@@ -1183,7 +1183,7 @@ export interface PackageOptions {
     /** The other packages whose objects and mounts the package serves, such as a registry. */
     readonly protocols?: readonly Package[];
     /** The views the package offers. */
-    readonly views?: readonly Declaration[];
+    readonly views?: readonly PackageView[];
     /** The actions the package declares: its objects' method calls, and its views' operations. */
     readonly actions?: readonly Action[];
     /** The mounts serving protocols others define below the package. */
