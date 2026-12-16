@@ -150,7 +150,10 @@ export class StatusRegistry {
     constructor(run: StatusRun) {
         // run the entries' actions in their view, and publish a copy of the entries on each change
         this.run = run;
-        const [shown, setShown] = createSignal<readonly StatusEntry[]>([], { ownedWrite: true });
+        const [shown, setShown] = createSignal<readonly StatusEntry[]>([], {
+            ownedWrite: true,
+            name: "statuses",
+        });
         this.#shown = shown;
         this.#publish = () => void setShown([...this.#entries.values()]);
     }

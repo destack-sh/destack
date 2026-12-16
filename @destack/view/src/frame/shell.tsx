@@ -91,11 +91,16 @@ export class Shell {
         this.root = host.kind === "frame" ? document.body : host.element;
         const [keybindings, setKeybindings] = createSignal<readonly Keybinding[]>([], {
             ownedWrite: true,
+            name: "shell keybindings",
         });
         const [lifecycle, setLifecycle] = createSignal<FrameLifecycle>("active", {
             ownedWrite: true,
+            name: "shell lifecycle",
         });
-        const [app, setApp] = createSignal<FrameApp | null>(null, { ownedWrite: true });
+        const [app, setApp] = createSignal<FrameApp | null>(null, {
+            ownedWrite: true,
+            name: "shell app",
+        });
         this.keybindings = keybindings;
         this.lifecycle = lifecycle;
         this.app = app;

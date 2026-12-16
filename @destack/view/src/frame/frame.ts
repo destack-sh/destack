@@ -118,13 +118,13 @@ export class Frame {
     constructor(shell: FrameShell) {
         // know nothing of the app until it says, connecting and active
         this.#shell = shell;
-        const owned = { ownedWrite: true };
-        const [document, setDocument] = createSignal<FrameDocument | null>(null, owned);
-        const [actions, setActions] = createSignal<readonly FrameAction[]>([], owned);
-        const [sync, setSync] = createSignal<FrameSync>(ObjectSync.connecting, owned);
-        const [size, setSize] = createSignal<number | null>(null, owned);
-        const [failure, setFailure] = createSignal<Failure | null>(null, owned);
-        const [isShown, setShown] = createSignal(false, owned);
+        const owned = (name: string) => ({ ownedWrite: true, name: `frame ${name}` });
+        const [document, setDocument] = createSignal<FrameDocument | null>(null, owned("document"));
+        const [actions, setActions] = createSignal<readonly FrameAction[]>([], owned("actions"));
+        const [sync, setSync] = createSignal<FrameSync>(ObjectSync.connecting, owned("sync"));
+        const [size, setSize] = createSignal<number | null>(null, owned("size"));
+        const [failure, setFailure] = createSignal<Failure | null>(null, owned("failure"));
+        const [isShown, setShown] = createSignal(false, owned("isShown"));
         this.document = document;
         this.actions = actions;
         this.sync = sync;
