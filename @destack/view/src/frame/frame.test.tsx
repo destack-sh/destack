@@ -29,6 +29,7 @@ import {
     type FrameDirection,
     type FrameEdge,
     FrameRefusal,
+    type FrameApp,
     type FrameLifecycle,
     type FramePlacement,
     type FrameQuestion,
@@ -151,7 +152,8 @@ function connect(
     const dismissed: string[] = [];
     const prompted: FrameQuestion[] = [];
     const entered: FrameEdge[] = [];
-    const called = { keys, lifecycles, entries, navigated, dismissed, prompted, entered };
+    const apps: FrameApp[] = [];
+    const called = { keys, lifecycles, entries, navigated, dismissed, prompted, entered, apps };
     const channel = new FrameChannel<"frame">(
         port1,
         {
@@ -167,6 +169,7 @@ function connect(
             "action.run": () => null,
             "focus.enter": ({ edge }) => void called.entered.push(edge),
             "lifecycle.set": ({ state }) => void called.lifecycles.push(state),
+            "app.set": (shown) => void called.apps.push(shown),
             "sync.dismiss": ({ id }) => {
                 called.dismissed.push(id);
 
@@ -275,6 +278,7 @@ test("follow what a frame's own app says, and do what it asks of the shell", asy
                 dismissed: [REFUSED],
                 prompted: [],
                 entered: [],
+                apps: [],
             },
         });
 });
@@ -478,14 +482,19 @@ test("fail a loaded page that never speaks to its shell, but not its blank one o
     });
 });
 
-test("move the app and set its lifecycle once it opens a channel", async () => {
+test("move the app and set its lifecycle and presentation once it opens a channel", async () => {
     // ask before the app connects, then connect it
     const { element, frame, closing } = frameApp();
     const navigated = frame.navigate(TASK);
     frame.setLifecycle("hidden");
+    frame.setApp({ title: "Tasks", icon: { icon: "app/tasks" } });
     const app = connect(element.contentWindow, APP_ORIGIN, closing.signal);
     await navigated;
     frame.setLifecycle("active");
+
+    // tell a renamed app once, the same app again not at all
+    frame.setApp({ title: "Launch", icon: { emoji: "🚀" } });
+    frame.setApp({ title: "Launch", icon: { emoji: "🚀" } });
 
     await expect
         .poll(() => app.called)
@@ -497,6 +506,10 @@ test("move the app and set its lifecycle once it opens a channel", async () => {
             dismissed: [],
             prompted: [],
             entered: [],
+            apps: [
+                { title: "Tasks", icon: { icon: "app/tasks" } },
+                { title: "Launch", icon: { emoji: "🚀" } },
+            ],
         });
 });
 

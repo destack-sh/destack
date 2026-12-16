@@ -595,6 +595,11 @@ export class View<State extends schema.Object = schema.Object> {
         );
     }
 
+    /** Find the screen at the view's root, absent where none is. */
+    start(): Screen | undefined {
+        return this.screens.find((screen) => screen.path === "/");
+    }
+
     /** Find the screen listing a type's objects, absent where none does. */
     listing(type: ObjectType): Screen | undefined {
         return this.screens.find((screen) => screen.collection?.same(type) === true);

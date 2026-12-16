@@ -59,7 +59,7 @@ test("store and apply an appearance by its setting's action", async () => {
         local?.appearance(),
         local?.resolvedAppearance(),
         actions.chosen(appearance.action, input, null),
-        tab.storage.getItem("site-appearance"),
+        tab.storage.local.getItem("site-appearance"),
         document.documentElement.style.colorScheme,
     ];
     await actions.run(appearance.action, null, { value: "dark" });

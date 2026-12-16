@@ -241,8 +241,6 @@ export type ActionResult = ActionChange &
               readonly kind: "succeeded";
               /** The run that made it, which undo takes back while it is the newest. */
               readonly run: ActionRun;
-              /** Whether the place it ran at left the page, so the person no longer sees it. */
-              readonly isHidden: boolean;
               /** The object the person goes on to, made by their own unasked creation. */
               readonly next: ObjectReference | null;
           }
@@ -2033,42 +2031,14 @@ export class ActionRegistry {
         return predicted;
     }
 
-    /** Tell the person a call succeeded, and again once its place leaves while it is the newest. */
+    /** Tell the person a call succeeded, once the frame showing it paints. */
     async #succeed(
         change: ActionChange,
         run: ActionRun,
         next: ObjectReference | null,
     ): Promise<void> {
-        // tell the change on the frame showing it, hidden where its place already left
         await this.#environment?.display.frame();
-        const report = (isHidden: boolean): void =>
-            this.#reports.at(-1)?.({
-                ...change,
-                kind: "succeeded",
-                run,
-                isHidden,
-                next,
-            });
-        const at = run.place;
-        const isShown = at?.isConnected === true;
-        report(at !== null && !isShown);
-
-        // tell it again as hidden once the page's reads take its place away, until undo moves on
-        const history = this.#undo;
-        if (isShown && history !== undefined) {
-            const watching = new MutationObserver(() => {
-                // stop once another change is the newest
-                if (history.newest() !== run) {
-                    watching.disconnect();
-                }
-                // tell the change hidden once its place left
-                else if (!at.isConnected) {
-                    watching.disconnect();
-                    report(true);
-                }
-            });
-            watching.observe(at.ownerDocument, { childList: true, subtree: true });
-        }
+        this.#reports.at(-1)?.({ ...change, kind: "succeeded", run, next });
     }
 
     /** Tell the person a change failed, and report a failure nothing declares. */

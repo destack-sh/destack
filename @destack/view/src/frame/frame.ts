@@ -16,6 +16,7 @@ import { FrameChannel, type FrameHandlers } from "./channel.ts";
 import { ViewState } from "../declare/state.ts";
 import type {
     FrameAction,
+    FrameApp,
     FrameDirection,
     FrameDocument,
     FrameEntry,
@@ -94,6 +95,8 @@ export class Frame {
         readonly failure: (failure: Failure | null) => void;
         readonly isShown: (isShown: boolean) => void;
     };
+    /** The app as the person's space presents it, sent to each new channel once set. */
+    #app: FrameApp | null = null;
     /** How present the shell shows the app, sent to each new channel. */
     #lifecycle: FrameLifecycle = "active";
     /** The shell's keybindings, sent to each new channel. */
@@ -248,6 +251,9 @@ export class Frame {
         channel.notify("keybindings.forward", { keybindings: [...this.#keybindings] });
         channel.notify("setting.preview", { values: this.#preview });
         channel.notify("lifecycle.set", { state: this.#lifecycle });
+        if (this.#app !== null) {
+            channel.notify("app.set", this.#app);
+        }
         if (this.#entry !== undefined) {
             channel.notify("navigation.entry", this.#entry);
         }
@@ -336,6 +342,18 @@ export class Frame {
         if (this.#isOpen) {
             this.#channel.promise
                 .then((channel) => channel.notify("setting.preview", { values }))
+                .catch(reportError);
+        }
+    }
+
+    /** Set the app as the person's space presents it, telling it once it opened a channel. */
+    setApp(app: FrameApp): void {
+        // skip the same app, else keep it and tell this channel
+        const isSame = this.#app !== null && canonicalize(this.#app) === canonicalize(app);
+        this.#app = app;
+        if (!isSame && this.#isOpen) {
+            this.#channel.promise
+                .then((channel) => channel.notify("app.set", app))
                 .catch(reportError);
         }
     }

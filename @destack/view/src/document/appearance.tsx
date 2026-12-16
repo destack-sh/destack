@@ -64,7 +64,7 @@ export function createAppearance(options: AppearanceOptions = {}): LocalAppearan
         // read the choice, none where storage refuses it
         let stored: string | null = null;
         try {
-            stored = environment.storage.getItem(storageKey);
+            stored = environment.storage.local.getItem(storageKey);
         } catch (error) {
             report(error);
         }
@@ -78,7 +78,7 @@ export function createAppearance(options: AppearanceOptions = {}): LocalAppearan
     // store the choice, then set the root's scheme, the system's leaving it to the device
     const place = (next: Appearance) => {
         try {
-            environment.storage.setItem(storageKey, next);
+            environment.storage.local.setItem(storageKey, next);
         } catch (error) {
             report(error);
         }

@@ -93,15 +93,16 @@ export function useSearch(
     // the choices listed last, reused while they look the same
     let shown: readonly Choice[] = [];
 
-    // follow the settled text in the scopes it searches until either changes
-    const { scope, types, where, ...rest } = options;
+    // follow the settled text in the scopes it searches until either changes, its options with them
     const searched = () => {
+        // read the text and the options now, as a caller's getters may change them
         const typed = settled();
+        const { scope, types, where, ...rest } = options;
         const replicas = actions
             .clients()
             .filter((replica) => scope === undefined || replica.$scope === scope());
 
-        return typed === undefined ? undefined : { typed, replicas, where: where?.() };
+        return typed === undefined ? undefined : { typed, replicas, types, rest, where: where?.() };
     };
     const result = createDeferred(() => {
         // find nothing without a text
@@ -111,7 +112,7 @@ export function useSearch(
         }
 
         // search each scope for the given types it has, else for the types it searches
-        const { typed, replicas, where: condition } = search;
+        const { typed, replicas, types, rest, where: condition } = search;
         const searches = replicas.map((replica) => ({
             replica,
             live: replica.$search(typed, {

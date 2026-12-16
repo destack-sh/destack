@@ -2,7 +2,11 @@ import { Failure } from "@destack/error";
 import { type Environment, TaskGroup } from "@destack/environment";
 import { MemoryMachine } from "./machine.ts";
 import { MemoryPort } from "./port.ts";
-import { type BrowserEnvironment, MemoryNavigation } from "@destack/environment/browser";
+import {
+    type BrowserEnvironment,
+    MemoryNavigation,
+    MemoryStorageArea,
+} from "@destack/environment/browser";
 import { BuildReader } from "@destack/package/manifest";
 import { AccessContext, Authorization, Caller, type Creation, principal } from "@destack/access";
 import {
@@ -121,7 +125,7 @@ export interface MemoryViewProperties {
 
 /** Render a view in a memory space, after the calls its scenario makes. */
 export function MemoryView(properties: MemoryViewProperties): JSX.Element {
-    // open the view at its start location in a history of its own
+    // open the view at its start location in a history and storage of its own
     const { view } = properties;
     const location = view.properties.parse({
         path: "/",
@@ -136,7 +140,12 @@ export function MemoryView(properties: MemoryViewProperties): JSX.Element {
     const path = view.render.mode === "static" ? location.path : `/${view.name}${location.path}`;
     const url = new URL(query === "" ? path : `${path}?${query}`, host.navigation.currentEntry.url);
     const navigation = new MemoryNavigation(url.href);
-    const environment = { ...host, navigation };
+    const storage = {
+        ...host.storage,
+        local: new MemoryStorageArea(),
+        session: new MemoryStorageArea(),
+    };
+    const environment = { ...host, navigation, storage };
 
     // connect to Home where it frames the page, as a framed app does
     const frame = ViewHost.read(new URL(host.navigation.currentEntry.url));

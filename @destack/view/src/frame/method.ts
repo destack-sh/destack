@@ -1,6 +1,6 @@
 import { IconName } from "@destack/icon";
 import { Shortcut } from "@destack/locale";
-import { Icon, Keybinding, ObjectSync } from "@destack/object";
+import { ChosenIcon, Icon, Keybinding, ObjectSync } from "@destack/object";
 import { ObjectReference, Refusal } from "@destack/sync";
 import { DeclarationReference } from "@destack/package/declare";
 import { Format, schema } from "@destack/schema";
@@ -11,7 +11,7 @@ import { StatusEntry } from "../status/status.ts";
 import { ActionEntry } from "../palette/entry.ts";
 
 /** The format of the protocol both sides of a frame speak. */
-export const FRAME_FORMAT = new Format("@destack/view", "frame", { current: 3, oldest: 3 });
+export const FRAME_FORMAT = new Format("@destack/view", "frame", { current: 4, oldest: 4 });
 
 /** A side of a frame: the framed app, or the shell around it. */
 export type FrameSide = "frame" | "shell";
@@ -111,6 +111,16 @@ export const FrameDocument = schema.object({
 });
 /** What a framed app shows. */
 export type FrameDocument = schema.Infer<typeof FrameDocument>;
+
+/** The app a frame shows, as the person's space presents its installation. */
+export const FrameApp = schema.object({
+    /** The title, in the person's language. */
+    title: schema.string().min(1),
+    /** The icon: an emoji, a named icon, or the address of an image. */
+    icon: schema.union([ChosenIcon, schema.object({ source: schema.string().min(1) })]),
+});
+/** The app a frame shows. */
+export type FrameApp = schema.Infer<typeof FrameApp>;
 
 /** Where a shell opens an object: here, a tab, the pane beside, either behind, or a window. */
 const framePlacement = schema.enum([
@@ -216,6 +226,8 @@ export const FRAME_METHODS = {
         from: "shell",
         parameters: schema.object({ values: schema.record(schema.string(), schema.json()) }),
     }),
+    /** Set the app as the person's space presents it. */
+    "app.set": FrameMethod.define({ from: "shell", parameters: FrameApp }),
     /** Set the entry the app shows. */
     "navigation.entry": FrameMethod.define({ from: "shell", parameters: FrameEntry }),
     /** Ask the app to move to its screen showing an object, as a navigation of its own. */

@@ -1078,7 +1078,7 @@ test("go on to a creation of the person's own, never to one made inside a questi
     });
 });
 
-test("offer to undo a deletion", async () => {
+test("tell a deletion, then undo it", async () => {
     // keep notes in a trash, on a board the person opens
     const note = defineObject(
         {
@@ -1139,30 +1139,24 @@ test("offer to undo a deletion", async () => {
     await expect.poll(() => told.length).toBe(1);
     const deleted = await noteTitles();
 
-    // take its place away after the first frame, as a later read of the page does
-    part.remove();
-    await expect.poll(() => told.length).toBe(2);
-
     // undo it as the toast's button does, bringing the note back
     await actions.run(undo, part);
     await expect.poll(noteTitles).toEqual(["Groceries"]);
     stop();
     stopTelling();
 
-    // tell the deletion under the action's key as moved to the trash, shown, then hidden once its place left
-    const result = {
-        kind: "succeeded",
-        key: `action-${note.package.id}/note.delete`,
-        run: { action: deletion, place: part },
-        next: null,
-    };
+    // tell the deletion once under the action's key, as moved to the trash
     expect({ deleted, told, titles }).toEqual({
         deleted: [],
         told: [
-            { ...result, isHidden: false },
-            { ...result, isHidden: true },
+            {
+                kind: "succeeded",
+                key: `action-${note.package.id}/note.delete`,
+                run: { action: deletion, place: part },
+                next: null,
+            },
         ],
-        titles: ["⁨“⁨Groceries⁩”⁩ moved to trash", "⁨“⁨Groceries⁩”⁩ moved to trash"],
+        titles: ["⁨“⁨Groceries⁩”⁩ moved to trash"],
     });
 });
 

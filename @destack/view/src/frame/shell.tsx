@@ -28,6 +28,7 @@ import type { FrameResult } from "./method.ts";
 import { type SettingPreview, useSettingPreview } from "../setting/preview.ts";
 import type {
     FrameAction,
+    FrameApp,
     FrameDirection,
     FrameEdge,
     FrameDocument,
@@ -63,6 +64,8 @@ export class Shell {
     readonly root: HTMLElement;
     /** The shell's key combinations, whose presses the app passes on. */
     readonly keybindings: Accessor<readonly Keybinding[]>;
+    /** The app as the person's space presents it, null until the shell says. */
+    readonly app: Accessor<FrameApp | null>;
     /** How present the shell shows the app. */
     readonly lifecycle: Accessor<FrameLifecycle>;
     /** The app's session history, whose entries the shell keeps. */
@@ -83,7 +86,7 @@ export class Shell {
         environment: Pick<BrowserEnvironment, "navigation">,
         signal: AbortSignal,
     ) {
-        // follow the shell's keybindings and lifecycle
+        // follow the shell's keybindings, lifecycle and app
         this.origin = host.origin;
         this.root = host.kind === "frame" ? document.body : host.element;
         const [keybindings, setKeybindings] = createSignal<readonly Keybinding[]>([], {
@@ -92,11 +95,14 @@ export class Shell {
         const [lifecycle, setLifecycle] = createSignal<FrameLifecycle>("active", {
             ownedWrite: true,
         });
+        const [app, setApp] = createSignal<FrameApp | null>(null, { ownedWrite: true });
         this.keybindings = keybindings;
         this.lifecycle = lifecycle;
+        this.app = app;
 
         // answer the shell's calls: move, run actions, take focus, follow its keybindings, lifecycle and previews
         const handlers: FrameHandlers<"frame"> = {
+            "app.set": (shown) => void setApp(shown),
             "keybindings.forward": ({ keybindings: forwarded }) => void setKeybindings(forwarded),
             "navigation.entry": (entry) => this.navigation.show(entry),
             "object.show": async ({ object }) => {
