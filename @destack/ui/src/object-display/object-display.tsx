@@ -2,6 +2,7 @@ import type { IconName } from "@destack/icon";
 import { type Message, t } from "@destack/locale";
 import {
     ObjectCompleted,
+    ObjectChildren,
     ObjectLayout,
     type ObjectType,
     ObjectView,
@@ -41,6 +42,13 @@ const COMPLETED_TITLES: Readonly<Record<ObjectCompleted, Message>> = {
     week: t.context("option")`Past week`,
     month: t.context("option")`Past month`,
     none: t.context("option")`None`,
+};
+
+/** The titles of how a view shows the children of objects. */
+const CHILDREN_TITLES: Readonly<Record<ObjectChildren, Message>> = {
+    none: t.context("option")`None`,
+    flat: t.context("option")`All`,
+    tree: t.context("option")`Tree`,
 };
 
 /** The value HTML gives a select's option of none, here no sub-grouping or no slicing. */
@@ -505,8 +513,8 @@ export function ObjectDisplayCompleted(): JSX.Element {
     );
 }
 
-/** Render the switch that nests objects under those they are under, nothing for a flat type. */
-export function ObjectDisplayNested(): JSX.Element {
+/** Render the choice of how the children of objects show, nothing for a type without a tree. */
+export function ObjectDisplayChildren(): JSX.Element {
     const locale = useLocale();
     const display = useDisplay();
 
@@ -514,13 +522,29 @@ export function ObjectDisplayNested(): JSX.Element {
         <Show when={display.object.tree !== undefined}>
             <Field orientation="horizontal" xstyle={styles.row}>
                 <FieldLabel xstyle={styles.label}>
-                    {locale().render(t.context("label")`Nested`)}
+                    {locale().render(t.context("label")`Children`)}
                 </FieldLabel>
-                <Switch
+                <Select
                     size="sm"
-                    checked={display.view.hasNested === true}
-                    onCheckedChange={(hasNested) => display.arrange({ hasNested })}
-                />
+                    xstyle={styles.choice}
+                    value={display.view.children ?? "none"}
+                    onValueChange={(children) =>
+                        display.arrange({ children: ObjectChildren.parse(children) })
+                    }
+                >
+                    <SelectTrigger>
+                        <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                        <For each={ObjectChildren.options}>
+                            {(children) => (
+                                <SelectItem value={children}>
+                                    {locale().render(CHILDREN_TITLES[children])}
+                                </SelectItem>
+                            )}
+                        </For>
+                    </SelectContent>
+                </Select>
             </Field>
         </Show>
     );

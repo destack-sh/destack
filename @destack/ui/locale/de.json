@@ -294,6 +294,12 @@
             "locations": ["src/emoji-picker/emoji-picker.tsx"],
             "translation": "Symbole"
         },
+        "15ozgvur6ytry": {
+            "source": "Groceries",
+            "context": "title",
+            "locations": ["src/frame/frame.browser.scenario.tsx"],
+            "translation": "Einkäufe"
+        },
         "15s46dhc0zqp8": {
             "source": [".input {$count :number}", ".match $count", "one {{task}}", "* {{tasks}}"],
             "locations": ["src/activity/activity.browser.scenario.tsx"],
@@ -5476,6 +5482,12 @@
             "locations": ["src/object-header/object-header.tsx"],
             "translation": "Symbol hinzufügen"
         },
+        "3lahkxjdh6rgs": {
+            "source": "Tree",
+            "context": "option",
+            "locations": ["src/object-display/object-display.tsx"],
+            "translation": "Baum"
+        },
         "3lb31w0wwap9v": {
             "source": "Remove link",
             "context": "action",
@@ -6925,12 +6937,6 @@
             "locations": ["src/color-picker/color-picker.tsx"],
             "translation": "Sperrt jeden Teil, wo sich die Farbe gerade nicht ändern kann, ohne Angabe wie sein Feld."
         },
-        "h7smxj7c1nok": {
-            "source": "Nested",
-            "context": "label",
-            "locations": ["src/object-display/object-display.tsx"],
-            "translation": "Verschachtelt"
-        },
         "hdgtbkd68qg": {
             "source": "In the fewest letters.",
             "locations": ["src/relative-time/relative-time.tsx"],
@@ -7763,6 +7769,12 @@
             "source": "In full words.",
             "locations": ["src/relative-time/relative-time.tsx"],
             "translation": "In vollen Wörtern."
+        },
+        "vix3ttdfie5c": {
+            "source": "Children",
+            "context": "label",
+            "locations": ["src/object-display/object-display.tsx"],
+            "translation": "Untergeordnete"
         },
         "void8zeb6z6g": {
             "source": "{$p0} {$p1}",

@@ -16,7 +16,7 @@ import {
     ObjectDisplayFooter,
     ObjectDisplayGrouping,
     ObjectDisplayLayout,
-    ObjectDisplayNested,
+    ObjectDisplayChildren,
     ObjectDisplayNote,
     ObjectDisplayOrdering,
     ObjectDisplayGroup,
@@ -88,7 +88,7 @@ export const objectDisplayNotes = defineScenario({
                         <Separator />
                         <ObjectDisplayGroup>
                             <ObjectDisplayEmptyGroups />
-                            <ObjectDisplayNested />
+                            <ObjectDisplayChildren />
                         </ObjectDisplayGroup>
                         <Separator />
                         <ObjectDisplayGroup>
