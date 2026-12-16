@@ -20,7 +20,7 @@ const ticket = defineObject(
     {
         name: "ticket",
         plural: "tickets",
-        title: t`${plural(argument("count"), { one: "Ticket", other: "Tickets" })}`,
+        title: t`${plural(argument("count"), { one: "ticket", other: "tickets" })}`,
         scope: space,
         fields: {
             /** The ticket's title. */
@@ -55,7 +55,7 @@ const shape = defineObject(
     {
         name: "shape",
         plural: "shapes",
-        title: t`${plural(argument("count"), { one: "Shape", other: "Shapes" })}`,
+        title: t`${plural(argument("count"), { one: "shape", other: "shapes" })}`,
         scope: space,
         fields: {
             /** The shape's name. */

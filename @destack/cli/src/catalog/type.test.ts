@@ -16,7 +16,7 @@ const PACKAGE_ID = PackageId.parse("package-01996ab0-0000-7000-8000-0000000000c1
 const task = defineObject({
     name: "task",
     plural: "tasks",
-    title: t`${plural(argument("count"), { one: "Task", other: "Tasks" })}`,
+    title: t`${plural(argument("count"), { one: "task", other: "tasks" })}`,
     identity: "task",
     scope: space,
     fields: {},

@@ -9,7 +9,7 @@ export const notebook = defineObject(
     {
         name: "notebook",
         plural: "notebooks",
-        title: t`${plural(argument("count"), { one: "Notebook", other: "Notebooks" })}`,
+        title: t`${plural(argument("count"), { one: "notebook", other: "notebooks" })}`,
         scope: space,
         fields: {
             /** The principal who created the notebook. */
