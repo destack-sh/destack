@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { viewInteraction } from "@destack/view/scenario";
 import { site } from "./view.ts";
@@ -8,7 +7,6 @@ export const siteHome = defineScenario({
     of: site,
     interaction: viewInteraction,
     name: "home",
-    description: t`Show the site's home below its sky band, its navigation first.`,
     parameters: {},
     when: [
         {
@@ -22,7 +20,6 @@ export const siteFooter = defineScenario({
     of: site,
     interaction: viewInteraction,
     name: "footer",
-    description: t`Show the site's footer: its links on the night, then the sky at its foot.`,
     parameters: {},
     when: [
         {
@@ -37,7 +34,6 @@ export const siteSearch = defineScenario({
     of: site,
     interaction: viewInteraction,
     name: "search",
-    description: t`Open the palette by either key, list places and copy from it, then go to pricing by its keys.`,
     parameters: {},
     when: [
         {

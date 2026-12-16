@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { TimeZone } from "@destack/schema";
 import * as style from "@destack/style";
@@ -45,7 +44,6 @@ export const switching = defineScenario({
     of: AgentChat,
     interaction: viewInteraction,
     name: "switching",
-    description: t`Switch the chat to each assistant from the dock, ending on Muse.`,
     layout: "padded",
     render: () => <Figure />,
     parameters: {},
@@ -63,7 +61,6 @@ export const claudeCode = defineScenario({
     of: AgentChat,
     interaction: viewInteraction,
     name: "claudeCode",
-    description: t`Switch the chat to Claude Code, a terminal session, from the dock.`,
     layout: "padded",
     render: () => <Figure />,
     parameters: {},
@@ -75,7 +72,6 @@ export const opencode = defineScenario({
     of: AgentChat,
     interaction: viewInteraction,
     name: "opencode",
-    description: t`Switch the chat to opencode, a terminal session, from the dock.`,
     layout: "padded",
     render: () => <Figure />,
     parameters: {},

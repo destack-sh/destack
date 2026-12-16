@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { TimeZone } from "@destack/schema";
 import { useEnvironment } from "@destack/view";
@@ -17,7 +16,6 @@ export const homeSections = defineScenario({
     of: Home,
     interaction: viewInteraction,
     name: "sections",
-    description: t`Scroll through the home page: your apps in one space, then the engine under them.`,
     layout: "fullscreen",
     render: () => <Page />,
     parameters: {},

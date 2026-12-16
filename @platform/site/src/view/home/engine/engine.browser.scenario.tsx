@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { TimeZone } from "@destack/schema";
 import { useEnvironment } from "@destack/view";
@@ -26,7 +25,6 @@ export const code = defineScenario({
     of: Engine,
     interaction: viewInteraction,
     name: "code",
-    description: t`Open the piano app's code from the dock, its blocks lit beside the parts they make.`,
     layout: "fullscreen",
     render: () => <Section />,
     parameters: {},

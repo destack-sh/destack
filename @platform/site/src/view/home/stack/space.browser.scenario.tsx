@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { TimeZone } from "@destack/schema";
 import * as style from "@destack/style";
@@ -30,7 +29,6 @@ export const pages = defineScenario({
     of: SpaceBrowser,
     interaction: viewInteraction,
     name: "pages",
-    description: t`Show Pages in your space.`,
     layout: "padded",
     render: () => <Figure app={appOf("Pages")} />,
     parameters: {},
@@ -42,7 +40,6 @@ export const pagesScrolled = defineScenario({
     of: SpaceBrowser,
     interaction: viewInteraction,
     name: "pagesScrolled",
-    description: t`Scroll the welcome page in Pages down to its kinds of software and moving in.`,
     layout: "padded",
     render: () => <Figure app={appOf("Pages")} />,
     parameters: {},
@@ -60,7 +57,6 @@ export const tasks = defineScenario({
     of: SpaceBrowser,
     interaction: viewInteraction,
     name: "tasks",
-    description: t`Show Tasks in your space.`,
     layout: "padded",
     render: () => <Figure app={appOf("Tasks")} />,
     parameters: {},
@@ -72,7 +68,6 @@ export const mail = defineScenario({
     of: SpaceBrowser,
     interaction: viewInteraction,
     name: "mail",
-    description: t`Show Mail in your space.`,
     layout: "padded",
     render: () => <Figure app={appOf("Mail")} />,
     parameters: {},
@@ -84,7 +79,6 @@ export const chat = defineScenario({
     of: SpaceBrowser,
     interaction: viewInteraction,
     name: "chat",
-    description: t`Show Chat in your space.`,
     layout: "padded",
     render: () => <Figure app={appOf("Chat")} />,
     parameters: {},
@@ -96,7 +90,6 @@ export const calendar = defineScenario({
     of: SpaceBrowser,
     interaction: viewInteraction,
     name: "calendar",
-    description: t`Show Calendar in your space.`,
     layout: "padded",
     render: () => <Figure app={appOf("Calendar")} />,
     parameters: {},
@@ -108,7 +101,6 @@ export const piano = defineScenario({
     of: SpaceBrowser,
     interaction: viewInteraction,
     name: "piano",
-    description: t`Show Piano in your space.`,
     layout: "padded",
     render: () => <Figure app={appOf("Piano")} />,
     parameters: {},
