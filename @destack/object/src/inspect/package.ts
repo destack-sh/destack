@@ -157,8 +157,18 @@ function compareAccess(approved: GrantDeclaration, approving: GrantDeclaration):
                 : later
                       .filter((each) => !asked.has(PermissionSet.key(each)))
                       .map((each) => {
-                          const permission = PermissionSet.permission(each);
-                          const { packageId, type, name } = permission;
+                          // request a permission on every type
+                          if ("every" in each) {
+                              return {
+                                  action: "grant",
+                                  target: target(WILDCARD, each.every),
+                                  risk: "privileged",
+                                  detail: `request ${each.every} on every type${reach}`,
+                              };
+                          }
+
+                          // request one type's permission
+                          const { packageId, type, name } = PermissionSet.permission(each);
 
                           return {
                               action: "grant",

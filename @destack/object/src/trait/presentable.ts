@@ -1,4 +1,5 @@
-import { callableTrait } from "./trait.ts";
+import { callableTrait, type TraitBehavior } from "./trait.ts";
+import { DESCRIBE, permission } from "@destack/access";
 import { IconName } from "@destack/icon/name";
 import { Hue } from "@destack/style";
 import { type SchemaRegistry, type JsonValue, schema } from "@destack/schema";
@@ -387,3 +388,24 @@ export const Presentable = {
 
 /** Show objects with an icon, a cover and a color. */
 export const presentable = callableTrait("presentable", {}, true);
+
+/** Presented objects, which whoever reads them also describes. */
+export const presentableTrait: TraitBehavior<{ readonly reading: string }> = {
+    key: "presentable",
+    options: (definition) => {
+        // derive describing from the reading permission of a presented type
+        const methods = Object.values(definition.methods ?? {});
+        const reading =
+            methods.find((declared) => declared.kind === "get")?.permission ??
+            methods.find((declared) => declared.kind === "list")?.permission;
+
+        return definition.presentable === undefined || reading === undefined
+            ? undefined
+            : { reading };
+    },
+    columns: () => ({}),
+    constraints: () => [],
+    methods: () => ({}),
+    // derive describing from reading, which `ObjectPolicy.policy` reserves on every type
+    policy: (options) => ({ permissions: { [DESCRIBE]: permission(options.reading) } }),
+};
