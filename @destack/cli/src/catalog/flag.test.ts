@@ -108,9 +108,10 @@ test("filter lists by flags", () => {
     const flags = FlagSet.rows(task);
     const filter = flags.filter("user-1", NOW, "UTC");
 
-    // offer enumerations as choices and read references by their relation
+    // offer the fields a person sees, enumerations as choices and references by their relation
     const options = flags.options();
-    expect([options["priority"], options["assignee"]]).toEqual([
+    expect([Object.keys(options), options["priority"], options["assignee"]]).toEqual([
+        ["title", "due", "start", "priority", "status", "assignee"],
         {
             type: "string",
             description: "The priority: low, normal, high",

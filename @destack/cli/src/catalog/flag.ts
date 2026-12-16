@@ -550,7 +550,14 @@ export class FlagSet {
             );
         }
 
-        return new FlagSet(type, FlagSet.#collect(type, properties, [], [], false));
+        // offer flags of the fields a person sees, leaving the others to --where
+        const { title } = type.presentation;
+        const seen = new Set([...type.shown, ...(title === undefined ? [] : [title])]);
+        const offered = Object.fromEntries(
+            Object.entries(properties).filter(([property]) => seen.has(property)),
+        );
+
+        return new FlagSet(type, FlagSet.#collect(type, offered, [], [], false));
     }
 
     /** Leave out the flags of some input fields, such as those a command sets. */
