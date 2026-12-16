@@ -42,6 +42,7 @@ import { usePageVisibility } from "@destack/view/primitives/page-visibility";
 import { createResizeObserver } from "@destack/view/primitives/resize-observer";
 import { Timeout } from "@destack/view/primitives/timer";
 import { Button } from "../button/index.ts";
+import { ObjectLinkContext } from "../object-chip/index.ts";
 import { Spinner } from "../spinner/index.ts";
 import { Hover, Swipe } from "../interaction/index.ts";
 import { TopLayer } from "../layer/index.ts";
@@ -391,6 +392,7 @@ export const Toaster = defineComponent({
         // tell the person how a change ended, through the shell where it frames the page
         const actions = useActions();
         const shell = useShell();
+        const links = useContext(ObjectLinkContext);
         const [offered, setOffered] = createSignal<
             { readonly key: string; readonly run: ActionRun } | undefined
         >(undefined, { ownedWrite: true });
@@ -404,6 +406,10 @@ export const Toaster = defineComponent({
                         : `${reason.charAt(0).toUpperCase()}${reason.slice(1)}`;
                 const title = locale().render(result.message("failure"));
                 show({ id: result.key, type: "error", title, description, button: null });
+            }
+            // open the object the person goes on to, which their own unasked creation made
+            else if (result.next !== null && links !== null) {
+                links.open(result.next, "here");
             }
             // tell a change that took its objects out of view, offering to undo it
             else if (result.isHidden) {
