@@ -16,6 +16,7 @@ import {
     type LogPosition,
     type LogId,
     Change,
+    describeLog,
 } from "@destack/db";
 import { type DatabaseConnection, ChangeSet, type RowChange } from "@destack/db/database";
 import { Notify } from "@destack/environment";
@@ -353,7 +354,7 @@ export class Prediction {
         return cached.tables;
     }
 
-    /** Read the tables each mutation's layer reads or writes, by mutation, absent without a layer. */
+    /** Read each mutation's layer tables by mutation, absent without a layer. */
     async layerTables(
         database: DatabaseConnection,
         ids: readonly string[],
@@ -1024,6 +1025,18 @@ export class Prediction {
                 ),
                 after: undefined,
             };
+        }
+
+        // fail loudly when an untracked prediction reads a schema-logged table marked unlogged
+        const unlogged = tables.find(
+            (table) =>
+                describeLog(table) !== undefined &&
+                transaction.state.unlogged.has(table[TABLE].sqlName),
+        );
+        if (unlogged !== undefined) {
+            throw new TypeError(
+                `prediction cannot record unlogged table '${unlogged[TABLE].sqlName}' from the log`,
+            );
         }
 
         // read every change it wrote, in write order

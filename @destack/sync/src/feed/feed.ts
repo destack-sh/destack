@@ -168,7 +168,7 @@ export class Feed implements Cache {
         // store the logged tables and the limits
         this.database = database;
         this.upstream = options.upstream;
-        this.#tables = Feed.#loggedTables(tables);
+        this.#tables = Feed.#loggedTables(database, tables);
         this.#limit = options.subscribers ?? FEED_SUBSCRIBERS;
         this.capacity = options.capacity ?? CAPACITY;
         this.pageSize = options.pageSize ?? PAGE_SIZE;
@@ -1060,9 +1060,16 @@ export class Feed implements Cache {
         return low;
     }
 
-    /** List the logged tables of some tables. */
-    static #loggedTables(tables: readonly Table[]): Table[] {
-        return tables.filter((table) => describeLog(table) !== undefined);
+    /** List the logged tables of some tables, refusing any the database marks unlogged. */
+    static #loggedTables(database: DatabaseConnection, tables: readonly Table[]): Table[] {
+        // reject any schema-logged table that the database marked unlogged
+        const logged = tables.filter((table) => describeLog(table) !== undefined);
+        const unlogged = logged.find((table) => database.state.unlogged.has(table[TABLE].sqlName));
+        if (unlogged !== undefined) {
+            throw new TypeError(`feed cannot follow unlogged table '${unlogged[TABLE].sqlName}'`);
+        }
+
+        return logged;
     }
 
     /** Count a subscriber, starting to read with the first. */
@@ -1110,7 +1117,9 @@ export class Feed implements Cache {
     /** Feed more logged tables, reading every table's changes anew while reading. */
     declare(tables: readonly Table[]): void {
         // add the logged tables not fed yet
-        const added = Feed.#loggedTables(tables).filter((table) => !this.#tables.includes(table));
+        const added = Feed.#loggedTables(this.database, tables).filter(
+            (table) => !this.#tables.includes(table),
+        );
         if (added.length === 0) {
             return;
         }
