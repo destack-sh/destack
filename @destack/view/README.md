@@ -735,6 +735,7 @@ import { defineAction } from "@destack/object";
 export const bold = defineAction({
     name: "bold",
     title: t`Bold`,
+    icon: "letter-b",
     category: t`Format`,
     keybinding: "mod+b",
 });

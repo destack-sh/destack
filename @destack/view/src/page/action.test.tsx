@@ -54,6 +54,7 @@ import { useAction } from "./state.ts";
 const bold = defineAction({
     name: "bold",
     title: t`Bold`,
+    icon: "circle",
     category: t`Format`,
     keybinding: "mod+b",
 });
@@ -169,6 +170,7 @@ const visibleWeek = defineVariable({ name: "visible-week", value: schema.number(
 const plan = defineAction({
     name: "plan",
     title: t`Plan this week`,
+    icon: "circle",
     keybinding: "p",
     input: { week: visibleWeek, title: schema.string().default("Plan") },
 });
@@ -244,7 +246,7 @@ test("run a mounted view's keys in its own registry", () => {
     mounted.append(button);
     document.body.append(outside, mounted);
     onTestFinished(() => void [mounted.remove(), outside.remove()]);
-    const pick = defineAction({ name: "pick", title: t`Pick`, keybinding: "p" });
+    const pick = defineAction({ name: "pick", title: t`Pick`, icon: "circle", keybinding: "p" });
     const page = new ActionRegistry();
     const closing = new AbortController();
     onTestFinished(() => closing.abort());
@@ -272,7 +274,7 @@ test("run a mounted view's keys where the pointer rests, as nothing has the focu
     mounted.append(inside);
     document.body.append(outside, mounted);
     onTestFinished(() => void [mounted.remove(), outside.remove()]);
-    const pick = defineAction({ name: "pick", title: t`Pick`, keybinding: "p" });
+    const pick = defineAction({ name: "pick", title: t`Pick`, icon: "circle", keybinding: "p" });
     const page = new ActionRegistry();
     const closing = new AbortController();
     onTestFinished(() => closing.abort());
@@ -296,7 +298,7 @@ test("run by the person's keys", async () => {
     const { calendar, day, note } = layOut();
     const input = document.createElement("input");
     calendar.append(input);
-    const pick = defineAction({ name: "pick", title: t`Pick`, keybinding: "p" });
+    const pick = defineAction({ name: "pick", title: t`Pick`, icon: "circle", keybinding: "p" });
     const [keys, setKeys] = createSignal<Readonly<Record<string, string | null>>>({});
     const actions = new ActionRegistry({ shortcuts: keys });
     const ran: string[] = [];
@@ -335,8 +337,8 @@ test("run by the person's keys", async () => {
 
 test("override view keys", () => {
     // bind pick to v in the view, then to w for the person
-    const pick = defineAction({ name: "pick", title: t`Pick`, keybinding: "p" });
-    const other = defineAction({ name: "other", title: t`Other`, keybinding: "o" });
+    const pick = defineAction({ name: "pick", title: t`Pick`, icon: "circle", keybinding: "p" });
+    const other = defineAction({ name: "other", title: t`Other`, icon: "circle", keybinding: "o" });
     const [keys, setKeys] = createSignal<Readonly<Record<string, string | null>>>({});
     const actions = new ActionRegistry({
         shortcuts: keys,
@@ -361,6 +363,7 @@ test("offer and find the choices and keys a handler accepts", async () => {
     const step = defineAction({
         name: "step",
         title: t`Move`,
+        icon: "circle",
         input: {
             direction: field.enum({
                 up: { title: t`Up` },
@@ -411,6 +414,7 @@ test("run keys on the hovered item", async () => {
     const remove = defineAction({
         name: "remove",
         title: t`Remove`,
+        icon: "circle",
         keybinding: "x",
         isDestructive: true,
     });
@@ -440,7 +444,12 @@ test("run keys on the hovered item", async () => {
 
 test("read inputs from the handler", async () => {
     // handle a move on the page without either, and in a task with both
-    const move = defineAction({ name: "move", title: t`Move`, input: { to: schema.string() } });
+    const move = defineAction({
+        name: "move",
+        title: t`Move`,
+        icon: "circle",
+        input: { to: schema.string() },
+    });
     const task = document.createElement("article");
     document.body.append(task);
     onTestFinished(() => task.remove());
@@ -476,6 +485,7 @@ test("title a set value and leave out an unset one", async () => {
     const size = defineAction({
         name: "size",
         title: t`Size`,
+        icon: "circle",
         input: { size: field.enum(["small", "large"]).labeled(t`size`) },
     });
     const [set, setSet] = createSignal<JsonValue>("large");
@@ -512,8 +522,8 @@ test("title a set value and leave out an unset one", async () => {
 test("run stroke sequences", async () => {
     // bind a sequence, and the first key of another by itself
     const ran: string[] = [];
-    const go = defineAction({ name: "go", title: t`Go`, keybinding: "g m" });
-    const mark = defineAction({ name: "mark", title: t`Mark`, keybinding: "m" });
+    const go = defineAction({ name: "go", title: t`Go`, icon: "circle", keybinding: "g m" });
+    const mark = defineAction({ name: "mark", title: t`Mark`, icon: "circle", keybinding: "m" });
     const closing = new AbortController();
     onTestFinished(() => closing.abort());
     const actions = new ActionRegistry();
@@ -538,14 +548,20 @@ test("list nearest actions", async () => {
     // handle actions on tabs and on notes in the page, with a tab in a note
     const tabs = defineVariable({ name: "tabs", value: schema.array(schema.string()) });
     const notes = defineVariable({ name: "notes", value: schema.array(schema.string()) });
-    const search = defineAction({ name: "search", title: t`Search` });
-    const close = defineAction({ name: "close", title: t`Close`, input: { tabs } });
+    const search = defineAction({ name: "search", title: t`Search`, icon: "circle" });
+    const close = defineAction({ name: "close", title: t`Close`, icon: "circle", input: { tabs } });
     const next = defineAction({
         name: "next",
         title: t`Next`,
+        icon: "circle",
         input: { tabs: tabs.exactOptional() },
     });
-    const archive = defineAction({ name: "archive", title: t`Archive`, input: { notes } });
+    const archive = defineAction({
+        name: "archive",
+        title: t`Archive`,
+        icon: "circle",
+        input: { notes },
+    });
     const note = document.createElement("article");
     const tab = document.createElement("div");
     note.append(tab);
@@ -740,6 +756,7 @@ const card = defineObject(
 const finish = defineAction({
     name: "card.finish",
     title: t`Finish`,
+    icon: "circle",
     keybinding: "f",
     input: { cards: selected(card, { status: "open" }) },
     call: ({ cards }) => cards.prepare("update", { status: "done" }),
@@ -749,6 +766,7 @@ const finish = defineAction({
 const follow = defineAction({
     name: "card.follow",
     title: t`Put after…`,
+    icon: "circle",
     input: { cards: selected(card), after: picked(card) },
     call: ({ cards, after }) => cards.prepare("update", { title: after.title }),
 });
@@ -757,6 +775,7 @@ const follow = defineAction({
 const add = defineAction({
     name: "card.add",
     title: t`New card`,
+    icon: "circle",
     keybinding: "c",
     input: { title: field.string(schema.string()).labeled(t`title`) },
     call: ({ title }) => card.prepare("create", { title }),
@@ -766,6 +785,7 @@ const add = defineAction({
 const markCard = defineAction({
     name: "card.mark",
     title: t`Mark`,
+    icon: "circle",
     input: { cards: selected(card), state: field.enum(["open", "done"]) },
     call: ({ cards, state }) => cards.prepare("update", { status: state }),
 });

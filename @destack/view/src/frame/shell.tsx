@@ -51,6 +51,7 @@ const TABBABLE = [
 export const peek = defineAction({
     name: "peek",
     title: t.context("action")`Open in Peek`,
+    icon: "panel-right-open",
 });
 
 /** The shell around an app as the app sees it: what the app tells it and asks of it. */

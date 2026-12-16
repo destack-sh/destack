@@ -191,8 +191,14 @@ test("write screen arguments as path texts and references", () => {
 
 test("bind keys to actions", () => {
     // bind s to pinning a note, and t and shift+t to opening one
-    const pin = defineAction({ name: "note.pin", title: t`Pin` }, { package: notes });
-    const open = defineAction({ name: "note.open", title: t`Open` }, { package: notes });
+    const pin = defineAction(
+        { name: "note.pin", title: t`Pin`, icon: "circle" },
+        { package: notes },
+    );
+    const open = defineAction(
+        { name: "note.open", title: t`Open`, icon: "circle" },
+        { package: notes },
+    );
     const view = defineView(
         {
             name: "notes",

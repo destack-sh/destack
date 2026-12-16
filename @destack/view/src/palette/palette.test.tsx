@@ -22,6 +22,7 @@ const NOTE = {
 const copyLink = defineAction({
     name: "copy-link",
     title: t`Copy Link`,
+    icon: "link",
     keybinding: "mod+shift+c",
 });
 
@@ -29,6 +30,7 @@ const copyLink = defineAction({
 const zoom = defineAction({
     name: "zoom",
     title: t`Zoom In`,
+    icon: "zoom-in",
     category: t`View`,
     keybinding: "mod+shift+i",
 });
@@ -37,6 +39,7 @@ const zoom = defineAction({
 const send = defineAction({
     name: "send",
     title: t`Send`,
+    icon: "send",
     keybinding: "mod+shift+s",
     focus: "any",
 });
@@ -45,11 +48,12 @@ const send = defineAction({
 const archive = defineAction({
     name: "archive",
     title: t`Archive`,
+    icon: "circle",
     keybinding: "mod+shift+a",
 });
 
 /** Bold the text of an editor. */
-const bold = defineAction({ name: "bold", title: t`Bold` });
+const bold = defineAction({ name: "bold", title: t`Bold`, icon: "letter-b" });
 
 /** Open a palette over a page with a selected note, three handled actions and an archive. */
 function palette(overrides: Readonly<Record<string, string | null>> = {}) {
@@ -87,11 +91,12 @@ test("read and start actions at a focus, closing the palette", async () => {
     const closed = shown.opening();
 
     // expect the actions with their keys and the selected objects, and the run once it closed
-    const listed = (name: string, title: string, keybinding: string) => ({
+    const listed = (name: string, title: string, icon: string, keybinding: string) => ({
         kind: "action",
         packageId: copyLink.package.id,
         name,
         title,
+        icon,
         category: null,
         keybinding,
         call: null,
@@ -99,9 +104,9 @@ test("read and start actions at a focus, closing the palette", async () => {
     expect({ read, closed, ran }).toEqual({
         read: {
             actions: [
-                listed("copy-link", "Copy Link", "mod+shift+c"),
-                { ...listed("zoom", "Zoom In", "mod+shift+i"), category: "View" },
-                listed("send", "Send", "mod+shift+s"),
+                listed("copy-link", "Copy Link", "link", "mod+shift+c"),
+                { ...listed("zoom", "Zoom In", "zoom-in", "mod+shift+i"), category: "View" },
+                listed("send", "Send", "send", "mod+shift+s"),
             ],
             objects: [NOTE],
         },

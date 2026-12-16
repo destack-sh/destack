@@ -2,6 +2,7 @@ import { DeclarationName, PackageId } from "@destack/package";
 import { schema } from "@destack/schema";
 import { ObjectReference } from "@destack/sync";
 import { Shortcut } from "@destack/locale";
+import { IconName } from "@destack/icon/name";
 
 /** The identity of an entry's space. */
 const SpaceId = schema.identifier("space");
@@ -47,6 +48,8 @@ export const ActionEntry = schema.object({
     name: DeclarationName,
     /** The title the palette shows, in the person's language. */
     title: schema.string().min(1),
+    /** The icon the palette shows beside the title. */
+    icon: IconName,
     /** The group the palette shows the title under, in the person's language. */
     category: schema.string().min(1).nullable(),
     /** The key combination that runs it. */

@@ -37,7 +37,12 @@ const NOTE = ObjectReference.parse({
 });
 
 /** Write a task, asking its title. */
-const write = defineAction({ name: "write", title: t`Write`, input: { title: schema.string() } });
+const write = defineAction({
+    name: "write",
+    title: t`Write`,
+    icon: "circle",
+    input: { title: schema.string() },
+});
 
 /** The answer the shell gives each prompt. */
 const ANSWER = { values: { title: "Plan" }, again: null };
@@ -244,7 +249,12 @@ test("peek the one object the person is on", async () => {
 
 test("run the shell's keys in the shell after the app's own", async () => {
     // bind mod+k in the app, and mod+k and g i in the shell
-    const mark = defineAction({ name: "mark", title: t`Mark`, keybinding: "mod+k" });
+    const mark = defineAction({
+        name: "mark",
+        title: t`Mark`,
+        icon: "circle",
+        keybinding: "mod+k",
+    });
     const marked: string[] = [];
     const actions = new ActionRegistry();
     actions.handle(mark, { run: () => void marked.push("mark") });

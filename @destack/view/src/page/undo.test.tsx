@@ -146,7 +146,7 @@ test("allow undo once a change queues", async () => {
 });
 
 /** Rename a card, as a person does from a button. */
-const rename = defineAction({ name: "rename", title: t`Rename` });
+const rename = defineAction({ name: "rename", title: t`Rename`, icon: "circle" });
 
 test("undo an action where it ran", async () => {
     // rename a card from a button, as an action the page notes on the change's group

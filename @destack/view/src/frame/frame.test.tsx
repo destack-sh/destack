@@ -519,7 +519,12 @@ test("forward the keybindings on beside a place that fails, which its part shows
     // place the task while its part finds it, with a key to mark it
     const errors = vi.spyOn(console, "error");
     onTestFinished(() => errors.mockRestore());
-    const mark = defineAction({ name: "mark", title: t`Mark`, keybinding: "mod+k" });
+    const mark = defineAction({
+        name: "mark",
+        title: t`Mark`,
+        icon: "circle",
+        keybinding: "mod+k",
+    });
     const actions = new ActionRegistry();
     actions.handle(mark, { run: () => undefined });
     const registry = new FrameRegistry(actions);

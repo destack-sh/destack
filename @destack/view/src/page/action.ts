@@ -71,6 +71,7 @@ const RUNNERS = "[data-action], [role=menu], [role=dialog]";
 export const undo = defineAction({
     name: "undo",
     title: t.context("action")`Undo`,
+    icon: "undo-2",
     category: t.context("title")`Edit`,
     keybinding: "mod+z",
 });
@@ -79,6 +80,7 @@ export const undo = defineAction({
 export const redo = defineAction({
     name: "redo",
     title: t.context("action")`Redo`,
+    icon: "redo-2",
     category: t.context("title")`Edit`,
     keybinding: "mod+shift+z",
 });
@@ -87,6 +89,7 @@ export const redo = defineAction({
 export const palette = defineAction({
     name: "palette",
     title: t.context("action")`Command palette`,
+    icon: "command",
     keybinding: "mod+k",
     focus: "any",
 });

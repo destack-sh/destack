@@ -44,7 +44,13 @@ function Panel() {
 }
 
 /** Count up by one, from anywhere on the page. */
-const bump = defineAction({ name: "bump", title: t`Bump`, keybinding: "mod+j", focus: "any" });
+const bump = defineAction({
+    name: "bump",
+    title: t`Bump`,
+    icon: "circle",
+    keybinding: "mod+j",
+    focus: "any",
+});
 
 /** A count the bump action raises, and a control that runs it. */
 function Bumper() {

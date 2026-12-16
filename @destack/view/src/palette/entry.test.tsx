@@ -32,6 +32,7 @@ function action(
         packageId,
         name,
         title,
+        icon: "circle",
         category: null,
         keybinding: null,
         call: { space, installation, typePackageId: packageId, type, method: name },
