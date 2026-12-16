@@ -624,7 +624,7 @@ function objectCommand(noun: DiscoveryType): CommandBody {
         commands: Object.fromEntries([
             // list a method named create under the word new alone, taking both words
             ...creates.map(([name]): [string, Command] => [
-                name,
+                Casing.kebab(name),
                 {
                     ...methodCommand(noun, name, undefined),
                     ...(name === CREATE && added.length > 0 ? { isHidden: true } : {}),
@@ -652,7 +652,7 @@ function objectCommand(noun: DiscoveryType): CommandBody {
                         ? []
                         : [[DOWNLOAD, downloadCommand(noun, id)] satisfies [string, Command]]),
                     ...called.map(([name]): [string, Command] => [
-                        name,
+                        Casing.kebab(name),
                         methodCommand(noun, name, id),
                     ]),
                     ...onObject.map((action): [string, Command] => [
