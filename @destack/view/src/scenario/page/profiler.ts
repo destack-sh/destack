@@ -7,7 +7,7 @@ export const SOURCE_LENGTH = 400;
 /** The latest runs a recording tells apart, many times the runs of one flush. */
 const RUNS = 2000;
 
-/** The latest re-runs or abandoned flights of a node a recording times, past any rate diagnostic. */
+/** The latest re-runs or abandoned flights a recording times per node, past any rate diagnostic. */
 const NODE_RUNS = 1000;
 
 /** A profiler of Solid's reactive scopes: the runs of each scope and the changes under them. */
@@ -95,7 +95,7 @@ export class ScopeProfiler {
         return this.#abandons.get(node) ?? [];
     }
 
-    /** List the scopes with more runs than a limit within the latest window, the busiest first, with what drives each. */
+    /** List the scopes with more runs than a limit in the latest window, the busiest first. */
     hot(limit: number, window = Number.POSITIVE_INFINITY): string[] {
         const since = now() - window;
 
@@ -104,7 +104,7 @@ export class ScopeProfiler {
             .filter(({ runs }) => runs > limit)
             .toSorted((one, other) => other.runs - one.runs)
             .map(({ scope, runs }) => {
-                // tell who reads it, what it reads, and how often its runs started or stopped a read
+                // list its readers, its reads, and how often its runs started or stopped a read
                 const readers = [...new Set(linked(scope.node, "_subs", "_sub", "_nextSub"))];
                 const reads = linked(scope.node, "_deps", "_dep", "_nextDep");
                 const churn = [...scope.churn].map(([read, count]) => `${read} ${String(count)}×`);
@@ -119,18 +119,18 @@ export class ScopeProfiler {
             });
     }
 
-    /** List the writes under a node's latest run, each with the values read down to it and its writer. */
+    /** List the writes under a node's latest run, each with its reads and its writer. */
     writes(node: object | undefined): string[] {
         const causes = node === undefined ? [] : (this.#nodes.get(node)?.causes ?? []);
 
         return causes.flatMap(pathsOf).map((path) => {
-            // tell the values read down to the write, and what it wrote
+            // list the values read down to the write, and what it wrote
             const { name, origin, prev, value } = path.at(-1) ?? path[0];
             const reads = path.slice(0, -1).map((read) => `${read.name} ← `);
             const wrote = value === undefined ? "" : ` from ${prev ?? "nothing"} to ${value}`;
             const write = `${reads.join("")}${name}${wrote}`;
 
-            // name the effect that wrote it, else the kind of writer
+            // show the effect that wrote it, else the kind of writer
             const compute = origin?.run === undefined ? undefined : this.#runs.get(origin.run);
             if (compute !== undefined) {
                 return `${write} by ${compute.toString().slice(0, SOURCE_LENGTH)}`;
@@ -168,7 +168,7 @@ function pathsOf(change: ChangeRecord): [ChangeRecord, ...ChangeRecord[]][] {
         : causes.flatMap(pathsOf).map((path) => [change, ...path]);
 }
 
-/** Walk one of a node's link lists, naming the node at each link. */
+/** Walk one of a node's link lists, reading the name of the node at each link. */
 function linked(node: object, head: string, field: string, next: string): string[] {
     // NOTE #Robustness: reads Solid's private development fields, which a Solid update may rename
     const names: string[] = [];
