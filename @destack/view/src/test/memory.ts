@@ -104,14 +104,18 @@ export default async function setup(project: TestProject): Promise<() => Promise
             return new Response(null, { status: 204 });
         }
 
-        // answer a fixture app at its origin, else the page
+        // send a frame of a view to its scenario, the package's own and a fixture app's alike
         const [label = ""] = new URL(request.url).hostname.split(".");
         const app = apps.get(label);
-        if (app !== undefined) {
-            return app.frame(request) ?? ScenarioServer.share(await app.answer(request));
+        const framed = (app ?? server).frame(request);
+        if (framed !== undefined) {
+            return framed;
         }
 
-        return await server.answer(request);
+        // answer a fixture app at its origin, else the page
+        return app === undefined
+            ? await server.answer(request)
+            : ScenarioServer.share(await app.answer(request));
     };
 
     // serve the answers, refusing with the call error of any failure
