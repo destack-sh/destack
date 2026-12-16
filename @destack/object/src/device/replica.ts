@@ -2552,22 +2552,23 @@ export class DeviceReplica<
         const returned =
             result === undefined || method.result !== "object"
                 ? undefined
-                : table.encode(table.row(Row.parse(result)));
+                : table.row(Row.parse(result));
         const stored =
             returned !== undefined || created === undefined
                 ? undefined
                 : await this.$row(database, object, created);
-        const after = returned ?? (stored === undefined ? undefined : table.encode(stored));
+        const row = returned ?? stored;
+        const after = row === undefined ? undefined : table.encodeRecord(row);
 
-        // store the result as the server answers it, a record in JSON form, and the rows in JSON form
-        const answered = returned === undefined ? result : table.record(returned);
+        // store the result as the server answers it, and the rows as records in JSON form
+        const answered = returned === undefined ? result : after;
         const step: StoredStep = {
             object: object.typeReference,
             release: object.package.version,
             name,
             input,
             ...(answered === undefined ? {} : { result: answered }),
-            ...(before === undefined ? {} : { before: table.encode(before) }),
+            ...(before === undefined ? {} : { before: table.encodeRecord(before) }),
             ...(after === undefined ? {} : { after }),
         };
 

@@ -450,7 +450,7 @@ export class UndoStack {
                 typeof id === "string"
                     ? await this.client.$row(this.client.$database, step.object, id)
                     : undefined;
-            const current = row && step.object.table[TABLE].encode(row);
+            const current = row && step.object.table[TABLE].encodeRecord(row);
             const method = step.object.method(step.name);
             calls.push(
                 ...(method.inverse?.(current === undefined ? step : { ...step, current }) ?? []),

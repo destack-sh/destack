@@ -14,11 +14,11 @@ export interface Step {
     readonly input: JsonObject;
     /** What the call returned. */
     readonly result?: unknown;
-    /** The object's row before the call. */
+    /** The object's record before the call, each field by its name. */
     readonly before?: JsonObject;
-    /** The object's row after the call. */
+    /** The object's record after the call, each field by its name. */
     readonly after?: JsonObject;
-    /** The object's row as the client has it now. */
+    /** The object's record as the client has it now, each field by its name. */
     readonly current?: JsonObject;
 }
 

@@ -5,7 +5,7 @@ import { users } from "../../tests/fixture/user.ts";
 import { PackageVersion } from "@destack/package";
 import { expect, onTestFinished, test } from "@destack/test";
 import { Recording } from "@destack/test/scenario";
-import { defineDatabase, eq } from "@destack/db";
+import { defineDatabase, eq, TABLE } from "@destack/db";
 import type { DatabaseConnection } from "@destack/db/database";
 import { TestDatabase } from "@destack/db/test";
 import { definePackage } from "@destack/object";
@@ -105,14 +105,22 @@ const tally = defineObject(
     (method) => ({ create: method.create(), update: method.update() }),
 );
 
-/** Stamps with their bytes, stored as binary. */
+/** Stamps with their bytes stored as binary, an ink over columns, and a shape of a kind. */
 const stamp = defineObject(
     {
         name: "stamp",
         plural: "stamps",
         title: t`${plural(argument("count"), { one: "Stamp", other: "Stamps" })}`,
         scope: space,
-        fields: { bytes: field.binary(), label: field.string() },
+        fields: {
+            bytes: field.binary(),
+            label: field.string(),
+            ink: field.struct({ color: field.string(), width: field.number() }),
+            shape: field.variant({
+                round: { title: t`Round`, members: { radius: field.number() } },
+                square: { title: t`Square`, members: { side: field.number() } },
+            }),
+        },
         traits: [shareable({})],
     },
     (method) => ({ create: method.create(), update: method.update() }),
@@ -798,7 +806,7 @@ test("undo an exact integer", async () => {
     await client.$close();
 });
 
-test("undo a bytes field", async () => {
+test("undo binary, struct and variant fields", async () => {
     // run in a world of its own
     const world = testSimulation().environment("test");
 
@@ -854,26 +862,41 @@ test("undo a bytes field", async () => {
     loops.run((signal) => client.$follow(signal));
     loops.run((signal) => client.$push(signal));
 
-    // create a stamp of every byte value and change its bytes and label
+    // create a stamp of every byte value and change its bytes, label, ink and shape
     const original = Uint8Array.from({ length: 256 }, (_, index) => index);
-    const created = client.stamp.create({ bytes: original.toBase64(), label: "a" });
+    const ink = { color: "red", width: 1 };
+    const shape = { kind: "round" as const, radius: 2 };
+    const created = client.stamp.create({ bytes: original.toBase64(), label: "a", ink, shape });
     const { id } = await created.predicted;
     await created;
-    await client.stamp.update({ id, bytes: Uint8Array.of(7).toBase64(), label: "b" });
+    await client.stamp.update({
+        id,
+        bytes: Uint8Array.of(7).toBase64(),
+        label: "b",
+        ink: { color: "blue", width: 3 },
+        shape: { kind: "square", side: 4 },
+    });
 
     // undo the change on the device and through the server
     await client.$undoStack.undo();
     const read = async (database: DatabaseConnection) =>
-        database
-            .select({ bytes: stamp.table.bytes, label: stamp.table.label })
-            .from(stamp.table)
-            .where(eq(stamp.table.id, id));
+        (await database.select().from(stamp.table).where(eq(stamp.table.id, id))).map((row) => {
+            const record = stamp.table[TABLE].record(row);
+
+            return {
+                bytes: row.bytes,
+                label: row.label,
+                ink: record["ink"],
+                shape: record["shape"],
+            };
+        });
     await loops.close();
+    const restored = { bytes: original, label: "a", ink, shape };
     expect([
         await read(client.$database),
         await read(storage.database),
         worldTelemetry(client.$environment).exceptions(),
-    ]).toEqual([[{ bytes: original, label: "a" }], [{ bytes: original, label: "a" }], []]);
+    ]).toEqual([[restored], [restored], []]);
     await client.$close();
 });
 

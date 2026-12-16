@@ -110,13 +110,13 @@ export const Tracked = {
                     snapshot,
                 );
                 const target: Row = context.target;
-                const encoded = context.object.table[TABLE].encode(row);
-                const current = context.object.table[TABLE].encode(target);
+                const earlier = context.object.table[TABLE].encodeRecord(row);
+                const current = context.object.table[TABLE].encodeRecord(target);
                 const changes = Object.fromEntries(
                     context.object.written.flatMap((name) => {
-                        const value = row[name];
+                        const value = earlier[name];
 
-                        return value === undefined || Step.same(encoded[name], current[name])
+                        return value === undefined || Step.same(value, current[name])
                             ? []
                             : [[name, value] as const];
                     }),
