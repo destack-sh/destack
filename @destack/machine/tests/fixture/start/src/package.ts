@@ -2,6 +2,7 @@ import { installation, declaration, installationRevision } from "@destack/instal
 import { t } from "@destack/locale";
 import { client, space, user } from "@destack/account/object";
 import { definePackage } from "@destack/object";
+import { command, start } from "./view/view.ts";
 import { setting } from "@destack/setting/object";
 
 /** The start page every person's home installs, granted what a start page reads. */
@@ -40,4 +41,5 @@ export default definePackage({
             },
         },
     ],
+    views: [start, command],
 });
