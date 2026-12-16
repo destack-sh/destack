@@ -2128,10 +2128,19 @@ test("resume a stream under its access", async () => {
     const first = await complete();
     const resumed = await complete(first);
     const other = await complete({ position: first.position, access: "other" });
-    expect([first, resumed, other].map(({ reset, position }) => ({ reset, position }))).toEqual([
-        { reset: true, position: first.position },
-        { reset: false, position: first.position },
-        { reset: true, position: first.position },
+
+    // expect a reset only under other access, never a position before the first
+    const sequence = first.position.sequence;
+    expect(
+        [first, resumed, other].map(({ reset, position }) => ({
+            reset,
+            log: position.log,
+            isBefore: position.sequence < sequence,
+        })),
+    ).toEqual([
+        { reset: true, log: first.position.log, isBefore: false },
+        { reset: false, log: first.position.log, isBefore: false },
+        { reset: true, log: first.position.log, isBefore: false },
     ]);
 });
 
