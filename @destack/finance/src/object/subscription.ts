@@ -163,7 +163,7 @@ export const subscription = defineObject(
     {
         name: "subscription",
         plural: "subscriptions",
-        title: t`${plural(argument("count"), { one: "Subscription", other: "Subscriptions" })}`,
+        title: t`${plural(argument("count"), { one: "subscription", other: "subscriptions" })}`,
         scope: space,
         owner: "account",
         fields: {
@@ -287,7 +287,7 @@ export const subscriptionItem = defineObject(
     {
         name: "subscription-item",
         plural: "subscriptionItems",
-        title: t`${plural(argument("count"), { one: "Subscription item", other: "Subscription items" })}`,
+        title: t`${plural(argument("count"), { one: "subscription item", other: "subscription items" })}`,
         scope: space,
         fields: {
             /** The seller's price. */

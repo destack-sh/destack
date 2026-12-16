@@ -12,7 +12,7 @@ export const quota = defineObject(
     {
         name: "quota",
         plural: "quotas",
-        title: t`${plural(argument("count"), { one: "Quota", other: "Quotas" })}`,
+        title: t`${plural(argument("count"), { one: "quota", other: "quotas" })}`,
         scope: space,
         owner: "account",
         fields: {

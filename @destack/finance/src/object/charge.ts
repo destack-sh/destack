@@ -20,7 +20,7 @@ export const charge = defineObject(
     {
         name: "charge",
         plural: "charges",
-        title: t`${plural(argument("count"), { one: "Charge", other: "Charges" })}`,
+        title: t`${plural(argument("count"), { one: "charge", other: "charges" })}`,
         scope: space,
         owner: "account",
         fields: {
