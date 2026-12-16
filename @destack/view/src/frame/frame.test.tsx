@@ -9,6 +9,7 @@ import { expect, onTestFinished, test, vi } from "@destack/test";
 import { createMemo, createSignal, flush } from "../solid/reactive.ts";
 import { render, renderHook } from "../test/dom.ts";
 import { MountRoot } from "../page/mount.ts";
+import { SettingPreview } from "../setting/preview.ts";
 import { ActionRegistry } from "../page/action.ts";
 import type { LocationState } from "../location/location.ts";
 import { useSync, type ViewSync } from "../scope/sync.ts";
@@ -154,6 +155,7 @@ function connect(
         {
             "keybindings.forward": (set) =>
                 void keys.push(set.keybindings.flatMap(({ key }) => key)),
+            "setting.preview": () => {},
             "navigation.entry": (entry) => void called.entries.push(entry),
             "object.show": ({ object }) => {
                 called.navigated.push(object);
@@ -469,7 +471,7 @@ test("move the app and set its lifecycle once it opens a channel", async () => {
 
 test("list a view's frames until they go", () => {
     // adopt two frames, then let the first go
-    const registry = new FrameRegistry(new ActionRegistry());
+    const registry = new FrameRegistry(new ActionRegistry(), new SettingPreview());
     const { frame: going } = frameApp();
     const { frame: staying } = frameApp();
     const leaving = new AbortController();
@@ -495,7 +497,7 @@ test("forward the keybindings on beside a place that fails, which its part shows
     const mark = defineAction({ name: "mark", title: t`Mark`, keybinding: "mod+k" });
     const actions = new ActionRegistry();
     actions.handle(mark, { run: () => undefined });
-    const registry = new FrameRegistry(actions);
+    const registry = new FrameRegistry(actions, new SettingPreview());
     const { frame } = frameApp();
     const forwarded: string[][] = [];
     vi.spyOn(frame, "forward").mockImplementation(

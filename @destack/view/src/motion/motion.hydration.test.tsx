@@ -5,5 +5,5 @@ import { renderOnServer } from "../test/hydration.ts";
 const rendered = await renderOnServer("src/motion/motion.fixture.tsx");
 
 test("render reduced motion on the server", () => {
-    expect(rendered).toEqual({ MotionState: "<p _hk=00001>moving</p>" });
+    expect(rendered).toEqual({ MotionState: "<p _hk=000001>moving</p>" });
 });

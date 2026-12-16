@@ -25,6 +25,7 @@ import { Keybinding } from "@destack/object";
 import { FrameChannel, type FrameHandlers } from "./channel.ts";
 import { FrameNavigation } from "./navigation.ts";
 import type { FrameResult } from "./method.ts";
+import { type SettingPreview, useSettingPreview } from "../setting/preview.ts";
 import type {
     FrameAction,
     FrameDirection,
@@ -77,6 +78,7 @@ export class Shell {
         host: ViewHost,
         context: Pick<ViewContext, "base" | "view">,
         actions: ActionRegistry,
+        preview: SettingPreview,
         environment: Pick<BrowserEnvironment, "navigation">,
         signal: AbortSignal,
     ) {
@@ -92,7 +94,7 @@ export class Shell {
         this.keybindings = keybindings;
         this.lifecycle = lifecycle;
 
-        // answer the shell's calls: move, run actions, take focus, and follow its keybindings and lifecycle
+        // answer the shell's calls: move, run actions, take focus, follow its keybindings, lifecycle and previews
         const handlers: FrameHandlers<"frame"> = {
             "keybindings.forward": ({ keybindings: forwarded }) => void setKeybindings(forwarded),
             "navigation.entry": (entry) => this.navigation.show(entry),
@@ -112,6 +114,7 @@ export class Shell {
             },
             "focus.enter": ({ edge }) => this.#enter(edge),
             "lifecycle.set": ({ state }) => void setLifecycle(state),
+            "setting.preview": ({ values }) => preview.replace(values),
             "sync.dismiss": async ({ id }) => {
                 // dismiss through the app's sync, once it follows
                 const dismiss = await this.#dismiss.promise;
@@ -309,7 +312,7 @@ export function ShellRoot(properties: {
     const { host } = properties;
     const environment = useEnvironment();
     const context = untrack(useMount()).context;
-    const shell = new Shell(host, context, useActions(), environment, signal);
+    const shell = new Shell(host, context, useActions(), useSettingPreview(), environment, signal);
 
     // connect the app to its shell, showing it once its first render settles
     connect(shell, host, signal);

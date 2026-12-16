@@ -14,6 +14,7 @@ import { Frame } from "./frame.ts";
 import type { FramePlacement, FrameQuestion, FrameToast } from "./method.ts";
 import { MemoryNavigation } from "@destack/environment/browser";
 import { peek, Shell } from "./shell.tsx";
+import { SettingPreview } from "../setting/preview.ts";
 
 /** Where the test opens an object: in the pane beside, taking focus. */
 const BESIDE: FramePlacement = "beside";
@@ -74,10 +75,12 @@ async function connect(actions: ActionRegistry, panel: string | null = null) {
             connected.resolve(port);
         }
     };
+    const preview = new SettingPreview();
     const shell = new Shell(
         { kind: "frame", origin: "https://home.example.test", category: "main", panel },
         { base: "", view: "main" },
         actions,
+        preview,
         { navigation: new MemoryNavigation("https://tasks.example.test/main") },
         signal,
     );
@@ -135,9 +138,20 @@ async function connect(actions: ActionRegistry, panel: string | null = null) {
         traversed,
         prompted,
         toasted,
+        preview,
         isOpened: isOpened.promise,
     };
 }
+
+test("show the setting values the shell previews", async () => {
+    const { channel, preview } = await connect(new ActionRegistry());
+
+    // preview a dark appearance, then stop previewing
+    channel.notify("setting.preview", { values: { appearance: "dark" } });
+    await vi.waitFor(() => expect(preview.values()).toEqual({ appearance: "dark" }));
+    channel.notify("setting.preview", { values: {} });
+    await vi.waitFor(() => expect(preview.values()).toEqual({}));
+});
 
 test("show and dismiss the app's toasts at the shell", async () => {
     const { shell, toasted } = await connect(new ActionRegistry());
@@ -355,6 +369,7 @@ test("show a mounted panel the entry its frame kept, and the objects kept in it 
         },
         { base: "", view: "main" },
         new ActionRegistry(),
+        new SettingPreview(),
         { navigation: new MemoryNavigation("https://home.example.test/tasks") },
         closing.signal,
     );
@@ -421,6 +436,7 @@ test("connect a mounted app to its frame over a port, focus staying in its eleme
         },
         { base: "", view: "main" },
         new ActionRegistry(),
+        new SettingPreview(),
         { navigation: new MemoryNavigation("https://home.example.test/tasks") },
         closing.signal,
     );
