@@ -5,6 +5,9 @@ import type { Row } from "../table/row.ts";
 import { DatabaseError } from "../error/error.ts";
 import { Condition, Scalar } from "./condition.ts";
 
+/** Plain ASCII keys that need no JSON escaping. */
+const PLAIN_KEY = /^[A-Za-z0-9_$-]+$/u;
+
 /** The properties of a table's primary key, any property of a table whose columns are unknown. */
 type KeyProperty<Definition extends Table> =
     string extends keyof Definition[typeof TABLE]["columns"]
@@ -77,7 +80,10 @@ export const Key = {
         // write the JSON array of the table name and key values
         const definition = table[TABLE];
         const properties = definition.key;
-        let name = `[${JSON.stringify(definition.sqlName)}`;
+        const tableName = PLAIN_KEY.test(definition.sqlName)
+            ? `"${definition.sqlName}"`
+            : JSON.stringify(definition.sqlName);
+        let name = `[${tableName}`;
         for (const property of properties) {
             const value = Key.value(table, row, property);
             const column = definition.columns[property];
@@ -85,7 +91,11 @@ export const Key = {
                 value === null || column === undefined || Column.isPlain(column)
                     ? value
                     : column.definition.toJson(value);
-            name += `,${JSON.stringify(encoded)}`;
+            const written =
+                typeof encoded === "string" && PLAIN_KEY.test(encoded)
+                    ? `"${encoded}"`
+                    : JSON.stringify(encoded);
+            name += `,${written}`;
         }
 
         return `${name}]`;

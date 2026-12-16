@@ -134,7 +134,7 @@ export class Variant<Value extends JsonObject = JsonObject, Columns extends stri
         return {
             ...cleared,
             [this.keyColumn]: kind,
-            ...member.write(name, JsonValue.of(parts), row),
+            ...member.write(name, parts, row),
         };
     }
 

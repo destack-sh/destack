@@ -372,11 +372,13 @@ export class Snapshot {
         const images = await this.#since(table, sequence);
 
         // collect unchanged rows and matching images
+        if (images.size === 0) {
+            return rows.map((row) => Table.image(table, row));
+        }
         const wanted = new Set(tuples.map((tuple) => JSON.stringify(tuple)));
         const match = (row: Row) =>
             wanted.has(JSON.stringify(columns.map((column) => jsonOf(table, column, row))));
-        const kept =
-            images.size === 0 ? rows : rows.filter((row) => !images.has(Key.name(table, row)));
+        const kept = rows.filter((row) => !images.has(Key.name(table, row)));
         for (const image of images.values()) {
             if (image !== null && match(image)) {
                 kept.push(image);

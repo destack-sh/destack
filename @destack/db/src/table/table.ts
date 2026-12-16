@@ -29,7 +29,7 @@ import {
     type OpenCondition,
     type Scalar,
 } from "../query/condition.ts";
-import type { Composite, Stored } from "./composite.ts";
+import { Composite, type Stored } from "./composite.ts";
 import type { Variant } from "./variant.ts";
 import { qualify } from "./namespace.ts";
 import type { ChangeRetention } from "../log/description.ts";
@@ -971,7 +971,9 @@ export class TableDefinition<
             }
             const composite = this.composites[property];
             if (composite !== undefined) {
-                Object.assign(result, composite.write(property, JsonValue.of(value), record));
+                const compositeValue =
+                    value === null || Composite.isFlatObject(value) ? value : JsonValue.of(value);
+                Object.assign(result, composite.write(property, compositeValue, record));
             } else {
                 this.#requireUnstored(property);
                 result[property] = value;

@@ -1,4 +1,4 @@
-import { type JsonValue, nth, canonicalize, present } from "@destack/schema";
+import { JsonValue, nth, canonicalize, present } from "@destack/schema";
 import type { DatabaseConnection } from "../database/connection.ts";
 import type { Dialect } from "../dialect/dialect.ts";
 import { elementValue, jsonElements, jsonOf, Statement } from "../query/statement.ts";
@@ -168,7 +168,6 @@ export class ReadSet {
         const keyName = Key.name(table, present(after ?? before, `the row ${name} changes`));
 
         // let an update of only unlogged columns pass reads of logged images, comparing them once when asked
-        const encoded = (image: Row) => canonicalize(table[TABLE].encode(image));
         let isUnseen: boolean | undefined;
         const isSeen = (kind: ReadKind) => {
             // see every change of a row read whole
@@ -177,7 +176,10 @@ export class ReadSet {
             }
 
             // see an image read unless only unlogged columns changed
-            isUnseen ??= before !== null && after !== null && encoded(before) === encoded(after);
+            isUnseen ??=
+                before !== null &&
+                after !== null &&
+                JsonValue.equals(table[TABLE].encode(before), table[TABLE].encode(after));
 
             return !isUnseen;
         };
@@ -1423,16 +1425,20 @@ function changedColumns({ table, before, after }: RowChange): string[] {
     return changed;
 }
 
-/** Report whether one column's encoded canonical value differs between two row values. */
+/** Report whether one column's encoded value differs between two row values. */
 function isColumnChanged(
     column: Column,
     left: ColumnValue | undefined,
     right: ColumnValue | undefined,
 ): boolean {
+    // skip encoding when both sides hold the same reference or scalar
+    if (left === right) {
+        return false;
+    }
     const encodedLeft = left === undefined ? undefined : encodeValue(column, left);
     const encodedRight = right === undefined ? undefined : encodeValue(column, right);
 
-    return canonicalColumn(encodedLeft) !== canonicalColumn(encodedRight);
+    return !JsonValue.equals(encodedLeft, encodedRight);
 }
 
 /** Encode one column value as JSON, passing plain scalars through directly. */
@@ -1442,11 +1448,6 @@ function encodeValue(column: Column, value: ColumnValue): JsonValue {
             (typeof value === "string" || typeof value === "number" || typeof value === "boolean"))
         ? value
         : column.definition.toJson(value);
-}
-
-/** Write a column's value comparably: JSON canonically, scalars as they are. */
-function canonicalColumn(value: unknown): unknown {
-    return typeof value === "object" && value !== null ? canonicalize(value) : value;
 }
 
 /** Decide whether two rows have equal unique key values, comparing their canonical JSON. */

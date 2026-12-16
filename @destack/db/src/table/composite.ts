@@ -462,7 +462,41 @@ export class Composite<Value extends JsonObject = JsonObject, Columns extends st
         if (typeof value !== "object" || value === null || Array.isArray(value)) {
             throw new TypeError(`value of '${name}' is invalid: must be an object`);
         }
+        if (Composite.isFlatObject(value)) {
+            return value;
+        }
 
         return JsonValue.object(value);
+    }
+
+    /** Report whether a value is a plain object whose own fields are JSON scalars or null. */
+    static isFlatObject(value: unknown): value is JsonObject {
+        // require a plain object
+        if (typeof value !== "object" || value === null || Array.isArray(value)) {
+            return false;
+        }
+        const prototype: unknown = Object.getPrototypeOf(value);
+        if (prototype !== Object.prototype && prototype !== null) {
+            return false;
+        }
+
+        // require every own field to be a JSON scalar, null or undefined
+        for (const key in value) {
+            if (!Object.hasOwn(value, key)) {
+                continue;
+            }
+            const entry: unknown = Reflect.get(value, key);
+            if (
+                entry !== null &&
+                entry !== undefined &&
+                typeof entry !== "string" &&
+                typeof entry !== "boolean" &&
+                !(typeof entry === "number" && Number.isFinite(entry))
+            ) {
+                return false;
+            }
+        }
+
+        return true;
     }
 }

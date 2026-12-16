@@ -559,7 +559,8 @@ export function json<Value extends JsonValue>(
         nullable: true,
         toJson: (value) => value,
         fromJson: (value) => validator.parse(value),
-        encode: (value) => JSON.stringify(value),
+        encode: (value) =>
+            Array.isArray(value) && value.length === 0 ? "[]" : JSON.stringify(value),
         decode: (value, dialect) => {
             // read the stored JSON as its write validated it
             // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- stored JSON passed its write's validator
@@ -570,9 +571,16 @@ export function json<Value extends JsonValue>(
 
 /** Read a JSON column's stored value as the driver returns it: SQLite's text parsed. */
 function storedJson(value: unknown, dialect: Dialect, name: string): unknown {
-    // parse SQLite JSON text
+    // parse SQLite JSON text, skipping JSON.parse for empty arrays and objects
     if (dialect === "sqlite") {
-        const parsed: unknown = JSON.parse(stored(value, "string", name));
+        const raw = stored(value, "string", name);
+        if (raw === "[]") {
+            return [];
+        }
+        if (raw === "{}") {
+            return {};
+        }
+        const parsed: unknown = JSON.parse(raw);
 
         return parsed;
     }

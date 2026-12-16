@@ -228,7 +228,20 @@ export function latestOf(logged: number | null, logStart: number): number {
 
 /** Parse a JSON column: SQLite's text, or PostgreSQL's value its driver parsed. */
 function parseJson(value: unknown, dialect: Dialect): unknown {
-    return dialect === "sqlite" ? JSON.parse(LogColumn.text(value)) : value;
+    // parse SQLite JSON text, skipping JSON.parse for empty arrays and objects
+    if (dialect === "sqlite") {
+        const raw = LogColumn.text(value);
+        if (raw === "[]") {
+            return [];
+        }
+        if (raw === "{}") {
+            return {};
+        }
+
+        return JSON.parse(raw);
+    }
+
+    return value;
 }
 
 /** Report whether a parsed JSON value is an object. */
