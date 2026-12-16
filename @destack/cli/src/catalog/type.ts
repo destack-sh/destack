@@ -85,6 +85,9 @@ const YES_OPTION = {
 /** The method kinds the singular noun's commands run: getting one object and listing them. */
 const NOUN_KINDS = new Set(["get", "list"]);
 
+/** The method kinds editors call with edit operations, whose text people write through replace. */
+const EDITOR_KINDS = new Set(["edit", "contains"]);
+
 /** The most identifiers completion offers for a noun, one terminal screen of candidates. */
 const ID_PAGE = 50;
 
@@ -176,9 +179,9 @@ export class DiscoveryType {
         return found[0];
     }
 
-    /** Refuse a key the type cannot find: one that is no identifier of a type without keys. */
+    /** Refuse a value the type cannot find: no identifier, live number or key of it. */
     requireFindable(key: string): void {
-        if (!this.type.identifies(key) && this.type.keyed === undefined) {
+        if (!this.type.identifies(key) && this.type.identify(key) === "id") {
             throw CliError.of(
                 "USAGE_INVALID",
                 `identifier '${key}' is invalid: missing key, so give an identifier, or list them with '${this.plural}'`,
@@ -186,9 +189,9 @@ export class DiscoveryType {
         }
     }
 
-    /** Find an object's identifier by its identifier or key, refusing keys of unkeyed types. */
+    /** Find an object's identifier by a value, refusing values the type cannot find. */
     async identify(key: string, context: CommandContext): Promise<string> {
-        // take an identifier as given, and require a declared key for anything else
+        // take an identifier as given, and require a live number or key for anything else
         this.requireFindable(key);
         if (this.type.identifies(key)) {
             return key;
@@ -596,7 +599,10 @@ function arrangedView(
 function objectCommand(noun: DiscoveryType): CommandBody {
     // call the methods of the scope without an object, such as the noun's create
     const methods = Object.entries(noun.type.methods).filter(
-        ([, method]) => Method.isRouted(method) && !NOUN_KINDS.has(method.kind),
+        ([, method]) =>
+            Method.isRouted(method) &&
+            !NOUN_KINDS.has(method.kind) &&
+            !EDITOR_KINDS.has(method.kind),
     );
     const creates = methods.filter(([, method]) => method.target === "scope");
 
@@ -618,7 +624,7 @@ function objectCommand(noun: DiscoveryType): CommandBody {
         commands: Object.fromEntries([
             // list a method named create under the word new alone, taking both words
             ...creates.map(([name]): [string, Command] => [
-                name,
+                Casing.kebab(name),
                 {
                     ...methodCommand(noun, name, undefined),
                     ...(name === CREATE && added.length > 0 ? { isHidden: true } : {}),
@@ -646,7 +652,7 @@ function objectCommand(noun: DiscoveryType): CommandBody {
                         ? []
                         : [[DOWNLOAD, downloadCommand(noun, id)] satisfies [string, Command]]),
                     ...called.map(([name]): [string, Command] => [
-                        name,
+                        Casing.kebab(name),
                         methodCommand(noun, name, id),
                     ]),
                     ...onObject.map((action): [string, Command] => [
@@ -804,17 +810,29 @@ function getCommand(noun: DiscoveryType, id: string): Command {
     };
 }
 
+/** Render a title for the terminal, a plain string as it is. */
+function plain(title: Message | string): string {
+    return typeof title === "string" ? title : TERMINAL_SOURCE.render(title);
+}
+
 /** Build the command that calls one method, on an object or on the collection. */
 function methodCommand(noun: DiscoveryType, method: string, id: string | undefined): Command {
-    // describe the method by its title, else as a create or a call
+    // describe a transition by the states it leaves and enters, else the method by its title
     const title = noun.type.actionTitle(method, []) ?? noun.type.method(method).title;
     const fallback =
         noun.type.method(method).kind === "create"
             ? `New ${noun.name}`
             : `Call ${noun.name}.${method}`;
+    const transition = noun.type.transition(method);
+    const description =
+        transition !== undefined
+            ? `${TERMINAL_SOURCE.list(transition.from.map(plain), { type: "disjunction" })} → ${plain(transition.to)}`
+            : title === undefined
+              ? fallback
+              : TERMINAL_SOURCE.render(title);
 
     return {
-        description: title === undefined ? fallback : TERMINAL_SOURCE.render(title),
+        description,
         isJson: true,
         get options() {
             return {
@@ -1136,12 +1154,10 @@ async function renderResult(
     addressed: string | undefined,
     acting: ActionContext,
 ): Promise<string> {
-    // word a transition by the state it enters, and any other method by its kind
-    const entered = noun.type.entered(method);
+    // word a transition by the state it moves to, and any other method by its kind
+    const to = noun.type.transition(method)?.to;
     const word =
-        entered === undefined
-            ? RESULT_WORDS[noun.type.method(method).kind]
-            : `Moved to ${typeof entered === "string" ? entered : TERMINAL_SOURCE.render(entered)}`;
+        to === undefined ? RESULT_WORDS[noun.type.method(method).kind] : `Moved to ${plain(to)}`;
 
     // show what a method without a changed object returned
     const row = schema.jsonObject().safeParse(result);
