@@ -920,7 +920,7 @@ export class DeviceReplica<
         // tell the undo stack's listeners, then predict every call as a new mutation or composed into the latest one
         this.$undoStack.queue(id);
 
-        return this.$prediction.add<Queued<Value>>(
+        return this.$prediction.predict<Queued<Value>>(
             this.$database,
             id,
             this.$party,

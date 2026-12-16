@@ -10,6 +10,7 @@ import {
 import { type Audience, type Invalidation, Watch } from "@destack/sync/dataflow";
 import {
     AccessContext,
+    Caller,
     type Permission,
     throughRelations,
     decisionTables,
@@ -32,6 +33,7 @@ import {
 } from "@destack/db";
 import { type Snapshot, Transaction } from "@destack/db/database";
 import { canonicalize, Digest, type DigestCrypto, present } from "@destack/schema";
+import { Journal } from "../audit/journal.ts";
 import { type ObjectStorage, ObjectType } from "../object/object.ts";
 import type { Authorization } from "./authorization.ts";
 import { ObjectError } from "../error/error.ts";
@@ -59,6 +61,16 @@ export class Follower implements Audience {
     readonly #objects: ObjectTypeIndex;
     /** The caller's access, resolved again once access changes. */
     #authorization: Authorization;
+    /** Read the follower's mutation id from a commit's caller and request, absent for others. */
+    mutation(caller: string, request: string): string | undefined {
+        // expose only this caller's own requests
+        if (caller !== Caller.key(this.#caller)) {
+            return undefined;
+        }
+
+        return Journal.requestKey(request);
+    }
+
     /** The key of the caller's access inputs. */
     #key: string | undefined;
     /** The earliest time the caller's access changes by itself. */

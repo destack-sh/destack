@@ -51,6 +51,10 @@ interface Party {
     readonly listeners: Set<(outcomes: readonly sync.MutationOutcome[]) => void>;
     /** The outcomes no listener took yet, handed to the next one. */
     held: sync.MutationOutcome[];
+    /** The listeners of the party's confirmed mutation ids, for relays to forward. */
+    readonly confirmations: Set<(mutations: readonly string[]) => void>;
+    /** The confirmed mutation ids no listener took yet, handed to the next one. */
+    heldConfirmations: string[];
 }
 
 /** How a store's owner tunes its outbox and reacts to its outcomes. */
@@ -152,7 +156,7 @@ export class Outbox {
                 "destack.mutation.predict",
                 { "destack.mutation.calls": mutation.calls.length },
                 async () => {
-                    await this.prediction.add(
+                    await this.prediction.predict(
                         database,
                         mutation.id,
                         origin,
@@ -238,7 +242,12 @@ export class Outbox {
         // know a new party until it closes
         let party = this.#parties.get(origin);
         if (party === undefined) {
-            party = { listeners: new Set(), held: [] };
+            party = {
+                listeners: new Set(),
+                held: [],
+                confirmations: new Set(),
+                heldConfirmations: [],
+            };
             this.#parties.set(origin, party);
             this.#close(origin);
         }
@@ -258,6 +267,63 @@ export class Outbox {
             listening.listeners.delete(listener);
             this.#deliver(origin, unsent);
         };
+    }
+
+    /** Listen to the confirmed mutation ids for a party, until the returned stop. */
+    listenConfirmations(
+        origin: string,
+        listener: (mutations: readonly string[]) => void,
+    ): (unsent: readonly string[]) => void {
+        // know a new party until it closes
+        let party = this.#parties.get(origin);
+        if (party === undefined) {
+            party = {
+                listeners: new Set(),
+                held: [],
+                confirmations: new Set(),
+                heldConfirmations: [],
+            };
+            this.#parties.set(origin, party);
+            this.#close(origin);
+        }
+
+        // listen, handing over what arrived while none listened
+        party.confirmations.add(listener);
+        const held = party.heldConfirmations;
+        party.heldConfirmations = [];
+        if (held.length > 0) {
+            listener(held);
+        }
+
+        // stop listening, holding any unsent ids for the next listener
+        const listening = party;
+
+        return (unsent) => {
+            listening.confirmations.delete(listener);
+            if (unsent.length > 0) {
+                this.#deliverConfirmations(origin, unsent);
+            }
+        };
+    }
+
+    /** Forward confirmed mutation ids grouped by origin to listening downstream streams. */
+    confirm(origins: ReadonlyMap<string, readonly string[]>): void {
+        for (const [origin, ids] of origins) {
+            this.#deliverConfirmations(origin, ids);
+        }
+    }
+
+    /** Hand confirmed mutation ids to one listener of their party, else hold them. */
+    #deliverConfirmations(origin: string, ids: readonly string[]): void {
+        const party = this.#parties.get(origin);
+        const [listener] = party?.confirmations ?? [];
+        if (party === undefined || ids.length === 0) {
+            return;
+        } else if (listener !== undefined) {
+            listener(ids);
+        } else {
+            party.heldConfirmations.push(...ids);
+        }
     }
 
     /** Forget a party and the outcomes held for it once it closes. */
@@ -656,14 +722,10 @@ export class Outbox {
                         failures.map(({ id }) => id),
                     );
                 }
-                // settle unconfirmed mutations directly
-                if (settled.length > 0) {
-                    await this.prediction.settle(transaction, settled);
-                }
-                // otherwise replay remaining predictions after rejections
-                else if (failures.length > 0) {
-                    await transaction.log.asReplica(() => this.prediction.revert(transaction));
-                    await this.prediction.replay(transaction);
+                // rebase remaining predictions and drop unfollowed settled mutations in one pass
+                if (settled.length > 0 || failures.length > 0) {
+                    const rebaseOptions = settled.length === 0 ? {} : { drop: settled };
+                    await this.prediction.rebase(transaction, async () => {}, rebaseOptions);
                 }
 
                 return { settled, failures };
@@ -706,10 +768,9 @@ export class Outbox {
                 await this.prediction.reject(transaction, id, error);
             }
 
-            // drop what they left, and predict the rest again
+            // drop what they left, and rebase remaining predictions
             await this.#options.rejected?.(transaction, ids);
-            await transaction.log.asReplica(() => this.prediction.revert(transaction));
-            await this.prediction.replay(transaction);
+            await this.prediction.rebase(transaction, async () => {});
         });
 
         // publish the rejections no waiter here takes to the parties that queued them

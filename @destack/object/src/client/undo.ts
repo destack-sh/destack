@@ -534,7 +534,7 @@ export class UndoStack {
         to: "done" | "undone",
         mutationId: string,
     ): Promise<void> {
-        await this.client.$prediction.add(
+        await this.client.$prediction.predict(
             this.client.$database,
             mutationId,
             this.client.$party,

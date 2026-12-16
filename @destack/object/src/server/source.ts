@@ -1419,9 +1419,10 @@ export class ObjectSource {
                 ? this.replicate(request, after, follower, signal, demand?.take)
                 : this.#own(subscription, replica, signal, demand?.take);
 
-        // relay the events the store's followed replicas bring, and the outcomes of the follower's queued mutations, between the pages
+        // relay the events the store's followed replicas bring, and the outcomes and confirmations of queued mutations
         const arrivals: sync.Broadcast[] = [];
         const outcomes: sync.MutationOutcome[] = [];
+        const confirmations: string[] = [];
         let arrived = Promise.withResolvers<void>();
         const stop = this.store.relay((broadcasts) => {
             arrivals.push(...broadcasts);
@@ -1433,6 +1434,13 @@ export class ObjectSource {
                 : this.store.outbox?.listen(origin, (ended) => {
                       outcomes.push(...ended);
                       arrived.resolve();
+                  });
+        const stopConfirmations =
+            origin === undefined
+                ? undefined
+                : this.store.outbox?.listenConfirmations(origin, (confirmed) => {
+                      // buffer relayed confirmations to ride on the next data page with their rows
+                      confirmations.push(...confirmed);
                   });
         const iterator = pages[Symbol.asyncIterator]();
         let next = Promise.allSettled([iterator.next()]);
@@ -1456,11 +1464,15 @@ export class ObjectSource {
                             : scopes;
                     const broadcasts = [...(won.value.broadcasts ?? []), ...arrivals.splice(0)];
                     const ended = outcomes.splice(0);
+                    const mutations = [
+                        ...new Set([...(won.value.mutations ?? []), ...confirmations.splice(0)]),
+                    ];
                     yield {
                         ...won.value,
                         ...scopes,
                         ...(broadcasts.length === 0 ? {} : { broadcasts }),
                         ...(ended.length === 0 ? {} : { outcomes: ended }),
+                        ...(mutations.length === 0 ? {} : { mutations }),
                     };
                 }
                 // send the arrived events once the follower has a position
@@ -1482,6 +1494,7 @@ export class ObjectSource {
             }
         } finally {
             stopOutcomes?.(outcomes.splice(0));
+            stopConfirmations?.(confirmations.splice(0));
             stop();
 
             // settle the page read ahead

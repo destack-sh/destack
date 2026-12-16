@@ -694,9 +694,9 @@ export class ObjectSink {
         const publication = this.store.source.publication(request.subscription);
         const { audience } = publication;
 
-        // rebase the outbox's predictions onto the pages of a replica of the store's queries
-        const isQueries = publication === this.store.source.queriesPublication;
-        const prediction = isQueries ? this.store.outbox?.prediction : undefined;
+        // confirm or rebase the outbox's predictions on every replica, forwarding relay confirmations
+        const outbox = this.store.outbox;
+        const prediction = outbox?.prediction;
         const { synced } = following;
         try {
             // follow the replica until stopped
@@ -719,6 +719,12 @@ export class ObjectSink {
                     network: this.store.environment.network,
                     received: (page) => this.store.receive(page),
                     ...(prediction === undefined ? {} : { prediction }),
+                    ...(outbox === undefined
+                        ? {}
+                        : {
+                              confirmed: (origins: ReadonlyMap<string, readonly string[]>) =>
+                                  outbox.confirm(origins),
+                          }),
                 },
             );
             await Promise.all([

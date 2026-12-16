@@ -332,6 +332,16 @@ export class Journal {
         return schema.array(ReplayEntry).parse(results ?? []);
     }
 
+    /** Parse the request identifier from a recorded request key, absent when malformed. */
+    static requestKey(request: string): string | undefined {
+        // parse the canonical [scope, requestId] pair recorded on begin entries
+        const parsed = schema
+            .tuple([schema.string(), schema.string()])
+            .safeParse(JSON.parse(request));
+
+        return parsed.success ? parsed.data[1] : undefined;
+    }
+
     /** Key a request among its caller's by its scope and identifier's key. */
     static #request(request: Pick<RequestIdentity, "scope" | "requestId">): string {
         return canonicalize([request.scope, RequestId.key(request.requestId)]);
