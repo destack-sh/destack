@@ -240,6 +240,8 @@ export type ActionResult = ActionChange &
               readonly run: ActionRun;
               /** Whether the place it ran at left the page, so the person no longer sees it. */
               readonly isHidden: boolean;
+              /** The object the person goes on to, made by their own unasked creation. */
+              readonly next: ObjectReference | null;
           }
     );
 
@@ -297,6 +299,8 @@ export class ActionRegistry {
     #prompts: readonly ActionPrompt[] = [];
     /** The parts of the page reporting failures to the person, the latest last. */
     #reports: readonly ActionReport[] = [];
+    /** The questions the registry's runs wait on, which make the runs started meanwhile nested. */
+    #questions = 0;
     /** Read the person's shortcuts by binding, null for an unbound one. */
     #shortcuts: Accessor<Readonly<Record<KeybindingKey, Shortcut | null>>>;
     /** Read whether the person offers the package's actions. */
@@ -1294,7 +1298,7 @@ export class ActionRegistry {
     }
 
     /** Answer a question through the page's latest prompt, refusing without a part that prompts. */
-    answer(question: ActionQuestion): Promise<ActionAnswer | undefined> {
+    async answer(question: ActionQuestion): Promise<ActionAnswer | undefined> {
         // prompt through the latest part
         const [missing] = question.asked;
         const prompt = this.#prompts.at(-1);
@@ -1307,7 +1311,13 @@ export class ActionRegistry {
             );
         }
 
-        return prompt(question);
+        // count the question open while it waits, so runs started inside it are nested
+        this.#questions += 1;
+        try {
+            return await prompt(question);
+        } finally {
+            this.#questions -= 1;
+        }
     }
 
     /** Answer a frame's question where the person last was, null once they cancel. */
@@ -1748,18 +1758,20 @@ export class ActionRegistry {
         const isStarting = asked.some((input) => input.objects?.initial !== undefined);
         const initial = isStarting ? await this.#initial(action, element, asked) : {};
         const values = { ...initial, ...first.values };
-        const answer =
+        const isAsked =
             (asking === "missing" && asked.length > 0) ||
             asking === "again" ||
-            call?.isDestructive === true
-                ? await this.answer({
-                      action,
-                      values,
-                      asked,
-                      element,
-                      isAgain: asking === "again",
-                  })
-                : { values: {}, again: null };
+            call?.isDestructive === true;
+        const isNested = this.#questions > 0;
+        const answer = isAsked
+            ? await this.answer({
+                  action,
+                  values,
+                  asked,
+                  element,
+                  isAgain: asking === "again",
+              })
+            : { values: {}, again: null };
         if (answer === undefined) {
             return undefined;
         }
@@ -1786,8 +1798,10 @@ export class ActionRegistry {
                     change,
                 );
 
-                // tell the person what it did, once predicted
-                void this.#succeed(change, run).catch((error: unknown) =>
+                // tell the person what it did, and the one object their own unasked creation made
+                const [made, ...others] = called.created(results);
+                const next = isAsked || isNested || others.length > 0 ? null : (made ?? null);
+                void this.#succeed(change, run, next).catch((error: unknown) =>
                     globalThis.reportError(error),
                 );
             }
@@ -2005,11 +2019,21 @@ export class ActionRegistry {
     }
 
     /** Tell the person a call succeeded, and again once its place leaves while it is the newest. */
-    async #succeed(change: ActionChange, run: ActionRun): Promise<void> {
+    async #succeed(
+        change: ActionChange,
+        run: ActionRun,
+        next: ObjectReference | null,
+    ): Promise<void> {
         // tell the change on the frame showing it, hidden where its place already left
         await this.#environment?.display.frame();
         const report = (isHidden: boolean): void =>
-            this.#reports.at(-1)?.({ ...change, kind: "succeeded", run, isHidden });
+            this.#reports.at(-1)?.({
+                ...change,
+                kind: "succeeded",
+                run,
+                isHidden,
+                next,
+            });
         const at = run.place;
         const isShown = at?.isConnected === true;
         report(at !== null && !isShown);
