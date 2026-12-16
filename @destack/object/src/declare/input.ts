@@ -198,7 +198,9 @@ export class ActionInput {
 
     /** Read what people call the input: its label, else its name. */
     title(localization: Localization): string {
-        return this.label === undefined ? this.name : localization.render(this.label);
+        return this.label === undefined
+            ? this.name
+            : localization.capitalize(localization.render(this.label));
     }
 
     /** Read a non-object value the input takes as a choice, titled in a locale. */

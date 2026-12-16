@@ -176,7 +176,7 @@ export const ObjectAppearance = {
         }
         // read a plain number, without a prefix or a key, after its type's name
         else if (type.numbering !== undefined && !type.isIdentified && typeof number === "number") {
-            const name = localization.render(type.title);
+            const name = localization.capitalize(localization.render(type.title));
 
             return `${name} ${number}`;
         }
