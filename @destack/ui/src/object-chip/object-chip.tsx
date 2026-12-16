@@ -20,7 +20,7 @@ import {
     useLocale,
     useObject,
 } from "@destack/view";
-import { useChoice } from "../avatar/index.ts";
+import { ObjectAvatar, useChoice } from "../avatar/index.ts";
 import { ChoiceIcon } from "../choice-icon/index.ts";
 import { type ElementProperties } from "../render/index.ts";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "../hover-card/index.ts";
@@ -67,6 +67,10 @@ const styles = style.create({
     icon: {
         alignSelf: "center",
         display: "inline-flex",
+    },
+    // space a filled disc from the title as far as a glyph's own margin spaces an icon
+    avatar: {
+        marginInlineEnd: `calc(${space[1]} / 2)`,
     },
     title: {
         overflow: "hidden",
@@ -218,6 +222,17 @@ export function ObjectChipIcon(): JSX.Element {
                 </span>
             )}
         </Show>
+    );
+}
+
+/** Render an object chip's object as an icon-sized avatar: its icon, else its initials. */
+export function ObjectChipAvatar(): JSX.Element {
+    const chip = useObjectChip();
+
+    return (
+        <span data-slot="object-chip-avatar" {...style.attrs(styles.icon, styles.avatar)}>
+            <ObjectAvatar reference={chip.reference} size="xs" />
+        </span>
     );
 }
 
