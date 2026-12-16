@@ -245,17 +245,27 @@ export class UniverseOrigin {
         return this.url(MachineOrigin.format(machineId, this.domains.machine));
     }
 
-    /** Write the URL an installation origin answers at, a loopback machine's below its own port. */
+    /** Write the URL an installation origin answers at on a machine. */
     installation(origin: InstallationOrigin, machine: string): string {
+        return this.#at((domain) => InstallationOrigin.format(origin, domain), machine);
+    }
+
+    /** Write the URL a space origin answers at on a machine. */
+    space(origin: SpaceOrigin, machine: string): string {
+        return this.#at((domain) => SpaceOrigin.format(origin, domain), machine);
+    }
+
+    /** Write the URL a hostname answers at, a loopback machine's below its own port. */
+    #at(hostname: (domain: string) => string, machine: string): string {
         // keep a loopback machine's port below the loopback domain
         const url = new URL(machine);
         if (url.hostname === LOOPBACK_DOMAIN || HostAddress.isLoopback(url.hostname)) {
-            url.hostname = InstallationOrigin.format(origin, LOOPBACK_DOMAIN);
+            url.hostname = hostname(LOOPBACK_DOMAIN);
 
             return url.origin;
         }
 
-        return this.url(InstallationOrigin.format(origin, this.domains.space));
+        return this.url(hostname(this.domains.space));
     }
 
     /** Write the universe's address as JSON. */
@@ -388,12 +398,8 @@ export const InstallationOrigin = {
         const space = readSpace(before === undefined ? after : names);
         const [name, branch, ...rest] = before?.split(NAME_SEPARATOR_PATTERN) ?? [];
 
-        // read a label without an installation's name as its space's Home
-        if (before === undefined && space === undefined) {
-            return readFront(names);
-        }
-        // refuse a branch's label without a space
-        else if (space === undefined) {
+        // refuse a label without a space
+        if (space === undefined) {
             return undefined;
         }
         // read the name of the space itself
@@ -432,7 +438,7 @@ export const InstallationOrigin = {
 
     /** Read the installation origin of a request under a domain. */
     of(request: Request, domain: string): InstallationOrigin | undefined {
-        return InstallationOrigin.parse(askedHostname(request), domain);
+        return InstallationOrigin.parse(Forwarded.hostname(request), domain);
     },
 
     /** Report whether two origins are installations of one space, on one domain and port. */
@@ -440,8 +446,8 @@ export const InstallationOrigin = {
         // read each origin's installation and the domain after its first label
         const [leftLabel = "", ...leftDomain] = left.hostname.split(".");
         const [rightLabel = "", ...rightDomain] = right.hostname.split(".");
-        const first = InstallationOrigin.parse(leftLabel);
-        const second = InstallationOrigin.parse(rightLabel);
+        const first = SpaceOrigin.read(leftLabel);
+        const second = SpaceOrigin.read(rightLabel);
 
         // compare the space, handle and branch, and where both are served
         return (
@@ -458,18 +464,14 @@ export const InstallationOrigin = {
 
     /** Write the origin of another installation of a URL's space, on its domain and port. */
     sibling(url: URL, name: string): string {
-        // read the URL's installation
+        // read the URL's space
         const [label = "", ...domain] = url.hostname.split(".");
-        const origin = present(
-            InstallationOrigin.parse(label),
-            `the installation of '${url.host}'`,
+        const { space, handle, branch } = present(
+            SpaceOrigin.read(label),
+            `the space of '${url.host}'`,
         );
-        if (origin.digest !== undefined) {
-            throw new TypeError(`origin '${url.host}' is invalid: its branch is a digest`);
-        }
 
         // write the other installation's label in its place
-        const { space, handle, branch } = origin;
         const sibling = new URL(url.origin);
         const formatted = InstallationOrigin.format({
             space,
@@ -487,9 +489,9 @@ export const InstallationOrigin = {
 export const SpaceOrigin = {
     /** Read the space origin of a hostname under a domain, or of a bare one without it. */
     parse(hostname: string, domain?: string): SpaceOrigin | undefined {
-        // split the label at its branch separator and read its space and handle
+        // read the space
         const { before, names } = splitLabel(hostname, domain);
-        const space = readSpace(names);
+        const space = readSpace(names) ?? readHandle(names);
         if (space === undefined) {
             return undefined;
         }
@@ -502,13 +504,65 @@ export const SpaceOrigin = {
             : undefined;
     },
 
+    /** Read the space of a space or an installation origin under a domain. */
+    read(hostname: string, domain?: string): SpaceOrigin | undefined {
+        // read a space origin as it is
+        const space = SpaceOrigin.parse(hostname, domain);
+        if (space !== undefined) {
+            return space;
+        }
+
+        // refuse a hostname of neither
+        const installation = InstallationOrigin.parse(hostname, domain);
+        if (installation === undefined) {
+            return undefined;
+        }
+
+        // read an installation's space and branch
+        const branch = installation.branch ?? installation.digest;
+        const { space: name, handle } = installation;
+
+        return { space: name, handle, ...(branch === undefined ? {} : { branch }) };
+    },
+
+    /** Write the origin of a URL's space, on its domain and port. */
+    sibling(url: URL): string {
+        // read the URL's space
+        const [label = "", ...domain] = url.hostname.split(".");
+        const space = present(SpaceOrigin.read(label), `the space of '${url.host}'`);
+
+        // write the space's label in its place
+        const sibling = new URL(url.origin);
+        sibling.hostname = [SpaceOrigin.format(space), ...domain].join(".");
+
+        return sibling.origin;
+    },
+
+    /** Read the installation serving a space origin: the space's Home. */
+    installation(origin: SpaceOrigin): InstallationOrigin {
+        return { ...origin, name: HOME_INSTALLATION };
+    },
+
+    /** Read the space of a request's space or installation origin under a domain. */
+    of(request: Request, domain: string): SpaceOrigin | undefined {
+        return SpaceOrigin.read(Forwarded.hostname(request), domain);
+    },
+
     /** Write the hostname a space origin answers at under a domain. */
     format(origin: SpaceOrigin, domain?: string): string {
-        // write the label of the space itself or a branch
-        const label =
-            origin.branch === undefined
-                ? `${origin.space}${NAME_SEPARATOR}${origin.handle}`
-                : branchedLabel(origin.branch, origin);
+        // write a branch's label
+        let label: string;
+        if (origin.branch !== undefined) {
+            label = branchedLabel(origin.branch, origin);
+        }
+        // write the home space's label
+        else if (origin.space === HOME_SPACE) {
+            label = origin.handle;
+        }
+        // write another space's label
+        else {
+            label = `${origin.space}${NAME_SEPARATOR}${origin.handle}`;
+        }
 
         return domain === undefined ? label : `${label}.${domain}`;
     },
@@ -533,29 +587,17 @@ export const S3Origin = {
 
     /** Read the space of a request's S3 origin under a domain, the forwarded host first. */
     of(request: Request, domain: string): Identifier<"space"> | undefined {
-        return S3Origin.parse(askedHostname(request), domain);
+        return S3Origin.parse(Forwarded.hostname(request), domain);
     },
 };
 
-/** Read the host name a request's client asked for, without its port. */
-function askedHostname(request: Request): string {
-    return new URL(`http://${Forwarded.host(request)}`).hostname;
-}
-
-/** Write an installation's label, leaving out the defaults: Home, then the home space. */
+/** Write an installation's label. */
 function installationLabel(origin: {
     readonly name: string;
     readonly space: string;
     readonly handle: string;
 }): string {
-    // leave out the home installation's name, then the home space's
-    if (origin.name !== HOME_INSTALLATION) {
-        return [origin.name, origin.space, origin.handle].join(NAME_SEPARATOR);
-    } else if (origin.space !== HOME_SPACE) {
-        return [origin.space, origin.handle].join(NAME_SEPARATOR);
-    } else {
-        return origin.handle;
-    }
+    return [origin.name, origin.space, origin.handle].join(NAME_SEPARATOR);
 }
 
 /** Write a branch's label. */
@@ -567,22 +609,14 @@ function branchedLabel(before: string, origin: SpaceOrigin): string {
     return readable.length <= LABEL_LENGTH ? readable : `${labelDigest(before)}${after}`;
 }
 
-/** Read a space's Home from a label's names: a space and handle, or a handle for its home space. */
-function readFront(names: readonly string[]): InstallationOrigin | undefined {
-    // read a space and handle, else a handle alone
-    const [first, second, ...rest] = names;
-    const space = readSpace(names);
+/** Read the home space of a handle. */
+function readHandle(names: readonly string[]): Pick<SpaceOrigin, "space" | "handle"> | undefined {
+    // read one valid handle
+    const [handle, ...rest] = names;
     const isHandle =
-        first !== undefined && second === undefined && AccountHandle.safeParse(first).success;
-    if (rest.length > 0) {
-        return undefined;
-    } else if (space !== undefined) {
-        return { name: HOME_INSTALLATION, ...space };
-    } else if (isHandle) {
-        return { name: HOME_INSTALLATION, space: HOME_SPACE, handle: first };
-    } else {
-        return undefined;
-    }
+        handle !== undefined && rest.length === 0 && AccountHandle.safeParse(handle).success;
+
+    return isHandle ? { space: HOME_SPACE, handle } : undefined;
 }
 
 /** Match a segment other than a word as RE2 can: longer, shorter, or differing at a character. */

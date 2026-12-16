@@ -34,6 +34,7 @@ test("write name URLs", () => {
         site: "site.localhost",
     });
     const home = { name: "home", space: "home", handle: "ada" };
+    const space = { space: "home", handle: "ada" };
 
     expect({
         issuer: [UNIVERSE.issuer, local.issuer],
@@ -43,6 +44,10 @@ test("write name URLs", () => {
             UNIVERSE.installation(home, "https://eu-central--platform.destack.computer"),
             local.installation(home, "http://macbook--ada.computer.localhost:4100"),
             local.installation(home, "http://127.0.0.1:4101"),
+        ],
+        space: [
+            UNIVERSE.space(space, "https://eu-central--platform.destack.computer"),
+            local.space(space, "http://127.0.0.1:4101"),
         ],
         serves: [
             local.serves("http://destack.localhost:4100/oauth/oauth2/token"),
@@ -61,10 +66,11 @@ test("write name URLs", () => {
             "http://machine-01a0f4c2-c400-7425-abe7-d5f2cb80c824.computer.localhost:4100",
         ],
         installation: [
-            "https://ada.destack.space",
-            "http://ada.space.localhost:4100",
-            "http://ada.space.localhost:4101",
+            "https://home--home--ada.destack.space",
+            "http://home--home--ada.space.localhost:4100",
+            "http://home--home--ada.space.localhost:4101",
         ],
+        space: ["https://ada.destack.space", "http://ada.space.localhost:4101"],
         serves: ["issuer", "link", "npm", "schema", undefined, undefined],
         json: local,
     });
@@ -177,8 +183,8 @@ test("roundtrip view and branch origins", () => {
         { name: "notes", space: "personal", handle: "florian" },
         { name: "notes", branch: "feature-x", space: "personal", handle: "florian" },
         { name: "notes", space: "personal", handle: "florian" },
-        { name: "home", space: "personal", handle: "florian" },
-        { name: "home", space: "home", handle: "florian" },
+        undefined,
+        undefined,
         undefined,
         undefined,
         undefined,
@@ -186,21 +192,18 @@ test("roundtrip view and branch origins", () => {
         undefined,
     ]);
 
-    // write back the hostnames the origins were read from, a space's Home and the home space's left out
+    // write back the hostnames the origins were read from
     const branched = present(origins[1], "the branch's origin");
     const local = present(origins[2], "the local origin");
-    const front = present(origins[3], "the space's front");
-    const home = present(origins[4], "the home space's front");
+    const home = { name: "home", space: "home", handle: "florian" };
     expect([
         InstallationOrigin.format(branched, "destack.space"),
         InstallationOrigin.format(local, "localhost"),
-        InstallationOrigin.format(front, "destack.space"),
         InstallationOrigin.format(home, "destack.space"),
     ]).toEqual([
         "notes--feature-x---personal--florian.destack.space",
         "notes--personal--florian.localhost",
-        "personal--florian.destack.space",
-        "florian.destack.space",
+        "home--home--florian.destack.space",
     ]);
 });
 
@@ -210,7 +213,10 @@ test("write installation origin URLs", () => {
     expect([
         UNIVERSE.installation(origin, "http://127.0.0.1:4102"),
         UNIVERSE.installation(origin, "https://eu-central--platform.destack.computer"),
-    ]).toEqual(["http://ada.space.localhost:4102", "https://ada.destack.space"]);
+    ]).toEqual([
+        "http://home--home--ada.space.localhost:4102",
+        "https://home--home--ada.destack.space",
+    ]);
 });
 
 test("roundtrip S3 origins", () => {
@@ -251,6 +257,7 @@ test("roundtrip space and branch origins", () => {
     const origins = [
         "personal--florian.destack.space",
         "feature-x---personal--florian.destack.space",
+        "florian.destack.space",
         "notes--personal--florian.destack.space",
         "feature-x---.florian.destack.space",
         "Personal--florian.destack.space",
@@ -259,6 +266,7 @@ test("roundtrip space and branch origins", () => {
     expect(origins).toEqual([
         { space: "personal", handle: "florian" },
         { branch: "feature-x", space: "personal", handle: "florian" },
+        { space: "home", handle: "florian" },
         undefined,
         undefined,
         undefined,
@@ -270,7 +278,11 @@ test("roundtrip space and branch origins", () => {
         origins.flatMap((origin) =>
             origin === undefined ? [] : [SpaceOrigin.format(origin, DOMAINS.space)],
         ),
-    ).toEqual(["personal--florian.destack.space", "feature-x---personal--florian.destack.space"]);
+    ).toEqual([
+        "personal--florian.destack.space",
+        "feature-x---personal--florian.destack.space",
+        "florian.destack.space",
+    ]);
 });
 
 test("fit names in one label", () => {

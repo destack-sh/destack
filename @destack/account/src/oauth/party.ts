@@ -9,6 +9,7 @@ import { client, DEVICE_CLIENT_NAME } from "../object/client.ts";
 import { OAUTH_SCOPES, type Application, application } from "../object/application.ts";
 import {
     InstallationOrigin,
+    SpaceOrigin,
     LOOPBACK_DOMAIN,
     SpaceAddress,
     type UniverseOrigin,
@@ -418,17 +419,26 @@ export class OAuthClient {
             return undefined;
         }
 
-        // read a name below the spaces' domain, else one on a loopback machine
-        const named =
-            universe.url(url.hostname) === clientId
-                ? InstallationOrigin.parse(url.hostname, universe.domains.space)
-                : undefined;
-        const loopback =
-            url.protocol === "http:"
-                ? InstallationOrigin.parse(url.hostname, LOOPBACK_DOMAIN)
-                : undefined;
+        // read a name below the spaces' domain
+        let domain: string;
+        if (universe.url(url.hostname) === clientId) {
+            domain = universe.domains.space;
+        }
+        // read a name on a loopback machine
+        else if (url.protocol === "http:") {
+            domain = LOOPBACK_DOMAIN;
+        }
+        // refuse any other origin
+        else {
+            return undefined;
+        }
 
-        return named ?? loopback;
+        // read the Home of a space origin, else an installation
+        const space = SpaceOrigin.parse(url.hostname, domain);
+
+        return space === undefined
+            ? InstallationOrigin.parse(url.hostname, domain)
+            : SpaceOrigin.installation(space);
     }
 }
 

@@ -9,7 +9,7 @@ import { HOME_LOCATION_PATH } from "../authentication/path.ts";
 import { HomeLocation } from "../authentication/request.ts";
 import { AccountError } from "../error/error.ts";
 import { refusing } from "./refusal.ts";
-import { account, Account, HOME_INSTALLATION, HOME_SPACE } from "../object/account.ts";
+import { account, Account, HOME_SPACE } from "../object/account.ts";
 
 /** Locate a person's Home: where it answers in their personal account's home space. */
 export const HomeLocator = {
@@ -28,12 +28,12 @@ export const HomeLocator = {
             return { status: "starting" };
         }
 
-        // address Home's installation origin in the home space of the person's account
+        // address the origin of the person's home space
         const owner = await snapshot.read(account.table).findFirst({ where: { id: accountId } });
         const handle = present(owner, `the account of ${userId}`).handle;
-        const origin = { name: HOME_INSTALLATION, space: HOME_SPACE, handle };
+        const origin = { space: HOME_SPACE, handle };
 
-        return { status: "serving", url: `${universe.installation(origin, located.url)}/` };
+        return { status: "serving", url: `${universe.space(origin, located.url)}/` };
     },
 
     /** Serve where the signed-in person's Home answers, sending a page load straight there. */
