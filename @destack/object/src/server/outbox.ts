@@ -451,11 +451,9 @@ export class Outbox {
 
             // push the leading mutations of one home, a branch's edits as one push to the branch
             const { home, mutations } = this.#leading(pending.map((entry) => this.#pushed(entry)));
-            const written = new Map(
-                pending.map((entry) => [
-                    entry.id,
-                    entry.calls.map((call) => this.#type(call).table),
-                ]),
+            const written = await this.prediction.layerTables(
+                database,
+                pending.map((entry) => entry.id),
             );
             const edits = new Set(
                 pending.flatMap((entry) => (entry.branch === undefined ? [] : [entry.id])),
@@ -667,7 +665,7 @@ export class Outbox {
         edits: ReadonlySet<string>,
         pushed: {
             readonly home: string;
-            readonly written: ReadonlyMap<string, readonly Table[]>;
+            readonly written: ReadonlyMap<string, readonly string[]>;
             readonly origins: ReadonlyMap<string, string>;
         },
     ): Promise<void> {
@@ -691,9 +689,12 @@ export class Outbox {
 
         // classify the outcomes
         const { database } = this.#store;
-        const followed = await this.#store.sink.tables(pushed.home);
+        const followed = new Set(
+            [...(await this.#store.sink.tables(pushed.home))].map((table) => table[TABLE].sqlName),
+        );
+        // read a mutation a page already confirmed, its layer gone, as following nothing
         const isFollowed = (id: string) =>
-            found(pushed.written, id).some((table) => followed.has(table));
+            (pushed.written.get(id) ?? []).some((table) => followed.has(table));
         const needsTransaction =
             outcomes.some(({ id, outcome }) => "error" in outcome || !isFollowed(id)) ||
             queued.some((id) => !isFollowed(id));
@@ -708,8 +709,7 @@ export class Outbox {
             for (const { id, outcome } of outcomes) {
                 if ("value" in outcome) {
                     const position = outcome.watermark ?? watermark;
-                    const tables = found(pushed.written, id).map((table) => table[TABLE].sqlName);
-                    if (await this.prediction.acknowledge(database, id, position, tables)) {
+                    if (await this.prediction.acknowledge(database, id, position)) {
                         settled.push(id);
                     }
                     if (this.#waiting.has(id)) {
@@ -741,12 +741,7 @@ export class Outbox {
                     ) => {
                         // acknowledge when a replica will confirm the mutation
                         if (isFollowed(id)) {
-                            const tables = found(pushed.written, id).map(
-                                (table) => table[TABLE].sqlName,
-                            );
-                            if (
-                                await this.prediction.acknowledge(transaction, id, position, tables)
-                            ) {
+                            if (await this.prediction.acknowledge(transaction, id, position)) {
                                 settled.push(id);
                             }
                         }
