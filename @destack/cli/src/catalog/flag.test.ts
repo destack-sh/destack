@@ -2,7 +2,18 @@ import { space } from "@destack/account/object";
 import { expect, test, refusal } from "@destack/test";
 import { principal, relation, union } from "@destack/access";
 import { Filter } from "@destack/db";
-import { defineObject, field, nested } from "@destack/object";
+import {
+    defineObject,
+    field,
+    nested,
+    orderable,
+    presentable,
+    RICH_TEXT,
+    template,
+    templated,
+} from "@destack/object";
+import { Mention } from "@destack/object/markdown";
+import { Subject } from "@destack/sync";
 import { schema } from "@destack/schema";
 import { FlagSet } from "./flag.ts";
 import { argument, plural, t } from "@destack/locale";
@@ -43,6 +54,19 @@ const card = defineObject(
         title: t`${plural(argument("count"), { one: "card", other: "cards" })}`,
         scope: space,
         fields: { title: field.string(), owner: field.subject().optional() },
+        access: { permissions: { read: relation("owner"), write: relation("owner") } },
+    },
+    (method) => ({ create: method.create() }),
+);
+
+/** A note with rich text, which a flag takes as Markdown. */
+const note = defineObject(
+    {
+        name: "note",
+        plural: "notes",
+        title: t`${plural(argument("count"), { one: "note", other: "notes" })}`,
+        scope: space,
+        fields: { title: field.string(), body: field.text(RICH_TEXT) },
         access: { permissions: { read: relation("owner"), write: relation("owner") } },
     },
     (method) => ({ create: method.create() }),
@@ -89,13 +113,108 @@ function day(month: number, date: number): number {
     return Date.UTC(2026, month - 1, date);
 }
 
+test("describe a choice flag by its titles", () => {
+    // rank tickets by number and move them through titled states
+    const ticket = defineObject(
+        {
+            name: "ticket",
+            plural: "tickets",
+            title: t`${plural(argument("count"), { one: "ticket", other: "tickets" })}`,
+            scope: space,
+            fields: {
+                rank: field
+                    .integer({
+                        0: { title: t`No rank` },
+                        1: { title: t`Urgent` },
+                        2: { title: t`2 points` },
+                        3: { title: t`P3` },
+                    })
+                    .labeled(t`Rank`),
+                status: field
+                    .state({
+                        initial: "todo",
+                        final: ["done"],
+                        states: { todo: { title: t`To do` }, done: { title: t`Done` } },
+                        transitions: {
+                            finish: { from: ["todo"], to: "done", permission: "write" },
+                        },
+                    })
+                    .labeled(t`Status`),
+            },
+            access: { permissions: { read: relation("owner"), write: relation("owner") } },
+        },
+        (method) => ({ create: method.create() }),
+    );
+    const { rank, status } = FlagSet.input(ticket, "create").options();
+
+    expect([rank?.description, status?.description]).toEqual([
+        "Rank: 0 (No rank), 1 (Urgent), 2 (2 points), 3 (P3)",
+        "Status: todo (To do), done",
+    ]);
+});
+
+test("take a replacement's texts as Markdown flags", () => {
+    // write a journal's body and summary whole, one call each
+    const journal = defineObject(
+        {
+            name: "journal",
+            plural: "journals",
+            title: t`${plural(argument("count"), { one: "journal", other: "journals" })}`,
+            scope: space,
+            fields: {
+                title: field.string(),
+                body: field.text(RICH_TEXT).labeled(t`Body`),
+                summary: field.text().labeled(t`Summary`),
+            },
+            access: { permissions: { read: relation("owner"), write: relation("owner") } },
+        },
+        (method) => ({ create: method.create(), update: method.update() }),
+    );
+    const options = FlagSet.input(journal, "replace").options();
+
+    expect(Object.entries(options).map(([name, option]) => [name, option.description])).toEqual([
+        ["body", "Body: Markdown, mentions as @TASK-1, @handle or an identifier"],
+        ["summary", "Summary: Markdown, mentions as @TASK-1, @handle or an identifier"],
+    ]);
+});
+
+test("take a cover image from a file beside its focus", () => {
+    // present a board with a cover, an image within limits
+    const board = defineObject(
+        {
+            name: "board",
+            plural: "boards",
+            title: t`${plural(argument("count"), { one: "board", other: "boards" })}`,
+            scope: space,
+            fields: { title: field.string() },
+            access: { permissions: { read: relation("owner"), write: relation("owner") } },
+            traits: [presentable({ cover: { accept: ["image/*"], size: 2048 } })],
+        },
+        (method) => ({ create: method.create(), update: method.update() }),
+    );
+    const flags = FlagSet.input(board, "update");
+    const sent = new Map(
+        flags.files({ "cover-file": "cover.png" }).map(({ flag, path }) => [flag, { name: path }]),
+    );
+
+    // read the image at its place in the cover, beside the focus
+    expect([
+        Object.keys(flags.options()),
+        flags.write(flags.input({ "cover-focus": "0.25" }, {}, {}), sent),
+    ]).toEqual([
+        ["revision", "title", "cover-file", "cover-focus"],
+        { cover: { file: { name: "cover.png" }, focus: 0.25 } },
+    ]);
+});
+
 test("filter lists by flags", () => {
     const flags = FlagSet.rows(task);
     const filter = flags.filter("user-1", NOW, "UTC");
 
-    // offer enumerations as choices and read references by their relation
+    // offer the fields a person sees, enumerations as choices and references by their relation
     const options = flags.options();
-    expect([options["priority"], options["assignee"]]).toEqual([
+    expect([Object.keys(options), options["priority"], options["assignee"]]).toEqual([
+        ["title", "due", "start", "priority", "status", "assignee"],
         {
             type: "string",
             description: "The priority: low, normal, high",
@@ -232,6 +351,50 @@ test("take a subject flag", async () => {
     });
 });
 
+test("take a text flag as Markdown with linked and typed mentions", async () => {
+    const flags = FlagSet.input(note, "create");
+    const filter = flags.filter("user-1", NOW, "UTC");
+
+    // read a linked mention, a typed key in bold, and typed words in code, a link and an address
+    const ben = principal.user.reference("universe", "user-2");
+    const mentioned = Subject.parse({ ...ben, type: "task", scope: "space-1", id: "task-1" });
+    const body = `Ask ${Mention.markdown(ben, "Ben")} about **@TASK-1, soon**; not \`@TASK-2\`, [ping @TASK-3](https://destack.app) or a@b.c`;
+    const asked: string[] = [];
+    const find = async (word: string) => {
+        asked.push(word);
+
+        return mentioned;
+    };
+
+    // keep the bold around the found mention, code and links as text, and an email as its link
+    expect({
+        argument: flags.options()["body"]?.argument,
+        input: flags.input({ title: "Seeds", body }, {}, filter),
+        mentioned: await flags.mention({ title: "Seeds", body }, find),
+        asked,
+    }).toEqual({
+        argument: "markdown",
+        input: { title: "Seeds" },
+        mentioned: {
+            body: [
+                { node: { type: "paragraph", value: null, depth: 0 } },
+                { text: "Ask " },
+                { node: { type: "mention", value: ben } },
+                { text: " about " },
+                { node: { type: "mention", value: mentioned } },
+                { text: ", soon", marks: { bold: true } },
+                { text: "; not " },
+                { text: "@TASK-2", marks: { code: true } },
+                { text: ", " },
+                { text: "ping @TASK-3", marks: { link: { href: "https://destack.app" } } },
+                { text: " or " },
+                { text: "a@b.c", marks: { link: { href: "mailto:a@b.c" } } },
+            ],
+        },
+        asked: ["TASK-1"],
+    });
+});
+
 test("take a parent flag by its identifier", () => {
     // offer one flag of the parent's identifier
     const flags = FlagSet.input(step, "create");
@@ -266,5 +429,59 @@ test("build structs and variants from nested flags", () => {
     }).toEqual({
         options: ["position-x", "position-y", "form-kind", "form-geo"],
         input: { position: { x: 1, y: 2.5 }, form: { kind: "box", geo: "ellipse" } },
+    });
+});
+
+test("offer flags of the fields a person sets", () => {
+    // declare an item ordered by a fractional index, with a JSON field and a color
+    const ordered = defineObject(
+        {
+            name: "item",
+            plural: "items",
+            title: t`${plural(argument("count"), { one: "item", other: "items" })}`,
+            scope: space,
+            fields: {
+                title: field.string(),
+                position: field.fractionalIndex(),
+                extra: field.json(schema.jsonObject()),
+            },
+            traits: [presentable({ title: "title", color: true })],
+        },
+        (method) => ({ create: method.create() }),
+    );
+
+    // offer the title and the color, leaving the order and the JSON to --input
+    expect(Object.keys(FlagSet.input(ordered, "create").options())).toEqual(["title", "color"]);
+});
+
+test("offer a creation's place and template by their labels", () => {
+    // declare an ordered, templated item
+    const item = defineObject(
+        {
+            name: "item",
+            plural: "items",
+            title: t`${plural(argument("count"), { one: "item", other: "items" })}`,
+            scope: space,
+            fields: { title: field.string() },
+            traits: [orderable(), templated({ by: "write" })],
+        },
+        (method) => ({ create: method.create() }),
+    );
+    const flags = FlagSet.input(item, "create");
+
+    // label each flag, and write the template given by identifier as its reference in the scope
+    expect({
+        options: Object.entries(flags.options()).map(([name, option]) => [
+            name,
+            option.description,
+        ]),
+        template: flags.refer({ template: "template-1" }, "space-1"),
+    }).toEqual({
+        options: [
+            ["after", "After"],
+            ["title", "The title"],
+            ["template", "Template"],
+        ],
+        template: { template: { ...template.typeReference, scope: "space-1", id: "template-1" } },
     });
 });

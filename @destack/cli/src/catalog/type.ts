@@ -1046,11 +1046,10 @@ async function methodInput(
         context.terminal,
     );
 
-    // send the files the flags give paths of, over the input
-    const sent: Record<string, JsonValue> = {};
+    // send the files the flags give paths of
+    const sent = new Map<FileFlag, JsonValue>();
     for (const { flag, path } of flags.files(options)) {
-        sent[nth(flag.path, 0)] =
-            path === undefined ? null : await sendFile(noun, flag, path, context);
+        sent.set(flag, path === undefined ? null : await sendFile(noun, flag, path, context));
     }
 
     // refuse a key of a listed type without keys, leaving the server to resolve the others
@@ -1064,8 +1063,14 @@ async function methodInput(
     // address the people the subject flags give, the subjects mentions in text flags name,
     //  and the objects reference flags give in the connection's scope
     const people = await flags.address(checked, (named) => context.subject(named));
+    const texts = await flags.mention(checked, (word) => mentionOf(word, context));
+    const scope = present(remote.scope, `the scope '${noun.name}' acts in`);
+    const objects = flags.refer(checked, scope);
 
-    return { ...flags.input(checked, given, filter), ...people, ...sent };
+    // write the files over the input at their places
+    const input = { ...flags.input(checked, given, filter), ...people, ...texts, ...objects };
+
+    return flags.write(input, sent);
 }
 
 /** Send a file at a path to a type's store, refusing a path without one. */

@@ -115,6 +115,9 @@ const RESERVED: ReadonlySet<string> = new Set([
 /** The input property of a row's parent. */
 const PARENT = "parent";
 
+/** The JSON Schema reference of a stored file, from the `object.file` id of `ObjectFile`. */
+const FILE_REFERENCE = "#/$defs/object.file";
+
 /** The days of `@name`, by their offset from today. */
 const RELATIVE_DAYS: Readonly<Record<string, number>> = { yesterday: -1, today: 0, tomorrow: 1 };
 
@@ -146,7 +149,7 @@ type ValueSchema = schema.Infer<typeof ValueSchema>;
 type FlagType = "string" | "integer" | "number" | "boolean";
 
 /** A flag's value type, enumeration and identity, as its property's JSON Schema gives them. */
-type FlagShape = Pick<Flag, "type" | "values" | "identity" | "isKeyed" | "label">;
+type FlagShape = Pick<Flag, "type" | "values" | "titles" | "identity" | "isKeyed" | "label">;
 
 /** One field a flag refers to. */
 export class Flag {
@@ -158,6 +161,8 @@ export class Flag {
     readonly type: FlagType;
     /** The values an enumeration allows, absent for any. */
     readonly values?: readonly string[];
+    /** The titles people read the values by, by value, absent for values read as stored. */
+    readonly titles?: ReadonlyMap<string, string>;
     /** The identity of the objects whose identifiers the flag takes. */
     readonly identity?: string;
     /** Whether the flag also takes the objects' keys. */
@@ -174,6 +179,9 @@ export class Flag {
         this.isKeyed = shape.isKeyed;
         if (shape.values !== undefined) {
             this.values = shape.values;
+        }
+        if (shape.titles !== undefined) {
+            this.titles = shape.titles;
         }
         if (shape.identity !== undefined) {
             this.identity = shape.identity;
@@ -197,11 +205,35 @@ export class Flag {
             : TERMINAL_SOURCE.capitalize(TERMINAL_SOURCE.render(label));
     }
 
+    /** Read the titles of a field's choices that differ from their values, absent without any. */
+    static titlesOf(field: Field | undefined): ReadonlyMap<string, string> | undefined {
+        // render each titled choice, leaving out a title that reads as its value
+        const titles = new Map(
+            (field?.choices ?? []).flatMap(({ value, title }) => {
+                const read =
+                    title === undefined || typeof title === "string"
+                        ? title
+                        : TERMINAL_SOURCE.render(title);
+
+                return read === undefined || read.toLowerCase() === String(value).toLowerCase()
+                    ? []
+                    : [[String(value), read] as const];
+            }),
+        );
+
+        return titles.size === 0 ? undefined : titles;
+    }
+
     /** Describe the flag's command-line option: its words, its choices and the value it takes. */
     option(): CommandOption {
         // describe the flag's words, its choices, and the value it takes
         const words = this.name.replaceAll("-", " ");
-        const choices = this.values === undefined ? "" : `: ${this.values.join(", ")}`;
+        const titled = this.values?.map((value) => {
+            const title = this.titles?.get(value);
+
+            return title === undefined ? value : `${value} (${title})`;
+        });
+        const choices = titled === undefined ? "" : `: ${titled.join(", ")}`;
         const argument =
             this.identity === undefined
                 ? (this.values?.join("|") ?? this.type)
@@ -527,14 +559,57 @@ export class FlagSet {
                     new SubjectFlag(Casing.kebab(property), property, Flag.labelOf(field)),
             );
         const subjectFields = new Set(subjects.map((flag) => flag.property));
+
+        // take each text field the input has as one flag of Markdown
+        const texts = FlagSet.#texts(type).filter((flag) => nth(flag.path, 0) in properties);
+        const textFields = new Set(texts.map((flag) => nth(flag.path, 0)));
+
+        // label each input as its action does, and take an input of one type's objects by identifier
+        const inputs = type.inputs(method);
+        const labels = FlagSet.#labels(inputs);
+        const references = inputs.flatMap((each) => {
+            const types = each.type.kind === "object" ? each.type.types : undefined;
+            const object = types === "any" ? undefined : types;
+
+            return object?.length === 1 && each.name !== PARENT && !(each.name in type.fields)
+                ? [
+                      new ReferenceFlag(
+                          Casing.kebab(each.name),
+                          each.name,
+                          labels[each.name],
+                          nth(object, 0),
+                      ),
+                  ]
+                : [];
+        });
+        const referenced = new Set(references.map((flag) => flag.property));
+
+        // leave a field a person does not set to --input, and keep the method's other inputs
+        const fields = FlagSet.#fields(type);
         const rest = Object.fromEntries(
-            Object.entries(properties).filter(([property]) => !subjectFields.has(property)),
+            Object.entries(properties).filter(
+                ([property]) =>
+                    !subjectFields.has(property) &&
+                    !textFields.has(property) &&
+                    !referenced.has(property) &&
+                    (type.fields[property] === undefined || fields.has(property)),
+            ),
         );
 
         // collect a flag per other path, structured fields included
         const routed = [type.route.field, "id"].filter((field) => field !== undefined);
 
-        return new FlagSet(type, [...FlagSet.#collect(type, rest, routed, [], true), ...subjects]);
+        return new FlagSet(type, [
+            ...FlagSet.#collect(type, rest, routed, [], true, labels),
+            ...references,
+            ...subjects,
+            ...texts,
+        ]);
+    }
+
+    /** Read the fields flags set: the properties, and those the presentation draws. */
+    static #fields(type: ObjectType): ReadonlySet<string> {
+        return new Set([...type.properties, ...Presentation.fields(type.presentation)]);
     }
 
     /** Read an action's flags, one per input given beside its object, and the object's revision. */
@@ -549,7 +624,28 @@ export class FlagSet {
             ...(target === undefined ? {} : { revision: [{ type: "number" }] }),
         };
 
-        return new FlagSet(type, FlagSet.#collect(type, properties, [], [], true));
+        return new FlagSet(
+            type,
+            FlagSet.#collect(type, properties, [], [], true, FlagSet.#labels(given)),
+        );
+    }
+
+    /** Read the labels of inputs in the source language, by name. */
+    static #labels(inputs: readonly ActionInput[]): Readonly<Record<string, string>> {
+        return Object.fromEntries(
+            inputs.flatMap(({ name, label }) =>
+                label === undefined
+                    ? []
+                    : [
+                          [
+                              name,
+                              TERMINAL_SOURCE.capitalize(
+                                  typeof label === "string" ? label : TERMINAL_SOURCE.render(label),
+                              ),
+                          ],
+                      ],
+            ),
+        );
     }
 
     /** Read a list's flags, one per scalar field of the rows its list method answers. */
@@ -575,7 +671,13 @@ export class FlagSet {
             );
         }
 
-        return new FlagSet(type, FlagSet.#collect(type, properties, [], [], false));
+        // offer flags of the fields a person sees, leaving the others to --where
+        const fields = FlagSet.#fields(type);
+        const offered = Object.fromEntries(
+            Object.entries(properties).filter(([property]) => fields.has(property)),
+        );
+
+        return new FlagSet(type, FlagSet.#collect(type, offered, [], [], false));
     }
 
     /** Leave out the flags of some input fields, such as those a command sets. */
@@ -792,6 +894,14 @@ export class FlagSet {
         return input;
     }
 
+    /** Write sent files into an input, each at its flag's path. */
+    write(input: JsonObject, files: ReadonlyMap<FileFlag, JsonValue>): JsonObject {
+        return [...files].reduce(
+            (written, [flag, file]) => FlagSet.#assign(written, flag.path, file),
+            input,
+        );
+    }
+
     /** List the file flags given, each with the path of the file to send, absent for null. */
     files(
         options: CommandCall["options"],
@@ -883,10 +993,10 @@ export class FlagSet {
                     : undefined;
             const labeled = label === undefined ? {} : { label };
 
-            // take a file from a path, and a time or date as a date or a day
-            const field = isNested && prefix.length === 0 ? type.fields[property] : undefined;
-            if (field?.limits !== undefined) {
-                return [new FileFlag(name, path, field.limits, label)];
+            // take a file at any depth, and a time or date as a day
+            const limits = isNested ? type.fields[nth(path, 0)]?.limits : undefined;
+            if (limits !== undefined && FlagSet.#isFile(alternatives)) {
+                return [new FileFlag(name, path, limits, label)];
             } else if (prefix.length === 0 && type.fields[property]?.type === "time") {
                 return [new DayFlag(name, path, label, "integer")];
             } else if (prefix.length === 0 && type.fields[property]?.type === "date") {
@@ -902,9 +1012,13 @@ export class FlagSet {
             const identifier =
                 parts?.["id"] === undefined ? undefined : FlagSet.#scalar(parts["id"]);
             const nested = isNested ? FlagSet.#properties(alternatives) : undefined;
-            // take a scalar
+            // take a scalar, with the titles of its field's choices
             if (scalar !== undefined) {
-                return [new Flag(name, path, { ...scalar, ...labeled })];
+                const titles =
+                    prefix.length === 0 ? Flag.titlesOf(type.fields[property]) : undefined;
+                const titled = titles === undefined ? {} : { titles };
+
+                return [new Flag(name, path, { ...scalar, ...labeled, ...titled })];
             }
             // take a reference as one flag of its identifier
             else if (identifier !== undefined) {
