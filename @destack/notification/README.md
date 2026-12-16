@@ -135,6 +135,7 @@ const document = defineObject(
 export const reply = defineAction({
     name: "document.reply",
     title: t`Reply`,
+    icon: "reply",
     input: { documents: selected(document), text: schema.string().min(1) },
     call: ({ documents, text }) => documents.prepare("reply", { text }),
 });

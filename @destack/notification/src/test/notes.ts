@@ -283,6 +283,7 @@ export const reply = defineAction(
     {
         name: "document.reply",
         title: t`Reply`,
+        icon: "reply",
         input: { documents: selected(document), text: schema.string().min(1) },
         call: ({ documents, text }) => documents.prepare("reply", { text }),
     },
@@ -294,6 +295,7 @@ export const approve = defineAction(
     {
         name: "document.approve",
         title: t`Approve`,
+        icon: "check",
         input: { documents: selected(document) },
         call: ({ documents }) => documents.prepare("approve", {}),
     },

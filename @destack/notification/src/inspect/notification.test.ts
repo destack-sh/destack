@@ -74,7 +74,7 @@ test("describe declared notifications", () => {
 
 test("refuse invalid declarations", () => {
     // accept camel case names, and refuse kebab case names and an action the open view handles
-    const zoom = defineAction({ name: "zoom", title: t`Zoom` }, { package: NOTES });
+    const zoom = defineAction({ name: "zoom", title: t`Zoom`, icon: "circle" }, { package: NOTES });
     expect([
         declare("reviewRequested", approve)().name,
         issues(declare("review-requested", approve)),
