@@ -4,6 +4,9 @@ import { type Environment, SpanPath } from "@destack/environment";
 /** The milliseconds in a second, as span totals count seconds. */
 const MILLISECONDS = 1000;
 
+/** The largest contiguous run passed in one `xWrite` below, keeping single writes within 64 KB. */
+const MAX_RUN_BYTES = 65_536;
+
 /** The members of a VFS the coalescing VFS passes to the VFS below as they are. */
 const VFS_MEMBERS = [
     "xDelete",
@@ -207,32 +210,33 @@ export class CoalescingVfs {
         }
         this.#held.set(file, []);
 
-        // join each write that continues the one before into its run
-        const runs: Write[][] = [];
+        // join each write that continues the one before into its run, bounded to MAX_RUN_BYTES
+        const runs: { readonly writes: Write[]; length: number }[] = [];
         for (const write of held) {
             const run = runs.at(-1);
-            const last = run?.at(-1);
+            const last = run?.writes.at(-1);
             const isContinued =
                 run !== undefined &&
                 last !== undefined &&
-                last.offset + last.bytes.length === write.offset;
+                last.offset + last.bytes.length === write.offset &&
+                run.length + write.bytes.length <= MAX_RUN_BYTES;
             if (isContinued) {
-                run.push(write);
+                run.writes.push(write);
+                run.length += write.bytes.length;
             } else {
-                runs.push([write]);
+                runs.push({ writes: [write], length: write.bytes.length });
             }
         }
 
         // write each run from one heap buffer, stopping at a failure
         const { wasm } = this.#sqlite;
         const below = CoalescingVfs.#required(this.#files, "the file methods below").below;
-        for (const run of runs) {
-            const length = run.reduce((total, write) => total + write.bytes.length, 0);
-            const offset = CoalescingVfs.#required(run[0], "a run's first write").offset;
+        for (const { writes, length } of runs) {
+            const offset = CoalescingVfs.#required(writes[0], "a run's first write").offset;
             const buffer = wasm.alloc(length);
             try {
                 let at = buffer;
-                for (const write of run) {
+                for (const write of writes) {
                     wasm.heap8u().set(write.bytes, at);
                     at += write.bytes.length;
                 }
