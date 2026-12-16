@@ -108,7 +108,11 @@ test("follow sign-in and sign-out", async () => {
         signedOut: signedOutView,
         actions,
     }).toEqual({
-        palette: ["palette", "Commands", `https://${world.owner.handle}.destack.space/home/command/`],
+        palette: [
+            "palette",
+            "Commands",
+            `https://${world.owner.handle}.destack.space/home/command/`,
+        ],
         signedIn: {
             menus: {
                 application: [
