@@ -304,7 +304,7 @@ export const installation = defineObject(
                     trusted: { title: t.context("option")`Inside Home`, icon: "app-window" },
                     untrusted: { title: t.context("option")`In its own frame`, icon: "frame" },
                 })
-                .labeled(t.context("label")`Runs`),
+                .labeled(t.context("label")`runs`),
             /** The installation of its space it is browsable below, absent at the top. */
             parent: field
                 .reference((): ObjectOf<{ identity: "installation" }> => installation)
