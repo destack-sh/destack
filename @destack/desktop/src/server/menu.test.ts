@@ -58,6 +58,7 @@ test("offer conditional actions", async () => {
         {
             name: "window.focusView",
             title: t`Focus`,
+            icon: "circle",
             input: { windows: selected(window, { kind: "view" }) },
             call: ({ windows }) => windows.prepare("focus", {}),
         },
