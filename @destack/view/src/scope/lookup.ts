@@ -22,8 +22,10 @@ import {
 export interface LookupObject {
     /** The object's type. */
     readonly type: ObjectType;
-    /** The object's row. */
+    /** The object's row, or only its presentation's fields where the reader describes it. */
     readonly row: ObjectRow;
+    /** Whether the reader reads the object whole or only describes it. */
+    readonly access: "read" | "describe";
 }
 
 /** The objects a mounted view shows, read live in one query per type and scope. */
@@ -228,7 +230,15 @@ class LookupGroup {
         const started = runWithOwner(this.#owner, () =>
             createRoot((dispose) => {
                 // read it from the latest read, its readers following only a changed object
-                const read = createMemo(() => this.#read().objects.get(id));
+                const read = createMemo(() => {
+                    // throw a failed disclosure to this object's readers alone
+                    const { objects, failures } = this.#read();
+                    if (failures.has(id)) {
+                        throw failures.get(id);
+                    }
+
+                    return objects.get(id);
+                });
 
                 return { read, dispose };
             }),
@@ -245,6 +255,7 @@ class LookupGroup {
         const isSame =
             last !== undefined &&
             last.type === object.type &&
+            last.access === object.access &&
             canonicalize(last.row) === canonicalize(object.row);
         const next = isSame ? last : object;
         this.#objects.set(object.row.id, next);
@@ -257,6 +268,8 @@ class LookupGroup {
 interface LookupRead {
     /** The objects found, by id, empty where the replica has no such type. */
     readonly objects: ReadonlyMap<string, LookupObject>;
+    /** Why the home could not disclose some objects, by id, which their readers throw. */
+    readonly failures: ReadonlyMap<string, unknown>;
 }
 
 /** Follow the objects of a type and scope by id until the signal aborts. */
@@ -270,23 +283,96 @@ async function* follow(
     // take the scope's replica and the type
     const { replica, type } = await openType(mount, reference, signal);
 
-    // find nothing of a type the replica lacks, or without ids
-    if (type === undefined || ids.length === 0) {
-        yield { objects: new Map() };
+    // find nothing without ids
+    if (ids.length === 0) {
+        yield { objects: new Map(), failures: new Map() };
     }
-    // follow the objects live by id
+    // disclose the objects of a type the replica lacks, as their home shows them
+    else if (type === undefined) {
+        const { objects, failures } = await disclose(replica, reference, ids, reuse);
+        yield { objects: new Map(objects.map((object) => [object.row.id, object])), failures };
+    }
+    // follow the objects live by id, disclosing the ones the replica does not show
     else {
         const where = { id: { in: [...ids] } };
         const live = replica.$collection(type).findMany({ where, with: type.extended }).subscribe();
+        const disclosed = new Map<string, LookupObject>();
+        const failures = new Map<string, unknown>();
+        const asked = new Set<string>();
         try {
             for await (const found of Subscription.values(live, signal)) {
-                const objects = found.map((row) => reuse({ type, row: objectRow(row) }));
-                yield { objects: new Map(objects.map((object) => [object.row.id, object])) };
+                // read the shown objects whole
+                const objects = new Map<string, LookupObject>(
+                    found.map((row) => {
+                        const object = reuse({ type, row: objectRow(row), access: "read" });
+
+                        return [object.row.id, object];
+                    }),
+                );
+
+                // hand each object the replica shows to its live row from now on
+                for (const id of objects.keys()) {
+                    disclosed.delete(id);
+                    failures.delete(id);
+                }
+
+                // ask the home once for each object the replica does not show
+                const missing = ids.filter((id) => !objects.has(id) && !asked.has(id));
+                for (const id of missing) {
+                    asked.add(id);
+                }
+                const answer = await disclose(replica, reference, missing, reuse);
+                for (const object of answer.objects) {
+                    disclosed.set(object.row.id, object);
+                }
+                for (const [id, failure] of answer.failures) {
+                    failures.set(id, failure);
+                }
+
+                // add the disclosed objects, which the replica does not show
+                for (const [id, object] of disclosed) {
+                    objects.set(id, object);
+                }
+                yield { objects, failures: new Map(failures) };
             }
         } finally {
             await live.close();
         }
     }
+}
+
+/** Disclose objects of a type and scope at their home: whole where read, else presented. */
+async function disclose(
+    replica: ObjectReplica,
+    reference: ObjectTypeReference & { readonly scope: string },
+    ids: readonly string[],
+    reuse: (object: LookupObject) => LookupObject,
+): Promise<{
+    readonly objects: readonly LookupObject[];
+    readonly failures: ReadonlyMap<string, unknown>;
+}> {
+    // ask nothing without ids
+    if (ids.length === 0) {
+        return { objects: [], failures: new Map() };
+    }
+
+    // fail only the asked objects when the home cannot answer, the shown ones staying
+    const { packageId, type, scope } = reference;
+    const references = ids.map((id) => ({ packageId, type, scope, id }));
+    const disclosed = await replica.$disclose(references).then(
+        (each) => ({ isFailed: false, each, failure: undefined }) as const,
+        (failure: unknown) => ({ isFailed: true, each: [], failure }) as const,
+    );
+    if (disclosed.isFailed) {
+        return { objects: [], failures: new Map(ids.map((id) => [id, disclosed.failure])) };
+    }
+
+    return {
+        objects: disclosed.each.map((each) =>
+            reuse({ type: each.type, row: objectRow({ ...each.row, scope }), access: each.access }),
+        ),
+        failures: new Map(),
+    };
 }
 
 /** Read a stored row's id and scope, which every stored object has. */
