@@ -237,6 +237,39 @@ test("fill values from places", async () => {
     );
 });
 
+test("run a field's own action over the page's on one key", () => {
+    // bind one key to the page's sidebar and to an editor's bold, which runs in fields
+    const editor = document.createElement("div");
+    editor.contentEditable = "true";
+    const outside = document.createElement("button");
+    document.body.append(editor, outside);
+    onTestFinished(() => void [editor.remove(), outside.remove()]);
+    const sidebar = defineAction({
+        name: "start.toggle",
+        title: t`Toggle sidebar`,
+        keybinding: "b",
+    });
+    const strong = defineAction({
+        name: "text.bold",
+        title: t`Bold`,
+        keybinding: "b",
+        focus: "any",
+    });
+    const actions = new ActionRegistry();
+    const closing = new AbortController();
+    onTestFinished(() => closing.abort());
+    actions.listen(closing.signal);
+    const ran: string[] = [];
+    actions.handle(sidebar, { run: () => void ran.push("sidebar") });
+    actions.handle(strong, { run: () => void ran.push("bold") }, editor);
+
+    // press in the editor, then beside it
+    pressOn(editor, "b");
+    pressOn(outside, "b");
+
+    expect(ran).toEqual(["bold", "sidebar"]);
+});
+
 test("run a mounted view's keys in its own registry", () => {
     // handle the same key on the page and in a view mounted beside it
     const mounted = document.createElement("div");
