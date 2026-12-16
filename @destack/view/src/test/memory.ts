@@ -27,6 +27,8 @@ import { SCENARIO_ADDRESS, SCENARIO_VIEW, ViewContext } from "../declare/context
 import { PageHead } from "../declare/render.ts";
 import { AssetIndex, StaticHost } from "../static/host.ts";
 import { VIEW_PARAMETER } from "../scenario/page/page.ts";
+import { ViewError } from "../error/error.ts";
+import { CallError } from "@destack/object";
 
 /** The caching of a module with its build in its address: a year, never revalidated. */
 const IMMUTABLE = "public, max-age=31536000, immutable";
@@ -95,25 +97,34 @@ export default async function setup(project: TestProject): Promise<() => Promise
     });
 
     // answer the scenario page, the apps' opening, the modules and the package's static site
+    const answer = async (request: Request): Promise<Response> => {
+        // answer a probe once prepared
+        await prepare();
+        if (request.method === "HEAD") {
+            return new Response(null, { status: 204 });
+        }
+
+        // answer a fixture app at its origin, else the page
+        const [label = ""] = new URL(request.url).hostname.split(".");
+        const app = apps.get(label);
+        if (app !== undefined) {
+            return app.frame(request) ?? ScenarioServer.share(await app.answer(request));
+        }
+
+        return await server.answer(request);
+    };
+
+    // serve the answers, refusing with the call error of any failure
     const listener = host.server.http({
         hostname: "127.0.0.1",
         port: 0,
         idleTimeout: MAX_IDLE_SECONDS,
         fetch: async (request) => {
-            // answer a probe once prepared
-            await prepare();
-            if (request.method === "HEAD") {
-                return new Response(null, { status: 204 });
+            try {
+                return await answer(request);
+            } catch (error) {
+                return CallError.response(error, host.telemetry);
             }
-
-            // answer a fixture app at its origin, else the page
-            const [label = ""] = new URL(request.url).hostname.split(".");
-            const app = apps.get(label);
-            if (app !== undefined) {
-                return app.frame(request) ?? ScenarioServer.share(await app.answer(request));
-            }
-
-            return await server.answer(request);
         },
     });
     started.defer(async () => listener.stop(true));
@@ -163,7 +174,7 @@ interface ScenarioBuild {
 }
 
 /** A package's scenario page, built on each change. */
-class ScenarioServer {
+export class ScenarioServer {
     /** The installation name the package's app takes in a space: its local name. */
     readonly installation: string;
     /** The package's directory. */
@@ -436,7 +447,7 @@ class ScenarioServer {
         // refuse a path outside the bundle
         const file = bundle.file(path);
         if (file === undefined) {
-            return new Response(null, { status: 404 });
+            throw ViewError.of("VIEW_NOT_FOUND", `chunk '${path}' of the scenario page not found`);
         }
 
         // answer it by its type
@@ -542,9 +553,14 @@ class ScenarioServer {
         if (resolved === undefined) {
             const missing = build.site?.missing;
 
-            return missing === undefined
-                ? new Response(null, { status: 404 })
-                : await this.#file(missing, build, 404);
+            if (missing === undefined) {
+                throw ViewError.of(
+                    "VIEW_NOT_FOUND",
+                    `path '${pathname}' of the scenario page not found: it is outside its page, builds and site`,
+                );
+            }
+
+            return await this.#file(missing, build, 404);
         }
         // send a moved path to where it moved
         else if (resolved.kind === "redirect") {
@@ -600,9 +616,9 @@ function secondsSince(started: number, ended: number = testHost().clock.now()): 
 
 /** Answer a build's file with the media type the build lists for it. */
 async function serve(build: BuildReader, path: string): Promise<Response> {
-    // answer a path the package does not list as not found
+    // refuse a path the build does not list
     if (!(await build.has(path))) {
-        return new Response(null, { status: 404 });
+        throw ViewError.of("VIEW_NOT_FOUND", `file '${path}' of the build not found`);
     }
     const listed = await build.file(path);
     const headers = { "content-type": listed.mediaType };
