@@ -29,6 +29,11 @@ import { ViewContent } from "../page/mount.ts";
 /** The visitor the pages render for. */
 const VISITOR = principal.anonymous.reference(Scope.universe.id, "anonymous");
 
+/** Ignore a call of the shell the test does not follow. */
+function ignore(): undefined {
+    return undefined;
+}
+
 /** Refuse a call the pages never make. */
 function refuse(): never {
     throw new Error("the page makes no calls");
@@ -376,8 +381,7 @@ test("describe the shown screen to the shell framing its view", async () => {
 
     // answer as the shell, keeping each document the app describes
     const documents: FrameDocument[] = [];
-    const ignore = () => undefined;
-    new FrameChannel<"shell">(
+    void new FrameChannel<"shell">(
         await connected.promise,
         {
             "navigation.navigate": ignore,
