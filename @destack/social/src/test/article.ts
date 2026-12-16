@@ -21,7 +21,7 @@ export const article = defineObject(
     {
         name: "article",
         plural: "articles",
-        title: t`${plural(argument("count"), { one: "Article", other: "Articles" })}`,
+        title: t`${plural(argument("count"), { one: "article", other: "articles" })}`,
         scope: space,
         fields: {
             /** The article title. */

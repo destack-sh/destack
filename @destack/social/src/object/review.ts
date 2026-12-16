@@ -12,7 +12,7 @@ export const review = defineObject(
     {
         name: "review",
         plural: "reviews",
-        title: t`${plural(argument("count"), { one: "Review", other: "Reviews" })}`,
+        title: t`${plural(argument("count"), { one: "review", other: "reviews" })}`,
         scope: space,
         fields: {
             /** The principal reviewing. */

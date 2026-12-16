@@ -13,7 +13,7 @@ export const reaction = defineObject(
     {
         name: "reaction",
         plural: "reactions",
-        title: t`${plural(argument("count"), { one: "Reaction", other: "Reactions" })}`,
+        title: t`${plural(argument("count"), { one: "reaction", other: "reactions" })}`,
         scope: space,
         fields: {
             /** The author. */

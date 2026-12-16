@@ -38,7 +38,7 @@ export const comment = defineObject(
     {
         name: "comment",
         plural: "comments",
-        title: t`${plural(argument("count"), { one: "Comment", other: "Comments" })}`,
+        title: t`${plural(argument("count"), { one: "comment", other: "comments" })}`,
         scope: space,
         fields: {
             /** The author. */
