@@ -560,7 +560,9 @@ export function ObjectDisplayFields(properties: {
                 <For each={offered()}>
                     {(name) => (
                         <ToggleGroupItem value={name} xstyle={styles.chip}>
-                            {locale().render(present(label(name), `the label of '${name}'`))}
+                            {locale().capitalize(
+                                locale().render(present(label(name), `the label of '${name}'`)),
+                            )}
                         </ToggleGroupItem>
                     )}
                 </For>

@@ -515,5 +515,5 @@ export function ObjectFieldLabel(properties: {
             `the label of field '${properties.name}'`,
         );
 
-    return <>{locale().render(label())}</>;
+    return <>{locale().capitalize(locale().render(label()))}</>;
 }

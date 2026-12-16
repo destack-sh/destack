@@ -347,7 +347,7 @@ function Found(properties: {
 function label(type: ObjectType, name: string, locale: Localization): string {
     const declared = type.label(name);
 
-    return declared === undefined ? name : locale.render(declared);
+    return declared === undefined ? name : locale.capitalize(locale.render(declared));
 }
 
 /** Show an object that is unread, missing or failed to read as a choice by its key. */

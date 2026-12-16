@@ -381,11 +381,11 @@ function RangeOffsetInput(properties: {
 
     return (
         <Field orientation="horizontal">
-            <FieldLabel>{locale().render(properties.label)}</FieldLabel>
+            <FieldLabel>{locale().capitalize(locale().render(properties.label))}</FieldLabel>
             <ValueSet xstyle={styles.range}>
                 <ChoiceInput
                     mixed={false}
-                    aria-label={locale().render(properties.label)}
+                    aria-label={locale().capitalize(locale().render(properties.label))}
                     required
                     disabled={properties.disabled}
                     choices={CHOICES.range.map((each) => Choice.of(each, locale()))}
