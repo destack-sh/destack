@@ -1,6 +1,12 @@
 import { ReplicaSet, RequestId, Scope } from "@destack/sync";
-import type { Environment } from "@destack/environment";
-import { testSimulation, followReplicas, serversOf, testEvents } from "../test/index.ts";
+import { TaskGroup, type Environment } from "@destack/environment";
+import {
+    testSimulation,
+    followReplicas,
+    serversOf,
+    testEvents,
+    worldTelemetry,
+} from "../test/index.ts";
 import { Recording } from "@destack/test/scenario";
 import { testCallKey } from "../test/context.ts";
 import { reconciliation, TestDatabase } from "@destack/db/test";
@@ -17,7 +23,12 @@ import objectPackage from "../package.ts";
 import { argument, plural, t } from "@destack/locale";
 import { users } from "../../tests/fixture/user.ts";
 import { serveNotes, spaceId } from "../../tests/fixture/device.ts";
-import { note } from "../test/note.ts";
+import { edit, note, notebook } from "../test/note.ts";
+import { role } from "../access/index.ts";
+import { DeviceReplica } from "../device/index.ts";
+
+/** How long a device waits on the simulated clock for its predictions to settle: six heartbeats. */
+const SETTLE_MILLISECONDS = 60_000;
 
 /** Another person of the universe, who joined the space. */
 const bobId = schema.identifier("person").parse("person-01996ab0-0000-7000-8000-000000000044");
@@ -358,6 +369,40 @@ test("push a long outbox", async () => {
     await Promise.all([book, ...notes.map((created) => created)]);
     const stored = await alice.notebook.get({ scope: spaceId, id });
     expect([stored.noteCount, device.errors]).toEqual([4, []]);
+});
+
+test("drop a custom mutation's prediction once every replica reflects it", async () => {
+    // open a device following the space's notebooks beside its roles, as an app's device does
+    const { connection, environment, clock } = await serveNotes();
+    const objects = { notebook, note, edit, role };
+    const storage = await TestDatabase.create([], { environment, dialect: "sqlite" });
+    onTestFinished(() => storage.close());
+    await DeviceReplica.migrate(storage.database, spaceId, objects);
+    const client = await DeviceReplica.open({
+        database: storage.database,
+        objects,
+        scope: spaceId,
+        caller: principal.user.reference(Scope.universe.id, users.alice),
+        environment,
+        remote: connection(users.alice),
+    });
+    onTestFinished(() => client.$close());
+    client.$collection(notebook).findMany().subscribe();
+
+    // follow and push until the test ends
+    const tasks = new TaskGroup();
+    onTestFinished(() => tasks.close());
+    tasks.run((signal) => client.$follow(signal));
+    tasks.run((signal) => client.$push(signal));
+
+    // archive a notebook, a custom method reading every followed table, while the roles stay unchanged
+    const { id } = await client.notebook.create({ name: "Travel" });
+    await client.notebook.archive({ spaceId, id });
+    const { $database: database, $prediction: prediction } = client;
+    const isSettled = async () => (await prediction.layers(database)).length === 0;
+    await database.log.waitUntil(isSettled, clock.timeout(SETTLE_MILLISECONDS));
+
+    expect(worldTelemetry(environment).exceptions()).toEqual([]);
 });
 
 test("follow an object until its home deletes it", async () => {

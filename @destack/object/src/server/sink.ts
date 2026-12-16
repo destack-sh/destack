@@ -694,9 +694,8 @@ export class ObjectSink {
         const publication = this.store.source.publication(request.subscription);
         const { audience } = publication;
 
-        // rebase the outbox's predictions onto the pages of a replica of the store's queries
-        const isQueries = publication === this.store.source.queriesPublication;
-        const prediction = isQueries ? this.store.outbox?.prediction : undefined;
+        // rebase the outbox's predictions onto every replica's pages
+        const prediction = this.store.outbox?.prediction;
         const { synced } = following;
         try {
             // follow the replica until stopped
