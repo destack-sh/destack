@@ -1773,7 +1773,8 @@ export class ObjectSource {
     ): Promise<sync.Page | undefined> {
         // forward nothing before a completed page, while stale, or for a mark that did not move
         const { database } = this.store;
-        const marked = new sync.ReplicaSet(database).marked(request.name, request.scope)?.position;
+        const mark = new sync.ReplicaSet(database).marked(request.name, request.scope);
+        const marked = mark !== undefined && "position" in mark ? mark.position : undefined;
         const origin = caught?.origin;
         const isMoved =
             marked !== undefined &&
@@ -1825,7 +1826,7 @@ export class ObjectSource {
         const marked = new sync.ReplicaSet(database).marked(request.name, request.scope);
         const isCaughtUp = !LogPosition.isAfter(head, position);
 
-        return marked !== undefined && isCaughtUp
+        return marked !== undefined && "position" in marked && isCaughtUp
             ? marked.position
             : await new sync.ReplicaSet(database).originAt(request, position);
     }

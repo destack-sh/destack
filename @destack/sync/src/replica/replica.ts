@@ -1096,6 +1096,7 @@ export class Replica {
             "db.namespace": database.state.name,
         };
         this.#scope(database).log.info("destack.replica.followed", followed);
+        new ReplicaSet(database).resume(this);
 
         // apply each stream from where the replica is until aborted, ending a silent one to resume
         await this.register(database, options);
@@ -1279,8 +1280,9 @@ export class Replica {
                     "destack.replica.reason": Failure.of(signal.reason).message,
                 });
             }
-            // log a failed follow with its failure and stack
+            // mark and log a failed follow with its failure and stack, so its readers fail too
             else {
+                new ReplicaSet(database).fail(this, Failure.of(error));
                 this.#scope(database).log.warn("destack.replica.unfollowed", {
                     ...followed,
                     "error.message": Failure.of(error).message,

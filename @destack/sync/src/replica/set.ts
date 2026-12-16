@@ -24,6 +24,7 @@ import {
 } from "@destack/db";
 import { type DatabaseConnection, ReadSet, Snapshot } from "@destack/db/database";
 import { SyncError } from "../error/error.ts";
+import { Failure } from "@destack/error";
 import { schema, canonicalize, found } from "@destack/schema";
 import { PublicationAudience, type SubscriptionRecord } from "./publication.ts";
 import { Subject } from "../call/subject.ts";
@@ -47,13 +48,21 @@ type ReplicaLiving = Record<string, string[]>;
 export type ReplicaPosition = Omit<Select<typeof replicaPosition>, "name" | "scope">;
 
 /** A replica's watermark: the home position applied, and when its page arrived. */
-const ReplicaMark = schema.object({
-    /** The home position the replica applied. */
-    position: LogPosition,
-    /** When the page arrived, in UTC epoch milliseconds. */
-    receivedAt: schema.number(),
-});
-/** A replica's watermark: the home position applied, and when its page arrived. */
+const ReplicaMark = schema.union([
+    schema.object({
+        /** The home position the replica applied. */
+        position: LogPosition,
+        /** When the page arrived, in UTC epoch milliseconds. */
+        receivedAt: schema.number(),
+    }),
+    schema.object({
+        /** The failure that ended the replica's follow. */
+        failure: Failure,
+        /** When the follow failed, in UTC epoch milliseconds. */
+        failedAt: schema.number(),
+    }),
+]);
+/** A replica's mark: the position a page brought and when, or the failure ending its follow. */
 type ReplicaMark = schema.Infer<typeof ReplicaMark>;
 
 /** The layout digest of each replicated table, by SQL name. */
@@ -847,7 +856,11 @@ export class ReplicaSet {
             const replicas = await this.including([watermark.scope]);
             if (replicas.length > 0) {
                 await this.waitAt(replicas, watermark, waited).catch((error: unknown) => {
+                    // rethrow a cancel or a failed follow, and explain a passed deadline
                     abortTrace.throwIfAborted(signal, site);
+                    if (!Deadline.isPassed(deadline.signal)) {
+                        throw error;
+                    }
                     throw SyncError.of(
                         "REPLICA_UNAVAILABLE",
                         `replica of '${watermark.scope}' is unavailable: behind sequence ${watermark.sequence}`,
@@ -893,6 +906,18 @@ export class ReplicaSet {
         replicas: readonly { readonly name: string; readonly scope: string }[],
         position: LogPosition,
     ): Promise<boolean> {
+        // refuse to wait on a replica whose follow failed
+        for (const { name, scope } of replicas) {
+            const marked = this.marked(name, scope);
+            if (marked !== undefined && "failure" in marked) {
+                throw SyncError.of(
+                    "REPLICA_UNAVAILABLE",
+                    `replica '${name}' of '${scope}' is unavailable: its follow failed`,
+                    { cause: Failure.error(marked.failure) },
+                );
+            }
+        }
+
         // require each replica of the position's log to reach it
         const homes = await this.homes(replicas);
         const following = homes.filter(
@@ -910,7 +935,9 @@ export class ReplicaSet {
             replicas.map(async ({ name, scope }) => ({
                 name,
                 scope,
-                home: this.marked(name, scope)?.position ?? (await this.origin(name, scope)),
+                home:
+                    ReplicaSet.#position(this.marked(name, scope)) ??
+                    (await this.origin(name, scope)),
             })),
         );
     }
@@ -1129,7 +1156,11 @@ export class ReplicaSet {
         const { database } = this;
         const marked = this.marked(name, scope);
 
-        return marked !== undefined && database.state.clock.now() - marked.receivedAt < lag;
+        return (
+            marked !== undefined &&
+            "receivedAt" in marked &&
+            database.state.clock.now() - marked.receivedAt < lag
+        );
     }
 
     /** Mark a replica with the home position a page brought, announced at once. */
@@ -1137,6 +1168,26 @@ export class ReplicaSet {
         const { database } = this;
         const marked: ReplicaMark = { position, receivedAt: database.state.clock.now() };
         database.tracker.mark(ReplicaSet.owner(followed.name, followed.scope), marked);
+    }
+
+    /** Mark a replica with the failure that ended its follow, announced at once. */
+    fail(followed: { readonly name: string; readonly scope: string }, failure: Failure): void {
+        const { database } = this;
+        const marked: ReplicaMark = { failure, failedAt: database.state.clock.now() };
+        database.tracker.mark(ReplicaSet.owner(followed.name, followed.scope), marked);
+    }
+
+    /**
+     * Drop a replica's failure as a new follow starts, announced at once.
+     *
+     * A failure another instance marked stays until its mark changes or a newer one wins.
+     */
+    resume(followed: { readonly name: string; readonly scope: string }): void {
+        const owner = ReplicaSet.owner(followed.name, followed.scope);
+        const marked = this.marked(followed.name, followed.scope);
+        if (marked !== undefined && "failure" in marked) {
+            this.database.tracker.unmark(owner);
+        }
     }
 
     /** Refresh a replica's mark at a beat, announced with the tracker's heartbeat. */
@@ -1159,9 +1210,21 @@ export class ReplicaSet {
 
         return marks.reduce<ReplicaMark | undefined>(
             (latest, mark) =>
-                latest === undefined || mark.receivedAt > latest.receivedAt ? mark : latest,
+                latest === undefined || ReplicaSet.#markedAt(mark) > ReplicaSet.#markedAt(latest)
+                    ? mark
+                    : latest,
             undefined,
         );
+    }
+
+    /** Read when a mark was made: its page's arrival or its follow's failure. */
+    static #markedAt(mark: ReplicaMark): number {
+        return "receivedAt" in mark ? mark.receivedAt : mark.failedAt;
+    }
+
+    /** Read the home position a mark's page brought, absent for a failed follow or none. */
+    static #position(mark: ReplicaMark | undefined): LogPosition | undefined {
+        return mark !== undefined && "position" in mark ? mark.position : undefined;
     }
 
     /** Tell a listener each time a replica's marks change, until stopped. */
