@@ -370,15 +370,8 @@ export class Frame {
 
     /** Draw rows as a table: a header, one row a line and their count, else tab-separated rows. */
     table(rows: readonly JsonObject[], columns: readonly string[], type: ObjectType): string {
-        // tell a person there are none, and a program nothing
-        const { terminal } = this;
-        if (rows.length === 0) {
-            return terminal.isTerminal
-                ? `${MARGIN}${terminal.style("dim", `no ${type.plural}`)}`
-                : "";
-        }
-
         // draw each row's cells under the columns' headings, the count below for a person
+        const { terminal } = this;
         const grid = Grid.draw(
             columns.map((column) => this.heading(type, column)),
             rows.map((row) => this.cells(type, row, columns)),
@@ -546,13 +539,18 @@ export class Frame {
         type: ObjectType,
         window?: TimeScale,
     ): string {
-        // write records for a program, and tell a person when there are none
+        // write records for a program, and tell a person which view is empty and which others there are
         const { terminal } = this;
         const { layout } = view;
         if (!terminal.isTerminal) {
             return this.records(rows, view, type, window);
         } else if (rows.length === 0) {
-            return `${MARGIN}${terminal.style("dim", `no ${type.plural}`)}`;
+            const others = type.views.filter((each) => each.name !== view.name);
+            const names = others.map((each) => `'${each.name}'`).join(", ");
+            const also = others.length === 0 ? "" : `, --view also takes ${names}`;
+            const text = `no ${type.plural} in view '${view.name}'${also}`;
+
+            return `${MARGIN}${terminal.style("dim", text)}`;
         }
 
         // draw a board's columns, a calendar's month and a gallery's cards beside each other when they fit

@@ -102,6 +102,14 @@ test("show a table", () => {
     );
 });
 
+test("name an empty view and the others a person can show", () => {
+    const frame = new Frame(TestCli.terminal(TerminalSize.VT100), CONTEXT, new Map());
+
+    expect(frame.draw([], viewOf({ kind: "list" }), card)).toBe(
+        "  no cards in view 'list', --view also takes 'table'",
+    );
+});
+
 test("show one object", () => {
     const [launch] = cards;
     expect({
