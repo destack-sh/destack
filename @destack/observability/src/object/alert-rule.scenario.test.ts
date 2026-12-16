@@ -1,6 +1,6 @@
 import { eq, asc, Table } from "@destack/db";
-import { announcement } from "@destack/notification/object";
-import { Identifier, present } from "@destack/schema";
+import { revision } from "@destack/object";
+import { Identifier, present, schema } from "@destack/schema";
 import { ids } from "@destack/machine/test";
 import { expect, refusal, test } from "@destack/test";
 import observabilityPackage from "../package.ts";
@@ -16,6 +16,9 @@ import {
     respond,
     silence,
 } from "./index.ts";
+
+/** What an alert notified of. */
+const NOTIFIED = schema.enum(["firing", "resolved"]);
 
 /** The time past a rule's repeat interval of half an hour, after which a subject alerts again. */
 const REPEAT_MILLISECONDS = 31 * 60_000;
@@ -59,11 +62,11 @@ function rule(
     });
 }
 
-/** Read the space's alerts' statuses, the announcements made, and the responses started. */
+/** Read the space's alert statuses, what their revisions notified, and the responses. */
 async function outcome(fixture: TestObservability) {
     const { database } = fixture.space;
     const alerts = await database.select().from(alert.table);
-    const announced = await database.select().from(announcement.table);
+    const revisions = await database.select().from(revision.table);
     const rows = await database
         .select()
         .from(respond.run.table)
@@ -72,7 +75,15 @@ async function outcome(fixture: TestObservability) {
 
     return {
         statuses: alerts.map((row) => row.status),
-        announced: announced.map((row) => row.name).toSorted(),
+        notified: revisions
+            .map((row) => Table.record(revision.table, row))
+            .flatMap((row) => {
+                const notified =
+                    row.parent.type === alert.name ? row.fields["notified"] : undefined;
+
+                return notified === undefined ? [] : [NOTIFIED.parse(notified.after)];
+            })
+            .toSorted(),
         responses: responses.map((row) => ({
             key: row["key"],
             actor: row.actor,
@@ -361,15 +372,15 @@ test("fire after the pending period", async () => {
     await fixture.simulation.waitUntil(async () => (await statuses()) === "resolved");
     const resolved = await outcome(fixture);
 
-    // expect pending, then firing with one response as the member, then resolved with both announcements
+    // expect pending, firing, then resolved, each its own revision
     expect({
         statuses: [pending, fired.statuses, resolved.statuses],
         responses: fired.responses,
-        announced: resolved.announced,
+        notified: resolved.notified,
     }).toEqual({
         statuses: [["pending"], ["firing"], ["resolved"]],
         responses: [{ key: fired.alerts[0]?.id, actor: fixture.member.subject }],
-        announced: ["firingAlert", "resolvedAlert"],
+        notified: ["firing", "resolved"],
     });
 });
 
@@ -443,13 +454,13 @@ test("silence alerts", async () => {
     );
     const silenced = await outcome(fixture);
 
-    // announce it and start its response at the first evaluation after the silence ends
-    await fixture.simulation.waitUntil(async () => (await outcome(fixture)).announced.length > 0);
+    // release it after the silence ends
+    await fixture.simulation.waitUntil(async () => (await outcome(fixture)).notified.length > 0);
     const lapsed = await outcome(fixture);
 
     expect({
-        silenced: [silenced.statuses, silenced.announced.length, silenced.responses.length],
-        lapsed: [lapsed.statuses, lapsed.announced.length, lapsed.responses.length],
+        silenced: [silenced.statuses, silenced.notified.length, silenced.responses.length],
+        lapsed: [lapsed.statuses, lapsed.notified.length, lapsed.responses.length],
     }).toEqual({
         silenced: [["firing"], 0, 0],
         lapsed: [["firing"], 1, 1],

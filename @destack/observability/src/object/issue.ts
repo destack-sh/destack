@@ -2,10 +2,8 @@ import { installation, installationRevision } from "@destack/installation/object
 import { space } from "@destack/account/object";
 import type { SelectRecord } from "@destack/db";
 import { argument, plural, t } from "@destack/locale";
-import { notice, announcement, subscription } from "@destack/notification/object";
-import { defineNotification } from "@destack/notification/declare";
 import { none, through } from "@destack/access";
-import { type MethodCall, type ObjectOf, defineObject, field } from "@destack/object";
+import { type MethodCall, type ObjectOf, defineObject, field, tracked } from "@destack/object";
 import { ObservabilityError } from "../error/error.ts";
 import { graph } from "@destack/package";
 import { Digest, Instant, schema, type Uuid } from "@destack/schema";
@@ -81,38 +79,6 @@ export const ISSUE_FILTER_FIELDS: ReadonlySet<string> = new Set([
 
 /** An installation revision's identifier. */
 const RevisionId = schema.identifier("installation-revision");
-
-/** An issue as its notifications carry it. */
-export const IssueExcerpt = schema.object({
-    /** The issue. */
-    issue: schema.identifier("issue"),
-    /** The issue's title. */
-    title: schema.string().max(ISSUE_TITLE_LENGTH),
-});
-/** An issue as its notifications carry it. */
-export type IssueExcerpt = schema.Infer<typeof IssueExcerpt>;
-
-/** A resolved issue fails again. */
-export const regressedIssue = defineNotification({
-    name: "regressedIssue",
-    title: t.context("title")`Regressions`,
-    description: t`An issue you follow fails again after its resolution.`,
-    payload: IssueExcerpt,
-    interruption: "active",
-    content: { title: t.context("option")`Regressed`, body: t`${argument("title")}` },
-    summary: t`${plural(argument("count"), { one: "# issue", other: "# issues" })} regressed`,
-});
-
-/** Someone resolves an issue. */
-export const resolvedIssue = defineNotification({
-    name: "resolvedIssue",
-    title: t.context("title")`Resolutions`,
-    description: t`Someone resolves an issue you follow.`,
-    payload: IssueExcerpt,
-    interruption: "passive",
-    content: { title: t.context("option")`Resolved`, body: t`${argument("title")}` },
-    summary: t`${plural(argument("count"), { one: "# issue", other: "# issues" })} resolved`,
-});
 
 /** What reopens a resolved or ignored issue. */
 export const Until = schema.discriminatedUnion("kind", [
@@ -218,12 +184,7 @@ export const issue = defineObject(
             /** The comments on the issue. */
             commentCount: field.rollup("count", "comments"),
         },
-        attachments: [
-            comment.attach({ by: "read" }),
-            notice.attach({ by: "read" }),
-            announcement.attach({ by: "read" }),
-            subscription.attach({ by: "read" }),
-        ],
+        attachments: [comment.attach({ by: "read" })],
         constraints: {
             fingerprint: { kind: "unique", on: ["scope", "installation", "fingerprint"] },
             lastSeen: { kind: "index", on: ["scope", "lastSeenAt"] },
@@ -237,6 +198,7 @@ export const issue = defineObject(
                 detect: through("scope", "serve"),
             },
         },
+        traits: [tracked({ by: "read" })],
     },
     (method) => ({
         /** Open an issue for its first exceptions. */
@@ -338,15 +300,6 @@ export const Issue = {
     /** Read the more severe of two levels. */
     severest(left: Issue["level"], right: Issue["level"]): Issue["level"] {
         return ISSUE_LEVELS.indexOf(left) <= ISSUE_LEVELS.indexOf(right) ? left : right;
-    },
-
-    /** Build the announcement of an issue to its subscribers. */
-    notice(row: Issue) {
-        return {
-            source: issue.reference(row.scope, row.id),
-            audience: { kind: "subscribers" },
-            payload: { issue: row.id, title: row.title },
-        } as const;
     },
 
     /** Refuse a reopening condition already met, or naming a revision of another installation. */

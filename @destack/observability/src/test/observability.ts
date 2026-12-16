@@ -19,11 +19,11 @@ import { FRAMES_ATTRIBUTE, type OtlpSignal } from "@destack/telemetry/otlp";
 import {
     alert,
     alertRule,
-    firingAlert,
+    alertFiring,
+    alertResolved,
     issue,
-    regressedIssue,
-    resolvedAlert,
-    resolvedIssue,
+    issueRegressed,
+    issueResolved,
     silence,
 } from "../object/index.ts";
 import { EMITTER_ATTRIBUTES } from "@destack/telemetry/otlp";
@@ -297,7 +297,7 @@ function observabilityBuild(crypto: Crypto) {
                 name: declared.name,
                 description: describeSetting(declared),
             })),
-            ...[regressedIssue, resolvedIssue, firingAlert, resolvedAlert].map((declared) => ({
+            ...[issueRegressed, issueResolved, alertFiring, alertResolved].map((declared) => ({
                 kind: "notification",
                 kindPackageId: notification.package.id,
                 name: declared.name,

@@ -1,4 +1,3 @@
-import { Subscription } from "@destack/notification/object";
 import { now } from "@destack/db";
 import { EventTime } from "@destack/event";
 import { implementPackage } from "@destack/object/server";
@@ -15,8 +14,6 @@ import {
     issue,
     exception,
     issuePerson,
-    regressedIssue,
-    resolvedIssue,
     respond,
     silence,
     Until,
@@ -243,12 +240,10 @@ export default implementPackage(observabilityPackage, {
                     return row;
                 },
                 resolve: async (call, next) => {
-                    // resolve until the condition the caller gives, then announce it
+                    // resolve until the condition the caller gives
                     await Issue.requireUntil(call, Until.parse(call.input["until"]));
-                    const row = await next();
-                    await call.mutate(call.caller, [resolvedIssue.call(Issue.notice(row))]);
 
-                    return row;
+                    return next();
                 },
                 ignore: async (call, next) => {
                     // ignore until the condition the caller gives
@@ -258,15 +253,12 @@ export default implementPackage(observabilityPackage, {
                 },
                 reopen: (call) => call.update({ status: "unresolved", until: { kind: "event" } }),
                 regress: async (call) => {
-                    // reopen the issue until its next event, and announce the regression
-                    const row = await call.update({
+                    // reopen the issue until its next event
+                    return call.update({
                         status: "regressed",
                         reopenedAt: call.now,
                         until: { kind: "event" },
                     });
-                    await call.mutate(call.self, [regressedIssue.call(Issue.notice(row))]);
-
-                    return row;
                 },
                 escalate: (call) =>
                     call.update({
@@ -307,12 +299,6 @@ export default implementPackage(observabilityPackage, {
                         call.with({ input: { ...call.input, evaluateAt: call.now } }),
                     );
                     await AlertRule.requireCalls(row, call);
-                    const host = alertRule.reference(row.scope, row.id);
-
-                    // follow the rule as its author
-                    await call.mutate(call.caller, [
-                        Subscription.subscribe(host, call.caller.subject, "author"),
-                    ]);
 
                     return row;
                 },
@@ -339,60 +325,58 @@ export default implementPackage(observabilityPackage, {
 
                     // write it due now
                     const due = { ...input, evaluateAt: call.now };
-                    const row = await next(
-                        call.with({ input: isAuthoring ? { ...due, ...author } : due }),
-                    );
-                    if (!isAuthoring) {
-                        return row;
-                    }
 
-                    // follow the rule as its new author
-                    const host = alertRule.reference(row.scope, row.id);
-                    await call.mutate(call.caller, [
-                        Subscription.subscribe(host, call.caller.subject, "author"),
-                    ]);
-
-                    return row;
+                    return next(call.with({ input: isAuthoring ? { ...due, ...author } : due }));
                 },
             },
         }),
         alert.implement({
             methods: {
                 fire: async (call) => {
-                    // fire the alert at its time, then announce it unless a silence holds it back
+                    // fire the alert, then release it
                     const row = await call.update({ status: "firing", firedAt: call.now });
-                    const [announced] = await call.mutate(call.self, [
-                        alert.call("announce", alert.target(row)),
+                    const [released] = await call.mutate(call.self, [
+                        alert.call("release", alert.target(row)),
                     ]);
 
-                    return announced;
+                    return released;
                 },
-                announce: async (call) => {
-                    // leave an alert no longer firing, one announced, and one a silence covers
+                release: async (call) => {
+                    // skip a held alert
                     const { target } = call;
                     const rule = await AlertRule.read(call, target);
                     const silences = await rule.silences(call);
                     const isHeld =
                         target.status !== "firing" ||
-                        target.announcedAt !== null ||
+                        target.releasedAt !== null ||
                         silences.some((each) => each.covers(target, call.now));
                     if (isHeld) {
                         return target;
                     }
 
-                    // announce it, start its response, and record when
-                    await rule.announce(call, target, "fired", silences);
+                    // start its response
                     await rule.respond(call, target, silences);
 
-                    return call.update({ announcedAt: call.now });
+                    // record the release
+                    const isNotified = rule.notifies(target, "firing", silences, call.now);
+
+                    return call.update({
+                        releasedAt: call.now,
+                        ...(isNotified ? { notified: "firing" as const } : {}),
+                    });
                 },
                 resolve: async (call) => {
-                    // resolve the alert at its time, by a person or once its condition cleared, then announce it
-                    const row = await call.update({ status: "resolved", resolvedAt: call.now });
-                    const rule = await AlertRule.read(call, row);
-                    await rule.announce(call, row, "resolved", await rule.silences(call));
+                    // resolve the alert
+                    const { target } = call;
+                    const rule = await AlertRule.read(call, target);
+                    const silences = await rule.silences(call);
+                    const isNotified = rule.notifies(target, "resolved", silences, call.now);
 
-                    return row;
+                    return call.update({
+                        status: "resolved",
+                        resolvedAt: call.now,
+                        ...(isNotified ? { notified: "resolved" as const } : {}),
+                    });
                 },
             },
         }),

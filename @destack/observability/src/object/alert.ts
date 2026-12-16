@@ -1,9 +1,8 @@
-import { none, permission, union } from "@destack/access";
+import { none, permission, union, through } from "@destack/access";
 import { space } from "@destack/account/object";
 import { type SelectRecord } from "@destack/db";
 import { argument, plural, t } from "@destack/locale";
-import { defineNotification } from "@destack/notification/declare";
-import { type ObjectOf, defineObject, field } from "@destack/object";
+import { type ObjectOf, defineObject, field, tracked } from "@destack/object";
 import { Digest, schema } from "@destack/schema";
 import { defineWorkflow, NO_OUTPUT } from "@destack/workflow";
 import { alertRule } from "./alert-rule.ts";
@@ -39,40 +38,6 @@ export const AlertLabel = {
     },
 };
 
-/** An alert as its notifications carry it. */
-export const AlertExcerpt = schema.object({
-    /** The alert. */
-    alert: schema.identifier("alert"),
-    /** The rule's name. */
-    rule: schema.string().max(RULE_TITLE_LENGTH),
-    /** The alert's title. */
-    title: schema.string().max(ALERT_TITLE_LENGTH),
-});
-/** An alert as its notifications carry it. */
-export type AlertExcerpt = schema.Infer<typeof AlertExcerpt>;
-
-/** An alert rule fires. */
-export const firingAlert = defineNotification({
-    name: "firingAlert",
-    title: t.context("title")`Alerts`,
-    description: t`An alert rule you follow fires.`,
-    payload: AlertExcerpt,
-    interruption: "timeSensitive",
-    content: { title: t`${argument("rule")}`, body: t`${argument("title")}` },
-    summary: t`${plural(argument("count"), { one: "# alert", other: "# alerts" })}`,
-});
-
-/** A firing alert resolves. */
-export const resolvedAlert = defineNotification({
-    name: "resolvedAlert",
-    title: t.context("title")`Resolved alerts`,
-    description: t`An alert of a rule you follow resolves.`,
-    payload: AlertExcerpt,
-    interruption: "passive",
-    content: { title: t`Resolved: ${argument("rule")}`, body: t`${argument("title")}` },
-    summary: t`${plural(argument("count"), { one: "# alert", other: "# alerts" })} resolved`,
-});
-
 /** A rule's subject crossing its condition: pending, then firing, then resolved. */
 export const alert = defineObject(
     {
@@ -106,10 +71,12 @@ export const alert = defineObject(
             }),
             /** When it fired. */
             firedAt: field.time().optional(),
-            /** When its firing was announced and its response started, absent while silenced. */
-            announcedAt: field.time().optional(),
+            /** When a silence released it and its response started, absent while silenced. */
+            releasedAt: field.time().optional(),
             /** When it resolved. */
             resolvedAt: field.time().optional(),
+            /** What it last notified the rule's followers of, absent before it notified. */
+            notified: field.enum(["firing", "resolved"]).optional(),
         },
         constraints: {
             series: { kind: "index", on: ["scope", "rule", "fingerprint", "createdAt"] },
@@ -117,14 +84,17 @@ export const alert = defineObject(
         },
         access: {
             permissions: {
-                read: none(),
+                read: through("rule", "read"),
                 write: none(),
                 manage: none(),
                 detect: none(),
                 resolve: union(permission("write"), permission("detect")),
             },
         },
-        traits: [expiring([{ after: RESOLVED_RETENTION, from: "resolvedAt" }])],
+        traits: [
+            expiring([{ after: RESOLVED_RETENTION, from: "resolvedAt" }]),
+            tracked({ by: "read", session: { seconds: 0 } }),
+        ],
     },
     (method) => ({
         /** Raise an alert of a rule for a subject, pending until it fires. */
@@ -133,9 +103,9 @@ export const alert = defineObject(
             visibility: "package",
             fields: ["rule", "fingerprint", "issue", "value", "title"],
         }),
-        /** Announce a firing alert and start its response once, after any silence on it ends. */
-        announce: method.mutation({
-            title: t.context("action")`Announce`,
+        /** Release a firing alert and start its response. */
+        release: method.mutation({
+            title: t.context("action")`Release`,
             permission: "detect",
             visibility: "package",
             input: schema.object({}),

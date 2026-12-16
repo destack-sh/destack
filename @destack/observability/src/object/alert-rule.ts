@@ -12,8 +12,9 @@ import {
     type SelectRecord,
 } from "@destack/db";
 import type { Cursor, DatabaseConnection } from "@destack/db/database";
-import { notice, announcement, subscription } from "@destack/notification/object";
 import {
+    controlled,
+    tracked,
     defineObject,
     field,
     Method,
@@ -21,7 +22,6 @@ import {
     type ObjectReconciliation,
     type ObjectType,
     Report,
-    controlled,
     SYNCED,
 } from "@destack/object";
 import type { ObjectStore } from "@destack/object/server";
@@ -44,9 +44,7 @@ import {
     ALERT_TITLE_LENGTH,
     type AlertLabels,
     AlertLabel,
-    firingAlert,
     RESOLVED_RETENTION,
-    resolvedAlert,
     respond,
     RULE_TITLE_LENGTH,
 } from "./alert.ts";
@@ -192,15 +190,11 @@ export const alertRule = defineObject(
             /** When the evaluation next changes without new input, absent while none is due. */
             evaluateAt: field.time().optional(),
         },
-        attachments: [
-            notice.attach({ by: "read" }),
-            announcement.attach({ by: "read" }),
-            subscription.attach({ by: "read" }),
-        ],
         access: {
             permissions: ["read", "write", "manage"],
         },
         traits: [
+            tracked({ by: "read" }),
             controlled({ conditions: [EVALUATE_CONDITION], finalizers: [EVALUATE_CONDITION] }),
         ],
     },
@@ -316,7 +310,7 @@ export class AlertRule {
                     ? await this.#issueCrossings(store.database, condition, now)
                     : await this.#eventCrossings(store, condition, now);
             await this.#advance(reconciliation, crossings);
-            await this.#announce(reconciliation);
+            await this.#release(reconciliation);
             await this.#observe(reconciliation, await this.#due(reconciliation, crossings));
         }
     }
@@ -406,10 +400,10 @@ export class AlertRule {
             .filter((row) => row.status === "resolved" && crossed.has(row.fingerprint))
             .map((row) => row.createdAt + interval);
 
-        // announce a held alert once a silence covering it ends
+        // release a held alert once a silence covering it ends
         const silences = await this.#activeSilences(store.database, now);
         const released = alerts
-            .filter((row) => row.status === "firing" && row.announcedAt === null)
+            .filter((row) => row.status === "firing" && row.releasedAt === null)
             .flatMap((row) =>
                 silences.filter((each) => each.covers(row, now)).map((each) => each.row.endsAt),
             );
@@ -483,8 +477,8 @@ export class AlertRule {
         return active.map((row) => new Silence(row));
     }
 
-    /** Announce the rule's firing alerts a silence held back, once it no longer covers them. */
-    async #announce(reconciliation: ObjectReconciliation<typeof alertRule>): Promise<void> {
+    /** Release the firing alerts a silence held back. */
+    async #release(reconciliation: ObjectReconciliation<typeof alertRule>): Promise<void> {
         // read the rule's firing alerts held back so far
         const held = await reconciliation.store.database
             .snapshot()
@@ -493,25 +487,25 @@ export class AlertRule {
                 where: {
                     rule: { id: this.row.id },
                     status: "firing",
-                    announcedAt: { isNull: true },
+                    releasedAt: { isNull: true },
                 },
             });
         if (held.length === 0) {
             return;
         }
 
-        // announce only the alerts no active silence covers any longer
+        // release the uncovered alerts
         const now = reconciliation.store.clock.now();
         const silences = await this.#activeSilences(reconciliation.store.database, now);
         const released = held.filter((row) => !silences.some((each) => each.covers(row, now)));
         if (released.length > 0) {
             await reconciliation.mutate(
-                released.map((row) => alert.call("announce", alert.target(row))),
+                released.map((row) => alert.call("release", alert.target(row))),
             );
         }
     }
 
-    /** Read the space's active silences once, for announcing and responding to one change. */
+    /** Read the space's active silences once, for releasing and responding to one change. */
     async silences(context: MethodCall): Promise<Silence[]> {
         const rows = await context
             .read(silence)
@@ -520,35 +514,22 @@ export class AlertRule {
         return rows.map((each) => new Silence(each));
     }
 
-    /** Announce a fired or resolved alert to the rule's followers, unless a silence covers it. */
-    async announce(
-        context: MethodCall,
+    /** Check whether the rule notifies its followers of an alert firing or resolving now. */
+    notifies(
         row: Alert,
-        change: "fired" | "resolved",
+        status: "firing" | "resolved",
         silences: readonly Silence[],
-    ): Promise<void> {
-        // announce only for a notifying rule, a resolution only of an events alert that fired
+        now: number,
+    ): boolean {
+        // check the rule notifies
         const isNotifying = this.row.actions.some((action) => action.kind === "notify");
-        const isUnannounced =
-            change === "resolved" &&
-            (this.row.condition.kind === "issue" || row.announcedAt === null);
-        if (
-            !isNotifying ||
-            isUnannounced ||
-            silences.some((each) => each.covers(row, context.now))
-        ) {
-            return;
-        }
 
-        // announce the change on the rule
-        const announced = change === "fired" ? firingAlert : resolvedAlert;
-        await context.mutate(context.caller, [
-            announced.call({
-                source: alertRule.reference(this.row.scope, this.row.id),
-                audience: { kind: "subscribers" },
-                payload: { alert: row.id, rule: this.row.title, title: row.title },
-            }),
-        ]);
+        // resolve only a notified events alert
+        const isResolvable =
+            status === "firing" ||
+            (row.notified === "firing" && this.row.condition.kind !== "issue");
+
+        return isNotifying && isResolvable && !silences.some((each) => each.covers(row, now));
     }
 
     /** Start the response to a fired alert as the rule's author, unless silenced. */

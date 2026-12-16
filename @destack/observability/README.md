@@ -105,6 +105,7 @@ A `count` must lie past the count at the call, and a `revision` must belong to t
 #### Event rules
 
 An events condition folds the events of a window, such as a `count` of error logs, and fires when the value crosses the threshold for longer than `pending`.
+A `notify` action notifies the people following the rule, its author first, with `alertFiring` and `alertResolved`.
 
 ```ts
 import type { ObjectClient, ObjectsOf } from "@destack/object/client";
@@ -154,7 +155,7 @@ An issue condition fires once per issue that opens, regresses or escalates.
 A `call` action calls a method of the installation, such as `reconcile`, as the person who last set the rule.
 
 ```ts
-/** Notify the managers, and deploy an installation again when a fixed issue regresses. */
+/** Notify the rule's followers, and deploy an installation again when a fixed issue regresses. */
 export async function deployOnRegression(
     client: ObjectClient<ObjectsOf<typeof observabilityPackage>>,
     spaceId: Identifier<"space">,

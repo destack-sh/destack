@@ -52,7 +52,7 @@ export default definePackage({
             on: "install",
             grants: {
                 space: {
-                    // group issues, evaluate alert rules, raise and fire alerts, and announce both
+                    // run the alerting pipeline
                     space: [
                         issue.permission("read"),
                         issue.permission("detect"),
