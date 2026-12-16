@@ -74,7 +74,7 @@ export type CollapsibleElementProperties<Attributes> = Omit<Attributes, "class">
 const COLLAPSIBLE_PROPERTIES = {
     disabled: field
         .boolean()
-        .labeled(t.context("label")`Disabled`)
+        .labeled(t.context("label")`disabled`)
         .described(t`Refuses presses on its trigger.`)
         .default(false),
 };
@@ -183,7 +183,7 @@ const COLLAPSIBLE_CONTENT_PROPERTIES = {
                 description: t`Indented beside a line, as nested items are.`,
             },
         })
-        .labeled(t.context("label")`Variant`)
+        .labeled(t.context("label")`variant`)
         .described(t`Whether the content sits beside a line.`)
         .default("default"),
 };

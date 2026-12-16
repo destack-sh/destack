@@ -17,12 +17,12 @@ const project = defineObject(
         scope: Scope.universe.id,
         fields: {
             /** What the project is called. */
-            name: field.string(schema.string()).labeled(t.context("label")`Name`),
+            name: field.string(schema.string()).labeled(t.context("label")`name`),
             /** What the project delivers. */
             summary: field
                 .string(schema.string())
                 .optional()
-                .labeled(t.context("label")`Summary`),
+                .labeled(t.context("label")`summary`),
         },
         access: { permissions: { write: none() } },
         traits: [presentable({ subtitle: "summary", icon: true, color: true })],

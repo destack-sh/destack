@@ -138,12 +138,12 @@ const MARKER_STATUSES = {
 const MARKER_PROPERTIES = {
     variant: field
         .enum(MARKER_VARIANTS)
-        .labeled(t.context("label")`Variant`)
+        .labeled(t.context("label")`variant`)
         .described(t`Whether the marker sits in line, above a line or between two.`)
         .default("default"),
     status: field
         .enum(MARKER_STATUSES)
-        .labeled(t.context("label")`Status`)
+        .labeled(t.context("label")`status`)
         .described(t`The work it reports, which its words say too.`)
         .optional(),
 };

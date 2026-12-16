@@ -167,12 +167,12 @@ export const CheckboxGroupContext = createContext<CheckboxGroupState | null>(nul
 const CHECKBOX_GROUP_PROPERTIES = {
     disabled: field
         .boolean()
-        .labeled(t.context("label")`Disabled`)
+        .labeled(t.context("label")`disabled`)
         .described(t`Refuses presses on every checkbox of the group.`)
         .default(false),
     readOnly: field
         .boolean()
-        .labeled(t.context("label")`Read only`)
+        .labeled(t.context("label")`read only`)
         .described(t`Shows each state, which a person cannot change.`)
         .default(false),
 };

@@ -94,7 +94,7 @@ const EMPTY_MEDIA_VARIANTS = {
 const EMPTY_MEDIA_PROPERTIES = {
     variant: field
         .enum(EMPTY_MEDIA_VARIANTS)
-        .labeled(t.context("label")`Variant`)
+        .labeled(t.context("label")`variant`)
         .described(t`Whether the media stands bare or as an icon on a tile.`)
         .default("default"),
 };

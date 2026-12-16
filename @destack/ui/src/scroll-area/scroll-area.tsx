@@ -155,12 +155,12 @@ const BarContext = createContext<BarState | null>(null);
 const SCROLL_AREA_PROPERTIES = {
     orientation: field
         .enum({ ...AXES, both: { title: t.context("option")`Both` } })
-        .labeled(t.context("label")`Orientation`)
+        .labeled(t.context("label")`orientation`)
         .described(t`The directions it scrolls in.`)
         .default("vertical"),
     fade: field
         .boolean()
-        .labeled(t.context("label")`Fade`)
+        .labeled(t.context("label")`fade`)
         .described(t`Fades the edges where more content waits to scroll in.`)
         .default(false),
 };

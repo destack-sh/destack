@@ -27,7 +27,7 @@ const archive = defineAction({ name: "archive", title: t`Archive`, keybinding: "
 const share = defineAction({
     name: "share",
     title: t`Share`,
-    input: { person: field.string(schema.string()).labeled(t`Person`) },
+    input: { person: field.string(schema.string()).labeled(t`person`) },
 });
 
 /** Rename the note, and pick its color. */
@@ -35,9 +35,9 @@ const rename = defineAction({
     name: "rename",
     title: t`Rename`,
     input: {
-        title: field.string(schema.string()).labeled(t`Title`),
-        color: field.enum(["red", "blue"]).labeled(t`Color`),
-        isShared: field.boolean().labeled(t`Shared`),
+        title: field.string(schema.string()).labeled(t`title`),
+        color: field.enum(["red", "blue"]).labeled(t`color`),
+        isShared: field.boolean().labeled(t`shared`),
     },
 });
 
@@ -144,7 +144,7 @@ const project = defineObject({
     plural: "projects",
     title: t`${plural(argument("count"), { one: "project", other: "projects" })}`,
     scope: Scope.universe.id,
-    fields: { name: field.string(schema.string()).labeled(t`Name`) },
+    fields: { name: field.string(schema.string()).labeled(t`name`) },
 });
 
 /** A note, with a title, a stage, a due date and a project. */
@@ -155,19 +155,19 @@ const note = defineObject(
         title: t`${plural(argument("count"), { one: "note", other: "notes" })}`,
         scope: Scope.universe.id,
         fields: {
-            title: field.string(schema.string()).labeled(t`Title`),
+            title: field.string(schema.string()).labeled(t`title`),
             stage: field
                 .enum(["idea", "draft"])
                 .default("idea")
-                .labeled(t`Stage`),
+                .labeled(t`stage`),
             dueOn: field
                 .date()
                 .optional()
-                .labeled(t`Due`),
+                .labeled(t`due`),
             project: field
                 .reference(project, { delete: "keep" })
                 .optional()
-                .labeled(t`Project`),
+                .labeled(t`project`),
         },
         access: { permissions: { create: none() } },
     },
@@ -239,8 +239,8 @@ test("label a form's object by its field", async () => {
         name: "file",
         title: t`File`,
         input: {
-            title: field.string(schema.string()).labeled(t`Title`),
-            project: field.reference(project, { delete: "keep" }).labeled(t`Project`),
+            title: field.string(schema.string()).labeled(t`title`),
+            project: field.reference(project, { delete: "keep" }).labeled(t`project`),
         },
     });
     render(

@@ -261,7 +261,7 @@ const DRAWER_CONTENT_PROPERTIES = {
     side: SheetContent.properties.side.default("bottom"),
     showHandle: field
         .boolean()
-        .labeled(t.context("label")`Handle`)
+        .labeled(t.context("label")`handle`)
         .described(
             t`Shows a handle at its top edge, as a drawer rising from the bottom does when absent.`,
         )

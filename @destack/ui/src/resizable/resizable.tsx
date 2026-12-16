@@ -323,7 +323,7 @@ function collapseStep(
 const RESIZABLE_PANEL_GROUP_PROPERTIES = {
     direction: field
         .enum(AXES)
-        .labeled(t.context("label")`Direction`)
+        .labeled(t.context("label")`direction`)
         .described(t`Whether the panels lie side by side or one above the other.`)
         .default("horizontal"),
 };
@@ -370,7 +370,7 @@ export interface ResizablePanelProperties extends Omit<
 const RESIZABLE_HANDLE_PROPERTIES = {
     withHandle: field
         .boolean()
-        .labeled(t.context("label")`Grip`)
+        .labeled(t.context("label")`grip`)
         .described(t`Shows a grip on the divider, which a person drags.`)
         .default(false),
 };

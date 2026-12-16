@@ -101,7 +101,7 @@ const CARD_SIZES = {
 const CARD_PROPERTIES = {
     size: field
         .enum(CARD_SIZES)
-        .labeled(t.context("label")`Size`)
+        .labeled(t.context("label")`size`)
         .described(t`How much room the card leaves around its content.`)
         .default("default"),
 };

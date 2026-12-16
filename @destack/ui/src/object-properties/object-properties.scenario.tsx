@@ -23,7 +23,7 @@ const note = defineObject(
         scope: Scope.universe.id,
         fields: {
             /** What the note says. */
-            title: field.string(schema.string()).labeled(t.context("label")`Title`),
+            title: field.string(schema.string()).labeled(t.context("label")`title`),
             /** How far the note is. */
             stage: field
                 .state({
@@ -51,17 +51,17 @@ const note = defineObject(
                         finish: { from: ["idea", "draft"], to: "done", permission: "write" },
                     },
                 })
-                .labeled(t.context("label")`Stage`),
+                .labeled(t.context("label")`stage`),
             /** When the note is due. */
             dueOn: field
                 .date()
                 .optional()
-                .labeled(t.context("label")`Due`),
+                .labeled(t.context("label")`due`),
             /** Who wrote the note, which no update sets. */
             author: field
                 .string()
                 .optional()
-                .labeled(t.context("label")`Author`),
+                .labeled(t.context("label")`author`),
         },
         access: { permissions: { write: none() } },
     },

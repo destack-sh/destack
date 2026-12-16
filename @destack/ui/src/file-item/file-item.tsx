@@ -71,7 +71,7 @@ const FILE_ITEM_LAYOUTS = {
 const FILE_ITEM_PROPERTIES = {
     layout: field
         .enum(FILE_ITEM_LAYOUTS)
-        .labeled(t.context("label")`Layout`)
+        .labeled(t.context("label")`layout`)
         .described(t`Whether the file lies in a row or stands as a card, its group's by default.`)
         .optional(),
     size: field
@@ -79,7 +79,7 @@ const FILE_ITEM_PROPERTIES = {
             default: { title: t.context("option")`Default` },
             sm: { title: t.context("option")`Small` },
         })
-        .labeled(t.context("label")`Size`)
+        .labeled(t.context("label")`size`)
         .described(t`The size of its row or card.`)
         .default("default"),
 };
@@ -689,7 +689,7 @@ export function FileItemRemove(properties: ButtonProperties): JSX.Element {
 const FILE_ITEM_GROUP_PROPERTIES = {
     layout: field
         .enum(FILE_ITEM_LAYOUTS)
-        .labeled(t.context("label")`Layout`)
+        .labeled(t.context("label")`layout`)
         .described(t`Whether its files lie in rows or as a grid of cards.`)
         .default("row"),
 };

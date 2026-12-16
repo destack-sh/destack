@@ -99,7 +99,7 @@ const styles = style.create({
 const TIMING_FIELD_PROPERTIES = {
     disabled: field
         .boolean()
-        .labeled(t.context("label")`Disabled`)
+        .labeled(t.context("label")`disabled`)
         .described(t`Refuses changes where the timing cannot change now.`)
         .default(false),
 };

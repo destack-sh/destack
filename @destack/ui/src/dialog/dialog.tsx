@@ -315,7 +315,7 @@ export function DialogClose(properties: DialogButtonProperties): JSX.Element {
 const DIALOG_CONTENT_PROPERTIES = {
     showCloseButton: field
         .boolean()
-        .labeled(t.context("label")`Close button`)
+        .labeled(t.context("label")`close button`)
         .described(t`Shows a button in its corner that closes the dialog.`)
         .default(true),
 };

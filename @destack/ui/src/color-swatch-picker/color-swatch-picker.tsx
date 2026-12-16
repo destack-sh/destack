@@ -28,7 +28,7 @@ import {
 const COLOR_SWATCH_PICKER_PROPERTIES = {
     columns: field
         .integer(schema.number().int().min(1).max(12))
-        .labeled(t.context("label")`Columns`)
+        .labeled(t.context("label")`columns`)
         .described(t`The swatches in each row, which the up and down arrow keys move across.`)
         .default(5),
 };

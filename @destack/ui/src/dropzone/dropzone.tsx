@@ -206,7 +206,7 @@ const DROPZONE_PROPERTIES = {
             outline: { title: t.context("option")`Outline` },
             plain: { title: t.context("option")`Plain` },
         })
-        .labeled(t.context("label")`Variant`)
+        .labeled(t.context("label")`variant`)
         .described(t`Whether it is a dashed box, or none, as around a page or a message.`)
         .default("outline"),
     size: field
@@ -214,12 +214,12 @@ const DROPZONE_PROPERTIES = {
             default: { title: t.context("option")`Default` },
             sm: { title: t.context("option")`Small` },
         })
-        .labeled(t.context("label")`Size`)
+        .labeled(t.context("label")`size`)
         .described(t`Its box at full height, or small in one row.`)
         .default("default"),
     disabled: field
         .boolean()
-        .labeled(t.context("label")`Disabled`)
+        .labeled(t.context("label")`disabled`)
         .described(t`Takes no file now.`)
         .default(false),
 };

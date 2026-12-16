@@ -53,7 +53,7 @@ const GLYPH_SIZES = {
 const GLYPH_PROPERTIES = {
     size: field
         .enum(GLYPH_SIZES)
-        .labeled(t.context("label")`Size`)
+        .labeled(t.context("label")`size`)
         .described(t`How large the glyph draws.`)
         .default("default"),
 };

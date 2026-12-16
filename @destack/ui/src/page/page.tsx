@@ -29,7 +29,7 @@ const PAGE_WIDTHS = {
 const PAGE_MAIN_PROPERTIES = {
     width: field
         .enum(PAGE_WIDTHS)
-        .labeled(t.context("label")`Width`)
+        .labeled(t.context("label")`width`)
         .described(t`How wide the page's column runs.`)
         .default("page"),
 };

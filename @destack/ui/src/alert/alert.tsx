@@ -161,7 +161,7 @@ const ALERT_VARIANTS = {
 const ALERT_PROPERTIES = {
     variant: field
         .enum(ALERT_VARIANTS)
-        .labeled(t.context("label")`Variant`)
+        .labeled(t.context("label")`variant`)
         .described(t`How urgent the alert is, which sets its color and how it is announced.`)
         .default("default"),
 };

@@ -87,14 +87,14 @@ const SLIDER_PROPERTIES = {
     ),
     disabled: field
         .boolean()
-        .labeled(t.context("label")`Disabled`)
+        .labeled(t.context("label")`disabled`)
         .described(
             t`Refuses the thumbs where the value cannot change now, as its field does when absent.`,
         )
         .optional(),
     readOnly: field
         .boolean()
-        .labeled(t.context("label")`Read only`)
+        .labeled(t.context("label")`read only`)
         .described(t`Shows the values, which a person cannot change.`)
         .default(false),
 };

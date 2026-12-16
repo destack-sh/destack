@@ -35,7 +35,7 @@ const SHEET_CONTENT_PROPERTIES = {
     ...DialogContent.properties,
     side: field
         .enum(SIDES)
-        .labeled(t.context("label")`Side`)
+        .labeled(t.context("label")`side`)
         .described(t`The edge it slides in from, mirrored right to left.`)
         .default("right"),
 };

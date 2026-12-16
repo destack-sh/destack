@@ -23,7 +23,7 @@ const guide = defineObject(
         scope: Scope.universe.id,
         fields: {
             /** What the guide is called. */
-            title: field.string(schema.string()).labeled(t.context("label")`Title`),
+            title: field.string(schema.string()).labeled(t.context("label")`title`),
         },
         access: { permissions: { manage: none(), read: none() } },
         traits: [verifiable({ by: "manage", flag: "read" })],

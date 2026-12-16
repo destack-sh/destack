@@ -53,17 +53,17 @@ const RADIO_GROUP_PROPERTIES = {
     ),
     disabled: field
         .boolean()
-        .labeled(t.context("label")`Disabled`)
+        .labeled(t.context("label")`disabled`)
         .described(t`Refuses presses on every radio of the group.`)
         .default(false),
     readOnly: field
         .boolean()
-        .labeled(t.context("label")`Read only`)
+        .labeled(t.context("label")`read only`)
         .described(t`Shows the checked radio, which a person cannot change.`)
         .default(false),
     required: field
         .boolean()
-        .labeled(t.context("label")`Required`)
+        .labeled(t.context("label")`required`)
         .described(t`Asks for a checked radio before its form submits.`)
         .default(false),
 };
@@ -72,7 +72,7 @@ const RADIO_GROUP_PROPERTIES = {
 const RADIO_GROUP_ITEM_PROPERTIES = {
     disabled: field
         .boolean()
-        .labeled(t.context("label")`Disabled`)
+        .labeled(t.context("label")`disabled`)
         .described(t`Refuses presses on this radio alone.`)
         .default(false),
 };

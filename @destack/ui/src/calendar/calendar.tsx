@@ -167,7 +167,7 @@ const MOVES: Readonly<Record<string, (day: PlainDate, isShift: boolean) => Plain
 const CALENDAR_PROPERTIES = {
     numberOfMonths: field
         .integer(schema.number().int().min(1).max(3))
-        .labeled(t.context("label")`Months`)
+        .labeled(t.context("label")`months`)
         .described(t`The months shown side by side.`)
         .default(1),
     captionLayout: field
@@ -181,12 +181,12 @@ const CALENDAR_PROPERTIES = {
                 description: t`A month and a year picker.`,
             },
         })
-        .labeled(t.context("label")`Caption`)
+        .labeled(t.context("label")`caption`)
         .described(t`How each month's caption reads.`)
         .default("label"),
     showWeekNumber: field
         .boolean()
-        .labeled(t.context("label")`Week numbers`)
+        .labeled(t.context("label")`week numbers`)
         .described(t`Numbers each week in a column, by ISO 8601.`)
         .default(false),
 };

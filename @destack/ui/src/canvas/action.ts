@@ -24,7 +24,7 @@ export const STEPS = field
         small: { title: t.context("option")`Small` },
         large: { title: t.context("option")`Large` },
     })
-    .labeled(t.context("label")`Step`);
+    .labeled(t.context("label")`step`);
 
 /** The places shapes move to in the order they draw in. */
 export const ORDERS = field
@@ -34,7 +34,7 @@ export const ORDERS = field
         front: { title: t.context("option")`To front`, icon: "arrow-up-to-line" },
         back: { title: t.context("option")`To back`, icon: "arrow-down-to-line" },
     })
-    .labeled(t.context("label")`Order`);
+    .labeled(t.context("label")`order`);
 
 /** Pick what a press on the canvas does. */
 export const useTool = defineAction({
@@ -55,7 +55,7 @@ export const useTool = defineAction({
         { keys: "e", input: { tool: "eraser" } },
         { keys: "f", input: { tool: "frame" } },
     ],
-    input: { tool: field.enum(TOOLS).labeled(t.context("label")`Tool`) },
+    input: { tool: field.enum(TOOLS).labeled(t.context("label")`tool`) },
 });
 
 /** Move the selected shapes a step in a direction. */
@@ -110,7 +110,7 @@ export const ALIGNMENTS = field
         middle: { title: t.context("option")`Middle`, icon: "align-center-horizontal" },
         bottom: { title: t.context("option")`Bottom`, icon: "align-end-horizontal" },
     })
-    .labeled(t.context("label")`Alignment`);
+    .labeled(t.context("label")`alignment`);
 
 /** The axes shapes spread out along. */
 export const AXES = field
@@ -124,7 +124,7 @@ export const AXES = field
             icon: "align-vertical-distribute-center",
         },
     })
-    .labeled(t.context("label")`Axis`);
+    .labeled(t.context("label")`axis`);
 
 /** Gather the selected shapes into a group. */
 export const groupShapes = defineAction({

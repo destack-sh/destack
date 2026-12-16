@@ -63,12 +63,12 @@ const ITEM_MEDIA_VARIANTS = {
 const ITEM_PROPERTIES = {
     variant: field
         .enum(ITEM_VARIANTS)
-        .labeled(t.context("label")`Variant`)
+        .labeled(t.context("label")`variant`)
         .described(t`Whether the item stands bare, outlined or on a muted fill.`)
         .default("default"),
     size: field
         .enum(ITEM_SIZES)
-        .labeled(t.context("label")`Size`)
+        .labeled(t.context("label")`size`)
         .described(t`How much room the item leaves around its content.`)
         .default("default"),
 };
@@ -77,7 +77,7 @@ const ITEM_PROPERTIES = {
 const ITEM_GROUP_PROPERTIES = {
     variant: field
         .enum(ITEM_GROUP_VARIANTS)
-        .labeled(t.context("label")`Variant`)
+        .labeled(t.context("label")`variant`)
         .described(t`Whether the items stand apart or run as rows in one box.`)
         .default("default"),
 };
@@ -86,7 +86,7 @@ const ITEM_GROUP_PROPERTIES = {
 const ITEM_MEDIA_PROPERTIES = {
     variant: field
         .enum(ITEM_MEDIA_VARIANTS)
-        .labeled(t.context("label")`Variant`)
+        .labeled(t.context("label")`variant`)
         .described(t`How the media is framed beside the item's content.`)
         .default("default"),
 };

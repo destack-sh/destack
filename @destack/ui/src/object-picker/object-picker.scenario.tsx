@@ -25,7 +25,7 @@ const project = defineObject(
         scope: Scope.universe.id,
         fields: {
             /** What the project is called. */
-            name: field.string(schema.string()).labeled(t.context("label")`Name`),
+            name: field.string(schema.string()).labeled(t.context("label")`name`),
         },
         access: { permissions: { write: none() } },
         traits: [presentable({ icon: true, color: true })],

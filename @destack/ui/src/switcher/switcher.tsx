@@ -28,13 +28,13 @@ const styles = style.create({
 const SWITCHER_PROPERTIES = {
     threshold: field
         .string(schema.string())
-        .labeled(t.context("label")`Threshold`)
+        .labeled(t.context("label")`threshold`)
         .described(t`The container width below which the elements stack, any CSS length.`)
         .default(`calc(12 * ${size[3]})`),
     space: SPACE.described(t`The space between the elements.`).default("4"),
     limit: field
         .integer(schema.number().int().min(1).max(9))
-        .labeled(t.context("label")`Limit`)
+        .labeled(t.context("label")`limit`)
         .described(t`The most elements in one row, above which they always stack.`)
         .default(4),
 };

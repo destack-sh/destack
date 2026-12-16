@@ -55,24 +55,24 @@ const SIZES = {
 const SWITCH_PROPERTIES = {
     size: field
         .enum(SIZES)
-        .labeled(t.context("label")`Size`)
+        .labeled(t.context("label")`size`)
         .described(t`How large the switch is beside its label.`)
         .default("default"),
     disabled: field
         .boolean()
-        .labeled(t.context("label")`Disabled`)
+        .labeled(t.context("label")`disabled`)
         .described(
             t`Refuses presses where the setting cannot change now, as its field does when absent.`,
         )
         .optional(),
     readOnly: field
         .boolean()
-        .labeled(t.context("label")`Read only`)
+        .labeled(t.context("label")`read only`)
         .described(t`Shows the state, which a person cannot change.`)
         .default(false),
     required: field
         .boolean()
-        .labeled(t.context("label")`Required`)
+        .labeled(t.context("label")`required`)
         .described(t`Asks for it to be on before its form submits.`)
         .default(false),
 };

@@ -35,23 +35,7 @@
         "1don1gxlmc74u": {
             "source": "Size",
             "context": "label",
-            "locations": [
-                "src/avatar/avatar.tsx",
-                "src/button/button.tsx",
-                "src/card/card.tsx",
-                "src/command/command.tsx",
-                "src/composer/composer.tsx",
-                "src/dropzone/dropzone.tsx",
-                "src/file-item/file-item.tsx",
-                "src/glyph/glyph.tsx",
-                "src/item/item.tsx",
-                "src/panel/panel.tsx",
-                "src/select/select.tsx",
-                "src/switch/switch.tsx",
-                "src/toggle/toggle.tsx",
-                "src/value-field/design.scenario.tsx",
-                "src/value-field/typography.tsx"
-            ],
+            "locations": ["src/value-field/design.scenario.tsx", "src/value-field/typography.tsx"],
             "translation": "Grösse"
         },
         "1i41c2w3ppc5x": {

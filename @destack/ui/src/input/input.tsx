@@ -113,29 +113,29 @@ export type InputAttributes = Omit<
 const INPUT_PROPERTIES = {
     variant: field
         .enum(INPUT_VARIANTS)
-        .labeled(t.context("label")`Variant`)
+        .labeled(t.context("label")`variant`)
         .described(t`Whether the field shows its frame.`)
         .default("outline"),
     placeholder: field
         .string(schema.string())
-        .labeled(t.context("label")`Placeholder`)
+        .labeled(t.context("label")`placeholder`)
         .described(t`The hint the field shows while it is empty.`)
         .optional(),
     disabled: field
         .boolean()
-        .labeled(t.context("label")`Disabled`)
+        .labeled(t.context("label")`disabled`)
         .described(
             t`Refuses input where the value cannot change now, as its field does when absent.`,
         )
         .optional(),
     readonly: field
         .boolean()
-        .labeled(t.context("label")`Read only`)
+        .labeled(t.context("label")`read only`)
         .described(t`Shows the value, which a person can select but not change.`)
         .default(false),
     required: field
         .boolean()
-        .labeled(t.context("label")`Required`)
+        .labeled(t.context("label")`required`)
         .described(t`Asks for a value before its form submits.`)
         .default(false),
 };

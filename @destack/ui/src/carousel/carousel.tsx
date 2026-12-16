@@ -273,7 +273,7 @@ const CAROUSEL_PROPERTIES = {
     ),
     loop: field
         .boolean()
-        .labeled(t.context("label")`Loop`)
+        .labeled(t.context("label")`loop`)
         .described(t`Wraps from its last slide to its first and back.`)
         .default(false),
 };

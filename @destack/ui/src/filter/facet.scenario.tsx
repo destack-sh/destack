@@ -21,7 +21,7 @@ const note = defineObject({
                 done: { title: t.context("option")`Done`, icon: "circle-check" },
             })
             .optional()
-            .labeled(t.context("label")`Stage`)
+            .labeled(t.context("label")`stage`)
             .labeledNone(t.context("option")`No stage`),
     },
 });

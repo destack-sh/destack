@@ -179,7 +179,7 @@ const PanelGroupContext = createContext<PanelGroupState | null>(null);
 const PANEL_MENU_BUTTON_PROPERTIES = {
     active: field
         .boolean()
-        .labeled(t.context("label")`Active`)
+        .labeled(t.context("label")`active`)
         .described(t`Marks the link to the page a person is on.`)
         .default(false),
     size: field
@@ -188,7 +188,7 @@ const PANEL_MENU_BUTTON_PROPERTIES = {
             default: { title: t.context("option")`Default` },
             lg: { title: t.context("option")`Large` },
         })
-        .labeled(t.context("label")`Size`)
+        .labeled(t.context("label")`size`)
         .described(t`How tall the entry is.`)
         .default("default"),
 };
@@ -197,7 +197,7 @@ const PANEL_MENU_BUTTON_PROPERTIES = {
 const PANEL_MENU_SUB_BUTTON_PROPERTIES = {
     active: field
         .boolean()
-        .labeled(t.context("label")`Active`)
+        .labeled(t.context("label")`active`)
         .described(t`Marks the link to the page a person is on.`)
         .default(false),
 };

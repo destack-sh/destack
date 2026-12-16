@@ -341,7 +341,7 @@ const CROPPER_SELECTION_PROPERTIES = {
             rectangle: { title: t.context("option")`Rectangle` },
             circle: { title: t.context("option")`Circle` },
         })
-        .labeled(t.context("label")`Shape`)
+        .labeled(t.context("label")`shape`)
         .described(t`The shape of the frame, a circle as of a profile picture.`)
         .default("rectangle"),
 };
@@ -435,7 +435,7 @@ export type CropperSelectionProperties = ComponentProperties<typeof CropperSelec
 const CROPPER_GRID_PROPERTIES = {
     keepShown: field
         .boolean()
-        .labeled(t.context("label")`Always shown`)
+        .labeled(t.context("label")`always shown`)
         .described(t`Shows the thirds at rest too, as well as while something moves.`)
         .default(false),
 };

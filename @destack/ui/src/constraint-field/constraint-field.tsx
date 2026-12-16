@@ -56,7 +56,7 @@ const START: Constraints = { x: "start", y: "start" };
 const CONSTRAINT_FIELD_PROPERTIES = {
     disabled: field
         .boolean()
-        .labeled(t.context("label")`Disabled`)
+        .labeled(t.context("label")`disabled`)
         .described(t`Refuses changes where the constraints cannot change now.`)
         .default(false),
 };

@@ -439,7 +439,7 @@ const COMMAND_DIALOG_PROPERTIES = {
                 description: t`A plain list's width.`,
             },
         })
-        .labeled(t.context("label")`Size`)
+        .labeled(t.context("label")`size`)
         .described(t`How wide the dialog grows.`)
         .default("default"),
 };

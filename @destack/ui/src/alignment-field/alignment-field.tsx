@@ -100,7 +100,7 @@ const styles = style.create({
 const ALIGNMENT_FIELD_PROPERTIES = {
     disabled: field
         .boolean()
-        .labeled(t.context("label")`Disabled`)
+        .labeled(t.context("label")`disabled`)
         .described(t`Refuses choices where the place cannot change now.`)
         .default(false),
 };

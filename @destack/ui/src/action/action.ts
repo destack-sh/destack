@@ -78,7 +78,7 @@ export const DIRECTIONS = field
         left: { title: t.context("option")`Left`, icon: "arrow-left" },
         right: { title: t.context("option")`Right`, icon: "arrow-right" },
     })
-    .labeled(t.context("label")`Direction`);
+    .labeled(t.context("label")`direction`);
 
 /** Move the items a step up or down their list, or to the section on the left or right. */
 export const moveItems = defineAction({

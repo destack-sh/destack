@@ -126,12 +126,12 @@ const MENU_ITEM_PROPERTIES = {
                 description: t`An item that deletes or cannot be undone.`,
             },
         })
-        .labeled(t.context("label")`Variant`)
+        .labeled(t.context("label")`variant`)
         .described(t`Whether the item marks a destructive action.`)
         .default("default"),
     disabled: field
         .boolean()
-        .labeled(t.context("label")`Disabled`)
+        .labeled(t.context("label")`disabled`)
         .described(t`Refuses the item where its action cannot run now.`)
         .default(false),
 };

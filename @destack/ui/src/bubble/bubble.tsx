@@ -146,17 +146,17 @@ const BUBBLE_PROPERTIES = {
                 description: t`Text alone in its color, as for a long answer.`,
             },
         })
-        .labeled(t.context("label")`Variant`)
+        .labeled(t.context("label")`variant`)
         .described(t`How the bubble is filled in its color.`)
         .default("solid"),
     color: field
         .enum(Hue.choices)
-        .labeled(t.context("label")`Color`)
+        .labeled(t.context("label")`color`)
         .described(t`The hue it is drawn in, the accent when absent.`)
         .optional(),
     align: field
         .enum(MESSAGE_ALIGNS)
-        .labeled(t.context("label")`Align`)
+        .labeled(t.context("label")`align`)
         .described(t`The side of the conversation it stands at.`)
         .optional(),
 };
@@ -248,12 +248,12 @@ const BUBBLE_OVERLAY_PROPERTIES = {
             top: { title: t.context("option")`Top` },
             bottom: { title: t.context("option")`Bottom` },
         })
-        .labeled(t.context("label")`Side`)
+        .labeled(t.context("label")`side`)
         .described(t`The edge they stand over.`)
         .default("bottom"),
     align: field
         .enum(MESSAGE_ALIGNS)
-        .labeled(t.context("label")`Align`)
+        .labeled(t.context("label")`align`)
         .described(t`The end of the edge they stand at.`)
         .default("end"),
 };

@@ -148,7 +148,7 @@ const POINT = field.struct({
 
 /** The fields of a shape on a canvas: where it sits, and its form. */
 const SHAPE = {
-    position: POINT.labeled(t.context("label")`Position`),
+    position: POINT.labeled(t.context("label")`position`),
     form: field
         .variant({
             box: {
@@ -160,17 +160,17 @@ const SHAPE = {
                             rectangle: { title: t.context("option")`Rectangle` },
                             ellipse: { title: t.context("option")`Ellipse` },
                         })
-                        .labeled(t.context("label")`Geometry`),
+                        .labeled(t.context("label")`geometry`),
                 },
             },
             arrow: {
                 title: t.context("option")`Arrow`,
                 icon: "move-up-right",
-                members: { end: POINT.labeled(t.context("label")`End`) },
+                members: { end: POINT.labeled(t.context("label")`end`) },
             },
             group: { title: t.context("option")`Group`, icon: "group", members: {} },
         })
-        .labeled(t.context("label")`Form`),
+        .labeled(t.context("label")`form`),
 };
 
 /** The inputs of a shape's position and form, a struct and a variant, beside how they read. */

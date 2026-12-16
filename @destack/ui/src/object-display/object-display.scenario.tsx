@@ -32,19 +32,19 @@ const note = defineObject(
         scope: Scope.universe.id,
         fields: {
             /** What the note says. */
-            title: field.string(schema.string()).labeled(t.context("label")`Title`),
+            title: field.string(schema.string()).labeled(t.context("label")`title`),
             /** How much the note matters. */
             priority: field
                 .integer({
                     1: { title: t.context("option")`High`, icon: "signal-high" },
                     2: { title: t.context("option")`Low`, icon: "signal-low" },
                 })
-                .labeled(t.context("label")`Priority`),
+                .labeled(t.context("label")`priority`),
             /** When the note is due. */
             dueOn: field
                 .date()
                 .optional()
-                .labeled(t.context("label")`Due`),
+                .labeled(t.context("label")`due`),
         },
         access: { permissions: { write: none() } },
     },

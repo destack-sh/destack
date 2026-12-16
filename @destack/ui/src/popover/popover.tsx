@@ -67,7 +67,7 @@ const POPOVER_CONTENT_PROPERTIES = {
                 description: t`As wide as what it holds, such as a few controls.`,
             },
         })
-        .labeled(t.context("label")`Width`)
+        .labeled(t.context("label")`width`)
         .described(t`Whether the popover keeps a form's width or fits what it holds.`)
         .default("fixed"),
     popover: field
@@ -85,7 +85,7 @@ const POPOVER_CONTENT_PROPERTIES = {
                 description: t`Leaves the focus where it is, and closes on Escape or a press outside.`,
             },
         })
-        .labeled(t.context("label")`Popover`)
+        .labeled(t.context("label")`popover`)
         .described(t`How it takes the focus and closes, as the popover attribute says.`)
         .default("auto"),
 };

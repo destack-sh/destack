@@ -25,7 +25,7 @@ const FILTERS = [
     new ObjectFilter(
         new ActionInput({
             name: "SEARCH",
-            label: t.context("label")`Text`,
+            label: t.context("label")`text`,
             presence: "optional",
             type: { kind: "text", form: "plain" },
         }),

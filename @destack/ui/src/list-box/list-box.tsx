@@ -326,7 +326,7 @@ const LIST_BOX_LAYOUTS = {
 const LIST_BOX_PROPERTIES = {
     layout: field
         .enum(LIST_BOX_LAYOUTS)
-        .labeled(t.context("label")`Layout`)
+        .labeled(t.context("label")`layout`)
         .described(t`Whether the options run one after another or in rows.`)
         .default("list"),
 };
@@ -344,7 +344,7 @@ export type ListBoxAttributes = ListBoxElementProperties<JSX.HTMLAttributes<HTML
 const LIST_BOX_ITEM_PROPERTIES = {
     disabled: field
         .boolean()
-        .labeled(t.context("label")`Disabled`)
+        .labeled(t.context("label")`disabled`)
         .described(t`Refuses the option where it cannot be chosen now.`)
         .default(false),
 };

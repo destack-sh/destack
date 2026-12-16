@@ -57,17 +57,17 @@ const LEGEND_VARIANTS = {
 const FIELD_PROPERTIES = {
     orientation: field
         .enum(ORIENTATIONS)
-        .labeled(t.context("label")`Orientation`)
+        .labeled(t.context("label")`orientation`)
         .described(t`Whether the label sits above its control or beside it.`)
         .default("vertical"),
     invalid: field
         .boolean()
-        .labeled(t.context("label")`Invalid`)
+        .labeled(t.context("label")`invalid`)
         .described(t`Marks the control and colors the field, as for a refused value.`)
         .default(false),
     disabled: field
         .boolean()
-        .labeled(t.context("label")`Disabled`)
+        .labeled(t.context("label")`disabled`)
         .described(t`Refuses input in the field's control.`)
         .default(false),
 };
@@ -76,7 +76,7 @@ const FIELD_PROPERTIES = {
 const FIELD_LEGEND_PROPERTIES = {
     variant: field
         .enum(LEGEND_VARIANTS)
-        .labeled(t.context("label")`Variant`)
+        .labeled(t.context("label")`variant`)
         .described(t`Whether the legend heads a section or reads as a label.`)
         .default("legend"),
 };

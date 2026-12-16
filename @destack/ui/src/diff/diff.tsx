@@ -323,7 +323,7 @@ const DIFF_PROPERTIES = {
             unified: { title: t.context("option")`Unified` },
             split: { title: t.context("option")`Split` },
         })
-        .labeled(t.context("label")`Layout`)
+        .labeled(t.context("label")`layout`)
         .described(t`Whether the texts share one column, or the old one stands beside the new one.`)
         .default("unified"),
     whitespace: field
@@ -332,7 +332,7 @@ const DIFF_PROPERTIES = {
             trailing: { title: t.context("option")`Trailing` },
             ignored: { title: t.context("option")`Ignored` },
         })
-        .labeled(t.context("label")`Whitespace`)
+        .labeled(t.context("label")`whitespace`)
         .described(t`How much space counts as a change.`)
         .default("exact"),
     overflow: CodeBlockContent.properties.overflow,

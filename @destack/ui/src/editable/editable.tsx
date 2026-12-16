@@ -43,14 +43,14 @@ const EDITABLE_PROPERTIES = {
     placeholder: Input.properties.placeholder,
     disabled: field
         .boolean()
-        .labeled(t.context("label")`Disabled`)
+        .labeled(t.context("label")`disabled`)
         .described(
             t`Refuses changes where the text cannot change now, as its field does when absent.`,
         )
         .optional(),
     readOnly: field
         .boolean()
-        .labeled(t.context("label")`Read only`)
+        .labeled(t.context("label")`read only`)
         .described(t`Shows the text, which a person cannot change.`)
         .default(false),
 };

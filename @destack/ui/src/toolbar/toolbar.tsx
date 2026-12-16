@@ -82,7 +82,7 @@ const TOOLBAR_PROPERTIES = {
     ),
     disabled: field
         .boolean()
-        .labeled(t.context("label")`Disabled`)
+        .labeled(t.context("label")`disabled`)
         .described(t`Refuses presses on every tool, each still in reach of the keys.`)
         .default(false),
 };

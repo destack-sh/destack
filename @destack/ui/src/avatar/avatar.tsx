@@ -170,17 +170,17 @@ export interface AvatarImageProperties extends AvatarElementProperties<
 const AVATAR_PROPERTIES = {
     size: field
         .enum(AVATAR_SIZES)
-        .labeled(t.context("label")`Size`)
+        .labeled(t.context("label")`size`)
         .described(t`How large the picture or initials show, as large as its group's when absent.`)
         .optional(),
     shape: field
         .enum(AVATAR_SHAPES)
-        .labeled(t.context("label")`Shape`)
+        .labeled(t.context("label")`shape`)
         .described(t`The outline: round for a person, square for a space or organization.`)
         .optional(),
     color: field
         .enum(SwatchName.choices)
-        .labeled(t.context("label")`Color`)
+        .labeled(t.context("label")`color`)
         .described(t`The swatch the initials show on, where there is no picture.`)
         .optional(),
 };
@@ -328,7 +328,7 @@ export type AvatarGroupAttributes = AvatarElementProperties<JSX.HTMLAttributes<H
 const AVATAR_GROUP_PROPERTIES = {
     size: field
         .enum(AVATAR_SIZES)
-        .labeled(t.context("label")`Size`)
+        .labeled(t.context("label")`size`)
         .described(t`How large each picture or initials show.`)
         .default("default"),
 };

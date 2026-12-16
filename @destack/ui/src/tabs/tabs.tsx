@@ -635,7 +635,7 @@ const TABS_LIST_PROPERTIES = {
                 description: t`Quiet tabs, the shown one filled.`,
             },
         })
-        .labeled(t.context("label")`Variant`)
+        .labeled(t.context("label")`variant`)
         .described(t`How the tabs set the shown one apart.`)
         .default("default"),
     sizing: field
@@ -653,7 +653,7 @@ const TABS_LIST_PROPERTIES = {
                 description: t`Every tab as wide as the others.`,
             },
         })
-        .labeled(t.context("label")`Sizing`)
+        .labeled(t.context("label")`sizing`)
         .described(t`How wide each tab is.`)
         .default("fit"),
 };
@@ -978,7 +978,7 @@ export function TabsIndicator(
 const TABS_TRIGGER_PROPERTIES = {
     disabled: field
         .boolean()
-        .labeled(t.context("label")`Disabled`)
+        .labeled(t.context("label")`disabled`)
         .described(t`Refuses the focus and presses where the tab cannot show now.`)
         .default(false),
 };

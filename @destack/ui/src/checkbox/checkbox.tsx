@@ -127,24 +127,24 @@ function useCheckboxField(
 const CHECKBOX_PROPERTIES = {
     indeterminate: field
         .boolean()
-        .labeled(t.context("label")`Indeterminate`)
+        .labeled(t.context("label")`indeterminate`)
         .described(t`Shows a dash, as for a group of which some are checked.`)
         .default(false),
     disabled: field
         .boolean()
-        .labeled(t.context("label")`Disabled`)
+        .labeled(t.context("label")`disabled`)
         .described(
             t`Refuses presses where the setting cannot change now, as its field or group does when absent.`,
         )
         .optional(),
     readOnly: field
         .boolean()
-        .labeled(t.context("label")`Read only`)
+        .labeled(t.context("label")`read only`)
         .described(t`Shows the state, which a person cannot change, as its group does when absent.`)
         .optional(),
     required: field
         .boolean()
-        .labeled(t.context("label")`Required`)
+        .labeled(t.context("label")`required`)
         .described(t`Asks for it to be checked before its form submits.`)
         .default(false),
 };

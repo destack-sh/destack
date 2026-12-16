@@ -370,7 +370,7 @@ class ToastStack {
 const TOASTER_PROPERTIES = {
     position: field
         .enum(TOASTER_POSITIONS)
-        .labeled(t.context("label")`Position`)
+        .labeled(t.context("label")`position`)
         .described(t`The corner or edge of the screen the toasts stack at.`)
         .default("bottom-right"),
 };

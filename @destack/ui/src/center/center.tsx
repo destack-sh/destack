@@ -36,17 +36,17 @@ const styles = style.create({
 
 /** The properties people change in a center's controls and inspector. */
 const CENTER_PROPERTIES = {
-    gutters: SPACE.labeled(t.context("label")`Gutters`)
+    gutters: SPACE.labeled(t.context("label")`gutters`)
         .described(t`The space on each side at narrow widths.`)
         .default("4"),
     intrinsic: field
         .boolean()
-        .labeled(t.context("label")`Intrinsic`)
+        .labeled(t.context("label")`intrinsic`)
         .described(t`Centers the elements inside at their own widths too.`)
         .default(false),
     andText: field
         .boolean()
-        .labeled(t.context("label")`Center text`)
+        .labeled(t.context("label")`center text`)
         .described(t`Centers the text inside too.`)
         .default(false),
 };

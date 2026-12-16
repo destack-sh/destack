@@ -44,7 +44,7 @@ const RELATIVE_TIME_PROPERTIES = {
                 description: t`In the fewest letters.`,
             },
         })
-        .labeled(t.context("label")`Length`)
+        .labeled(t.context("label")`length`)
         .described(t`How long the words are.`)
         .default("long"),
     precision: field
@@ -54,7 +54,7 @@ const RELATIVE_TIME_PROPERTIES = {
             hour: { title: t.context("option")`Hour` },
             day: { title: t.context("option")`Day` },
         })
-        .labeled(t.context("label")`Precision`)
+        .labeled(t.context("label")`precision`)
         .described(t`The smallest unit written, below which it is now.`)
         .default("minute"),
 };

@@ -54,14 +54,14 @@ const CHANGES: ReadonlySet<string> = new Set([
 export const SEGMENT_FIELD_PROPERTIES = {
     disabled: field
         .boolean()
-        .labeled(t.context("label")`Disabled`)
+        .labeled(t.context("label")`disabled`)
         .described(
             t`Refuses input where the value cannot change now, as its field does when absent.`,
         )
         .optional(),
     readOnly: field
         .boolean()
-        .labeled(t.context("label")`Read only`)
+        .labeled(t.context("label")`read only`)
         .described(t`Shows the value, its segments in reach of the keys but unchanged.`)
         .default(false),
 };
@@ -71,7 +71,7 @@ export const TIME_SEGMENT_FIELD_PROPERTIES = {
     ...SEGMENT_FIELD_PROPERTIES,
     hourCycle: field
         .enum(HOUR_CYCLES)
-        .labeled(t.context("label")`Hour cycle`)
+        .labeled(t.context("label")`hour cycle`)
         .described(
             t`Whether the hours count to 12 beside a day period or to 23, the language's by default.`,
         )

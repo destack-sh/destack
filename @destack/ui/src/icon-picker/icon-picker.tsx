@@ -164,7 +164,7 @@ const IconPickerContext = createContext<IconPickerState | null>(null);
 const ICON_PICKER_PROPERTIES = {
     columns: field
         .integer(schema.number().int().min(4).max(12))
-        .labeled(t.context("label")`Columns`)
+        .labeled(t.context("label")`columns`)
         .described(t`The icons in each row of the grid.`)
         .default(COLUMNS),
 };

@@ -154,22 +154,22 @@ const SelectContext = createContext<Selection | null>(null);
 const SELECT_PROPERTIES = {
     size: field
         .enum(SELECT_SIZES)
-        .labeled(t.context("label")`Size`)
+        .labeled(t.context("label")`size`)
         .described(t`How tall the select is.`)
         .default("default"),
     variant: field
         .enum(SELECT_VARIANTS)
-        .labeled(t.context("label")`Variant`)
+        .labeled(t.context("label")`variant`)
         .described(t`Whether the select shows its frame at rest.`)
         .default("outline"),
     placeholder: field
         .string(schema.string())
-        .labeled(t.context("label")`Placeholder`)
+        .labeled(t.context("label")`placeholder`)
         .described(t`The hint the select shows until a choice is made.`)
         .optional(),
     disabled: field
         .boolean()
-        .labeled(t.context("label")`Disabled`)
+        .labeled(t.context("label")`disabled`)
         .described(
             t`Refuses choices where the value cannot change now, as its field does when absent.`,
         )

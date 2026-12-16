@@ -40,7 +40,7 @@ const changeStatus = defineAction({
     input: {
         status: field
             .enum(["Backlog", "Todo", "Doing", "Done"])
-            .labeled(t.context("label")`Status`),
+            .labeled(t.context("label")`status`),
     },
 });
 
@@ -49,7 +49,7 @@ const assign = defineAction({
     name: "assign",
     title: t.context("action")`Assign`,
     keybinding: "a",
-    input: { person: field.string(schema.string()).labeled(t.context("label")`Person`) },
+    input: { person: field.string(schema.string()).labeled(t.context("label")`person`) },
 });
 
 /** Plan the task. */
@@ -58,11 +58,11 @@ const plan = defineAction({
     title: t.context("action")`Plan`,
     keybinding: "p",
     input: {
-        title: field.string(schema.string()).labeled(t.context("label")`Title`),
-        status: field.enum(["Backlog", "Todo", "Doing"]).labeled(t.context("label")`Status`),
-        points: field.integer().labeled(t.context("label")`Points`),
-        due: field.time().labeled(t.context("label")`Due`),
-        isUrgent: field.boolean().labeled(t.context("label")`Urgent`),
+        title: field.string(schema.string()).labeled(t.context("label")`title`),
+        status: field.enum(["Backlog", "Todo", "Doing"]).labeled(t.context("label")`status`),
+        points: field.integer().labeled(t.context("label")`points`),
+        due: field.time().labeled(t.context("label")`due`),
+        isUrgent: field.boolean().labeled(t.context("label")`urgent`),
     },
 });
 
@@ -78,7 +78,7 @@ const postpone = defineAction({
     name: "task.postpone",
     title: t.context("action")`Postpone`,
     summary: t`Postpone by ${plural(argument("days"), { one: "# day", other: "# days" })}`,
-    input: { days: field.integer().labeled(t.context("label")`Days`) },
+    input: { days: field.integer().labeled(t.context("label")`days`) },
 });
 
 /** Publish the task, which its space refuses. */

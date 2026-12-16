@@ -28,7 +28,7 @@ const STACK_PROPERTIES = {
     space: SPACE.described(t`The space between the stacked elements.`).default("4"),
     recursive: field
         .boolean()
-        .labeled(t.context("label")`Recursive`)
+        .labeled(t.context("label")`recursive`)
         .described(t`Puts the space between the elements nested inside the stacked ones too.`)
         .default(false),
 };

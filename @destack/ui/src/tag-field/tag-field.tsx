@@ -47,19 +47,19 @@ const LEAST_TEXT = `calc(16 * ${space[1]})`;
 const TAG_FIELD_PROPERTIES = {
     variant: field
         .enum(INPUT_VARIANTS)
-        .labeled(t.context("label")`Variant`)
+        .labeled(t.context("label")`variant`)
         .described(t`Whether the field shows its frame.`)
         .default("outline"),
     disabled: field
         .boolean()
-        .labeled(t.context("label")`Disabled`)
+        .labeled(t.context("label")`disabled`)
         .described(
             t`Refuses input where the tags cannot change now, as its field does when absent.`,
         )
         .optional(),
     readOnly: field
         .boolean()
-        .labeled(t.context("label")`Read only`)
+        .labeled(t.context("label")`read only`)
         .described(t`Shows the tags, which a person cannot change.`)
         .default(false),
 };

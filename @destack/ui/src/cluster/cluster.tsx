@@ -51,7 +51,7 @@ const CLUSTER_PROPERTIES = {
             end: { title: t.context("option")`End` },
             between: { title: t.context("option")`Between` },
         })
-        .labeled(t.context("label")`Justify`)
+        .labeled(t.context("label")`justify`)
         .described(t`Where each row's elements sit along it.`)
         .default("start"),
     align: field
@@ -62,7 +62,7 @@ const CLUSTER_PROPERTIES = {
             baseline: { title: t.context("option")`Baseline` },
             stretch: { title: t.context("option")`Stretch` },
         })
-        .labeled(t.context("label")`Align`)
+        .labeled(t.context("label")`align`)
         .described(t`Where elements of different heights sit within their row.`)
         .default("center"),
 };

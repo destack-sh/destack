@@ -100,7 +100,7 @@ const ACCORDION_PROPERTIES = {
     ).default("vertical"),
     disabled: field
         .boolean()
-        .labeled(t.context("label")`Disabled`)
+        .labeled(t.context("label")`disabled`)
         .described(t`Refuses presses on every section of the accordion.`)
         .default(false),
 };
@@ -117,7 +117,7 @@ export type AccordionAttributes = Omit<JSX.HTMLAttributes<HTMLDivElement>, "clas
 const ACCORDION_ITEM_PROPERTIES = {
     disabled: field
         .boolean()
-        .labeled(t.context("label")`Disabled`)
+        .labeled(t.context("label")`disabled`)
         .described(t`Refuses presses on this section alone.`)
         .default(false),
 };

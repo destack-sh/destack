@@ -274,7 +274,7 @@ const MESSAGE_SCROLLER_BUTTON_PROPERTIES = {
             start: { title: t.context("option")`Start` },
             end: { title: t.context("option")`End` },
         })
-        .labeled(t.context("label")`Direction`)
+        .labeled(t.context("label")`direction`)
         .described(t`The end of the conversation it scrolls to.`)
         .default("end"),
 };

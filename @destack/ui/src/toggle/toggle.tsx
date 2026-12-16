@@ -118,22 +118,22 @@ export type ToggleSize = keyof typeof SIZES;
 const TOGGLE_PROPERTIES = {
     variant: field
         .enum(VARIANTS)
-        .labeled(t.context("label")`Variant`)
+        .labeled(t.context("label")`variant`)
         .described(t`How the toggle shows whether it is on.`)
         .default("default"),
     size: field
         .enum(SIZES)
-        .labeled(t.context("label")`Size`)
+        .labeled(t.context("label")`size`)
         .described(t`How tall the toggle is, and how much room its label gets.`)
         .default("default"),
     disabled: field
         .boolean()
-        .labeled(t.context("label")`Disabled`)
+        .labeled(t.context("label")`disabled`)
         .described(t`Refuses presses where the setting cannot change now.`)
         .default(false),
     isIconOnly: field
         .boolean()
-        .labeled(t.context("label")`Icon only`)
+        .labeled(t.context("label")`icon only`)
         .described(t`Shows only the icon, square, named by its label for assistive technology.`)
         .default(false),
 };

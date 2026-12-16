@@ -116,7 +116,7 @@ const DATA_LIST_ITEM_PROPERTIES = {
             baseline: { title: t.context("option")`Baseline` },
             stretch: { title: t.context("option")`Stretch` },
         })
-        .labeled(t.context("label")`Align`)
+        .labeled(t.context("label")`align`)
         .described(t`How the label lines up with its value.`)
         .default("baseline"),
 };

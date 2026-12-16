@@ -426,7 +426,7 @@ export type MessageElementProperties<Target extends HTMLElement = HTMLDivElement
 const MESSAGE_PROPERTIES = {
     align: field
         .enum(MESSAGE_ALIGNS)
-        .labeled(t.context("label")`Align`)
+        .labeled(t.context("label")`align`)
         .described(t`The side of the conversation it stands at.`)
         .default("start"),
 };
@@ -498,7 +498,7 @@ const MESSAGE_AVATAR_PROPERTIES = {
             top: { title: t.context("option")`Top` },
             bottom: { title: t.context("option")`Bottom` },
         })
-        .labeled(t.context("label")`Position`)
+        .labeled(t.context("label")`position`)
         .described(t`Where it stands beside the message, as under a bubble's tail.`)
         .default("bottom"),
 };
@@ -567,7 +567,7 @@ const MESSAGE_TOOLBAR_PROPERTIES = {
             float: { title: t.context("option")`Float` },
             inline: { title: t.context("option")`Inline` },
         })
-        .labeled(t.context("label")`Placement`)
+        .labeled(t.context("label")`placement`)
         .described(t`Whether they float over the message's corner, or stand in its footer.`)
         .default("float"),
     autohide: field
@@ -576,7 +576,7 @@ const MESSAGE_TOOLBAR_PROPERTIES = {
             "not-last": { title: t.context("option")`Not last` },
             never: { title: t.context("option")`Never` },
         })
-        .labeled(t.context("label")`Autohide`)
+        .labeled(t.context("label")`autohide`)
         .described(t`Whether they hide until the message is pointed at.`)
         .default("always"),
 };

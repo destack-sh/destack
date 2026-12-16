@@ -143,7 +143,7 @@ export function CodeBlockTitle(
 const CODE_BLOCK_CONTENT_PROPERTIES = {
     isNumbered: field
         .boolean()
-        .labeled(t.context("label")`Line numbers`)
+        .labeled(t.context("label")`line numbers`)
         .described(t`Shows each line's number beside it.`)
         .default(false),
     overflow: field
@@ -151,7 +151,7 @@ const CODE_BLOCK_CONTENT_PROPERTIES = {
             scroll: { title: t.context("option")`Scroll` },
             wrap: { title: t.context("option")`Wrap` },
         })
-        .labeled(t.context("label")`Overflow`)
+        .labeled(t.context("label")`overflow`)
         .described(t`Whether long lines scroll sideways or wrap.`)
         .default("scroll"),
 };

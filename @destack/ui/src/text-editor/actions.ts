@@ -77,12 +77,12 @@ const KINDS = field
             ]),
         ),
     )
-    .labeled(t.context("label")`Block`);
+    .labeled(t.context("label")`block`);
 
 /** The colors of text and its background: a hue, or the default. */
 const COLORS = field
     .enum({ default: { title: t.context("option")`Default` }, ...Hue.choices })
-    .labeled(t.context("label")`Color`);
+    .labeled(t.context("label")`color`);
 
 /** Color the selected text. */
 export const colorText = defineAction({

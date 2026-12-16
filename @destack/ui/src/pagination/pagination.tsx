@@ -60,7 +60,7 @@ export type PaginationElementProperties<Attributes> = Omit<Attributes, "class"> 
 const PAGINATION_LINK_PROPERTIES = {
     active: field
         .boolean()
-        .labeled(t.context("label")`Active`)
+        .labeled(t.context("label")`active`)
         .described(t`Marks the link to the page a person is on.`)
         .default(false),
     size: Button.properties.size,

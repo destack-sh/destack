@@ -45,7 +45,7 @@ const ALIGNS = {
 const INPUT_GROUP_ADDON_PROPERTIES = {
     align: field
         .enum(ALIGNS)
-        .labeled(t.context("label")`Align`)
+        .labeled(t.context("label")`align`)
         .described(t`Whether the addon sits before, after, above or below the control.`)
         .default("inline-start"),
 };

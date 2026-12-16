@@ -7,7 +7,7 @@ const FILTERS = [
     new ObjectFilter(
         new ActionInput({
             name: "title",
-            label: t.context("label")`Title`,
+            label: t.context("label")`title`,
             presence: "optional",
             type: { kind: "text", form: "plain" },
         }),

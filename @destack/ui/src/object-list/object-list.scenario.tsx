@@ -75,7 +75,7 @@ const note = defineObject({
     scope: notebook,
     fields: {
         /** What the note says. */
-        title: field.string(schema.string()).labeled(t.context("label")`Title`),
+        title: field.string(schema.string()).labeled(t.context("label")`title`),
         /** How far the note is. */
         stage: field
             .state({
@@ -103,7 +103,7 @@ const note = defineObject({
                     finish: { from: ["idea", "draft"], to: "done", permission: "write" },
                 },
             })
-            .labeled(t.context("label")`Stage`),
+            .labeled(t.context("label")`stage`),
     },
     traits: [nested({ in: "self", optional: true, delete: "trash", add: "write", move: "write" })],
 });

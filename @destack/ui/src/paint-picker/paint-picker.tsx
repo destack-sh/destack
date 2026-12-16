@@ -99,7 +99,7 @@ const DEGREES = {
 const PICKER_PROPERTIES = {
     disabled: field
         .boolean()
-        .labeled(t.context("label")`Disabled`)
+        .labeled(t.context("label")`disabled`)
         .described(t`Refuses every part, so the value cannot change now.`)
         .optional(),
 };
@@ -108,7 +108,7 @@ const PICKER_PROPERTIES = {
 const PAINT_SWATCH_PROPERTIES = {
     paint: field
         .json(Paint)
-        .labeled(t.context("label")`Paint`)
+        .labeled(t.context("label")`paint`)
         .described(t`The color, gradient or image it shows.`)
         .optional(),
 };

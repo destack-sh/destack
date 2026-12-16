@@ -117,7 +117,7 @@ const styles = style.create({
 const CURVE_FIELD_PROPERTIES = {
     disabled: field
         .boolean()
-        .labeled(t.context("label")`Disabled`)
+        .labeled(t.context("label")`disabled`)
         .described(t`Refuses changes where the curve cannot change now.`)
         .default(false),
 };

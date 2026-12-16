@@ -82,32 +82,32 @@ const SHAPES = {
 const BUTTON_PROPERTIES = {
     variant: field
         .enum(VARIANTS)
-        .labeled(t.context("label")`Variant`)
+        .labeled(t.context("label")`variant`)
         .described(t`How much the button stands out among its neighbours.`)
         .default("default"),
     size: field
         .enum(SIZES)
-        .labeled(t.context("label")`Size`)
+        .labeled(t.context("label")`size`)
         .described(t`How tall the button is, and how much room its label gets.`)
         .default("default"),
     shape: field
         .enum(SHAPES)
-        .labeled(t.context("label")`Shape`)
+        .labeled(t.context("label")`shape`)
         .described(t`Round suits a lone icon, such as a chat's send button.`)
         .default("default"),
     disabled: field
         .boolean()
-        .labeled(t.context("label")`Disabled`)
+        .labeled(t.context("label")`disabled`)
         .described(t`Refuses presses where the action cannot run now.`)
         .default(false),
     loading: field
         .boolean()
-        .labeled(t.context("label")`Loading`)
+        .labeled(t.context("label")`loading`)
         .described(t`Shows a spinner in place of the label while its action runs.`)
         .optional(),
     isIconOnly: field
         .boolean()
-        .labeled(t.context("label")`Icon only`)
+        .labeled(t.context("label")`icon only`)
         .described(t`Shows only the icon, square, named by its label for assistive technology.`)
         .default(false),
 };

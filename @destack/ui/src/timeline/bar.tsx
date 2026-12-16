@@ -587,7 +587,7 @@ const TIMELINE_BAR_ADDON_PROPERTIES = {
             start: { title: t.context("option")`Start` },
             end: { title: t.context("option")`End` },
         })
-        .labeled(t.context("label")`Align`)
+        .labeled(t.context("label")`align`)
         .described(t`The side of the bar it stands at.`)
         .default("end"),
 };

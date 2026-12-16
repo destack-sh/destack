@@ -275,7 +275,7 @@ export type ComposerElementProperties = Omit<JSX.HTMLAttributes<HTMLDivElement>,
 const COMPOSER_PROPERTIES = {
     disabled: field
         .boolean()
-        .labeled(t.context("label")`Disabled`)
+        .labeled(t.context("label")`disabled`)
         .described(t`Takes nothing, as an archived channel does.`)
         .default(false),
 };
@@ -340,7 +340,7 @@ const COMPOSER_FRAME_PROPERTIES = {
             muted: { title: t.context("option")`Muted` },
             outline: { title: t.context("option")`Outline` },
         })
-        .labeled(t.context("label")`Variant`)
+        .labeled(t.context("label")`variant`)
         .described(t`Whether the frame is raised from the page, filled, or drawn by its edge.`)
         .default("raised"),
     size: field
@@ -348,7 +348,7 @@ const COMPOSER_FRAME_PROPERTIES = {
             default: { title: t.context("option")`Default` },
             sm: { title: t.context("option")`Small` },
         })
-        .labeled(t.context("label")`Size`)
+        .labeled(t.context("label")`size`)
         .described(t`A chat's size, or smaller for a comment.`)
         .default("default"),
 };
@@ -453,7 +453,7 @@ const COMPOSER_ADDON_PROPERTIES = {
             "inline-start": { title: t.context("option")`Start` },
             "inline-end": { title: t.context("option")`End` },
         })
-        .labeled(t.context("label")`Align`)
+        .labeled(t.context("label")`align`)
         .described(t`The side of the text it stands at.`)
         .default("inline-end"),
 };

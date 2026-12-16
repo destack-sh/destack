@@ -239,7 +239,7 @@ const styles = style.create({
 const EMOJI_PICKER_PROPERTIES = {
     columns: field
         .integer(schema.number().int().min(4).max(12))
-        .labeled(t.context("label")`Columns`)
+        .labeled(t.context("label")`columns`)
         .described(t`The emoji in each row of the grid.`)
         .default(COLUMNS),
 };

@@ -37,7 +37,7 @@ const COVER_PROPERTIES = {
     ),
     noPad: field
         .boolean()
-        .labeled(t.context("label")`No padding`)
+        .labeled(t.context("label")`no padding`)
         .described(t`Leaves out the space inside the cover's edges.`)
         .default(false),
 };

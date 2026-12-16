@@ -18,14 +18,14 @@ import {
 const paint = defineAction({
     name: "paint",
     title: t`Paint`,
-    input: { items, color: field.enum(["red", "blue"]).labeled(t`Color`) },
+    input: { items, color: field.enum(["red", "blue"]).labeled(t`color`) },
 });
 
 /** Set when notes are due. */
 const schedule = defineAction({
     name: "schedule",
     title: t`Schedule`,
-    input: { items, due: field.date().labeled(t`Due`) },
+    input: { items, due: field.date().labeled(t`due`) },
 });
 
 /** Add a note, on nothing. */

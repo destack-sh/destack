@@ -24,7 +24,7 @@ export const note = defineObject(
         scope: [principal.space],
         fields: {
             /** What the note is about. */
-            title: field.string(schema.string().max(200)).labeled(t.context("label")`Title`),
+            title: field.string(schema.string().max(200)).labeled(t.context("label")`title`),
         },
         attachments: [term.extend({ by: "write" })],
         access: {

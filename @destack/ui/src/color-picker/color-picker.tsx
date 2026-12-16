@@ -78,7 +78,7 @@ const THUMB_EDGE = `0 0 0 ${stroke.border} rgb(0 0 0 / 0.5), inset 0 0 0 ${strok
 const COLOR_PICKER_PROPERTIES = {
     disabled: field
         .boolean()
-        .labeled(t.context("label")`Disabled`)
+        .labeled(t.context("label")`disabled`)
         .described(
             t`Refuses every part where the color cannot change now, as its field does when absent.`,
         )
@@ -89,7 +89,7 @@ const COLOR_PICKER_PROPERTIES = {
 const COLOR_AREA_PROPERTIES = {
     colorSpace: field
         .enum(ColorSpace.choices)
-        .labeled(t.context("label")`Color space`)
+        .labeled(t.context("label")`color space`)
         .described(t`The space whose channels the area lays out, its hue elsewhere.`)
         .default("hsb"),
 };
@@ -98,7 +98,7 @@ const COLOR_AREA_PROPERTIES = {
 const COLOR_SWATCH_PROPERTIES = {
     color: field
         .string(schema.string())
-        .labeled(t.context("label")`Color`)
+        .labeled(t.context("label")`color`)
         .described(t`The hue or CSS color it shows, as its picker's does when absent.`)
         .optional(),
 };

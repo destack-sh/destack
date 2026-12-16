@@ -18,12 +18,12 @@ import { t } from "@destack/locale";
 const BADGE_PROPERTIES = {
     variant: field
         .enum(Fill.choices)
-        .labeled(t.context("label")`Variant`)
+        .labeled(t.context("label")`variant`)
         .described(t`How the badge is filled in its color.`)
         .default("solid"),
     color: field
         .enum(Hue.choices)
-        .labeled(t.context("label")`Color`)
+        .labeled(t.context("label")`color`)
         .described(t`The hue it is drawn in, such as a tag's, the accent when absent.`)
         .optional(),
 };

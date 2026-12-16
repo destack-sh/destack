@@ -28,7 +28,7 @@ export const AXES = {
 };
 
 /** The axis a component runs along, each describing and defaulting it as it lays out. */
-export const ORIENTATION = field.enum(AXES).labeled(t.context("label")`Orientation`);
+export const ORIENTATION = field.enum(AXES).labeled(t.context("label")`orientation`);
 
 /** The spacing steps of the theme, which read the same in every language. */
 const SPACES = [
@@ -44,7 +44,7 @@ const SPACES = [
 ] as const satisfies readonly (keyof typeof space)[];
 
 /** The space a layout leaves between its elements, each describing and defaulting it. */
-export const SPACE = field.enum(SPACES).labeled(t.context("label")`Space`);
+export const SPACE = field.enum(SPACES).labeled(t.context("label")`space`);
 
 /** The sides of its anchor an overlay opens on, as a person chooses one. */
 export const SIDES = {
@@ -65,12 +65,12 @@ export const ALIGNS = {
 export const ANCHOR_PROPERTIES = {
     side: field
         .enum(SIDES)
-        .labeled(t.context("label")`Side`)
+        .labeled(t.context("label")`side`)
         .described(t`The side of its trigger it opens on, where it fits.`)
         .default("bottom"),
     align: field
         .enum(ALIGNS)
-        .labeled(t.context("label")`Align`)
+        .labeled(t.context("label")`align`)
         .described(t`Where along its trigger it lines up.`)
         .default("center"),
 };

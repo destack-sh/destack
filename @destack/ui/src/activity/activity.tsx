@@ -176,7 +176,7 @@ export function Activity(properties: ActivityProperties): JSX.Element {
 const ACTIVITY_ITEM_PROPERTIES = {
     condensed: field
         .boolean()
-        .labeled(t.context("label")`Condensed`)
+        .labeled(t.context("label")`condensed`)
         .described(t`Takes less room, as small changes between bigger ones do.`)
         .default(false),
 };
