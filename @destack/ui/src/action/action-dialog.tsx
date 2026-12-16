@@ -106,9 +106,6 @@ const NUMBERED = 9;
 /** The values an action's form keeps while open, as JSON writes them. */
 const KEPT_VALUES = schema.record(schema.string(), schema.json());
 
-/** The identity of the object a creation answers. */
-const CREATED = schema.looseObject({ id: schema.string(), scope: schema.string() });
-
 /** The layout of the dialog's form. */
 const styles = style.create({
     beside: {
@@ -462,15 +459,17 @@ function ActionObjects(properties: ActionChoicesProperties): JSX.Element {
         const creation = present(type.creation(), "the type's creation");
         const field = present(type.presentation.title, "the type's title field");
         const results = await actions.run(creation, element, { [field]: title });
-        const created = results?.[0];
+        const [created] = results ?? [];
         if (created === undefined) {
             return;
         }
 
         // pick what it created
         const row = KEPT_VALUES.parse(created);
-        const { id, scope } = CREATED.parse(row);
-        properties.onPick(Choice.object(type, type.reference(scope, id), row, context(), locale()));
+        const [reference] = present(creation.call, "the creation's call").created([row]);
+        properties.onPick(
+            Choice.object(type, present(reference, "the created object"), row, context(), locale()),
+        );
     };
 
     return (
