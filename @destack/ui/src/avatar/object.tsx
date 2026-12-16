@@ -80,7 +80,9 @@ function Found(properties: {
             when={choice()?.icon === undefined ? undefined : choice()}
             fallback={
                 <Avatar size={properties.size} color={choice()?.color}>
-                    <AvatarFallback>{Avatar.initials(choice()?.title ?? "")}</AvatarFallback>
+                    <AvatarFallback>
+                        {Avatar.initials(choice()?.title ?? "", properties.size ?? "default")}
+                    </AvatarFallback>
                 </Avatar>
             }
         >

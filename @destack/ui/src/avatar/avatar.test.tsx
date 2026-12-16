@@ -117,8 +117,9 @@ test("size a group's avatars alike", () => {
     ]);
 });
 
-test("read the initials of first and last words", () => {
+test("read the initials of first and last words, the first alone at xs", () => {
     const names = ["Ada Lovelace", "grace brewster hopper", "Émile", "👩🏽‍💻 Ada", ""];
 
-    expect(names.map((name) => Avatar.initials(name))).toEqual(["AL", "GH", "É", "👩🏽‍💻A", ""]);
+    expect(names.map((name) => Avatar.initials(name, "sm"))).toEqual(["AL", "GH", "É", "👩🏽‍💻A", ""]);
+    expect(names.map((name) => Avatar.initials(name, "xs"))).toEqual(["A", "G", "É", "👩🏽‍💻", ""]);
 });

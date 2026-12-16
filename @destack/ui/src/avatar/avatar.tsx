@@ -3,6 +3,7 @@ import { SwatchName } from "@destack/style";
 import { state } from "@destack/theme/state";
 import * as style from "@destack/style";
 import { color, radius, size, space, stroke, swatch, weight } from "@destack/theme/tokens.stylex";
+import { icons } from "../icon/icons.stylex.ts";
 import { text } from "@destack/theme/text";
 import {
     type Accessor,
@@ -32,6 +33,7 @@ const GRAPHEMES = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
 /** The sizes of an avatar. */
 const AVATAR_SIZES = {
+    xs: { title: t.context("option")`Extra small` },
     sm: { title: t.context("option")`Small` },
     default: { title: t.context("option")`Default` },
     lg: { title: t.context("option")`Large` },
@@ -117,8 +119,14 @@ const styles = style.create({
     },
 });
 
-/** The width and height of each avatar size: 24, 32 and 40 pixels, after shadcn/ui. */
+/**
+ * The width and height of each avatar size.
+ *
+ * Extra small is the icon box, so a reference's mark sits in a value column like an icon.
+ * The others are 24, 32 and 40 pixels, after shadcn/ui.
+ */
 const sizes = style.create({
+    xs: { width: icons.size, height: icons.size },
     sm: { width: size[1], height: size[1] },
     default: { width: size[2], height: size[2] },
     lg: { width: size[3], height: size[3] },
@@ -232,11 +240,14 @@ export const Avatar = Object.assign(
         },
     }),
     {
-        /** Read the initials of a name: the first characters of its first and last words. */
-        initials(name: string): string {
-            // take the first character a person sees of the first word, and of the last where there are several
+        /** Read a name's initials at an avatar size: its first and last words' first characters. */
+        initials(name: string, avatarSize: AvatarSize): string {
+            // take the first character a person sees of the first word, and of the last where it fits
             const words = name.split(/\s+/u).filter((word) => word.length > 0);
-            const ends = words.length > 1 ? [words[0], words.at(-1)] : words;
+            const ends =
+                words.length > 1 && avatarSize !== "xs"
+                    ? [words[0], words.at(-1)]
+                    : words.slice(0, 1);
             const letters = ends.map(
                 (word) => Array.from(GRAPHEMES.segment(word ?? ""))[0]?.segment ?? "",
             );
