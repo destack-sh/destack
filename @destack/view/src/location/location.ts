@@ -13,22 +13,31 @@ import { useEnvironment, useMount, ViewHost } from "../page/context.ts";
 const SELECTION_LENGTH = 10_000;
 
 /** The state of a view's history entry: the objects its path addresses, and the selection. */
-export const LocationState = Object.assign(
-    schema.object({
-        /** The objects, by the name of the screen parameter addressing each. */
-        objects: schema.record(schema.string(), ObjectReference),
-        /** The objects the person selects in the entry, in the order they selected them. */
-        selection: schema.array(ObjectReference).max(SELECTION_LENGTH),
-    }),
-    {
-        /** Read an entry's state, empty for an entry without state. */
-        read(entry: NavigationEntry): LocationState {
-            return entry.state === undefined || entry.state === null
-                ? { objects: {}, selection: [] }
-                : LocationState.parse(entry.state);
-        },
+/** The schema of a view's history entry's state. */
+const locationState = schema.object({
+    /** The objects, by the name of the screen parameter addressing each. */
+    objects: schema.record(schema.string(), ObjectReference),
+    /** The objects the person selects in the entry, in the order they selected them. */
+    selection: schema.array(ObjectReference).max(SELECTION_LENGTH),
+});
+
+/** The state of a view's history entry: the objects its path addresses, and the selection. */
+export const LocationState = Object.assign(locationState, {
+    /** Read what an entry's state inspects: its selection, else its objects. */
+    inspected(state: schema.Infer<typeof locationState> | null): readonly ObjectReference[] {
+        return state === null
+            ? []
+            : state.selection.length > 0
+              ? state.selection
+              : Object.values(state.objects);
     },
-);
+    /** Read an entry's state, empty for an entry without state. */
+    read(entry: NavigationEntry): LocationState {
+        return entry.state === undefined || entry.state === null
+            ? { objects: {}, selection: [] }
+            : LocationState.parse(entry.state);
+    },
+});
 /** The state of a view's history entry: the objects its path addresses, and the selection. */
 export type LocationState = schema.Infer<typeof LocationState>;
 
