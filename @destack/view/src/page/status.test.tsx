@@ -127,27 +127,29 @@ test("retry transient failures", async () => {
     ]);
 });
 
+/** Refuse the view's draw for a missing grant. */
+function Ungranted(): JSX.Element {
+    throw Failure.error(
+        Failure.parse({
+            code: "FORBIDDEN",
+            reason: "VIEW_GRANT_DENIED",
+            domain: "@destack/machine",
+            message: "view of 'tasks' is forbidden",
+            data: { installation: "tasks" },
+        }),
+    );
+}
+
 test("request what the person lifts on continue", async () => {
-    // refuse the draw for a launch's consent
-    const Asking = (): JSX.Element => {
-        throw Failure.error(
-            Failure.parse({
-                code: "FORBIDDEN",
-                reason: "VIEW_GRANT_DENIED",
-                domain: "@destack/machine",
-                message: "view of 'tasks' is forbidden",
-                data: { installation: "tasks" },
-            }),
-        );
-    };
-    const asking = defineView({
-        name: "asking",
-        title: t`Asking`,
-        component: async () => ({ default: Asking }),
+    // define a view without its grant
+    const ungranted = defineView({
+        name: "ungranted",
+        title: t`Ungranted`,
+        component: async () => ({ default: Ungranted }),
     });
 
     // continue from the runtime's error part
-    await asking.preload();
+    await ungranted.preload();
     const consented: string[] = [];
     const consenting = {
         ...framedMount(null),
@@ -155,7 +157,7 @@ test("request what the person lifts on continue", async () => {
     };
     const { container } = render(() => (
         <ViewMountContext value={() => consenting}>
-            <ViewContent view={asking} />
+            <ViewContent view={ungranted} />
         </ViewMountContext>
     ));
     container.querySelector("button")?.click();
