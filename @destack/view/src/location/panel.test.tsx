@@ -11,7 +11,12 @@ test("show one of a view's panels", async () => {
     const notes = defineView({
         name: "notes",
         title: t`Notes`,
-        screens: [defineScreen("/", { component: async () => ({ default: () => <p>Start</p> }) })],
+        screens: [
+            defineScreen("/", {
+                title: t`Start`,
+                component: async () => ({ default: () => <p>Start</p> }),
+            }),
+        ],
         panels: [
             {
                 name: "navigation",

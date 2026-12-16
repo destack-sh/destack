@@ -16,6 +16,7 @@ test("hold the shown screen while the next one loads", async () => {
     const rows = Promise.withResolvers<string>();
     let isArchiveRendered = false;
     const archive = defineScreen("/archive", {
+        title: t`Archive`,
         component: async () => ({
             default: () => {
                 isArchiveRendered = true;
@@ -29,7 +30,10 @@ test("hold the shown screen while the next one loads", async () => {
         name: "notes",
         title: t`Notes`,
         screens: [
-            defineScreen("/", { component: async () => ({ default: () => <p>Start</p> }) }),
+            defineScreen("/", {
+                title: t`Start`,
+                component: async () => ({ default: () => <p>Start</p> }),
+            }),
             archive,
         ],
         component: async () => ({
@@ -83,6 +87,7 @@ test("say an object is gone inside the outlet, keeping the frame around it", asy
         title: t`Notes`,
         screens: [
             defineScreen("/", {
+                title: t`Start`,
                 component: async () => ({
                     default: () => (
                         <Show when={isFound()} fallback={<NotFound object={note} />}>
@@ -129,6 +134,7 @@ test("keep the shown screen's parameters while the next one loads", async () => 
     const named: (string | undefined)[] = [];
     const [count, setCount] = createSignal(0, { ownedWrite: true });
     const archive = defineScreen("/archive", {
+        title: t`Archive`,
         component: async () => ({
             default: () => {
                 isArchiveRendered = true;
@@ -139,6 +145,7 @@ test("keep the shown screen's parameters while the next one loads", async () => 
         }),
     });
     const folder = defineScreen("/folders/:folder", {
+        title: t`Folder`,
         parameters: { folder: schema.string() },
         component: async () => ({
             default: (properties: { readonly parameters: { readonly folder: string } }) => {
@@ -202,6 +209,7 @@ test("reset focus once the next screen settles", async () => {
     const rows = Promise.withResolvers<string>();
     let isArchiveRendered = false;
     const archive = defineScreen("/archive", {
+        title: t`Archive`,
         component: async () => ({
             default: () => {
                 isArchiveRendered = true;
@@ -215,7 +223,10 @@ test("reset focus once the next screen settles", async () => {
         name: "notes",
         title: t`Notes`,
         screens: [
-            defineScreen("/", { component: async () => ({ default: () => <p>Start</p> }) }),
+            defineScreen("/", {
+                title: t`Start`,
+                component: async () => ({ default: () => <p>Start</p> }),
+            }),
             archive,
         ],
         component: async () => ({

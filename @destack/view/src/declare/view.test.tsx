@@ -96,6 +96,9 @@ const card = defineObject({
     },
 });
 
+/** Load a component that never loads, as a description reads none. */
+const unloaded = (): Promise<never> => Promise.reject(new Error("loaded"));
+
 test("describe a view without loading it", () => {
     // declare a view of notes calling a package, whose component never loads
     const counter = Package.of(notes, {});
@@ -105,10 +108,13 @@ test("describe a view without loading it", () => {
             title: t`Notes`,
             objects: [note],
             screens: [
-                defineScreen("/", { component: () => Promise.reject(new Error("loaded")) }),
+                defineScreen("/", {
+                    title: t`Notes`,
+                    component: unloaded,
+                }),
                 defineScreen("/:note", {
                     parameters: { note },
-                    component: () => Promise.reject(new Error("loaded")),
+                    component: unloaded,
                 }),
             ],
             panels: [
@@ -116,13 +122,13 @@ test("describe a view without loading it", () => {
                     name: "outline",
                     title: t`Outline`,
                     region: "end",
-                    component: () => Promise.reject(new Error("loaded")),
+                    component: unloaded,
                 },
             ],
             categories: ["home"],
             audience: "person",
             packages: [counter],
-            component: () => Promise.reject(new Error("loaded")),
+            component: unloaded,
         },
         { package: notes },
     );
@@ -159,14 +165,14 @@ test("refuse two panels of one name", async () => {
         name: "outline",
         title: t`Outline`,
         region: "end",
-        component: () => Promise.reject(new Error("loaded")),
+        component: unloaded,
     } as const;
     const declared = () =>
         defineView({
             name: "notes",
             title: t`Notes`,
             panels: [outline, { ...outline, region: "start" }],
-            component: () => Promise.reject(new Error("loaded")),
+            component: unloaded,
         });
 
     expect(await refusal(declared)).toEqual([
@@ -278,7 +284,7 @@ test("bind keys to actions", () => {
                 { key: "t", action: open },
                 { key: "shift+t", action: open },
             ],
-            component: () => Promise.reject(new Error("loaded")),
+            component: unloaded,
         },
         { package: notes },
     );
@@ -303,7 +309,7 @@ test("open types in their scopes", () => {
             name: "inbox",
             title: t`Inbox`,
             objects: [note, budget],
-            component: () => Promise.reject(new Error("loaded")),
+            component: unloaded,
         },
         { package: notes },
     );
@@ -330,7 +336,7 @@ function board(objects: readonly ObjectType[]): View {
             name: "board",
             title: t`Board`,
             objects,
-            component: () => Promise.reject(new Error("loaded")),
+            component: unloaded,
         },
         { package: notes },
     );
@@ -362,7 +368,10 @@ test("find the screen showing an object of a type", () => {
             title: t`Notes`,
             objects: [note, page],
             screens: [
-                defineScreen("/", { component: async () => ({ default: () => <p /> }) }),
+                defineScreen("/", {
+                    title: t`Notes`,
+                    component: async () => ({ default: () => <p /> }),
+                }),
                 pageScreen,
                 noteScreen,
             ],

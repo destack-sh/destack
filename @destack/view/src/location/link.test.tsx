@@ -10,13 +10,17 @@ import { ViewContent } from "../page/mount.ts";
 test("move the page on a plain click alone", async () => {
     // link from a view's start to its archive
     const archive = defineScreen("/archive", {
+        title: t`Archive`,
         component: async () => ({ default: () => <p>Archive</p> }),
     });
     const notes = defineView({
         name: "notes",
         title: t`Notes`,
         screens: [
-            defineScreen("/", { component: async () => ({ default: () => <p>Start</p> }) }),
+            defineScreen("/", {
+                title: t`Start`,
+                component: async () => ({ default: () => <p>Start</p> }),
+            }),
             archive,
         ],
         component: async () => ({

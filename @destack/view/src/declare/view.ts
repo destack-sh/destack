@@ -21,7 +21,7 @@ import { type Component, lazy } from "solid-js";
 import { Failure } from "@destack/error";
 import type { Environment } from "@destack/environment";
 import { ViewError } from "../error/error.ts";
-import { Message, Shortcut } from "@destack/locale";
+import { type Localization, Message, Shortcut } from "@destack/locale";
 import { canonicalize, type JsonObject, present, schema } from "@destack/schema";
 
 /** The name of the workload a build derives to render its package's views as their visitors. */
@@ -243,15 +243,33 @@ export type PathParameters<Path extends string> =
 export type ScreenDefinition<Path extends string, Declared extends ScreenParameters> = {
     /** How strongly the view shows the screen's objects, as its default screen by default. */
     readonly priority?: ViewScreenPriority;
-    /** The object type the screen lists, where trails of its objects start. */
-    readonly collection?: ObjectType;
     /** Load the module whose default export shows the screen's parameters. */
     readonly component: () => Promise<{
-        readonly default: Component<ScreenProperties<Declared>>;
+        readonly default: Component<ScreenProperties<NoInfer<Declared>>>;
     }>;
 } & ([PathParameters<Path>] extends [never]
     ? { readonly parameters?: Record<string, never> }
-    : { readonly parameters: Declared & Record<PathParameters<Path>, schema.Schema | ObjectType> });
+    : {
+          readonly parameters: Declared & Record<PathParameters<Path>, schema.Schema | ObjectType>;
+      }) &
+    ([Extract<Declared[keyof Declared], { readonly controllers: unknown }>] extends [never]
+        ? ScreenTitle
+        : { readonly collection?: ObjectType; readonly title?: never });
+
+/** How a screen without an object is titled: by the type it lists, else by its own title. */
+type ScreenTitle =
+    | {
+          /** The object type the screen lists, where trails of its objects start. */
+          readonly collection: ObjectType;
+          /** No title of its own, as the listed type titles it. */
+          readonly title?: never;
+      }
+    | {
+          /** No listed type. */
+          readonly collection?: never;
+          /** The title, as people read it in a tab or a window's title. */
+          readonly title: Message;
+      };
 
 /** What a screen shows. */
 export interface ScreenProperties<Declared extends ScreenParameters = ScreenParameters> {
@@ -269,15 +287,18 @@ export class Screen<Declared extends ScreenParameters = ScreenParameters> {
     readonly priority: ViewScreenPriority;
     /** The object type the screen lists, null for a screen listing none. */
     readonly collection: ObjectType | null;
+    /** The declared title, null for a screen its object or its listed type titles. */
+    readonly #title: Message | null;
     /** The component, loaded as it first draws. */
     readonly component: LazyComponent<never>;
 
-    /** Create a screen from its path, parameters, priority, collection and component. */
+    /** Create a screen from its path, parameters, priority, collection, title and component. */
     constructor(
         path: string,
         parameters: Declared,
         priority: ViewScreenPriority,
         collection: ObjectType | null,
+        title: Message | null,
         component: () => Promise<{ readonly default: Component<ScreenProperties<Declared>> }>,
     ) {
         // copy the definition
@@ -285,7 +306,20 @@ export class Screen<Declared extends ScreenParameters = ScreenParameters> {
         this.parameters = parameters;
         this.priority = priority;
         this.collection = collection;
+        this.#title = title;
         this.component = lazy(component);
+    }
+
+    /** Read the title of the screen without an object: its listed type's plural, else its own. */
+    title(localization: Localization): string {
+        // the listed type's plural title, as a sidebar lists it
+        if (this.collection !== null) {
+            const plural = localization.render(this.collection.declared.title, { count: 2 });
+
+            return localization.capitalize(plural);
+        }
+
+        return localization.render(present(this.#title, `the title of screen '${this.path}'`));
     }
 
     /** Find the type the screen creates: the one it lists, else a listed one it opens. */
@@ -398,7 +432,7 @@ export class Screen<Declared extends ScreenParameters = ScreenParameters> {
 export function defineScreen<
     const Path extends `/${string}`,
     const Declared extends ScreenParameters = {},
->(path: Path, definition: ScreenDefinition<Path, Declared>): Screen<Declared> {
+>(path: Path, definition: ScreenDefinition<Path, Declared>): Screen<NoInfer<Declared>> {
     // require the pattern's parameters and the declared ones to be the same
     ViewScreen.shape.path.parse(path);
     // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- a path without parameters declares the empty parameters
@@ -412,14 +446,54 @@ export function defineScreen<
         );
     }
 
+    // require a title of a screen without an object or a listed type to title it
+    const collection = definition.collection ?? null;
+    const title = definition.title ?? null;
+    const isObject = Object.values(parameters).some((parameter) => parameter instanceof ObjectType);
+    if (!isObject && collection === null && title === null) {
+        throw ViewError.of(
+            "SCREEN_INVALID",
+            `screen '${path}' is invalid: shows no object and lists no type, so it needs a title`,
+        );
+    }
+
     return new Screen(
         path,
         parameters,
         definition.priority ?? "default",
-        definition.collection ?? null,
+        collection,
+        title,
         definition.component,
     );
 }
+
+/** The schema of the state every view's address keeps in its query, beside the view's own. */
+const viewQuery = schema.object({
+    /** The name of the view of the list a screen shows, its type's first when absent. */
+    view: schema.string().min(1).exactOptional(),
+});
+
+/** The state every view's address keeps in its query, beside the view's own. */
+export const ViewQuery = Object.assign(viewQuery, {
+    /** Read the state from a query's texts, leaving its other keys to their owners. */
+    read(texts: Readonly<Record<string, string>>): ViewQuery {
+        // take each key the schema declares that the query has
+        const keys = Object.keys(viewQuery.shape).filter((key) => texts[key] !== undefined);
+
+        return viewQuery.parse(Object.fromEntries(keys.map((key) => [key, texts[key]])));
+    },
+
+    /** Write the state as a query's texts, leaving out its absent values. */
+    write(query: ViewQuery): Record<string, string> {
+        return Object.fromEntries(
+            Object.entries(query).filter(
+                (entry): entry is [string, string] => entry[1] !== undefined,
+            ),
+        );
+    },
+});
+/** The state every view's address keeps in its query, beside the view's own. */
+export type ViewQuery = schema.Output<typeof viewQuery>;
 
 /** Where a view opens: a path below it and some of its own state. */
 export type ViewProperties<State extends schema.Object> = schema.Output<View<State>["properties"]>;

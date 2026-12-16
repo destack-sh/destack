@@ -219,6 +219,7 @@ function screenComponent(
 /** Tell the shell what the app shows, and move the app to the objects it asks for. */
 function followShell<State extends schema.Object>(
     view: View<State>,
+    screen: Accessor<Screen>,
     objects: Accessor<readonly ObjectReference[]>,
     navigate: Navigate<State>,
     shell: Shell,
@@ -226,16 +227,16 @@ function followShell<State extends schema.Object>(
     // read the innermost object the screen shows
     const current = createMemo(() => objects().at(-1));
 
-    // tell the current object's title and icon, else the view's title, once each changes
+    // tell the current object's title and icon, else the screen's title, once each changes
     const object = useObject(current);
     const context = useActionContext();
     const localization = useLocale();
     const document = createMemo(
         () => {
-            // fall back to the view's title without an object
+            // title a screen without an object by its listed type or its own title
             const found = object();
             if (found === undefined) {
-                return { title: localization().render(view.title), icon: null, object: null };
+                return { title: screen().title(localization()), icon: null, object: null };
             }
 
             // present the object as its type does

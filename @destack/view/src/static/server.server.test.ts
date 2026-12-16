@@ -56,9 +56,16 @@ const site = defineView(
         name: "site",
         title: t`Site`,
         screens: [
-            defineScreen("/", { component: async () => ({ default: () => "Home" }) }),
-            defineScreen("/about", { component: async () => ({ default: () => "About" }) }),
+            defineScreen("/", {
+                title: t`Home`,
+                component: async () => ({ default: () => "Home" }),
+            }),
+            defineScreen("/about", {
+                title: t`About`,
+                component: async () => ({ default: () => "About" }),
+            }),
             defineScreen("/*path", {
+                title: t`Page`,
                 parameters: { path: schema.string() },
                 component: async () => ({
                     default: () => {

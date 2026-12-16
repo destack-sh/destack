@@ -94,8 +94,12 @@ function show(
 
 /** Declare a board and a screen for every other path, as one view's own. */
 function screens() {
-    const board = defineScreen("/board", { component: async () => ({ default: () => <p /> }) });
+    const board = defineScreen("/board", {
+        title: t`Board`,
+        component: async () => ({ default: () => <p /> }),
+    });
     const any = defineScreen("/*path", {
+        title: t`Any`,
         parameters: { path: schema.string() },
         component: async () => ({ default: () => <p /> }),
     });

@@ -47,7 +47,7 @@ export const notes = defineView({
     title: t`Notes`,
     categories: ["main"],
     objects: [note],
-    screens: [defineScreen("/", { component: async () => ({ default: Notes }) })],
+    screens: [defineScreen("/", { title: t`Notes`, component: async () => ({ default: Notes }) })],
     component: async () => ({ default: (): JSX.Element => <Outlet view={notes} /> }),
 });
 ```

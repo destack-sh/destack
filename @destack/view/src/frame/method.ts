@@ -102,7 +102,7 @@ export type FrameToast = schema.Infer<typeof FrameToast>;
 
 /** What a framed app shows, as a tab shows its page: a title, an icon and the object. */
 export const FrameDocument = schema.object({
-    /** The title, the shown object's or the view's. */
+    /** The title: the shown object's, else the screen's. */
     title: schema.string(),
     /** The icon, null for the app's own. */
     icon: Icon.nullable(),

@@ -72,7 +72,9 @@ test("keep a failed screen inside its outlet", async () => {
     const framed = defineView({
         name: "framed",
         title: t`Framed`,
-        screens: [defineScreen("/", { component: async () => ({ default: Missing }) })],
+        screens: [
+            defineScreen("/", { title: t`Missing`, component: async () => ({ default: Missing }) }),
+        ],
         component: async () => ({
             default: () => (
                 <>

@@ -7,9 +7,16 @@ export const site = defineView({
     name: "site",
     title: t`Site`,
     screens: [
-        defineScreen("/", { component: () => import("./page/home.tsx") }),
-        defineScreen("/about", { component: () => import("./page/about.tsx") }),
+        defineScreen("/", {
+            title: t.context("title")`Home`,
+            component: () => import("./page/home.tsx"),
+        }),
+        defineScreen("/about", {
+            title: t.context("title")`About`,
+            component: () => import("./page/about.tsx"),
+        }),
         defineScreen("/*path", {
+            title: t.context("title")`Not found`,
             parameters: { path: schema.string() },
             component: () => import("./page/missing.tsx"),
         }),
