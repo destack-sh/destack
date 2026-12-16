@@ -317,6 +317,7 @@ export class Directory<View extends Pick<Snapshot, "read"> = Snapshot> {
             apply: async (subscription, pages, signer) =>
                 (await ensure()).apply(subscription, pages, signer),
             call: async (at, call, signer) => (await ensure()).call(at, call, signer),
+            search: async (request, signal) => (await ensure()).search(request, signal),
             broadcast: async (at, object, event, signer) =>
                 (await ensure()).broadcast(at, object, event, signer),
             // open the sockets to where the space is placed now anew
