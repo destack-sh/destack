@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import * as style from "@destack/style";
 import { Match, Show, Switch } from "@destack/view";
@@ -71,7 +70,6 @@ const FILES: readonly TripFile[] = [
 export const viewerTrip = defineScenario({
     of: Viewer,
     name: "trip",
-    description: t`A trip's files, opened large over the page.`,
     layout: "padded",
     render: () => {
         const viewer = new ViewerState({

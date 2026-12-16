@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { Icon } from "@destack/ui/icon";
 import { viewInteraction } from "@destack/view/scenario";
@@ -22,7 +21,6 @@ export const panelNotebooks = defineScenario({
     of: PanelMenuButton,
     interaction: viewInteraction,
     name: "notebooks",
-    description: t`A panel of notebooks with counts and nested sections.`,
     layout: "fullscreen",
     render: (properties) => (
         <>
@@ -58,7 +56,6 @@ export const panelNotebooks = defineScenario({
 export const panelMenuSubButtonDefault = defineScenario({
     of: PanelMenuSubButton,
     name: "default",
-    description: t`A notebook's nested section entry, set on its own.`,
     layout: "fullscreen",
     render: (properties) => (
         <PanelContent>

@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { objectInteraction } from "../scenario/interaction.ts";
 import { notesExample } from "../test/note.ts";
@@ -10,7 +9,6 @@ export const manage = defineScenario({
     of: ObjectType,
     interaction: objectInteraction,
     name: "manage",
-    description: t`Create, get, list, update, nest and delete notebooks as one person, each verb within its statements.`,
     from: notesExample,
     parameters: { calls: 10, warmup: 10 },
     when: [
@@ -78,7 +76,6 @@ export const share = defineScenario({
     of: ObjectType,
     interaction: objectInteraction,
     name: "share",
-    description: t`Create issues as one person, then list, update and read them across two people.`,
     from: trackerExample,
     parameters: { issues: 40, calls: 10, warmup: 5 },
     when: [

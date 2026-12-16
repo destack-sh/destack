@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { schema } from "@destack/schema";
 import * as style from "@destack/style";
@@ -83,7 +82,6 @@ interface TripDraft {
 export const formTrip = defineScenario({
     of: Form,
     name: "trip",
-    description: t`A trip checked by a schema, whose save fails the first time.`,
     layout: "padded",
     render: () => {
         // save once, after a failure
@@ -183,7 +181,6 @@ export const formTrip = defineScenario({
 export const formGuests = defineScenario({
     of: Form,
     name: "guests",
-    description: t`A list of guests, each a field of its own.`,
     layout: "padded",
     render: () => {
         // keep the guests as they are submitted
@@ -245,7 +242,6 @@ export const formGuests = defineScenario({
 export const formConflict = defineScenario({
     of: FieldConflict,
     name: "conflict",
-    description: t`A title someone else changes while a person edits it.`,
     layout: "padded",
     render: () => {
         // change the title from outside
@@ -285,7 +281,6 @@ export const formConflict = defineScenario({
 export const formNative = defineScenario({
     of: Field,
     name: "native",
-    description: t`A form without a draft, whose fields show what the browser says.`,
     layout: "padded",
     render: (properties) => (
         <form onSubmit={(event) => event.preventDefault()} {...style.attrs(styles.form)}>
@@ -315,7 +310,6 @@ export const formNative = defineScenario({
 export const formDraft = defineScenario({
     of: Form,
     name: "draft",
-    description: t`A note whose edits outlive the form, kept in its draft until they are saved.`,
     layout: "padded",
     render: () => {
         // keep the note and its draft

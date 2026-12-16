@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { createSignal } from "@destack/view";
 import { ListBox, ListBoxEmpty, ListBoxItem } from "../list-box/index.ts";
@@ -9,7 +8,6 @@ import { viewInteraction } from "@destack/view/scenario";
 export const autocompleteFruit = defineScenario({
     of: Autocomplete,
     name: "fruit",
-    description: t`A search over a list box of fruits, reporting the fruit chosen with Enter or a click.`,
     render: () => {
         const [fruit, setFruit] = createSignal("");
 
@@ -34,7 +32,6 @@ export const autocompleteFruit = defineScenario({
 export const autocompleteNoFruit = defineScenario({
     of: Autocomplete,
     name: "noFruit",
-    description: t`A search that finds no fruit, showing the list box's empty note.`,
     render: (properties) => (
         <Autocomplete {...properties}>
             <AutocompleteInput aria-label="Fruit" />
@@ -58,7 +55,6 @@ export const autocompleteFilterMoveAndChoose = defineScenario({
     of: Autocomplete,
     interaction: viewInteraction,
     name: "filterMoveAndChoose",
-    description: t`Filter a list box by the typed text and its keywords, move its focus from the search with the arrow keys, and choose with Enter.`,
     from: autocompleteFruit,
     parameters: {},
     when: [

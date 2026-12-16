@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import * as style from "@destack/style";
 import { For, type JSX, useClient, useQuery, useStatuses } from "@destack/view";
@@ -26,7 +25,6 @@ export const syncOffline = defineScenario({
     of: wiki,
     interaction: viewInteraction,
     name: "offline",
-    description: t`A rename made offline, shown on the device and waiting to sync.`,
     parameters: {},
     render: () => <Notes />,
     when: [
@@ -45,7 +43,6 @@ export const syncRefused = defineScenario({
     of: wiki,
     interaction: viewInteraction,
     name: "refused",
-    description: t`A rename made offline, refused once back since the note was deleted meanwhile.`,
     from: syncOffline,
     parameters: {},
     when: [{ call: "note.delete", as: "owner", input: { id: "$deploys" } }, { rejoin: "device" }],
@@ -57,7 +54,6 @@ export const syncDismissed = defineScenario({
     of: wiki,
     interaction: viewInteraction,
     name: "dismissed",
-    description: t`A refused change dismissed from the sync status, leaving the space synced.`,
     from: syncRefused,
     parameters: {},
     when: [{ click: { text: "1 failed" } }, { click: { text: "Could not edit note" } }],

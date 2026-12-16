@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import * as style from "@destack/style";
 import { space } from "@destack/theme/tokens.stylex";
@@ -24,7 +23,6 @@ const styles = style.create({
 export const progressUpload = defineScenario({
     of: Progress,
     name: "upload",
-    description: t`An upload two thirds of the way through.`,
     render: (properties) => <Progress {...properties} />,
     when: [
         {
@@ -41,7 +39,6 @@ export const progressUpload = defineScenario({
 export const progressSync = defineScenario({
     of: Progress,
     name: "sync",
-    description: t`A sync of unknown length, its indicator sweeping across the bar.`,
     render: (properties) => (
         <Progress {...properties}>
             <ProgressTrack>
@@ -62,7 +59,6 @@ export const progressSync = defineScenario({
 export const progressUploadComplete = defineScenario({
     of: Progress,
     name: "uploadComplete",
-    description: t`An upload that finished.`,
     render: (properties) => <Progress {...properties} />,
     when: [
         {
@@ -79,7 +75,6 @@ export const progressUploadComplete = defineScenario({
 export const progressImport = defineScenario({
     of: ProgressValue,
     name: "import",
-    description: t`An import counted in rows, with its label and its value above the bar.`,
     layout: "padded",
     render: () => (
         <Progress value={1840} max={5200} format={{}}>
@@ -94,7 +89,6 @@ export const progressImport = defineScenario({
 export const progressCircle = defineScenario({
     of: ProgressCircle,
     name: "circle",
-    description: t`A project three quarters done, as a circle beside its name.`,
     layout: "padded",
     render: () => (
         <Progress value={3} max={4} aria-label="Launch" xstyle={styles.circle}>

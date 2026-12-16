@@ -1,5 +1,4 @@
 import * as style from "@destack/style";
-import { t } from "@destack/locale";
 import { color, space, stroke } from "@destack/theme/tokens.stylex";
 import { text } from "@destack/theme/text";
 import { defineScenario } from "@destack/scenario";
@@ -63,7 +62,6 @@ export const feedActivity = defineScenario({
     of: Feed,
     layout: "padded",
     name: "activity",
-    description: t`A space's activity that loads later entries as its end scrolls near.`,
     render: (properties) => {
         // add a page a moment after each request
         const { clock } = useEnvironment();
@@ -106,7 +104,6 @@ export const feedConversation = defineScenario({
     of: Feed,
     layout: "padded",
     name: "conversation",
-    description: t`A conversation that starts at its newest message, loads older ones above and follows new ones.`,
     render: () => {
         // start with the newest page, numbered so that older messages come lower
         const { clock } = useEnvironment();
@@ -159,7 +156,6 @@ export const feedReadConversation = defineScenario({
     of: Feed,
     interaction: viewInteraction,
     name: "readConversation",
-    description: t`Open a conversation at its newest message, load older ones without losing the place, and follow a new message only from the end.`,
     from: feedConversation,
     parameters: {},
     when: [

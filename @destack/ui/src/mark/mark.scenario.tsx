@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import * as style from "@destack/style";
 import { text } from "@destack/theme/text";
@@ -19,7 +18,6 @@ const styles = style.create({
 export const markBrand = defineScenario({
     of: Mark,
     name: "brand",
-    description: t`The mark beside the brand's name, as a header shows it.`,
     render: () => (
         <span {...style.attrs(text.lg, styles.brand)}>
             <Mark />

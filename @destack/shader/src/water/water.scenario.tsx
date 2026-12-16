@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import * as style from "@destack/style";
 import { SAMPLE_IMAGE } from "../shader/sample.ts";
@@ -13,7 +12,6 @@ const styles = style.create({
 export const waterDefault = defineScenario({
     of: Water,
     name: "default",
-    description: t`Water in the default look.`,
     render: (properties) => <Water {...properties} image={SAMPLE_IMAGE} xstyle={styles.canvas} />,
 });
 
@@ -21,7 +19,6 @@ export const waterDefault = defineScenario({
 export const waterAbstract = defineScenario({
     of: Water,
     name: "abstract",
-    description: t`Water in the abstract look.`,
     render: (properties) => <Water {...properties} image={SAMPLE_IMAGE} xstyle={styles.canvas} />,
     when: [
         {
@@ -47,7 +44,6 @@ export const waterAbstract = defineScenario({
 export const waterStreaming = defineScenario({
     of: Water,
     name: "streaming",
-    description: t`Water in the streaming look.`,
     render: (properties) => <Water {...properties} image={SAMPLE_IMAGE} xstyle={styles.canvas} />,
     when: [
         {
@@ -73,7 +69,6 @@ export const waterStreaming = defineScenario({
 export const waterSlowMo = defineScenario({
     of: Water,
     name: "slowMo",
-    description: t`Water in the slow mo look.`,
     render: (properties) => <Water {...properties} image={SAMPLE_IMAGE} xstyle={styles.canvas} />,
     when: [
         {

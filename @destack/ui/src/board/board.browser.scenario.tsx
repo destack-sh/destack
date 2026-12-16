@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { Board } from "./board.tsx";
 import { viewInteraction } from "@destack/view/scenario";
@@ -12,7 +11,6 @@ export const boardWalkLongColumn = defineScenario({
     of: Board,
     interaction: viewInteraction,
     name: "walkLongColumn",
-    description: t`Jump to the end of a backlog that mounts only the cards in view, then move its last card across.`,
     from: boardLongBacklog,
     parameters: {},
     when: [

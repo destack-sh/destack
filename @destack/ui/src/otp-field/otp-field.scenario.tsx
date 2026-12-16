@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { createSignal, Show } from "@destack/view";
 import { Field, FieldLabel } from "../field/index.ts";
@@ -9,7 +8,6 @@ import { viewInteraction } from "@destack/view/scenario";
 export const otpFieldSignInCode = defineScenario({
     of: OtpField,
     name: "signInCode",
-    description: t`The six-digit code a sign-in sends, confirmed once all digits are in.`,
     render: () => {
         const [code, setCode] = createSignal<string>();
 
@@ -39,7 +37,6 @@ export const otpFieldSignInCode = defineScenario({
 export const otpFieldSignInCodeInvalid = defineScenario({
     of: OtpField,
     name: "signInCodeInvalid",
-    description: t`The six-digit sign-in code marked invalid.`,
     render: (properties) => (
         <Field>
             <FieldLabel>Sign-in code</FieldLabel>
@@ -71,7 +68,6 @@ export const otpFieldSignInCodeInvalid = defineScenario({
 export const otpFieldSignInCodeDisabled = defineScenario({
     of: OtpField,
     name: "signInCodeDisabled",
-    description: t`The six-digit sign-in code unavailable.`,
     render: (properties) => (
         <Field>
             <FieldLabel>Sign-in code</FieldLabel>
@@ -104,7 +100,6 @@ export const otpFieldFillSlots = defineScenario({
     of: OtpField,
     interaction: viewInteraction,
     name: "fillSlots",
-    description: t`Show each typed digit in its slot and report the code once every slot has one.`,
     from: otpFieldSignInCode,
     parameters: {},
     when: [
@@ -142,7 +137,6 @@ export const otpFieldClickBetween = defineScenario({
     of: OtpField,
     interaction: viewInteraction,
     name: "clickBetween",
-    description: t`Take the typed digits from the first slot after a click between the slots.`,
     from: otpFieldSignInCode,
     parameters: {},
     when: [

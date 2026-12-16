@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { ConstraintField } from "./constraint-field.tsx";
 
@@ -6,7 +5,6 @@ import { ConstraintField } from "./constraint-field.tsx";
 export const constraintFieldDefault = defineScenario({
     of: ConstraintField,
     name: "default",
-    description: t`A layer pinned to its container's top left, as design tools start one.`,
     render: (properties) => <ConstraintField {...properties} aria-label="Constraints" />,
 });
 
@@ -14,7 +12,6 @@ export const constraintFieldDefault = defineScenario({
 export const constraintFieldStretched = defineScenario({
     of: ConstraintField,
     name: "stretched",
-    description: t`A layer pinned to both sides, growing with its container, kept at its middle down.`,
     render: (properties) => (
         <ConstraintField
             {...properties}
@@ -28,7 +25,6 @@ export const constraintFieldStretched = defineScenario({
 export const constraintFieldDisabled = defineScenario({
     of: ConstraintField,
     name: "disabled",
-    description: t`Constraints that take no change now.`,
     render: (properties) => <ConstraintField {...properties} aria-label="Constraints" />,
     when: [{ set: { disabled: true } }],
 });

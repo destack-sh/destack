@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { Button } from "../button/index.ts";
 import { Checkbox } from "../checkbox/index.ts";
@@ -18,7 +17,6 @@ import {
 export const sheetListFilters = defineScenario({
     of: Sheet,
     name: "listFilters",
-    description: t`The filters of a note list in a panel from the right.`,
     render: () => (
         <Sheet>
             <SheetTrigger render={(attributes) => <Button {...attributes} variant="outline" />}>
@@ -46,7 +44,6 @@ export const sheetListFilters = defineScenario({
 export const sheetContentDefault = defineScenario({
     of: SheetContent,
     name: "default",
-    description: t`The filters panel of a note list open from the right.`,
     render: (properties) => (
         <Sheet defaultOpen>
             <SheetTrigger render={(attributes) => <Button {...attributes} variant="outline" />}>

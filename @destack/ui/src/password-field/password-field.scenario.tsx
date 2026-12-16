@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { Field, FieldError, FieldLabel } from "../field/index.ts";
 import { PasswordField } from "./password-field.tsx";
@@ -7,7 +6,6 @@ import { PasswordField } from "./password-field.tsx";
 export const passwordFieldSignIn = defineScenario({
     of: PasswordField,
     name: "signIn",
-    description: t`A password a person gives.`,
     render: (properties) => (
         <Field>
             <FieldLabel>Password</FieldLabel>
@@ -20,7 +18,6 @@ export const passwordFieldSignIn = defineScenario({
 export const passwordFieldInvalid = defineScenario({
     of: PasswordField,
     name: "invalid",
-    description: t`A secret that is refused.`,
     render: (properties) => (
         <Field data-invalid="true">
             <FieldLabel>Token</FieldLabel>

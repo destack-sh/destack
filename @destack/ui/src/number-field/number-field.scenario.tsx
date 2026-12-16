@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import * as style from "@destack/style";
 import { space } from "@destack/theme/tokens.stylex";
@@ -35,7 +34,6 @@ const styles = style.create({
 export const numberFieldFormats = defineScenario({
     of: NumberField,
     name: "formats",
-    description: t`Numbers as amounts, shares, measures and counts.`,
     render: (properties) => (
         <FieldGroup xstyle={styles.wide}>
             <Field>
@@ -81,7 +79,6 @@ export const numberFieldFormats = defineScenario({
 export const numberFieldParts = defineScenario({
     of: NumberField,
     name: "parts",
-    description: t`A number between its buttons, from the parts.`,
     render: (properties) => (
         <NumberField defaultValue={100} min={10} max={400} step={10} snapOnStep {...properties}>
             <InputGroup xstyle={styles.narrow}>
@@ -105,7 +102,6 @@ export const numberFieldParts = defineScenario({
 export const numberFieldScrub = defineScenario({
     of: NumberField,
     name: "scrub",
-    description: t`A number its label scrubs, with what it settled on.`,
     render: (properties) => {
         const [width, setWidth] = createSignal<number | undefined>(320);
 
@@ -133,7 +129,6 @@ export const numberFieldScrub = defineScenario({
 export const numberFieldUnits = defineScenario({
     of: NumberField,
     name: "units",
-    description: t`A width in pixels, rem or percent, typed as a sum or scrubbed by its mark.`,
     render: (properties) => {
         const [width, setWidth] = createSignal<number | undefined>(320);
         const [unit, setUnit] = createSignal("px");

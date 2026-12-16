@@ -1,5 +1,5 @@
 import * as style from "@destack/style";
-import { Keyboard, t } from "@destack/locale";
+import { Keyboard } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { color, space, stroke, weight } from "@destack/theme/tokens.stylex";
 import type { IconName } from "@destack/icon";
@@ -39,7 +39,6 @@ const STATUSES = ["Backlog", "Doing", "Review", "Done"] as const;
 export const commandDialogNoteActions = defineScenario({
     of: CommandDialog,
     name: "noteActions",
-    description: t`A command palette that opens with ⌘K and runs note actions.`,
     render: (properties) => {
         const [isOpen, setOpen] = createSignal(false);
 
@@ -80,7 +79,6 @@ export const commandDialogNoteActions = defineScenario({
 export const commandNoteCommands = defineScenario({
     of: Command,
     name: "noteCommands",
-    description: t`A list of note and settings commands with an unavailable one, reporting the command it runs.`,
     render: (properties) => {
         const [chosen, setChosen] = createSignal("");
 
@@ -124,7 +122,6 @@ export const commandNoteCommands = defineScenario({
 export const commandControlledHighlight = defineScenario({
     of: Command,
     name: "controlledHighlight",
-    description: t`A command list whose owner controls the highlight, reporting the option the arrow keys ask for.`,
     render: (properties) => {
         const [requested, setRequested] = createSignal("");
 
@@ -148,7 +145,6 @@ export const commandControlledHighlight = defineScenario({
 export const commandNoteCommandsNoResults = defineScenario({
     of: Command,
     name: "noteCommandsNoResults",
-    description: t`The note and settings commands whose search finds none, showing the empty note.`,
     render: (properties) => (
         <Command {...properties}>
             <CommandInput placeholder="Type a command" defaultValue="export" />
@@ -175,7 +171,6 @@ export const commandNoteCommandsNoResults = defineScenario({
 export const commandPeopleLoading = defineScenario({
     of: Command,
     name: "peopleLoading",
-    description: t`A command list whose owner loads the matching commands, showing their loading.`,
     render: (properties) => (
         <Command {...properties}>
             <CommandInput placeholder="Find a person" defaultValue="ada" />
@@ -198,7 +193,6 @@ export const commandPeopleLoading = defineScenario({
 export const commandDialogNoteActionsOpen = defineScenario({
     of: CommandDialog,
     name: "noteActionsOpen",
-    description: t`The command palette open over the page, its first command highlighted.`,
     render: (properties) => (
         <CommandDialog {...properties}>
             <CommandInput placeholder="Type a command" />
@@ -291,7 +285,6 @@ function TaskActions(properties: { readonly onRun: (summary: string) => void }):
 export const commandTaskActions = defineScenario({
     of: Command,
     name: "taskActions",
-    description: t`The actions on a task, assigning it and moving it on pages that Backspace leaves.`,
     render: (properties) => {
         const [summary, setSummary] = createSignal("");
 
@@ -427,7 +420,6 @@ const searchStyles = style.create({
 export const commandSearchDetail = defineScenario({
     of: Command,
     name: "searchDetail",
-    description: t`A space's search: recent, actions and views, the highlighted entry's detail and keys.`,
     render: (properties) => {
         const rows = SEARCH.flatMap((group) => group.rows);
 
@@ -510,7 +502,6 @@ export const commandSearchDetail = defineScenario({
 export const commandItemDefault = defineScenario({
     of: CommandItem,
     name: "default",
-    description: t`A note's commands, deleting it set on its own.`,
     render: (properties) => (
         <Command aria-label="Commands">
             <CommandList>
@@ -527,7 +518,6 @@ export const commandMoveHighlightWithArrowKeys = defineScenario({
     of: Command,
     interaction: viewInteraction,
     name: "moveHighlightWithArrowKeys",
-    description: t`Move the highlight with the arrow keys past disabled options, stopping at the ends, and choose with Enter.`,
     from: commandNoteCommands,
     parameters: {},
     when: [
@@ -581,7 +571,6 @@ export const commandFollowControlledHighlight = defineScenario({
     of: Command,
     interaction: viewInteraction,
     name: "followControlledHighlight",
-    description: t`Follow a controlled highlight and report the value the arrow keys move to.`,
     from: commandControlledHighlight,
     parameters: {},
     when: [
@@ -608,7 +597,6 @@ export const commandJumpToEnds = defineScenario({
     of: Command,
     interaction: viewInteraction,
     name: "jumpToEnds",
-    description: t`Move the highlight to the last enabled option with End and back to the first with Home.`,
     from: commandNoteCommands,
     parameters: {},
     when: [
@@ -629,7 +617,6 @@ export const commandOpenAndLeavePage = defineScenario({
     of: Command,
     interaction: viewInteraction,
     name: "openAndLeavePage",
-    description: t`Open a page from an option, leave it with Backspace, and run a choice on it.`,
     from: commandTaskActions,
     parameters: {},
     when: [
@@ -668,7 +655,6 @@ export const commandDetailFollowsHighlight = defineScenario({
     of: Command,
     interaction: viewInteraction,
     name: "detailFollowsHighlight",
-    description: t`Show the highlighted entry's detail beside the search's entries as the highlight moves.`,
     from: commandSearchDetail,
     parameters: {},
     when: [

@@ -99,7 +99,6 @@ function Notes(): JSX.Element {
 export const actionBarNotes = defineScenario({
     of: ActionBar,
     name: "notes",
-    description: t`The actions on selected notes, over their end while any are selected.`,
     layout: "padded",
     render: () => <Notes />,
 });

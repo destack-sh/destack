@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import type { Upload } from "@destack/object/client";
 import { defineScenario } from "@destack/scenario";
 import { createSignal, For } from "@destack/view";
@@ -81,7 +80,6 @@ const REFUSED = {
 export const fileItemRows = defineScenario({
     of: FileItem,
     name: "rows",
-    description: t`A trip's files in rows, which open and download.`,
     layout: "padded",
     render: (properties) => (
         <FileItemGroup aria-label="Files">
@@ -110,7 +108,6 @@ export const fileItemRows = defineScenario({
 export const fileItemGroupCards = defineScenario({
     of: FileItemGroup,
     name: "cards",
-    description: t`A trip's photos as cards, which a person opens and removes.`,
     layout: "padded",
     render: (properties) => {
         const [photos, setPhotos] = createSignal<readonly (typeof PHOTOS)[number][]>(PHOTOS);
@@ -178,7 +175,6 @@ export const fileItemGroupCards = defineScenario({
 export const fileItemParts = defineScenario({
     of: FileItem,
     name: "parts",
-    description: t`A trip's recordings of other parts: a drawn wave, who sent it and when.`,
     layout: "padded",
     render: (properties) => (
         <FileItemGroup aria-label="Recordings">
@@ -206,7 +202,6 @@ export const fileItemParts = defineScenario({
 export const fileItemSending = defineScenario({
     of: FileItem,
     name: "sending",
-    description: t`A message's files on their way: sent, paused and failed, in rows and as cards.`,
     layout: "padded",
     render: (properties) => (
         <Stack space="4">

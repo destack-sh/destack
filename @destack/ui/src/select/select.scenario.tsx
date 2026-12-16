@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { omit } from "@destack/view";
 import {
@@ -16,7 +15,6 @@ import {
 export const selectDefault = defineScenario({
     of: Select,
     name: "default",
-    description: t`The sort order of a note list.`,
     render: (properties) => (
         <Select {...properties}>
             <SelectTrigger>
@@ -47,7 +45,6 @@ export const selectDefault = defineScenario({
 export const selectEmpty = defineScenario({
     of: Select,
     name: "empty",
-    description: t`The sort order of a note list before one is chosen.`,
     render: (properties) => (
         <Select {...properties}>
             <SelectTrigger>
@@ -74,7 +71,6 @@ export const selectEmpty = defineScenario({
 export const selectMultiple = defineScenario({
     of: Select,
     name: "multiple",
-    description: t`The tags of a note, several chosen at once.`,
     render: (properties) => (
         <Select
             {...omit(properties, "multiple", "value", "defaultValue", "onValueChange")}
@@ -94,7 +90,6 @@ export const selectMultiple = defineScenario({
 export const selectInvalid = defineScenario({
     of: Select,
     name: "invalid",
-    description: t`The sort order of a note list marked invalid.`,
     render: (properties) => (
         <Select {...properties}>
             <SelectTrigger>

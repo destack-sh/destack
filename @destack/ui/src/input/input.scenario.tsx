@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { Input } from "./input.tsx";
 
@@ -6,7 +5,6 @@ import { Input } from "./input.tsx";
 export const inputDefault = defineScenario({
     of: Input,
     name: "default",
-    description: t`A search box that names itself for assistive technology.`,
     render: (properties) => <Input {...properties} />,
     when: [
         {
@@ -24,7 +22,6 @@ export const inputDefault = defineScenario({
 export const inputInvalid = defineScenario({
     of: Input,
     name: "invalid",
-    description: t`The search box marked invalid.`,
     render: (properties) => <Input {...properties} />,
     when: [
         {

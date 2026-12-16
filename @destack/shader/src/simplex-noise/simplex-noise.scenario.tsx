@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import * as style from "@destack/style";
 
@@ -13,7 +12,6 @@ const styles = style.create({
 export const simplexNoiseDefault = defineScenario({
     of: SimplexNoise,
     name: "default",
-    description: t`Simplex noise in the default look.`,
     render: (properties) => <SimplexNoise {...properties} xstyle={styles.canvas} />,
 });
 
@@ -21,7 +19,6 @@ export const simplexNoiseDefault = defineScenario({
 export const simplexNoiseBubblegum = defineScenario({
     of: SimplexNoise,
     name: "bubblegum",
-    description: t`Simplex noise in the bubblegum look.`,
     render: (properties) => <SimplexNoise {...properties} xstyle={styles.canvas} />,
     when: [
         {
@@ -41,7 +38,6 @@ export const simplexNoiseBubblegum = defineScenario({
 export const simplexNoiseSpots = defineScenario({
     of: SimplexNoise,
     name: "spots",
-    description: t`Simplex noise in the spots look.`,
     render: (properties) => <SimplexNoise {...properties} xstyle={styles.canvas} />,
     when: [
         {
@@ -61,7 +57,6 @@ export const simplexNoiseSpots = defineScenario({
 export const simplexNoiseFirstContact = defineScenario({
     of: SimplexNoise,
     name: "firstContact",
-    description: t`Simplex noise in the first contact look.`,
     render: (properties) => <SimplexNoise {...properties} xstyle={styles.canvas} />,
     when: [
         {

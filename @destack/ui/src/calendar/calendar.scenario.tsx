@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { PlainDate } from "@destack/schema";
 import { createSignal, omit } from "@destack/view";
@@ -18,7 +17,6 @@ function isPast(day: PlainDate): boolean {
 export const calendarTripDays = defineScenario({
     of: Calendar,
     name: "tripDays",
-    description: t`A calendar that picks the days of a trip, past days disabled.`,
     render: (properties) => {
         const [trip, setTrip] = createSignal<DateRange | undefined>(undefined);
 
@@ -47,7 +45,6 @@ export const calendarTripDays = defineScenario({
 export const calendarLateOctober = defineScenario({
     of: Calendar,
     name: "lateOctober",
-    description: t`A calendar at the end of October with the thirtieth selected and the fourth as today.`,
     render: (properties) => (
         <Calendar
             numberOfMonths={properties.numberOfMonths}
@@ -63,7 +60,6 @@ export const calendarLateOctober = defineScenario({
 export const calendarStayTwoMonths = defineScenario({
     of: Calendar,
     name: "stayTwoMonths",
-    description: t`A calendar that picks a stay across two months shown side by side.`,
     render: (properties) => (
         <Calendar
             numberOfMonths={properties.numberOfMonths}
@@ -84,7 +80,6 @@ export const calendarStayTwoMonths = defineScenario({
 export const calendarBirthday = defineScenario({
     of: Calendar,
     name: "birthday",
-    description: t`A birthday calendar with month and year pickers, numbered weeks and no later day than today.`,
     render: (properties) => (
         <Calendar
             numberOfMonths={properties.numberOfMonths}
@@ -104,7 +99,6 @@ export const calendarMoveFocusedDay = defineScenario({
     of: Calendar,
     interaction: viewInteraction,
     name: "moveFocusedDay",
-    description: t`Move the focused day with arrows, Home, End, Page Up and Page Down, crossing months.`,
     from: calendarLateOctober,
     globals: { locale: "de-AT" },
     parameters: {},

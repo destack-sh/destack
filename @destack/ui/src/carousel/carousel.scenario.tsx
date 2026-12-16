@@ -1,5 +1,4 @@
 import * as style from "@destack/style";
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { radius, space } from "@destack/theme/tokens.stylex";
 import { For } from "@destack/view";
@@ -45,7 +44,6 @@ const styles = style.create({
 export const carouselTripPhotos = defineScenario({
     of: Carousel,
     name: "tripPhotos",
-    description: t`The photos of a note one at a time.`,
     render: (properties) => (
         <Carousel {...properties} xstyle={styles.carousel}>
             <CarouselContent>
@@ -78,7 +76,6 @@ export const carouselTripPhotos = defineScenario({
 export const carouselTripPhotosRotating = defineScenario({
     of: Carousel,
     name: "tripPhotosRotating",
-    description: t`Trip photos that rotate on their own, with a button that stops them and a dot per photo.`,
     render: (properties) => (
         <Carousel {...properties} xstyle={styles.carousel}>
             <CarouselContent>
@@ -116,7 +113,6 @@ export const carouselMoveWithArrowKeys = defineScenario({
     of: Carousel,
     interaction: viewInteraction,
     name: "moveWithArrowKeys",
-    description: t`Move to the next and previous slide with the arrow keys, stopping at the ends.`,
     from: carouselTripPhotos,
     parameters: {},
     when: [

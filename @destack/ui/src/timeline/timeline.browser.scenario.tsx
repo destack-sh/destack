@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { Timeline } from "./index.ts";
 import { viewInteraction } from "@destack/view/scenario";
@@ -12,7 +11,6 @@ export const timelineZoomAndPan = defineScenario({
     of: Timeline,
     interaction: viewInteraction,
     name: "zoomAndPan",
-    description: t`Zoom a plan in with the plus key, pan it with a horizontal wheel, and fit every task again with zero.`,
     from: timelinePlan,
     parameters: {},
     when: [

@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import * as style from "@destack/style";
 
@@ -13,7 +12,6 @@ const styles = style.create({
 export const metaballsDefault = defineScenario({
     of: Metaballs,
     name: "default",
-    description: t`Metaballs in the default look.`,
     render: (properties) => <Metaballs {...properties} xstyle={styles.canvas} />,
 });
 
@@ -21,7 +19,6 @@ export const metaballsDefault = defineScenario({
 export const metaballsInkDrops = defineScenario({
     of: Metaballs,
     name: "inkDrops",
-    description: t`Metaballs in the ink drops look.`,
     render: (properties) => <Metaballs {...properties} xstyle={styles.canvas} />,
     when: [
         {
@@ -42,7 +39,6 @@ export const metaballsInkDrops = defineScenario({
 export const metaballsBackground = defineScenario({
     of: Metaballs,
     name: "background",
-    description: t`Metaballs in the background look.`,
     render: (properties) => <Metaballs {...properties} xstyle={styles.canvas} />,
     when: [
         {
@@ -65,7 +61,6 @@ export const metaballsBackground = defineScenario({
 export const metaballsSolar = defineScenario({
     of: Metaballs,
     name: "solar",
-    description: t`Metaballs in the solar look.`,
     render: (properties) => <Metaballs {...properties} xstyle={styles.canvas} />,
     when: [
         {

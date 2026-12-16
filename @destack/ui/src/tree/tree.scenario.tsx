@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { createSignal } from "@destack/view";
 import { Tree, TreeItem, TreeItemLabel, TreeItemGroup } from "./tree.tsx";
@@ -8,7 +7,6 @@ import { viewInteraction } from "@destack/view/scenario";
 export const treeNotebooks = defineScenario({
     of: Tree,
     name: "notebooks",
-    description: t`Notebooks and their notes as a tree, opening a note on selection.`,
     render: () => {
         const [note, setNote] = createSignal<string>();
 
@@ -37,7 +35,6 @@ export const treeNotebooks = defineScenario({
 export const treeLongTitle = defineScenario({
     of: Tree,
     name: "longTitle",
-    description: t`A narrow tree whose long title stays on one line, cut with an ellipsis.`,
     layout: "padded",
     render: () => (
         <div style={{ width: "160px" }}>
@@ -57,7 +54,6 @@ export const treeLongTitle = defineScenario({
 export const treeWorkExpanded = defineScenario({
     of: Tree,
     name: "workExpanded",
-    description: t`Notebooks as a tree with trips collapsed and work expanded, reporting the item a person selects.`,
     render: () => {
         const [selected, setSelected] = createSignal("");
 
@@ -97,7 +93,6 @@ export const treeWorkExpanded = defineScenario({
 export const treeLisbonSelected = defineScenario({
     of: Tree,
     name: "lisbonSelected",
-    description: t`Notebooks as a tree with the Lisbon note selected inside its expanded notebook.`,
     render: (properties) => (
         <Tree {...properties}>
             <TreeItem value="trips" defaultExpanded>
@@ -131,7 +126,6 @@ export const treeMoveThroughItems = defineScenario({
     of: Tree,
     interaction: viewInteraction,
     name: "moveThroughItems",
-    description: t`Move through visible items, expand and enter parents, and return to them.`,
     from: treeWorkExpanded,
     parameters: {},
     when: [
@@ -234,7 +228,6 @@ export const treeSelectWithEnterAndClick = defineScenario({
     of: Tree,
     interaction: viewInteraction,
     name: "selectWithEnterAndClick",
-    description: t`Select the focused item with Enter and a clicked item, reporting each.`,
     from: treeWorkExpanded,
     parameters: {},
     when: [
@@ -261,7 +254,6 @@ export const treeIgnoreShortcutLetters = defineScenario({
     of: Tree,
     interaction: viewInteraction,
     name: "ignoreShortcutLetters",
-    description: t`Leave the focus in place on a letter typed with a shortcut modifier.`,
     from: treeWorkExpanded,
     parameters: {},
     when: [

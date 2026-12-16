@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import type { PlainDate } from "@destack/schema";
 import { createSignal } from "@destack/view";
@@ -10,7 +9,6 @@ import { viewInteraction } from "@destack/view/scenario";
 export const dateFieldBirthday = defineScenario({
     of: DateField,
     name: "birthday",
-    description: t`A date field that types a person's birthday, labelled and described by its field.`,
     render: (properties) => {
         const [birthday, setBirthday] = createSignal<PlainDate>();
 
@@ -28,7 +26,6 @@ export const dateFieldBirthday = defineScenario({
 export const dateFieldArchived = defineScenario({
     of: DateField,
     name: "archived",
-    description: t`A date field with the day a note was archived.`,
     render: (properties) => (
         <DateField aria-label="Archived" defaultValue={"2026-10-07"} {...properties} />
     ),
@@ -38,7 +35,6 @@ export const dateFieldArchived = defineScenario({
 export const dateFieldArchivedInvalid = defineScenario({
     of: DateField,
     name: "archivedInvalid",
-    description: t`The archive date marked invalid.`,
     render: (properties) => (
         <DateField
             aria-label="Archived"
@@ -54,7 +50,6 @@ export const dateFieldTypeDigits = defineScenario({
     of: DateField,
     interaction: viewInteraction,
     name: "typeDigits",
-    description: t`Type a date digit by digit, moving on to the next segment once a segment takes no more digits.`,
     from: dateFieldBirthday,
     globals: { locale: "en-US" },
     parameters: {},
@@ -123,7 +118,6 @@ export const dateFieldStepSegments = defineScenario({
     of: DateField,
     interaction: viewInteraction,
     name: "stepSegments",
-    description: t`Step a segment with the up and down arrow keys, wrapping at its bounds, move along the segments with the side arrow keys and clear one with Backspace.`,
     from: dateFieldArchived,
     globals: { locale: "en-US" },
     parameters: {},

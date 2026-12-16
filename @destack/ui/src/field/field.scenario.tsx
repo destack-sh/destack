@@ -1,5 +1,4 @@
 import { Icon } from "../icon/index.ts";
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import * as style from "@destack/style";
 import { space } from "@destack/theme/tokens.stylex";
@@ -49,7 +48,6 @@ export const fieldNotebookForm = defineScenario({
     of: Field,
     layout: "padded",
     name: "notebookForm",
-    description: t`A notebook form whose name field reports an error until it has a value.`,
     render: (properties) => {
         const [name, setName] = createSignal("");
         const error = (): string | undefined => (name() === "" ? "Enter a name" : undefined);
@@ -83,7 +81,6 @@ export const fieldNotebookForm = defineScenario({
 export const fieldEventForm = defineScenario({
     of: Field,
     name: "eventForm",
-    description: t`An event's settings: every control with its label, its help and its error.`,
     layout: "padded",
     render: (properties) => {
         // refuse an event without seats
@@ -167,7 +164,6 @@ export const fieldEventForm = defineScenario({
 export const fieldLegendDefault = defineScenario({
     of: FieldLegend,
     name: "default",
-    description: t`The channels a person is told by, under their legend.`,
     render: (properties) => (
         <FieldSet>
             <FieldLegend {...properties}>Tell me by</FieldLegend>
@@ -187,7 +183,6 @@ export const fieldLegendDefault = defineScenario({
 export const fieldPanel = defineScenario({
     of: Field,
     name: "panel",
-    description: t`A dense panel: a legend with its action, measures in two columns, then rows.`,
     render: (properties) => {
         // hold the box's measures and whether it clips its content
         const [width, setWidth] = createSignal<number | undefined>(320);

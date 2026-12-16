@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { Label } from "../label/index.ts";
 import { Checkbox } from "./checkbox.tsx";
@@ -8,7 +7,6 @@ import { CheckboxGroup } from "./group.tsx";
 export const checkboxDefault = defineScenario({
     of: Checkbox,
     name: "default",
-    description: t`The box that accepts the terms.`,
     render: (properties) => (
         <Label>
             <Checkbox {...properties} /> Accept the terms
@@ -28,7 +26,6 @@ export const checkboxDefault = defineScenario({
 export const checkboxChecked = defineScenario({
     of: Checkbox,
     name: "checked",
-    description: t`The terms checkbox checked.`,
     render: (properties) => (
         <Label>
             <Checkbox {...properties} /> Accept the terms
@@ -49,7 +46,6 @@ export const checkboxChecked = defineScenario({
 export const checkboxInvalid = defineScenario({
     of: Checkbox,
     name: "invalid",
-    description: t`The terms checkbox marked invalid, as a form shows it before the terms are accepted.`,
     render: (properties) => (
         <Label>
             <Checkbox {...properties} /> Accept the terms
@@ -70,7 +66,6 @@ export const checkboxInvalid = defineScenario({
 export const checkboxGroupDefault = defineScenario({
     of: CheckboxGroup,
     name: "default",
-    description: t`Channels a person is told by, with a box for them all and one that stays.`,
     render: (properties) => (
         <CheckboxGroup
             aria-label="Tell me by"

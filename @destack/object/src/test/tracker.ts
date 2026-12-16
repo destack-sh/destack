@@ -147,6 +147,5 @@ export const trackerPackage = definePackage(
 export const trackerExample = defineScenario({
     of: trackerPackage,
     name: "tracker",
-    description: t`Keyed teams, their milestones and cycles, their numbered and archived issues, and pages written together.`,
     render: () => trackerPackage,
 });

@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario, type PropertiesOf } from "@destack/scenario";
 import { Button } from "../button/index.ts";
 import { Icon } from "../icon/index.ts";
@@ -29,7 +28,6 @@ import { viewInteraction } from "@destack/view/scenario";
 export const dropdownMenuDefault = defineScenario({
     of: DropdownMenu,
     name: "default",
-    description: t`A note's actions behind a button, reporting the action it runs.`,
     render: (properties) => <NoteMenu {...properties} />,
 });
 
@@ -37,7 +35,6 @@ export const dropdownMenuDefault = defineScenario({
 export const dropdownMenuOpen = defineScenario({
     of: DropdownMenu,
     name: "open",
-    description: t`A note's actions open below their button.`,
     render: (properties) => <NoteMenu {...properties} />,
     when: [{ set: { defaultOpen: true } }],
 });
@@ -46,7 +43,6 @@ export const dropdownMenuOpen = defineScenario({
 export const dropdownMenuItemDisabled = defineScenario({
     of: DropdownMenuItem,
     name: "disabled",
-    description: t`A note's actions, duplicating it unavailable.`,
     render: (properties) => <NoteMenu duplicate={properties} />,
     when: [{ set: { disabled: true } }],
 });
@@ -55,7 +51,6 @@ export const dropdownMenuItemDisabled = defineScenario({
 export const dropdownMenuCheckable = defineScenario({
     of: DropdownMenu,
     name: "checkable",
-    description: t`A note's actions with a box that pins it and the order its list sorts by.`,
     render: (properties) => <NoteMenu {...properties} isCheckable />,
 });
 
@@ -63,7 +58,6 @@ export const dropdownMenuCheckable = defineScenario({
 export const dropdownMenuIcons = defineScenario({
     of: DropdownMenu,
     name: "icons",
-    description: t`A note's actions led by icons, showing its folder and pinning it in place.`,
     render: (properties) => <IconNoteMenu {...properties} />,
     when: [{ set: { defaultOpen: true } }],
 });
@@ -72,7 +66,6 @@ export const dropdownMenuIcons = defineScenario({
 export const dropdownMenuContentDefault = defineScenario({
     of: DropdownMenuContent,
     name: "default",
-    description: t`A note's actions open beside their button, laid out by the menu's side and alignment.`,
     render: (properties) => <NoteMenu defaultOpen content={properties} />,
 });
 
@@ -80,7 +73,6 @@ export const dropdownMenuContentDefault = defineScenario({
 export const dropdownMenuControlled = defineScenario({
     of: DropdownMenu,
     name: "controlled",
-    description: t`A note's actions its owner opens and closes, reporting each request to change it.`,
     render: (properties) => {
         const [requested, setRequested] = createSignal("");
 
@@ -98,7 +90,6 @@ export const dropdownMenuControlled = defineScenario({
 export const dropdownMenuCheckboxItemDefault = defineScenario({
     of: DropdownMenuCheckboxItem,
     name: "default",
-    description: t`A note's options, pinning it set on its own.`,
     render: (properties) => <NoteMenu defaultOpen isCheckable pinned={properties} />,
 });
 
@@ -106,7 +97,6 @@ export const dropdownMenuCheckboxItemDefault = defineScenario({
 export const dropdownMenuRadioItemDefault = defineScenario({
     of: DropdownMenuRadioItem,
     name: "default",
-    description: t`A note's options, ordering by title set on its own.`,
     render: (properties) => <NoteMenu defaultOpen isCheckable title={properties} />,
 });
 
@@ -199,7 +189,6 @@ export const dropdownMenuMoveThroughItems = defineScenario({
     of: DropdownMenu,
     interaction: viewInteraction,
     name: "moveThroughItems",
-    description: t`Open a dropdown menu by pointer onto the menu, then move into and through its items.`,
     from: dropdownMenuItemDisabled,
     parameters: {},
     when: [
@@ -290,7 +279,6 @@ export const dropdownMenuCloseOnEscape = defineScenario({
     of: DropdownMenu,
     interaction: viewInteraction,
     name: "closeOnEscape",
-    description: t`Close a dropdown menu on Escape and return the focus to its trigger.`,
     from: dropdownMenuItemDisabled,
     parameters: {},
     when: [
@@ -326,7 +314,6 @@ export const dropdownMenuChooseWithEnter = defineScenario({
     of: DropdownMenu,
     interaction: viewInteraction,
     name: "chooseWithEnter",
-    description: t`Choose an item with Enter, running its action and closing the menu.`,
     from: dropdownMenuItemDisabled,
     parameters: {},
     when: [
@@ -358,7 +345,6 @@ export const dropdownMenuEnterAndLeaveSubmenu = defineScenario({
     of: DropdownMenu,
     interaction: viewInteraction,
     name: "enterAndLeaveSubmenu",
-    description: t`Open a submenu with the arrow key toward it and leave it with the arrow key back.`,
     from: dropdownMenuItemDisabled,
     parameters: {},
     when: [
@@ -446,7 +432,6 @@ export const dropdownMenuLeaveUnavailableOptions = defineScenario({
     of: DropdownMenu,
     interaction: viewInteraction,
     name: "leaveUnavailableOptions",
-    description: t`Leave an unavailable item without running it, keeping the menu open.`,
     from: dropdownMenuItemDisabled,
     parameters: {},
     when: [
@@ -464,7 +449,6 @@ export const dropdownMenuOpenByOwner = defineScenario({
     of: DropdownMenu,
     interaction: viewInteraction,
     name: "openByOwner",
-    description: t`Open a controlled dropdown menu by its open property onto its first item.`,
     from: dropdownMenuControlled,
     parameters: {},
     when: [{ set: { open: true } }],
@@ -479,7 +463,6 @@ export const dropdownMenuStayOpenUntilOwnerCloses = defineScenario({
     of: DropdownMenu,
     interaction: viewInteraction,
     name: "stayOpenUntilOwnerCloses",
-    description: t`Ask to close a controlled dropdown menu on Escape, with the focus inside until its owner closes it.`,
     from: dropdownMenuControlled,
     parameters: {},
     when: [
@@ -584,7 +567,6 @@ export const dropdownMenuOpenUnderStillPointer = defineScenario({
     of: DropdownMenu,
     interaction: viewInteraction,
     name: "openUnderStillPointer",
-    description: t`Open a controlled dropdown menu under a still pointer onto its first item, then follow the pointer as it moves.`,
     from: dropdownMenuControlled,
     parameters: {},
     when: [

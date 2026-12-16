@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import * as style from "@destack/style";
 import { text } from "@destack/theme/text";
@@ -53,7 +52,6 @@ const TAGS = Array.from({ length: 40 }, (_, index) => `tag-${index + 1}`);
 export const scrollAreaNotebookTags = defineScenario({
     of: ScrollArea,
     name: "notebookTags",
-    description: t`A long list of tags in a scrolling region.`,
     render: (properties) => (
         <ScrollArea {...properties} xstyle={styles.tags}>
             <For each={TAGS}>{(tag) => <p {...style.attrs(text.sm, styles.tag)}>{tag}</p>}</For>
@@ -73,7 +71,6 @@ export const scrollAreaNotebookTags = defineScenario({
 export const scrollAreaLabelStrip = defineScenario({
     of: ScrollArea,
     name: "labelStrip",
-    description: t`A row of labels wider than its region, scrolling sideways.`,
     render: (properties) => (
         <ScrollArea {...properties} xstyle={styles.strip}>
             <div {...style.attrs(styles.labels)}>
@@ -101,7 +98,6 @@ export const scrollAreaLabelStrip = defineScenario({
 export const scrollAreaScrollbarDefault = defineScenario({
     of: ScrollAreaScrollbar,
     name: "default",
-    description: t`A long list of tags with its one bar set on its own.`,
     render: (properties) => (
         <ScrollAreaRoot orientation="both" fade={false} xstyle={styles.tags}>
             <ScrollAreaViewport aria-label="Tags">

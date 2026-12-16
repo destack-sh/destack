@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { Overflow } from "./index.ts";
 import { viewInteraction } from "@destack/view/scenario";
@@ -9,7 +8,6 @@ export const overflowChooseHidden = defineScenario({
     of: Overflow,
     interaction: viewInteraction,
     name: "chooseHidden",
-    description: t`Hide what does not fit, and show what is chosen from the menu in its place.`,
     from: overflowNarrow,
     parameters: {},
     when: [

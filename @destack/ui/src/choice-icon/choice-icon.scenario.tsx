@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { Cluster } from "../cluster/index.ts";
 import { ChoiceIcon } from "./choice-icon.tsx";
@@ -7,7 +6,6 @@ import { ChoiceIcon } from "./choice-icon.tsx";
 export const choiceIconStates = defineScenario({
     of: ChoiceIcon,
     name: "states",
-    description: t`A task's states: one with an icon, one with a color, one with neither.`,
     render: () => (
         <Cluster space="3">
             <ChoiceIcon

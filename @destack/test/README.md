@@ -246,7 +246,6 @@ export const tallyMark = defineScenario({
     of: Tally,
     interaction: tally,
     name: "mark",
-    description: t`Mark a tally with one database operation.`,
     parameters: { calls: 10 },
     when: [
         {

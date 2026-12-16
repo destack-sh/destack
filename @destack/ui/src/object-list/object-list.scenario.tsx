@@ -316,7 +316,6 @@ function Notes(properties: { readonly notes: readonly Note[] }): JSX.Element {
 export const objectListNotes = defineScenario({
     of: ObjectList,
     name: "notes",
-    description: t`A launch's notes by stage, with the customer quotes nested under the launch post.`,
     layout: "padded",
     render: () => <OpenedNotes notes={NOTES} />,
 });
@@ -325,7 +324,6 @@ export const objectListNotes = defineScenario({
 export const objectListMany = defineScenario({
     of: ObjectList,
     name: "many",
-    description: t`A long launch's ten thousand notes by stage, every tenth nested under the one before.`,
     layout: "padded",
     render: () => <OpenedNotes notes={MANY} />,
 });
@@ -335,7 +333,6 @@ export const objectListFold = defineScenario({
     of: ObjectList,
     interaction: viewInteraction,
     name: "fold",
-    description: t`Fold the ideas, leaving their heading and the other stages' notes.`,
     from: objectListNotes,
     parameters: {},
     when: [
@@ -355,7 +352,6 @@ export const objectListCreateInGroup = defineScenario({
     of: ObjectList,
     interaction: viewInteraction,
     name: "createInGroup",
-    description: t`Add a note to the drafts from their heading, where it starts as a draft.`,
     from: objectListNotes,
     parameters: {},
     when: [
@@ -371,7 +367,6 @@ export const objectListOpen = defineScenario({
     of: ObjectList,
     interaction: viewInteraction,
     name: "open",
-    description: t`Open the launch post by pressing it, select another with Command, then open it by Enter.`,
     from: objectListNotes,
     parameters: {},
     when: [
@@ -400,7 +395,6 @@ export const objectListEnter = defineScenario({
     of: ObjectList,
     interaction: viewInteraction,
     name: "enter",
-    description: t`Move into the list with j from the page, landing on its first note.`,
     from: objectListNotes,
     parameters: {},
     when: [{ press: "j", then: [{ focused: {}, is: "Pricing page" }] }],
@@ -411,7 +405,6 @@ export const objectListRename = defineScenario({
     of: ObjectList,
     interaction: viewInteraction,
     name: "rename",
-    description: t`Rename the launch post while the list shows it, and its row reads the new title.`,
     from: objectListNotes,
     parameters: {},
     when: [
@@ -436,7 +429,6 @@ export const objectListDragToGroup = defineScenario({
     of: ObjectList,
     interaction: viewInteraction,
     name: "dragToGroup",
-    description: t`Drag the pricing page onto the Done heading, where it becomes done.`,
     from: objectListNotes,
     parameters: {},
     when: [

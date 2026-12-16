@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import * as style from "@destack/style";
 import { SAMPLE_IMAGE } from "../shader/sample.ts";
@@ -13,7 +12,6 @@ const styles = style.create({
 export const imageDitheringDefault = defineScenario({
     of: ImageDithering,
     name: "default",
-    description: t`Image dithering in the default look.`,
     render: (properties) => (
         <ImageDithering {...properties} image={SAMPLE_IMAGE} xstyle={styles.canvas} />
     ),
@@ -23,7 +21,6 @@ export const imageDitheringDefault = defineScenario({
 export const imageDitheringRetro = defineScenario({
     of: ImageDithering,
     name: "retro",
-    description: t`Image dithering in the retro look.`,
     render: (properties) => (
         <ImageDithering {...properties} image={SAMPLE_IMAGE} xstyle={styles.canvas} />
     ),
@@ -50,7 +47,6 @@ export const imageDitheringRetro = defineScenario({
 export const imageDitheringNoise = defineScenario({
     of: ImageDithering,
     name: "noise",
-    description: t`Image dithering in the noise look.`,
     render: (properties) => (
         <ImageDithering {...properties} image={SAMPLE_IMAGE} xstyle={styles.canvas} />
     ),
@@ -77,7 +73,6 @@ export const imageDitheringNoise = defineScenario({
 export const imageDitheringNatural = defineScenario({
     of: ImageDithering,
     name: "natural",
-    description: t`Image dithering in the natural look.`,
     render: (properties) => (
         <ImageDithering {...properties} image={SAMPLE_IMAGE} xstyle={styles.canvas} />
     ),

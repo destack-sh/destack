@@ -24,7 +24,6 @@ declare function Badge(properties: { readonly count?: number }): string;
 export const badgeMany = defineScenario({
     of: Badge,
     name: "many",
-    description: t`A badge counting many unread notifications.`,
     render: Badge,
     when: [{ set: { count: 120 } }],
 });
@@ -35,19 +34,16 @@ export const badgeMany = defineScenario({
 ### Scenarios
 
 `defineScenario(definition)` declares a scenario of a declaration, and the build lists it with the other declarations of the package.
-Only `of`, `name` and `description` are required.
+Only `of` and `name` are required.
 
 ```ts
-import type { Message } from "@destack/locale";
 import type { Check, Interaction, PropertiesOf, Scenario } from "@destack/scenario";
 
 interface ScenarioDefinition<Of, Step, Observation, Globals, Instance> {
     /** The declaration it shows, such as a component, a view or an object type. */
     of: Of;
-    /** The name in camelCase, such as `empty` or `selectWithArrowKeys`. */
+    /** The camelCase name, which reads as its title, such as `closeOnEscape`. */
     name: string;
-    /** One sentence on what it shows. */
-    description: Message;
     /** The scenario it continues, with its interaction, render, layout and globals. */
     from?: Scenario;
     /** The interaction of its steps and observations. */
@@ -156,7 +152,6 @@ export const tallyEraseAll = defineScenario({
     of: Tally,
     interaction: tallyInteraction,
     name: "eraseAll",
-    description: t`Erase every mark of a tally, refused once it is empty.`,
     from: tallyTwo,
     when: [
         { erase: {}, times: 2 },

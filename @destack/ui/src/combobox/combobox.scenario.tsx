@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import {
     Combobox,
@@ -17,7 +16,6 @@ import { viewInteraction } from "@destack/view/scenario";
 export const comboboxMoveNote = defineScenario({
     of: Combobox,
     name: "moveNote",
-    description: t`A combobox that picks the notebook a note moves to.`,
     render: () => (
         <Combobox>
             <ComboboxInput aria-label="Notebook" placeholder="Move to notebook" />
@@ -35,7 +33,6 @@ export const comboboxMoveNote = defineScenario({
 export const comboboxMoveNoteOpen = defineScenario({
     of: Combobox,
     name: "moveNoteOpen",
-    description: t`The notebook combobox with its list of options open.`,
     render: (properties) => (
         <Combobox {...properties}>
             <ComboboxInput aria-label="Notebook" placeholder="Move to notebook" />
@@ -60,7 +57,6 @@ export const comboboxMoveNoteOpen = defineScenario({
 export const comboboxTagNote = defineScenario({
     of: Combobox,
     name: "tagNote",
-    description: t`A combobox that tags a note, several tags at once and new ones from the typed text.`,
     render: () => (
         <Combobox multiple defaultValue={["travel"]}>
             <ComboboxChips />
@@ -79,7 +75,6 @@ export const comboboxTagNote = defineScenario({
 export const comboboxFindPersonLoading = defineScenario({
     of: Combobox,
     name: "findPersonLoading",
-    description: t`A combobox that searches people while their matches load.`,
     render: (properties) => (
         <Combobox {...properties}>
             <ComboboxInput aria-label="Person" placeholder="Find a person" />
@@ -102,7 +97,6 @@ export const comboboxFindPersonLoading = defineScenario({
 export const comboboxMoveNoteInvalid = defineScenario({
     of: Combobox,
     name: "moveNoteInvalid",
-    description: t`The notebook combobox marked invalid.`,
     render: () => (
         <Combobox>
             <ComboboxInput
@@ -122,7 +116,6 @@ export const comboboxMoveNoteInvalid = defineScenario({
 export const comboboxMoveNoteDisabled = defineScenario({
     of: Combobox,
     name: "moveNoteDisabled",
-    description: t`The notebook combobox unavailable.`,
     render: () => (
         <Combobox>
             <ComboboxInput aria-label="Notebook" placeholder="Move to notebook" disabled />
@@ -137,7 +130,6 @@ export const comboboxMoveNoteDisabled = defineScenario({
 export const comboboxItemDefault = defineScenario({
     of: ComboboxItem,
     name: "default",
-    description: t`The notebooks a note moves to, the archive set on its own.`,
     render: (properties) => (
         <Combobox defaultOpen>
             <ComboboxInput aria-label="Notebook" placeholder="Move to notebook" />
@@ -157,7 +149,6 @@ export const comboboxTypeAndChooseOption = defineScenario({
     of: Combobox,
     interaction: viewInteraction,
     name: "typeAndChooseOption",
-    description: t`Open a combobox's list as the person types, choose an option and close it.`,
     from: comboboxMoveNote,
     parameters: {},
     when: [
@@ -188,7 +179,6 @@ export const comboboxCloseAndClearOnEscape = defineScenario({
     of: Combobox,
     interaction: viewInteraction,
     name: "closeAndClearOnEscape",
-    description: t`Open a combobox's list with the down arrow key and close it with Escape, then clear the input.`,
     from: comboboxMoveNote,
     parameters: {},
     when: [
@@ -236,7 +226,6 @@ export const comboboxChooseSeveralAndDropLast = defineScenario({
     of: Combobox,
     interaction: viewInteraction,
     name: "chooseSeveralAndDropLast",
-    description: t`Add tags to a multiple combobox with Enter, its list open, and drop the last chip with Backspace from the empty input.`,
     from: comboboxTagNote,
     parameters: {},
     when: [
@@ -270,7 +259,6 @@ export const comboboxCreateFromText = defineScenario({
     of: Combobox,
     interaction: viewInteraction,
     name: "createFromText",
-    description: t`Offer to create an option from text no option has, and choose it with Enter.`,
     from: comboboxTagNote,
     parameters: {},
     when: [
@@ -297,7 +285,6 @@ export const comboboxFindTimeZone = defineScenario({
     of: Combobox,
     interaction: viewInteraction,
     name: "findTimeZone",
-    description: t`Find a time zone among all of them and choose it, the list showing only the zones that match.`,
     parameters: {},
     render: () => (
         <Combobox defaultValue="Europe/Zurich">

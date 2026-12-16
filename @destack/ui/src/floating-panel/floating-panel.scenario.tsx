@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { Button } from "../button/index.ts";
 import { Icon } from "../icon/index.ts";
@@ -16,7 +15,6 @@ import {
 export const floatingPanelNotes = defineScenario({
     of: FloatingPanel,
     name: "notes",
-    description: t`A panel of notes, which moves by its header and resizes by its sides.`,
     render: () => (
         <FloatingPanel>
             <FloatingPanelTrigger render={(part) => <Button {...part} variant="outline" />}>

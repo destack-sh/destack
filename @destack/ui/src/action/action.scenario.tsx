@@ -140,7 +140,6 @@ function TaskProperties(): JSX.Element {
 export const actionSelectTask = defineScenario({
     of: ActionSelect,
     name: "select",
-    description: t`A task's status and person, each shown on the button that picks another.`,
     render: () => <TaskProperties />,
 });
 
@@ -219,7 +218,6 @@ function TaskActions(): JSX.Element {
 export const actionButtonTask = defineScenario({
     of: ActionButton,
     name: "task",
-    description: t`A task's actions as buttons with their keys, asking for a person or a plan.`,
     render: () => (
         <Toaster>
             <TaskActions />
@@ -239,7 +237,6 @@ const styles = style.create({
 export const actionInputFieldButton = defineScenario({
     of: ActionInputField,
     name: "button",
-    description: t`A button's properties, each in a row of its name and its field.`,
     layout: "padded",
     render: () => <ButtonProperties />,
 });

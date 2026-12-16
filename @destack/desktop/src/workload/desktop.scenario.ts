@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { desktopInteraction } from "../scenario/interaction.ts";
 import { Desktop } from "./desktop.ts";
@@ -8,7 +7,6 @@ export const startQuitAndRestart = defineScenario({
     of: Desktop,
     interaction: desktopInteraction,
     name: "startQuitAndRestart",
-    description: t`Start the desktop on a signed-out laptop until it opens the browser to sign in, quit it, and start it again.`,
 
     parameters: {},
     when: [

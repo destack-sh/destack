@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import type { GradientJson, Paint } from "@destack/style";
 import { GradientPicker, PaintPicker, PaintSwatch } from "./paint-picker.tsx";
@@ -33,7 +32,6 @@ const GLOW: Paint = {
 export const paintPickerDefault = defineScenario({
     of: PaintPicker,
     name: "default",
-    description: t`A card's background: a sunset sky, its kind, shape, stops and blend.`,
     render: (properties) => <PaintPicker {...properties} />,
     when: [{ set: { defaultValue: { kind: "gradient", gradient: SUNSET } } }],
 });
@@ -42,7 +40,6 @@ export const paintPickerDefault = defineScenario({
 export const paintPickerSolid = defineScenario({
     of: PaintPicker,
     name: "solid",
-    description: t`A label's color, one color with its opacity.`,
     render: (properties) => <PaintPicker {...properties} />,
     when: [{ set: { defaultValue: { kind: "solid", color: "#0090ff99" } } }],
 });
@@ -51,7 +48,6 @@ export const paintPickerSolid = defineScenario({
 export const paintPickerImage = defineScenario({
     of: PaintPicker,
     name: "image",
-    description: t`A page's paper, an image tiled from the top.`,
     render: (properties) => <PaintPicker {...properties} />,
     when: [
         {
@@ -71,7 +67,6 @@ export const paintPickerImage = defineScenario({
 export const gradientPickerDefault = defineScenario({
     of: GradientPicker,
     name: "default",
-    description: t`A sunset sky's shape, stops and blend.`,
     render: (properties) => <GradientPicker {...properties} />,
     when: [{ set: { defaultValue: SUNSET } }],
 });
@@ -80,7 +75,6 @@ export const gradientPickerDefault = defineScenario({
 export const paintSwatchDefault = defineScenario({
     of: PaintSwatch,
     name: "default",
-    description: t`A glow from the top left, over squares where it is see-through.`,
     render: (properties) => <PaintSwatch {...properties} />,
     when: [{ set: { paint: GLOW } }],
 });

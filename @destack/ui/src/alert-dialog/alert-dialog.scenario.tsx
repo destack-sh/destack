@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { Button } from "../button/index.ts";
 import { createSignal, Show } from "@destack/view";
@@ -18,7 +17,6 @@ import {
 export const alertDialogDeleteNotebook = defineScenario({
     of: AlertDialog,
     name: "deleteNotebook",
-    description: t`A confirmation before a notebook and its notes are deleted.`,
     render: () => {
         const [isDeleted, setDeleted] = createSignal(false);
 
@@ -57,7 +55,6 @@ export const alertDialogDeleteNotebook = defineScenario({
 export const alertDialogDeleteNotebookOpen = defineScenario({
     of: AlertDialog,
     name: "deleteNotebookOpen",
-    description: t`The confirmation to delete a notebook open over the page.`,
     render: (properties) => (
         <AlertDialog {...properties}>
             <AlertDialogTrigger

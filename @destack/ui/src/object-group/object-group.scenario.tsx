@@ -40,7 +40,6 @@ const VIEW: ObjectView = {
 export const objectGroupStages = defineScenario({
     of: ObjectGroupIcon,
     name: "stages",
-    description: t`The icon of each stage a list of notes groups by, in the stage's color.`,
     layout: "padded",
     render: () => (
         <For each={["idea", "draft", "done"]}>

@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { term, type Term } from "@destack/object";
 import { defineScenario } from "@destack/scenario";
 import {
@@ -19,7 +18,6 @@ export const objectViewStatusNone = defineScenario({
     of: wiki,
     interaction: viewInteraction,
     name: "none",
-    description: t`A space without terms, offering to make one.`,
     parameters: {},
     render: () => <Terms view="all" />,
     then: [
@@ -33,7 +31,6 @@ export const objectViewStatusNoneNarrowed = defineScenario({
     of: wiki,
     interaction: viewInteraction,
     name: "noneNarrowed",
-    description: t`A view of proposed terms in a space without terms, offering to make one.`,
     parameters: {},
     render: () => <Terms view="proposed" />,
     then: [
@@ -48,7 +45,6 @@ export const objectViewStatusNarrowed = defineScenario({
     of: wiki,
     interaction: viewInteraction,
     name: "narrowed",
-    description: t`A view of proposed terms while none is proposed.`,
     parameters: {},
     render: () => <Terms view="proposed" />,
     when: WIKI_CALLS,
@@ -63,7 +59,6 @@ export const objectViewStatusShowAll = defineScenario({
     of: wiki,
     interaction: viewInteraction,
     name: "showAll",
-    description: t`Show all terms from a view that takes none of the terms.`,
     from: objectViewStatusNarrowed,
     parameters: {},
     when: [{ click: { role: "button", name: "All terms" } }],
@@ -78,7 +73,6 @@ export const objectViewStatusFiltered = defineScenario({
     of: wiki,
     interaction: viewInteraction,
     name: "filtered",
-    description: t`A filter that matches none of the terms, offering to clear it.`,
     from: objectViewStatusShowAll,
     parameters: {},
     when: [

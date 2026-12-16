@@ -1,5 +1,4 @@
 import * as style from "@destack/style";
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { text } from "@destack/theme/text";
 import { color, radius, space, stroke } from "@destack/theme/tokens.stylex";
@@ -36,7 +35,6 @@ const styles = style.create({
 export const contextMenuNoteCardActions = defineScenario({
     of: ContextMenu,
     name: "noteCardActions",
-    description: t`The actions of a note card on right click.`,
     render: () => (
         <ContextMenu>
             <ContextMenuTrigger xstyle={[text.sm, styles.card]}>
@@ -59,7 +57,6 @@ export const contextMenuNoteCardActions = defineScenario({
 export const contextMenuNotebookView = defineScenario({
     of: ContextMenu,
     name: "notebookView",
-    description: t`The view options of a notebook on right click: a pin and one sort order.`,
     render: () => {
         const [isPinned, setPinned] = createSignal(true);
         const [order, setOrder] = createSignal("edited");
@@ -89,7 +86,6 @@ export const contextMenuNotebookView = defineScenario({
 export const contextMenuItemDefault = defineScenario({
     of: ContextMenuItem,
     name: "default",
-    description: t`A note card's actions, duplicating it set on its own.`,
     render: (properties) => (
         <ContextMenu>
             <ContextMenuTrigger xstyle={[text.sm, styles.card]}>
@@ -107,7 +103,6 @@ export const contextMenuItemDefault = defineScenario({
 export const contextMenuCheckboxItemDefault = defineScenario({
     of: ContextMenuCheckboxItem,
     name: "default",
-    description: t`A notebook's pin, set on its own.`,
     render: (properties) => (
         <ContextMenu>
             <ContextMenuTrigger xstyle={[text.sm, styles.card]}>Trips: 12 notes</ContextMenuTrigger>
@@ -124,7 +119,6 @@ export const contextMenuCheckboxItemDefault = defineScenario({
 export const contextMenuRadioItemDefault = defineScenario({
     of: ContextMenuRadioItem,
     name: "default",
-    description: t`A notebook's sort orders, by title set on its own.`,
     render: (properties) => (
         <ContextMenu>
             <ContextMenuTrigger xstyle={[text.sm, styles.card]}>Trips: 12 notes</ContextMenuTrigger>
@@ -145,7 +139,6 @@ export const contextMenuOpenAtPointer = defineScenario({
     of: ContextMenu,
     interaction: viewInteraction,
     name: "openAtPointer",
-    description: t`Open a context menu at the pointer onto its first item.`,
     from: contextMenuNoteCardActions,
     parameters: {},
     when: [

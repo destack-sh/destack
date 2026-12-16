@@ -84,7 +84,6 @@ const row = {
 export const objectPropertiesNote = defineScenario({
     of: ObjectProperties,
     name: "note",
-    description: t`A note's editable fields as selects, and its read-only author as text.`,
     render: () => {
         const locale = useLocale();
 
@@ -107,7 +106,6 @@ export const objectPropertiesNote = defineScenario({
 export const objectPropertiesLabeled = defineScenario({
     of: ObjectProperties,
     name: "labeled",
-    description: t`A note's fields beside their labels.`,
     render: () => {
         const locale = useLocale();
 

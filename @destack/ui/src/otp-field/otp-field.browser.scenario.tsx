@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { createSignal, Show } from "@destack/view";
 import { viewInteraction } from "@destack/view/scenario";
@@ -10,7 +9,6 @@ export const otpFieldClickWhileTyping = defineScenario({
     of: OtpField,
     interaction: viewInteraction,
     name: "clickWhileTyping",
-    description: t`A five-digit code clicked on its active slot while typing, keeping the focus.`,
     render: () => {
         const [code, setCode] = createSignal<string>();
 

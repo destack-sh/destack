@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import typescript from "@destack/code/grammar/typescript";
 import { Markdown } from "@destack/object/markdown";
 import { defineScenario } from "@destack/scenario";
@@ -80,7 +79,6 @@ const styles = style.create({
 export const textAnswer = defineScenario({
     of: Text,
     name: "answer",
-    description: t`An answer with every block, read from Markdown.`,
     render: () => <Text blocks={Markdown.parse(ANSWER)} grammars={GRAMMARS} />,
 });
 
@@ -160,7 +158,6 @@ function Streamed(): JSX.Element {
 export const textStreamed = defineScenario({
     of: Text,
     name: "streamed",
-    description: t`An answer as an agent writes it, its finished blocks staying as they are.`,
     render: () => <Streamed />,
 });
 
@@ -216,7 +213,6 @@ function Conversation(): JSX.Element {
 export const textConversation = defineScenario({
     of: Text,
     name: "conversation",
-    description: t`A long answer in a conversation, which follows it to its end.`,
     layout: "padded",
     render: () => <Conversation />,
 });

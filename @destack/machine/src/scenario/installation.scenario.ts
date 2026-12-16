@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { installation } from "@destack/installation/object";
 import { defineScenario } from "@destack/scenario";
 import { machineInteraction } from "./interaction.ts";
@@ -9,7 +8,6 @@ export const publish = defineScenario({
     of: installation,
     interaction: machineInteraction,
     name: "publish",
-    description: t`Publish an app's release.`,
 
     from: home,
     parameters: {},
@@ -21,7 +19,6 @@ export const create = defineScenario({
     of: installation,
     interaction: machineInteraction,
     name: "create",
-    description: t`Install a published app in the owner's home.`,
 
     from: home,
     parameters: {},
@@ -34,7 +31,6 @@ export const launch = defineScenario({
     of: installation,
     interaction: machineInteraction,
     name: "launch",
-    description: t`Launch the start page from the browser.`,
 
     from: home,
     parameters: { launches: 3 },
@@ -46,7 +42,6 @@ export const update = defineScenario({
     of: installation,
     interaction: machineInteraction,
     name: "update",
-    description: t`Update an installed app to its next release.`,
 
     from: home,
     parameters: {},

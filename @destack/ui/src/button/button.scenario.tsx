@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario, type PropertiesOf } from "@destack/scenario";
 import { Icon } from "@destack/ui/icon";
 import type { JSX } from "@destack/view";
@@ -8,7 +7,6 @@ import { Button } from "./button.tsx";
 export const buttonDefault = defineScenario({
     of: Button,
     name: "default",
-    description: t`A note's save button.`,
     render: renderSave,
 });
 
@@ -16,7 +14,6 @@ export const buttonDefault = defineScenario({
 export const buttonDelete = defineScenario({
     of: Button,
     name: "delete",
-    description: t`A button that deletes a note.`,
     render: renderDelete,
     when: [{ set: { variant: "destructive" } }],
 });
@@ -40,7 +37,6 @@ function renderDelete(properties: PropertiesOf<typeof Button>): JSX.Element {
 export const buttonIconOnly = defineScenario({
     of: Button,
     name: "iconOnly",
-    description: t`A note's delete button showing only its icon, named for assistive technology.`,
     render: (properties) => (
         <Button aria-label="Delete note" {...properties}>
             <Icon icon="trash" />

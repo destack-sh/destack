@@ -1,5 +1,4 @@
 import * as style from "@destack/style";
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { TimeZone } from "@destack/schema";
 import { createSignal, omit, Show } from "@destack/view";
@@ -170,7 +169,6 @@ function LaunchCalendar(
 export const eventCalendarLaunch = defineScenario({
     of: EventCalendar,
     name: "launch",
-    description: t`A team's launch week in a month, week, day and agenda view, events moved and created.`,
     layout: "padded",
     render: (properties) => <LaunchCalendar {...properties} view="week" />,
     when: [
@@ -186,7 +184,6 @@ export const eventCalendarLaunch = defineScenario({
 export const eventCalendarLaunchMonth = defineScenario({
     of: EventCalendar,
     name: "launchMonth",
-    description: t`A team's launch month, each day with its events.`,
     layout: "padded",
     render: (properties) => <LaunchCalendar {...properties} view="month" />,
     when: [
@@ -215,7 +212,6 @@ const SLOTS: readonly CalendarEvent[] = [
 export const eventCalendarWorkWeek = defineScenario({
     of: EventCalendar,
     name: "workWeek",
-    description: t`A work week with the open slots of a booking page shaded behind the meetings.`,
     layout: "padded",
     render: (properties) => (
         <EventCalendar
@@ -313,7 +309,6 @@ const TEAM: readonly CalendarEvent[] = [
 export const eventCalendarTeam = defineScenario({
     of: EventCalendar,
     name: "team",
-    description: t`A team's week with people side by side, calendars listed, two zones and shared free time.`,
     layout: "padded",
     render: (properties) => <TeamCalendar {...properties} />,
 });
@@ -393,7 +388,6 @@ export const eventCalendarMoveDaysWithKeys = defineScenario({
     of: EventCalendar,
     interaction: viewInteraction,
     name: "moveDaysWithKeys",
-    description: t`Move through a month's days with the arrows, and a month on with Page Down.`,
     from: eventCalendarLaunchMonth,
     parameters: {},
     when: [
@@ -417,7 +411,6 @@ export const eventCalendarPageWorkWeeks = defineScenario({
     of: EventCalendar,
     interaction: viewInteraction,
     name: "pageWorkWeeks",
-    description: t`Page a work week to the next, its weekend left out of the title and the columns.`,
     from: eventCalendarWorkWeek,
     parameters: {},
     when: [

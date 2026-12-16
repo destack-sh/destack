@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario, type PropertiesOf } from "@destack/scenario";
 import type { JSX } from "@destack/view";
 import {
@@ -15,7 +14,6 @@ import { PICTURES } from "../example/picture.ts";
 export const avatarDefault = defineScenario({
     of: Avatar,
     name: "default",
-    description: t`Ada's picture, her initials standing in while it loads.`,
     render: renderAda,
 });
 
@@ -23,7 +21,6 @@ export const avatarDefault = defineScenario({
 export const avatarInitials = defineScenario({
     of: Avatar,
     name: "initials",
-    description: t`A person without a picture, by their initials.`,
     render: (properties) => (
         <Avatar {...properties}>
             <AvatarFallback>KJ</AvatarFallback>
@@ -35,7 +32,6 @@ export const avatarInitials = defineScenario({
 export const avatarSquare = defineScenario({
     of: Avatar,
     name: "square",
-    description: t`A space by its initial, square and in its color.`,
     render: (properties) => (
         <Avatar {...properties}>
             <AvatarFallback>A</AvatarFallback>
@@ -48,7 +44,6 @@ export const avatarSquare = defineScenario({
 export const avatarBadge = defineScenario({
     of: Avatar,
     name: "badge",
-    description: t`Ada's initials with a mark on their corner, as for someone online.`,
     render: (properties) => (
         <Avatar {...properties}>
             <AvatarFallback>AL</AvatarFallback>
@@ -61,7 +56,6 @@ export const avatarBadge = defineScenario({
 export const avatarGroupDefault = defineScenario({
     of: AvatarGroup,
     name: "default",
-    description: t`The people sharing a notebook: two pictures, initials for one without, and the rest as a count.`,
     render: renderSharing,
 });
 

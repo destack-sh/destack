@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import * as style from "@destack/style";
 import { space } from "@destack/theme/tokens.stylex";
@@ -25,7 +24,6 @@ const styles = style.create({
 export const itemRecentNotes = defineScenario({
     of: Item,
     name: "recentNotes",
-    description: t`A notebook's recent notes, one archivable and one opened by a link.`,
     render: (properties) => (
         <ItemGroup aria-label="Recent notes">
             <Item {...properties}>
@@ -56,7 +54,6 @@ export const itemRecentNotes = defineScenario({
 export const itemRecentNotesOutlined = defineScenario({
     of: Item,
     name: "recentNotesOutlined",
-    description: t`Recent notes as outlined items.`,
     render: (properties) => (
         <ItemGroup aria-label="Recent notes" xstyle={styles.apart}>
             <Item {...properties}>
@@ -96,7 +93,6 @@ export const itemRecentNotesOutlined = defineScenario({
 export const itemMediaDefault = defineScenario({
     of: ItemMedia,
     name: "default",
-    description: t`A note's row, its picture framed on its own.`,
     render: (properties) => (
         <Item variant="outline">
             <ItemMedia {...properties}>
@@ -115,7 +111,6 @@ export const itemMediaDefault = defineScenario({
 export const itemButtonNotes = defineScenario({
     of: ItemButton,
     name: "notes",
-    description: t`A list of notes, each opened by a button covering its row, one also archivable.`,
     render: (properties) => (
         <ItemGroup aria-label="Notes">
             <Item size="sm">
@@ -148,7 +143,6 @@ export const itemButtonNotes = defineScenario({
 export const itemGroupNotebookSettings = defineScenario({
     of: ItemGroup,
     name: "notebookSettings",
-    description: t`A notebook's settings as a group of rows.`,
     render: (properties) => (
         <ItemGroup aria-label="Notebook" {...properties}>
             <Item>

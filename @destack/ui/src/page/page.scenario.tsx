@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import * as style from "@destack/style";
 import { text } from "@destack/theme/text";
@@ -37,7 +36,6 @@ const styles = style.create({
 export const pageIssue = defineScenario({
     of: Page,
     name: "issue",
-    description: t`An issue's page with its description, and its properties beside it.`,
     layout: "fullscreen",
     render: (properties) => (
         <div {...style.attrs(text.sm, styles.screen)}>
@@ -68,7 +66,6 @@ export const pageIssue = defineScenario({
 export const pageHeader = defineScenario({
     of: PageHeader,
     name: "header",
-    description: t`A project's page head with its icon, its name and what it delivers.`,
     layout: "fullscreen",
     render: (properties) => (
         <div {...style.attrs(text.sm, styles.screen)}>
@@ -94,7 +91,6 @@ export const pageHeader = defineScenario({
 export const pageMainNotebookSettings = defineScenario({
     of: PageMain,
     name: "notebookSettings",
-    description: t`A notebook's settings in a column a form's width.`,
     layout: "fullscreen",
     render: (properties) => (
         <div {...style.attrs(text.sm, styles.screen)}>

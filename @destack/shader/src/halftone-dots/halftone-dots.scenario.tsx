@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import * as style from "@destack/style";
 import { SAMPLE_IMAGE } from "../shader/sample.ts";
@@ -13,7 +12,6 @@ const styles = style.create({
 export const halftoneDotsDefault = defineScenario({
     of: HalftoneDots,
     name: "default",
-    description: t`Halftone dots in the default look.`,
     render: (properties) => (
         <HalftoneDots {...properties} image={SAMPLE_IMAGE} xstyle={styles.canvas} />
     ),
@@ -23,7 +21,6 @@ export const halftoneDotsDefault = defineScenario({
 export const halftoneDotsLedScreen = defineScenario({
     of: HalftoneDots,
     name: "ledScreen",
-    description: t`Halftone dots in the led screen look.`,
     render: (properties) => (
         <HalftoneDots {...properties} image={SAMPLE_IMAGE} xstyle={styles.canvas} />
     ),
@@ -54,7 +51,6 @@ export const halftoneDotsLedScreen = defineScenario({
 export const halftoneDotsMosaic = defineScenario({
     of: HalftoneDots,
     name: "mosaic",
-    description: t`Halftone dots in the mosaic look.`,
     render: (properties) => (
         <HalftoneDots {...properties} image={SAMPLE_IMAGE} xstyle={styles.canvas} />
     ),
@@ -85,7 +81,6 @@ export const halftoneDotsMosaic = defineScenario({
 export const halftoneDotsRoundAndSquare = defineScenario({
     of: HalftoneDots,
     name: "roundAndSquare",
-    description: t`Halftone dots in the round and square look.`,
     render: (properties) => (
         <HalftoneDots {...properties} image={SAMPLE_IMAGE} xstyle={styles.canvas} />
     ),

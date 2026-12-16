@@ -1,5 +1,4 @@
 import * as style from "@destack/style";
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { For, type JSX, StatusEntry } from "@destack/view";
 import { Icon } from "../icon/index.ts";
@@ -99,7 +98,6 @@ function SpaceBar(properties: { readonly isNarrow: boolean }): JSX.Element {
 export const statusBarSpace = defineScenario({
     of: StatusBar,
     name: "space",
-    description: t`A space offline with workflows running and an app installing, beside a list's selection.`,
     layout: "fullscreen",
     render: () => <SpaceBar isNarrow={false} />,
 });
@@ -108,7 +106,6 @@ export const statusBarSpace = defineScenario({
 export const statusBarNarrow = defineScenario({
     of: StatusBar,
     name: "narrow",
-    description: t`A narrow window, the lowest priorities in the menu at the end.`,
     layout: "fullscreen",
     render: () => <SpaceBar isNarrow={true} />,
 });
@@ -121,7 +118,6 @@ export const statusBarFocus = defineScenario({
     of: StatusBar,
     interaction: viewInteraction,
     name: "focus",
-    description: t`Reach the bar's buttons by the keys, its other items only telling.`,
     from: statusBarSpace,
     parameters: {},
     when: [
@@ -142,7 +138,6 @@ export const statusBarPanel = defineScenario({
     of: StatusBar,
     interaction: viewInteraction,
     name: "panel",
-    description: t`Open the workflows' panel, a row for each running workflow.`,
     from: statusBarSpace,
     parameters: {},
     when: [

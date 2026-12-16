@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import * as style from "@destack/style";
 import { SAMPLE_IMAGE } from "../shader/sample.ts";
@@ -13,7 +12,6 @@ const styles = style.create({
 export const halftoneCmykDefault = defineScenario({
     of: HalftoneCmyk,
     name: "default",
-    description: t`CMYK halftone in the default look.`,
     render: (properties) => (
         <HalftoneCmyk {...properties} image={SAMPLE_IMAGE} xstyle={styles.canvas} />
     ),
@@ -23,7 +21,6 @@ export const halftoneCmykDefault = defineScenario({
 export const halftoneCmykDrops = defineScenario({
     of: HalftoneCmyk,
     name: "drops",
-    description: t`CMYK halftone in the drops look.`,
     render: (properties) => (
         <HalftoneCmyk {...properties} image={SAMPLE_IMAGE} xstyle={styles.canvas} />
     ),
@@ -64,7 +61,6 @@ export const halftoneCmykDrops = defineScenario({
 export const halftoneCmykNewspaper = defineScenario({
     of: HalftoneCmyk,
     name: "newspaper",
-    description: t`CMYK halftone in the newspaper look.`,
     render: (properties) => (
         <HalftoneCmyk {...properties} image={SAMPLE_IMAGE} xstyle={styles.canvas} />
     ),
@@ -105,7 +101,6 @@ export const halftoneCmykNewspaper = defineScenario({
 export const halftoneCmykVintage = defineScenario({
     of: HalftoneCmyk,
     name: "vintage",
-    description: t`CMYK halftone in the vintage look.`,
     render: (properties) => (
         <HalftoneCmyk {...properties} image={SAMPLE_IMAGE} xstyle={styles.canvas} />
     ),

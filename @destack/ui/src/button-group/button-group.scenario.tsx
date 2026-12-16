@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { Icon } from "@destack/ui/icon";
 import { Button } from "../button/index.ts";
@@ -8,7 +7,6 @@ import { ButtonGroup, ButtonGroupSeparator } from "./button-group.tsx";
 export const buttonGroupSplitSave = defineScenario({
     of: ButtonGroup,
     name: "splitSave",
-    description: t`A note's split save button: save, and a menu button for the other ways to save.`,
     render: (properties) => (
         <ButtonGroup {...properties}>
             <Button>Save</Button>
@@ -31,7 +29,6 @@ export const buttonGroupSplitSave = defineScenario({
 export const buttonGroupSplitSaveVertical = defineScenario({
     of: ButtonGroup,
     name: "splitSaveVertical",
-    description: t`The split save button stacked.`,
     render: (properties) => (
         <ButtonGroup {...properties}>
             <Button>Save</Button>

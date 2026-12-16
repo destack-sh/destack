@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { Feed } from "./feed.ts";
 import { feedInteraction } from "../scenario/interaction.ts";
@@ -8,7 +7,6 @@ export const snapshot = defineScenario({
     of: Feed,
     interaction: feedInteraction,
     name: "snapshot",
-    description: t`Snapshot thousands of rows of every query set into memory, and into a replica database.`,
 
     parameters: { rows: 4000 },
     when: [
@@ -40,7 +38,6 @@ export const broadcast = defineScenario({
     of: Feed,
     interaction: feedInteraction,
     name: "broadcast",
-    description: t`Write rows a hundred followers of one audience follow, each until all have it.`,
 
     parameters: { rows: 500, followers: 100, warmup: 20, writes: 40 },
     when: [
@@ -67,7 +64,6 @@ export const rank = defineScenario({
     of: Feed,
     interaction: feedInteraction,
     name: "rank",
-    description: t`Rank one task anew while a thousand direct subscribers follow it.`,
 
     parameters: { rows: 200, subscribers: 1000, warmup: 20, writes: 40 },
     when: [
@@ -90,7 +86,6 @@ export const authorize = defineScenario({
     of: Feed,
     interaction: feedInteraction,
     name: "authorize",
-    description: t`Write rows three hundred followers of fifty distinct audiences follow.`,
 
     parameters: { rows: 500, followers: 300, audiences: 50, warmup: 20, writes: 40 },
     when: [
@@ -117,7 +112,6 @@ export const rejoin = defineScenario({
     of: Feed,
     interaction: feedInteraction,
     name: "rejoin",
-    description: t`Rename a project back and forth, flipping its fifteen hundred tasks in and out of a lookup.`,
 
     parameters: { tasks: 1500, warmup: 20, flips: 6 },
     when: [
@@ -141,7 +135,6 @@ export const follow = defineScenario({
     of: Feed,
     interaction: feedInteraction,
     name: "follow",
-    description: t`Write rows one follower of every query set follows over three thousand rows.`,
 
     parameters: { rows: 3000, warmup: 20, writes: 48 },
     when: [
@@ -168,7 +161,6 @@ export const reorder = defineScenario({
     of: Feed,
     interaction: feedInteraction,
     name: "reorder",
-    description: t`Comment on tasks a window of the ten most commented among ten thousand follows.`,
 
     parameters: { tasks: 10_000, warmup: 20, comments: 60, among: 40 },
     when: [
@@ -192,7 +184,6 @@ export const resume = defineScenario({
     of: Feed,
     interaction: feedInteraction,
     name: "resume",
-    description: t`Resume a replicated follower after commits land while it is stopped.`,
 
     parameters: { rows: 500, writes: 10, warmup: 2, resumes: 5 },
     when: [

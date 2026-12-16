@@ -1,6 +1,5 @@
 import * as style from "@destack/style";
 import type { PaletteUse } from "@destack/view/setting";
-import { t } from "@destack/locale";
 import type { IconName } from "@destack/icon";
 import { defineScenario } from "@destack/scenario";
 import { color, space, weight } from "@destack/theme/tokens.stylex";
@@ -172,7 +171,6 @@ function rootOf(report: (summary: string) => void): PalettePage {
 export const commandPaletteLaunch = defineScenario({
     of: CommandPalette,
     name: "launch",
-    description: t`A workspace's palette: tasks with their actions and detail, assigning, and views.`,
     render: () => {
         // open the palette from a button, and show what its last action did
         const [isOpen, setOpen] = createSignal(false);
@@ -217,7 +215,6 @@ export const commandPaletteNavigate = defineScenario({
     of: CommandPalette,
     interaction: viewInteraction,
     name: "navigate",
-    description: t`Search, drill into a page and back, open an entry's actions and close them, then run an entry.`,
     from: commandPaletteLaunch,
     parameters: {},
     when: [
@@ -257,7 +254,6 @@ export const commandPaletteRunSecondAction = defineScenario({
     of: CommandPalette,
     interaction: viewInteraction,
     name: "runSecondAction",
-    description: t`Run an entry's second action by the command key and Enter.`,
     from: commandPaletteLaunch,
     parameters: {},
     when: [

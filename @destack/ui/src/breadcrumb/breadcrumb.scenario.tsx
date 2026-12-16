@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import {
     Breadcrumb,
@@ -14,7 +13,6 @@ import {
 export const breadcrumbNoteTrail = defineScenario({
     of: Breadcrumb,
     name: "noteTrail",
-    description: t`The trail from a notebook to one of its notes.`,
     render: () => (
         <Breadcrumb>
             <BreadcrumbList>
@@ -38,7 +36,6 @@ export const breadcrumbNoteTrail = defineScenario({
 export const breadcrumbLongTrail = defineScenario({
     of: Breadcrumb,
     name: "longTrail",
-    description: t`A long trail with its middle steps left out.`,
     render: () => (
         <Breadcrumb>
             <BreadcrumbList>

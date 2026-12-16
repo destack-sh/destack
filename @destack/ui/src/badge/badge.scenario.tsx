@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { Cluster } from "../cluster/index.ts";
 import { Badge } from "./badge.tsx";
@@ -7,7 +6,6 @@ import { Badge } from "./badge.tsx";
 export const badgeNoteState = defineScenario({
     of: Badge,
     name: "noteState",
-    description: t`A note's state and its number of comments.`,
     render: (properties) => (
         <Cluster>
             Groceries
@@ -29,7 +27,6 @@ export const badgeNoteState = defineScenario({
 export const badgeTaskTags = defineScenario({
     of: Badge,
     name: "taskTags",
-    description: t`The tags of a task, each in its hue's tint.`,
     render: (properties) => (
         <Cluster>
             <Badge {...properties}>Site</Badge>

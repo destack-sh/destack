@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import * as style from "@destack/style";
 
@@ -13,7 +12,6 @@ const styles = style.create({
 export const voronoiDefault = defineScenario({
     of: Voronoi,
     name: "default",
-    description: t`Voronoi in the default look.`,
     render: (properties) => <Voronoi {...properties} xstyle={styles.canvas} />,
 });
 
@@ -21,7 +19,6 @@ export const voronoiDefault = defineScenario({
 export const voronoiCells = defineScenario({
     of: Voronoi,
     name: "cells",
-    description: t`Voronoi in the cells look.`,
     render: (properties) => <Voronoi {...properties} xstyle={styles.canvas} />,
     when: [
         {
@@ -45,7 +42,6 @@ export const voronoiCells = defineScenario({
 export const voronoiBubbles = defineScenario({
     of: Voronoi,
     name: "bubbles",
-    description: t`Voronoi in the bubbles look.`,
     render: (properties) => <Voronoi {...properties} xstyle={styles.canvas} />,
     when: [
         {
@@ -69,7 +65,6 @@ export const voronoiBubbles = defineScenario({
 export const voronoiLights = defineScenario({
     of: Voronoi,
     name: "lights",
-    description: t`Voronoi in the lights look.`,
     render: (properties) => <Voronoi {...properties} xstyle={styles.canvas} />,
     when: [
         {

@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { repository } from "@destack/registry/object";
 import { forgeInteraction } from "./interaction.ts";
@@ -11,7 +10,6 @@ export const workOnRepository = defineScenario({
     of: repository,
     interaction: forgeInteraction,
     name: "workOn",
-    description: t`Create a platform repository, push to it, clone it and pull it.`,
 
     parameters: PARAMETERS,
     when: [

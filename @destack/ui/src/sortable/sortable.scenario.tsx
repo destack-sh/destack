@@ -1,5 +1,4 @@
 import * as style from "@destack/style";
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { space } from "@destack/theme/tokens.stylex";
 import { createSignal, For } from "@destack/view";
@@ -40,7 +39,6 @@ const TASKS = Array.from({ length: 1000 }, (_, index) => `Task ${String(index + 
 export const sortableChecklist = defineScenario({
     of: Sortable,
     name: "checklist",
-    description: t`A checklist whose steps a drag or the keyboard reorders, the owner placing each moved step between its new neighbours.`,
     render: (properties) => {
         const [steps, setSteps] = createSignal(["Pack", "Check in", "Board"]);
 
@@ -79,7 +77,6 @@ export const sortableChecklist = defineScenario({
 export const sortableChecklistFixed = defineScenario({
     of: Sortable,
     name: "checklistFixed",
-    description: t`A checklist whose steps stay in their order.`,
     render: () => {
         const [steps, setSteps] = createSignal(["Pack", "Check in", "Board"]);
 
@@ -110,7 +107,6 @@ export const sortableChecklistFixed = defineScenario({
 export const sortableBoard = defineScenario({
     of: Sortable,
     name: "board",
-    description: t`A board of two columns whose cards move within and between the columns.`,
     render: () => (
         <Sortable onMove={() => undefined}>
             <SortableContainer id="todo" label="To do">
@@ -134,7 +130,6 @@ export const sortableBoard = defineScenario({
 export const sortableLongList = defineScenario({
     of: Sortable,
     name: "longList",
-    description: t`A thousand tasks in a virtual list whose rows mount only in view, reordered by drags and keys.`,
     render: () => {
         // follow the tasks' order
         const [tasks, setTasks] = createSignal(TASKS);
@@ -177,7 +172,6 @@ export const sortableLongList = defineScenario({
 export const sortableContainerDefault = defineScenario({
     of: SortableContainer,
     name: "default",
-    description: t`A trip's steps, their list laid out on its own.`,
     render: (properties) => (
         <Sortable>
             <SortableContainer id="steps" label="Steps" {...properties}>
@@ -198,7 +192,6 @@ export const sortableReorderWithKeys = defineScenario({
     of: Sortable,
     interaction: viewInteraction,
     name: "reorderWithKeys",
-    description: t`Lift an item from its handle with Space, move it down with the arrow keys and drop it with Space, announcing each step.`,
     from: sortableChecklist,
     parameters: {},
     when: [
@@ -257,7 +250,6 @@ export const sortableCancelWithEscape = defineScenario({
     of: Sortable,
     interaction: viewInteraction,
     name: "cancelWithEscape",
-    description: t`Lift an item with Enter, move it up and put it back where it was with Escape.`,
     from: sortableChecklist,
     parameters: {},
     when: [
@@ -310,7 +302,6 @@ export const sortableMoveAcrossColumns = defineScenario({
     of: Sortable,
     interaction: viewInteraction,
     name: "moveAcrossColumns",
-    description: t`Move a lifted card into the column beside its own with the cross arrow key.`,
     from: sortableBoard,
     parameters: {},
     when: [

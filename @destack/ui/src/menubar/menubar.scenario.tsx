@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import {
     Menubar,
@@ -18,7 +17,6 @@ import { viewInteraction } from "@destack/view/scenario";
 export const menubarEditorMenus = defineScenario({
     of: Menubar,
     name: "editorMenus",
-    description: t`An editor's File and Edit menus.`,
     render: (properties) => (
         <Menubar {...properties}>
             <MenubarMenu>
@@ -56,7 +54,6 @@ export const menubarEditorMenus = defineScenario({
 export const menubarEditorMenusOpen = defineScenario({
     of: Menubar,
     name: "editorMenusOpen",
-    description: t`The editor's File menu open below its trigger.`,
     render: (properties) => (
         <Menubar {...properties}>
             <MenubarMenu defaultOpen>
@@ -92,7 +89,6 @@ export const menubarEditorMenusOpen = defineScenario({
 export const menubarContentDefault = defineScenario({
     of: MenubarContent,
     name: "default",
-    description: t`The editor's File menu open, laid out by its side and alignment.`,
     render: (properties) => (
         <Menubar aria-label="Editor">
             <MenubarMenu defaultOpen>
@@ -110,7 +106,6 @@ export const menubarContentDefault = defineScenario({
 export const menubarItemDefault = defineScenario({
     of: MenubarItem,
     name: "default",
-    description: t`The editor's File menu, exporting set on its own.`,
     render: (properties) => (
         <Menubar aria-label="Editor">
             <MenubarMenu defaultOpen>
@@ -128,7 +123,6 @@ export const menubarItemDefault = defineScenario({
 export const menubarCheckboxItemDefault = defineScenario({
     of: MenubarCheckboxItem,
     name: "default",
-    description: t`The editor's View menu, the ruler set on its own.`,
     render: (properties) => (
         <Menubar aria-label="Editor">
             <MenubarMenu defaultOpen>
@@ -147,7 +141,6 @@ export const menubarCheckboxItemDefault = defineScenario({
 export const menubarRadioItemDefault = defineScenario({
     of: MenubarRadioItem,
     name: "default",
-    description: t`The editor's zoom levels, the largest set on its own.`,
     render: (properties) => (
         <Menubar aria-label="Editor">
             <MenubarMenu defaultOpen>
@@ -170,7 +163,6 @@ export const menubarMoveAcrossMenus = defineScenario({
     of: Menubar,
     interaction: viewInteraction,
     name: "moveAcrossMenus",
-    description: t`Move between a menubar's triggers and cross from one open menu to the next.`,
     from: menubarEditorMenus,
     parameters: {},
     when: [

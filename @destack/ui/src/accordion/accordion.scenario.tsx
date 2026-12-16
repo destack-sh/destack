@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "./accordion.tsx";
 import { viewInteraction } from "@destack/view/scenario";
@@ -7,7 +6,6 @@ import { viewInteraction } from "@destack/view/scenario";
 export const accordionHelpQuestions = defineScenario({
     of: Accordion,
     name: "helpQuestions",
-    description: t`A help page's questions, one answer open at a time.`,
     render: (properties) => (
         <Accordion {...properties}>
             <AccordionItem value="sharing">
@@ -33,7 +31,6 @@ export const accordionHelpQuestions = defineScenario({
 export const accordionHelpQuestionsExpanded = defineScenario({
     of: Accordion,
     name: "helpQuestionsExpanded",
-    description: t`A help page's questions with every answer open.`,
     render: (properties) => (
         <Accordion
             multiple
@@ -57,7 +54,6 @@ export const accordionHelpQuestionsExpanded = defineScenario({
 export const accordionItemDefault = defineScenario({
     of: AccordionItem,
     name: "default",
-    description: t`A help page's questions, the billing question set on its own.`,
     render: (properties) => (
         <Accordion>
             <AccordionItem value="sharing">
@@ -82,7 +78,6 @@ export const accordionMoveBetweenTriggers = defineScenario({
     of: Accordion,
     interaction: viewInteraction,
     name: "moveBetweenTriggers",
-    description: t`Move the focus between an accordion's triggers with the arrow keys, Home and End, skipping a disabled one and wrapping.`,
     from: accordionItemDefault,
     parameters: {},
     when: [

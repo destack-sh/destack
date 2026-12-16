@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { viewInteraction } from "@destack/view/scenario";
 import { Header } from "./header.tsx";
@@ -9,7 +8,6 @@ export const headerFitViews = defineScenario({
     of: Header,
     interaction: viewInteraction,
     name: "fitViews",
-    description: t`Fit a list pane's views beside its title, the others in a menu.`,
     from: headerViews,
     parameters: {},
     when: [
@@ -33,7 +31,6 @@ export const headerFitActions = defineScenario({
     of: Header,
     interaction: viewInteraction,
     name: "fitActions",
-    description: t`Fit a column's actions after its views, the others in a menu.`,
     from: headerColumn,
     parameters: {},
     when: [

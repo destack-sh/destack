@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import * as style from "@destack/style";
 
@@ -13,7 +12,6 @@ const styles = style.create({
 export const meshGradientDefault = defineScenario({
     of: MeshGradient,
     name: "default",
-    description: t`Mesh gradient in the default look.`,
     render: (properties) => <MeshGradient {...properties} xstyle={styles.canvas} />,
 });
 
@@ -21,7 +19,6 @@ export const meshGradientDefault = defineScenario({
 export const meshGradientPurple = defineScenario({
     of: MeshGradient,
     name: "purple",
-    description: t`Mesh gradient in the purple look.`,
     render: (properties) => <MeshGradient {...properties} xstyle={styles.canvas} />,
     when: [
         {
@@ -42,7 +39,6 @@ export const meshGradientPurple = defineScenario({
 export const meshGradientBeach = defineScenario({
     of: MeshGradient,
     name: "beach",
-    description: t`Mesh gradient in the beach look.`,
     render: (properties) => <MeshGradient {...properties} xstyle={styles.canvas} />,
     when: [
         {
@@ -63,7 +59,6 @@ export const meshGradientBeach = defineScenario({
 export const meshGradientInk = defineScenario({
     of: MeshGradient,
     name: "ink",
-    description: t`Mesh gradient in the ink look.`,
     render: (properties) => <MeshGradient {...properties} xstyle={styles.canvas} />,
     when: [
         {

@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { Button } from "../button/index.ts";
 import { Stack } from "./stack.tsx";
@@ -8,7 +7,6 @@ import "./stack.css";
 export const stackNote = defineScenario({
     of: Stack,
     name: "note",
-    description: t`A note's title, body and action stacked with one space between each.`,
     render: (properties) => (
         <Stack {...properties} render={(attributes) => <article {...attributes} />}>
             <h2>Launch plan</h2>

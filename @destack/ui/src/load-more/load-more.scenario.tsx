@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import * as style from "@destack/style";
 import { color, space, stroke } from "@destack/theme/tokens.stylex";
 import { text } from "@destack/theme/text";
@@ -33,7 +32,6 @@ const styles = style.create({
 export const loadMoreNotes = defineScenario({
     of: LoadMore,
     name: "notes",
-    description: t`A list of notes that loads the next page as its end scrolls near.`,
     render: (properties) => {
         // add a page a moment after each request, five pages in all
         const { clock } = useEnvironment();
@@ -84,7 +82,6 @@ export const loadMoreNotes = defineScenario({
 export const loadMoreNotesLoading = defineScenario({
     of: LoadMore,
     name: "notesLoading",
-    description: t`A list of notes while its next page loads.`,
     render: (properties) => (
         <div tabindex="0" {...style.attrs(text.sm, styles.list)}>
             <div role="list" aria-label="Notes">

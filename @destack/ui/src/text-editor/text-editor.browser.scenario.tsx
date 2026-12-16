@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { TextEditor } from "./text-editor.tsx";
 import { viewInteraction } from "@destack/view/scenario";
@@ -29,7 +28,6 @@ export const textEditorFormatFromBubble = defineScenario({
     of: TextEditor,
     interaction: viewInteraction,
     name: "formatFromBubble",
-    description: t`Italicize and link selected words from the bubble over them.`,
     from: textEditorEmpty,
     parameters: {},
     when: [
@@ -56,7 +54,6 @@ export const textEditorTurnFromBubble = defineScenario({
     of: TextEditor,
     interaction: viewInteraction,
     name: "turnFromBubble",
-    description: t`Turn a line into a quote from the bubble's block select, then open its colors.`,
     from: textEditorEmpty,
     parameters: {},
     when: [
@@ -83,7 +80,6 @@ export const textEditorCompose = defineScenario({
     of: TextEditor,
     interaction: viewInteraction,
     name: "compose",
-    description: t`Compose words with an input method, then write a heading and a list by their shortcuts.`,
     from: textEditorEmpty,
     parameters: {},
     when: [
@@ -118,7 +114,6 @@ export const textEditorTapAndWrite = defineScenario({
     of: TextEditor,
     interaction: viewInteraction,
     name: "tapAndWrite",
-    description: t`Tap the text with a finger and write lines with a phone keyboard that composes each word.`,
     from: textEditorEmpty,
     globals: { pointer: "touch", width: 390 },
     parameters: {},
@@ -151,7 +146,6 @@ export const textEditorCorrect = defineScenario({
     of: TextEditor,
     interaction: viewInteraction,
     name: "correct",
-    description: t`Correct a typed word with a keyboard that composes over it, as phone keyboards do.`,
     from: textEditorEmpty,
     parameters: {},
     when: [
@@ -170,7 +164,6 @@ export const textEditorEditMath = defineScenario({
     of: TextEditor,
     interaction: viewInteraction,
     name: "editMath",
-    description: t`Open a formula's TeX by pressing it, edit the TeX, then fold it by leaving.`,
     from: textEditorDocument,
     parameters: {},
     when: [
@@ -192,7 +185,6 @@ export const textEditorReviewSuggestions = defineScenario({
     of: TextEditor,
     interaction: viewInteraction,
     name: "reviewSuggestions",
-    description: t`Accept, then reject suggestions from the bar under the caret and by the keys.`,
     from: textEditorSuggestions,
     parameters: {},
     when: [

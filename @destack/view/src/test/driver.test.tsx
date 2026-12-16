@@ -73,7 +73,6 @@ function Bumper() {
 const bumper = defineScenario({
     of: Bumper,
     name: "bumper",
-    description: t`A count an action raises.`,
     render: () => <Bumper />,
 });
 
@@ -81,7 +80,6 @@ const bumper = defineScenario({
 const panel = defineScenario({
     of: Panel,
     name: "panel",
-    description: t`A counter, a field and a scrolling list.`,
     render: () => <Panel />,
 });
 

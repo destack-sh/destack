@@ -141,7 +141,6 @@ function tasksAround(today: number) {
 export const filterTasks = defineScenario({
     of: Filter,
     name: "tasks",
-    description: t`Tasks narrowed by what a person filters by, as a query would be.`,
     layout: "padded",
     render: () => {
         // match the tasks as the engine does
@@ -181,7 +180,6 @@ export const filterTasks = defineScenario({
 export const filterText = defineScenario({
     of: FilterInput,
     name: "text",
-    description: t`Tasks filtered by text a person writes, its conditions as chips, the matches counted.`,
     layout: "padded",
     render: () => {
         // match the tasks as the engine does
@@ -222,7 +220,6 @@ export const filterText = defineScenario({
 export const filterBar = defineScenario({
     of: FilterBar,
     name: "bar",
-    description: t`A list's header with the filter's button, and its conditions in a row under it.`,
     render: () => {
         const [where, setWhere] = createSignal<JsonCondition>({
             state: { in: ["open"] },
@@ -250,7 +247,6 @@ export const filterBar = defineScenario({
 export const filterSets = defineScenario({
     of: FilterList,
     name: "sets",
-    description: t`Conditions of every kind, with a set of which any holds.`,
     layout: "padded",
     render: (properties) => (
         <Filter
@@ -280,7 +276,6 @@ export const filterSets = defineScenario({
 export const filterBuilder = defineScenario({
     of: FilterGroup,
     name: "builder",
-    description: t`Conditions below each other with how they combine, and all under one button.`,
     layout: "padded",
     render: () => (
         <div {...style.attrs(styles.page)}>
@@ -298,7 +293,6 @@ export const filterBuilder = defineScenario({
 export const filterParts = defineScenario({
     of: FilterItem,
     name: "parts",
-    description: t`Conditions laid out by an app, without their comparison.`,
     layout: "padded",
     render: () => (
         <Filter
@@ -350,7 +344,6 @@ export const filterAddAndRemoveByKeyboard = defineScenario({
     of: Filter,
     interaction: viewInteraction,
     name: "addAndRemoveByKeyboard",
-    description: t`Add a value by its name, then a text by its field, and remove both by the keyboard.`,
     from: filterTasks,
     parameters: {},
     when: [

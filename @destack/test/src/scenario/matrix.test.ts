@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineInteraction, defineScenario } from "@destack/scenario";
 import { schema } from "@destack/schema";
 import { expect, test } from "vitest";
@@ -43,7 +42,6 @@ export const phonePage = defineScenario({
     of: createPage,
     interaction: pageInteraction,
     name: "phone",
-    description: t`A page at a phone's width.`,
     globals: { width: 320, theme: { appearance: "light" } },
     when: [],
 });

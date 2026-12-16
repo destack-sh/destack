@@ -46,7 +46,6 @@ export const filterFacetStages = defineScenario({
     of: FilterFacet,
     interaction: viewInteraction,
     name: "stages",
-    description: t`The notes counted by stage, picking the done ones in the filter, then every note again.`,
     layout: "padded",
     render: () => {
         // follow the condition the facet writes

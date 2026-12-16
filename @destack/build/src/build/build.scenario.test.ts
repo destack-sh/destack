@@ -46,7 +46,6 @@ export const world = defineScenario({
     of: greet,
     interaction: greetingInteraction,
     name: "world",
-    description: t\`Greet the world.\`,
     when: [{ greet: "world" }],
 });
 `;
@@ -62,7 +61,6 @@ export const twice = defineScenario({
     of: greetWorld,
     from: world,
     name: "twice",
-    description: t\`Greet the world twice.\`,
     when: [{ greet: "world" }],
 });
 `;

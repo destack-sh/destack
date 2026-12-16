@@ -78,7 +78,6 @@ export const cardsTwoCards = defineScenario({
     of: cards,
     interaction: viewInteraction,
     name: "twoCards",
-    description: t`The view holding two cards.`,
     when: [
         { call: "card.create", as: "owner", input: { title: "Bread" } },
         { call: "card.create", as: "owner", input: { title: "Apples" } },
@@ -108,7 +107,6 @@ export const cardsRefused = defineScenario({
     of: cards,
     interaction: viewInteraction,
     name: "refused",
-    description: t`The view whose card the home refuses.`,
     when: [{ call: "card.create", as: "owner", input: { title: 1 } }],
 });
 
@@ -153,7 +151,6 @@ export const tracedOpen = defineScenario({
     of: traced,
     interaction: viewInteraction,
     name: "open",
-    description: t`The view reading its telemetry.`,
 });
 
 test("mount a view under its package's telemetry", async () => {
@@ -190,7 +187,6 @@ export const universeCardsEmpty = defineScenario({
     of: universeCards,
     interaction: viewInteraction,
     name: "empty",
-    description: t`The universe without cards.`,
     when: [],
 });
 
@@ -229,7 +225,6 @@ export const ownHomeFresh = defineScenario({
     of: ownHome,
     interaction: viewInteraction,
     name: "fresh",
-    description: t`The person's home in a fresh space.`,
     when: [],
 });
 
@@ -332,7 +327,6 @@ export const roundsOneRound = defineScenario({
     of: rounds,
     interaction: viewInteraction,
     name: "oneRound",
-    description: t`The view holding one round.`,
     when: [
         {
             call: "round.create",
@@ -397,7 +391,6 @@ export const assigneesOneJob = defineScenario({
     of: assignees,
     interaction: viewInteraction,
     name: "oneJob",
-    description: t`The view holding one job.`,
     when: [{ call: "job.create", as: "owner", input: { title: "Plan" } }],
 });
 
@@ -422,7 +415,6 @@ export const recentsSaved = defineScenario({
     of: recentsView,
     interaction: viewInteraction,
     name: "saved",
-    description: t`The view saving the person's recents.`,
     when: [],
 });
 
@@ -478,7 +470,6 @@ export const zoneShown = defineScenario({
     of: zone,
     interaction: viewInteraction,
     name: "shown",
-    description: t`The view showing the person's time zone.`,
     when: [],
 });
 
@@ -547,7 +538,6 @@ export const roundsAndVisitsOneRound = defineScenario({
     of: roundsAndVisits,
     interaction: viewInteraction,
     name: "oneRound",
-    description: t`The view holding one round, with nobody visiting.`,
     when: [
         {
             call: "round.create",

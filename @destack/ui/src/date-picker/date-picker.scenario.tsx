@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { PlainDate } from "@destack/schema";
 import { defineScenario } from "@destack/scenario";
 import { createSignal, omit } from "@destack/view";
@@ -13,7 +12,6 @@ const EXAMPLE_TODAY = "2026-10-04";
 export const datePickerDueDay = defineScenario({
     of: DatePicker,
     name: "dueDay",
-    description: t`A date picker that sets a task's due day.`,
     render: (properties) => {
         const [due, setDue] = createSignal<PlainDate>();
 
@@ -40,7 +38,6 @@ export const datePickerDueDay = defineScenario({
 export const datePickerEditedSpan = defineScenario({
     of: DatePicker,
     name: "editedSpan",
-    description: t`A date picker that filters notes by a span, offering the last week and month beside its calendar.`,
     render: () => (
         <DatePicker
             today={EXAMPLE_TODAY}
@@ -64,7 +61,6 @@ export const datePickerEditedSpan = defineScenario({
 export const datePickerTrip = defineScenario({
     of: DatePicker,
     name: "trip",
-    description: t`A date picker that types or picks the day a trip starts and ends.`,
     render: () => (
         <DatePicker
             today={EXAMPLE_TODAY}
@@ -82,7 +78,6 @@ export const datePickerTrip = defineScenario({
 export const datePickerDaysOff = defineScenario({
     of: DatePicker,
     name: "daysOff",
-    description: t`A date picker that marks the days off in a month, counted on its trigger.`,
     render: () => (
         <DatePicker
             today={EXAMPLE_TODAY}
@@ -97,7 +92,6 @@ export const datePickerDaysOff = defineScenario({
 export const datePickerDueDayOpen = defineScenario({
     of: DatePicker,
     name: "dueDayOpen",
-    description: t`The due day picker with its calendar open below its fields.`,
     render: () => (
         <DatePicker
             today={EXAMPLE_TODAY}
@@ -112,7 +106,6 @@ export const datePickerDueDayOpen = defineScenario({
 export const datePickerDueDayInvalid = defineScenario({
     of: DatePicker,
     name: "dueDayInvalid",
-    description: t`A due day in a field that reports the day is missing.`,
     render: () => (
         <Field invalid>
             <FieldLabel>Due date</FieldLabel>
@@ -126,7 +119,6 @@ export const datePickerDueDayInvalid = defineScenario({
 export const datePickerDueDayDisabled = defineScenario({
     of: DatePicker,
     name: "dueDayDisabled",
-    description: t`A due day in a field that takes no input while its form saves.`,
     render: () => (
         <Field disabled>
             <FieldLabel>Due date</FieldLabel>
@@ -140,7 +132,6 @@ export const datePickerFocusDayOnOpen = defineScenario({
     of: DatePicker,
     interaction: viewInteraction,
     name: "focusDayOnOpen",
-    description: t`Move the focus onto the calendar's focused day, the range's start, as the calendar opens.`,
     from: datePickerTrip,
     globals: { locale: "en-US" },
     parameters: {},

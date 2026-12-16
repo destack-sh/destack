@@ -1,4 +1,3 @@
-import { Message } from "@destack/locale";
 import type { FileSystem } from "@destack/environment";
 import { type BuildReader, BuildManifest } from "@destack/package/manifest";
 import { testSimulation } from "../test/world.ts";
@@ -81,7 +80,6 @@ export const noteCardLoud = defineScenario({
     of: NoteCard,
     interaction: cardInteraction,
     name: "loud",
-    description: t\`A loud card.\`,
     globals: { width: 320 },
     render: (properties) => NoteCard({ title: "Groceries", ...properties }),
     when: [{ set: { title: "Groceries", ...LOUD_LOOK, lines: 1 / -0.5 } }],
@@ -92,7 +90,6 @@ export const noteCardComplete = defineScenario({
     of: NoteCard,
     from: noteCardLoud,
     name: "complete",
-    description: t\`Complete a card.\`,
     when: [...STEPS],
     then: [{ state: {}, is: DONE }],
 });
@@ -240,14 +237,6 @@ test.concurrent("declare examples with their properties", async ({ expect }) => 
         "the example module's graph",
     );
 
-    // describe each as the card package's message of its sentence
-    const owner = BuildManifest.package(build.manifest).id;
-    const sentence = (source: string) => ({
-        package: owner,
-        id: Message.identify(source, ""),
-        source,
-        values: {},
-    });
     expect({
         declarations: module.declarations.map(({ moniker, kind, name, description }) => ({
             moniker: local(moniker),
@@ -265,7 +254,6 @@ test.concurrent("declare examples with their properties", async ({ expect }) => 
                 kind: "scenario",
                 name: "noteCard.complete",
                 description: {
-                    description: sentence("Complete a card."),
                     layout: "centered",
                     globals: { width: 320 },
                     parameters: {},
@@ -278,7 +266,6 @@ test.concurrent("declare examples with their properties", async ({ expect }) => 
                 kind: "scenario",
                 name: "noteCard.loud",
                 description: {
-                    description: sentence("A loud card."),
                     interaction: graph.Moniker.of({
                         packageId: BuildManifest.package(build.manifest).id,
                         module: "src/card.interaction.ts",

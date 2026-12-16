@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { createSignal, type JSX, onCleanup, Show, useEnvironment } from "@destack/view";
 import { viewInteraction } from "@destack/view/scenario";
@@ -12,7 +11,6 @@ export const popoverFirstFrame = defineScenario({
     of: Popover,
     interaction: viewInteraction,
     name: "firstFrame",
-    description: t`A popover the browser opens, beside its trigger from its first frame.`,
     render: () => <FirstFrame />,
     when: [{ click: { role: "button", name: "Share" } }],
     then: [{ count: { text: "Anchored on its first frame" }, is: 1 }],

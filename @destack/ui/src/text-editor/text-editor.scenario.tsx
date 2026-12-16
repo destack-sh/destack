@@ -1,6 +1,5 @@
 import typescript from "@destack/code/grammar/typescript";
 import * as style from "@destack/style";
-import { t } from "@destack/locale";
 import {
     RICH_TEXT,
     type TextBlockNode,
@@ -309,7 +308,6 @@ function PlanEditor(properties: {
 export const textEditorPlan = defineScenario({
     of: TextEditor,
     name: "plan",
-    description: t`A launch plan to edit: a heading, a paragraph, a page, a nested list, todos and a quote.`,
     layout: "padded",
     render: () => (
         <PlanEditor text={seed(new LocalTextBuffer(TextSchema.of(...RICH_TEXT)), PLAN)} />
@@ -320,7 +318,6 @@ export const textEditorPlan = defineScenario({
 export const textEditorPage = defineScenario({
     of: TextEditor,
     name: "page",
-    description: t`A page to edit: its title and its body, the caret passing between them by keys.`,
     layout: "padded",
     render: () => {
         // write the title as one line with marks, mentions and dates
@@ -392,7 +389,6 @@ function PlanComments(properties: {
 export const textEditorTogether = defineScenario({
     of: TextEditor,
     name: "together",
-    description: t`A plan two others edit too, one selecting and one typing, with a comment on a word.`,
     layout: "padded",
     render: () => {
         // anchor each range to the characters around a phrase
@@ -425,7 +421,6 @@ export const textEditorTogether = defineScenario({
 export const textEditorSuggestions = defineScenario({
     of: TextEditor,
     name: "suggestions",
-    description: t`A plan with Ada's suggestions to accept or reject: a changed word and a new sentence.`,
     layout: "padded",
     render: () => {
         // write Ada's version of the plan on her run
@@ -479,7 +474,6 @@ export const textEditorSuggestions = defineScenario({
 export const textEditorDocument = defineScenario({
     of: TextEditor,
     name: "document",
-    description: t`A launch document to edit: one of each kind of block, with colors, dates and mentions.`,
     layout: "padded",
     render: () => (
         <PlanEditor text={seed(new LocalTextBuffer(TextSchema.of(...RICH_TEXT)), DOCUMENT)} />
@@ -490,7 +484,6 @@ export const textEditorDocument = defineScenario({
 export const textEditorLarge = defineScenario({
     of: TextEditor,
     name: "large",
-    description: t`A long text to edit: two hundred sections of every kind of block.`,
     layout: "padded",
     render: () => (
         <PlanEditor
@@ -503,7 +496,6 @@ export const textEditorLarge = defineScenario({
 export const textEditorEmpty = defineScenario({
     of: TextEditor,
     name: "empty",
-    description: t`An empty text, asking what to write.`,
     layout: "padded",
     render: () => (
         <TextEditor
@@ -539,7 +531,6 @@ export const textEditorContinueTodos = defineScenario({
     of: TextEditor,
     interaction: viewInteraction,
     name: "continueTodos",
-    description: t`Continue the todos with Enter, then leave them with Enter on an empty one.`,
     from: textEditorPlan,
     parameters: {},
     when: [
@@ -561,7 +552,6 @@ export const textEditorWriteByShortcuts = defineScenario({
     of: TextEditor,
     interaction: viewInteraction,
     name: "writeByShortcuts",
-    description: t`Write a heading and a bold word into an empty text, by its shortcuts.`,
     from: textEditorEmpty,
     parameters: {},
     when: [
@@ -582,7 +572,6 @@ export const textEditorJoinLines = defineScenario({
     of: TextEditor,
     interaction: viewInteraction,
     name: "joinLines",
-    description: t`Turn the quote into a paragraph with Backspace at its start, then join it to the todo before.`,
     from: textEditorPlan,
     parameters: {},
     when: [
@@ -602,7 +591,6 @@ export const textEditorTurnFromMenu = defineScenario({
     of: TextEditor,
     interaction: viewInteraction,
     name: "turnFromMenu",
-    description: t`Turn a line into a heading from the slash menu, searching it by its keyword.`,
     from: textEditorEmpty,
     parameters: {},
     when: [
@@ -621,7 +609,6 @@ export const textEditorActFromHandle = defineScenario({
     of: TextEditor,
     interaction: viewInteraction,
     name: "actFromHandle",
-    description: t`Duplicate a todo and turn another into a heading from the handle beside them.`,
     from: textEditorPlan,
     parameters: {},
     when: [
@@ -646,7 +633,6 @@ export const textEditorSelectFromMargin = defineScenario({
     of: TextEditor,
     interaction: viewInteraction,
     name: "selectFromMargin",
-    description: t`Sweep lines into a block selection from the margin, then select a table row from its grip.`,
     from: textEditorDocument,
     parameters: {},
     when: [
@@ -669,7 +655,6 @@ export const textEditorDragLine = defineScenario({
     of: TextEditor,
     interaction: viewInteraction,
     name: "dragLine",
-    description: t`Drag a todo by its handle above the todo before it, and drop it there.`,
     from: textEditorPlan,
     parameters: {},
     when: [
@@ -692,7 +677,6 @@ export const textEditorMention = defineScenario({
     of: TextEditor,
     interaction: viewInteraction,
     name: "mention",
-    description: t`Mention a person by typing an at sign and the start of their name.`,
     from: textEditorPlan,
     parameters: {},
     when: [
@@ -717,7 +701,6 @@ export const textEditorPlaceholders = defineScenario({
     of: TextEditor,
     interaction: viewInteraction,
     name: "placeholders",
-    description: t`Show what each empty line asks for: the text's placeholder, then a heading's name.`,
     from: textEditorEmpty,
     parameters: {},
     when: [
@@ -740,7 +723,6 @@ export const textEditorSelectBlocks = defineScenario({
     of: TextEditor,
     interaction: viewInteraction,
     name: "selectBlocks",
-    description: t`Select lines as blocks with Escape and Shift, move them, then remove them.`,
     from: textEditorPlan,
     parameters: {},
     when: [
@@ -768,7 +750,6 @@ export const textEditorReadDocument = defineScenario({
     of: TextEditor,
     interaction: viewInteraction,
     name: "readDocument",
-    description: t`Read a document of every kind of block from top to bottom, then select its table's cells.`,
     from: textEditorDocument,
     parameters: {},
     when: [
@@ -790,7 +771,6 @@ export const textEditorWriteDocument = defineScenario({
     of: TextEditor,
     interaction: viewInteraction,
     name: "writeDocument",
-    description: t`Type, break and erase lines in a short document, as a baseline for long texts.`,
     from: textEditorDocument,
     parameters: {},
     when: [
@@ -807,7 +787,6 @@ export const textEditorWriteLarge = defineScenario({
     of: TextEditor,
     interaction: viewInteraction,
     name: "writeLarge",
-    description: t`Write at the end of a long text and at its start, as fast as in a short one.`,
     from: textEditorLarge,
     parameters: {},
     when: [
@@ -831,7 +810,6 @@ export const textEditorPassCaret = defineScenario({
     of: TextEditor,
     interaction: viewInteraction,
     name: "passCaret",
-    description: t`Pass the caret between a page's title and body by Enter, Backspace and the arrows.`,
     from: textEditorPage,
     parameters: {},
     when: [
@@ -856,7 +834,6 @@ export const textEditorShowOthers = defineScenario({
     of: TextEditor,
     interaction: viewInteraction,
     name: "showOthers",
-    description: t`Show others' cursors and comments, the comment under the caret stronger, and add a comment.`,
     from: textEditorTogether,
     parameters: {},
     when: [

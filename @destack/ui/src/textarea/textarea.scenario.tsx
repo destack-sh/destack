@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { Textarea } from "./textarea.tsx";
 
@@ -6,7 +5,6 @@ import { Textarea } from "./textarea.tsx";
 export const textareaComment = defineScenario({
     of: Textarea,
     name: "comment",
-    description: t`A comment box that grows with what the person writes.`,
     render: (properties) => <Textarea {...properties} />,
     when: [
         {
@@ -23,7 +21,6 @@ export const textareaComment = defineScenario({
 export const textareaCommentInvalid = defineScenario({
     of: Textarea,
     name: "commentInvalid",
-    description: t`The comment box marked invalid.`,
     render: (properties) => <Textarea {...properties} />,
     when: [
         {

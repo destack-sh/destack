@@ -66,7 +66,6 @@ const VIEW: ObjectView = {
 export const objectDisplayNotes = defineScenario({
     of: ObjectDisplay,
     name: "notes",
-    description: t`A view of notes the person arranged, its options open.`,
     render: () => {
         // keep the view as the person arranges it
         const [view, setView] = createSignal(VIEW);

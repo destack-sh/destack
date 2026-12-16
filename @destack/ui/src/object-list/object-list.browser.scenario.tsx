@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { viewInteraction } from "@destack/view/scenario";
 import { ObjectList } from "./object-list.tsx";
@@ -9,7 +8,6 @@ export const objectListAlignControls = defineScenario({
     of: ObjectList,
     interaction: viewInteraction,
     name: "alignControls",
-    description: t`Line up the folds and checks of the stages' headings with the checks of their notes.`,
     from: objectListNotes,
     parameters: {},
     when: [
@@ -32,7 +30,6 @@ export const objectListWorkMany = defineScenario({
     of: ObjectList,
     interaction: viewInteraction,
     name: "workMany",
-    description: t`Open a note, move down, rename one, fold the ideas and scroll to the end of ten thousand notes.`,
     from: objectListMany,
     parameters: {},
     when: [

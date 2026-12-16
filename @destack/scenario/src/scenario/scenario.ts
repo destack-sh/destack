@@ -1,5 +1,5 @@
 import { type JsonObject, type JsonValue, present, schema } from "@destack/schema";
-import { DeclarationName, graph, Message, ModuleMetadata } from "@destack/package";
+import { DeclarationName, graph, ModuleMetadata } from "@destack/package";
 import type { Declaration } from "@destack/package/declare";
 import { ScenarioError } from "../error/error.ts";
 
@@ -519,10 +519,8 @@ export interface ScenarioDefinition<
 > {
     /** The declaration it plays, such as a component, a view, an object type or a machine. */
     readonly of: Of;
-    /** The point or behaviour, in camelCase, such as `empty` or `selectWithArrowKeys`. */
+    /** The camelCase point or behaviour, which reads as its title, such as `closeOnEscape`. */
     readonly name: string;
-    /** One sentence saying what the scenario shows, as a message people read in their language. */
-    readonly description: Message;
     /** The scenario whose steps it continues, taking its interaction, render, layout, globals. */
     readonly from?: Scenario;
     /** The interaction its steps and observations speak, absent for one only setting properties. */
@@ -553,8 +551,6 @@ export interface Scenario<
     readonly kind: "scenario";
     /** The declaration it plays. */
     readonly of: Of;
-    /** One sentence saying what the scenario shows. */
-    readonly description: Message;
     /** The scenario whose steps it continues, absent for one starting from nothing. */
     readonly from: Scenario | undefined;
     /** The interaction its steps and observations speak, absent for one only setting properties. */
@@ -660,13 +656,12 @@ export function defineScenario<Of, Step, Observation, Globals, Instance>(
     definition: ScenarioDefinition<Of, Step, Observation, Globals, Instance>,
     module?: ModuleMetadata,
 ): Scenario<Of, Step, Observation, Globals, Instance> {
-    // stamp the package supplied by the module transform and validate the name and description
+    // stamp the package supplied by the module transform and validate the name
     const owner = ModuleMetadata.require(module, "defineScenario").package;
-    const { of, name, description, from } = definition;
+    const { of, name, from } = definition;
     const parameters = definition.parameters ?? {};
     const given = definition.when ?? [];
     requireQualified("scenario", name);
-    requireDescription("scenario", name, description);
 
     // resolve the references to the parameters in the steps and observations
     if (REPETITION in parameters) {
@@ -704,7 +699,6 @@ export function defineScenario<Of, Step, Observation, Globals, Instance>(
         package: owner,
         of,
         name,
-        description,
         from,
         interaction,
         render,
@@ -794,8 +788,6 @@ function requireChecks(
 
 /** The graph description of a scenario, its steps and observations as JSON for its interaction. */
 export const ScenarioDescription = schema.object({
-    /** One sentence saying what the scenario shows. */
-    description: Message,
     /** The interaction of the steps and observations, by symbol moniker, else its start's. */
     interaction: graph.Moniker.exactOptional(),
     /** Where a host puts the declaration. */
@@ -829,16 +821,6 @@ function requireQualified(kind: string, name: string): void {
         throw ScenarioError.of(
             "DEFINITION_INVALID",
             `${kind} '${name}' is invalid: the module transform qualifies its name by what it shows`,
-        );
-    }
-}
-
-/** Require one sentence saying what a declaration shows. */
-function requireDescription(kind: string, name: string, description: Message): void {
-    if (description.source.trim() === "") {
-        throw ScenarioError.of(
-            "DEFINITION_INVALID",
-            `${kind} '${name}' is invalid: needs a description`,
         );
     }
 }

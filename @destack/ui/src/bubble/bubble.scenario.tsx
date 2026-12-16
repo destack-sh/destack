@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { Stack } from "../stack/index.ts";
 import { Bubble, BubbleContent, BubbleGroup, BubbleOverlay } from "./bubble.tsx";
@@ -7,7 +6,6 @@ import { Bubble, BubbleContent, BubbleGroup, BubbleOverlay } from "./bubble.tsx"
 export const bubbleConversation = defineScenario({
     of: Bubble,
     name: "conversation",
-    description: t`A conversation between two people, each person's bubbles tight where they meet.`,
     layout: "padded",
     render: (properties) => (
         <Stack space="4">
@@ -49,7 +47,6 @@ export const bubbleConversation = defineScenario({
 export const bubbleBooking = defineScenario({
     of: Bubble,
     name: "booking",
-    description: t`A booked ferry, confirmed in a soft bubble.`,
     layout: "padded",
     render: (properties) => (
         <Bubble {...properties}>
@@ -71,7 +68,6 @@ export const bubbleBooking = defineScenario({
 export const bubbleOverlayReactions = defineScenario({
     of: BubbleOverlay,
     name: "reactions",
-    description: t`Two reactions over the edge of a bubble.`,
     layout: "padded",
     render: (properties) => (
         <Bubble variant="soft" color="gray">

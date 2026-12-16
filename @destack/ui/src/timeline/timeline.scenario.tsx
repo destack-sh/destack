@@ -1,5 +1,4 @@
 import * as style from "@destack/style";
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { Duration, Schedule, ScheduleLink, ScheduleLinkType, TimeZone } from "@destack/schema";
 import { createMemo, createSignal, Show, useLocale } from "@destack/view";
@@ -83,7 +82,6 @@ const TRACE: readonly TimelineItem[] = RUN.map((each) => Step.item(each));
 export const timelineTrace = defineScenario({
     of: Timeline,
     name: "trace",
-    description: t`An agent's run: each step's kind, time and tokens, and the one that failed.`,
     layout: "padded",
     render: (properties) => {
         // leave the figures out where they would take the bars' room
@@ -210,7 +208,6 @@ const SPANS: readonly TimelineItem[] = [
 export const timelineRequest = defineScenario({
     of: Timeline,
     name: "request",
-    description: t`A request's spans as the timeline draws them without children.`,
     layout: "padded",
     render: (properties) => <Timeline {...properties} items={SPANS} />,
     when: [
@@ -304,7 +301,6 @@ function placed(items: readonly TimelineItem[], move: TimelineRowMove): Timeline
 export const timelinePlan = defineScenario({
     of: Timeline,
     name: "plan",
-    description: t`A launch plan of linked tasks that move and stretch along the days.`,
     layout: "padded",
     render: () => {
         // save the tasks where people leave them, and the links they draw and remove
@@ -537,7 +533,6 @@ const TEAM: readonly TimelineItem[] = [
 export const timelineTeam = defineScenario({
     of: Timeline,
     name: "team",
-    description: t`A team's week, each person a row, tasks moved in time and between people.`,
     layout: "padded",
     render: () => {
         const [items, setItems] = createSignal<readonly TimelineItem[]>(TEAM);
@@ -570,7 +565,6 @@ export const timelineTeam = defineScenario({
 export const timelineBarAddonTime = defineScenario({
     of: TimelineBarAddon,
     name: "time",
-    description: t`An agent's run, each step's time beside its bar.`,
     layout: "padded",
     render: (properties) => (
         <Timeline items={TRACE} axis="offset">

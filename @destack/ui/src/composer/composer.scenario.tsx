@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import type { Choice } from "@destack/object";
 import { Button } from "../button/index.ts";
 import { defineScenario } from "@destack/scenario";
@@ -50,7 +49,6 @@ const ANSWER = 4_000;
 export const composerAssistant = defineScenario({
     of: Composer,
     name: "assistant",
-    description: t`A question for an assistant, which a press stops answering.`,
     layout: "padded",
     render: (properties) => {
         // answer for a while
@@ -90,7 +88,6 @@ export const composerAssistant = defineScenario({
 export const composerReply = defineScenario({
     of: Composer,
     name: "reply",
-    description: t`An answer to a message, which takes files dropped on it or chosen.`,
     layout: "padded",
     render: (properties) => {
         const [files, setFiles] = createSignal<readonly File[]>([
@@ -170,7 +167,6 @@ export const composerReply = defineScenario({
 export const composerDisabled = defineScenario({
     of: Composer,
     name: "disabled",
-    description: t`A composer that takes nothing, and one that sends by the command key with Enter.`,
     layout: "padded",
     render: (properties) => (
         <Stack space="4">
@@ -205,7 +201,6 @@ export const composerDisabled = defineScenario({
 export const composerFrameQuestion = defineScenario({
     of: ComposerFrame,
     name: "question",
-    description: t`A question for an assistant in its frame, with its send button below.`,
     layout: "padded",
     render: (properties) => (
         <Composer onSubmit={() => {}}>
@@ -223,7 +218,6 @@ export const composerFrameQuestion = defineScenario({
 export const composerAddonFiles = defineScenario({
     of: ComposerAddon,
     name: "files",
-    description: t`One row with a button to add files beside the text.`,
     layout: "padded",
     render: (properties) => (
         <Composer onSubmit={() => {}}>
@@ -250,7 +244,6 @@ export const composerAddonFiles = defineScenario({
 export const composerMention = defineScenario({
     of: Composer,
     name: "mention",
-    description: t`A message to a team, whose @ finds people and pages to mention.`,
     layout: "padded",
     render: (properties) => {
         // find the choices whose title starts a word with the search
@@ -287,7 +280,6 @@ export const composerTakeBack = defineScenario({
     of: Composer,
     interaction: viewInteraction,
     name: "takeBack",
-    description: t`Take back what a reply answers and the file it brings.`,
     from: composerReply,
     parameters: {},
     when: [

@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { createSignal } from "@destack/view";
 import { Field, FieldDescription, FieldError, FieldLabel } from "../field/index.ts";
@@ -22,7 +21,6 @@ const REFUSALS: Readonly<Record<TagRefusal, string>> = {
 export const tagFieldNote = defineScenario({
     of: TagField,
     name: "note",
-    description: t`A note's tags: type, paste, change in place and remove.`,
     layout: "padded",
     render: (properties) => (
         <TagField {...properties}>
@@ -38,7 +36,6 @@ export const tagFieldNote = defineScenario({
 export const tagFieldInvite = defineScenario({
     of: TagField,
     name: "invite",
-    description: t`The people of an invitation, whose addresses are checked, three at most.`,
     layout: "padded",
     render: (properties) => {
         const [problem, setProblem] = createSignal("");
@@ -77,7 +74,6 @@ export const tagFieldType = defineScenario({
     of: TagField,
     interaction: viewInteraction,
     name: "type",
-    description: t`Add a tag by Enter, go to it by Backspace, and remove it by another.`,
     from: tagFieldNote,
     parameters: {},
     when: [

@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { ColorSwatchPicker, ColorSwatchPickerItem } from "./color-swatch-picker.tsx";
 import { viewInteraction } from "@destack/view/scenario";
@@ -7,7 +6,6 @@ import { viewInteraction } from "@destack/view/scenario";
 export const colorSwatchPickerProjectColor = defineScenario({
     of: ColorSwatchPicker,
     name: "projectColor",
-    description: t`A project's color chosen from every swatch, cyan checked.`,
     render: (properties) => <ColorSwatchPicker {...properties} />,
     when: [
         {
@@ -23,7 +21,6 @@ export const colorSwatchPickerProjectColor = defineScenario({
 export const colorSwatchPickerLabelColor = defineScenario({
     of: ColorSwatchPicker,
     name: "labelColor",
-    description: t`A label's color chosen from three swatches the caller lays out.`,
     render: (properties) => (
         <ColorSwatchPicker {...properties}>
             <ColorSwatchPickerItem value="cyan" />
@@ -46,7 +43,6 @@ export const colorSwatchPickerLabelColor = defineScenario({
 export const colorSwatchPickerProjectColorUnset = defineScenario({
     of: ColorSwatchPicker,
     name: "projectColorUnset",
-    description: t`A project's color before one is chosen.`,
     render: (properties) => <ColorSwatchPicker {...properties} />,
     when: [
         {
@@ -61,7 +57,6 @@ export const colorSwatchPickerProjectColorUnset = defineScenario({
 export const colorSwatchPickerItemDefault = defineScenario({
     of: ColorSwatchPickerItem,
     name: "default",
-    description: t`A label's colors, orange set on its own.`,
     render: (properties) => (
         <ColorSwatchPicker aria-label="Label color" defaultValue="cyan">
             <ColorSwatchPickerItem value="cyan" />
@@ -76,7 +71,6 @@ export const colorSwatchPickerChooseWithArrowKeys = defineScenario({
     of: ColorSwatchPicker,
     interaction: viewInteraction,
     name: "chooseWithArrowKeys",
-    description: t`Move the focus between swatches with the arrow keys, choosing each, and stop at the ends.`,
     from: colorSwatchPickerLabelColor,
     parameters: {},
     when: [

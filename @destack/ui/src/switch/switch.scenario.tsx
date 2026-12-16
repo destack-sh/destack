@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { Label } from "../label/index.ts";
 import { Switch, SwitchThumb } from "./switch.tsx";
@@ -8,7 +7,6 @@ import { viewInteraction } from "@destack/view/scenario";
 export const switchNotifications = defineScenario({
     of: Switch,
     name: "notifications",
-    description: t`A switch that turns notifications on and off.`,
     render: (properties) => (
         <Label>
             <Switch {...properties} /> Notifications
@@ -28,7 +26,6 @@ export const switchNotifications = defineScenario({
 export const switchComposed = defineScenario({
     of: Switch,
     name: "composed",
-    description: t`A switch composed from its root and thumb parts.`,
     render: (properties) => (
         <Label>
             <Switch {...properties}>
@@ -54,7 +51,6 @@ export const switchToggleWithSpaceAndPress = defineScenario({
     of: Switch,
     interaction: viewInteraction,
     name: "toggleWithSpaceAndPress",
-    description: t`Turn a switch off with Space and back on with a press.`,
     from: switchNotifications,
     parameters: {},
     when: [

@@ -1,5 +1,4 @@
 import * as style from "@destack/style";
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { text } from "@destack/theme/text";
 import { color, radius, space, stroke } from "@destack/theme/tokens.stylex";
@@ -37,7 +36,6 @@ const styles = style.create({
 export const resizablePanelGroupNotebookSplit = defineScenario({
     of: ResizablePanelGroup,
     name: "notebookSplit",
-    description: t`A notebook list beside the open note, the person choosing the split.`,
     layout: "padded",
     render: (properties) => (
         <ResizablePanelGroup {...properties} xstyle={styles.split}>
@@ -65,7 +63,6 @@ export const resizablePanelGroupNotebookSplit = defineScenario({
 export const resizablePanelGroupNotebookCollapsed = defineScenario({
     of: ResizablePanelGroup,
     name: "notebookCollapsed",
-    description: t`A notebook list collapsed beside the open note.`,
     layout: "padded",
     render: (properties) => (
         <ResizablePanelGroup {...properties} xstyle={styles.split}>
@@ -91,7 +88,6 @@ export const resizablePanelGroupNotebookCollapsed = defineScenario({
 export const resizablePanelGroupInboxSplit = defineScenario({
     of: ResizablePanelGroup,
     name: "inboxSplit",
-    description: t`An inbox beside the open message, its list between 240 and 480 pixels.`,
     layout: "padded",
     render: (properties) => (
         <ResizablePanelGroup {...properties} xstyle={[styles.split, styles.fixed]}>
@@ -119,7 +115,6 @@ export const resizablePanelGroupInboxSplit = defineScenario({
 export const resizableHandleDefault = defineScenario({
     of: ResizableHandle,
     name: "default",
-    description: t`A notebook list beside the open note, the divider between them set on its own.`,
     layout: "padded",
     render: (properties) => (
         <ResizablePanelGroup xstyle={styles.split}>
@@ -141,7 +136,6 @@ export const resizablePanelGroupMoveWithKeys = defineScenario({
     of: ResizablePanelGroup,
     interaction: viewInteraction,
     name: "moveWithKeys",
-    description: t`Move a splitter by a step with the arrow keys and to its limits with Home and End.`,
     from: resizablePanelGroupNotebookSplit,
     parameters: {},
     when: [
@@ -213,7 +207,6 @@ export const resizablePanelGroupCollapseWithEnter = defineScenario({
     of: ResizablePanelGroup,
     interaction: viewInteraction,
     name: "collapseWithEnter",
-    description: t`Collapse a collapsible panel with Enter on its splitter and restore it to its smallest share.`,
     from: resizablePanelGroupNotebookCollapsed,
     parameters: {},
     when: [
@@ -261,7 +254,6 @@ export const resizablePanelGroupMoveToPixelLimits = defineScenario({
     of: ResizablePanelGroup,
     interaction: viewInteraction,
     name: "moveToPixelLimits",
-    description: t`Move a splitter with Home and End to its panel's limits in pixels.`,
     from: resizablePanelGroupInboxSplit,
     parameters: {},
     when: [{ focus: splitter }, { press: "Home" }, { press: "End" }],
@@ -272,7 +264,6 @@ export const resizablePanelGroupDragBeside = defineScenario({
     of: ResizablePanelGroup,
     interaction: viewInteraction,
     name: "dragBeside",
-    description: t`Drag a splitter from a few pixels beside its line.`,
     from: resizablePanelGroupInboxSplit,
     globals: { locale: "en-US" },
     parameters: {},
@@ -289,7 +280,6 @@ export const resizablePanelGroupDragRightToLeft = defineScenario({
     of: ResizablePanelGroup,
     interaction: viewInteraction,
     name: "dragRightToLeft",
-    description: t`Drag a splitter to the left to widen the panel at the right.`,
     from: resizablePanelGroupInboxSplit,
     globals: { locale: "ar-EG" },
     parameters: {},

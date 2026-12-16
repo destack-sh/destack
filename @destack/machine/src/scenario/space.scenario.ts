@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { space } from "@destack/account/object";
 import { defineScenario } from "@destack/scenario";
 import { machineInteraction } from "./interaction.ts";
@@ -9,7 +8,6 @@ export const create = defineScenario({
     of: space,
     interaction: machineInteraction,
     name: "create",
-    description: t`Create a space until the home computer serves it.`,
 
     from: home,
     parameters: {},
@@ -28,7 +26,6 @@ export const move = defineScenario({
     of: space,
     interaction: machineInteraction,
     name: "move",
-    description: t`Move a space to the owner's laptop until it serves it.`,
 
     from: home,
     parameters: {},

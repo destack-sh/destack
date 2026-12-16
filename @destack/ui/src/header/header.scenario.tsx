@@ -48,7 +48,6 @@ const styles = style.create({
 export const headerPane = defineScenario({
     of: Header,
     name: "pane",
-    description: t`A pane's header with the list it shows and a button that adds to it.`,
     layout: "padded",
     render: (properties) => (
         <Header {...properties}>
@@ -66,7 +65,6 @@ export const headerPane = defineScenario({
 export const headerIcon = defineScenario({
     of: Header,
     name: "icon",
-    description: t`A sidebar's header with the app's icon lined up with the icons of its rows.`,
     layout: "padded",
     render: (properties) => (
         <Header {...properties}>
@@ -82,7 +80,6 @@ export const headerIcon = defineScenario({
 export const headerLongTitle = defineScenario({
     of: Header,
     name: "longTitle",
-    description: t`A narrow header whose long title is cut short before its actions.`,
     layout: "padded",
     render: (properties) => (
         <div {...style.attrs(styles.narrow)}>
@@ -102,7 +99,6 @@ export const headerLongTitle = defineScenario({
 export const headerViews = defineScenario({
     of: Header,
     name: "views",
-    description: t`A list pane's header with more views and actions than its width fits.`,
     layout: "padded",
     render: (properties) => <ViewsHeader {...properties} width="pane" />,
 });
@@ -111,7 +107,6 @@ export const headerViews = defineScenario({
 export const headerColumn = defineScenario({
     of: Header,
     name: "column",
-    description: t`A list pane's header in a column, too narrow for its views and actions.`,
     layout: "padded",
     render: (properties) => <ViewsHeader {...properties} width="column" />,
 });

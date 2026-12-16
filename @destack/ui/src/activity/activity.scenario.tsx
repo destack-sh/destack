@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { useEnvironment } from "@destack/view";
 import { Avatar, AvatarFallback, AvatarImage } from "../avatar/index.ts";
@@ -16,7 +15,6 @@ const HOUR = 3_600_000;
 export const activityTask = defineScenario({
     of: Activity,
     name: "task",
-    description: t`What happened to a task: small changes, a comment as a card, and its end.`,
     layout: "padded",
     render: () => {
         const { clock } = useEnvironment();
@@ -83,7 +81,6 @@ export const activityTask = defineScenario({
 export const activityItemHandover = defineScenario({
     of: ActivityItem,
     name: "handover",
-    description: t`Ada handing a task to Grace, a small change in the activity.`,
     layout: "padded",
     render: (properties) => {
         const { clock } = useEnvironment();

@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { For, useLocale } from "@destack/view";
 import {
@@ -23,7 +22,6 @@ const INVOICES = [
 export const tableInvoices = defineScenario({
     of: Table,
     name: "invoices",
-    description: t`This month's invoices with amounts in the reader's locale.`,
     layout: "padded",
     render: () => {
         const locale = useLocale();
@@ -56,7 +54,6 @@ export const tableInvoices = defineScenario({
 export const tableInvoiceTotal = defineScenario({
     of: Table,
     name: "invoiceTotal",
-    description: t`The invoices with their total in the table's footer.`,
     layout: "padded",
     render: () => {
         const locale = useLocale();

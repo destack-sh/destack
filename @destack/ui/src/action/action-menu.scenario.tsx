@@ -191,6 +191,5 @@ export const actionMenuNotes = defineScenario({
     of: ActionMenu,
     name: "notes",
     layout: "padded",
-    description: t`Notes whose actions show in a menu by right click, a bar, a palette, a list of keys and a hint.`,
     render: () => <Notes />,
 });

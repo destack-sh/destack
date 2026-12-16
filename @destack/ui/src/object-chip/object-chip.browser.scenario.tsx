@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { For, type JSX, useClient, useQuery } from "@destack/view";
 import { viewInteraction } from "@destack/view/scenario";
@@ -19,7 +18,6 @@ export const objectChipNotes = defineScenario({
     of: wiki,
     interaction: viewInteraction,
     name: "notes",
-    description: t`Two notes mentioned in a sentence, tinted and plain.`,
     parameters: {},
     render: () => <Mentions />,
     when: WIKI_CALLS,
@@ -34,7 +32,6 @@ export const objectChipPreview = defineScenario({
     of: wiki,
     interaction: viewInteraction,
     name: "preview",
-    description: t`A note's preview beside its chip, with its term's definition.`,
     from: objectChipNotes,
     parameters: {},
     when: [{ pointerMove: { text: "Incidents" } }, { wait: 900 }],
@@ -51,7 +48,6 @@ export const objectChipMany = defineScenario({
     of: wiki,
     interaction: viewInteraction,
     name: "many",
-    description: t`Two hundred note chips on one page, none anchored while closed.`,
     parameters: {},
     render: () => <ManyMentions />,
     when: WIKI_CALLS,

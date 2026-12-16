@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import * as style from "@destack/style";
 import { space } from "@destack/theme/tokens.stylex";
@@ -35,7 +34,6 @@ const styles = style.create({
 export const sliderFontSize = defineScenario({
     of: Slider,
     name: "fontSize",
-    description: t`A slider that sets the font size of a note.`,
     render: (properties) => <Slider {...properties} />,
     when: [
         {
@@ -55,7 +53,6 @@ export const sliderFontSize = defineScenario({
 export const sliderPriceRange = defineScenario({
     of: Slider,
     name: "priceRange",
-    description: t`A price range filter with marks at every hundred.`,
     render: (properties) => (
         <Slider
             name="price"
@@ -74,7 +71,6 @@ export const sliderPriceRange = defineScenario({
 export const sliderWorkingHours = defineScenario({
     of: Slider,
     name: "workingHours",
-    description: t`A working-hours range composed from the slider's track, range and thumbs.`,
     render: (properties) => (
         <Slider
             name="hours"
@@ -97,7 +93,6 @@ export const sliderWorkingHours = defineScenario({
 export const sliderBudget = defineScenario({
     of: SliderValue,
     name: "budget",
-    description: t`A budget with its values written out, and one a person only reads.`,
     render: () => {
         const [budget, setBudget] = createSignal<readonly number[]>([1200, 3400]);
         const format = { style: "currency", currency: "EUR", maximumFractionDigits: 0 } as const;
@@ -138,7 +133,6 @@ export const sliderBudget = defineScenario({
 export const sliderRating = defineScenario({
     of: SliderMarks,
     name: "rating",
-    description: t`A rating on labelled marks, in halves.`,
     render: () => (
         <div {...style.attrs(styles.stack)}>
             <Field>

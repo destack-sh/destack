@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { Machine } from "../machine/machine.ts";
 import { machineInteraction } from "./interaction.ts";
@@ -9,7 +8,6 @@ export const enroll = defineScenario({
     of: Machine,
     interaction: machineInteraction,
     name: "enroll",
-    description: t`Enroll a computer in the owner's account.`,
 
     from: home,
     parameters: {},
@@ -21,7 +19,6 @@ export const idle = defineScenario({
     of: Machine,
     interaction: machineInteraction,
     name: "idle",
-    description: t`Idle a settled home followed by three computers.`,
 
     from: computers,
     parameters: { minute: 60_000 },
@@ -41,7 +38,6 @@ export const wake = defineScenario({
     of: Machine,
     interaction: machineInteraction,
     name: "wake",
-    description: t`Wake an idle home after half an hour.`,
 
     from: computers,
     parameters: { minute: 60_000, halfHour: 1_800_000 },

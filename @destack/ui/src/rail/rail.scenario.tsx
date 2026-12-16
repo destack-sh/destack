@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { Avatar, AvatarFallback } from "../avatar/index.ts";
 import { Icon } from "../icon/index.ts";
@@ -19,7 +18,6 @@ import { viewInteraction } from "@destack/view/scenario";
 export const railApps = defineScenario({
     of: Rail,
     name: "apps",
-    description: t`A space's apps down a rail, its tasks shown.`,
     render: () => (
         <Rail aria-label="Apps">
             <RailHeader>
@@ -48,7 +46,6 @@ export const railApps = defineScenario({
 export const railCounted = defineScenario({
     of: Rail,
     name: "counted",
-    description: t`A space's rail with what needs the person counted on Home, and settings at its foot.`,
     render: () => (
         <Rail aria-label="Apps">
             <RailContent>
@@ -72,7 +69,6 @@ export const railCounted = defineScenario({
 export const railBesideSidebar = defineScenario({
     of: Rail,
     name: "besideSidebar",
-    description: t`A space's apps down a rail, beside the shown app's places in a sidebar.`,
     layout: "fullscreen",
     render: () => (
         <Shell layout={ShellLayout.of()} onLayoutChange={() => undefined}>
@@ -120,7 +116,6 @@ export const railHintName = defineScenario({
     of: Rail,
     interaction: viewInteraction,
     name: "hintName",
-    description: t`Hover an app on the rail to read its name in a hint.`,
     from: railBesideSidebar,
     parameters: {},
     when: [

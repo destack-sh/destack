@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { createSignal } from "@destack/view";
 import {
@@ -17,7 +16,6 @@ import { viewInteraction } from "@destack/view/scenario";
 export const emojiPickerReaction = defineScenario({
     of: EmojiPicker,
     name: "reaction",
-    description: t`A reaction picked from every emoji by category, with a search, the skin tones, a bar of the categories and a note while nothing matches.`,
     render: (properties) => (
         <EmojiPicker {...properties} onEmojiSelect={() => undefined}>
             <EmojiPickerSearch />
@@ -39,7 +37,6 @@ export const emojiPickerReaction = defineScenario({
 export const emojiPickerCompact = defineScenario({
     of: EmojiPicker,
     name: "compact",
-    description: t`A compact picker whose footer shows the active emoji beside a button cycling the skin tone.`,
     render: (properties) => (
         <EmojiPicker {...properties} onEmojiSelect={() => undefined}>
             <EmojiPickerSearch />
@@ -63,7 +60,6 @@ export const emojiPickerCompact = defineScenario({
 export const emojiPickerParts = defineScenario({
     of: EmojiPicker,
     name: "parts",
-    description: t`A picker composed of its search, content and footer, reporting the emoji it picks.`,
     render: (properties) => {
         const [picked, setPicked] = createSignal("");
 
@@ -84,7 +80,6 @@ export const emojiPickerParts = defineScenario({
 export const emojiPickerEmpty = defineScenario({
     of: EmojiPicker,
     name: "empty",
-    description: t`A picker whose search finds no emoji, showing its note.`,
     render: (properties) => (
         <EmojiPicker {...properties} onEmojiSelect={() => undefined}>
             <EmojiPickerSearch defaultValue="qqqqq" />
@@ -101,7 +96,6 @@ export const emojiPickerSearch = defineScenario({
     of: EmojiPicker,
     interaction: viewInteraction,
     name: "search",
-    description: t`Narrow the emoji to a search's matches, and show the note once nothing matches.`,
     from: emojiPickerReaction,
     parameters: {},
     when: [

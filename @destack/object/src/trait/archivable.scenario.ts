@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { objectInteraction } from "../scenario/interaction.ts";
 import { trackerExample } from "../test/tracker.ts";
@@ -9,7 +8,6 @@ export const archive = defineScenario({
     of: ObjectType,
     interaction: objectInteraction,
     name: "archive",
-    description: t`Archive issues, list them from the archive and unarchive them, each verb within its statements.`,
     from: trackerExample,
     parameters: { calls: 10, warmup: 10 },
     when: [

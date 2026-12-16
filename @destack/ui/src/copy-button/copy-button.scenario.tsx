@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "../input-group/index.ts";
 import { Stack } from "../stack/index.ts";
@@ -11,7 +10,6 @@ const LINK = "https://notes.example/trip-to-lisbon";
 export const copyButtonLink = defineScenario({
     of: CopyButton,
     name: "link",
-    description: t`A note's link with the button that copies it, alone and in its field.`,
     layout: "padded",
     render: () => (
         <Stack space="4">

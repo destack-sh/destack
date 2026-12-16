@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { Patch } from "@destack/code";
 import tsx from "@destack/code/grammar/tsx";
 import typescript from "@destack/code/grammar/typescript";
@@ -47,7 +46,6 @@ Invoices on request.
 export const diffPlans = defineScenario({
     of: Diff,
     name: "plans",
-    description: t`A pricing page's changes, in one column or side by side.`,
     layout: "padded",
     render: (properties) => {
         const [layout, setLayout] = createSignal<DiffLayout>("unified");
@@ -101,7 +99,6 @@ export function priceOf(plan: Plan, people: number): number {
 export const diffCode = defineScenario({
     of: Diff,
     name: "code",
-    description: t`A function's changes in its language's colors.`,
     layout: "padded",
     render: (properties) => (
         <Diff
@@ -200,7 +197,6 @@ export function byTitle(one: Note, other: Note): number {
 export const diffReview = defineScenario({
     of: Diff,
     name: "review",
-    description: t`A file under review, whose changes are accepted, rejected and commented on.`,
     layout: "padded",
     render: (properties) => {
         // reject a change by putting its old lines back
@@ -285,7 +281,6 @@ rename to src/note/name.ts
 export const diffPatch = defineScenario({
     of: Diff,
     name: "patch",
-    description: t`A moved file's patch, which has only the lines it changes.`,
     layout: "padded",
     render: (properties) => {
         const [file] = Patch.read(PATCH).files;

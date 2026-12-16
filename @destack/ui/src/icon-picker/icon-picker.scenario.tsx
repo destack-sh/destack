@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import {
     IconPicker,
@@ -12,7 +11,6 @@ import {
 export const iconPickerProjectIcon = defineScenario({
     of: IconPicker,
     name: "projectIcon",
-    description: t`A project's icon picked from the icon set by category, with a search, a bar of the categories, the active icon's name and a note while nothing matches.`,
     render: (properties) => (
         <IconPicker {...properties} onIconSelect={() => undefined}>
             <IconPickerSearch />
@@ -34,7 +32,6 @@ export const iconPickerProjectIcon = defineScenario({
 export const iconPickerEmpty = defineScenario({
     of: IconPicker,
     name: "empty",
-    description: t`A picker whose search finds no icon, showing its note.`,
     render: (properties) => (
         <IconPicker {...properties} onIconSelect={() => undefined}>
             <IconPickerSearch defaultValue="qqqqq" />

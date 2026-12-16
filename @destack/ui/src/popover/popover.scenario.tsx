@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { createSignal, For } from "@destack/view";
 import { Button } from "../button/index.ts";
@@ -32,7 +31,6 @@ const PEOPLE = [
 export const popoverImageSize = defineScenario({
     of: Popover,
     name: "imageSize",
-    description: t`A popover that edits the size of an image in a note.`,
     render: () => (
         <Popover>
             <PopoverTrigger render={(attributes) => <Button {...attributes} variant="outline" />}>
@@ -52,7 +50,6 @@ export const popoverImageSize = defineScenario({
 export const popoverContentDefault = defineScenario({
     of: PopoverContent,
     name: "default",
-    description: t`The image size popover open beside its trigger.`,
     render: (properties) => (
         <Popover defaultOpen>
             <PopoverTrigger render={(attributes) => <Button {...attributes} variant="outline" />}>
@@ -72,7 +69,6 @@ export const popoverContentDefault = defineScenario({
 export const popoverRenameModal = defineScenario({
     of: Popover,
     name: "renameModal",
-    description: t`A modal popover that renames a note, the page behind it inert while it is open.`,
     render: (properties) => (
         <Popover {...properties}>
             <PopoverTrigger render={(attributes) => <Button {...attributes} variant="outline" />}>
@@ -105,7 +101,6 @@ export const popoverRenameModal = defineScenario({
 export const popoverLinkSharing = defineScenario({
     of: Popover,
     name: "linkSharing",
-    description: t`A popover titled and described for assistive technology, with a button that closes it.`,
     render: (properties) => (
         <Popover {...properties}>
             <PopoverTrigger render={(attributes) => <Button {...attributes} variant="outline" />}>
@@ -137,7 +132,6 @@ export const popoverLinkSharing = defineScenario({
 export const popoverPeople = defineScenario({
     of: Popover,
     name: "people",
-    description: t`The people of a list, who share one popover that glides from one to the next.`,
     render: () => {
         const card = new PopoverState<(typeof PEOPLE)[number]>();
 
@@ -179,7 +173,6 @@ export const popoverPeople = defineScenario({
 export const popoverSelection = defineScenario({
     of: Popover,
     name: "selection",
-    description: t`The toolbar of a text's selection, beside the words a person selects.`,
     layout: "padded",
     render: () => {
         // follow the words selected, once the press that selects them ends
@@ -227,7 +220,6 @@ export const popoverRefocusTriggerOnClose = defineScenario({
     of: Popover,
     interaction: viewInteraction,
     name: "refocusTriggerOnClose",
-    description: t`Close a modal popover from its close button and hand the focus back to its trigger.`,
     from: popoverRenameModal,
     parameters: {},
     when: [

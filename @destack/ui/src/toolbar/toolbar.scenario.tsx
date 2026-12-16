@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { Icon } from "../icon/index.ts";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../select/index.ts";
@@ -10,7 +9,6 @@ import { Toolbar, ToolbarButton, ToolbarGroup, ToolbarSeparator } from "./toolba
 export const toolbarText = defineScenario({
     of: Toolbar,
     name: "text",
-    description: t`The controls of a text.`,
     render: (properties) => (
         <Toolbar aria-label="Text" {...properties}>
             <ToolbarGroup aria-label="History">

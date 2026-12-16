@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { EmojiButton } from "../example/emoji.tsx";
 import { defineScenario } from "@destack/scenario";
 import { createSignal, For } from "@destack/view";
@@ -25,7 +24,6 @@ function toggled(people: readonly string[], isAdded: boolean): readonly string[]
 export const reactionGroupMessage = defineScenario({
     of: ReactionGroup,
     name: "message",
-    description: t`The reactions to a message, one's own among them, and a button for more.`,
     render: () => {
         const [reactions, setReactions] = createSignal(REACTIONS);
         const react = (emoji: string, isAdded: boolean): void => {

@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { viewInteraction } from "@destack/view/scenario";
 import { Cropper } from "./cropper.tsx";
@@ -21,7 +20,6 @@ export const cropperResize = defineScenario({
     of: Cropper,
     interaction: viewInteraction,
     name: "resize",
-    description: t`Resize a part by the keys, and turn the image.`,
     from: cropperPhoto,
     parameters: {},
     when: [
@@ -38,7 +36,6 @@ export const cropperZoom = defineScenario({
     of: Cropper,
     interaction: viewInteraction,
     name: "zoom",
-    description: t`Zoom a picture below its frame by the keys, as far as it goes.`,
     from: cropperProfile,
     parameters: {},
     when: [

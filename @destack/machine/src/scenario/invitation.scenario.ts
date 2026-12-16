@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { invitation } from "@destack/object";
 import { defineScenario } from "@destack/scenario";
 import { machineInteraction } from "./interaction.ts";
@@ -9,7 +8,6 @@ export const create = defineScenario({
     of: invitation,
     interaction: machineInteraction,
     name: "create",
-    description: t`Invite a person to own a new space.`,
 
     from: home,
     parameters: {},
@@ -25,7 +23,6 @@ export const accept = defineScenario({
     of: invitation,
     interaction: machineInteraction,
     name: "accept",
-    description: t`Accept an invitation to own a new space.`,
 
     from: home,
     parameters: {},

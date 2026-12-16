@@ -1,5 +1,4 @@
 import * as style from "@destack/style";
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { radius, space } from "@destack/theme/tokens.stylex";
 import { createSignal, type JSX, Show } from "@destack/view";
@@ -61,7 +60,6 @@ export const cropperProfile = defineScenario({
     of: Cropper,
     name: "profile",
     layout: "padded",
-    description: t`A profile picture, which moves, zooms and turns below a round frame.`,
     render: () => (
         <Cropper fixedCropArea aspectRatio={1} xstyle={styles.cropper}>
             <CropperViewport>
@@ -83,7 +81,6 @@ export const cropperPhoto = defineScenario({
     of: Cropper,
     name: "photo",
     layout: "padded",
-    description: t`A part of a photo, its sides moved by handles.`,
     render: () => (
         <Cropper defaultValue={{ x: 40, y: 30, width: 200, height: 120 }} xstyle={styles.cropper}>
             <CropperViewport>
@@ -105,7 +102,6 @@ export const cropperCover = defineScenario({
     of: Cropper,
     name: "cover",
     layout: "padded",
-    description: t`A page's cover, whose handles keep its ratio.`,
     render: () => (
         <Cropper aspectRatio={3} xstyle={styles.cropper}>
             <CropperViewport>
@@ -120,7 +116,6 @@ export const cropperCover = defineScenario({
 export const cropperSelectionProfile = defineScenario({
     of: CropperSelection,
     name: "profile",
-    description: t`A profile picture below its frame, round as an avatar shows it.`,
     layout: "padded",
     render: (properties) => (
         <Cropper fixedCropArea aspectRatio={1} xstyle={styles.cropper}>
@@ -143,7 +138,6 @@ export const cropperSelectionProfile = defineScenario({
 export const cropperGridThirds = defineScenario({
     of: CropperGrid,
     name: "thirds",
-    description: t`A photo's thirds over its frame, to line up a horizon.`,
     layout: "padded",
     render: (properties) => (
         <Cropper aspectRatio={16 / 9} xstyle={styles.cropper}>

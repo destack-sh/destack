@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { DataList, DataListItem, DataListLabel, DataListValue } from "./data-list.tsx";
 
@@ -6,7 +5,6 @@ import { DataList, DataListItem, DataListLabel, DataListValue } from "./data-lis
 export const dataListErrorDetails = defineScenario({
     of: DataList,
     name: "errorDetails",
-    description: t`An error's details beside their labels, to read out to support.`,
     render: (properties) => (
         <DataList {...properties}>
             <DataListItem>
@@ -36,7 +34,6 @@ export const dataListErrorDetails = defineScenario({
 export const dataListNoteProperties = defineScenario({
     of: DataList,
     name: "noteProperties",
-    description: t`A note's properties, each label above its value.`,
     render: (properties) => (
         <DataList {...properties}>
             <DataListItem>
@@ -62,7 +59,6 @@ export const dataListNoteProperties = defineScenario({
 export const dataListItemDefault = defineScenario({
     of: DataListItem,
     name: "default",
-    description: t`A note's properties, its tags lined up on their own.`,
     render: (properties) => (
         <DataList>
             <DataListItem>

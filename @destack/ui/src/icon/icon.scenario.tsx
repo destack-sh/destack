@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { Icon } from "@destack/ui/icon";
 import { Cluster } from "../cluster/index.ts";
@@ -7,7 +6,6 @@ import { Cluster } from "../cluster/index.ts";
 export const iconActions = defineScenario({
     of: Icon,
     name: "actions",
-    description: t`Three actions as icons in the current text color.`,
     render: () => (
         <Cluster>
             <Icon icon="pencil" label="Edit" size="1.5em" />

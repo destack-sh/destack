@@ -37,7 +37,6 @@ const project = defineObject(
 export const objectPickerProjects = defineScenario({
     of: ObjectPicker,
     name: "projects",
-    description: t`A search for a project, its list empty until projects are found.`,
     render: () => {
         // show the project picked under the picker
         const [picked, setPicked] = createSignal<Choice | undefined>(undefined);

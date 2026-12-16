@@ -60,7 +60,6 @@ const styles = style.create({
 export const valueFieldDesign = defineScenario({
     of: ValueField,
     name: "design",
-    description: t`A card's design in sections, from its position to its motion, as a design tool's panel.`,
     layout: "padded",
     render: () => <DesignPanel objects={[CARD]} />,
 });
@@ -69,7 +68,6 @@ export const valueFieldDesign = defineScenario({
 export const valueFieldSelection = defineScenario({
     of: ValueField,
     name: "selection",
-    description: t`A card and a popover edited at once, the values they hold apart shown as mixed.`,
     layout: "padded",
     render: () => <DesignPanel objects={[CARD, POPOVER]} />,
 });

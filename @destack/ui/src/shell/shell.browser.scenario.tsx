@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { viewInteraction } from "@destack/view/scenario";
 import { SpaceFrame } from "./shell.scenario.tsx";
@@ -9,7 +8,6 @@ export const shellNarrow = defineScenario({
     of: Shell,
     interaction: viewInteraction,
     name: "narrow",
-    description: t`A space's frame on a phone, its side panels laid over the shown app.`,
     layout: "fullscreen",
     globals: { width: 390 },
     render: () => <SpaceFrame />,
@@ -41,7 +39,6 @@ export const shellRows = defineScenario({
     of: Shell,
     interaction: viewInteraction,
     name: "rows",
-    description: t`Stand the rail's places on the lines of the sidebar's rows.`,
     layout: "fullscreen",
     render: () => <SpaceFrame />,
     then: [

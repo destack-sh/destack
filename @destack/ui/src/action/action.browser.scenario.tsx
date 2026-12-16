@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { Place, template } from "@destack/object";
 import { defineScenario } from "@destack/scenario";
 import { For, type JSX, placeAt, Show, useClient, useQuery } from "@destack/view";
@@ -15,7 +14,6 @@ export const actionNotes = defineScenario({
     of: wiki,
     interaction: viewInteraction,
     name: "noteActions",
-    description: t`Two notes, each to duplicate or save as a template, and a new note.`,
     parameters: {},
     render: () => (
         <Toaster>
@@ -31,7 +29,6 @@ export const actionDuplicate = defineScenario({
     of: wiki,
     interaction: viewInteraction,
     name: "duplicate",
-    description: t`Duplicate a note beside it.`,
     from: actionNotes,
     parameters: {},
     when: [{ click: { role: "button", name: "Duplicate Incidents" } }],
@@ -43,7 +40,6 @@ export const actionDefaultTemplate = defineScenario({
     of: wiki,
     interaction: viewInteraction,
     name: "defaultTemplate",
-    description: t`Save a note as a template, then make it the default.`,
     from: actionNotes,
     parameters: {},
     when: [
@@ -70,7 +66,6 @@ export const actionCreateFromTemplate = defineScenario({
     of: wiki,
     interaction: viewInteraction,
     name: "createFromTemplate",
-    description: t`Create a note from the default template, which the form starts at.`,
     from: actionDefaultTemplate,
     parameters: {},
     when: [

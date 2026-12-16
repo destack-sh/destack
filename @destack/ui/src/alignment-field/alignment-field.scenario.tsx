@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { AlignmentField } from "./alignment-field.tsx";
 
@@ -6,7 +5,6 @@ import { AlignmentField } from "./alignment-field.tsx";
 export const alignmentFieldDefault = defineScenario({
     of: AlignmentField,
     name: "default",
-    description: t`A grid that places a box's children at its top start.`,
     render: (properties) => (
         <AlignmentField
             {...properties}
@@ -20,7 +18,6 @@ export const alignmentFieldDefault = defineScenario({
 export const alignmentFieldNone = defineScenario({
     of: AlignmentField,
     name: "none",
-    description: t`A grid with none of its places chosen, as for children spaced apart.`,
     render: (properties) => <AlignmentField {...properties} aria-label="Alignment" />,
 });
 
@@ -28,7 +25,6 @@ export const alignmentFieldNone = defineScenario({
 export const alignmentFieldDisabled = defineScenario({
     of: AlignmentField,
     name: "disabled",
-    description: t`A grid that takes no choice now, its center chosen.`,
     render: (properties) => (
         <AlignmentField
             {...properties}

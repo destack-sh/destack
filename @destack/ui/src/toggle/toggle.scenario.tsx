@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { Icon } from "@destack/ui/icon";
 import { Toggle } from "./toggle.tsx";
@@ -8,7 +7,6 @@ import { viewInteraction } from "@destack/view/scenario";
 export const toggleBold = defineScenario({
     of: Toggle,
     name: "bold",
-    description: t`A toggle that turns bold text on and off.`,
     render: (properties) => (
         <Toggle {...properties}>
             <Icon icon="letter-b" />
@@ -29,7 +27,6 @@ export const toggleBold = defineScenario({
 export const toggleBoldPressed = defineScenario({
     of: Toggle,
     name: "boldPressed",
-    description: t`The bold toggle turned on.`,
     render: (properties) => (
         <Toggle {...properties}>
             <Icon icon="letter-b" />
@@ -55,7 +52,6 @@ export const togglePressWithKeys = defineScenario({
     of: Toggle,
     interaction: viewInteraction,
     name: "pressWithKeys",
-    description: t`Press a toggle on with Space and off again with Enter.`,
     from: toggleBold,
     parameters: {},
     when: [

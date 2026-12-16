@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { Label } from "../label/index.ts";
 import { RadioGroup, RadioGroupIndicator, RadioGroupItem } from "./radio-group.tsx";
@@ -8,7 +7,6 @@ import { viewInteraction } from "@destack/view/scenario";
 export const radioGroupListDensity = defineScenario({
     of: RadioGroup,
     name: "listDensity",
-    description: t`The density choices of a list.`,
     render: (properties) => (
         <RadioGroup {...properties}>
             <Label>
@@ -34,7 +32,6 @@ export const radioGroupListDensity = defineScenario({
 export const radioGroupItemDefault = defineScenario({
     of: RadioGroupItem,
     name: "default",
-    description: t`The density choices of a list, the spacious radio set on its own.`,
     render: (properties) => (
         <RadioGroup name="density" aria-label="Density" defaultValue="regular">
             <Label>
@@ -52,7 +49,6 @@ export const radioGroupItemDefault = defineScenario({
 export const radioGroupListDensityComposed = defineScenario({
     of: RadioGroup,
     name: "listDensityComposed",
-    description: t`The density choices composed from each radio and its indicator.`,
     render: (properties) => (
         <RadioGroup {...properties}>
             <Label>
@@ -85,7 +81,6 @@ export const radioGroupCheckWithArrowKeys = defineScenario({
     of: RadioGroup,
     interaction: viewInteraction,
     name: "checkWithArrowKeys",
-    description: t`Move the focus to the next or previous radio with the arrow keys, checking it and wrapping at the ends.`,
     from: radioGroupListDensity,
     parameters: {},
     when: [

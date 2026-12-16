@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { useEnvironment } from "@destack/view";
 import { Avatar, AvatarFallback, AvatarImage } from "../avatar/index.ts";
@@ -27,7 +26,6 @@ const MINUTE = 60_000;
 export const messageChannel = defineScenario({
     of: Message,
     name: "channel",
-    description: t`Two messages of a team's channel, with actions over the one pointed at.`,
     layout: "padded",
     render: (properties) => {
         const { clock } = useEnvironment();
@@ -95,7 +93,6 @@ export const messageChannel = defineScenario({
 export const messageDirect = defineScenario({
     of: Message,
     name: "direct",
-    description: t`A conversation in bubbles, one's own at the end, with whether it was read.`,
     layout: "padded",
     render: (properties) => (
         <Stack space="4">
@@ -135,7 +132,6 @@ export const messageDirect = defineScenario({
 export const messageAvatarBeside = defineScenario({
     of: MessageAvatar,
     name: "beside",
-    description: t`Grace's picture beside a long bubble, at its top or its tail.`,
     layout: "padded",
     render: (properties) => (
         <Message>
@@ -161,7 +157,6 @@ export const messageAvatarBeside = defineScenario({
 export const messageToolbarActions = defineScenario({
     of: MessageToolbar,
     name: "actions",
-    description: t`Ada's message with its actions in view.`,
     layout: "padded",
     render: (properties) => (
         <Message>

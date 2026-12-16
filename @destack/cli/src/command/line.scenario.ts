@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { terminalInteraction } from "../scenario/interaction.ts";
 import { CommandLine } from "./line.ts";
@@ -11,7 +10,6 @@ export const showWhoami = defineScenario({
     of: CommandLine,
     interaction: terminalInteraction,
     name: "showWhoami",
-    description: t`Ask who is signed in.`,
 
     parameters: PARAMETERS,
     when: [
@@ -30,7 +28,6 @@ export const listSpaces = defineScenario({
     of: CommandLine,
     interaction: terminalInteraction,
     name: "listSpaces",
-    description: t`List the owner's spaces.`,
 
     parameters: PARAMETERS,
     when: [
@@ -49,7 +46,6 @@ export const listInstallations = defineScenario({
     of: CommandLine,
     interaction: terminalInteraction,
     name: "listInstallations",
-    description: t`List the home's installations.`,
 
     parameters: PARAMETERS,
     when: [
@@ -77,7 +73,6 @@ export const answerGitCredential = defineScenario({
     of: CommandLine,
     interaction: terminalInteraction,
     name: "answerGitCredential",
-    description: t`Answer git's credential request with the owner's token.`,
 
     parameters: PARAMETERS,
     when: [

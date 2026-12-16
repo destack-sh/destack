@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { Sortable } from "./sortable.tsx";
 import { viewInteraction } from "@destack/view/scenario";
@@ -9,7 +8,6 @@ export const sortableStepPastWindow = defineScenario({
     of: Sortable,
     interaction: viewInteraction,
     name: "stepPastWindow",
-    description: t`Lift the first of a thousand tasks and step it past the sixteen rows the list mounts, the list scrolling along.`,
     from: sortableLongList,
     parameters: {},
     when: [
@@ -49,7 +47,6 @@ export const sortableCancelPastWindow = defineScenario({
     of: Sortable,
     interaction: viewInteraction,
     name: "cancelPastWindow",
-    description: t`Lift the first of a thousand tasks, step it past the rows the list mounts, and cancel with Escape.`,
     from: sortableLongList,
     parameters: {},
     when: [
@@ -89,7 +86,6 @@ export const sortableDragPastWindow = defineScenario({
     of: Sortable,
     interaction: viewInteraction,
     name: "dragPastWindow",
-    description: t`Press the first of a thousand tasks, wheel the list a hundred rows on, and drop it there.`,
     from: sortableLongList,
     parameters: {},
     when: [

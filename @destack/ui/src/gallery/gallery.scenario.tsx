@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { createSignal } from "@destack/view";
 import {
@@ -124,7 +123,6 @@ function Photos(properties: {
 export const galleryRows = defineScenario({
     of: Gallery,
     name: "rows",
-    description: t`A trip's photos in rows that fill the page.`,
     layout: "padded",
     render: () => <Photos layout={new RowLayout({ height: 150 })} count={23} />,
 });
@@ -133,7 +131,6 @@ export const galleryRows = defineScenario({
 export const galleryGrid = defineScenario({
     of: Gallery,
     name: "grid",
-    description: t`A trip's photos as squares.`,
     layout: "padded",
     render: () => <Photos layout={new GridLayout({ minimum: 110 })} count={23} />,
 });
@@ -142,7 +139,6 @@ export const galleryGrid = defineScenario({
 export const galleryMasonry = defineScenario({
     of: Gallery,
     name: "masonry",
-    description: t`A trip's photos in columns, each under the shortest.`,
     layout: "padded",
     render: () => <Photos layout={new MasonryLayout({ minimum: 140 })} count={23} />,
 });
@@ -151,7 +147,6 @@ export const galleryMasonry = defineScenario({
 export const galleryCollage = defineScenario({
     of: Gallery,
     name: "collage",
-    description: t`The photos of a message: one to four of them, and the first five of many.`,
     layout: "padded",
     render: () => {
         const [count, setCount] = createSignal(23);

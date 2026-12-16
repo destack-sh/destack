@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { PICTURES } from "../example/picture.ts";
 import { Glyph } from "./glyph.tsx";
@@ -7,7 +6,6 @@ import { Glyph } from "./glyph.tsx";
 export const glyphPageIcons = defineScenario({
     of: Glyph,
     name: "pageIcons",
-    description: t`The icons of three pages: an emoji, a named icon and an uploaded image.`,
     render: (properties) => (
         <span style={{ display: "flex", gap: "0.5rem" }}>
             <Glyph {...properties} glyph={{ emoji: "📘" }} label="Handbook" />

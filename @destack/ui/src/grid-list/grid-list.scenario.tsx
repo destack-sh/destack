@@ -1,5 +1,4 @@
 import * as style from "@destack/style";
-import { t } from "@destack/locale";
 import { RowLayout } from "../gallery/layout.ts";
 import { defineScenario } from "@destack/scenario";
 import { color, radius, shadow, space, stroke, swatch, weight } from "@destack/theme/tokens.stylex";
@@ -90,7 +89,6 @@ function SymbolGrid(properties: {
 export const gridListSymbols = defineScenario({
     of: GridList,
     name: "symbols",
-    description: t`Math symbols by section in a grid of three columns, which the arrow keys move through and Enter picks from.`,
     render: () => <SymbolGrid sections={SYMBOLS} />,
 });
 
@@ -98,7 +96,6 @@ export const gridListSymbols = defineScenario({
 export const gridListSymbolsDisabled = defineScenario({
     of: GridList,
     name: "symbolsDisabled",
-    description: t`The symbol grid with two symbols unavailable, which the arrow keys pass over.`,
     render: () => <SymbolGrid sections={SYMBOLS} unavailable={["infinity", "summation"]} />,
 });
 
@@ -106,7 +103,6 @@ export const gridListSymbolsDisabled = defineScenario({
 export const gridListEmpty = defineScenario({
     of: GridList,
     name: "empty",
-    description: t`A grid list without symbols, showing its empty note.`,
     render: () => <SymbolGrid sections={[]} />,
 });
 
@@ -184,7 +180,6 @@ export const gridListGallery = defineScenario({
     of: GridList,
     name: "gallery",
     layout: "padded",
-    description: t`A press kit as cards with covers, as many to a row as fit, opened by a press and selected with a modifier or Space.`,
     render: () => {
         // fit cards at least 220 pixels wide, select several, and report the one opened
         const [opened, setOpened] = createSignal("");
@@ -251,7 +246,6 @@ export const gridListPeople = defineScenario({
     of: GridList,
     name: "people",
     layout: "padded",
-    description: t`Five thousand people in one column under a search field, with only the rows in view in the document.`,
     render: () => {
         // filter by the search, one person to a row, and report the one picked
         const [picked, setPicked] = createSignal("");
@@ -342,7 +336,6 @@ export const gridListReading = defineScenario({
     of: GridList,
     name: "reading",
     layout: "padded",
-    description: t`Books in sections whose headings stay in view, moved between them by a drag or by keys.`,
     render: () => {
         // keep the books in the order and sections a person moves them to
         const [books, setBooks] = createSignal<readonly Book[]>(BOOKS);
@@ -428,7 +421,6 @@ export const gridListPhotos = defineScenario({
     of: GridList,
     name: "photos",
     layout: "padded",
-    description: t`Ten thousand photos in rows that fill the page, only those in view in the document.`,
     render: () => {
         // break the photos of each trip into rows, and report the one opened
         const [opened, setOpened] = createSignal("");
@@ -469,7 +461,6 @@ export const gridListMoveAndPick = defineScenario({
     of: GridList,
     interaction: viewInteraction,
     name: "moveAndPick",
-    description: t`Focus a cell and move along its row, down a column across a section's heading and to the row's end, and pick it with Enter.`,
     from: gridListSymbols,
     parameters: {},
     when: [
@@ -523,7 +514,6 @@ export const gridListDragBetweenSections = defineScenario({
     of: GridList,
     interaction: viewInteraction,
     name: "dragBetweenSections",
-    description: t`Press a row, drag it onto another section's heading, and drop it there.`,
     from: gridListReading,
     parameters: {},
     when: [

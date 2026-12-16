@@ -79,7 +79,6 @@ const FIELDS = ["stage", "dueOn"];
 export const objectTableNotes = defineScenario({
     of: ObjectTable,
     name: "notes",
-    description: t`A launch's notes as a table, each stage and due date set in place.`,
     render: () => (
         <ObjectTable object={note}>
             <TableHeader>

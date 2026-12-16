@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { DimensionField } from "./dimension-field.tsx";
 
@@ -6,7 +5,6 @@ import { DimensionField } from "./dimension-field.tsx";
 export const dimensionFieldDefault = defineScenario({
     of: DimensionField,
     name: "default",
-    description: t`A sidebar's width, its number and its unit.`,
     render: (properties) => <DimensionField {...properties} />,
     when: [{ set: { defaultValue: { value: 18, unit: "rem" }, "aria-label": "Width" } }],
 });

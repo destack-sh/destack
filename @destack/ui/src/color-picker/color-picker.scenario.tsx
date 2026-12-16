@@ -1,5 +1,4 @@
 import * as style from "@destack/style";
-import { t } from "@destack/locale";
 import { HUES } from "@destack/style";
 import { defineScenario } from "@destack/scenario";
 import { space } from "@destack/theme/tokens.stylex";
@@ -32,7 +31,6 @@ const styles = style.create({
 export const colorPickerAccent = defineScenario({
     of: ColorPicker,
     name: "accent",
-    description: t`A color's area, hue and text.`,
     render: (properties) => <ColorPicker {...properties} />,
     when: [{ set: { defaultValue: "#f76b15" } }],
 });
@@ -41,7 +39,6 @@ export const colorPickerAccent = defineScenario({
 export const colorPickerLabel = defineScenario({
     of: ColorPicker,
     name: "label",
-    description: t`A label's color in a popover, with its opacity, presets and the screen's colors.`,
     render: (properties) => {
         const [color, setColor] = createSignal("#0090ff");
 
@@ -84,7 +81,6 @@ export const colorPickerLabel = defineScenario({
 export const colorPickerPerceived = defineScenario({
     of: ColorPicker,
     name: "perceived",
-    description: t`A color as people see it: lightness and chroma, the hue, and each as a number.`,
     render: (properties) => (
         <ColorPicker defaultValue="oklch(69% 0.19 45)" format="oklch" {...properties}>
             <ColorArea colorSpace="oklch" />
@@ -103,7 +99,6 @@ export const colorPickerPerceived = defineScenario({
 export const colorPickerChannels = defineScenario({
     of: ColorPicker,
     name: "channels",
-    description: t`Red, green and blue as sliders.`,
     render: (properties) => (
         <ColorPicker defaultValue="#30a46c" {...properties}>
             <ColorSlider colorSpace="rgb" channel="red" />
@@ -117,7 +112,6 @@ export const colorPickerChannels = defineScenario({
 export const colorAreaDefault = defineScenario({
     of: ColorArea,
     name: "default",
-    description: t`An accent's saturation and brightness, its hue kept.`,
     render: (properties) => (
         <ColorPicker defaultValue="#f76b15">
             <ColorArea {...properties} />
@@ -129,7 +123,6 @@ export const colorAreaDefault = defineScenario({
 export const colorSliderDefault = defineScenario({
     of: ColorSlider,
     name: "default",
-    description: t`An accent's hue as a slider.`,
     render: (properties) => (
         <ColorPicker defaultValue="#f76b15">
             <ColorSlider channel="hue" {...properties} />
@@ -141,7 +134,6 @@ export const colorSliderDefault = defineScenario({
 export const colorFieldDefault = defineScenario({
     of: ColorField,
     name: "default",
-    description: t`An accent written out to edit.`,
     render: (properties) => (
         <ColorPicker defaultValue="#f76b15">
             <ColorField aria-label="Accent" {...properties} />
@@ -153,7 +145,6 @@ export const colorFieldDefault = defineScenario({
 export const colorSwatchDefault = defineScenario({
     of: ColorSwatch,
     name: "default",
-    description: t`A label's color, over squares where it is see-through.`,
     render: (properties) => <ColorSwatch {...properties} />,
     when: [{ set: { color: "rgb(0 144 255 / 60%)" } }],
 });
@@ -166,7 +157,6 @@ export const colorPickerPick = defineScenario({
     of: ColorPicker,
     interaction: viewInteraction,
     name: "pick",
-    description: t`Press the middle of the area, step by the keys, and type a color.`,
     from: colorPickerAccent,
     parameters: {},
     when: [

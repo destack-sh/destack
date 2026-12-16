@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import type { LineRange } from "@destack/code";
 import tsx from "@destack/code/grammar/tsx";
 import { defineScenario } from "@destack/scenario";
@@ -35,7 +34,6 @@ export default defineView({ type: note }, (properties: { readonly id: string }) 
 export const codeBlockView = defineScenario({
     of: CodeBlock,
     name: "view",
-    description: t`A note's view, numbered under its file name.`,
     render: () => (
         <CodeBlock>
             <CodeBlockHeader>
@@ -51,7 +49,6 @@ export const codeBlockView = defineScenario({
 export const codeBlockViewPlain = defineScenario({
     of: CodeBlock,
     name: "viewPlain",
-    description: t`A note's view without a grammar or line numbers.`,
     render: () => (
         <CodeBlock>
             <CodeBlockHeader>
@@ -66,7 +63,6 @@ export const codeBlockViewPlain = defineScenario({
 export const codeBlockLines = defineScenario({
     of: CodeBlockContent,
     name: "lines",
-    description: t`Some lines of a file, with a marked one and those a person selects by their numbers.`,
     render: (properties) => {
         const [selection, setSelection] = createSignal<LineRange | undefined>({
             start: 7,

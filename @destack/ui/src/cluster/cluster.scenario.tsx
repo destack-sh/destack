@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { Badge } from "../badge/index.ts";
 import { Button } from "../button/index.ts";
@@ -8,7 +7,6 @@ import { Cluster } from "./cluster.tsx";
 export const clusterTags = defineScenario({
     of: Cluster,
     name: "tags",
-    description: t`A note's tags in a row that wraps at narrow widths.`,
     render: (properties) => (
         <Cluster {...properties} render={(attributes) => <ul aria-label="Tags" {...attributes} />}>
             {["launch", "planning", "marketing", "q4", "waitlist"].map((tag) => (
@@ -33,7 +31,6 @@ export const clusterTags = defineScenario({
 export const clusterToolbar = defineScenario({
     of: Cluster,
     name: "toolbar",
-    description: t`A toolbar with a title on one end and actions on the other.`,
     render: (properties) => (
         <Cluster {...properties}>
             <h2>Notes</h2>

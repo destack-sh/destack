@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import type { JSX } from "@destack/view";
 import { LinkItem, LinkList } from "./link-list.tsx";
@@ -45,7 +44,6 @@ function Links(): JSX.Element {
 export const linkItemTask = defineScenario({
     of: LinkItem,
     name: "task",
-    description: t`A task's links, each under its kind as titled from the task.`,
     layout: "padded",
     render: () => <Links />,
 });

@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { role } from "@destack/object";
 import { defineScenario } from "@destack/scenario";
 import { machineInteraction } from "./interaction.ts";
@@ -9,7 +8,6 @@ export const create = defineScenario({
     of: role,
     interaction: machineInteraction,
     name: "create",
-    description: t`Create roles in a settled home followed by three computers.`,
 
     from: computers,
     parameters: { roles: 3, settle: 60_000 },

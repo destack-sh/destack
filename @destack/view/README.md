@@ -593,7 +593,6 @@ export const counterAdd = defineScenario({
     of: Counter,
     interaction: viewInteraction,
     name: "add",
-    description: t`Add one to a counter with its button.`,
     render: Counter,
     when: [
         {
@@ -619,7 +618,6 @@ export const notesGroceries = defineScenario({
     of: notes,
     interaction: viewInteraction,
     name: "groceries",
-    description: t`Open the groceries note with the draft filter.`,
     when: [{ set: { path: "/groceries", state: { filter: "draft" } } }],
 });
 ```
@@ -988,7 +986,6 @@ export const noteHold = defineScenario({
     of: Note,
     interaction: viewInteraction,
     name: "hold",
-    description: t`Hold a note under a finger for half a second and let go on it.`,
     globals: { pointer: "touch" },
     render: () => <Note title="Groceries" />,
     when: [

@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import * as style from "@destack/style";
 import { space } from "@destack/theme/tokens.stylex";
@@ -65,7 +64,6 @@ const SONGS: readonly Song[] = [
 export const playerFilm = defineScenario({
     of: VideoPlayer,
     name: "film",
-    description: t`A film with captions.`,
     layout: "padded",
     render: () => (
         <VideoPlayer
@@ -86,7 +84,6 @@ export const playerFilm = defineScenario({
 export const playerFailure = defineScenario({
     of: VideoPlayer,
     name: "failure",
-    description: t`A film that fails to play.`,
     layout: "padded",
     render: () => (
         <VideoPlayer source="data:video/mp4;base64,AAAA" title="The pass" xstyle={styles.narrow} />
@@ -97,7 +94,6 @@ export const playerFailure = defineScenario({
 export const playerVoice = defineScenario({
     of: AudioPlayer,
     name: "voice",
-    description: t`Voice messages, of which one plays at a time.`,
     layout: "padded",
     render: () => (
         <div {...style.attrs(styles.list)}>
@@ -112,7 +108,6 @@ export const playerVoice = defineScenario({
 export const playerAlbum = defineScenario({
     of: AudioPlayer,
     name: "album",
-    description: t`An album, whose app keeps the list and the song that plays.`,
     layout: "padded",
     render: () => {
         // keep the song that plays
@@ -149,7 +144,6 @@ function Left() {
 export const playerCard = defineScenario({
     of: Player,
     name: "card",
-    description: t`A sound in a card, from the parts and one of its own.`,
     layout: "padded",
     render: () => (
         <Player

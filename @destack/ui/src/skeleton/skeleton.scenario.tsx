@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import * as style from "@destack/style";
 import { size, space } from "@destack/theme/tokens.stylex";
@@ -19,7 +18,6 @@ const styles = style.create({
 export const skeletonLoadingRow = defineScenario({
     of: Skeleton,
     name: "loadingRow",
-    description: t`A list row's avatar and title while the row loads.`,
     render: () => (
         <div aria-busy="true" {...style.attrs(styles.row)}>
             <Skeleton xstyle={styles.avatar} />
@@ -32,7 +30,6 @@ export const skeletonLoadingRow = defineScenario({
 export const skeletonLoadingCard = defineScenario({
     of: Skeleton,
     name: "loadingCard",
-    description: t`A card's title and three lines of text while the card loads.`,
     render: () => (
         <div aria-busy="true" {...style.attrs(styles.card)}>
             <Skeleton xstyle={styles.heading} />

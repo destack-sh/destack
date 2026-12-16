@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { Prose } from "./prose.tsx";
 import "./prose.css";
@@ -22,7 +21,6 @@ const NOTES = `<p>Sync runs over your space's own database.<sup><a href="#fn-1" 
 export const proseArticle = defineScenario({
     of: Prose,
     name: "article",
-    description: t`An article with headings, a list, a quotation, code and a table.`,
     render: () => <Prose innerHTML={ARTICLE} />,
 });
 
@@ -30,6 +28,5 @@ export const proseArticle = defineScenario({
 export const proseNotes = defineScenario({
     of: Prose,
     name: "notes",
-    description: t`A paragraph with a footnote and a warning alert.`,
     render: () => <Prose innerHTML={NOTES} />,
 });

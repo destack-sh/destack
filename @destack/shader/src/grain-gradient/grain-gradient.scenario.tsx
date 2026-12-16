@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import * as style from "@destack/style";
 
@@ -13,7 +12,6 @@ const styles = style.create({
 export const grainGradientDefault = defineScenario({
     of: GrainGradient,
     name: "default",
-    description: t`Grain gradient in the default look.`,
     render: (properties) => <GrainGradient {...properties} xstyle={styles.canvas} />,
 });
 
@@ -21,7 +19,6 @@ export const grainGradientDefault = defineScenario({
 export const grainGradientWave = defineScenario({
     of: GrainGradient,
     name: "wave",
-    description: t`Grain gradient in the wave look.`,
     render: (properties) => <GrainGradient {...properties} xstyle={styles.canvas} />,
     when: [
         {
@@ -44,7 +41,6 @@ export const grainGradientWave = defineScenario({
 export const grainGradientDots = defineScenario({
     of: GrainGradient,
     name: "dots",
-    description: t`Grain gradient in the dots look.`,
     render: (properties) => <GrainGradient {...properties} xstyle={styles.canvas} />,
     when: [
         {
@@ -68,7 +64,6 @@ export const grainGradientDots = defineScenario({
 export const grainGradientTruchet = defineScenario({
     of: GrainGradient,
     name: "truchet",
-    description: t`Grain gradient in the truchet look.`,
     render: (properties) => <GrainGradient {...properties} xstyle={styles.canvas} />,
     when: [
         {
@@ -91,7 +86,6 @@ export const grainGradientTruchet = defineScenario({
 export const grainGradientRipple = defineScenario({
     of: GrainGradient,
     name: "ripple",
-    description: t`Grain gradient in the ripple look.`,
     render: (properties) => <GrainGradient {...properties} xstyle={styles.canvas} />,
     when: [
         {
@@ -114,7 +108,6 @@ export const grainGradientRipple = defineScenario({
 export const grainGradientBlob = defineScenario({
     of: GrainGradient,
     name: "blob",
-    description: t`Grain gradient in the blob look.`,
     render: (properties) => <GrainGradient {...properties} xstyle={styles.canvas} />,
     when: [
         {

@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { Stack } from "../stack/index.ts";
 import { Kbd, KbdGroup, KbdShortcut } from "./kbd.tsx";
@@ -7,7 +6,6 @@ import { Kbd, KbdGroup, KbdShortcut } from "./kbd.tsx";
 export const kbdCommandShortcut = defineScenario({
     of: Kbd,
     name: "commandShortcut",
-    description: t`The shortcut that opens the command menu.`,
     render: () => (
         <p>
             Open the command menu with{" "}
@@ -23,7 +21,6 @@ export const kbdCommandShortcut = defineScenario({
 export const kbdNoteShortcuts = defineScenario({
     of: KbdShortcut,
     name: "noteShortcuts",
-    description: t`The shortcuts of a note's actions, one per row, labelled for the viewer's platform.`,
     render: () => (
         <Stack space="2">
             <p>

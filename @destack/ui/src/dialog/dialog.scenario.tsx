@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario, type PropertiesOf } from "@destack/scenario";
 import { type JSX, omit } from "@destack/view";
 import { Button } from "../button/index.ts";
@@ -23,7 +22,6 @@ const dialog = { role: "dialog", name: "Rename note" };
 export const dialogDefault = defineScenario({
     of: Dialog,
     name: "default",
-    description: t`A dialog that renames a note from a form.`,
     render: (properties) => <RenameDialog {...properties} />,
 });
 
@@ -31,7 +29,6 @@ export const dialogDefault = defineScenario({
 export const dialogContentDefault = defineScenario({
     of: DialogContent,
     name: "default",
-    description: t`The rename dialog open over the page.`,
     render: (properties) => <RenameDialog defaultOpen content={properties} />,
 });
 
@@ -78,7 +75,6 @@ export const dialogOpenAndEscape = defineScenario({
     of: Dialog,
     interaction: viewInteraction,
     name: "openAndEscape",
-    description: t`Open a dialog from its trigger, dismiss it with Escape and focus the trigger again.`,
     from: dialogDefault,
     parameters: {},
     when: [

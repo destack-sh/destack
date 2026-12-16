@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import * as style from "@destack/style";
 
@@ -13,7 +12,6 @@ const styles = style.create({
 export const staticRadialGradientDefault = defineScenario({
     of: StaticRadialGradient,
     name: "default",
-    description: t`Static radial gradient in the default look.`,
     render: (properties) => <StaticRadialGradient {...properties} xstyle={styles.canvas} />,
 });
 
@@ -21,7 +19,6 @@ export const staticRadialGradientDefault = defineScenario({
 export const staticRadialGradientCrossSection = defineScenario({
     of: StaticRadialGradient,
     name: "crossSection",
-    description: t`Static radial gradient in the cross section look.`,
     render: (properties) => <StaticRadialGradient {...properties} xstyle={styles.canvas} />,
     when: [
         {
@@ -50,7 +47,6 @@ export const staticRadialGradientCrossSection = defineScenario({
 export const staticRadialGradientRadial = defineScenario({
     of: StaticRadialGradient,
     name: "radial",
-    description: t`Static radial gradient in the radial look.`,
     render: (properties) => <StaticRadialGradient {...properties} xstyle={styles.canvas} />,
     when: [
         {
@@ -79,7 +75,6 @@ export const staticRadialGradientRadial = defineScenario({
 export const staticRadialGradientLoFi = defineScenario({
     of: StaticRadialGradient,
     name: "loFi",
-    description: t`Static radial gradient in the lo fi look.`,
     render: (properties) => <StaticRadialGradient {...properties} xstyle={styles.canvas} />,
     when: [
         {

@@ -26,7 +26,6 @@ const VIEWS: readonly ObjectView[] = [
 export const objectViewTabs = defineScenario({
     of: ObjectViewTabs,
     name: "tabs",
-    description: t`The views of tasks as tabs, the active ones shown.`,
     render: () => {
         const [view, setView] = createSignal("active");
 
@@ -39,7 +38,6 @@ export const objectViewTabsPick = defineScenario({
     of: ObjectViewTabs,
     interaction: viewInteraction,
     name: "pick",
-    description: t`Pick another view by its tab.`,
     from: objectViewTabs,
     parameters: {},
     when: [
@@ -54,7 +52,6 @@ export const objectViewTabsPick = defineScenario({
 export const objectViewPicker = defineScenario({
     of: ObjectViewPicker,
     name: "picker",
-    description: t`The views of tasks as a picker, for a section's heading.`,
     render: () => {
         const [view, setView] = createSignal("mine");
 

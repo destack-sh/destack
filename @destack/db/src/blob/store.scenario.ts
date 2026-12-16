@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { databaseInteraction } from "../scenario/interaction.ts";
 import { BlobStore } from "./store.ts";
@@ -8,7 +7,6 @@ export const store = defineScenario({
     of: BlobStore,
     interaction: databaseInteraction,
     name: "store",
-    description: t`Store blobs the size of build modules and fetch them back.`,
     parameters: { bytes: 65_536, times: 100, warmup: 1, batch: 16, batches: 20 },
     when: [
         {

@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import * as style from "@destack/style";
 
@@ -13,7 +12,6 @@ const styles = style.create({
 export const staticMeshGradientDefault = defineScenario({
     of: StaticMeshGradient,
     name: "default",
-    description: t`Static mesh gradient in the default look.`,
     render: (properties) => <StaticMeshGradient {...properties} xstyle={styles.canvas} />,
 });
 
@@ -21,7 +19,6 @@ export const staticMeshGradientDefault = defineScenario({
 export const staticMeshGradientSea = defineScenario({
     of: StaticMeshGradient,
     name: "sea",
-    description: t`Static mesh gradient in the sea look.`,
     render: (properties) => <StaticMeshGradient {...properties} xstyle={styles.canvas} />,
     when: [
         {
@@ -46,7 +43,6 @@ export const staticMeshGradientSea = defineScenario({
 export const staticMeshGradientSixties = defineScenario({
     of: StaticMeshGradient,
     name: "sixties",
-    description: t`Static mesh gradient in the sixties look.`,
     render: (properties) => <StaticMeshGradient {...properties} xstyle={styles.canvas} />,
     when: [
         {
@@ -71,7 +67,6 @@ export const staticMeshGradientSixties = defineScenario({
 export const staticMeshGradientSunset = defineScenario({
     of: StaticMeshGradient,
     name: "sunset",
-    description: t`Static mesh gradient in the sunset look.`,
     render: (properties) => <StaticMeshGradient {...properties} xstyle={styles.canvas} />,
     when: [
         {

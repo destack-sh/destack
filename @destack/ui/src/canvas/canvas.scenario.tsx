@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { present } from "@destack/schema";
 import { defineScenario } from "@destack/scenario";
 import { createSignal, type JSX } from "@destack/view";
@@ -263,7 +262,6 @@ export const canvasPlan = defineScenario({
     of: Canvas,
     interaction: viewInteraction,
     name: "plan",
-    description: t`A release plan of steps, a decision and a note, drawn on a canvas.`,
     layout: "fullscreen",
     render: () => <Plan />,
     then: [
@@ -283,7 +281,6 @@ export const canvasDraw = defineScenario({
     of: Canvas,
     interaction: viewInteraction,
     name: "draw",
-    description: t`A person draws a box, names it, pins a note and joins them with an arrow.`,
     layout: "fullscreen",
     render: () => <Plan />,
     when: [
@@ -318,7 +315,6 @@ export const canvasDuplicate = defineScenario({
     of: Canvas,
     interaction: viewInteraction,
     name: "duplicate",
-    description: t`A person copies the decision, brings the copy forward, nudges it and leaves it.`,
     layout: "fullscreen",
     render: () => <Plan />,
     when: [

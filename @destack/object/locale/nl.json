@@ -20,20 +20,10 @@
             "locations": ["src/link/link.ts"],
             "translation": "Gedupliceerd door"
         },
-        "123pggizd1wde": {
-            "source": "Create notebooks through a person's client, waiting for the prediction or the confirmation, and read them back.",
-            "locations": ["src/device/replica.scenario.ts"],
-            "translation": "Notitieboeken maken via de client van een persoon, wachten op de voorspelling of de bevestiging en ze teruglezen."
-        },
         "12uv65jbnzmgm": {
             "source": [".input {$count :number}", ".match $count", "one {{proof}}", "* {{proofs}}"],
             "locations": ["src/access/proof.ts"],
             "translation": ".input {$count :number} .match $count one {{bewijs}} * {{bewijzen}}"
-        },
-        "133esmfmecbsm": {
-            "source": "Build a text of about a million characters, take a snapshot, make two hundred edits, then restore it back and forth and read the changes as suggestions.",
-            "locations": ["src/sequence/rope.scenario.ts"],
-            "translation": "Een tekst van ongeveer een miljoen tekens opbouwen, een momentopname maken, tweehonderd bewerkingen doen, hem dan heen en terug herstellen en de wijzigingen als suggesties lezen."
         },
         "13aupf0le6nk4": {
             "source": "is between",
@@ -87,11 +77,6 @@
             "source": "revoked access to {$objects}",
             "locations": ["src/method/message.ts"],
             "translation": "heeft de toegang tot {$objects} ingetrokken"
-        },
-        "1a4hxmnm96zw7": {
-            "source": "Merge the edits two and then twenty parties made concurrently on one base.",
-            "locations": ["src/sequence/rope.scenario.ts"],
-            "translation": "De bewerkingen samenvoegen die twee en daarna twintig deelnemers tegelijk op één basis maakten."
         },
         "1a8dw9r5eoypi": {
             "source": "{$action}?",
@@ -334,11 +319,6 @@
             "locations": ["src/method/message.ts"],
             "translation": "{$objects} kon niet worden hersteld"
         },
-        "1s0dyozi6une1": {
-            "source": "Create issues as one person, then list, update and read them across two people.",
-            "locations": ["src/object/object.scenario.ts"],
-            "translation": "Maak meldingen aan als één persoon, en lijst, werk bij en lees ze vervolgens met twee personen."
-        },
         "1s56a5qaj35z": {
             "source": "Confirm",
             "context": "action",
@@ -449,16 +429,6 @@
             "locations": ["src/access/relationship.ts"],
             "translation": "Verversen"
         },
-        "1zfiaqpm1z0y1": {
-            "source": "Rename teams' keys and get the teams by their former keys, each verb within its statements.",
-            "locations": ["src/object/former.scenario.ts"],
-            "translation": "De sleutels van teams hernoemen en de teams ophalen via hun vorige sleutels, elk werkwoord binnen zijn statements."
-        },
-        "20p5zjts0vbyx": {
-            "source": "Archive issues, list them from the archive and unarchive them, each verb within its statements.",
-            "locations": ["src/trait/archivable.scenario.ts"],
-            "translation": "Issues archiveren, ze uit het archief opsommen en ze uit het archief halen, elk werkwoord binnen zijn statements."
-        },
         "20rpj9gpp2dhq": {
             "source": "Part of",
             "context": "option",
@@ -514,11 +484,6 @@
             "locations": ["src/method/message.ts"],
             "translation": "Toegang tot {$objects} kon niet worden verleend"
         },
-        "24lw5mp9n2yom": {
-            "source": "Follow a person's hundred notebooks through their client until the first result.",
-            "locations": ["src/device/replica.scenario.ts"],
-            "translation": "De honderd notitieboeken van een persoon via de client volgen tot het eerste resultaat."
-        },
         "24oad87v39soc": {
             "source": "Verify",
             "context": "action",
@@ -555,11 +520,6 @@
             "context": "action",
             "locations": ["src/claim/method.ts"],
             "translation": "Eigenaar lezen"
-        },
-        "27okz3hmkvh5x": {
-            "source": "Create issues numbered across the space and move them to another team, each verb within its statements.",
-            "locations": ["src/trait/numbered.scenario.ts"],
-            "translation": "Issues genummerd over de hele space aanmaken en naar een ander team verplaatsen, elk werkwoord binnen zijn statements."
         },
         "27ums1eockki": {
             "source": [".input {$count :number}", ".match $count", "one {{role}}", "* {{roles}}"],
@@ -613,11 +573,6 @@
             "source": "reverted {$objects}",
             "locations": ["src/method/message.ts"],
             "translation": "heeft {$objects} teruggedraaid"
-        },
-        "2cwwbli43w6jl": {
-            "source": "Build a text of about fifty thousand characters with marks and paragraphs, then type, delete, mark, unmark, insert and change nodes, and read spans in it.",
-            "locations": ["src/sequence/rope.scenario.ts"],
-            "translation": "Een tekst van ongeveer vijftigduizend tekens met markeringen en alinea's opbouwen, en daarin typen, verwijderen, markeren, markeringen weghalen, knooppunten invoegen en wijzigen en stukken lezen."
         },
         "2dit6h3pqptcx": {
             "source": "Access to {$objects} granted",
@@ -814,11 +769,6 @@
             "locations": ["src/method/message.ts"],
             "translation": "{$objects} maken?"
         },
-        "2raw447u08nlr": {
-            "source": "Type a word inside each page's earlier sentence, each edit within its statements.",
-            "locations": ["src/text/text.scenario.ts"],
-            "translation": "Een woord typen in de eerdere zin van elke pagina, elke bewerking binnen haar statements."
-        },
         "2rjsiu4yklogm": {
             "source": "Bind",
             "context": "action",
@@ -829,11 +779,6 @@
             "source": "“{$action}” did not work",
             "locations": ["src/method/message.ts"],
             "translation": "‘{$action}’ is niet gelukt"
-        },
-        "2symgnk1fly1g": {
-            "source": "Build a text of about a million characters with marks and paragraphs, then type, delete, mark, unmark, insert and change nodes, and read spans in it.",
-            "locations": ["src/sequence/rope.scenario.ts"],
-            "translation": "Een tekst van ongeveer een miljoen tekens met markeringen en alinea's opbouwen, en daarin typen, verwijderen, markeren, markeringen weghalen, knooppunten invoegen en wijzigen en stukken lezen."
         },
         "2txwhno2pduki": {
             "source": "Move {$objects} to trash?",
@@ -855,11 +800,6 @@
             "context": "label",
             "locations": ["src/link/link.ts"],
             "translation": "soort"
-        },
-        "2v5y2fv2i78or": {
-            "source": "Append, prepend, insert at random places and delete characters one change at a time.",
-            "locations": ["src/sequence/rope.scenario.ts"],
-            "translation": "Tekens achteraan en vooraan toevoegen, op willekeurige plekken invoegen en verwijderen, één wijziging tegelijk."
         },
         "2xnst6zffxit": {
             "source": "Remove tag",
@@ -964,11 +904,6 @@
             "source": "Duplicate {$objects}?",
             "locations": ["src/method/message.ts"],
             "translation": "{$objects} dupliceren?"
-        },
-        "386e8a40bouoq": {
-            "source": "Create, get, list, update, nest and delete notebooks as one person, each verb within its statements.",
-            "locations": ["src/object/object.scenario.ts"],
-            "translation": "Notitieboeken maken, ophalen, opsommen, bijwerken, nesten en verwijderen als één persoon, elk werkwoord binnen zijn statements."
         },
         "389xjohxj5tct": {
             "source": "Replaced by",
@@ -1163,11 +1098,6 @@
             "source": "does not contain",
             "locations": ["src/filter/comparison.ts"],
             "translation": "bevat niet"
-        },
-        "3s3ah96wgo11k": {
-            "source": "Type a sentence into empty pages, each edit within its statements.",
-            "locations": ["src/text/text.scenario.ts"],
-            "translation": "Een zin typen in lege pagina's, elke bewerking binnen haar statements."
         },
         "3sny7y855hi14": {
             "source": "deleted {$objects} for good",
@@ -1388,11 +1318,6 @@
             "context": "option",
             "locations": ["src/dictionary/term.ts"],
             "translation": "Voorgesteld"
-        },
-        "nn7viowme4u": {
-            "source": "Delete each page's quick, keeping the word another person typed inside it, each edit within its statements.",
-            "locations": ["src/text/text.scenario.ts"],
-            "translation": "Het ‘quick’ van elke pagina verwijderen en het woord behouden dat een andere persoon erin typte, elke bewerking binnen haar statements."
         },
         "no4oz3ygmnbe": {
             "source": [".input {$count :number}", ".match $count", "one {{link}}", "* {{links}}"],

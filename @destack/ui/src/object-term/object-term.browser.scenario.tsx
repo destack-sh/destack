@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { For, type JSX, Show, useClient, useQuery } from "@destack/view";
 import { viewInteraction } from "@destack/view/scenario";
@@ -11,7 +10,6 @@ export const objectTermIncident = defineScenario({
     of: wiki,
     interaction: viewInteraction,
     name: "incident",
-    description: t`A note's term: its definition, status, aliases and matches.`,
     parameters: {},
     render: () => <Terms />,
     when: WIKI_CALLS,

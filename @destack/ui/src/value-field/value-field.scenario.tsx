@@ -43,7 +43,6 @@ const PEOPLE = ["Ada", "Grace", "Barbara"].map((name) => ({ value: name, title: 
 export const valueFieldKinds = defineScenario({
     of: ValueInput,
     name: "kinds",
-    description: t`The input of each kind of value, with what it gives.`,
     layout: "padded",
     render: (properties) => {
         // keep what the inputs give
@@ -177,7 +176,6 @@ const SHAPE = {
 export const valueFieldStructure = defineScenario({
     of: ValueInput,
     name: "structure",
-    description: t`The inputs of a shape's position and form, beside how they read.`,
     layout: "padded",
     render: (properties) => {
         // keep what the inputs give
@@ -224,7 +222,6 @@ export const valueFieldStructureKind = defineScenario({
     of: ValueInput,
     interaction: viewInteraction,
     name: "structureKind",
-    description: t`Turn a shape's box into an arrow, which asks for its end.`,
     from: valueFieldStructure,
     parameters: {},
     when: [{ click: { role: "radio", name: "Arrow" } }],
@@ -235,7 +232,6 @@ export const valueFieldStructureKind = defineScenario({
 export const valueFieldPaints = defineScenario({
     of: ValueField,
     name: "paints",
-    description: t`The inputs of a card's paints, from a color to its fill's layers.`,
     layout: "padded",
     render: (properties) => {
         // keep what the inputs give
@@ -314,7 +310,6 @@ export const valueFieldPaints = defineScenario({
 export const valueFieldPlan = defineScenario({
     of: ValueField,
     name: "plan",
-    description: t`The inputs of a project's plan, with what they give.`,
     layout: "padded",
     render: (properties) => {
         // keep what the inputs give, starting from a December launch

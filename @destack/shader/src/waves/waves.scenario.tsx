@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import * as style from "@destack/style";
 
@@ -13,7 +12,6 @@ const styles = style.create({
 export const wavesDefault = defineScenario({
     of: Waves,
     name: "default",
-    description: t`Waves in the default look.`,
     render: (properties) => <Waves {...properties} xstyle={styles.canvas} />,
 });
 
@@ -21,7 +19,6 @@ export const wavesDefault = defineScenario({
 export const wavesGroovy = defineScenario({
     of: Waves,
     name: "groovy",
-    description: t`Waves in the groovy look.`,
     render: (properties) => <Waves {...properties} xstyle={styles.canvas} />,
     when: [
         {
@@ -45,7 +42,6 @@ export const wavesGroovy = defineScenario({
 export const wavesTangledUp = defineScenario({
     of: Waves,
     name: "tangledUp",
-    description: t`Waves in the tangled up look.`,
     render: (properties) => <Waves {...properties} xstyle={styles.canvas} />,
     when: [
         {
@@ -69,7 +65,6 @@ export const wavesTangledUp = defineScenario({
 export const wavesRideTheWave = defineScenario({
     of: Waves,
     name: "rideTheWave",
-    description: t`Waves in the ride the wave look.`,
     render: (properties) => <Waves {...properties} xstyle={styles.canvas} />,
     when: [
         {

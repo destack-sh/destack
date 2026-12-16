@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { createSignal, For } from "@destack/view";
 import { SearchField } from "./search-field.tsx";
@@ -10,7 +9,6 @@ const NOTEBOOKS = ["Trips", "Work", "Recipes", "Garden"];
 export const searchFieldNotebooks = defineScenario({
     of: SearchField,
     name: "notebooks",
-    description: t`A list narrowed by what a person types.`,
     render: (properties) => {
         const [text, setText] = createSignal("");
         const found = () =>

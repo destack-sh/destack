@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import * as style from "@destack/style";
 import { color, space, stroke } from "@destack/theme/tokens.stylex";
 import { text } from "@destack/theme/text";
@@ -63,7 +62,6 @@ const LINES = Array.from({ length: 10_000 }, (_, index) => ({
 export const virtualListLog = defineScenario({
     of: VirtualList,
     name: "log",
-    description: t`A log of ten thousand lines of two heights, only the ones in view in the document.`,
     render: (properties) => (
         <VirtualList
             gap={properties.gap ?? 0}
@@ -94,7 +92,6 @@ export const virtualListLog = defineScenario({
 export const virtualListDays = defineScenario({
     of: VirtualList,
     name: "days",
-    description: t`A thousand days side by side, scrolled along the inline axis.`,
     render: () => (
         <VirtualList orientation="horizontal" xstyle={styles.strip}>
             <VirtualListItems each={LINES.slice(0, 1000)} estimateSize={() => 96}>
@@ -108,7 +105,6 @@ export const virtualListDays = defineScenario({
 export const virtualListGrid = defineScenario({
     of: VirtualList,
     name: "grid",
-    description: t`Ten thousand cells in four lanes with a gap.`,
     render: () => (
         <VirtualList lanes={4} gap={4} xstyle={styles.list}>
             <VirtualListItems each={LINES} estimateSize={() => 40}>

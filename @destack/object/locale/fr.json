@@ -20,20 +20,10 @@
             "locations": ["src/link/link.ts"],
             "translation": "Dupliqué par"
         },
-        "123pggizd1wde": {
-            "source": "Create notebooks through a person's client, waiting for the prediction or the confirmation, and read them back.",
-            "locations": ["src/device/replica.scenario.ts"],
-            "translation": "Créer des carnets via le client d'une personne, attendre la prédiction ou la confirmation, puis les relire."
-        },
         "12uv65jbnzmgm": {
             "source": [".input {$count :number}", ".match $count", "one {{proof}}", "* {{proofs}}"],
             "locations": ["src/access/proof.ts"],
             "translation": ".input {$count :number} .match $count one {{preuve}} * {{preuves}}"
-        },
-        "133esmfmecbsm": {
-            "source": "Build a text of about a million characters, take a snapshot, make two hundred edits, then restore it back and forth and read the changes as suggestions.",
-            "locations": ["src/sequence/rope.scenario.ts"],
-            "translation": "Construire un texte d’environ un million de caractères, prendre un instantané, faire deux cents modifications, puis le restaurer dans les deux sens et lire les changements comme suggestions."
         },
         "13aupf0le6nk4": {
             "source": "is between",
@@ -87,11 +77,6 @@
             "source": "revoked access to {$objects}",
             "locations": ["src/method/message.ts"],
             "translation": "a révoqué l’accès à {$objects}"
-        },
-        "1a4hxmnm96zw7": {
-            "source": "Merge the edits two and then twenty parties made concurrently on one base.",
-            "locations": ["src/sequence/rope.scenario.ts"],
-            "translation": "Fusionner les modifications que deux puis vingt participants ont faites simultanément sur une même base."
         },
         "1a8dw9r5eoypi": {
             "source": "{$action}?",
@@ -334,11 +319,6 @@
             "locations": ["src/method/message.ts"],
             "translation": "Impossible de restaurer {$objects}"
         },
-        "1s0dyozi6une1": {
-            "source": "Create issues as one person, then list, update and read them across two people.",
-            "locations": ["src/object/object.scenario.ts"],
-            "translation": "Créez des tickets en tant qu'une personne, puis listez-les, mettez-les à jour et lisez-les à deux."
-        },
         "1s56a5qaj35z": {
             "source": "Confirm",
             "context": "action",
@@ -449,16 +429,6 @@
             "locations": ["src/access/relationship.ts"],
             "translation": "Actualiser"
         },
-        "1zfiaqpm1z0y1": {
-            "source": "Rename teams' keys and get the teams by their former keys, each verb within its statements.",
-            "locations": ["src/object/former.scenario.ts"],
-            "translation": "Renommer les clés des équipes et obtenir les équipes par leurs anciennes clés, chaque verbe dans ses instructions."
-        },
-        "20p5zjts0vbyx": {
-            "source": "Archive issues, list them from the archive and unarchive them, each verb within its statements.",
-            "locations": ["src/trait/archivable.scenario.ts"],
-            "translation": "Archiver des tickets, les lister depuis l'archive et les désarchiver, chaque verbe dans ses instructions."
-        },
         "20rpj9gpp2dhq": {
             "source": "Part of",
             "context": "option",
@@ -514,11 +484,6 @@
             "locations": ["src/method/message.ts"],
             "translation": "Impossible d’accorder l’accès à {$objects}"
         },
-        "24lw5mp9n2yom": {
-            "source": "Follow a person's hundred notebooks through their client until the first result.",
-            "locations": ["src/device/replica.scenario.ts"],
-            "translation": "Suivre les cent carnets d'une personne via son client jusqu'au premier résultat."
-        },
         "24oad87v39soc": {
             "source": "Verify",
             "context": "action",
@@ -555,11 +520,6 @@
             "context": "action",
             "locations": ["src/claim/method.ts"],
             "translation": "Lire le propriétaire"
-        },
-        "27okz3hmkvh5x": {
-            "source": "Create issues numbered across the space and move them to another team, each verb within its statements.",
-            "locations": ["src/trait/numbered.scenario.ts"],
-            "translation": "Créer des tickets numérotés dans tout l'espace et les déplacer vers une autre équipe, chaque verbe dans ses instructions."
         },
         "27ums1eockki": {
             "source": [".input {$count :number}", ".match $count", "one {{role}}", "* {{roles}}"],
@@ -613,11 +573,6 @@
             "source": "reverted {$objects}",
             "locations": ["src/method/message.ts"],
             "translation": "a rétabli {$objects}"
-        },
-        "2cwwbli43w6jl": {
-            "source": "Build a text of about fifty thousand characters with marks and paragraphs, then type, delete, mark, unmark, insert and change nodes, and read spans in it.",
-            "locations": ["src/sequence/rope.scenario.ts"],
-            "translation": "Construire un texte d'environ cinquante mille caractères avec marques et paragraphes, puis y taper, supprimer, marquer, démarquer, insérer et modifier des nœuds, et lire des portions."
         },
         "2dit6h3pqptcx": {
             "source": "Access to {$objects} granted",
@@ -814,11 +769,6 @@
             "locations": ["src/method/message.ts"],
             "translation": "Créer {$objects} ?"
         },
-        "2raw447u08nlr": {
-            "source": "Type a word inside each page's earlier sentence, each edit within its statements.",
-            "locations": ["src/text/text.scenario.ts"],
-            "translation": "Taper un mot dans la phrase précédente de chaque page, chaque modification dans ses instructions."
-        },
         "2rjsiu4yklogm": {
             "source": "Bind",
             "context": "action",
@@ -829,11 +779,6 @@
             "source": "“{$action}” did not work",
             "locations": ["src/method/message.ts"],
             "translation": "« {$action} » n’a pas fonctionné"
-        },
-        "2symgnk1fly1g": {
-            "source": "Build a text of about a million characters with marks and paragraphs, then type, delete, mark, unmark, insert and change nodes, and read spans in it.",
-            "locations": ["src/sequence/rope.scenario.ts"],
-            "translation": "Construire un texte d'environ un million de caractères avec marques et paragraphes, puis y taper, supprimer, marquer, démarquer, insérer et modifier des nœuds, et lire des portions."
         },
         "2txwhno2pduki": {
             "source": "Move {$objects} to trash?",
@@ -855,11 +800,6 @@
             "context": "label",
             "locations": ["src/link/link.ts"],
             "translation": "type"
-        },
-        "2v5y2fv2i78or": {
-            "source": "Append, prepend, insert at random places and delete characters one change at a time.",
-            "locations": ["src/sequence/rope.scenario.ts"],
-            "translation": "Ajouter à la fin, au début, insérer à des endroits aléatoires et supprimer des caractères, une modification à la fois."
         },
         "2xnst6zffxit": {
             "source": "Remove tag",
@@ -964,11 +904,6 @@
             "source": "Duplicate {$objects}?",
             "locations": ["src/method/message.ts"],
             "translation": "Dupliquer {$objects} ?"
-        },
-        "386e8a40bouoq": {
-            "source": "Create, get, list, update, nest and delete notebooks as one person, each verb within its statements.",
-            "locations": ["src/object/object.scenario.ts"],
-            "translation": "Créer, obtenir, lister, mettre à jour, imbriquer et supprimer des carnets en tant que personne, chaque verbe dans ses instructions."
         },
         "389xjohxj5tct": {
             "source": "Replaced by",
@@ -1163,11 +1098,6 @@
             "source": "does not contain",
             "locations": ["src/filter/comparison.ts"],
             "translation": "ne contient pas"
-        },
-        "3s3ah96wgo11k": {
-            "source": "Type a sentence into empty pages, each edit within its statements.",
-            "locations": ["src/text/text.scenario.ts"],
-            "translation": "Taper une phrase dans des pages vides, chaque modification dans ses instructions."
         },
         "3sny7y855hi14": {
             "source": "deleted {$objects} for good",
@@ -1388,11 +1318,6 @@
             "context": "option",
             "locations": ["src/dictionary/term.ts"],
             "translation": "Proposé"
-        },
-        "nn7viowme4u": {
-            "source": "Delete each page's quick, keeping the word another person typed inside it, each edit within its statements.",
-            "locations": ["src/text/text.scenario.ts"],
-            "translation": "Supprimer le « quick » de chaque page en gardant le mot qu'une autre personne y a tapé, chaque modification dans ses instructions."
         },
         "no4oz3ygmnbe": {
             "source": [".input {$count :number}", ".match $count", "one {{link}}", "* {{links}}"],

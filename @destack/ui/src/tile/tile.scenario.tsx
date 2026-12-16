@@ -1,5 +1,4 @@
 import { COLOR_ICON_SKIES } from "@destack/icon";
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { Cluster } from "../cluster/index.ts";
 import { Icon } from "../icon/index.ts";
@@ -9,7 +8,6 @@ import { Tile, TileMedia, TileSky, TileTitle } from "./tile.tsx";
 export const tileApps = defineScenario({
     of: Tile,
     name: "apps",
-    description: t`A space's apps as tiles, one with a title longer than its tile.`,
     render: () => (
         <Cluster space="2" align="start">
             <Tile href="#tasks">
@@ -33,7 +31,6 @@ export const tileApps = defineScenario({
 export const tileSkies = defineScenario({
     of: Tile,
     name: "skies",
-    description: t`A space's apps as tiles with their colour icons, each on its own sky.`,
     render: () => (
         <Cluster space="2" align="start">
             <Tile href="#tasks">

@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { createSignal, type JSX, type SettingTarget, type SettingTargetKind } from "@destack/view";
 import { viewInteraction } from "@destack/view/scenario";
@@ -10,7 +9,6 @@ import { SettingTargetMenu } from "./setting-target.tsx";
 export const settingTargetMenuDefault = defineScenario({
     of: SettingTargetMenu,
     name: "default",
-    description: t`A person's appearance applying everywhere, with the menu that moves it.`,
     layout: "padded",
     render: () => <AppearanceRow />,
 });
@@ -20,7 +18,6 @@ export const settingTargetMenuMove = defineScenario({
     of: SettingTargetMenu,
     interaction: viewInteraction,
     name: "move",
-    description: t`Move a person's appearance to this device.`,
     from: settingTargetMenuDefault,
     parameters: {},
     when: [

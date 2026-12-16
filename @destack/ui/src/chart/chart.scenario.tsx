@@ -1,5 +1,4 @@
 import * as style from "@destack/style";
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { text } from "@destack/theme/text";
 import { color, space, swatch, weight, width } from "@destack/theme/tokens.stylex";
@@ -66,7 +65,6 @@ const MONTHS = { scale: () => scalePoint().padding(0.4) };
 export const chartLine = defineScenario({
     of: Chart,
     name: "line",
-    description: t`A line per notebook of the notes written each month, with a tooltip and a legend.`,
     layout: "padded",
     render: () => (
         <Chart
@@ -96,7 +94,6 @@ export const chartLine = defineScenario({
 export const chartArea = defineScenario({
     of: Chart,
     name: "area",
-    description: t`The notes written each month in the work notebook as a filled area.`,
     layout: "padded",
     render: () => (
         <Chart
@@ -122,7 +119,6 @@ export const chartArea = defineScenario({
 export const chartBar = defineScenario({
     of: Chart,
     name: "bar",
-    description: t`A bar per notebook of the notes in it.`,
     layout: "padded",
     render: (properties) => (
         <Chart
@@ -152,7 +148,6 @@ export const chartBar = defineScenario({
 export const chartScatter = defineScenario({
     of: Chart,
     name: "scatter",
-    description: t`A dot per note of its length against its edits.`,
     layout: "padded",
     render: () => (
         <Chart
@@ -174,7 +169,6 @@ export const chartScatter = defineScenario({
 export const chartPie = defineScenario({
     of: Chart,
     name: "pie",
-    description: t`A donut of the share of notes in each notebook.`,
     layout: "padded",
     render: () => (
         <Chart
@@ -246,7 +240,6 @@ const card = style.create({
 export const chartCard = defineScenario({
     of: Chart,
     name: "card",
-    description: t`A card of the notes written this month: the figure, its change and the months before.`,
     render: () => (
         <Card xstyle={card.card}>
             <CardHeader>
@@ -288,7 +281,6 @@ export const chartCard = defineScenario({
 export const chartStackedBar = defineScenario({
     of: Chart,
     name: "stackedBar",
-    description: t`The notes written each month, stacked by notebook, with a legend.`,
     layout: "padded",
     render: () => (
         <Chart
@@ -322,7 +314,6 @@ const TOTAL = NOTEBOOKS.reduce((sum, notebook) => sum + notebook.notes, 0);
 export const chartDonutTotal = defineScenario({
     of: Chart,
     name: "donutTotal",
-    description: t`A donut of the share of each notebook, its total of notes in the middle.`,
     render: () => (
         <div {...style.attrs(card.donut)}>
             <Chart
@@ -360,7 +351,6 @@ export const chartMoveBetweenPoints = defineScenario({
     of: Chart,
     interaction: viewInteraction,
     name: "moveBetweenPoints",
-    description: t`Focus a chart to focus its first point, then move to the next point and back with the arrow keys, each announced in a status.`,
     from: chartBar,
     parameters: {},
     when: [
@@ -389,7 +379,6 @@ const READINGS = Array.from({ length: 10_000 }, (_, at) => ({
 export const chartCanvas = defineScenario({
     of: Chart,
     name: "canvas",
-    description: t`Ten thousand readings drawn as dots on a canvas, as large datasets draw.`,
     layout: "padded",
     render: () => (
         <Chart

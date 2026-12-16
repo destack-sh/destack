@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { user } from "@destack/account/object";
 import { defineScenario } from "@destack/scenario";
 import { machineInteraction } from "./interaction.ts";
@@ -9,7 +8,6 @@ export const join = defineScenario({
     of: user,
     interaction: machineInteraction,
     name: "join",
-    description: t`Join a member on their first device.`,
 
     from: home,
     parameters: {},
@@ -25,7 +23,6 @@ export const signIn = defineScenario({
     of: user,
     interaction: machineInteraction,
     name: "signIn",
-    description: t`Sign the owner in three times.`,
 
     from: home,
     parameters: { signIns: 3 },

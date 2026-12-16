@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import * as style from "@destack/style";
 
@@ -13,7 +12,6 @@ const styles = style.create({
 export const dotGridDefault = defineScenario({
     of: DotGrid,
     name: "default",
-    description: t`Dot grid in the default look.`,
     render: (properties) => <DotGrid {...properties} xstyle={styles.canvas} />,
 });
 
@@ -21,7 +19,6 @@ export const dotGridDefault = defineScenario({
 export const dotGridTriangles = defineScenario({
     of: DotGrid,
     name: "triangles",
-    description: t`Dot grid in the triangles look.`,
     render: (properties) => <DotGrid {...properties} xstyle={styles.canvas} />,
     when: [
         {
@@ -45,7 +42,6 @@ export const dotGridTriangles = defineScenario({
 export const dotGridTreeLine = defineScenario({
     of: DotGrid,
     name: "treeLine",
-    description: t`Dot grid in the tree line look.`,
     render: (properties) => <DotGrid {...properties} xstyle={styles.canvas} />,
     when: [
         {
@@ -69,7 +65,6 @@ export const dotGridTreeLine = defineScenario({
 export const dotGridWallpaper = defineScenario({
     of: DotGrid,
     name: "wallpaper",
-    description: t`Dot grid in the wallpaper look.`,
     render: (properties) => <DotGrid {...properties} xstyle={styles.canvas} />,
     when: [
         {

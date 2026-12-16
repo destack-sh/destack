@@ -54,7 +54,6 @@ export const frameNotes = defineScenario({
     of: notes,
     interaction: viewInteraction,
     name: "notes",
-    description: t`A frame outside a shell, its start panel beside its screen, the inspector folded while nothing is inspected.`,
     layout: "fullscreen",
     render: () => <ViewContent view={notes} />,
     then: [

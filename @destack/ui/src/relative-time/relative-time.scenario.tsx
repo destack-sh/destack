@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { For, useEnvironment } from "@destack/view";
 import { Stack } from "../stack/index.ts";
@@ -14,7 +13,6 @@ const MOMENTS = [0, -4, -90, -60 * 26, -60 * 24 * 9, 60 * 3, -60 * 24 * 60];
 export const relativeTimeMoments = defineScenario({
     of: RelativeTime,
     name: "moments",
-    description: t`Moments near now, and one far off written as a date.`,
     render: (properties) => {
         const { clock } = useEnvironment();
         const now = clock.now();

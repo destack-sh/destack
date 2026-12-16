@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import * as style from "@destack/style";
 import { text } from "@destack/theme/text";
@@ -58,7 +57,6 @@ const styles = style.create({
 export const paneEditor = defineScenario({
     of: PaneGroup,
     name: "editor",
-    description: t`Files in panes, which split, merge and keep what is typed in them.`,
     render: () => <Editor />,
 });
 
@@ -88,7 +86,6 @@ function Editor(): JSX.Element {
 export const paneFiles = defineScenario({
     of: PaneGroup,
     name: "files",
-    description: t`Files in panes, which open and split with files from the desktop.`,
     render: () => <Files />,
 });
 
@@ -137,7 +134,6 @@ function Files(): JSX.Element {
 export const paneTiles = defineScenario({
     of: PaneGroup,
     name: "tiles",
-    description: t`A dashboard's views in panes without tabs, which move by their bars.`,
     render: () => <Tiles />,
 });
 
@@ -173,7 +169,6 @@ function Tiles(): JSX.Element {
 export const paneCustom = defineScenario({
     of: PaneGroup,
     name: "custom",
-    description: t`Panes with tabs, a look and a button of one's own.`,
     render: () => <Custom />,
 });
 

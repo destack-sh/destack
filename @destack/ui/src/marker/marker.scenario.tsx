@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import * as style from "@destack/style";
 import { motion, space } from "@destack/theme/tokens.stylex";
@@ -97,7 +96,6 @@ function Step(properties: {
 export const markerSteps = defineScenario({
     of: Marker,
     name: "steps",
-    description: t`What an assistant did for an answer, the last step under way.`,
     layout: "padded",
     render: (properties) => (
         <Stack space="3">
@@ -127,7 +125,6 @@ export const markerSteps = defineScenario({
 export const markerAgent = defineScenario({
     of: Marker,
     name: "agent",
-    description: t`What an agent thought, ran, failed to run and used, each with its detail.`,
     layout: "padded",
     render: (properties) => (
         <Stack space="2">
@@ -207,7 +204,6 @@ export const markerAgent = defineScenario({
 export const markerPlan = defineScenario({
     of: Marker,
     name: "plan",
-    description: t`The steps an agent plans, and how far it has come.`,
     layout: "padded",
     render: (properties) => (
         <Step icon={<Icon icon="search" />} title="Plan" description="1 of 3" isOpen>
@@ -240,7 +236,6 @@ export const markerPlan = defineScenario({
 export const markerLive = defineScenario({
     of: Marker,
     name: "live",
-    description: t`An agent's turn as it happens: open while it works, and a summary once done.`,
     layout: "padded",
     render: (properties) => {
         // take a step at a time

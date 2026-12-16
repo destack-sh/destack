@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import type { Motion, Transition } from "@destack/style";
 import { createSignal } from "@destack/view";
@@ -67,7 +66,6 @@ const CARD: Motion = {
 export const motionField = defineScenario({
     of: MotionField,
     name: "field",
-    description: t`A card's motion: its stage, transition, hover, entry, exit and a scroll-driven fade.`,
     render: (properties) => {
         const [motion, setMotion] = createSignal<Motion>(CARD);
 
@@ -86,7 +84,6 @@ export const motionField = defineScenario({
 export const motionKeyframeTrack = defineScenario({
     of: KeyframeTrack,
     name: "keyframeTrack",
-    description: t`The keyframes of an opacity track along its time, the middle one selected.`,
     render: () => {
         const [offsets, setOffsets] = createSignal<readonly number[]>([0, 0.4, 1]);
         const [selected, setSelected] = createSignal(1);

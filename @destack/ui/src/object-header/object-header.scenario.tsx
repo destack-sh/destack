@@ -34,7 +34,6 @@ const project = defineObject(
 export const objectHeaderProject = defineScenario({
     of: ObjectHeader,
     name: "project",
-    description: t`A project's head, its icon, name and summary each set in place.`,
     layout: "fullscreen",
     render: () => (
         <Page>
@@ -63,7 +62,6 @@ export const objectHeaderOpen = defineScenario({
     of: ObjectHeader,
     interaction: viewInteraction,
     name: "open",
-    description: t`Show a project's head, then open its icon's picker on the icons.`,
     from: objectHeaderProject,
     parameters: {},
     when: [

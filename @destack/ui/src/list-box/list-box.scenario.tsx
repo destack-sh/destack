@@ -1,5 +1,4 @@
 import * as style from "@destack/style";
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { createSignal } from "@destack/view";
 import {
@@ -25,7 +24,6 @@ export const listBoxNotebook = defineScenario({
     of: ListBox,
     name: "notebook",
     layout: "padded",
-    description: t`The notebook a note files into, one chosen at a time, with an archived one unavailable.`,
     render: (properties) => {
         const [notebook, setNotebook] = createSignal<string>();
 
@@ -62,7 +60,6 @@ export const listBoxTags = defineScenario({
     of: ListBox,
     name: "tags",
     layout: "padded",
-    description: t`A note's tags, several chosen at a time.`,
     render: (properties) => (
         <ListBox
             {...properties}
@@ -81,7 +78,6 @@ export const listBoxTags = defineScenario({
 export const listBoxLabelGrid = defineScenario({
     of: ListBox,
     name: "labelGrid",
-    description: t`Six labels in a grid of three columns, which every arrow key moves through.`,
     render: (properties) => (
         <ListBox
             {...properties}
@@ -105,7 +101,6 @@ export const listBoxLabelGrid = defineScenario({
 export const listBoxEmpty = defineScenario({
     of: ListBox,
     name: "empty",
-    description: t`A list box without options, showing its empty note.`,
     render: (properties) => (
         <ListBox {...properties}>
             <ListBoxEmpty>No notebooks</ListBoxEmpty>
@@ -124,7 +119,6 @@ export const listBoxEmpty = defineScenario({
 export const listBoxItemDefault = defineScenario({
     of: ListBoxItem,
     name: "default",
-    description: t`A note's notebooks, the archived one set on its own.`,
     render: (properties) => (
         <ListBox aria-label="Notebook" selection={{ defaultValue: "trips" }}>
             <ListBoxItem value="trips">Trips</ListBoxItem>
@@ -141,7 +135,6 @@ export const listBoxMoveAndChoose = defineScenario({
     of: ListBox,
     interaction: viewInteraction,
     name: "moveAndChoose",
-    description: t`Move the focus with the arrow keys past an unavailable option, stopping at the end, choose with Space, and jump with Home and a typed letter.`,
     from: listBoxNotebook,
     parameters: {},
     when: [
@@ -201,7 +194,6 @@ export const listBoxMoveThroughGrid = defineScenario({
     of: ListBox,
     interaction: viewInteraction,
     name: "moveThroughGrid",
-    description: t`Move the focus along a row and down a column of a grid layout, to the row's end and the grid's start, each option it lands on selected.`,
     from: listBoxLabelGrid,
     parameters: {},
     when: [

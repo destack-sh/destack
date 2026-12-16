@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { createSignal, For } from "@destack/view";
 import { Button } from "../button/index.ts";
@@ -19,7 +18,6 @@ import { Dropzone, DropzoneOverlay, DropzoneRefusal, DropzoneTrigger } from "./d
 export const dropzonePhotos = defineScenario({
     of: Dropzone,
     name: "photos",
-    description: t`A trip's photos, dropped or chosen and shown at once.`,
     layout: "padded",
     render: (properties) => {
         const [files, setFiles] = createSignal<readonly File[]>([]);
@@ -54,7 +52,6 @@ export const dropzonePhotos = defineScenario({
 export const dropzoneMessage = defineScenario({
     of: Dropzone,
     name: "message",
-    description: t`A message's text that takes files dropped anywhere on it, pasted into it or chosen beside it.`,
     layout: "padded",
     render: (properties) => {
         const [files, setFiles] = createSignal<readonly File[]>([]);
@@ -108,7 +105,6 @@ export const dropzoneMessage = defineScenario({
 export const dropzoneTicket = defineScenario({
     of: Dropzone,
     name: "ticket",
-    description: t`A ticket in one row, which takes a PDF or a picture.`,
     layout: "padded",
     render: (properties) => (
         <Dropzone
@@ -131,7 +127,6 @@ export const dropzoneTicket = defineScenario({
 export const dropzoneFiles = defineScenario({
     of: Dropzone,
     name: "files",
-    description: t`Files of any kind, and a zone that takes none now.`,
     layout: "padded",
     render: (properties) => (
         <Stack space="3">
@@ -145,7 +140,6 @@ export const dropzoneFiles = defineScenario({
 export const dropzoneForm = defineScenario({
     of: Dropzone,
     name: "form",
-    description: t`An application's documents, two to four of them, which its form submits.`,
     layout: "padded",
     render: (properties) => {
         const [files, setFiles] = createSignal<readonly File[]>([]);
@@ -209,7 +203,6 @@ export const dropzoneForm = defineScenario({
 export const dropzonePage = defineScenario({
     of: Dropzone,
     name: "page",
-    description: t`A page that takes a folder dropped anywhere on it.`,
     layout: "padded",
     render: (properties) => {
         const [paths, setPaths] = createSignal<readonly string[]>([]);

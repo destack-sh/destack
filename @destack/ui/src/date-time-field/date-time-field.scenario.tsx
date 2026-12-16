@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { Button } from "../button/index.ts";
 import { Field, FieldLabel } from "../field/index.ts";
@@ -8,7 +7,6 @@ import { DateTimeField } from "./date-time-field.tsx";
 export const dateTimeFieldReminder = defineScenario({
     of: DateTimeField,
     name: "reminder",
-    description: t`When a note reminds, in a zone.`,
     render: (properties) => (
         <Field>
             <FieldLabel>Remind at</FieldLabel>
@@ -25,7 +23,6 @@ export const dateTimeFieldReminder = defineScenario({
 export const dateTimeFieldBooking = defineScenario({
     of: DateTimeField,
     name: "booking",
-    description: t`When a booking starts, within its season, in a form that needs it.`,
     render: (properties) => (
         <form onSubmit={(event) => event.preventDefault()}>
             <Field>

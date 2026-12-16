@@ -1,5 +1,4 @@
 import * as style from "@destack/style";
-import { t } from "@destack/locale";
 import { color, radius, space, stroke } from "@destack/theme/tokens.stylex";
 import { defineScenario } from "@destack/scenario";
 import { createMemo, createSignal, For, type JSX, Show, useEnvironment } from "@destack/view";
@@ -164,7 +163,6 @@ function createAssistant(initial: readonly Line[]) {
 export const messageScrollerAssistant = defineScenario({
     of: MessageScroller,
     name: "assistant",
-    description: t`A conversation with an assistant: a question comes near the top, and its answer grows below it.`,
     layout: "padded",
     render: () => {
         const assistant = createAssistant(conversation(8));
@@ -284,7 +282,6 @@ function VirtualRows(properties: { readonly lines: readonly Line[] }): JSX.Eleme
 export const messageScrollerVirtual = defineScenario({
     of: MessageScroller,
     name: "virtual",
-    description: t`Ten thousand messages, only those in view in the document.`,
     layout: "padded",
     render: () => {
         const [lines, setLines] = createSignal(conversation(5_000));
@@ -322,7 +319,6 @@ export const messageScrollerVirtual = defineScenario({
 export const messageScrollerOutline = defineScenario({
     of: MessageScroller,
     name: "outline",
-    description: t`A conversation with buttons outside its frame, and a row that loads what came before.`,
     layout: "padded",
     render: () => {
         const assistant = createAssistant(conversation(20));
@@ -374,7 +370,6 @@ export const messageScrollerOutline = defineScenario({
 export const messageScrollerButtonJump = defineScenario({
     of: MessageScrollerButton,
     name: "jump",
-    description: t`A long conversation with its button to one end, its first or its latest message.`,
     layout: "padded",
     render: (properties) => (
         <div {...style.attrs(styles.frame)}>
@@ -407,7 +402,6 @@ export const messageScrollerFollowStreamingAnswer = defineScenario({
     of: MessageScroller,
     interaction: viewInteraction,
     name: "followStreamingAnswer",
-    description: t`Ask, read the answer grow below the question, go up while it is written, and come back.`,
     from: messageScrollerAssistant,
     parameters: {},
     when: [
@@ -438,7 +432,6 @@ export const messageScrollerNavigate = defineScenario({
     of: MessageScroller,
     interaction: viewInteraction,
     name: "navigate",
-    description: t`Jump to a question from outside, go to the start, show earlier messages in place, and step.`,
     from: messageScrollerOutline,
     parameters: {},
     when: [

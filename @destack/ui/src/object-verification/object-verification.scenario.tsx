@@ -42,7 +42,6 @@ const row = {
 export const objectVerificationUnverified = defineScenario({
     of: ObjectVerification,
     name: "unverified",
-    description: t`A guide nobody verified yet, offering to verify it.`,
     render: () => (
         <ObjectVerification
             object={guide}
@@ -55,7 +54,6 @@ export const objectVerificationUnverified = defineScenario({
 export const objectVerificationVerified = defineScenario({
     of: ObjectVerification,
     name: "verified",
-    description: t`A guide verified until the start of 2099.`,
     render: () => (
         <ObjectVerification
             object={guide}
@@ -73,7 +71,6 @@ export const objectVerificationVerified = defineScenario({
 export const objectVerificationExpired = defineScenario({
     of: ObjectVerification,
     name: "expired",
-    description: t`A guide whose verification ran out at the start of 2020.`,
     render: () => (
         <ObjectVerification
             object={guide}
@@ -91,7 +88,6 @@ export const objectVerificationExpired = defineScenario({
 export const objectVerificationFlagged = defineScenario({
     of: ObjectVerification,
     name: "flagged",
-    description: t`A guide a reader flagged as outdated.`,
     render: () => (
         <ObjectVerification
             object={guide}
@@ -104,7 +100,6 @@ export const objectVerificationFlagged = defineScenario({
 export const objectVerificationBadgeFlagged = defineScenario({
     of: ObjectVerificationBadge,
     name: "flagged",
-    description: t`The badge of a guide flagged as outdated, as a row of pages to review shows it.`,
     render: () => (
         <ObjectVerificationBadge
             row={{ verifiedBy: null, verifiedUntil: null, flaggedBy: AUTHOR }}

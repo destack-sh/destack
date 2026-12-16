@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import * as style from "@destack/style";
 
@@ -13,7 +12,6 @@ const styles = style.create({
 export const pulsingBorderDefault = defineScenario({
     of: PulsingBorder,
     name: "default",
-    description: t`Pulsing border in the default look.`,
     render: (properties) => <PulsingBorder {...properties} xstyle={styles.canvas} />,
 });
 
@@ -21,7 +19,6 @@ export const pulsingBorderDefault = defineScenario({
 export const pulsingBorderCircle = defineScenario({
     of: PulsingBorder,
     name: "circle",
-    description: t`Pulsing border in the circle look.`,
     render: (properties) => <PulsingBorder {...properties} xstyle={styles.canvas} />,
     when: [
         {
@@ -55,7 +52,6 @@ export const pulsingBorderCircle = defineScenario({
 export const pulsingBorderNorthernLights = defineScenario({
     of: PulsingBorder,
     name: "northernLights",
-    description: t`Pulsing border in the northern lights look.`,
     render: (properties) => <PulsingBorder {...properties} xstyle={styles.canvas} />,
     when: [
         {
@@ -89,7 +85,6 @@ export const pulsingBorderNorthernLights = defineScenario({
 export const pulsingBorderSolidLine = defineScenario({
     of: PulsingBorder,
     name: "solidLine",
-    description: t`Pulsing border in the solid line look.`,
     render: (properties) => <PulsingBorder {...properties} xstyle={styles.canvas} />,
     when: [
         {

@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import * as style from "@destack/style";
 import { text } from "@destack/theme/text";
@@ -64,7 +63,6 @@ const storage = style.create({
 export const cardStoragePlan = defineScenario({
     of: Card,
     name: "storagePlan",
-    description: t`A storage plan's usage bar, what uses the space, an upgrade and a way to manage it.`,
     render: (properties) => (
         <Card {...properties} xstyle={storage.card}>
             <CardHeader>
@@ -101,7 +99,6 @@ export const cardStoragePlan = defineScenario({
 export const cardNotePreview = defineScenario({
     of: Card,
     name: "notePreview",
-    description: t`A note's card with its text and two actions in the footer.`,
     render: (properties) => (
         <Card {...properties}>
             <CardHeader>
@@ -131,7 +128,6 @@ const styles = style.create({
 export const cardUsageFigures = defineScenario({
     of: Card,
     name: "usageFigures",
-    description: t`A space's usage as three small cards, each a figure and its label.`,
     layout: "padded",
     render: (properties) => (
         <div {...style.attrs(styles.figures)}>

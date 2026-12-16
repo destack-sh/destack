@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { codeInteraction } from "../scenario/code.ts";
 import { LezerGrammar } from "./lezer.ts";
@@ -8,7 +7,6 @@ export const editLargeFile = defineScenario({
     of: LezerGrammar,
     interaction: codeInteraction,
     name: "editLargeFile",
-    description: t`Parse a view of 27,000 lines, its first screen and the whole of it, then type in it and read the tokens of screens.`,
     parameters: { times: 200 },
     when: [
         { write: 27_000 },

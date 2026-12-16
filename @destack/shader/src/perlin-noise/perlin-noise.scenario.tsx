@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import * as style from "@destack/style";
 
@@ -13,7 +12,6 @@ const styles = style.create({
 export const perlinNoiseDefault = defineScenario({
     of: PerlinNoise,
     name: "default",
-    description: t`Perlin noise in the default look.`,
     render: (properties) => <PerlinNoise {...properties} xstyle={styles.canvas} />,
 });
 
@@ -21,7 +19,6 @@ export const perlinNoiseDefault = defineScenario({
 export const perlinNoisePixelWater = defineScenario({
     of: PerlinNoise,
     name: "pixelWater",
-    description: t`Perlin noise in the pixel water look.`,
     render: (properties) => <PerlinNoise {...properties} xstyle={styles.canvas} />,
     when: [
         {
@@ -45,7 +42,6 @@ export const perlinNoisePixelWater = defineScenario({
 export const perlinNoiseMoss = defineScenario({
     of: PerlinNoise,
     name: "moss",
-    description: t`Perlin noise in the moss look.`,
     render: (properties) => <PerlinNoise {...properties} xstyle={styles.canvas} />,
     when: [
         {
@@ -69,7 +65,6 @@ export const perlinNoiseMoss = defineScenario({
 export const perlinNoiseWorms = defineScenario({
     of: PerlinNoise,
     name: "worms",
-    description: t`Perlin noise in the worms look.`,
     render: (properties) => <PerlinNoise {...properties} xstyle={styles.canvas} />,
     when: [
         {

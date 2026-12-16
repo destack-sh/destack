@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { Avatar, AvatarFallback } from "../avatar/index.ts";
 import * as style from "@destack/style";
@@ -33,7 +32,6 @@ const styles = style.create({
 export const shellSpace = defineScenario({
     of: Shell,
     name: "space",
-    description: t`A space's frame: its apps down the rail, the shown app beside, and its statuses under it.`,
     layout: "fullscreen",
     render: () => <SpaceFrame />,
 });

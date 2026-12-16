@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { databaseInteraction } from "../scenario/interaction.ts";
 import { DatabaseConnection } from "./connection.ts";
@@ -8,7 +7,6 @@ export const query = defineScenario({
     of: DatabaseConnection,
     interaction: databaseInteraction,
     name: "query",
-    description: t`Insert, read and update notes among a thousand, and insert them in log transactions.`,
     parameters: { notes: 1000, times: 100, warmup: 10 },
     when: [
         { insert: { rows: "{notes}" } },

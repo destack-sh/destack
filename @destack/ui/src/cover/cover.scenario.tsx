@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import * as style from "@destack/style";
 import { text } from "@destack/theme/text";
@@ -46,7 +45,6 @@ const styles = style.create({
 export const coverWelcome = defineScenario({
     of: Cover,
     name: "welcome",
-    description: t`A welcome screen with its heading centered and its actions at the bottom.`,
     layout: "fullscreen",
     render: (properties) => (
         <Cover {...properties}>
@@ -75,7 +73,6 @@ export const coverWelcome = defineScenario({
 export const coverNotFound = defineScenario({
     of: Cover,
     name: "notFound",
-    description: t`A page that was not found, with the way back home.`,
     layout: "fullscreen",
     render: (properties) => (
         <Cover {...properties}>
@@ -113,7 +110,6 @@ export const coverNotFound = defineScenario({
 export const coverForbidden = defineScenario({
     of: Cover,
     name: "forbidden",
-    description: t`A page the person may not open, with a way to sign in as someone else.`,
     layout: "fullscreen",
     render: (properties) => (
         <Cover {...properties}>
@@ -151,7 +147,6 @@ export const coverForbidden = defineScenario({
 export const coverError = defineScenario({
     of: Cover,
     name: "error",
-    description: t`A page that failed, with its code and request id to report and a way to try again.`,
     layout: "fullscreen",
     render: (properties) => (
         <Cover {...properties}>
@@ -202,7 +197,6 @@ export const coverError = defineScenario({
 export const coverOffline = defineScenario({
     of: Cover,
     name: "offline",
-    description: t`A page that cannot load while the device is offline, retrying once it reconnects.`,
     layout: "fullscreen",
     render: (properties) => (
         <Cover {...properties}>

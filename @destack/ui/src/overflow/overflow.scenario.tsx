@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario, type PropertiesOf } from "@destack/scenario";
 import { For, type JSX } from "@destack/view";
 import {
@@ -38,7 +37,6 @@ const VIEWS = ["Overview", "Roadmap", "Issues", "Releases", "Members", "Billing"
 export const overflowTabs = defineScenario({
     of: Overflow,
     name: "tabs",
-    description: t`A project's views as tabs, the ones that do not fit in a menu.`,
     render: (properties) => (
         <Tabs defaultValue="Overview">
             <Overflow {...properties}>
@@ -58,7 +56,6 @@ export const overflowTabs = defineScenario({
 export const overflowNarrow = defineScenario({
     of: Overflow,
     name: "narrow",
-    description: t`A project's views in a column too narrow for them.`,
     render: (properties) => (
         <div style={{ width: "320px" }}>
             <Tabs defaultValue="Overview">
@@ -80,7 +77,6 @@ export const overflowNarrow = defineScenario({
 export const overflowBreadcrumb = defineScenario({
     of: Overflow,
     name: "breadcrumb",
-    description: t`The pages above a page, the ones after the first in a menu.`,
     render: (properties) => (
         <Breadcrumb>
             <Overflow {...properties}>
@@ -137,7 +133,6 @@ const COMMANDS = [
 export const overflowToolbar = defineScenario({
     of: Overflow,
     name: "toolbar",
-    description: t`A toolbar whose buttons hide where they do not fit, its send button never.`,
     render: (properties) => (
         <Toolbar aria-label="Format">
             <Overflow {...properties}>
@@ -168,7 +163,6 @@ export const overflowToolbar = defineScenario({
 export const overflowMenubar = defineScenario({
     of: Overflow,
     name: "menubar",
-    description: t`An app's menus, the ones that do not fit opening from one more.`,
     render: (properties) => (
         <Overflow {...properties}>
             <Menubar>
@@ -193,7 +187,6 @@ export const overflowMenubar = defineScenario({
 export const overflowCustom = defineScenario({
     of: Overflow,
     name: "custom",
-    description: t`Badges in a row, with a trigger that counts and a menu of its own.`,
     render: (properties) => <Labels {...properties} />,
 });
 
@@ -228,7 +221,6 @@ export const overflowShowAll = defineScenario({
     of: Overflow,
     interaction: viewInteraction,
     name: "showAll",
-    description: t`Show no menu where everything fits.`,
     from: overflowTabs,
     parameters: {},
     when: [

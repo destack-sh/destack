@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import * as style from "@destack/style";
 
@@ -13,7 +12,6 @@ const styles = style.create({
 export const godRaysDefault = defineScenario({
     of: GodRays,
     name: "default",
-    description: t`God rays in the default look.`,
     render: (properties) => <GodRays {...properties} xstyle={styles.canvas} />,
 });
 
@@ -21,7 +19,6 @@ export const godRaysDefault = defineScenario({
 export const godRaysWarp = defineScenario({
     of: GodRays,
     name: "warp",
-    description: t`God rays in the warp look.`,
     render: (properties) => <GodRays {...properties} xstyle={styles.canvas} />,
     when: [
         {
@@ -46,7 +43,6 @@ export const godRaysWarp = defineScenario({
 export const godRaysLinear = defineScenario({
     of: GodRays,
     name: "linear",
-    description: t`God rays in the linear look.`,
     render: (properties) => <GodRays {...properties} xstyle={styles.canvas} />,
     when: [
         {
@@ -73,7 +69,6 @@ export const godRaysLinear = defineScenario({
 export const godRaysEther = defineScenario({
     of: GodRays,
     name: "ether",
-    description: t`God rays in the ether look.`,
     render: (properties) => <GodRays {...properties} xstyle={styles.canvas} />,
     when: [
         {

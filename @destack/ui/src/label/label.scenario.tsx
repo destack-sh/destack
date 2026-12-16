@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { Checkbox } from "../checkbox/index.ts";
 import { Input } from "../input/index.ts";
@@ -9,7 +8,6 @@ import { Label } from "./label.tsx";
 export const labelTermsCheckbox = defineScenario({
     of: Label,
     name: "termsCheckbox",
-    description: t`A label next to the checkbox it names.`,
     render: () => (
         <Label>
             <Checkbox name="terms" />
@@ -22,7 +20,6 @@ export const labelTermsCheckbox = defineScenario({
 export const labelNameField = defineScenario({
     of: Label,
     name: "nameField",
-    description: t`A label above the field it names.`,
     render: () => (
         <Stack space="2">
             <Label for="notebook-name">Notebook name</Label>

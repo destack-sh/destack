@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import * as style from "@destack/style";
 
@@ -13,7 +12,6 @@ const styles = style.create({
 export const warpDefault = defineScenario({
     of: Warp,
     name: "default",
-    description: t`Warp in the default look.`,
     render: (properties) => <Warp {...properties} xstyle={styles.canvas} />,
 });
 
@@ -21,7 +19,6 @@ export const warpDefault = defineScenario({
 export const warpCauldronPot = defineScenario({
     of: Warp,
     name: "cauldronPot",
-    description: t`Warp in the cauldron pot look.`,
     render: (properties) => <Warp {...properties} xstyle={styles.canvas} />,
     when: [
         {
@@ -47,7 +44,6 @@ export const warpCauldronPot = defineScenario({
 export const warpLiveInk = defineScenario({
     of: Warp,
     name: "liveInk",
-    description: t`Warp in the live ink look.`,
     render: (properties) => <Warp {...properties} xstyle={styles.canvas} />,
     when: [
         {
@@ -74,7 +70,6 @@ export const warpLiveInk = defineScenario({
 export const warpKelp = defineScenario({
     of: Warp,
     name: "kelp",
-    description: t`Warp in the kelp look.`,
     render: (properties) => <Warp {...properties} xstyle={styles.canvas} />,
     when: [
         {
@@ -100,7 +95,6 @@ export const warpKelp = defineScenario({
 export const warpNectar = defineScenario({
     of: Warp,
     name: "nectar",
-    description: t`Warp in the nectar look.`,
     render: (properties) => <Warp {...properties} xstyle={styles.canvas} />,
     when: [
         {
@@ -127,7 +121,6 @@ export const warpNectar = defineScenario({
 export const warpPassion = defineScenario({
     of: Warp,
     name: "passion",
-    description: t`Warp in the passion look.`,
     render: (properties) => <Warp {...properties} xstyle={styles.canvas} />,
     when: [
         {

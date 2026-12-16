@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineInteraction, defineScenario, Scenario, SetStep } from "@destack/scenario";
 import type { Simulation } from "@destack/environment/simulation";
 import { schema } from "@destack/schema";
@@ -54,7 +53,6 @@ function createTally(properties: { readonly marks: number }): Tally {
 export const createTallyTwoMarks = defineScenario({
     of: createTally,
     name: "twoMarks",
-    description: t`A tally starting at two marks.`,
     render: (properties) => createTally({ marks: 0, ...properties }),
     when: [{ set: { marks: 2 } }],
 });
@@ -64,7 +62,6 @@ export const createTallyMarkTwice = defineScenario({
     of: createTally,
     interaction: tallyInteraction,
     name: "markTwice",
-    description: t`Mark a tally twice, then set it back.`,
     from: createTallyTwoMarks,
     parameters: {},
     when: [
@@ -79,7 +76,6 @@ export const markTally = defineScenario({
     of: createTally,
     interaction: tallyInteraction,
     name: "tally",
-    description: t`Mark a tally twice, then measure marking it four times after one warm-up mark.`,
     from: createTallyTwoMarks,
     parameters: { marks: 4 },
     when: [

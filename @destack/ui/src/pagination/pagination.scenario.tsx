@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import {
     Pagination,
@@ -15,7 +14,6 @@ import {
 export const paginationSecondPage = defineScenario({
     of: Pagination,
     name: "secondPage",
-    description: t`The pages of a long note list, on its second page.`,
     render: () => (
         <Pagination>
             <PaginationContent>
@@ -45,7 +43,6 @@ export const paginationSecondPage = defineScenario({
 export const paginationSearchPages = defineScenario({
     of: PaginationRange,
     name: "searchPages",
-    description: t`The pages of a long search, the sixth current.`,
     render: () => (
         <Pagination>
             <PaginationRange count={20} defaultPage={6} href={(page) => `?page=${page}`} />
@@ -57,7 +54,6 @@ export const paginationSearchPages = defineScenario({
 export const paginationFirstPageDisabled = defineScenario({
     of: Pagination,
     name: "firstPageDisabled",
-    description: t`The first page of a search, with no way back.`,
     render: () => (
         <Pagination>
             <PaginationRange count={20} defaultPage={1} href={(page) => `?page=${page}`} />
@@ -69,7 +65,6 @@ export const paginationFirstPageDisabled = defineScenario({
 export const paginationLinkDefault = defineScenario({
     of: PaginationLink,
     name: "default",
-    description: t`A note list's pages, the third set on its own.`,
     render: (properties) => (
         <Pagination>
             <PaginationContent>

@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { Icon } from "@destack/ui/icon";
 import { createSignal, Show } from "@destack/view";
@@ -9,7 +8,6 @@ import { Alert, AlertAction, AlertClose, AlertDescription, AlertTitle } from "./
 export const alertFailedSync = defineScenario({
     of: Alert,
     name: "failedSync",
-    description: t`A failed sync with what to do about it.`,
     render: (properties) => (
         <Alert {...properties}>
             <Icon icon="circle-exclamation-point" />
@@ -32,7 +30,6 @@ export const alertFailedSync = defineScenario({
 export const alertSyncNotice = defineScenario({
     of: Alert,
     name: "syncNotice",
-    description: t`The same notice at its default look.`,
     render: (properties) => (
         <Alert {...properties}>
             <Icon icon="circle-exclamation-point" />
@@ -55,7 +52,6 @@ export const alertSyncNotice = defineScenario({
 export const alertRetry = defineScenario({
     of: Alert,
     name: "retry",
-    description: t`A failed call with a retry, which a person may dismiss.`,
     render: (properties) => {
         const [isShown, setShown] = createSignal(true);
 

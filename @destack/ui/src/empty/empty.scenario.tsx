@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { Icon } from "@destack/ui/icon";
 import { Button } from "../button/index.ts";
@@ -15,7 +14,6 @@ import {
 export const emptyNoNotebooks = defineScenario({
     of: EmptyMedia,
     name: "noNotebooks",
-    description: t`A notebook list with no notebooks yet and the action that creates the first.`,
     render: (properties) => (
         <Empty>
             <EmptyHeader>
@@ -37,7 +35,6 @@ export const emptyNoNotebooks = defineScenario({
 export const emptySearchNoResults = defineScenario({
     of: Empty,
     name: "searchNoResults",
-    description: t`A search that found nothing, with the action that clears it.`,
     render: () => (
         <Empty>
             <EmptyHeader>

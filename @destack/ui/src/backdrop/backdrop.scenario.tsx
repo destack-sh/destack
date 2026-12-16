@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import * as style from "@destack/style";
 import { text } from "@destack/theme/text";
@@ -65,7 +64,6 @@ export const backdropNight = defineScenario({
     of: Backdrop,
     interaction: viewInteraction,
     name: "night",
-    description: t`The sky over Zurich late in the evening, its stars out.`,
     layout: "fullscreen",
     render: () => <Skies />,
     globals: { start: "2026-10-01T22:30:00+02:00" },
@@ -78,7 +76,6 @@ export const backdropDusk = defineScenario({
     of: Backdrop,
     interaction: viewInteraction,
     name: "dusk",
-    description: t`The sky over Zurich just after sunset, warm in the west.`,
     layout: "fullscreen",
     render: () => <Skies />,
     globals: { start: "2026-10-01T19:25:00+02:00" },
@@ -91,7 +88,6 @@ export const backdropNoon = defineScenario({
     of: Backdrop,
     interaction: viewInteraction,
     name: "noon",
-    description: t`The sky over Zurich at noon, a clean day's blue.`,
     layout: "fullscreen",
     render: () => <Skies />,
     globals: { start: "2026-10-01T13:15:00+02:00" },

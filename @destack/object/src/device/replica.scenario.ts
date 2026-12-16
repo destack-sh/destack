@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { clientInteraction } from "../scenario/interaction.ts";
 import { notesExample } from "../test/note.ts";
@@ -9,7 +8,6 @@ export const predict = defineScenario({
     of: DeviceReplica,
     interaction: clientInteraction,
     name: "predict",
-    description: t`Create notebooks through a person's client, waiting for the prediction or the confirmation, and read them back.`,
     from: notesExample,
     parameters: { calls: 10, warmup: 10 },
     when: [
@@ -51,7 +49,6 @@ export const follow = defineScenario({
     of: DeviceReplica,
     interaction: clientInteraction,
     name: "follow",
-    description: t`Follow a person's hundred notebooks through their client until the first result.`,
     from: notesExample,
     parameters: { notebooks: 100 },
     when: [
@@ -71,7 +68,6 @@ export const wasm = defineScenario({
     of: DeviceReplica,
     interaction: clientInteraction,
     name: "wasm",
-    description: t`Create notebooks through a person's client, waiting for the prediction or the confirmation, and read them back.`,
     from: notesExample,
     globals: { storage: "wasm" },
     parameters: { calls: 10, warmup: 5 },

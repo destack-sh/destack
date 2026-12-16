@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { ToggleGroup, ToggleGroupItem } from "./toggle-group.tsx";
 import { viewInteraction } from "@destack/view/scenario";
@@ -7,7 +6,6 @@ import { viewInteraction } from "@destack/view/scenario";
 export const toggleGroupParagraphAlignment = defineScenario({
     of: ToggleGroup,
     name: "paragraphAlignment",
-    description: t`The alignment of a paragraph as a single toggle group.`,
     render: (properties) => (
         <ToggleGroup {...properties}>
             <ToggleGroupItem value="left">Left</ToggleGroupItem>
@@ -30,7 +28,6 @@ export const toggleGroupParagraphAlignment = defineScenario({
 export const toggleGroupUnaligned = defineScenario({
     of: ToggleGroup,
     name: "unaligned",
-    description: t`The alignment of a paragraph with none chosen yet and right alignment unavailable.`,
     render: (properties) => (
         <ToggleGroup {...properties}>
             <ToggleGroupItem value="left">Left</ToggleGroupItem>
@@ -54,7 +51,6 @@ export const toggleGroupUnaligned = defineScenario({
 export const toggleGroupSegmented = defineScenario({
     of: ToggleGroup,
     name: "segmented",
-    description: t`A size picker as a segmented track, its chosen segment raised.`,
     render: (properties) => (
         <ToggleGroup {...properties}>
             <ToggleGroupItem value="sm">Small</ToggleGroupItem>
@@ -78,7 +74,6 @@ export const toggleGroupMoveWithArrowKeys = defineScenario({
     of: ToggleGroup,
     interaction: viewInteraction,
     name: "moveWithArrowKeys",
-    description: t`Move the focus between a toggle group's items with arrow keys, Home and End, wrapping.`,
     from: toggleGroupUnaligned,
     parameters: {},
     when: [

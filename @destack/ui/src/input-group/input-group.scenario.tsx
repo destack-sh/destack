@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { Icon } from "@destack/ui/icon";
 import { Kbd } from "../kbd/index.ts";
@@ -14,7 +13,6 @@ import {
 export const inputGroupNoteSearch = defineScenario({
     of: InputGroup,
     name: "noteSearch",
-    description: t`A note search with a leading icon, its shortcut and a clear button.`,
     render: () => (
         <InputGroup>
             <InputGroupInput type="search" placeholder="Search notes" aria-label="Search notes" />
@@ -37,7 +35,6 @@ export const inputGroupNoteSearch = defineScenario({
 export const inputGroupNoteSearchInvalid = defineScenario({
     of: InputGroup,
     name: "noteSearchInvalid",
-    description: t`The note search marked invalid.`,
     render: () => (
         <InputGroup>
             <InputGroupInput
@@ -59,7 +56,6 @@ export const inputGroupNoteSearchInvalid = defineScenario({
 export const inputGroupAddonDefault = defineScenario({
     of: InputGroupAddon,
     name: "default",
-    description: t`A note's link with its address beside the field.`,
     render: (properties) => (
         <InputGroup>
             <InputGroupInput defaultValue="groceries" aria-label="Link" />
@@ -74,7 +70,6 @@ export const inputGroupAddonDefault = defineScenario({
 export const inputGroupInputDefault = defineScenario({
     of: InputGroupInput,
     name: "default",
-    description: t`A note's title typed into its group, beside its character limit.`,
     render: (properties) => (
         <InputGroup>
             <InputGroupInput aria-label="Title" {...properties} />

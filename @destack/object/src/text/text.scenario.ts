@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { objectInteraction } from "../scenario/interaction.ts";
 import { trackerExample } from "../test/tracker.ts";
@@ -43,7 +42,6 @@ export const appendText = defineScenario({
     of: ObjectType,
     interaction: objectInteraction,
     name: "appendText",
-    description: t`Type a sentence into empty pages, each edit within its statements.`,
     from: trackerExample,
     parameters: { calls: 10, warmup: 10 },
     when: [
@@ -64,7 +62,6 @@ export const insertText = defineScenario({
     of: ObjectType,
     interaction: objectInteraction,
     name: "insertText",
-    description: t`Type a word inside each page's earlier sentence, each edit within its statements.`,
     from: trackerExample,
     parameters: { calls: 10, warmup: 10 },
     when: [
@@ -86,7 +83,6 @@ export const deleteText = defineScenario({
     of: ObjectType,
     interaction: objectInteraction,
     name: "deleteText",
-    description: t`Delete each page's quick, keeping the word another person typed inside it, each edit within its statements.`,
     from: trackerExample,
     parameters: { calls: 10, warmup: 10 },
     when: [

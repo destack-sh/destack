@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { textInteraction } from "../scenario/text.ts";
 import { TextRope } from "./rope.ts";
@@ -8,7 +7,6 @@ export const edit = defineScenario({
     of: TextRope,
     interaction: textInteraction,
     name: "edit",
-    description: t`Append, prepend, insert at random places and delete characters one change at a time.`,
     parameters: { times: 2000 },
     when: [
         { insert: { characters: 1, at: "end" }, operation: "text.append", times: "{times}" },
@@ -24,7 +22,6 @@ export const editLong = defineScenario({
     of: TextRope,
     interaction: textInteraction,
     name: "editLong",
-    description: t`Build a text of about fifty thousand characters with marks and paragraphs, then type, delete, mark, unmark, insert and change nodes, and read spans in it.`,
     parameters: { times: 200 },
     when: [
         { type: { words: 9 }, times: 1000 },
@@ -49,7 +46,6 @@ export const editLarge = defineScenario({
     of: TextRope,
     interaction: textInteraction,
     name: "editLarge",
-    description: t`Build a text of about a million characters with marks and paragraphs, then type, delete, mark, unmark, insert and change nodes, and read spans in it.`,
     parameters: { times: 200 },
     when: [
         { insert: { characters: 2000, at: "end" }, times: 500 },
@@ -72,7 +68,6 @@ export const merge = defineScenario({
     of: TextRope,
     interaction: textInteraction,
     name: "merge",
-    description: t`Merge the edits two and then twenty parties made concurrently on one base.`,
     parameters: { times: 20 },
     when: [
         { type: { words: 9 }, times: 200 },
@@ -87,7 +82,6 @@ export const restore = defineScenario({
     of: TextRope,
     interaction: textInteraction,
     name: "restore",
-    description: t`Build a text of about a million characters, take a snapshot, make two hundred edits, then restore it back and forth and read the changes as suggestions.`,
     parameters: { times: 20 },
     when: [
         { insert: { characters: 2000, at: "end" }, times: 500 },

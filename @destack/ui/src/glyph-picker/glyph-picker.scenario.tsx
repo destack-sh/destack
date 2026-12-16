@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import type { Upload } from "@destack/object/client";
 import { defineScenario } from "@destack/scenario";
 import type { Hue } from "@destack/style";
@@ -33,7 +32,6 @@ import { viewInteraction } from "@destack/view/scenario";
 export const glyphPickerProject = defineScenario({
     of: GlyphPicker,
     name: "project",
-    description: t`A project's rocket in orange, its picker open on the icons.`,
     render: () => {
         // keep the glyph and color as the person picks them, taking images at once
         const [glyph, setGlyph] = createSignal<GlyphValue | undefined>({ icon: "rocket" });
@@ -120,7 +118,6 @@ export const glyphPickerProject = defineScenario({
 export const glyphPickerPage = defineScenario({
     of: GlyphPicker,
     name: "page",
-    description: t`A page without an icon, its picker offering the emoji alone.`,
     render: () => {
         const [glyph, setGlyph] = createSignal<GlyphValue | undefined>();
 
@@ -159,7 +156,6 @@ export const glyphPickerPick = defineScenario({
     of: GlyphPicker,
     interaction: viewInteraction,
     name: "pick",
-    description: t`Change a project's color to blue, find and pick a star, then open the picker on the emoji.`,
     from: glyphPickerProject,
     parameters: {},
     when: [

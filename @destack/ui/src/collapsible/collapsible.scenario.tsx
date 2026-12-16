@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import * as style from "@destack/style";
 import { text } from "@destack/theme/text";
@@ -19,7 +18,6 @@ const styles = style.create({
 export const collapsibleNoteTags = defineScenario({
     of: Collapsible,
     name: "noteTags",
-    description: t`The first tags of a note and the rest on request.`,
     render: (properties) => (
         <Collapsible {...properties}>
             <CollapsibleTrigger
@@ -38,7 +36,6 @@ export const collapsibleNoteTags = defineScenario({
 export const collapsibleContentDefault = defineScenario({
     of: CollapsibleContent,
     name: "default",
-    description: t`Every tag of a note shown after the request.`,
     render: (properties) => (
         <Collapsible open>
             <CollapsibleTrigger

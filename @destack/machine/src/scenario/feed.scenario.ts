@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { Feed } from "@destack/sync/dataflow";
 import { machineInteraction } from "./interaction.ts";
@@ -103,7 +102,6 @@ export const joined = defineScenario({
     of: Feed,
     interaction: machineInteraction,
     name: "joined",
-    description: t`Join the members on their devices to the installed apps.`,
 
     from: home,
     parameters: PARAMETERS,
@@ -115,7 +113,6 @@ export const createTeam = defineScenario({
     of: Feed,
     interaction: machineInteraction,
     name: "createTeam",
-    description: t`Create a team while the members' devices follow.`,
 
     from: joined,
     parameters: PARAMETERS,
@@ -129,7 +126,6 @@ export const issued = defineScenario({
     of: Feed,
     interaction: machineInteraction,
     name: "issued",
-    description: t`Share a team's issues with every member.`,
 
     from: createTeam,
     parameters: PARAMETERS,
@@ -141,7 +137,6 @@ export const grantTeam = defineScenario({
     of: Feed,
     interaction: machineInteraction,
     name: "grantTeam",
-    description: t`Grant every member a team.`,
 
     from: createTeam,
     parameters: PARAMETERS,
@@ -153,7 +148,6 @@ export const createIssue = defineScenario({
     of: Feed,
     interaction: machineInteraction,
     name: "createIssue",
-    description: t`Create a shared team's issues.`,
 
     from: createTeam,
     parameters: PARAMETERS,
@@ -165,7 +159,6 @@ export const createComment = defineScenario({
     of: Feed,
     interaction: machineInteraction,
     name: "createComment",
-    description: t`Comment on a shared team's issue.`,
 
     from: issued,
     parameters: PARAMETERS,
@@ -177,7 +170,6 @@ export const updateIssue = defineScenario({
     of: Feed,
     interaction: machineInteraction,
     name: "updateIssue",
-    description: t`Mark a shared team's issues done.`,
 
     from: issued,
     parameters: PARAMETERS,
@@ -189,7 +181,6 @@ export const listIssues = defineScenario({
     of: Feed,
     interaction: machineInteraction,
     name: "listIssues",
-    description: t`List a shared team's issues.`,
 
     from: issued,
     parameters: PARAMETERS,
@@ -201,7 +192,6 @@ export const revokeTeam = defineScenario({
     of: Feed,
     interaction: machineInteraction,
     name: "revokeTeam",
-    description: t`Revoke a member's grant of a team.`,
 
     from: issued,
     parameters: PARAMETERS,
@@ -224,7 +214,6 @@ export const sendMessageBurst = defineScenario({
     of: Feed,
     interaction: machineInteraction,
     name: "sendMessageBurst",
-    description: t`Send bursts of ten messages a second in a channel.`,
 
     from: joined,
     parameters: { members: 2, devices: 2, burst: 10, bursts: 3 },
@@ -263,7 +252,6 @@ export const typePage = defineScenario({
     of: Feed,
     interaction: machineInteraction,
     name: "typePage",
-    description: t`Type into one page with two members at once.`,
 
     from: joined,
     parameters: { members: 2, devices: 2, typists: 2, keys: 10 },
@@ -335,7 +323,6 @@ export const dragShape = defineScenario({
     of: Feed,
     interaction: machineInteraction,
     name: "dragShape",
-    description: t`Drag a shape for a second at 60 Hz.`,
 
     from: joined,
     parameters: SHAPE_PARAMETERS,
@@ -348,7 +335,6 @@ export const dropShape = defineScenario({
     of: Feed,
     interaction: machineInteraction,
     name: "dropShape",
-    description: t`Drop a dragged shape.`,
 
     from: dragShape,
     parameters: SHAPE_PARAMETERS,

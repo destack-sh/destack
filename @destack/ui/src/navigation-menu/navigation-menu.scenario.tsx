@@ -1,5 +1,4 @@
 import * as style from "@destack/style";
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { text } from "@destack/theme/text";
 import { color, weight } from "@destack/theme/tokens.stylex";
@@ -45,7 +44,6 @@ function Products(): JSX.Element {
 export const navigationMenuSiteNavigation = defineScenario({
     of: NavigationMenu,
     name: "siteNavigation",
-    description: t`A site's main navigation with a products panel, on its pricing page.`,
     render: (properties) => (
         <NavigationMenu {...properties}>
             <NavigationMenuList>
@@ -80,7 +78,6 @@ export const navigationMenuSiteNavigation = defineScenario({
 export const navigationMenuTwoPanels = defineScenario({
     of: NavigationMenu,
     name: "twoPanels",
-    description: t`A site's main navigation with a products panel and a company panel.`,
     render: (properties) => (
         <NavigationMenu {...properties}>
             <NavigationMenuList>
@@ -113,7 +110,6 @@ export const navigationMenuTwoPanels = defineScenario({
 export const navigationMenuProductsOpen = defineScenario({
     of: NavigationMenu,
     name: "productsOpen",
-    description: t`The site's main navigation with its products panel open.`,
     render: (properties) => (
         <NavigationMenu {...properties}>
             <NavigationMenuList>
@@ -147,7 +143,6 @@ export const navigationMenuProductsOpen = defineScenario({
 export const navigationMenuLinkDefault = defineScenario({
     of: NavigationMenuLink,
     name: "default",
-    description: t`A site's company link, set on its own.`,
     render: (properties) => (
         <NavigationMenu aria-label="Site">
             <NavigationMenuList>
@@ -166,7 +161,6 @@ export const navigationMenuClosePanelOnEscape = defineScenario({
     of: NavigationMenu,
     interaction: viewInteraction,
     name: "closePanelOnEscape",
-    description: t`Disclose a navigation menu's panel from its trigger and close it on Escape.`,
     from: navigationMenuSiteNavigation,
     parameters: {},
     when: [
@@ -205,7 +199,6 @@ export const navigationMenuMoveBetweenEntries = defineScenario({
     of: NavigationMenu,
     interaction: viewInteraction,
     name: "moveBetweenEntries",
-    description: t`Move between a navigation menu's top-level entries with left and right, leaving the panel's links out.`,
     from: navigationMenuSiteNavigation,
     parameters: {},
     when: [
@@ -245,7 +238,6 @@ export const navigationMenuTabThroughPanel = defineScenario({
     of: NavigationMenu,
     interaction: viewInteraction,
     name: "tabThroughPanel",
-    description: t`Move Tab from an open trigger into its panel and from the panel's last link on to the next trigger.`,
     from: navigationMenuTwoPanels,
     parameters: {},
     when: [

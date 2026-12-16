@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "./hover-card.tsx";
 import { viewInteraction } from "@destack/view/scenario";
@@ -7,7 +6,6 @@ import { viewInteraction } from "@destack/view/scenario";
 export const hoverCardMention = defineScenario({
     of: HoverCard,
     name: "mention",
-    description: t`A person's profile while the pointer rests on a mention.`,
     render: () => (
         <HoverCard>
             <HoverCardTrigger href="/people/ada">@ada</HoverCardTrigger>
@@ -23,7 +21,6 @@ export const hoverCardMention = defineScenario({
 export const hoverCardContentDefault = defineScenario({
     of: HoverCardContent,
     name: "default",
-    description: t`The mention's profile card open below the mention.`,
     render: (properties) => (
         <HoverCard defaultOpen>
             <HoverCardTrigger href="/people/ada">@ada</HoverCardTrigger>
@@ -40,7 +37,6 @@ export const hoverCardRestAndLeave = defineScenario({
     of: HoverCard,
     interaction: viewInteraction,
     name: "restAndLeave",
-    description: t`Open a hover card once the pointer rests on its link past the delay, and close it after.`,
     from: hoverCardMention,
     parameters: {},
     when: [

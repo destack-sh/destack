@@ -1,5 +1,4 @@
 import * as style from "@destack/style";
-import { t } from "@destack/locale";
 import { ActionMenu } from "../action/index.ts";
 import { defineScenario } from "@destack/scenario";
 import { createSignal, For, omit } from "@destack/view";
@@ -236,7 +235,6 @@ function TeamBoard() {
 export const boardLaunch = defineScenario({
     of: Board,
     name: "launch",
-    description: t`A launch plan in three columns, cards and columns moving by pointer, touch and keys.`,
     render: (properties) => <LaunchBoard {...properties} isFixed={false} />,
     when: [
         {
@@ -251,7 +249,6 @@ export const boardLaunch = defineScenario({
 export const boardLaunchFixedCards = defineScenario({
     of: Board,
     name: "launchFixedCards",
-    description: t`A launch plan whose cards stay where they are.`,
     render: () => <LaunchBoard label="Launch" isFixed />,
 });
 
@@ -259,7 +256,6 @@ export const boardLaunchFixedCards = defineScenario({
 export const boardTeam = defineScenario({
     of: Board,
     name: "team",
-    description: t`A team's board, a lane per person under the shared columns.`,
     render: () => <TeamBoard />,
 });
 
@@ -321,7 +317,6 @@ function LongBoard() {
 export const boardLongBacklog = defineScenario({
     of: Board,
     name: "longBacklog",
-    description: t`A backlog of five hundred cards that mounts only the cards in view.`,
     render: () => <LongBoard />,
 });
 
@@ -336,7 +331,6 @@ export const boardDragAcrossColumns = defineScenario({
     of: Board,
     interaction: viewInteraction,
     name: "dragAcrossColumns",
-    description: t`Press a card, drag it into another column with its copy in sight, and drop it there.`,
     from: boardLaunch,
     parameters: {},
     when: [
@@ -356,7 +350,6 @@ export const boardDragAcrossColumnsByPen = defineScenario({
     of: Board,
     interaction: viewInteraction,
     name: "dragAcrossColumnsByPen",
-    description: t`Press a card with a pen, drag it into another column with its copy in sight, and drop it there.`,
     from: boardLaunch,
     globals: { pointer: "pen" },
     parameters: {},
@@ -377,7 +370,6 @@ export const boardLongPressAndDragAcrossColumns = defineScenario({
     of: Board,
     interaction: viewInteraction,
     name: "longPressAndDragAcrossColumns",
-    description: t`Long-press a card until it lifts, drag it into another column and drop it there.`,
     from: boardLaunch,
     globals: { pointer: "touch" },
     parameters: {},

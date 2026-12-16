@@ -32,7 +32,6 @@ const SORTS = [
 export const sortTasks = defineScenario({
     of: Sort,
     name: "tasks",
-    description: t`An order a person edits, as a query takes it.`,
     layout: "padded",
     render: () => {
         const [orderBy, setOrderBy] = createSignal<OrderBy>({ due: "desc", title: "asc" });
@@ -50,7 +49,6 @@ export const sortTasks = defineScenario({
 export const sortRow = defineScenario({
     of: SortList,
     name: "row",
-    description: t`An order beside each other, its fields dragged.`,
     layout: "padded",
     render: (properties) => (
         <Sort sorts={SORTS} defaultValue={{ due: "asc", estimate: "desc" }}>
@@ -74,7 +72,6 @@ export const sortReverseAndRemove = defineScenario({
     of: Sort,
     interaction: viewInteraction,
     name: "reverseAndRemove",
-    description: t`Turn a field around, then remove each, which closes the panel.`,
     from: sortTasks,
     parameters: {},
     when: [

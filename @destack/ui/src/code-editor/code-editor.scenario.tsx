@@ -1,5 +1,4 @@
 import typescript from "@destack/code/grammar/typescript";
-import { t } from "@destack/locale";
 import { PLAIN_TEXT, LocalTextBuffer } from "@destack/object";
 import { defineScenario } from "@destack/scenario";
 import { TextEditorGroup } from "../text-editor/index.ts";
@@ -33,7 +32,6 @@ function field(code: string): LocalTextBuffer {
 export const codeEditorFunction = defineScenario({
     of: CodeEditor,
     name: "function",
-    description: t`A TypeScript function to edit, its rows numbered and colored.`,
     layout: "padded",
     render: () => (
         <CodeEditor text={field(WORDS)}>
@@ -46,7 +44,6 @@ export const codeEditorFunction = defineScenario({
 export const codeEditorCells = defineScenario({
     of: CodeEditor,
     name: "cells",
-    description: t`A function and its check, the caret passing between them by the arrow keys.`,
     layout: "padded",
     render: () => (
         <TextEditorGroup>
@@ -65,7 +62,6 @@ export const codeEditorBreak = defineScenario({
     of: CodeEditor,
     interaction: viewInteraction,
     name: "break",
-    description: t`Break a row after a statement, a new row numbered for it.`,
     from: codeEditorFunction,
     parameters: {},
     when: [
@@ -83,7 +79,6 @@ export const codeEditorPassCaret = defineScenario({
     of: CodeEditor,
     interaction: viewInteraction,
     name: "passCaret",
-    description: t`Pass the caret from the function's last row to its check by the arrow keys.`,
     from: codeEditorCells,
     parameters: {},
     when: [

@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { ObjectTags } from "./object-tags.tsx";
 
@@ -6,7 +5,6 @@ import { ObjectTags } from "./object-tags.tsx";
 export const objectTagsPage = defineScenario({
     of: ObjectTags,
     name: "page",
-    description: t`A page's tags: one in its color, one without, and one the person cannot read.`,
     render: () => (
         <ObjectTags
             taggings={[

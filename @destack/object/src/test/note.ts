@@ -131,6 +131,5 @@ export const notesDatabase = defineDatabase({
 export const notesExample = defineScenario({
     of: notesPackage,
     name: "notes",
-    description: t`Notebooks and notes, with their sharing, trash and sync.`,
     render: () => notesPackage,
 });

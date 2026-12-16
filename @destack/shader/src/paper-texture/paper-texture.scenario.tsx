@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import * as style from "@destack/style";
 import { SAMPLE_IMAGE } from "../shader/sample.ts";
@@ -13,7 +12,6 @@ const styles = style.create({
 export const paperTextureDefault = defineScenario({
     of: PaperTexture,
     name: "default",
-    description: t`Paper texture in the default look.`,
     render: (properties) => (
         <PaperTexture {...properties} image={SAMPLE_IMAGE} xstyle={styles.canvas} />
     ),
@@ -23,7 +21,6 @@ export const paperTextureDefault = defineScenario({
 export const paperTextureCreased = defineScenario({
     of: PaperTexture,
     name: "creased",
-    description: t`Paper texture in the creased look.`,
     render: (properties) => (
         <PaperTexture {...properties} image={SAMPLE_IMAGE} xstyle={styles.canvas} />
     ),
@@ -66,7 +63,6 @@ export const paperTextureCreased = defineScenario({
 export const paperTextureSpread = defineScenario({
     of: PaperTexture,
     name: "spread",
-    description: t`Paper texture in the spread look.`,
     render: (properties) => (
         <PaperTexture {...properties} image={SAMPLE_IMAGE} xstyle={styles.canvas} />
     ),
@@ -109,7 +105,6 @@ export const paperTextureSpread = defineScenario({
 export const paperTextureFlat = defineScenario({
     of: PaperTexture,
     name: "flat",
-    description: t`Paper texture in the flat look.`,
     render: (properties) => (
         <PaperTexture {...properties} image={SAMPLE_IMAGE} xstyle={styles.canvas} />
     ),

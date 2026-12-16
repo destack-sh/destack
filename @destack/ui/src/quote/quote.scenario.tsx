@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { createSignal, Show } from "@destack/view";
 import { Bubble, BubbleContent } from "../bubble/index.ts";
@@ -19,7 +18,6 @@ import { Quote, QuoteContent, QuoteDismiss, QuoteIcon } from "./quote.tsx";
 export const quoteMessage = defineScenario({
     of: Quote,
     name: "message",
-    description: t`What sent messages answer, over their words, which leads there.`,
     layout: "padded",
     render: () => (
         <Stack space="4">
@@ -62,7 +60,6 @@ export const quoteMessage = defineScenario({
 export const quoteComposer = defineScenario({
     of: Quote,
     name: "composer",
-    description: t`What a message being written answers, which can be taken back.`,
     layout: "padded",
     render: () => {
         const [isQuoted, setQuoted] = createSignal(true);

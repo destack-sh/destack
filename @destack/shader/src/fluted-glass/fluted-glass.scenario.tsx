@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import * as style from "@destack/style";
 import { SAMPLE_IMAGE } from "../shader/sample.ts";
@@ -13,7 +12,6 @@ const styles = style.create({
 export const flutedGlassDefault = defineScenario({
     of: FlutedGlass,
     name: "default",
-    description: t`Fluted glass in the default look.`,
     render: (properties) => (
         <FlutedGlass {...properties} image={SAMPLE_IMAGE} xstyle={styles.canvas} />
     ),
@@ -23,7 +21,6 @@ export const flutedGlassDefault = defineScenario({
 export const flutedGlassWaves = defineScenario({
     of: FlutedGlass,
     name: "waves",
-    description: t`Fluted glass in the waves look.`,
     render: (properties) => (
         <FlutedGlass {...properties} image={SAMPLE_IMAGE} xstyle={styles.canvas} />
     ),
@@ -63,7 +60,6 @@ export const flutedGlassWaves = defineScenario({
 export const flutedGlassAbstract = defineScenario({
     of: FlutedGlass,
     name: "abstract",
-    description: t`Fluted glass in the abstract look.`,
     render: (properties) => (
         <FlutedGlass {...properties} image={SAMPLE_IMAGE} xstyle={styles.canvas} />
     ),
@@ -103,7 +99,6 @@ export const flutedGlassAbstract = defineScenario({
 export const flutedGlassFolds = defineScenario({
     of: FlutedGlass,
     name: "folds",
-    description: t`Fluted glass in the folds look.`,
     render: (properties) => (
         <FlutedGlass {...properties} image={SAMPLE_IMAGE} xstyle={styles.canvas} />
     ),

@@ -1,5 +1,4 @@
 import * as style from "@destack/style";
-import { t } from "@destack/locale";
 import { defineScenario, type PropertiesOf } from "@destack/scenario";
 import { width } from "@destack/theme/tokens.stylex";
 import { createSignal, For, type JSX, omit } from "@destack/view";
@@ -44,7 +43,6 @@ const MONTHS = Array.from({ length: 12 }, (_, month) =>
 export const tabsDefault = defineScenario({
     of: Tabs,
     name: "default",
-    description: t`A note's edit, preview and history tabs.`,
     render: (properties) => <NoteTabs {...properties} />,
     when: [{ set: { defaultValue: "edit" } }],
 });
@@ -53,7 +51,6 @@ export const tabsDefault = defineScenario({
 export const tabsListDefault = defineScenario({
     of: TabsList,
     name: "default",
-    description: t`A note's tabs in a narrow row, laid out by their list's variant and sizing.`,
     render: (properties) => <NoteTabs defaultValue="edit" xstyle={styles.row} list={properties} />,
 });
 
@@ -61,7 +58,6 @@ export const tabsListDefault = defineScenario({
 export const tabsManual = defineScenario({
     of: Tabs,
     name: "manual",
-    description: t`A note's tabs that select on Enter, Space or a click, not as the focus moves.`,
     render: (properties) => <NoteTabs {...properties} />,
     when: [{ set: { defaultValue: "edit", activationMode: "manual" } }],
 });
@@ -70,7 +66,6 @@ export const tabsManual = defineScenario({
 export const tabsTriggerDisabled = defineScenario({
     of: TabsTrigger,
     name: "disabled",
-    description: t`A note's tabs, its history tab unavailable.`,
     render: (properties) => <NoteTabs defaultValue="edit" history={properties} />,
     when: [{ set: { disabled: true } }],
 });
@@ -79,7 +74,6 @@ export const tabsTriggerDisabled = defineScenario({
 export const tabsIndicator = defineScenario({
     of: Tabs,
     name: "indicator",
-    description: t`A note's tabs, a mark sliding to the selected one.`,
     render: (properties) => <NoteTabs {...properties} hasIndicator />,
     when: [{ set: { defaultValue: "edit" } }],
 });
@@ -120,7 +114,6 @@ function NoteTabs(
 export const tabsFiles = defineScenario({
     of: Tabs,
     name: "files",
-    description: t`The files an editor has open, which close, reorder and end in a menu.`,
     render: (properties) => <Files {...properties} />,
 });
 
@@ -187,7 +180,6 @@ function Files(properties: TabsProperties): JSX.Element {
 export const tabsOverflowing = defineScenario({
     of: Tabs,
     name: "overflowing",
-    description: t`More tabs than fit, which scroll with the sides that have more faded.`,
     render: (properties) => (
         <Tabs {...properties}>
             <TabsList aria-label="Month">
@@ -205,7 +197,6 @@ export const tabsOverflowing = defineScenario({
 export const tabsLong = defineScenario({
     of: Tabs,
     name: "long",
-    description: t`Notes as tabs whose names are longer than their room, which fade at their end.`,
     render: (properties) => (
         <Tabs {...properties} xstyle={styles.card}>
             <TabsList aria-label="Notes" sizing="shrink">
@@ -230,7 +221,6 @@ export const tabsSelectWithArrowKeys = defineScenario({
     of: Tabs,
     interaction: viewInteraction,
     name: "selectWithArrowKeys",
-    description: t`Select tabs as the arrow keys move the focus, skipping disabled tabs and wrapping.`,
     from: tabsTriggerDisabled,
     parameters: {},
     when: [
@@ -284,7 +274,6 @@ export const tabsMoveWithoutSelecting = defineScenario({
     of: Tabs,
     interaction: viewInteraction,
     name: "moveWithoutSelecting",
-    description: t`Move the focus without selecting in manual activation, selecting on click.`,
     from: tabsManual,
     parameters: {},
     when: [
@@ -320,7 +309,6 @@ export const tabsPressDraggable = defineScenario({
     of: Tabs,
     interaction: viewInteraction,
     name: "pressDraggable",
-    description: t`Select a tab that drags by pressing it, and go on by the keys.`,
     from: tabsFiles,
     parameters: {},
     when: [

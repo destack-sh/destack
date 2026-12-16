@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { Icon } from "@destack/ui/icon";
 import { Badge } from "../badge/index.ts";
@@ -9,7 +8,6 @@ import { VisuallyHidden } from "./visually-hidden.tsx";
 export const visuallyHiddenIconButton = defineScenario({
     of: VisuallyHidden,
     name: "iconButton",
-    description: t`An icon button named by text only assistive technology reads.`,
     render: () => (
         <Button isIconOnly variant="outline">
             <Icon icon="trash" />
@@ -22,7 +20,6 @@ export const visuallyHiddenIconButton = defineScenario({
 export const visuallyHiddenUnreadCount = defineScenario({
     of: VisuallyHidden,
     name: "unreadCount",
-    description: t`An unread count whose unit only assistive technology reads.`,
     render: () => (
         <p>
             Inbox{" "}

@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { testBrowser } from "../../test/browser.ts";
 import { expect, onTestFinished, test } from "@destack/test";
 import type { JSX } from "@solidjs/web";
@@ -30,7 +29,6 @@ function Greeting(properties: GreetingProperties): JSX.Element {
 export const greetingLoud = defineScenario({
     of: Greeting,
     name: "loud",
-    description: t`A loud greeting of Ada.`,
     render: (properties) => <Greeting name="Ada" {...properties} />,
     when: [{ set: { tone: "loud" } }],
 });

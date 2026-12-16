@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { Button } from "../button/index.ts";
 import { defineScenario } from "@destack/scenario";
 import { Icon } from "@destack/ui/icon";
@@ -9,7 +8,6 @@ import { viewInteraction } from "@destack/view/scenario";
 export const tooltipArchiveButton = defineScenario({
     of: Tooltip,
     name: "archiveButton",
-    description: t`What an icon-only archive button does.`,
     render: () => (
         <Tooltip>
             <TooltipTrigger
@@ -27,7 +25,6 @@ export const tooltipArchiveButton = defineScenario({
 export const tooltipContentDefault = defineScenario({
     of: TooltipContent,
     name: "default",
-    description: t`The archive button's tooltip shown above it.`,
     render: (properties) => (
         <Tooltip defaultOpen>
             <TooltipTrigger
@@ -46,7 +43,6 @@ export const tooltipShowOnFocus = defineScenario({
     of: Tooltip,
     interaction: viewInteraction,
     name: "showOnFocus",
-    description: t`Show a tooltip at once while its trigger has the focus and hide it on Escape.`,
     from: tooltipArchiveButton,
     parameters: {},
     when: [

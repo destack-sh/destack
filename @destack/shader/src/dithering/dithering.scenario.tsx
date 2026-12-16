@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import * as style from "@destack/style";
 
@@ -13,7 +12,6 @@ const styles = style.create({
 export const ditheringDefault = defineScenario({
     of: Dithering,
     name: "default",
-    description: t`Dithering in the default look.`,
     render: (properties) => <Dithering {...properties} xstyle={styles.canvas} />,
 });
 
@@ -21,7 +19,6 @@ export const ditheringDefault = defineScenario({
 export const ditheringSineWave = defineScenario({
     of: Dithering,
     name: "sineWave",
-    description: t`Dithering in the sine wave look.`,
     render: (properties) => <Dithering {...properties} xstyle={styles.canvas} />,
     when: [
         {
@@ -43,7 +40,6 @@ export const ditheringSineWave = defineScenario({
 export const ditheringBugs = defineScenario({
     of: Dithering,
     name: "bugs",
-    description: t`Dithering in the bugs look.`,
     render: (properties) => <Dithering {...properties} xstyle={styles.canvas} />,
     when: [
         {
@@ -64,7 +60,6 @@ export const ditheringBugs = defineScenario({
 export const ditheringRipple = defineScenario({
     of: Dithering,
     name: "ripple",
-    description: t`Dithering in the ripple look.`,
     render: (properties) => <Dithering {...properties} xstyle={styles.canvas} />,
     when: [
         {
@@ -86,7 +81,6 @@ export const ditheringRipple = defineScenario({
 export const ditheringSwirl = defineScenario({
     of: Dithering,
     name: "swirl",
-    description: t`Dithering in the swirl look.`,
     render: (properties) => <Dithering {...properties} xstyle={styles.canvas} />,
     when: [
         {
@@ -108,7 +102,6 @@ export const ditheringSwirl = defineScenario({
 export const ditheringWarp = defineScenario({
     of: Dithering,
     name: "warp",
-    description: t`Dithering in the warp look.`,
     render: (properties) => <Dithering {...properties} xstyle={styles.canvas} />,
     when: [
         {

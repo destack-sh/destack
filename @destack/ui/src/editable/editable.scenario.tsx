@@ -1,5 +1,4 @@
 import * as style from "@destack/style";
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { text } from "@destack/theme/text";
 import { weight } from "@destack/theme/tokens.stylex";
@@ -26,7 +25,6 @@ const styles = style.create({
 export const editablePage = defineScenario({
     of: Editable,
     name: "page",
-    description: t`A page's title, put back where nothing is left, and what it is about, in lines.`,
     layout: "padded",
     render: (properties) => (
         <Stack space="3">
@@ -51,7 +49,6 @@ export const editablePage = defineScenario({
 export const editableButtons = defineScenario({
     of: Editable,
     name: "buttons",
-    description: t`A name with buttons that change, keep and leave it, and an empty one.`,
     layout: "padded",
     render: (properties) => (
         <Stack space="4">
@@ -79,7 +76,6 @@ export const editableRename = defineScenario({
     of: Editable,
     interaction: viewInteraction,
     name: "rename",
-    description: t`Change a title by the keys, leave a change, and put an empty one back.`,
     from: editablePage,
     parameters: {},
     when: [

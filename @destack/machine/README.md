@@ -205,7 +205,6 @@ export const userSignIn = defineScenario({
     of: user,
     interaction: machineInteraction,
     name: "signIn",
-    description: t`Sign the owner in on the home computer.`,
     when: [{ signIn: "owner@example.test" }],
 });
 

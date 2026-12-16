@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { Button } from "../button/index.ts";
 import {
@@ -17,7 +16,6 @@ import { viewInteraction } from "@destack/view/scenario";
 export const drawerShareNote = defineScenario({
     of: Drawer,
     name: "shareNote",
-    description: t`The sharing options of a note in a drawer from the bottom.`,
     render: () => (
         <Drawer>
             <DrawerTrigger render={(attributes) => <Button {...attributes} variant="outline" />}>
@@ -47,7 +45,6 @@ export const drawerShareNote = defineScenario({
 export const drawerContentDefault = defineScenario({
     of: DrawerContent,
     name: "default",
-    description: t`The sharing drawer of a note open from the bottom.`,
     render: (properties) => (
         <Drawer defaultOpen>
             <DrawerTrigger render={(attributes) => <Button {...attributes} variant="outline" />}>
@@ -78,7 +75,6 @@ export const drawerContentDefault = defineScenario({
 export const drawerNoteComments = defineScenario({
     of: Drawer,
     name: "noteComments",
-    description: t`The comments of a note in a drawer that rests at half the screen or all of it.`,
     render: () => (
         <Drawer defaultOpen snapPoints={[0.5, 1]} defaultActiveSnapPoint={0.5}>
             <DrawerTrigger render={(attributes) => <Button {...attributes} variant="outline" />}>
@@ -98,7 +94,6 @@ export const drawerNoteComments = defineScenario({
 export const drawerPickPerson = defineScenario({
     of: Drawer,
     name: "pickPerson",
-    description: t`A drawer that shares a note, and opens another one over it to pick a person.`,
     render: () => (
         <Drawer defaultOpen>
             <DrawerContent>
@@ -139,7 +134,6 @@ export const drawerSwipeClosed = defineScenario({
     of: Drawer,
     interaction: viewInteraction,
     name: "swipeClosed",
-    description: t`Swipe an open drawer toward its edge with a finger and see it closed.`,
     from: drawerContentDefault,
     globals: { pointer: "touch" },
     parameters: {},

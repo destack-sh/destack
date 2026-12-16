@@ -1,5 +1,4 @@
 import * as style from "@destack/style";
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { color, radius, space, stroke } from "@destack/theme/tokens.stylex";
 import { createSignal, For, Show } from "@destack/view";
@@ -51,7 +50,6 @@ const styles = style.create({
 export const peekTracker = defineScenario({
     of: Peek,
     name: "tracker",
-    description: t`A tracker's issues, the one a person picks shown beside them.`,
     layout: "padded",
     render: (properties) => {
         // peek at the issue a person picks, the first at first
@@ -123,7 +121,6 @@ export const peekFollowPick = defineScenario({
     of: Peek,
     interaction: viewInteraction,
     name: "followPick",
-    description: t`Show the next issue a person picks in the same panel.`,
     from: peekTracker,
     parameters: {},
     when: [
@@ -143,7 +140,6 @@ export const peekCloseWithButton = defineScenario({
     of: Peek,
     interaction: viewInteraction,
     name: "closeWithButton",
-    description: t`Close the panel with its button, the list filling the frame again.`,
     from: peekTracker,
     parameters: {},
     when: [
@@ -162,7 +158,6 @@ export const peekCloseWithEscape = defineScenario({
     of: Peek,
     interaction: viewInteraction,
     name: "closeWithEscape",
-    description: t`Close the panel with Escape from inside it.`,
     from: peekTracker,
     parameters: {},
     when: [
@@ -176,7 +171,6 @@ export const peekResize = defineScenario({
     of: Peek,
     interaction: viewInteraction,
     name: "resize",
-    description: t`Widen the panel to its limit with Home on its splitter.`,
     from: peekTracker,
     parameters: {},
     when: [

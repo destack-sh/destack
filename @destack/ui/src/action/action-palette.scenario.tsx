@@ -33,7 +33,6 @@ function Bumper(): JSX.Element {
 export const actionPaletteBumper = defineScenario({
     of: ActionPalette,
     name: "bumper",
-    description: t`A page with a count and a palette of its actions.`,
     render: () => <Bumper />,
 });
 
@@ -42,7 +41,6 @@ export const actionPaletteRun = defineScenario({
     of: ActionPalette,
     interaction: viewInteraction,
     name: "run",
-    description: t`Run an action through the palette, by its title.`,
     from: actionPaletteBumper,
     globals: { action: "palette" },
     parameters: {},
@@ -54,7 +52,6 @@ export const actionPaletteRunByKey = defineScenario({
     of: ActionPalette,
     interaction: viewInteraction,
     name: "runByKey",
-    description: t`Run an action by its key, as a browser presses it.`,
     from: actionPaletteBumper,
     globals: { action: "key" },
     parameters: {},
@@ -66,7 +63,6 @@ export const actionPaletteRunInPalette = defineScenario({
     of: ActionPalette,
     interaction: viewInteraction,
     name: "runInPalette",
-    description: t`Run an action through the palette, as a browser opens it and types.`,
     from: actionPaletteBumper,
     globals: { action: "palette" },
     parameters: {},

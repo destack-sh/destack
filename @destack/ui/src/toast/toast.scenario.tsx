@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { createSignal, For, type JSX, onSettled } from "@destack/view";
 import { Button } from "../button/index.ts";
@@ -21,7 +20,6 @@ const MEMBERS = ["Ada Lovelace", "Jonas Weber", "Mia Sørensen"] as const;
 export const toasterDefault = defineScenario({
     of: Toaster,
     name: "default",
-    description: t`A button that archives a note with an undo action.`,
     render: (properties) => (
         <Toaster {...properties}>
             <Archive />
@@ -40,7 +38,6 @@ export const toasterDefault = defineScenario({
 export const toasterKinds = defineScenario({
     of: Toaster,
     name: "kinds",
-    description: t`Buttons that save, fail and warn, a toast of each kind.`,
     render: (properties) => (
         <Toaster {...properties}>
             <Kinds />
@@ -52,7 +49,6 @@ export const toasterKinds = defineScenario({
 export const toasterLoading = defineScenario({
     of: Toaster,
     name: "loading",
-    description: t`A lost connection's toast that stays while it retries, then turns into one that it is back.`,
     render: (properties) => (
         <Toaster {...properties}>
             <Connection />
@@ -64,7 +60,6 @@ export const toasterLoading = defineScenario({
 export const toasterOpen = defineScenario({
     of: Toaster,
     name: "open",
-    description: t`A toast shown with its undo action until someone dismisses it.`,
     render: (properties) => (
         <Toaster {...properties}>
             <Archived />
@@ -76,7 +71,6 @@ export const toasterOpen = defineScenario({
 export const toasterStacked = defineScenario({
     of: Toaster,
     name: "stacked",
-    description: t`Three toasts in a stack, with a long error in front.`,
     render: (properties) => (
         <Toaster {...properties}>
             <Stacked />
@@ -88,7 +82,6 @@ export const toasterStacked = defineScenario({
 export const toasterInDialog = defineScenario({
     of: Toaster,
     name: "inDialog",
-    description: t`A members dialog whose removals toast an undo that works while it stays open.`,
     render: (properties) => (
         <Toaster {...properties}>
             <Members />
@@ -238,7 +231,6 @@ export const toasterFocusWithShortcut = defineScenario({
     of: Toaster,
     interaction: viewInteraction,
     name: "focusWithShortcut",
-    description: t`Move the focus to the toasts with F6.`,
     from: toasterDefault,
     parameters: {},
     when: [
@@ -255,7 +247,6 @@ export const toasterSwipeAway = defineScenario({
     of: Toaster,
     interaction: viewInteraction,
     name: "swipeAway",
-    description: t`Show a toast, swipe it toward its edge with a finger and see it dismissed.`,
     from: toasterDefault,
     globals: { pointer: "touch" },
     parameters: {},
@@ -277,7 +268,6 @@ export const toasterUndoInDialog = defineScenario({
     of: Toaster,
     interaction: viewInteraction,
     name: "undoInDialog",
-    description: t`Remove a member in an open dialog, then undo it from the toast above the dialog.`,
     from: toasterInDialog,
     parameters: {},
     when: [

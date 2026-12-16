@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { Button } from "../button/index.ts";
 import {
@@ -14,7 +13,6 @@ import {
 export const sectionBreakdown = defineScenario({
     of: Section,
     name: "breakdown",
-    description: t`A section with a title, a count, an add button and a description over its rows.`,
     layout: "padded",
     render: (properties) => (
         <Section {...properties}>

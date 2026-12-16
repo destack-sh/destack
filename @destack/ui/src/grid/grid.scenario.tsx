@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import { Card, CardDescription, CardHeader, CardTitle } from "../card/index.ts";
 import { Grid } from "./grid.tsx";
@@ -7,7 +6,6 @@ import { Grid } from "./grid.tsx";
 export const gridApps = defineScenario({
     of: Grid,
     name: "apps",
-    description: t`A space's apps as cards in as many columns as fit.`,
     render: (properties) => (
         <Grid {...properties}>
             {[
@@ -38,7 +36,6 @@ export const gridApps = defineScenario({
 export const gridAppsWide = defineScenario({
     of: Grid,
     name: "appsWide",
-    description: t`A space's apps in wider columns.`,
     render: (properties) => (
         <Grid {...properties}>
             {[

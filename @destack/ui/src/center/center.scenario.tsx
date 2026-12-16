@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import * as style from "@destack/style";
 import { text } from "@destack/theme/text";
@@ -24,7 +23,6 @@ const styles = style.create({
 export const centerArticle = defineScenario({
     of: Center,
     name: "article",
-    description: t`An article centered at a readable line length.`,
     render: (properties) => (
         <Center {...properties} render={(attributes) => <article {...attributes} />}>
             <Stack>
@@ -41,7 +39,6 @@ export const centerArticle = defineScenario({
 export const centerForm = defineScenario({
     of: Center,
     name: "form",
-    description: t`A sign-in form centered at its own width.`,
     render: (properties) => (
         <Center {...properties}>
             <Stack>

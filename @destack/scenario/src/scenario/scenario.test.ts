@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { schema } from "@destack/schema";
 import { expect, test } from "vitest";
 import {
@@ -42,7 +41,6 @@ function declare(
         of: createCounter,
         interaction: countInteraction,
         name: "count",
-        description: t`Count once, then through operations.`,
         parameters,
         when: [{ mark: {} }, ...operations],
         then: [{ count: "marks", is: 1 }],
@@ -57,7 +55,6 @@ function count(
         of: createCounter,
         interaction: countInteraction,
         name: "count",
-        description: t`Count through some steps.`,
         when,
     });
 }
@@ -67,7 +64,6 @@ function placed(of: unknown, layout?: "padded"): string {
     return defineScenario({
         of,
         name: "count",
-        description: t`Count nothing.`,
         ...(layout === undefined ? {} : { layout }),
     }).layout;
 }
@@ -223,7 +219,6 @@ test("continue a scenario as a play outside the bench", () => {
         of: createCounter,
         interaction: countInteraction,
         name: "continued",
-        description: t`Count after the seeded marks.`,
         from: seeded,
     });
 

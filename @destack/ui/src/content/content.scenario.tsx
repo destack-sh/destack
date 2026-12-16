@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import type { Root } from "hast";
 import { defineScenario } from "@destack/scenario";
 import { Badge } from "../badge/index.ts";
@@ -48,7 +47,6 @@ function Strong(properties: ContentElementProperties) {
 export const contentNote = defineScenario({
     of: Content,
     name: "note",
-    description: t`A release note rendered from its tree, its strong words swapped for badges.`,
     render: () => (
         <Prose>
             <Content tree={NOTE} components={{ strong: Strong }} />
@@ -86,7 +84,6 @@ const STEPS: Root = {
 export const contentSetupSteps = defineScenario({
     of: Content,
     name: "setupSteps",
-    description: t`A setup guide rendered from its tree with the elements the tree has.`,
     render: () => (
         <Prose>
             <Content tree={STEPS} />

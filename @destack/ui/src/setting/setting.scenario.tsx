@@ -37,7 +37,6 @@ const animate = defineSetting({
 export const settingControlDefault = defineScenario({
     of: SettingControl,
     name: "default",
-    description: t`A person's motion setting, on everywhere.`,
     layout: "padded",
     render: () => <AnimateRow />,
 });
@@ -47,7 +46,6 @@ export const settingControlOff = defineScenario({
     of: SettingControl,
     interaction: viewInteraction,
     name: "off",
-    description: t`Turn a person's motion setting off.`,
     from: settingControlDefault,
     parameters: {},
     when: [

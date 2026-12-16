@@ -1,4 +1,3 @@
-import { t } from "@destack/locale";
 import { defineScenario } from "@destack/scenario";
 import * as style from "@destack/style";
 import { swatch } from "@destack/theme/tokens.stylex";
@@ -25,7 +24,6 @@ const styles = style.create({
 export const shaderGlow = defineScenario({
     of: Shader,
     name: "glow",
-    description: t`A custom fragment shader drawing a glow in the theme's accent color.`,
     render: (properties) => (
         <Shader
             fragmentShader={GLOW}
