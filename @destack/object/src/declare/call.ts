@@ -25,6 +25,9 @@ const PARENT_FIELD = "parent";
 /** The name of the input with the objects a method's own action acts on. */
 const TARGET_INPUT = "target";
 
+/** The scope and id of the row a creation answers. */
+const CREATED_ROW = schema.looseObject({ scope: schema.string(), id: schema.string() });
+
 /** An action's input as far as it resolves, and the inputs left to ask for. */
 export interface ActionResolution {
     /** The inputs' values so far. */
@@ -147,6 +150,21 @@ export class ActionCall {
             template: Template.of(prepared.input),
             target: prepared.target,
             parent: undefined,
+        });
+    }
+
+    /** Reference the objects the call's answers created, none for a call that creates none. */
+    created(results: readonly unknown[]): readonly ObjectReference[] {
+        // read each answered row of a creation as its object's reference
+        const { object } = this;
+        if (object.method(this.method).kind !== "create") {
+            return [];
+        }
+
+        return results.map((result) => {
+            const { scope, id } = CREATED_ROW.parse(result);
+
+            return object.reference(scope, id);
         });
     }
 
