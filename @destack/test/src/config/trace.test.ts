@@ -63,10 +63,10 @@ test("fail a build with where its world's trace is", async () => {
 
     // expect the build's failure as the cause of one naming the written trace
     const file = trace.path(0, "otlp.jsonl");
-    const cause = built instanceof Error ? built.cause : undefined;
-    expect([built, cause, await files.exists(file)]).toEqual([
-        new Error(`building 'image broken' failed, trace: '${file}'`),
-        failure,
+    expect([built, await files.exists(file)]).toEqual([
+        new Error(`building 'image broken' failed with the world is invalid, trace: '${file}'`, {
+            cause: failure,
+        }),
         true,
     ]);
 });
