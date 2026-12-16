@@ -1119,11 +1119,6 @@
             "locations": ["src/file-item/file-item.scenario.tsx"],
             "translation": "Les photos d'un voyage en cartes, qu'on ouvre et retire."
         },
-        "1f5mzqhjjdz4y": {
-            "source": "A frame outside a shell, its start panel and the default inspector framed beside its screen.",
-            "locations": ["src/frame/frame.browser.scenario.tsx"],
-            "translation": "Un cadre hors d’un shell, son panneau de début et l’inspecteur par défaut encadrés à côté de son écran."
-        },
         "1f9479ojgc88g": {
             "source": "Start",
             "context": "option",
@@ -2725,6 +2720,11 @@
             "source": "Numbers as amounts, shares, measures and counts.",
             "locations": ["src/number-field/number-field.scenario.tsx"],
             "translation": "Des nombres en montants, parts, mesures et comptes."
+        },
+        "1y5iofwttp4rq": {
+            "source": "Show all terms from a view that takes none of the terms.",
+            "locations": ["src/object-view/status.browser.scenario.tsx"],
+            "translation": "Afficher tous les termes depuis une vue qui n’en contient aucun."
         },
         "1y72v0ekni5ch": {
             "source": "Whether it is a dashed box, or none, as around a page or a message.",
@@ -5109,11 +5109,6 @@
             "locations": ["src/cluster/cluster.tsx"],
             "translation": "L'espace entre les éléments et entre leurs lignes."
         },
-        "2pde319jahli7": {
-            "source": "Show the dictionary from a view that takes none of the terms.",
-            "locations": ["src/object-view/status.browser.scenario.tsx"],
-            "translation": "Afficher le dictionnaire depuis une vue qui ne contient aucun des termes."
-        },
         "2pfr98vwvm92l": {
             "source": "Brands",
             "context": "title",
@@ -7328,6 +7323,11 @@
             "context": "option",
             "locations": ["src/color-picker/name.ts"],
             "translation": "gris"
+        },
+        "3g0h31no48q7y": {
+            "source": "A frame outside a shell, its start panel beside its screen, the inspector folded while nothing is inspected.",
+            "locations": ["src/frame/frame.browser.scenario.tsx"],
+            "translation": "Un cadre hors d’un shell, son panneau de début à côté de son écran, l’inspecteur replié tant que rien n’est inspecté."
         },
         "3g9m8ubsgjzj6": {
             "source": "Files in panes, which split, merge and keep what is typed in them.",
