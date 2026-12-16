@@ -157,6 +157,11 @@ export class ListBoxState {
     readonly options: CollectionBuilder<ListBoxOption>;
     /** The options the search shows, by section. */
     readonly collection: Collection<ListBoxOption>;
+    /** The latest option of each section, present while the section has one. */
+    readonly #sections = new CollectionBuilder<ListBoxOption>(
+        undefined,
+        (option) => option.section,
+    );
     /** The focused option. */
     readonly focus: Focus<string>;
     /** The selected values, undefined for a list box that only runs actions. */
@@ -171,25 +176,50 @@ export class ListBoxState {
     readonly #options: ListBoxOptions;
     /** The keys of the sections that show an option. */
     readonly #shownSections: Accessor<ReadonlySet<string>>;
+    /** The keys of each value's options, in document order. */
+    readonly #values: Accessor<ReadonlyMap<string, readonly string[]>>;
 
     /** Create an empty list box, virtually focused and filtered under a search field. */
     constructor(options: ListBoxOptions) {
         // collect the options the search shows, grouped by section in document order
         const autocomplete = options.autocomplete;
         this.id = createUniqueId();
-        this.options = new CollectionBuilder((option) => option.element());
+        this.options = new CollectionBuilder(
+            (option) => option.element(),
+            (option) => option.key,
+        );
         this.#options = options;
         this.selection = options.selection;
         this.isGrid = options.layout === "grid";
         this.isFollowing = options.selectionBehavior === "replace";
         this.collection = new Collection({
-            sections: () => sectioned(this.options.items(), autocomplete),
+            sections: () =>
+                sectioned(this.options.items(), autocomplete, (option) => this.isShown(option)),
             key: (option) => option.key,
             text: (option) => option.text(),
             isDisabled: (option) => option.isDisabled(),
+            first: () => this.#shown(this.options.first()),
+            item: (key) => this.#shown(this.options.item(key)),
         });
         this.#shownSections = createMemo(
             () => new Set(this.collection.sections().map((section) => section.key)),
+            { name: "list box sections", lazy: true },
+        );
+        this.#values = createMemo(
+            () => {
+                const values = new Map<string, string[]>();
+                for (const option of this.options.items()) {
+                    const keys = values.get(option.value());
+                    if (keys === undefined) {
+                        values.set(option.value(), [option.key]);
+                    } else {
+                        keys.push(option.key);
+                    }
+                }
+
+                return values;
+            },
+            { name: "list box values", lazy: true },
         );
 
         // move through the options one after another or in rows
@@ -231,14 +261,38 @@ export class ListBoxState {
         });
     }
 
-    /** Report whether an option shows under the search. */
-    isShown(key: string): boolean {
-        return this.collection.has(key);
+    /** Add an option until the component adding it unmounts. */
+    add(option: ListBoxOption): void {
+        this.options.add(option);
+        this.#sections.add(option);
     }
 
-    /** Report whether a section shows an option under the search. */
+    /** Read an option when the search shows it, else undefined. */
+    #shown(option: ListBoxOption | undefined): ListBoxOption | undefined {
+        return option === undefined || !this.isShown(option) ? undefined : option;
+    }
+
+    /** Report whether the search shows an option: one filtered before, one forced, or a match. */
+    isShown(option: ListBoxOption): boolean {
+        const { autocomplete } = this.#options;
+
+        return (
+            autocomplete === undefined ||
+            !autocomplete.isFiltering() ||
+            option.isFiltered === true ||
+            option.isForced() ||
+            autocomplete.matches(
+                () => option.value(),
+                () => [option.text(), ...option.keywords()],
+            )
+        );
+    }
+
+    /** Report whether a section shows an option under the search, by its own options without one. */
     isSectionShown(key: string): boolean {
-        return this.#shownSections().has(key);
+        return this.#options.autocomplete?.isFiltering() === true
+            ? this.#shownSections().has(key)
+            : this.#sections.item(key) !== undefined;
     }
 
     /** Report whether an option's value is selected, or focused in a list box without selection. */
@@ -256,7 +310,10 @@ export class ListBoxState {
             return undefined;
         }
 
-        return this.collection.keys().find((key) => this.collection.item(key)?.value() === value);
+        // take the value's first option the search shows
+        return this.#values()
+            .get(value)
+            ?.find((key) => this.collection.has(key));
     }
 
     /** Read the value of the option the highlight is on, undefined while none is. */
@@ -545,7 +602,7 @@ export const ListBoxItem = defineComponent({
             act: () => properties.onSelect?.(option.value()),
             element: () => element,
         };
-        list.options.add(option);
+        list.add(option);
         list.focus.bind(() => option.key, option.element);
         const isActive = (): boolean => list.focus.isActive(option.key);
         const isVirtual = list.focus.mode === "virtual";
@@ -584,7 +641,7 @@ export const ListBoxItem = defineComponent({
                     return isVirtual ? undefined : isActive() ? 0 : -1;
                 },
                 get hidden() {
-                    return !list.isShown(option.key);
+                    return !list.isShown(option);
                 },
                 get "data-highlighted"() {
                     return isActive() ? "" : undefined;
@@ -724,6 +781,7 @@ function ownOptions(
 function sectioned(
     options: readonly ListBoxOption[],
     autocomplete: AutocompleteState | undefined,
+    isShown: (option: ListBoxOption) => boolean,
 ): CollectionSection<ListBoxOption>[] {
     // skip filtering when no options are mounted
     if (options.length === 0) {
@@ -739,19 +797,8 @@ function sectioned(
     }
     const sections = new Map<string, ListBoxOption[]>();
     for (const option of options) {
-        // show pre-filtered or forced options, else ones the search matches
-        if (
-            isFiltering &&
-            option.isFiltered !== true &&
-            untrack(
-                () =>
-                    !option.isForced() &&
-                    !autocomplete.matches(
-                        () => option.value(),
-                        () => [option.text(), ...option.keywords()],
-                    ),
-            )
-        ) {
+        // show the options the search shows, reading their accessors untracked
+        if (isFiltering && !untrack(() => isShown(option))) {
             continue;
         }
         const items = sections.get(option.section);

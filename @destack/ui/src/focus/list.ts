@@ -57,9 +57,9 @@ export class ListDelegate<Item> implements KeyboardDelegate<string> {
         }
     }
 
-    /** Read the first available key. */
+    /** Read the first available key, laying out the keys only when the head is unavailable. */
     first(): string | undefined {
-        return this.#scan(0, 1, this.collection.size());
+        return this.collection.head() ?? this.#scan(0, 1, this.collection.size());
     }
 
     /** Read the last available key. */
@@ -203,6 +203,8 @@ export class ListState {
             key: (item) => item.key,
             text: (item) => item.text(),
             isDisabled: (item) => item.isDisabled(),
+            first: () => this.#shownOne(this.items.first(), options),
+            item: (key) => this.#shownOne(this.items.item(key), options),
         });
         this.delegate = new ListDelegate(this.collection, options);
         this.focus = new Focus({
@@ -239,6 +241,11 @@ export class ListState {
     add(item: ListItem): void {
         this.items.add(item);
         this.focus.bind(() => item.key, item.element);
+    }
+
+    /** Read an item when it shows, else undefined. */
+    #shownOne(item: ListItem | undefined, options: ListStateOptions): ListItem | undefined {
+        return item === undefined || options.isShown?.(item) === false ? undefined : item;
     }
 
     /** Read the items that show. */

@@ -1,6 +1,6 @@
 import { expect, test } from "@destack/test";
 import { createSignal, flush } from "@destack/view";
-import { render, stubPopovers } from "@destack/view/test";
+import { ScopeProfiler, render, stubPopovers } from "@destack/view/test";
 import { commandNoteCommands } from "./command.scenario.tsx";
 import {
     Command,
@@ -162,4 +162,27 @@ test("reset on reopen", () => {
         ["[One]", "Two"],
         "",
     ]);
+});
+
+test("mount many items with a few runs of each scope", () => {
+    // record each scope's runs while a command list mounts a palette's worth of items
+    using profiler = new ScopeProfiler();
+    const titles = Array.from({ length: 450 }, (_, index) => `Command ${String(index)}`);
+    render(() => (
+        <Command aria-label="Commands">
+            <CommandInput aria-label="Search" />
+            <CommandList>
+                <CommandGroup>
+                    <CommandGroupLabel>Commands</CommandGroupLabel>
+                    {titles.map((title) => (
+                        <CommandItem value={title}>{title}</CommandItem>
+                    ))}
+                </CommandGroup>
+            </CommandList>
+        </Command>
+    ));
+    flush();
+
+    // every scope runs a few times, not once per item
+    expect(profiler.hot(3)).toEqual([]);
 });

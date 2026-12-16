@@ -1,6 +1,5 @@
 import {
     type Accessor,
-    createEffect,
     createMemo,
     createProjection,
     createSignal,
@@ -34,6 +33,10 @@ export interface CollectionOptions<Item> {
     readonly text: (item: Item) => string;
     /** Report whether an item is unavailable, every item available by default. */
     readonly isDisabled?: (item: Item) => boolean;
+    /** Read the first item without laying out the others, else from the layout. */
+    readonly first?: () => Item | undefined;
+    /** Read the item of a key without laying out the others, else from the layout by its key. */
+    readonly item?: (key: string) => Item | undefined;
 }
 
 /** The items of a collection laid out for lookups by key and by place. */
@@ -54,8 +57,10 @@ export class Collection<Item> {
     readonly #options: CollectionOptions<Item>;
     /** The items laid out by key and place, pending while the sections are. */
     readonly #index: Accessor<CollectionIndex<Item>>;
-    /** Whether each key has an item, which only the keys that come or go read anew. */
-    readonly #members: Readonly<Record<string, boolean>>;
+    /** Read the first item. */
+    readonly #first: () => Item | undefined;
+    /** Read the item of a key, following that key alone. */
+    readonly #item: (key: string) => Item | undefined;
 
     /** Lay out a collection's sections by key and place. */
     constructor(options: CollectionOptions<Item>) {
@@ -67,30 +72,52 @@ export class Collection<Item> {
 
                 return untrack(() => layOut(sections, options.key));
             },
-            {
-                equals: isSameIndex,
-            },
+            { equals: isSameIndex, name: "collection layout", lazy: true },
         );
 
-        // mark each key, so a change reruns only the items that come or go
-        let previous: ReadonlyMap<string, number> | undefined;
-        this.#members = createProjection<Record<string, boolean>>((draft) => {
-            // update only the keys that entered or left since the previous layout
-            const places = this.#index().places;
-            if (previous !== undefined) {
+        // read single items as the owner does, else from the layout
+        this.#first = options.first ?? this.#firstOf(this.#index);
+        this.#item = options.item ?? this.#itemOf(this.#index);
+    }
+
+    /** Follow the first item of a layout alone. */
+    #firstOf(index: Accessor<CollectionIndex<Item>>): () => Item | undefined {
+        return createMemo(
+            () => {
+                const { keys, items } = index();
+                const key = keys[0];
+
+                return key === undefined ? undefined : items.get(key);
+            },
+            { name: "collection first", lazy: true },
+        );
+    }
+
+    /** Follow each key of a layout apart, revising only the keys whose item came, went or changed. */
+    #itemOf(index: Accessor<CollectionIndex<Item>>): (key: string) => Item | undefined {
+        // revise the keys that changed since the previous layout
+        let previous: ReadonlyMap<string, Item> = new Map();
+        const revisions = createProjection<Record<string, number>>(
+            (draft) => {
+                const items = index().items;
                 for (const name of previous.keys()) {
-                    if (!places.has(name)) {
+                    if (!items.has(name)) {
                         delete draft[name];
                     }
                 }
-            }
-            for (const name of places.keys()) {
-                if (previous === undefined || !previous.has(name)) {
-                    draft[name] = true;
+                for (const [name, item] of items) {
+                    if (previous.get(name) !== item) {
+                        draft[name] = (draft[name] ?? 0) + 1;
+                    }
                 }
-            }
-            previous = places;
-        }, {});
+                previous = items;
+            },
+            {},
+            { name: "collection keys" },
+        );
+
+        // read an item by following its key's revision
+        return (key) => (revisions[key] === undefined ? undefined : untrack(index).items.get(key));
     }
 
     /** The sections in order. */
@@ -108,14 +135,23 @@ export class Collection<Item> {
         return this.#index().keys.length;
     }
 
+    /** Read the first item's key when it is available, without laying out the others. */
+    head(): string | undefined {
+        const item = this.#first();
+
+        return item === undefined || this.#options.isDisabled?.(item) === true
+            ? undefined
+            : this.#options.key(item);
+    }
+
     /** Report whether an item has a key. */
     has(key: string): boolean {
-        return this.#members[key] === true;
+        return this.#item(key) !== undefined;
     }
 
     /** Read the item of a key, undefined for a key of no item. */
     item(key: string): Item | undefined {
-        return this.#index().items.get(key);
+        return this.#item(key);
     }
 
     /** Read the place of a key among every item, undefined for a key of no item. */
@@ -158,6 +194,10 @@ export class CollectionBuilder<Item> {
     #items: Item[] = [];
     /** The latest item of each key when keyed, updated alongside the item list. */
     readonly #byKey = new Map<string, Item>();
+    /** The mounted items of each key in mount order, the last standing for the key. */
+    readonly #mountsByKey = new Map<string, Item[]>();
+    /** The signal of each key with readers, which only those readers follow. */
+    readonly #keys = new Map<string, CollectionKey<Item>>();
     /** Whether the incremental list and key map need a rebuild from mounts before the next read. */
     #isDirty = false;
     /** The latest version, which a server and a hydrating page read, whose signals stand still. */
@@ -166,6 +206,12 @@ export class CollectionBuilder<Item> {
     readonly #shown: Accessor<number>;
     /** Replace the version. */
     readonly #show: (version: number) => void;
+    /** The first item, which changes far less often than the version. */
+    readonly #first: Accessor<Item | undefined>;
+    /** The first item as last written, which reads see before the signal's write lands. */
+    #leader: Item | undefined;
+    /** Replace the first item. */
+    readonly #setFirst: (next: () => Item | undefined) => void;
     /** Read an item's element, the items staying in mount order without one. */
     readonly #element: ((item: Item) => Element | undefined) | undefined;
     /** Read an item's key, the latest item of a key standing for it, as a move remounts. */
@@ -178,26 +224,27 @@ export class CollectionBuilder<Item> {
     #isOrdering = false;
     /** Whether a mount lacked a connected element when added, requiring one settled refresh. */
     #hadUnconnected = false;
+    /** Stop watching the elements' order, which each settled render watches anew. */
+    #unobserve: (() => void) | undefined;
 
     /** Start without items, ordering them by their elements and replacing them by their keys. */
     constructor(element?: (item: Item) => Element | undefined, key?: (item: Item) => string) {
         // start without items
-        const [shown, show] = createSignal(0, { ownedWrite: true });
+        const [shown, show] = createSignal(0, { ownedWrite: true, name: "collection version" });
+        const [first, setFirst] = createSignal<Item | undefined>(undefined, {
+            ownedWrite: true,
+            name: "collection first",
+        });
         this.#shown = shown;
         this.#show = show;
+        this.#first = first;
+        this.#setFirst = setFirst;
         this.#element = element;
         this.#key = key;
 
-        // order the items again as their elements move, after Base UI's CompositeList
-        if (element !== undefined) {
-            createEffect(
-                () => this.items().flatMap((item) => element(item) ?? []),
-                (elements) =>
-                    observeDocumentOrder(elements, () => {
-                        this.#isDirty = true;
-                        this.#change();
-                    }),
-            );
+        // stop watching the elements' order with the owner, which orders them as renders settle
+        if (element !== undefined && this.#owner !== null) {
+            onCleanup(() => this.#unobserve?.());
         }
     }
 
@@ -221,8 +268,30 @@ export class CollectionBuilder<Item> {
         return this.#items.length;
     }
 
-    /** Read the latest item of a key, none for a key of none. */
+    /** Read the first item, which later mounts leave unchanged until the order settles. */
+    first(): Item | undefined {
+        // read the items on a server or a hydrating page, whose signals stand still
+        if (isServer || isHydrating()) {
+            this.#sync();
+
+            return this.#items[0];
+        }
+
+        this.#first();
+
+        return this.#leader;
+    }
+
+    /** Read the latest item of a key, none for a key of none, following only that key when keyed. */
     item(key: string): Item | undefined {
+        // read the key's own entry on a client
+        if (this.#key !== undefined && !isServer && !isHydrating()) {
+            this.#signal(key).read();
+
+            return this.#mountsByKey.get(key)?.at(-1);
+        }
+
+        // read the items on a server or a hydrating page, whose signals stand still
         this.#read();
 
         return this.#byKey.get(key);
@@ -233,6 +302,8 @@ export class CollectionBuilder<Item> {
         // append in O(1), marking dirty only on key replacement or out-of-order element mount
         const mount = { item, isMounted: true };
         this.#mounts.push(mount);
+        this.#stand(item);
+        this.#lead(item);
         if (!this.#isDirty) {
             const element = this.#element;
             const isOutOfOrder =
@@ -258,6 +329,11 @@ export class CollectionBuilder<Item> {
             } else {
                 const name = this.#key(item);
                 if (this.#byKey.has(name)) {
+                    // replace the first item by a remount of its key
+                    const first = this.#leader;
+                    if (first !== undefined && this.#key(first) === name) {
+                        this.#write(item);
+                    }
                     this.#isDirty = true;
                 } else {
                     this.#byKey.set(name, item);
@@ -267,8 +343,9 @@ export class CollectionBuilder<Item> {
         }
         this.#change();
         onCleanup(() => {
-            // mark it unmounted
+            // mark it unmounted, standing the key's previous item back in
             mount.isMounted = false;
+            this.#leave(item);
             this.#unmounted += 1;
 
             // drop the unmounted ones once they are half of all
@@ -277,8 +354,12 @@ export class CollectionBuilder<Item> {
                 this.#unmounted = 0;
             }
 
-            // mark for rebuild and notify readers immediately
+            // mark for rebuild and notify readers immediately, leading with the next item after the first
             this.#isDirty = true;
+            if (this.#leader === item) {
+                this.#sync();
+                this.#write(this.#items[0]);
+            }
             this.#change();
         });
 
@@ -306,14 +387,110 @@ export class CollectionBuilder<Item> {
                             !isInOrder(this.#items.flatMap((each) => element(each) ?? []))
                         ) {
                             this.#items = [...inDocumentOrder(this.#items, element)];
+                            this.#write(this.#items[0]);
                             this.#change();
                         }
+
+                        // order the items again as their elements move, after Base UI's CompositeList
+                        this.#observe(element);
                     });
                 });
             }
         }
 
         return () => this.items().indexOf(item);
+    }
+
+    /** Watch the settled elements' order, ordering the items again as they move. */
+    #observe(element: (item: Item) => Element | undefined): void {
+        this.#unobserve?.();
+        this.#unobserve = observeDocumentOrder(
+            this.#items.flatMap((item) => element(item) ?? []),
+            () => {
+                this.#isDirty = true;
+                this.#sync();
+                this.#write(this.#items[0]);
+                this.#change();
+            },
+        );
+    }
+
+    /** Write the first item outside a server, whose signals stand still, as a value even when a function. */
+    #write(item: Item | undefined): void {
+        this.#leader = item;
+        if (!isServer) {
+            this.#setFirst(() => item);
+        }
+    }
+
+    /** Stand an item for its key, the latest mount of a key winning. */
+    #stand(item: Item): void {
+        // skip unkeyed builders and servers, whose signals stand still
+        const key = this.#key;
+        if (key === undefined || isServer) {
+            return;
+        }
+        const name = key(item);
+        const mounts = this.#mountsByKey.get(name);
+
+        // write the item for its key
+        if (mounts === undefined) {
+            this.#mountsByKey.set(name, [item]);
+        } else {
+            mounts.push(item);
+        }
+        this.#keys.get(name)?.write(() => item);
+    }
+
+    /** Take an unmounted item off its key, standing the key's previous item back in. */
+    #leave(item: Item): void {
+        // skip unkeyed builders and servers, whose signals stand still
+        const key = this.#key;
+        if (key === undefined || isServer) {
+            return;
+        }
+        const name = key(item);
+        const mounts = this.#mountsByKey.get(name) ?? [];
+        const rest = mounts.filter((each) => each !== item);
+
+        // write the key's latest remaining item, or drop the key
+        const latest = rest.at(-1);
+        if (latest === undefined) {
+            this.#mountsByKey.delete(name);
+        } else {
+            this.#mountsByKey.set(name, rest);
+        }
+        if (mounts.at(-1) !== latest) {
+            this.#keys.get(name)?.write(() => latest);
+        }
+    }
+
+    /** Read the signal of a key, created on the builder's owner for its readers, dropped once unread. */
+    #signal(name: string): CollectionKey<Item> {
+        const found = this.#keys.get(name);
+        if (found !== undefined) {
+            return found;
+        }
+
+        // create the key's signal, which outlives the scope that first reads it, until none reads it
+        const [read, write] = runWithOwner(this.#owner, () =>
+            createSignal<Item | undefined>(undefined, {
+                ownedWrite: true,
+                name: "collection key",
+                unobserved: () => this.#keys.delete(name),
+            }),
+        );
+        const signal = { read, write };
+        this.#keys.set(name, signal);
+
+        return signal;
+    }
+
+    /** Lead with an item while no item leads, the settled order correcting it. */
+    #lead(item: Item): void {
+        if (this.#leader === undefined) {
+            this.#write(item);
+        }
     }
 
     /** Bump the version and notify readers immediately. */
@@ -365,6 +542,14 @@ export class CollectionBuilder<Item> {
         }
         this.#items = items;
     }
+}
+
+/** The signal of the item standing for one key. */
+interface CollectionKey<Item> {
+    /** Read the item. */
+    readonly read: Accessor<Item | undefined>;
+    /** Replace the item, as a value even when a function. */
+    readonly write: (next: () => Item | undefined) => void;
 }
 
 /** One mount of an item. */
