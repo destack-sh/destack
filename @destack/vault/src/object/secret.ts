@@ -60,7 +60,7 @@ export const secret = defineObject(
     {
         name: "secret",
         plural: "secrets",
-        title: t`${plural(argument("count"), { one: "Secret", other: "Secrets" })}`,
+        title: t`${plural(argument("count"), { one: "secret", other: "secrets" })}`,
         scope: [space, account, organization],
         fields: {
             /** The vault-local name. */
@@ -167,7 +167,7 @@ export const secretVersion = defineObject(
         name: "version",
         identity: "secret-version",
         plural: "versions",
-        title: t`${plural(argument("count"), { one: "Version", other: "Versions" })}`,
+        title: t`${plural(argument("count"), { one: "version", other: "versions" })}`,
         scope: [space, account, organization],
         fields: {
             /** The time after which reads are refused, absent for no expiry. */
