@@ -71,6 +71,14 @@ export class Follower implements Audience {
         return Journal.requestKey(request);
     }
 
+    /** Build the log begin key for one of this follower's pending mutation ids. */
+    request(id: string): { readonly caller: string; readonly request: string } {
+        return {
+            caller: Caller.key(this.#caller),
+            request: Journal.request(this.#scope, id),
+        };
+    }
+
     /** The key of the caller's access inputs. */
     #key: string | undefined;
     /** The earliest time the caller's access changes by itself. */

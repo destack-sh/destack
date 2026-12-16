@@ -343,8 +343,13 @@ export class Journal {
     }
 
     /** Key a request among its caller's by its scope and identifier's key. */
+    static request(scope: string, requestId: string): string {
+        return canonicalize([scope, RequestId.key(requestId)]);
+    }
+
+    /** Key a request among its caller's by its scope and identifier's key. */
     static #request(request: Pick<RequestIdentity, "scope" | "requestId">): string {
-        return canonicalize([request.scope, RequestId.key(request.requestId)]);
+        return Journal.request(request.scope, request.requestId);
     }
 
     /** Replay a request's recorded calls: their results, or the failure that ended them. */

@@ -956,6 +956,7 @@ export class ObjectSource {
         const subscribed = feed.subscribe(queries(parameters), followed.after, streaming, {
             audience,
             scopes: [...new Set([...audience.chain, ...held.map((each) => each.scope)])],
+            ...(subscription.pending === undefined ? {} : { pending: subscription.pending }),
             drain: followed.drain,
             ...(request === undefined ? {} : { request }),
             isMoved: previous !== undefined,
@@ -1690,6 +1691,7 @@ export class ObjectSource {
         const pages = this.store.feed.subscribe(replica.queries, after, signal, {
             audience,
             scopes: [...new Set([replica.scope, ...replica.reads, ...targeted])],
+            ...(request.pending === undefined ? {} : { pending: request.pending }),
             ...(serving.drain === undefined ? {} : { drain: serving.drain }),
             ...(streamRequest === undefined ? {} : { request: streamRequest }),
             isMoved: previous !== undefined,
