@@ -3074,6 +3074,7 @@ export class ObjectStore {
         database: DatabaseConnection,
         mutation: { readonly id: string; readonly calls: readonly sync.Call[] },
         caller: AccessContext,
+        options: { readonly targets?: ReadonlyMap<string, Row> } = {},
     ): Promise<{ readonly results: unknown[]; readonly changes: readonly RowChange[] }> {
         // run each predicted call in one uncommitted transaction over the replica, as the caller
         const transaction = Transaction.reading(database);
@@ -3100,6 +3101,7 @@ export class ObjectStore {
                     input,
                     caller,
                     mutation.id,
+                    options.targets,
                 );
                 results.push(await method.execute(context));
             }
@@ -4915,6 +4917,7 @@ export class ObjectStore {
         input: JsonObject,
         caller: AccessContext,
         requestId: string,
+        targets?: ReadonlyMap<string, Row>,
     ): Promise<MethodCall> {
         // parse the input, resolving the target's key, as the home does
         const method = object.method(name);
@@ -4949,8 +4952,16 @@ export class ObjectStore {
             replicas: this.replicas,
         });
 
-        // load the target at the given revision, as the transaction has it
-        const target = await ObjectStore.#loaded(context, { id, targetId, revision });
+        // reuse a written or loaded target when no revision check is needed, else load it
+        const known =
+            Method.loads(method) && revision === undefined && targetId !== undefined
+                ? (transaction.changes.written(object.table, { id: targetId }) ??
+                  targets?.get(targetId))
+                : undefined;
+        const target =
+            known !== undefined && known !== null
+                ? object.table[TABLE].record(known)
+                : await ObjectStore.#loaded(context, { id, targetId, revision });
 
         return target === undefined ? context : context.with({ target });
     }

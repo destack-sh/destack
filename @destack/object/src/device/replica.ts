@@ -969,11 +969,23 @@ export class DeviceReplica<
                     }
 
                     // record the call in the scope it acts in, refusing a second home
-                    const scope = await this.#actingScope(database, object, name, input);
+                    const { scope, target } = await this.#actingScope(
+                        database,
+                        object,
+                        name,
+                        input,
+                    );
                     const entry = this.#recordCall(object, name, input, scope);
                     this.#requireOneHome(calls, entry);
                     calls.push(entry);
-                    const stepped = await this.$step(database, object, name, entry.input);
+                    const stepped = await this.$step(
+                        database,
+                        object,
+                        name,
+                        entry.input,
+                        false,
+                        target,
+                    );
                     steps.push(stepped.step);
                     changes.push(...stepped.changes);
 
@@ -2480,6 +2492,7 @@ export class DeviceReplica<
         name: string,
         input: sync.Call["input"],
         isInverse = false,
+        target?: Row,
     ): Promise<{
         readonly step: StoredStep;
         readonly result: unknown;
@@ -2510,28 +2523,46 @@ export class DeviceReplica<
                         : (Change.before(first) ?? undefined);
             }
         }
-        // read the target before predicting a regular method, skipping creations with no prior row
+        // read the target before predicting a regular method, reusing a loaded row when present
         else {
             before =
                 method.kind === "create" || given === undefined
                     ? undefined
-                    : await this.$row(database, object, given);
+                    : (target ?? (await this.$row(database, object, given)));
             const hasTarget = !Method.loads(method) || before !== undefined;
             if (!isInverse || hasTarget) {
-                ({ result, changes } = await this.#predictCall(database, object, name, input));
+                ({ result, changes } = await this.#predictCall(
+                    database,
+                    object,
+                    name,
+                    input,
+                    before,
+                ));
             }
         }
 
-        // reuse a returned object row, else read the target row from the database
+        // reuse a returned row or the written row from changes before querying the database
         const created = Method.resultId(result) ?? given;
         const returned =
             result === undefined || method.result !== "object"
                 ? undefined
                 : table.row(Row.parse(result));
+        const written =
+            returned === undefined && created !== undefined
+                ? changes.findLast(
+                      (change) =>
+                          change.table === object.table &&
+                          (change.after ?? change.before)?.["id"] === created,
+                  )
+                : undefined;
         const stored =
             returned !== undefined || created === undefined
                 ? undefined
-                : await this.$row(database, object, created);
+                : written !== undefined
+                  ? (written.after ?? undefined)
+                  : before !== undefined && created === given
+                    ? before
+                    : await this.$row(database, object, created);
         const row = returned ?? stored;
         const after = row === undefined ? undefined : table.encodeRecord(row);
 
@@ -2598,12 +2629,19 @@ export class DeviceReplica<
         object: ObjectType,
         name: string,
         input: JsonObject,
+        target?: Row,
     ): Promise<{ readonly result: unknown; readonly changes: readonly RowChange[] }> {
+        // predict the call over the replica, passing the loaded target when present
         const call = object.call(name, input);
+        const targets =
+            target !== undefined && typeof target["id"] === "string"
+                ? new Map([[target["id"], target]])
+                : undefined;
         const { results, changes } = await this.$store.predict(
             database,
             { id: RequestId.create(this.$environment), calls: [call] },
             await this.$store.callerContext(this.#readScope(object), database),
+            targets === undefined ? {} : { targets },
         );
 
         return { result: results[0], changes };
@@ -2656,18 +2694,18 @@ export class DeviceReplica<
         return object.call(name, { ...input, ...generated, ...scoped });
     }
 
-    /** Read the scope a call acts in: the call's, its target's, else the client's. */
+    /** Read the scope a call acts in and its loaded target row when already read. */
     async #actingScope(
         database: DatabaseConnection,
         object: ObjectType,
         name: string,
         input: JsonObject,
-    ): Promise<string> {
+    ): Promise<{ readonly scope: string; readonly target?: Row }> {
         // take the call's scope
         const field = object.route.field;
         const named = field === undefined ? undefined : input[field];
         if (typeof named === "string") {
-            return named;
+            return { scope: named };
         }
 
         // take the scope of the target the replica has, such as an enclosing scope's propagated row
@@ -2677,7 +2715,10 @@ export class DeviceReplica<
                 ? await this.$row(database, object, id)
                 : undefined;
 
-        return row === undefined ? this.$scope : ObjectKey.parse(row).scope;
+        return {
+            scope: row === undefined ? this.$scope : ObjectKey.parse(row).scope,
+            ...(row === undefined ? {} : { target: row }),
+        };
     }
 
     /** Refuse a call whose home is not the home of the mutation's calls before it. */
