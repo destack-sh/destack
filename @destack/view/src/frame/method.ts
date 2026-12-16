@@ -11,7 +11,7 @@ import { StatusEntry } from "../status/status.ts";
 import { ActionEntry } from "../palette/entry.ts";
 
 /** The format of the protocol both sides of a frame speak. */
-export const FRAME_FORMAT = new Format("@destack/view", "frame", { current: 5, oldest: 5 });
+export const FRAME_FORMAT = new Format("@destack/view", "frame", { current: 6, oldest: 6 });
 
 /** A side of a frame: the framed app, or the shell around it. */
 export type FrameSide = "frame" | "shell";
@@ -236,15 +236,6 @@ export const FRAME_METHODS = {
         parameters: schema.object({ object: ObjectReference }),
         result: schema.null(),
     }),
-    /** Start an action of the app where the person is, as a click does. */
-    "action.run": FrameMethod.define({
-        from: "shell",
-        parameters: schema.object({
-            action: DeclarationReference,
-            input: schema.jsonObject(),
-        }),
-        result: schema.null(),
-    }),
     /** Move focus into the app, to its first or last element. */
     "focus.enter": FrameMethod.define({
         from: "shell",
@@ -266,6 +257,15 @@ export const FRAME_METHODS = {
     // Both ways
     // ================================================================================
 
+    /** Start an action of the other side where the person is, as a click or a press does. */
+    "action.run": FrameMethod.define({
+        from: "both",
+        parameters: schema.object({
+            action: DeclarationReference,
+            input: schema.jsonObject(),
+        }),
+        result: schema.null(),
+    }),
     /** Prompt the person for an action's inputs where they work, null once they cancel. */
     "action.prompt": FrameMethod.define({
         from: "both",
@@ -303,8 +303,6 @@ export const FRAME_METHODS = {
         from: "frame",
         parameters: schema.object({ actions: schema.array(FrameAction) }),
     }),
-    /** Run a keybinding the shell forwarded, which the person pressed in the app. */
-    "keybinding.run": FrameMethod.define({ from: "frame", parameters: Keybinding }),
     /** Move focus out of the app, past its last or before its first element. */
     "focus.leave": FrameMethod.define({
         from: "frame",

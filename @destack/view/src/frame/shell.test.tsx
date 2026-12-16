@@ -2,7 +2,7 @@ import { ObjectReference } from "@destack/sync";
 import { TelemetryScope } from "@destack/telemetry";
 import { testHost } from "@destack/test/host";
 import { t } from "@destack/locale";
-import { schema } from "@destack/schema";
+import { type JsonObject, schema } from "@destack/schema";
 import { expect, onTestFinished, test, vi } from "@destack/test";
 import { defineAction, Place } from "@destack/object";
 import { DeclarationReference } from "@destack/package/declare";
@@ -92,7 +92,7 @@ async function connect(actions: ActionRegistry, panel: string | null = null) {
 
     // answer as the shell, following the objects the app opens and the keybindings it runs there
     const opened: { readonly object: ObjectReference; readonly placement: FramePlacement }[] = [];
-    const ran: Keybinding[] = [];
+    const ran: { action: DeclarationReference; input: JsonObject }[] = [];
     const navigated: {
         readonly path: string;
         readonly history: "push" | "replace";
@@ -113,7 +113,11 @@ async function connect(actions: ActionRegistry, panel: string | null = null) {
                 isOpened.resolve();
             },
             "actions.set": ignore,
-            "keybinding.run": (keybinding) => void ran.push(keybinding),
+            "action.run": (run) => {
+                ran.push(run);
+
+                return null;
+            },
             "focus.leave": ignore,
             "size.set": ignore,
             "status.show": ignore,
@@ -290,7 +294,7 @@ test("run the shell's keys in the shell after the app's own", async () => {
     expect({ taken, marked, ran }).toEqual({
         taken: [true, true, true],
         marked: ["mark"],
-        ran: [inbox],
+        ran: [{ action: inbox.action, input: inbox.input }],
     });
 });
 

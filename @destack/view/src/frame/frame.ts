@@ -48,8 +48,8 @@ export interface FrameShell {
     readonly traverse: (delta: number) => void;
     /** Open an object the app does not show, in its own app. */
     readonly open: (object: ObjectReference, placement: FramePlacement) => void;
-    /** Run a keybinding the shell forwarded from the person's press in the app. */
-    readonly run: (keybinding: Keybinding) => void;
+    /** Start an action of the shell with some input where the person is, as the app asks. */
+    readonly run: (action: DeclarationReference, input: JsonObject) => void;
     /** Take focus as it leaves the app. */
     readonly blur: (direction: FrameDirection) => void;
     /** Prompt the person for an action's inputs where they work, null once they cancel. */
@@ -172,7 +172,18 @@ export class Frame {
                 readonly object: ObjectReference;
                 readonly placement: FramePlacement;
             }) => this.#shell.open(opened.object, opened.placement),
-            "keybinding.run": (keybinding: Keybinding) => this.#shell.run(keybinding),
+            "action.run": ({
+                action,
+                input,
+            }: {
+                readonly action: DeclarationReference;
+                readonly input: JsonObject;
+            }) => {
+                // start it in the shell
+                this.#shell.run(action, input);
+
+                return null;
+            },
             "focus.leave": ({ direction }: { readonly direction: FrameDirection }) =>
                 this.#shell.blur(direction),
             "size.set": ({ height }: { readonly height: number }) => this.#set.size(height),

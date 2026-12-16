@@ -1,7 +1,7 @@
 import { t } from "@destack/locale";
 import { defineAction } from "@destack/object";
 import { type DeclarationKey, DeclarationReference } from "@destack/package/declare";
-import { present } from "@destack/schema";
+import { type JsonObject, present } from "@destack/schema";
 import type { ObjectReference } from "@destack/sync";
 import { type ActionRegistry, useActions } from "../page/action.ts";
 import type { BrowserEnvironment } from "@destack/environment/browser";
@@ -181,7 +181,11 @@ export class Shell {
         signal.addEventListener("abort", stop, { once: true });
 
         // run the shell's keybindings after the app's own
-        actions.forward(keybindings, (keybinding) => this.run(keybinding), signal);
+        actions.forward(
+            keybindings,
+            (keybinding) => this.run(keybinding.action, keybinding.input),
+            signal,
+        );
     }
 
     /** Move the app for the shell, as the outlet showing its screens does, until stopped. */
@@ -213,9 +217,11 @@ export class Shell {
         this.#channel.notify("actions.set", { actions: [...actions] });
     }
 
-    /** Run a keybinding the shell forwarded, in the shell. */
-    run(keybinding: Keybinding): void {
-        this.#channel.notify("keybinding.run", keybinding);
+    /** Start an action of the shell with some input, where the person is. */
+    run(action: DeclarationReference, input: JsonObject): void {
+        this.#channel
+            .request("action.run", { action, input })
+            .catch((error: unknown) => globalThis.reportError(error));
     }
 
     /** Move focus out of the app into the shell. */

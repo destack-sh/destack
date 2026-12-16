@@ -385,7 +385,7 @@ test("describe the shown screen to the shell framing its view", async () => {
             "document.set": (described) => void documents.push(described),
             "object.open": ignore,
             "actions.set": ignore,
-            "keybinding.run": ignore,
+            "action.run": () => null,
             "focus.leave": ignore,
             "size.set": ignore,
             "status.show": ignore,

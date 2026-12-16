@@ -4,7 +4,7 @@ import { ObjectReference } from "@destack/sync";
 import { Failure } from "@destack/error";
 import { TelemetryScope } from "@destack/telemetry";
 import { testHost } from "@destack/test/host";
-import { present } from "@destack/schema";
+import { type JsonObject, present } from "@destack/schema";
 import { expect, onTestFinished, test, vi } from "@destack/test";
 import { createMemo, createSignal, flush } from "../solid/reactive.ts";
 import { render, renderHook } from "../test/dom.ts";
@@ -61,6 +61,9 @@ const PALETTE: Keybinding = {
     focus: "any",
 };
 
+/** The shell's palette opening, as the app asks for it. */
+const OPENING = { action: PALETTE.action, input: {} };
+
 /** The task the app shows. */
 const TASK = ObjectReference.parse({
     packageId: "package-01996ab0-0000-7000-8000-000000000009",
@@ -93,7 +96,7 @@ function frameApp() {
         [];
     const traversed: number[] = [];
     const opened: { object: ObjectReference; placement: FramePlacement }[] = [];
-    const ran: Keybinding[] = [];
+    const ran: { action: DeclarationReference; input: JsonObject }[] = [];
     const blurred: FrameDirection[] = [];
     const prompted: FrameQuestion[] = [];
     const shell = { navigated, traversed, opened, ran, blurred, prompted };
@@ -101,7 +104,7 @@ function frameApp() {
         navigate: (path, history, state) => void shell.navigated.push({ path, history, state }),
         traverse: (delta) => void shell.traversed.push(delta),
         open: (object, placement) => void shell.opened.push({ object, placement }),
-        run: (keybinding) => void shell.ran.push(keybinding),
+        run: (action, input) => void shell.ran.push({ action, input }),
         blur: (direction) => void shell.blurred.push(direction),
         prompt: async (question) => {
             shell.prompted.push(question);
@@ -222,7 +225,7 @@ test("follow what a frame's own app says, and do what it asks of the shell", asy
     });
     app.channel.notify("size.set", { height: 480 });
     app.channel.notify("object.open", { object: TASK, placement: BESIDE });
-    app.channel.notify("keybinding.run", PALETTE);
+    await app.channel.request("action.run", OPENING);
     app.channel.notify("focus.leave", { direction: "forward" });
     other.channel.notify("sync.set", {
         connection: ObjectConnectionState.online,
@@ -266,7 +269,7 @@ test("follow what a frame's own app says, and do what it asks of the shell", asy
                 ],
                 traversed: [-1],
                 opened: [{ object: TASK, placement: BESIDE }],
-                ran: [PALETTE],
+                ran: [OPENING],
                 blurred: ["forward"],
                 prompted: [],
             },

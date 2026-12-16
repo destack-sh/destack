@@ -38,7 +38,7 @@ function openPair(run: (action: DeclarationReference) => void) {
             "document.set": ignore,
             "object.open": ignore,
             "actions.set": ignore,
-            "keybinding.run": ignore,
+            "action.run": () => null,
             "focus.leave": ignore,
             "size.set": ignore,
             "status.show": ignore,
