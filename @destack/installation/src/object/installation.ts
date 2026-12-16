@@ -126,9 +126,7 @@ export const InstallationView = Object.assign(installationView, {
             readonly space: string;
             /** The installation's name in the space. */
             readonly installation: string;
-            /** The view's name, absent to read it from the path. */
-            readonly view?: string | undefined;
-            /** The location within the view. */
+            /** The path at the installation's origin. */
             readonly path: string;
         },
         requested: readonly PermissionReference[],
@@ -152,7 +150,6 @@ export const InstallationView = Object.assign(installationView, {
                 id: found.id,
                 path: view.path,
                 requested: [...requested],
-                ...(view.view === undefined ? {} : { view: view.view }),
             }),
         );
 
@@ -534,9 +531,7 @@ export const installation = defineObject(
             permission: "open",
             isAudited: true,
             input: schema.object({
-                /** The view the revision declares, absent to read it from the path. */
-                view: DeclarationName.exactOptional(),
-                /** The location, within the view or naming it in its first segment. */
+                /** The path at the installation's origin. */
                 path: ViewPath,
                 /** The permissions the page's calls request. */
                 requested: schema.array(PermissionReference),
