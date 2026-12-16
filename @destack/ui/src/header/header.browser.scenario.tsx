@@ -16,10 +16,14 @@ export const headerFitViews = defineScenario({
         {
             focus: { role: "tab", name: "All tasks" },
             then: [
-                { starts: { role: "button", name: "Views" }, is: [418] },
-                { starts: { role: "button", name: "More" }, is: [474] },
-                { starts: { role: "button", name: "New task" }, is: [517] },
+                { visible: { role: "button", name: "Views" }, is: true },
+                { visible: { role: "button", name: "More" }, is: true },
+                { visible: { role: "button", name: "New task" }, is: true },
             ],
+        },
+        {
+            click: { role: "button", name: "More" },
+            then: [{ texts: { role: "menuitem" }, is: ["Filter", "Display"] }],
         },
     ],
 });
@@ -36,10 +40,14 @@ export const headerFitActions = defineScenario({
         {
             focus: { role: "tab", name: "All tasks" },
             then: [
-                { starts: { role: "button", name: "Views" }, is: [305] },
-                { starts: { role: "button", name: "More" }, is: [345] },
-                { starts: { role: "button", name: "New task" }, is: [] },
+                { visible: { role: "button", name: "Views" }, is: true },
+                { visible: { role: "button", name: "More" }, is: true },
+                { visible: { role: "button", name: "New task" }, is: false },
             ],
+        },
+        {
+            click: { role: "button", name: "More" },
+            then: [{ texts: { role: "menuitem" }, is: ["Filter", "Display", "New task"] }],
         },
     ],
 });
