@@ -932,9 +932,10 @@ export class ObjectStore {
         this.#established = compiled.established;
         this.#catalog = catalog;
 
-        // declare its tables to the database and the feed, then implement its packages
+        // declare its tables to the database, the feed and the search index, then implement its packages
         this.#declare();
         this.feed.declare(this.#catalog.tables);
+        this.#search?.declare(this.#catalog.objects);
         this.#implement();
 
         return this.packages;

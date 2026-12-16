@@ -13,6 +13,7 @@ import objectPackage from "../package.ts";
 import { argument, plural, t } from "@destack/locale";
 import { ObjectStore } from "../server/store.ts";
 import { SearchProjector } from "./projector.ts";
+import { searchDocumentTable } from "./table.ts";
 
 /** The space holding the searched objects. */
 const spaceId = schema.identifier("space").parse("space-01996ab0-0000-7000-8000-0000000000f1");
@@ -83,6 +84,29 @@ const audit = defineObject(
             permissions: { read: relation("owner"), write: relation("owner") },
         },
         traits: [presentable({ title: "title" }), searchable(false)],
+    },
+    (method) => ({
+        create: method.create(),
+        list: method.list(),
+    }),
+);
+
+/** The tasks of a release opted out of universal search, sharing the task table. */
+const hiddenTask = defineObject(
+    {
+        name: "task",
+        plural: "tasks",
+        title: t`${plural(argument("count"), { one: "Task", other: "Tasks" })}`,
+        scope: space,
+        fields: {
+            owner: field.reference(principal.user).caller(),
+            title: field.string(),
+            summary: field.string().optional(),
+        },
+        access: {
+            permissions: { read: relation("owner"), write: relation("owner") },
+        },
+        traits: [presentable({ title: "title", subtitle: "summary" }), searchable(false)],
     },
     (method) => ({
         create: method.create(),
@@ -336,4 +360,135 @@ test("rank exact title above prefix, subtitle, and body while tallying full face
         "Deployment checklist",
     ]);
     expect(paged.facets).toEqual({ type: { page: 2, task: 3 } });
+});
+
+test("search a type the store serves after it opened", async () => {
+    // open a store serving pages alone, and search it once
+    const world = testSimulation().environment("test");
+    const storage = await TestDatabase.create(
+        defineDatabase({
+            name: "search",
+            ...tablesOf({
+                packages: [objectPackage, { objects: { page, task }, tables: [] }],
+                follows: [],
+                tables: [],
+            }),
+        }),
+        { environment: world, isMigrated: true },
+    );
+    onTestFinished(() => storage.close());
+    await openSpace(storage.database, world, spaceId);
+    const store = await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
+        chain: async () => undefined,
+        environment: world,
+        principal: spacePrincipal(spaceId),
+        servers: serversOf([page]),
+        callKey: testCallKey,
+        events: await testEvents(storage.database, world),
+        origin: { package: page.package },
+    });
+    const alice = userContext(users.alice, spaceId, { environment: world }).access();
+    const before = await store.search(alice, spaceId, "tomato", { limit: 10 });
+
+    // serve tasks too, then create one
+    store.apply(serversOf([page, task]), store.isolates);
+    await store.mutate(alice, {
+        id: RequestId.create(world),
+        calls: [task.call("create", { spaceId, title: "Order tomato seeds" })],
+    });
+    const after = await store.search(alice, spaceId, "tomato", { limit: 10 });
+
+    expect({
+        before: before.hits,
+        after: after.hits.map((hit) => [hit.reference.type, hit.row?.["title"]]),
+    }).toEqual({ before: [], after: [["task", "Order tomato seeds"]] });
+});
+
+test("search existing objects once a release makes their type searchable", async () => {
+    // serve tasks opted out of search, and create one
+    const world = testSimulation().environment("test");
+    const storage = await TestDatabase.create(
+        defineDatabase({
+            name: "search",
+            ...tablesOf({
+                packages: [objectPackage, { objects: { task }, tables: [] }],
+                follows: [],
+                tables: [],
+            }),
+        }),
+        { environment: world, isMigrated: true },
+    );
+    onTestFinished(() => storage.close());
+    await openSpace(storage.database, world, spaceId);
+    const store = await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
+        chain: async () => undefined,
+        environment: world,
+        principal: spacePrincipal(spaceId),
+        servers: serversOf([hiddenTask]),
+        callKey: testCallKey,
+        events: await testEvents(storage.database, world),
+        origin: { package: hiddenTask.package },
+    });
+    const alice = userContext(users.alice, spaceId, { environment: world }).access();
+    await store.mutate(alice, {
+        id: RequestId.create(world),
+        calls: [hiddenTask.call("create", { spaceId, title: "Order tomato seeds" })],
+    });
+    const before = await store.search(alice, spaceId, "tomato", { limit: 10 });
+
+    // serve the searchable release of tasks
+    store.apply(serversOf([task]), store.isolates);
+    const after = await store.search(alice, spaceId, "tomato", { limit: 10 });
+
+    expect({
+        before: before.hits,
+        after: after.hits.map((hit) => [hit.reference.type, hit.row?.["title"]]),
+    }).toEqual({ before: [], after: [["task", "Order tomato seeds"]] });
+});
+
+test("stop finding a type once a release makes it unsearchable", async () => {
+    // serve searchable tasks, and create one
+    const world = testSimulation().environment("test");
+    const storage = await TestDatabase.create(
+        defineDatabase({
+            name: "search",
+            ...tablesOf({
+                packages: [objectPackage, { objects: { task }, tables: [] }],
+                follows: [],
+                tables: [],
+            }),
+        }),
+        { environment: world, isMigrated: true },
+    );
+    onTestFinished(() => storage.close());
+    await openSpace(storage.database, world, spaceId);
+    const store = await ObjectStore.memory(space.reference(Scope.universe.id, spaceId), {
+        chain: async () => undefined,
+        environment: world,
+        principal: spacePrincipal(spaceId),
+        servers: serversOf([task]),
+        callKey: testCallKey,
+        events: await testEvents(storage.database, world),
+        origin: { package: task.package },
+    });
+    const alice = userContext(users.alice, spaceId, { environment: world }).access();
+    await store.mutate(alice, {
+        id: RequestId.create(world),
+        calls: [task.call("create", { spaceId, title: "Order tomato seeds" })],
+    });
+    const before = await store.search(alice, spaceId, "tomato", { limit: 10 });
+
+    // serve the release of tasks opted out of search
+    store.apply(serversOf([hiddenTask]), store.isolates);
+    const after = await store.search(alice, spaceId, "tomato", { limit: 10 });
+    const documents = await storage.database
+        .snapshot()
+        .read(searchDocumentTable)
+        .findMany({ where: { type: "task" } });
+
+    expect({
+        before: before.hits.map((hit) => [hit.reference.type, hit.row?.["title"]]),
+        after: after.hits,
+        documents,
+    }).toEqual({ before: [["task", "Order tomato seeds"]], after: [], documents: [] });
 });

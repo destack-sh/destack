@@ -42,9 +42,13 @@ export class SearchProjector {
     /** Served object types indexed by this projector, keyed by `<packageId>/<type>`. */
     readonly #byKey = new Map<string, ObjectType>();
     /** Tables whose log entries trigger re-indexing. */
-    readonly #watched: readonly Table[];
-    /** Durable checkpoint cursor for this projector. */
-    readonly #cursor: LogCursor;
+    #watched: readonly Table[] = [];
+    /** Ends the current follow of the watched tables, so a declare restarts it on new ones. */
+    #following = new AbortController();
+    /** The declared types whose existing rows the next drain projects. */
+    #projecting: ObjectType[] = [];
+    /** The types no longer indexed, whose documents the next drain deletes. */
+    #retiring: ObjectType[] = [];
     /** The last log sequence projected into `search_document`. */
     #sequence = 0;
     /** Whether the persisted checkpoint has been loaded from `__destack_log_checkpoint`. */
@@ -58,9 +62,17 @@ export class SearchProjector {
         objects: readonly ObjectType[],
         clock: Pick<Clock, "now">,
     ) {
-        // index all searchable and presentable object tables, plus text chunks when needed
         this.#database = database;
         this.#clock = clock;
+        this.declare(objects);
+    }
+
+    /** Index the searchable types a store serves now, following their tables from here on. */
+    declare(objects: readonly ObjectType[]): void {
+        // index all searchable and presentable object tables, plus text chunks when needed
+        const before = new Map(this.#byKey);
+        this.#byTable.clear();
+        this.#byKey.clear();
         const watched: Table[] = [];
         let hasText = false;
         for (const object of objects) {
@@ -71,6 +83,7 @@ export class SearchProjector {
             this.#byTable.set(object.table[TABLE].sqlName, object);
             this.#byKey.set(`${packageId}/${object.name}`, object);
             watched.push(object.table);
+            this.#projecting.push(object);
             if (object.text.length > 0) {
                 hasText = true;
             }
@@ -79,7 +92,15 @@ export class SearchProjector {
             watched.push(textChunkTable);
         }
         this.#watched = watched;
-        this.#cursor = { name: CHECKPOINT_NAME, tables: watched };
+        for (const [key, object] of before) {
+            if (!this.#byKey.has(key)) {
+                this.#retiring.push(object);
+            }
+        }
+
+        // restart the follow on the new tables
+        this.#following.abort();
+        this.#following = new AbortController();
     }
 
     /** Report whether an object type should be projected into `search_document`. */
@@ -99,20 +120,31 @@ export class SearchProjector {
         return this.#watched;
     }
 
+    /** Whether a declare left rows to project or documents to delete. */
+    get #isPending(): boolean {
+        return this.#projecting.length > 0 || this.#retiring.length > 0;
+    }
+
+    /** The durable checkpoint cursor over the watched tables. */
+    get #cursor(): LogCursor {
+        return { name: CHECKPOINT_NAME, tables: this.#watched };
+    }
+
     /** Drain any unprojected log changes into `search_document`, coalescing concurrent calls. */
     async catchUp(): Promise<void> {
-        if (this.#watched.length === 0) {
+        if (this.#watched.length === 0 && !this.#isPending) {
             return;
         }
         // skip all SQL when in-memory commit state already confirms we are at the log head
         const known = this.#database.state.commits.position;
-        if (this.#isInitialized && known !== undefined && known.sequence <= this.#sequence) {
+        const isCurrent = known !== undefined && known.sequence <= this.#sequence;
+        if (this.#isInitialized && isCurrent && !this.#isPending) {
             return;
         }
         if (this.#inflight !== undefined) {
             await this.#inflight;
-            // re-check once after the previous pass in case new writes landed while it ran
-            if (this.#inflight === undefined) {
+            // re-check once after the previous pass in case new writes or types landed while it ran
+            if (this.#inflight === undefined && !this.#isPending) {
                 const refreshed = this.#database.state.commits.position;
                 if (refreshed !== undefined && refreshed.sequence <= this.#sequence) {
                     return;
@@ -134,31 +166,94 @@ export class SearchProjector {
 
     /** Follow watched table commits continuously until aborted, keeping `search_document` warm. */
     async run(signal: AbortSignal): Promise<void> {
-        // catch up to the current head before following new commits
-        if (this.#watched.length === 0 || signal.aborted) {
-            return;
-        }
-        try {
-            await this.catchUp();
+        // follow the watched tables, again after each declare, until aborted
+        while (!signal.aborted) {
+            const following = AbortSignal.any([signal, this.#following.signal]);
+            try {
+                await this.#follow(following);
 
-            // follow new log pages and project each batch into search_document
-            for await (const page of this.#database.log.follow(
-                { after: this.#sequence, tables: this.#watched, limit: BATCH_LIMIT },
-                signal,
-            )) {
-                if (signal.aborted) {
-                    return;
-                }
-                if (page.sequence > this.#sequence) {
-                    await this.catchUp();
-                }
-            }
-        } catch (error) {
-            // end cleanly on abort
-            if (signal.aborted && error === signal.reason) {
                 return;
+            } catch (error) {
+                // end cleanly on abort, and follow again after a declare
+                if (!following.aborted || error !== following.reason) {
+                    throw error;
+                }
             }
-            throw error;
+        }
+    }
+
+    /** Catch up, then project each new page of the watched tables until the signal aborts. */
+    async #follow(signal: AbortSignal): Promise<void> {
+        // catch up, then wait for a declare while no table is watched
+        await this.catchUp();
+        if (this.#watched.length === 0) {
+            await new Promise((resolve) => {
+                signal.addEventListener("abort", resolve, { once: true });
+            });
+            throw signal.reason;
+        }
+
+        // project each batch of new log pages
+        for await (const page of this.#database.log.follow(
+            { after: this.#sequence, tables: this.#watched, limit: BATCH_LIMIT },
+            signal,
+        )) {
+            if (page.sequence > this.#sequence) {
+                await this.catchUp();
+            }
+        }
+    }
+
+    /** Project every existing row of a type, in bounded pages, writing only changed documents. */
+    async #backfill(object: ObjectType): Promise<void> {
+        let after: Row | undefined;
+        do {
+            // read the next page of rows by identifier
+            const rows: Row[] = await this.#database.snapshot().ordered(object.table, {
+                where: {},
+                orderBy: { id: "asc" },
+                limit: BATCH_LIMIT,
+                ...(after === undefined ? {} : { after }),
+            });
+            after = rows.length < BATCH_LIMIT ? undefined : rows.at(-1);
+
+            // materialize and commit the page's documents
+            const targets = new Map<string, SearchTarget>();
+            for (const row of rows) {
+                this.#collect(object.table[TABLE].sqlName, row, targets);
+            }
+            const changes = await this.#materialize([...targets.values()]);
+            if (changes.length > 0) {
+                await this.#database.commit(async (transaction) => {
+                    await transaction.write(...changes);
+                });
+            }
+        } while (after !== undefined);
+    }
+
+    /** Delete every document of a type no longer indexed, in bounded pages. */
+    async #retire(object: ObjectType): Promise<void> {
+        // read the type's documents page by page until a short page
+        const where = { packageId: object.policy.definition.packageId, type: object.name };
+        let isLast = false;
+        while (!isLast) {
+            const documents = await this.#database
+                .snapshot()
+                .read(searchDocumentTable)
+                .findMany({ where, limit: BATCH_LIMIT });
+            isLast = documents.length < BATCH_LIMIT;
+
+            // delete the page
+            const changes: RowChange[] = documents.map((before) => ({
+                table: searchDocumentTable,
+                before,
+                after: null,
+            }));
+            if (changes.length > 0) {
+                await this.#database.commit(async (transaction) => {
+                    await transaction.write(...changes);
+                });
+            }
         }
     }
 
@@ -173,9 +268,20 @@ export class SearchProjector {
             this.#isInitialized = true;
         }
 
-        // skip log reads when the projector is already at the log head
+        // project each declared type's rows, which the log may no longer cover
+        // NOTE #Performance: each declare re-reads every row of its searchable types, writing only changes
+        for (const object of this.#projecting.splice(0)) {
+            await this.#backfill(object);
+        }
+
+        // delete the documents of each type no longer indexed
+        for (const object of this.#retiring.splice(0)) {
+            await this.#retire(object);
+        }
+
+        // skip log reads without watched tables, or at the log head
         const head = await this.#database.log.position();
-        if (head.sequence <= this.#sequence) {
+        if (this.#watched.length === 0 || head.sequence <= this.#sequence) {
             return;
         }
 
