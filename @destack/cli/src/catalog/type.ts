@@ -185,7 +185,7 @@ export class DiscoveryType {
         }
     }
 
-    /** Find an object's identifier by its identifier or key, refusing values the type cannot find. */
+    /** Find an object's identifier by a value, refusing values the type cannot find. */
     async identify(key: string, context: CommandContext): Promise<string> {
         // take an identifier as given, and require a live number or key for anything else
         this.requireFindable(key);
