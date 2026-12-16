@@ -7,6 +7,7 @@ import { Recording } from "@destack/test/scenario";
 import { TestDatabase } from "../test/database.ts";
 import { DatabaseError, defineTable, eq, TABLE, text } from "../index.ts";
 import type { LogCursor } from "../database.ts";
+import type { DatabaseConnection } from "../database/connection.ts";
 import { Change } from "./change.ts";
 import { LogPosition } from "./position.ts";
 import { changeTables, first, lease, note, reading, revision } from "./test/fixture.ts";
@@ -608,11 +609,11 @@ test("wait for positions", async () => {
     const position = (await database.log.position()).sequence;
 
     // return at once for a known position, failing each hung wait within its own second
-    // NOTE #Robustness: hung once on CI's PostgreSQL
-    await database.log.wait(position, AbortSignal.timeout(1000));
+    // NOTE #Robustness: hangs about 1 in 20 runs on a loaded PostgreSQL
+    await waitFor(database, position);
 
     // wake on this connection's next commit
-    const mine = database.log.wait(position + 1, AbortSignal.timeout(1000));
+    const mine = waitFor(database, position + 1);
     await database.transaction((transaction) =>
         transaction
             .insert(note)
@@ -622,7 +623,7 @@ test("wait for positions", async () => {
     await mine;
 
     // wake on another connection's commit
-    const foreign = database.log.wait(position + 2, AbortSignal.timeout(1000));
+    const foreign = waitFor(database, position + 2);
     await other.transaction((transaction) =>
         transaction
             .insert(note)
@@ -637,6 +638,19 @@ test("wait for positions", async () => {
         "TimeoutError",
     );
 });
+
+/** Wait one second for a position, and report the commit watch's state on failure. */
+async function waitFor(database: DatabaseConnection, sequence: number): Promise<void> {
+    await database.log.wait(sequence, AbortSignal.timeout(1000)).catch((error: unknown) => {
+        // report the commit watch's state
+        const { commits } = database.state;
+        const position = JSON.stringify(commits.position ?? null);
+        throw new Error(
+            `wait for ${sequence} failed: watch at ${commits.sequence}, position ${position}, complete '${commits.isComplete}', listening '${commits.isListening}', generation '${commits.generation}'`,
+            { cause: error },
+        );
+    });
+}
 
 test("end pages on whole transactions", async () => {
     const { database } = await open();
