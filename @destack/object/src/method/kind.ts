@@ -22,6 +22,7 @@ export const METHOD_KINDS = [
     "bind",
     "revert",
     "edit",
+    "replace",
     "contains",
     "copy",
 ] as const;
@@ -41,6 +42,7 @@ export type TargetKind =
     | "move"
     | "transition"
     | "edit"
+    | "replace"
     | "contains"
     | "copy"
     | "revert";

@@ -17,7 +17,7 @@ import {
     TextMark,
     type TextElement,
     type TextSchema,
-    type TextSpan,
+    TextSpan,
 } from "../sequence/index.ts";
 import { counter } from "../trait/numbered.ts";
 import { textChunkTable, textNodeTable } from "./table.ts";
@@ -40,6 +40,13 @@ type TextNodeRow = RecordImage<typeof textNodeTable>;
 const EDIT_INPUT = schema.looseObject({
     field: schema.string(),
     edits: schema.array(TextEdit),
+});
+
+/** The input of a replacement: the text field, its whole new text, and the run of new elements. */
+const REPLACE_INPUT = schema.looseObject({
+    field: schema.string(),
+    text: schema.array(TextSpan),
+    run: schema.string(),
 });
 
 /** The columns of an included chunk that assemble its owner's text. */
@@ -195,6 +202,21 @@ export const Chunk = {
         const id = present(context.id, `the edited ${context.object.name}'s identifier`);
 
         return { inverse: await Chunk.apply(context, id, field, edits) };
+    },
+
+    /** Replace one text field by its whole new text as the fewest edits, answering their undo. */
+    async replace(context: MethodCall): Promise<Undo> {
+        // read the current text
+        const { field, text, run } = REPLACE_INPUT.parse(context.input);
+        const id = present(context.id, `the replaced ${context.object.name}'s identifier`);
+        const parent = {
+            scope: context.scope,
+            parent: context.object.reference(context.scope, id),
+            field,
+        };
+        const current = joinChunks(await readChunks(context, parent));
+
+        return { inverse: await writeSpans(context, id, field, text, current, run) };
     },
 
     /** Apply edits to one text field of an owner, answering the edits that undo them. */

@@ -1462,6 +1462,12 @@
             "locations": ["src/method/message.ts"],
             "translation": "Supprimer {$objects} définitivement ?"
         },
+        "s1ius4ccl8o2": {
+            "source": "Replace text",
+            "context": "action",
+            "locations": ["src/trait/text.ts"],
+            "translation": "Remplacer le texte"
+        },
         "slqi46hce6ma": {
             "source": [
                 ".input {$count :number}",

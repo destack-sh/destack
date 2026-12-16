@@ -4,16 +4,22 @@ import { ObjectError } from "../error/error.ts";
 import { Step } from "../method/step.ts";
 import type { TextField } from "../field/field.ts";
 import { defineMethod, Method } from "../method/method.ts";
-import type { Procedure, ReplayFields, TargetFields } from "../method/procedure.ts";
+import type { MethodCall } from "../method/call.ts";
+import {
+    type Procedure,
+    type ReplayFields,
+    type TargetFields,
+    TEXT_SPANS,
+} from "../method/procedure.ts";
 import type { ObjectType, TextFieldName } from "../object/object.ts";
-import { TextElement, TextEdit } from "../sequence/index.ts";
+import { TextElement, TextEdit, TextSpan } from "../sequence/index.ts";
 import { permission } from "@destack/access";
 import { Chunk, Containment, Undo } from "../text/chunk.ts";
 import { TEXT_READ, textChunkPolicy, textNodePolicy } from "../text/policy.ts";
 import { textChunkTable, textNodeTable } from "../text/table.ts";
 import type { TraitBehavior } from "./trait.ts";
 
-import { t } from "@destack/locale";
+import { type Message, t } from "@destack/locale";
 
 /** The text fields of an object and the permission editing them. */
 export interface TextDefinition {
@@ -37,6 +43,12 @@ export type TextMethodMap<Fields> = {
               output: typeof Undo;
               mutates: true;
           }>;
+          readonly replace: Method<{
+              kind: "replace";
+              permission: string;
+              output: typeof Undo;
+              mutates: true;
+          }>;
           readonly contains: Method<{
               kind: "contains";
               permission: string;
@@ -53,6 +65,17 @@ export type TextProcedures<Object extends ObjectType> = {
                 ReplayFields<Object> & {
                     field: schema.Schema<TextFieldName<Object["fields"]>>;
                     edits: schema.Schema<TextEdit[]>;
+                }
+        >,
+        typeof Undo
+    >;
+    replace: Procedure<
+        schema.Object<
+            TargetFields<Object> &
+                ReplayFields<Object> & {
+                    field: schema.Schema<TextFieldName<Object["fields"]>>;
+                    text: schema.Schema<TextSpan[]>;
+                    run: schema.Schema<string>;
                 }
         >,
         typeof Undo
@@ -121,6 +144,7 @@ export const text: TraitBehavior<TextDefinition> = {
             ? {}
             : {
                   edit: Text.edit(options.permission, options.fields),
+                  replace: Text.replace(options.permission, options.fields),
                   contains: Text.contains(options.fields),
               },
     validate: (options, object) => {
@@ -149,73 +173,28 @@ export const text: TraitBehavior<TextDefinition> = {
 
 /** The methods of text fields: editing them and checking what they contain. */
 export const Text = {
-    /** Edit one text field of an object. */
+    /** Edit one text field of an object by an editor's edits. */
     edit(
         required: string,
         fields: readonly [string, ...string[]],
     ): Method<{ kind: "edit"; permission: string; output: typeof Undo; mutates: true }> {
-        return defineMethod<{
-            kind: "edit";
-            permission: string;
-            output: typeof Undo;
-            mutates: true;
-        }>({
-            title: t.context("action")`Edit text`,
-            kind: "edit",
-            permission: required,
-            mutates: true,
-            target: "object",
-            result: "value",
-            procedure: (_name, schemas) => ({
-                route: { method: "POST", path: "/{id}/edit" },
-                input: schemas.target.extend({
-                    ...schemas.replay,
-                    field: schema.enum(fields),
-                    edits: schema.array(TextEdit).min(1),
-                }),
-                output: Undo,
-            }),
+        const input = { edits: schema.array(TextEdit).min(1) };
+
+        return writing("edit", t.context("action")`Edit text`, required, fields, input, {
             handler: (context) => Chunk.edit(context),
-            inverse: (step) => {
-                // apply the recorded inverse edits
-                if (step.result === undefined) {
-                    return undefined;
-                }
-                const result = Undo.parse(step.result);
-
-                return result.inverse.length === 0
-                    ? []
-                    : [
-                          Step.record(step, step.name, {
-                              ...Step.target(step),
-                              field: schema.string().parse(step.input["field"]),
-                              edits: result.inverse,
-                          }),
-                      ];
-            },
             compose: (previous, next) => Chunk.compose(previous, next),
-            async execute(context) {
-                // require the field's write permission when it guards writes
-                const field = schema.string().parse(context.input["field"]);
-                const guard = present(
-                    context.object.fields[field],
-                    `the text field ${field} of ${context.object.name}`,
-                ).access?.write;
-                if (!context.isPredicted && guard !== undefined) {
-                    const decision = await context.check(
-                        context.object.permission(guard),
-                        context.reference(),
-                    );
-                    if (!decision.isAllowed) {
-                        throw ObjectError.of(
-                            "FIELD_DENIED",
-                            `field '${field}' is forbidden: not writable`,
-                        );
-                    }
-                }
+        });
+    },
 
-                return Method.handle(this, context);
-            },
+    /** Replace one text field of an object by its whole new text, written into one run. */
+    replace(
+        required: string,
+        fields: readonly [string, ...string[]],
+    ): Method<{ kind: "replace"; permission: string; output: typeof Undo; mutates: true }> {
+        const input = { text: schema.array(TextSpan).max(TEXT_SPANS), run: schema.string().min(1) };
+
+        return writing("replace", t.context("action")`Replace text`, required, fields, input, {
+            handler: (context) => Chunk.replace(context),
         });
     },
 
@@ -262,3 +241,76 @@ export const Text = {
         });
     },
 };
+
+/** Build a method writing one text field, undone by the edits that invert it. */
+function writing<const Kind extends "edit" | "replace">(
+    kind: Kind,
+    title: Message,
+    required: string,
+    fields: readonly [string, ...string[]],
+    shape: Readonly<Record<string, schema.Schema>>,
+    behavior: {
+        /** Write the text, answering the edits that undo it. */
+        readonly handler: (context: MethodCall) => Promise<Undo>;
+        /** Compose a call into the previous one, absent for calls that never compose. */
+        readonly compose?: (previous: Step, next: Step) => Step | undefined;
+    },
+): Method<{ kind: Kind; permission: string; output: typeof Undo; mutates: true }> {
+    return defineMethod<{ kind: Kind; permission: string; output: typeof Undo; mutates: true }>({
+        title,
+        kind,
+        permission: required,
+        mutates: true,
+        target: "object",
+        result: "value",
+        procedure: (_name, schemas) => ({
+            route: { method: "POST", path: `/{id}/${kind}` },
+            input: schemas.target.extend({
+                ...schemas.replay,
+                field: schema.enum(fields),
+                ...shape,
+            }),
+            output: Undo,
+        }),
+        ...behavior,
+        inverse: (step) => {
+            // apply the recorded inverse edits
+            if (step.result === undefined) {
+                return undefined;
+            }
+            const result = Undo.parse(step.result);
+
+            return result.inverse.length === 0
+                ? []
+                : [
+                      Step.record(step, "edit", {
+                          ...Step.target(step),
+                          field: schema.string().parse(step.input["field"]),
+                          edits: result.inverse,
+                      }),
+                  ];
+        },
+        async execute(context) {
+            // require the field's write permission when it guards writes
+            const field = schema.string().parse(context.input["field"]);
+            const guard = present(
+                context.object.fields[field],
+                `the text field ${field} of ${context.object.name}`,
+            ).access?.write;
+            if (!context.isPredicted && guard !== undefined) {
+                const decision = await context.check(
+                    context.object.permission(guard),
+                    context.reference(),
+                );
+                if (!decision.isAllowed) {
+                    throw ObjectError.of(
+                        "FIELD_DENIED",
+                        `field '${field}' is forbidden: not writable`,
+                    );
+                }
+            }
+
+            return Method.handle(this, context);
+        },
+    });
+}

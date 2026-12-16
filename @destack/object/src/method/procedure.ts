@@ -49,8 +49,8 @@ import type { TrackedProcedures } from "../trait/tracked.ts";
 import type { TextProcedures } from "../trait/text.ts";
 import type { TransitionProcedures } from "../trait/transition.ts";
 
-/** The most spans a created text carries: 10,000 characters with a mark changing every five. */
-const TEXT_SPANS = 2_000;
+/** The most spans a written text carries: 10,000 characters with a mark changing every five. */
+export const TEXT_SPANS = 2_000;
 
 /** The schemas an object's procedures compose. */
 export interface ObjectSchema {

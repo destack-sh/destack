@@ -77,7 +77,7 @@ test("allow methods by phase", () => {
         {
             phase: "template",
             reads: METHOD_KINDS,
-            writes: ["update", "delete", "move", "grant", "revoke", "edit"],
+            writes: ["update", "delete", "move", "grant", "revoke", "edit", "replace"],
             isParent: true,
         },
         { phase: "live", reads: METHOD_KINDS, writes: others, isParent: true },
