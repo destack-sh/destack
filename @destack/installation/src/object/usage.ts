@@ -24,7 +24,7 @@ export const usage = defineObject(
     {
         name: "usage",
         plural: "usages",
-        title: t`${plural(argument("count"), { one: "Usage record", other: "Usage records" })}`,
+        title: t`${plural(argument("count"), { one: "usage record", other: "usage records" })}`,
         scope: account,
         storage: {
             kind: "events",

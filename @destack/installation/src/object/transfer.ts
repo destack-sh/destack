@@ -24,7 +24,7 @@ export const transfer = defineObject(
     {
         name: "transfer",
         plural: "transfers",
-        title: t`${plural(argument("count"), { one: "Transfer", other: "Transfers" })}`,
+        title: t`${plural(argument("count"), { one: "transfer", other: "transfers" })}`,
         scope: space,
         fields: {
             /** The machine serving the space until the transfer activates. */

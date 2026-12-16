@@ -8,7 +8,7 @@ import { argument, plural, t } from "@destack/locale";
 export const mail = defineObject({
     name: "mail",
     plural: "mails",
-    title: t`${plural(argument("count"), { one: "Mail service", other: "Mail services" })}`,
+    title: t`${plural(argument("count"), { one: "mail service", other: "mail services" })}`,
     scope: space,
     fields: {},
     access: {
