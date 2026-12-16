@@ -3,7 +3,7 @@ import { defineAction } from "@destack/object";
 import { type DeclarationKey, DeclarationReference } from "@destack/package/declare";
 import { type JsonObject, present } from "@destack/schema";
 import type { ObjectReference } from "@destack/sync";
-import { type ActionRegistry, useActions } from "../page/action.ts";
+import { type ActionRegistry, palette, useActions } from "../page/action.ts";
 import type { BrowserEnvironment } from "@destack/environment/browser";
 import type { ViewContext } from "../declare/context.ts";
 import { ViewState } from "../declare/state.ts";
@@ -179,6 +179,10 @@ export class Shell {
             },
         });
         signal.addEventListener("abort", stop, { once: true });
+
+        // open the shell's palette over the app
+        const unhandle = actions.handle(palette, { run: () => this.run(palette.reference, {}) });
+        signal.addEventListener("abort", unhandle, { once: true });
 
         // run the shell's keybindings after the app's own
         actions.forward(
@@ -386,15 +390,18 @@ function connect(shell: Shell, host: ViewHost, signal: AbortSignal): void {
     // tell each change of the sync, and dismiss what the shell dismisses
     shell.sync(sync);
 
-    // list the actions where the person is
+    // list the actions where the person is, leaving out the palette itself
     createEffect(
         () =>
-            actions.actions(actions.last()).map((action) => ({
-                action: action.reference,
-                title: localization().render(action.title),
-                icon: action.icon ?? null,
-                shortcut: actions.shortcut(action) ?? null,
-            })),
+            actions
+                .actions(actions.last())
+                .filter((action) => action !== palette)
+                .map((action) => ({
+                    action: action.reference,
+                    title: localization().render(action.title),
+                    icon: action.icon ?? null,
+                    shortcut: actions.shortcut(action) ?? null,
+                })),
         {
             effect: (listed) => shell.list(listed),
             error: (error) => {

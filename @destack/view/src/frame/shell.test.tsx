@@ -6,7 +6,7 @@ import { type JsonObject, schema } from "@destack/schema";
 import { expect, onTestFinished, test, vi } from "@destack/test";
 import { defineAction, Place } from "@destack/object";
 import { DeclarationReference } from "@destack/package/declare";
-import { type ActionQuestion, ActionRegistry, undo } from "../page/action.ts";
+import { type ActionQuestion, ActionRegistry, palette, undo } from "../page/action.ts";
 import type { LocationState } from "../location/location.ts";
 import type { Keybinding } from "@destack/object";
 import { FrameChannel } from "./channel.ts";
@@ -296,6 +296,16 @@ test("run the shell's keys in the shell after the app's own", async () => {
         marked: ["mark"],
         ran: [{ action: inbox.action, input: inbox.input }],
     });
+});
+
+test("open the shell's palette from the app", async () => {
+    // run the palette in the app, as its search button does
+    const actions = new ActionRegistry();
+    const { ran } = await connect(actions);
+    await actions.run(palette, null);
+    await vi.waitFor(() => expect(ran).toHaveLength(1));
+
+    expect(ran).toEqual([{ action: palette.reference, input: {} }]);
 });
 
 test("prompt in the shell from a framed panel, running the action with the answer", async () => {
