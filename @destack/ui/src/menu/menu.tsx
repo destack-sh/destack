@@ -824,7 +824,9 @@ export class MenuState<Payload = unknown> {
             onFocus: () => this.list.focus.enter(key),
             id: this.search === undefined ? undefined : this.list.focus.id(key),
             isShown: () => this.list.collection.has(key),
-            isHighlighted: () => this.search !== undefined && this.list.focus.isActive(key),
+            isHighlighted: () =>
+                this.list.focus.isActive(key) &&
+                (this.search !== undefined || this.list.focus.isFocused()),
             keys,
             showKeys,
             choice,
@@ -846,7 +848,7 @@ export interface MenuItemJoin extends Record<"ref", (element: HTMLElement) => vo
     readonly id: string | undefined;
     /** Whether the search shows the item. */
     readonly isShown: Accessor<boolean>;
-    /** Whether the search's highlight is on the item. */
+    /** Whether the menu highlights the item, by its focus or by the search. */
     readonly isHighlighted: Accessor<boolean>;
     /** The keys of the shortcut the item shows, as `aria-keyshortcuts` writes them. */
     readonly keys: Accessor<string | undefined>;
