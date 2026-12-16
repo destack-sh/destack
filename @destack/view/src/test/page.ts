@@ -1,6 +1,7 @@
 import type { Simulation, SimulationStep } from "@destack/environment/simulation";
 import { Reference, Scenario, type SetStep } from "@destack/scenario";
 import { OriginPath } from "@destack/package";
+import { ViewDescription, ViewPath } from "@destack/package/manifest";
 import { JsonValue, present, schema } from "@destack/schema";
 import { inject, type TestContext } from "@destack/test";
 import { Driver, STEP_LIMIT } from "@destack/test/scenario";
@@ -526,12 +527,11 @@ class ScenarioTab {
         const kind = scenario.globals?.pointer ?? "mouse";
         const tab = await ScenarioTab.#open(scenario.name, kind, "real", host, false);
         BrowserScreen.trace(tab.page, tab.debugger, scenario.name, testContext);
-        const view = scenario.of.categories.includes("main") ? {} : { view: scenario.of.name };
+        const path = ViewPath.join(ViewDescription.root(scenario.of.name, scenario.of), "/");
         const address = ViewAddress.of({
             space: host.space,
             installation: host.installation,
-            ...view,
-            path: "/",
+            path,
         });
         const loaded = await tab.page.goto(`${host.universe}/${address}`);
         await BrowserScreen.ready(tab.page);

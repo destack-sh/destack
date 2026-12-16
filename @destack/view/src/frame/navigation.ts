@@ -4,9 +4,10 @@ import type {
     NavigationChange,
     NavigationEntry,
 } from "@destack/environment/browser";
-import type { ViewPath } from "@destack/package/manifest";
+import { ViewPath } from "@destack/package/manifest";
 import { canonicalize } from "@destack/schema";
 import { LocationState } from "../location/location.ts";
+import { ViewError } from "../error/error.ts";
 import { ViewHost } from "../page/context.ts";
 import type { FrameEntry } from "./method.ts";
 
@@ -24,10 +25,8 @@ export interface FrameNavigationShell {
 
 /** A framed app's session history, whose entries its shell keeps and sends. */
 export class FrameNavigation implements Navigation {
-    /** The view's root, below which each entry's path sits: its base, then its name. */
-    readonly #root: URL;
-    /** The base the view's page serves below, where a main view's paths also sit. */
-    readonly #base: string;
+    /** The path the view's screens sit below. */
+    readonly #root: string;
     /** The parameters the host gave the page's address, which every entry keeps. */
     readonly #parameters: readonly [string, string][];
     /** The shell keeping the entries. */
@@ -39,17 +38,16 @@ export class FrameNavigation implements Navigation {
     /** The current entry, as the shell last sent it. */
     #entry: NavigationEntry;
 
-    /** Start at the page's first address, below a view's base and root, kept by a shell. */
+    /** Start at the page's first address. */
     constructor(
         url: string,
-        view: { readonly base: string; readonly root: string },
+        view: { readonly root: string },
         shell: FrameNavigationShell,
         page: Navigation,
     ) {
-        // take the root on the page's origin, and the host's parameters of the first address
+        // take the root
         const first = new URL(url);
-        this.#root = new URL(view.root, first.origin);
-        this.#base = view.base;
+        this.#root = view.root;
         this.#parameters = ViewHost.parameters(first);
         this.#shell = shell;
         this.#page = page;
@@ -114,9 +112,9 @@ export class FrameNavigation implements Navigation {
 
     /** Show the entry the shell sent. */
     show(entry: FrameEntry): void {
-        // write the entry's address below the root, keeping the host's parameters
+        // write the entry's address
         const { path, key, index, state, type } = entry;
-        const url = new URL(`${this.#root.pathname}${path}`, this.#root);
+        const url = new URL(ViewPath.join(this.#root, path), this.#entry.url);
         for (const [name, value] of this.#parameters) {
             url.searchParams.set(name, value);
         }
@@ -134,17 +132,21 @@ export class FrameNavigation implements Navigation {
 
     /** Read the path below the view of a URL, without the host's parameters. */
     #path(url: string): ViewPath {
-        return FrameNavigation.path(new URL(url, this.#entry.url), this.#root, this.#base);
+        return FrameNavigation.path(new URL(url, this.#entry.url), this.#root);
     }
 
-    /** Read the path below a view of an address: below the view's root, else below its base. */
-    static path(address: URL, root: URL, base: string): ViewPath {
-        // take the path below the root, else below the base
-        const { pathname } = address;
-        const isBelowRoot = pathname === root.pathname || pathname.startsWith(`${root.pathname}/`);
-        const below = pathname.slice(isBelowRoot ? root.pathname.length : base.length) || "/";
+    /** Read an address's path below a view's root. */
+    static path(address: URL, root: string): ViewPath {
+        // refuse a path outside the root
+        const below = ViewPath.relative(root, address.pathname);
+        if (below === undefined) {
+            throw ViewError.of(
+                "LOCATION_BROKEN",
+                `path '${address.pathname}' is not below '${root}'`,
+            );
+        }
 
-        // keep the query without the host's parameters
+        // drop the host's parameters
         const query = new URLSearchParams(address.search);
         for (const [name] of ViewHost.parameters(address)) {
             query.delete(name);

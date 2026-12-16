@@ -333,20 +333,20 @@ async function show(
     network: Environment["network"],
     signal: AbortSignal,
 ): Promise<Shown> {
-    // read the view's parts
+    // read the address's page
     const { context } = mount;
-    const parts = ViewAddress.parts(address) ?? {
+    const page = ViewAddress.from(address) ?? {
         space: SpaceAddress.parse(address),
         installation: HOME_INSTALLATION,
         path: "/",
     };
 
     // frame another space's view through its universe's link
-    if (parts.space !== context.address) {
-        return { kind: "frame", location: `${context.universe}/${ViewAddress.of(parts)}` };
+    if (page.space !== context.address) {
+        return { kind: "frame", location: `${context.universe}/${ViewAddress.of(page)}` };
     }
-    const origin = InstallationOrigin.sibling(new URL(mount.origin("/").url), parts.installation);
-    const at = ViewAddress.url(parts, origin);
+    const origin = InstallationOrigin.sibling(new URL(mount.origin("/").url), page.installation);
+    const at = new URL(page.path, origin).href;
 
     // frame an untrusted view of the page's space
     if (trust === "untrusted") {

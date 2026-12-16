@@ -26,16 +26,14 @@ const ORIGIN = "http://home--example.localhost";
 const FOREIGN = ViewAddress.of({
     space: SpaceAddress.parse("@other"),
     installation: "tasks",
-    view: "board",
-    path: "/",
+    path: "/board",
 });
 
 /** The board's address. */
 const BOARD = ViewAddress.of({
     space: SpaceAddress.parse("@example"),
     installation: "tasks",
-    view: "board",
-    path: "/",
+    path: "/board",
 });
 
 /** What a host gives the page framing the board. */

@@ -4,7 +4,7 @@ import type { NavigationEntry } from "@destack/environment/browser";
 import { present, schema } from "@destack/schema";
 import { ObjectReference } from "@destack/sync";
 import { type Accessor, createMemo, createSignal, onCleanup, untrack } from "solid-js";
-import { ViewScreen } from "@destack/package/manifest";
+import { ViewPath, ViewScreen } from "@destack/package/manifest";
 import {
     ViewQuery,
     type Screen,
@@ -107,33 +107,22 @@ export interface Navigate<State extends schema.Object> {
 export function useLocation<State extends schema.Object>(
     view: View<State>,
 ): [Accessor<ViewLocation<State>>, Navigate<State>] {
-    // find the view's root: a site's origin, the installation's for a main or home view, else the view's path
+    // find the view's root
     const { navigation } = useEnvironment();
     const mount = view.render.mode === "static" ? null : useMount();
-    const context = () => (mount === null ? null : mount().context);
-    const isRoot = view.categories.some((category) => category === "main" || category === "home");
-    const named = () => context()?.root ?? "";
-    const root = () => (isRoot ? (context()?.base ?? "") : named());
-    const below = (pathname: string): string => {
-        // read the path below the view's name
-        const prefix = named();
-        const base = context()?.base;
-        if (pathname === prefix || pathname.startsWith(`${prefix}/`)) {
-            return pathname.slice(prefix.length) || "/";
-        }
-        // read the path of a root view without its name
-        else if (isRoot && base !== undefined && pathname.startsWith(`${base}/`)) {
-            return pathname.slice(base.length);
-        }
-        // refuse a path of another view
-        else {
-            throw ViewError.of("LOCATION_BROKEN", `path '${pathname}' is not below '${prefix}'`);
-        }
-    };
+    const root = () => (mount === null ? "" : mount().context.root);
     const read = (entry: NavigationEntry): ViewLocation<State> => {
-        // show the first screen whose pattern reads the path, and the view's start at its root
+        // refuse a path outside the view's root
         const address = new URL(entry.url);
-        const path = below(address.pathname);
+        const path = ViewPath.relative(root(), address.pathname);
+        if (path === undefined) {
+            throw ViewError.of(
+                "LOCATION_BROKEN",
+                `path '${address.pathname}' is not below '${root()}'`,
+            );
+        }
+
+        // show the first screen whose pattern reads the path, and the view's start at its root
         const queryTexts = Object.fromEntries(address.searchParams);
         const state = view.readState(queryTexts);
         const matched = view.screens.find((each) => ViewScreen.match(each, path) !== null);
@@ -166,13 +155,14 @@ export function useLocation<State extends schema.Object>(
     }
     const location = createMemo(() => read(entry()));
 
-    // write the address of a path below the view with its state,
-    //  keeping the parameters the host gave, which a reload reads again
+    // write a path's address
     const write = (path: string, state: [string, string][]) => {
+        // keep the host's parameters below the root
         const hosted = ViewHost.parameters(new URL(untrack(entry).url));
         const query = new URLSearchParams([...hosted, ...state]).toString();
+        const pathname = ViewPath.join(root(), path);
 
-        return query === "" ? `${root()}${path}` : `${root()}${path}?${query}`;
+        return query === "" ? pathname : `${pathname}?${query}`;
     };
 
     // write a destination's address and the objects its entry keeps

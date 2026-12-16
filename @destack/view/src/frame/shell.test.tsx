@@ -83,7 +83,7 @@ async function connect(actions: ActionRegistry, panel: string | null = null) {
     const preview = new SettingPreview();
     const shell = new Shell(
         { kind: "frame", origin: "https://home.example.test", category: "main", panel },
-        { base: "", root: "/main" },
+        { root: "/main" },
         actions,
         preview,
         { navigation: new MemoryNavigation("https://tasks.example.test/main") },
@@ -201,7 +201,7 @@ test("ask the shell for each move, and show each entry it sends", async () => {
     const following = navigation.on(({ entry }) => void shown.push(entry.url));
     onTestFinished(() => following[Symbol.dispose]());
     navigation.navigate("/main/task-1?tab=activity");
-    navigation.navigate("/task-2", {
+    navigation.navigate("/main/task-2", {
         history: "replace",
         state: { objects: { task: TASK }, selection: [] },
     });
@@ -377,7 +377,7 @@ test("show a mounted panel the entry its frame kept, and the objects kept in it 
             category: "main",
             panel: "inspector",
         },
-        { base: "", root: "/main" },
+        { root: "/main" },
         new ActionRegistry(),
         new SettingPreview(),
         { navigation: new MemoryNavigation("https://home.example.test/tasks") },
@@ -444,7 +444,7 @@ test("connect a mounted app to its frame over a port, focus staying in its eleme
             category: "main",
             panel: null,
         },
-        { base: "", root: "/main" },
+        { root: "/main" },
         new ActionRegistry(),
         new SettingPreview(),
         { navigation: new MemoryNavigation("https://home.example.test/tasks") },

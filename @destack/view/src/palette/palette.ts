@@ -160,8 +160,7 @@ export class Palette {
         return ViewAddress.of({
             space,
             installation: HOME_INSTALLATION,
-            view: PALETTE_VIEW,
-            path: `/?${query.toString()}`,
+            path: `/${PALETTE_VIEW}?${query.toString()}`,
         });
     }
 

@@ -80,7 +80,7 @@ export class Shell {
     /** Open the channel to the shell until the signal aborts, the shell keeping the entries. */
     constructor(
         host: ViewHost,
-        context: Pick<ViewContext, "base" | "root">,
+        context: Pick<ViewContext, "root">,
         actions: ActionRegistry,
         preview: SettingPreview,
         environment: Pick<BrowserEnvironment, "navigation">,
@@ -141,7 +141,7 @@ export class Shell {
         const first = host.kind === "frame" ? environment.navigation.currentEntry.url : host.url;
         this.navigation = new FrameNavigation(
             first,
-            { base: context.base, root: context.root },
+            { root: context.root },
             {
                 navigate: (path, history, state) =>
                     this.#channel.notify("navigation.navigate", { path, history, state }),

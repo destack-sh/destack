@@ -1,4 +1,3 @@
-import { DeclarationName } from "@destack/package";
 import { ViewPath } from "@destack/package/manifest";
 import { schema } from "@destack/schema";
 import { SpaceAddress } from "@destack/account/address";
@@ -12,99 +11,74 @@ const LOCATION_BASE = "https://location.invalid";
 /** The separator between the segments of a path. */
 const SEPARATOR = "/";
 
-/** A view of an installation in a space, read from an address. */
-export const ViewAddressParts = schema.object({
+/** A page of an installation in a space: `@handle/space/installation/path?query`. */
+const viewAddress = schema.object({
     /** The space's address. */
     space: SpaceAddress,
     /** The installation's name within the space. */
     installation: InstallationName,
-    /** The view the installed package declares, absent for its main view. */
-    view: DeclarationName.exactOptional(),
-    /** The location within the view. */
+    /** The path at the installation's origin. */
     path: ViewPath,
 });
-/** A view of an installation in a space, read from an address. */
-export type ViewAddressParts = schema.Infer<typeof ViewAddressParts>;
 
-/** Read and write view addresses: `@handle/space/installation/view/path?query`. */
-export const ViewAddress = {
-    /** Write a view's address, continued by its location's path and query. */
-    of(parts: ViewAddressParts): Address {
-        // write the space's account and name, the installation, then the view and its location
-        const { handle, space } = SpaceAddress.origin(parts.space);
-        const location = new URL(parts.path, LOCATION_BASE);
-        const below = location.pathname.split(SEPARATOR).filter((segment) => segment !== "");
-        const view = parts.view === undefined ? [] : [parts.view, ...below];
+/** A page of an installation in a space: `@handle/space/installation/path?query`. */
+export const ViewAddress = Object.assign(viewAddress, {
+    /** Write the address of a page. */
+    of(page: ViewAddress): Address {
+        // write the address
+        const { handle, space } = SpaceAddress.origin(page.space);
+        const location = new URL(page.path, LOCATION_BASE);
+        const segments = location.pathname.split(SEPARATOR).filter((segment) => segment !== "");
         const state = Object.fromEntries(location.searchParams);
 
-        return Address.of({ account: handle, path: [space, parts.installation, ...view], state });
+        return Address.of({
+            account: handle,
+            path: [space, page.installation, ...segments],
+            state,
+        });
     },
 
-    /** Read the view of an installation an address names, absent for any other address. */
-    parts(address: Address): ViewAddressParts | undefined {
-        // read an account, a space and an installation, then the view and its location
+    /** Read the page an address names. */
+    from(address: Address): ViewAddress | undefined {
+        // read the space and the installation
         const { account, path, state } = Address.parts(address);
-        const [space, installation, view, ...below] = path;
+        const [space, installation, ...segments] = path;
         if (account === undefined || space === undefined || installation === undefined) {
             return undefined;
         }
 
-        // read the location below the view, its query alone for the main view
+        // read the path and its query
         const query = new URLSearchParams(state).toString();
-        const parsed = ViewAddressParts.safeParse({
+        const parsed = viewAddress.safeParse({
             space: SpaceAddress.of({ handle: account, space }),
             installation,
-            ...(view === undefined ? {} : { view }),
-            path: `/${below.join(SEPARATOR)}${query === "" ? "" : `?${query}`}`,
+            path: `/${segments.join(SEPARATOR)}${query === "" ? "" : `?${query}`}`,
         });
 
         return parsed.success ? parsed.data : undefined;
     },
 
-    /** Write the path of a view's page at its space's origin: its installation, view and path. */
-    path(parts: Pick<ViewAddressParts, "installation" | "view" | "path">): string {
-        const view = parts.view === undefined ? "" : `/${parts.view}`;
-        const path = parts.path === "/" ? "" : parts.path;
-
-        return `/${parts.installation}${view}${path}`;
+    /** Write the path of a page at its space's origin. */
+    path(page: Pick<ViewAddress, "installation" | "path">): string {
+        return ViewPath.join(`/${page.installation}`, page.path);
     },
 
-    /** Write the URL of a view's page at its installation's origin. */
-    url(parts: Pick<ViewAddressParts, "installation" | "view" | "path">, origin: string): string {
-        const view =
-            parts.view === undefined ? "" : ViewAddress.root(parts.installation, parts.view);
-        const path = parts.path === "/" ? "" : parts.path;
-
-        return new URL(`${origin}${view}${path}`).href;
-    },
-
-    /** Write the root path of a named view at its installation's origin, Home's under its name. */
-    root(installation: string, view: string): string {
-        return installation === HOME_INSTALLATION ? `/${HOME_INSTALLATION}/${view}` : `/${view}`;
-    },
-
-    /** Read the named view a path at an installation's origin shows, absent for its root view. */
-    read(
-        installation: string,
-        views: readonly string[],
-        pathname: string,
-    ): { readonly view: string | undefined; readonly path: string } {
-        // find the view whose path the path starts with
-        const view = views.find((name) => {
-            const root = ViewAddress.root(installation, name);
-
-            return pathname === root || pathname.startsWith(`${root}/`);
+    /** Read the page a path at its space's origin shows. */
+    at(space: SpaceAddress, path: string): ViewAddress | undefined {
+        // read the installation, then the path below it
+        const location = new URL(path, LOCATION_BASE);
+        const [, installation = "", ...segments] = location.pathname.split(SEPARATOR);
+        const parsed = viewAddress.safeParse({
+            space,
+            installation,
+            path: `/${segments.join(SEPARATOR)}${location.search}`,
         });
-        if (view === undefined) {
-            return { view, path: pathname };
-        }
 
-        // take the path below it
-        const rest = pathname.slice(ViewAddress.root(installation, view).length);
-
-        return { view, path: rest === "" ? "/" : rest };
+        return parsed.success ? parsed.data : undefined;
     },
-};
+});
+/** A page of an installation in a space: `@handle/space/installation/path?query`. */
+export type ViewAddress = schema.Infer<typeof viewAddress>;
 
 /** The view of a space's Home that offers the command palette, under its reserved name. */
 export const PALETTE_VIEW = "command";

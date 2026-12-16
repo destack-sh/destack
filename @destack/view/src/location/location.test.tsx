@@ -3,6 +3,7 @@ import { IconLibrary, IconSprite } from "@destack/icon";
 import { Localization, SOURCE_LOCALE, t } from "@destack/locale";
 import { principal } from "@destack/access";
 import { Digest, schema } from "@destack/schema";
+import { ViewDescription } from "@destack/package/manifest";
 import { Scope } from "@destack/sync";
 import { expect, onTestFinished, test } from "@destack/test";
 import { defineScreen, defineView, type View } from "../declare/view.ts";
@@ -74,7 +75,7 @@ function show(
                         "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
                     ),
                     base: "",
-                    root: `/${view.name}`,
+                    root: ViewDescription.root(view.name, view),
                     universe: "https://destack.app",
                     catalogs: [],
                     locale: "en",
@@ -108,7 +109,7 @@ function screens() {
     return { board, all: [board, any] };
 }
 
-test("read a main view's path with and without its name", () => {
+test("read a main view's path at its root, and another view's below its name", () => {
     // declare a main view and a second view, each with a board
     const first = screens();
     const second = screens();
@@ -126,12 +127,11 @@ test("read a main view's path with and without its name", () => {
         component: async () => ({ default: () => <p /> }),
     });
 
-    // read the main view below its installation's root and below its name, and the other below its name alone
+    // read each view below its root
     expect([
         shown(main, first.board, "/tasks/today"),
-        shown(main, first.board, "/main/tasks/today"),
         shown(side, second.board, "/side/tasks/today"),
-    ]).toEqual(["/tasks/today /board", "/tasks/today /board", "/tasks/today /side/board"]);
+    ]).toEqual(["/tasks/today /board", "/tasks/today /side/board"]);
 });
 
 test("keep the host's parameters in the addresses a page moves to", () => {
@@ -147,7 +147,7 @@ test("keep the host's parameters in the addresses a page moves to", () => {
 
     // address the board from a page a shell opened on a panel, with a parameter of another owner
     const host = "host=https%3A%2F%2Fhome.example.test&category=main&panel=navigation";
-    expect(shown(main, first.board, `/main/tasks?${host}&token=launch`)).toEqual(
+    expect(shown(main, first.board, `/tasks?${host}&token=launch`)).toEqual(
         `/tasks /board?${host}`,
     );
 });
