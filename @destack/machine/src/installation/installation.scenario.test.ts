@@ -268,6 +268,34 @@ test("deploy each release its channel moves to", async () => {
     expect(applied).toEqual({ release: "2026.12.2", image: next });
 });
 
+test("wait for the release of a shipped installation moved to a channel", async () => {
+    // move the space's shipped Home to a channel with no release
+    const fixture = await TestSpace.open();
+    await fixture.serve();
+    const [home] = await fixture.database
+        .select({ id: installation.table.id, revision: installation.table.revision })
+        .from(installation.table)
+        .where(eq(installation.table.name, "home"));
+    const shipped = present(home, "the shipped Home");
+    await fixture
+        .as(fixture.owner.subject)
+        .client(installationPackage)
+        .installation.update({
+            scope: ids.space,
+            id: shipped.id,
+            revision: shipped.revision,
+            source: { kind: "channel", channel: "latest" },
+        });
+    await fixture.simulation.idle();
+    const moved = await readInstalled(fixture.database, shipped.id);
+
+    // report the wait for the channel from the resolve and the deploy pass alike
+    expect([moved.version, causeOf(installation, moved)]).toEqual([
+        null,
+        { reason: "WaitingForChannel", message: "waiting for a release on channel 'latest'" },
+    ]);
+});
+
 test("answer ready while an installation waits", async () => {
     // install notes following a channel with no release, to leave them waiting
     const fixture = await TestSpace.open();
