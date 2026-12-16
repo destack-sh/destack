@@ -25,14 +25,15 @@ import type {
     UpdateManyOptions,
     UpdateOptions,
 } from "./builder.ts";
-import type { MethodKind } from "./kind.ts";
+import { KIND_ICONS, type MethodKind } from "./kind.ts";
+import type { IconName } from "@destack/icon/name";
 import type { Step } from "./step.ts";
 import type { BranchEntry } from "../branch/entry.ts";
 import type { SettlementContext } from "./settlement.ts";
 import type { MethodLimits } from "./limits.ts";
 import type { Message } from "@destack/locale";
 
-export { METHOD_KINDS, type MethodKind } from "./kind.ts";
+export { KIND_ICONS, METHOD_KINDS, type MethodKind } from "./kind.ts";
 
 /** The brand every declared method has, through copies too. */
 const METHOD: unique symbol = Symbol("method");
@@ -218,6 +219,8 @@ export interface Method<Configuration extends MethodConfiguration = MethodConfig
     readonly kind: OptionOf<Configuration, "kind", MethodKind>;
     /** The method's action as people read it, such as in a menu or an audit log. */
     readonly title?: Message;
+    /** The icon of the method's action, its kind's by default. */
+    readonly icon?: IconName;
     /** The question before it runs over `objects`, its kind's by default. */
     readonly question?: Message;
     /** What it did to `objects`, which a toast shows, its kind's by default. */
@@ -353,6 +356,11 @@ export type MethodDefinition<Configuration extends MethodConfiguration> = Omit<
 
 /** What every method can report about itself. */
 export const Method = {
+    /** Read the icon of a method's action: its own, else its kind's. */
+    icon(method: Method): IconName {
+        return method.icon ?? KIND_ICONS[method.kind];
+    },
+
     /** Run a method's handler on a call, returning its promise or stream. */
     invoke(method: Method, context: MethodCall): Promise<unknown> | AsyncIterable<unknown> {
         if (method.handler === undefined) {

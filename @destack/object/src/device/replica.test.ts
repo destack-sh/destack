@@ -1949,6 +1949,7 @@ const job = defineObject(
 const take = defineAction({
     name: "job.take",
     title: t`Take`,
+    icon: "circle",
     input: { jobs: selected(job, { status: "open" }) },
     call: ({ jobs }) => jobs.prepare("update", { status: "taken", takenBy: me, name: jobs.name }),
 });

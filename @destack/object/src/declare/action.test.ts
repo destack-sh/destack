@@ -171,6 +171,7 @@ test("roundtrip action descriptions", () => {
         {
             name: "note.newNote",
             title: t`New Note`,
+            icon: "plus",
             keybinding: "mod+n",
             input: {
                 title: field
@@ -186,6 +187,7 @@ test("roundtrip action descriptions", () => {
         {
             name: "pin",
             title: t`Pin`,
+            icon: "pin",
             keybinding: { key: ["mod+p", "plus"], mac: "mod+backspace" },
             focus: "any",
         },
@@ -232,6 +234,7 @@ test("roundtrip action descriptions", () => {
                 package: notes,
                 name: "note.newNote",
                 title: t`New Note`,
+                icon: "plus",
                 keybindings: [
                     {
                         action: { packageId: notes.id, name: "note.newNote" },
@@ -263,6 +266,7 @@ test("roundtrip action descriptions", () => {
                 package: notes,
                 name: "pin",
                 title: t`Pin`,
+                icon: "pin",
                 keybindings: [
                     {
                         action: { packageId: notes.id, name: "pin" },
@@ -285,6 +289,7 @@ test("bind keys to input values", () => {
         {
             name: "turn",
             title: t`Turn into`,
+            icon: "circle",
             input: { level: schema.enum(["text", "heading"]) },
             keybinding: [
                 { keys: "mod+alt+0", input: { level: "text" } },
@@ -412,10 +417,15 @@ test("give an action its targets", () => {
     // declare actions on the selected notes, on the current note, and on nothing
     const mark = note.action("mark");
     const open = defineAction(
-        { name: "note.open", title: t`Open`, input: { note: current(note) } },
+        {
+            name: "note.open",
+            title: t`Open`,
+            icon: "arrow-up-right",
+            input: { note: current(note) },
+        },
         { package: notes },
     );
-    const pin = defineAction({ name: "pin", title: t`Pin` }, { package: notes });
+    const pin = defineAction({ name: "pin", title: t`Pin`, icon: "pin" }, { package: notes });
     const target = note.policy.reference("device-1", "note-1");
 
     // expect a list for selected objects, one for the current object, else a refusal
@@ -457,6 +467,7 @@ test("query and call targets", async () => {
         {
             name: "task.markDone",
             title: t`Mark Done`,
+            icon: "circle",
             input: { tasks: selected(task, { status: "open" }) },
             call: ({ tasks }) => tasks.prepare("mark", { status: "done" }),
         },
@@ -491,6 +502,7 @@ test("refuse invalid calls and keys", async () => {
         {
             name: "note.openNote",
             title: t`Open`,
+            icon: "circle",
             input: { notes: selected(note) },
             call: (variables) => variables.notes.prepare("open", {}),
         },
@@ -502,6 +514,7 @@ test("refuse invalid calls and keys", async () => {
                 {
                     name: "note.newNote",
                     title: t`New Note`,
+                    icon: "circle",
                     call: () => note.prepare("create", { title: new Variable<string>("title") }),
                 },
                 owner,
@@ -530,6 +543,7 @@ test("refuse invalid calls and keys", async () => {
                 {
                     name: "pin",
                     title: t`Pin`,
+                    icon: "circle",
                     keybinding: [{ keys: "mod+p", input: { place: "top" } }],
                 },
                 owner,
@@ -564,6 +578,7 @@ test("list a package's actions", async () => {
         {
             name: "task.markDone",
             title: t`Mark Done`,
+            icon: "circle",
             input: { tasks: selected(task) },
             call: ({ tasks }) => tasks.prepare("mark", { status: "done" }),
         },
@@ -573,6 +588,7 @@ test("list a package's actions", async () => {
         {
             name: "note.finish",
             title: t`Finish`,
+            icon: "circle",
             input: { notes: selected(note) },
             call: (variables) => variables.notes.prepare("mark", { status: "done" }),
         },
@@ -583,6 +599,7 @@ test("list a package's actions", async () => {
             {
                 name: "task.mark",
                 title: t`Mark`,
+                icon: "circle",
                 call: () => task.prepare("create", { status: "done" }),
             },
             owner,
@@ -593,6 +610,7 @@ test("list a package's actions", async () => {
             {
                 name: "finish",
                 title: t`Finish`,
+                icon: "circle",
                 input: { tasks: selected(task) },
                 call: ({ tasks }) => tasks.prepare("mark", { status: "done" }),
             },
@@ -662,6 +680,7 @@ test("offer available actions", () => {
         {
             name: "ticket.escalate",
             title: t`Escalate`,
+            icon: "circle",
             input: { tickets: selected(ticket, { state: "todo" }) },
             call: ({ tickets }) => tickets.prepare("ping", {}),
         },
@@ -804,6 +823,7 @@ test("read context values", async () => {
         {
             name: "issue.take",
             title: t`Assign to me`,
+            icon: "circle",
             input: { issues: selected(issue) },
             call: ({ issues }) =>
                 issues.prepare("edit", { assignee: me, dueAt: now.plus({ days: 1 }) }),
@@ -814,6 +834,7 @@ test("read context values", async () => {
         {
             name: "issue.addSimilar",
             title: t`New similar issue`,
+            icon: "circle",
             input: {
                 similar: current(issue),
                 title: field.string(schema.string()).labeled(t`title`),
@@ -875,6 +896,7 @@ test("give the person", async () => {
         {
             name: "review.reviewMyself",
             title: t`Review myself`,
+            icon: "circle",
             input: { reviews: selected(review) },
             call: ({ reviews }) => reviews.prepare("edit", { reviewer: me }),
         },
@@ -964,6 +986,7 @@ test("fill from places", () => {
         {
             name: "issue.move",
             title: t`Move to project…`,
+            icon: "circle",
             summary: t`Move ${argument("issues")} to ${argument("project")}`,
             input: { issues: selected(issue), project: picked(project) },
             call: (variables) => variables.issues.prepare("edit", { project: variables.project }),
@@ -974,6 +997,7 @@ test("fill from places", () => {
         {
             name: "issue.addUnder",
             title: t`New similar issue`,
+            icon: "circle",
             input: { similar: current(issue), title: field.string(schema.string()) },
             call: ({ similar, title }) =>
                 issue.prepare("create", { title, project: similar.project }),
@@ -984,6 +1008,7 @@ test("fill from places", () => {
         {
             name: "issue.add",
             title: t`New issue`,
+            icon: "circle",
             input: {
                 project: current(project).optional(),
                 status: field.enum(["todo", "doing", "done"]).default("todo"),
@@ -1167,6 +1192,29 @@ test("offer field setters", () => {
     });
 });
 
+test("give a method's action its own icon, else its kind's", () => {
+    // declare methods of each kind, one with an icon of its own
+    const pin = defineObject(
+        {
+            name: "pin",
+            plural: "pins",
+            title: t`${plural(argument("count"), { one: "pin", other: "pins" })}`,
+            scope: device,
+            fields: { name: field.string(schema.string()) },
+            access: { permissions: { write: none(), create: none() } },
+        },
+        (method) => ({
+            create: method.create({ fields: ["name"], title: t`New pin` }),
+            delete: method.delete({ title: t`Delete` }),
+            stick: method.mutation({ title: t`Stick`, permission: "write" }),
+            flag: method.mutation({ title: t`Flag`, icon: "flag", permission: "write" }),
+        }),
+    );
+    const icons = ["create", "delete", "stick", "flag"].map((name) => pin.action(name).icon);
+
+    expect(icons).toEqual(["plus", "trash", "zap", "flag"]);
+});
+
 test("offer icon and cover setters", () => {
     // present a board with an image icon, a color and a cover, edited by one update
     const board = defineObject(
@@ -1225,6 +1273,7 @@ test("read variables by name", async () => {
         {
             name: "team.copy",
             title: t`Duplicate`,
+            icon: "circle",
             input: { source: current(team) },
             call: ({ source }) => team.prepare("create", { name: source.name }),
         },
@@ -1269,6 +1318,7 @@ test("roundtrip removal and asks", () => {
         {
             name: "clear",
             title: t`Clear`,
+            icon: "circle",
             isDestructive: true,
             input: { color: field.enum(["red", "blue"]) },
         },
@@ -1481,6 +1531,7 @@ test("offer preset actions", () => {
         {
             name: "team.close",
             title: t`Close`,
+            icon: "circle",
             input: { teams: selected(team) },
             call: ({ teams }) => teams.prepare("edit", { status: "closed" }),
         },
@@ -1490,6 +1541,7 @@ test("offer preset actions", () => {
         {
             name: "team.rename",
             title: t`Rename`,
+            icon: "circle",
             input: { teams: selected(team), name: field.string(schema.string()) },
             call: ({ teams, name }) => teams.prepare("edit", { name }),
         },
@@ -1512,6 +1564,7 @@ test("tell the calls that write values of their own", () => {
         {
             name: "team.close",
             title: t`Close`,
+            icon: "circle",
             input: { teams: selected(team) },
             call: ({ teams }) => teams.prepare("edit", { status: "closed" }),
         },
@@ -1530,6 +1583,7 @@ test("refuse invalid inputs", async () => {
                 {
                     name: "team.reserved",
                     title: t`Reserved`,
+                    icon: "circle",
                     input: { me: field.string(schema.string()) },
                     call: (variables) => team.prepare("create", { name: variables.me }),
                 },
@@ -1541,6 +1595,7 @@ test("refuse invalid inputs", async () => {
                 {
                     name: "team.several",
                     title: t`Several`,
+                    icon: "circle",
                     input: { teams: selected(team) },
                     call: ({ teams }) => team.prepare("create", { name: teams.name }),
                 },
@@ -1554,6 +1609,7 @@ test("refuse invalid inputs", async () => {
         {
             name: "team.copyOpen",
             title: t`Duplicate`,
+            icon: "circle",
             input: { source: current(team, { status: "open" }) },
             call: ({ source }) => team.prepare("create", { name: source.name }),
         },
@@ -1587,6 +1643,7 @@ test("read schema choices", () => {
         {
             name: "group",
             title: t`Group by…`,
+            icon: "circle",
             input: {
                 field: schema.enum(["status", "assignee"]),
                 limit: schema.number().default(10),
@@ -1637,6 +1694,7 @@ test("read declared variables", async () => {
         {
             name: "issue.planWeek",
             title: t`Plan this week`,
+            icon: "circle",
             input: { week: visibleWeek },
             call: ({ week }) => issue.prepare("create", { title: space, dueAt: week.end }),
         },

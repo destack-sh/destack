@@ -41,8 +41,8 @@ export interface ActionDefinition<
     readonly name: string;
     /** The title menus, the command palette and the command line show. */
     readonly title: Message;
-    /** The icon menus and toolbars show beside the title. */
-    readonly icon?: IconName;
+    /** The icon menus, toolbars and the command palette show beside the title. */
+    readonly icon: IconName;
     /** One sentence on what the action does, which tooltips and the command palette show. */
     readonly description?: Message;
     /** The sentence for an action with its inputs, such as a confirmation, its title by default. */
@@ -75,8 +75,8 @@ export class Action<Inputs extends ActionInputs = ActionInputs> {
     readonly name: string;
     /** The title menus, the command palette and the command line show. */
     readonly title: Message;
-    /** The icon menus and toolbars show beside the title, absent for none. */
-    readonly icon: IconName | undefined;
+    /** The icon menus, toolbars and the command palette show beside the title. */
+    readonly icon: IconName;
     /** One sentence on what the action does, absent for none. */
     readonly description: Message | undefined;
     /** The sentence for an action with its inputs, absent to use the title. */
@@ -237,7 +237,7 @@ export class Action<Inputs extends ActionInputs = ActionInputs> {
             package: this.package,
             name: this.name,
             title: this.title,
-            ...(this.icon === undefined ? {} : { icon: this.icon }),
+            icon: this.icon,
             ...(this.description === undefined ? {} : { description: this.description }),
             ...(this.summary === undefined ? {} : { summary: this.summary }),
             ...(this.category === undefined ? {} : { category: this.category }),

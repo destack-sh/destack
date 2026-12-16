@@ -114,6 +114,7 @@ import {
     COLLECTION_ONLY_WRITES,
     Method,
     METHOD_KINDS,
+    KIND_ICONS,
     type MethodKind,
     type MethodPhase,
 } from "../method/method.ts";
@@ -2762,7 +2763,11 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
 
         return new Action(
             attachment.package,
-            { name: Action.nameOf(attachment, name), title: method.title },
+            {
+                name: Action.nameOf(attachment, name),
+                title: method.title,
+                icon: Method.icon(method),
+            },
             call,
         );
     }
@@ -2844,6 +2849,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             {
                 name,
                 title: { ...title, values: { field: present(field.label, `property '${key}'`) } },
+                icon: field.icon ?? KIND_ICONS.update,
             },
             ActionCall.property(this, method, key, field),
         );
@@ -3011,6 +3017,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             {
                 name,
                 title: { ...title, values: { field: label } },
+                icon: field?.icon ?? KIND_ICONS.update,
             },
             ActionCall.field(this, method, input),
         );
@@ -3025,7 +3032,12 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
 
         return new Action(
             this.package,
-            { name, title, ...(keybinding === undefined ? {} : { keybinding }) },
+            {
+                name,
+                title,
+                icon: Method.icon(this.method(method)),
+                ...(keybinding === undefined ? {} : { keybinding }),
+            },
             ActionCall.of(this, method),
         );
     }

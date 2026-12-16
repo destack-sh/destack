@@ -208,7 +208,7 @@ export const ActionDescription = schema.object({
     /** The action's title. */
     title: Message,
     /** The icon beside the title. */
-    icon: IconName.exactOptional(),
+    icon: IconName,
     /** One sentence on what the action does. */
     description: Message.exactOptional(),
     /** The sentence for the action with its inputs. */

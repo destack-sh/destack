@@ -1045,13 +1045,14 @@ declare const list: ObjectType;
 export const archive = defineAction({
     name: "list.archive",
     title: t`Archive`,
+    icon: "archive",
     keybinding: "mod+shift+a",
     input: { lists: selected(list) },
     call: ({ lists }) => lists.prepare("archive", {}),
 });
 ```
 
-Only `name` and `title` are required; menus, the palette and the command line read the rest.
+Only `name`, `title` and `icon` are required; menus, the palette and the command line read the rest.
 
 ```ts excerpt src/declare/action.ts
 /** An action as its package defines it: an operation calling a method, or one a view handles. */
@@ -1064,8 +1065,8 @@ export interface ActionDefinition<
     readonly name: string;
     /** The title menus, the command palette and the command line show. */
     readonly title: Message;
-    /** The icon menus and toolbars show beside the title. */
-    readonly icon?: IconName;
+    /** The icon menus, toolbars and the command palette show beside the title. */
+    readonly icon: IconName;
     /** One sentence on what the action does, which tooltips and the command palette show. */
     readonly description?: Message;
     /** The sentence for an action with its inputs, such as a confirmation, its title by default. */
@@ -1936,6 +1937,7 @@ const task = defineObject(
 export const setStatus = defineAction({
     name: "task.setStatus",
     title: t`Change status`,
+    icon: "circle-check",
     keybinding: "s",
     input: { tasks: selected(task), status: field.enum(["open", "done"]) },
     call: ({ tasks, status }) => tasks.prepare("update", { status }),
