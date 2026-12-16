@@ -587,7 +587,14 @@ test("read the block a typed line start marks", () => {
         ["## x ", undefined],
         ["$$ ", { type: "mathBlock", value: null, depth: 0 }],
         ["$$", undefined],
-        ["> [!WARNING] ", { type: "callout", value: { icon: "⚠️", color: "yellow" }, depth: 0 }],
+        [
+            "> [!WARNING] ",
+            {
+                type: "callout",
+                value: { icon: { icon: "triangle-exclamation-point" }, color: "yellow" },
+                depth: 0,
+            },
+        ],
     ]);
 });
 
@@ -635,7 +642,7 @@ test("read and write math, callouts and toggles", () => {
         },
         {
             type: "callout",
-            value: { icon: "✅", color: "green" },
+            value: { icon: { icon: "circle-check" }, color: "green" },
             spans: [{ text: "Book the venue" }],
             blocks: [{ type: "list", value: { style: "bullet" }, spans: [{ text: "early" }] }],
         },

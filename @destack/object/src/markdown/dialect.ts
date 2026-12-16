@@ -1,4 +1,5 @@
 import type { Hue } from "@destack/style";
+import type { ChosenIcon } from "../trait/presentable.ts";
 import type { BlockContext, Element, InlineContext, Line, MarkdownConfig } from "@lezer/markdown";
 
 /** The character code of a dollar sign. */
@@ -51,13 +52,13 @@ const BACKSLASH = 92;
 
 /** The icon and color of each callout kind. */
 export const CALLOUTS: Readonly<
-    Record<CalloutKind, { readonly icon: string; readonly color: Hue }>
+    Record<CalloutKind, { readonly icon: ChosenIcon; readonly color: Hue }>
 > = {
-    NOTE: { icon: "💡", color: "gray" },
-    TIP: { icon: "✅", color: "green" },
-    IMPORTANT: { icon: "❗", color: "purple" },
-    WARNING: { icon: "⚠️", color: "yellow" },
-    CAUTION: { icon: "🛑", color: "red" },
+    NOTE: { icon: { icon: "lightbulb" }, color: "gray" },
+    TIP: { icon: { icon: "circle-check" }, color: "green" },
+    IMPORTANT: { icon: { icon: "message-square-exclamation-point" }, color: "purple" },
+    WARNING: { icon: { icon: "triangle-exclamation-point" }, color: "yellow" },
+    CAUTION: { icon: { icon: "octagon-x" }, color: "red" },
 };
 
 /** The callout kinds in the order Markdown alerts list them. */
