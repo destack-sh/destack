@@ -5,6 +5,7 @@ import { argument, plural, t } from "@destack/locale";
 import {
     defineObject,
     field,
+    numbered,
     presentable,
     RICH_TEXT,
     type ObjectLayout,
@@ -108,6 +109,32 @@ test("name an empty view and the others a person can show", () => {
     expect(frame.draw([], viewOf({ kind: "list" }), card)).toBe(
         "  no cards in view 'list', --view also takes 'table'",
     );
+});
+
+test("report an object by the identifier people use", () => {
+    const frame = new Frame(TestCli.terminal(TerminalSize.VT100), CONTEXT, new Map());
+    const ticket = defineObject({
+        name: "ticket",
+        plural: "tickets",
+        title: t`${plural(argument("count"), { one: "ticket", other: "tickets" })}`,
+        scope: space,
+        fields: { title: field.string() },
+        traits: [
+            presentable({ title: "title" }),
+            numbered({ defaultKey: "TICKET", identifier: "live" }),
+        ],
+    });
+    const numberedRow = { id: "ticket-1", number: 2, identifier: "TICKET-2", title: "Ship" };
+
+    expect([
+        frame.event("Created", "ticket", ticket, numberedRow, undefined),
+        frame.event("Created", "card", card, { id: "card-1", headline: "Launch" }, undefined),
+        frame.event("Deleted", "card", card, { headline: "Launch" }, "card-1"),
+    ]).toEqual([
+        "   Created  ticket 'Ship' TICKET-2",
+        "   Created  card 'Launch' card-1",
+        "   Deleted  card 'Launch' card-1",
+    ]);
 });
 
 test("show one object", () => {

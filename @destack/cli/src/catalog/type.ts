@@ -1175,14 +1175,10 @@ async function renderResult(
         return frame.record(row.data, noun.type);
     }
 
-    // say what happened to the object, by its title and identifier
-    const returned = schema.looseObject({ id: schema.string().exactOptional() }).parse(row.data);
-    const id = returned.id ?? addressed;
-    const title = noun.type.presentation.title;
-    const named = title === undefined ? undefined : row.data[title];
-    const subject = typeof named === "string" ? `${noun.name} '${named}'` : noun.name;
+    // say what happened to the object
+    const frame = new Frame(context.terminal, acting, new Map());
 
-    return context.terminal.event(word, "done", subject, id);
+    return frame.event(word, noun.name, noun.type, row.data, addressed);
 }
 
 /** Stream a query's rows directly from the store until the signal aborts. */

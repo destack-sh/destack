@@ -86,6 +86,7 @@ export type Surface = Pick<
     | "tone"
     | "swatch"
     | "heading"
+    | "event"
     | "isTerminal"
     | "timeZone"
     | "locale"
@@ -379,6 +380,23 @@ export class Frame {
         );
 
         return terminal.isTerminal ? `${grid}\n\n${this.counted(rows, type)}` : grid;
+    }
+
+    /** Draw what a method did to an object, by the object's title and the identifier people use. */
+    event(
+        word: string,
+        noun: string,
+        type: ObjectType,
+        row: JsonObject,
+        addressed: string | undefined,
+    ): string {
+        // read the identifier people use, else the one the call addressed
+        const id = row["id"] === undefined ? addressed : ObjectAppearance.identifier(type, row);
+        const title = type.presentation.title;
+        const named = title === undefined ? undefined : row[title];
+        const subject = typeof named === "string" ? `${noun} '${named}'` : noun;
+
+        return this.terminal.event(word, "done", subject, id);
     }
 
     /** Draw one object as its fields, one a line, under its title for a person. */
