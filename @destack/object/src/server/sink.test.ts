@@ -465,3 +465,33 @@ test("submit recorded calls together", async () => {
         [],
     ]);
 });
+
+test("return each pushed mutation's own commit watermark", async () => {
+    const { connection, environment } = await serveNotes();
+    const remote = connection(users.alice);
+    const firstId = RequestId.create(environment);
+    const secondId = RequestId.create(environment);
+    const result = await remote.push(spaceId, {
+        chain: [spaceId],
+        mutations: [
+            {
+                id: firstId,
+                calls: [notebook.call("create", { spaceId, name: "One" })],
+            },
+            {
+                id: secondId,
+                calls: [notebook.call("create", { spaceId, name: "Two" })],
+            },
+        ],
+    });
+    const watermarks = result.outcomes.map((entry) =>
+        "value" in entry.outcome ? entry.outcome.watermark?.sequence : undefined,
+    );
+
+    expect(watermarks[0]).toBeDefined();
+    expect(watermarks[1]).toBeDefined();
+    expect(
+        present(watermarks[0], "first watermark") < present(watermarks[1], "second watermark"),
+    ).toBe(true);
+    expect(watermarks[1]).toBe(result.watermark.sequence);
+});

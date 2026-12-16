@@ -3660,6 +3660,7 @@ export class ObjectStore {
         const { writerId, origin } = pusher;
         const outcomes: PushResult["outcomes"][number][] = [];
         const queued: string[] = [];
+        let lastWatermark: Watermark | undefined;
         for (const pushed of mutations) {
             const mutation = {
                 ...pushed,
@@ -3692,9 +3693,11 @@ export class ObjectStore {
                         mutation,
                         writerId === undefined ? {} : { writerId },
                     );
+                    const watermark = await this.watermark(scope);
+                    lastWatermark = watermark;
                     outcomes.push({
                         id: mutation.id,
-                        outcome: { value: schema.json().parse(written) },
+                        outcome: { value: schema.json().parse(written), watermark },
                     });
                 }
             } catch (error) {
@@ -3715,7 +3718,13 @@ export class ObjectStore {
             }
         }
 
-        return { outcomes, queued, watermark: await this.watermark(scope) };
+        // reuse the last executed mutation's watermark when nothing was queued
+        const watermark =
+            queued.length === 0 && lastWatermark !== undefined
+                ? lastWatermark
+                : await this.watermark(scope);
+
+        return { outcomes, queued, watermark };
     }
 
     /** Find the served replica of an object type with the store's handlers. */
