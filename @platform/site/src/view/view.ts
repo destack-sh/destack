@@ -13,22 +13,35 @@ export const site = defineView({
         year: schema.int().nullable().default(null),
     }),
     screens: [
-        defineScreen("/", { component: () => import("./page/front.tsx") }),
-        defineScreen("/pricing", { component: () => import("./islands/pricing.tsx") }),
-        defineScreen("/blog", { component: () => import("./page/blog.tsx") }),
+        defineScreen("/", {
+            title: t.context("title")`Destack`,
+            component: () => import("./page/front.tsx"),
+        }),
+        defineScreen("/pricing", {
+            title: t.context("title")`Pricing`,
+            component: () => import("./islands/pricing.tsx"),
+        }),
+        defineScreen("/blog", {
+            title: t.context("title")`Blog`,
+            component: () => import("./page/blog.tsx"),
+        }),
         defineScreen("/blog/:slug", {
+            title: t.context("title")`Blog`,
             parameters: { slug: schema.string() },
             component: () => import("./page/post.tsx"),
         }),
         defineScreen("/docs/*path", {
+            title: t.context("title")`Docs`,
             parameters: { path: schema.string() },
             component: () => import("./page/document.tsx"),
         }),
         defineScreen("/legal/:slug", {
+            title: t.context("title")`Legal`,
             parameters: { slug: schema.string() },
             component: () => import("./page/policy.tsx"),
         }),
         defineScreen("/*path", {
+            title: t.context("title")`Not found`,
             parameters: { path: schema.string() },
             component: () => import("./page/missing.tsx"),
         }),
