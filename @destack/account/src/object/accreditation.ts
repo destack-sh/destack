@@ -9,7 +9,7 @@ export const accreditation = defineObject(
     {
         name: "accreditation",
         plural: "accreditations",
-        title: t`${plural(argument("count"), { one: "Accreditation", other: "Accreditations" })}`,
+        title: t`${plural(argument("count"), { one: "accreditation", other: "accreditations" })}`,
         scope: "universe",
         fields: {
             /** The accredited account. */

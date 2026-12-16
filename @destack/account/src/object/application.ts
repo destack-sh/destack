@@ -29,7 +29,7 @@ export const application = defineObject(
     {
         name: "application",
         plural: "applications",
-        title: t`${plural(argument("count"), { one: "Application", other: "Applications" })}`,
+        title: t`${plural(argument("count"), { one: "application", other: "applications" })}`,
         scope: [account, user],
         fields: {
             /** The application's public OAuth client identifier. */

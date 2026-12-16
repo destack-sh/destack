@@ -13,7 +13,7 @@ export const group = defineObject(
     {
         name: "group",
         plural: "groups",
-        title: t`${plural(argument("count"), { one: "Group", other: "Groups" })}`,
+        title: t`${plural(argument("count"), { one: "group", other: "groups" })}`,
         scope: [account, organization],
         fields: { name: field.string(DisplayName) },
         constraints: {

@@ -8,7 +8,7 @@ import { argument, plural, t } from "@destack/locale";
 export const challenge = defineObject({
     name: "challenge",
     plural: "challenges",
-    title: t`${plural(argument("count"), { one: "Challenge", other: "Challenges" })}`,
+    title: t`${plural(argument("count"), { one: "challenge", other: "challenges" })}`,
     scope: user,
     fields: {
         /** The user signing in. */

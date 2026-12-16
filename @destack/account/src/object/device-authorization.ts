@@ -11,7 +11,7 @@ export const deviceAuthorization = defineObject(
     {
         name: "device-authorization",
         plural: "deviceAuthorizations",
-        title: t`${plural(argument("count"), { one: "Device authorization", other: "Device authorizations" })}`,
+        title: t`${plural(argument("count"), { one: "device authorization", other: "device authorizations" })}`,
         scope: "universe",
         fields: {
             /** The SHA-256 digest of the device code the client polls with. */

@@ -19,7 +19,7 @@ export const user = defineObject(
     {
         name: "user",
         plural: "users",
-        title: t`${plural(argument("count"), { one: "User", other: "Users" })}`,
+        title: t`${plural(argument("count"), { one: "user", other: "users" })}`,
         scope: "universe",
         fields: {
             /** The display name. */

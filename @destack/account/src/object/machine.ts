@@ -125,7 +125,7 @@ export const machine = defineObject(
     {
         name: "machine",
         plural: "machines",
-        title: t`${plural(argument("count"), { one: "Machine", other: "Machines" })}`,
+        title: t`${plural(argument("count"), { one: "machine", other: "machines" })}`,
         scope: account,
         key: "name",
         attachments: [key.attach({ by: "rotate" })],

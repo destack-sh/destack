@@ -42,7 +42,7 @@ export const key = defineObject(
     {
         name: "key",
         plural: "keys",
-        title: t`${plural(argument("count"), { one: "Key", other: "Keys" })}`,
+        title: t`${plural(argument("count"), { one: "key", other: "keys" })}`,
         scope: [user, account, "universe"],
         fields: {
             /** The public key. */

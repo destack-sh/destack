@@ -246,7 +246,7 @@ export const placement = defineObject(
     {
         name: "placement",
         plural: "placements",
-        title: t`${plural(argument("count"), { one: "Placement", other: "Placements" })}`,
+        title: t`${plural(argument("count"), { one: "placement", other: "placements" })}`,
         scope: account,
         key: "space",
         fields: {
@@ -388,7 +388,7 @@ export const assignment = defineObject(
     {
         name: "assignment",
         plural: "assignments",
-        title: t`${plural(argument("count"), { one: "Assignment", other: "Assignments" })}`,
+        title: t`${plural(argument("count"), { one: "assignment", other: "assignments" })}`,
         scope: "universe",
         fields: {
             /** The placement of the space with the work, whose removal ends the work. */

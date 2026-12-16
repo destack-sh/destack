@@ -8,7 +8,7 @@ export const passkey = defineObject(
     {
         name: "passkey",
         plural: "passkeys",
-        title: t`${plural(argument("count"), { one: "Passkey", other: "Passkeys" })}`,
+        title: t`${plural(argument("count"), { one: "passkey", other: "passkeys" })}`,
         scope: user,
         fields: {
             /** The user-selected credential name. */

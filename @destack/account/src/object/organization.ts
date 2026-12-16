@@ -22,7 +22,7 @@ export const organization = defineObject(
     {
         name: "organization",
         plural: "organizations",
-        title: t`${plural(argument("count"), { one: "Organization", other: "Organizations" })}`,
+        title: t`${plural(argument("count"), { one: "organization", other: "organizations" })}`,
         scope: "universe",
         fields: {
             /** The display name. */
