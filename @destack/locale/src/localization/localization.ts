@@ -91,6 +91,8 @@ export interface Localization {
     readonly relative: (time: number, now: number, format?: RelativeFormat) => string;
     /** Write a length of time in milliseconds in its largest unit, such as 8.5ms or 2min. */
     readonly duration: (milliseconds: number) => string;
+    /** Write text as it stands alone, its first character upper case (CLDR contextTransforms). */
+    readonly capitalize: (text: string) => string;
 }
 
 /** How a localization reads its messages and runs its text. */
@@ -111,6 +113,9 @@ const FIRST_STRONG_ISOLATE = "\u2068";
 
 /** Unicode's mark that closes text of its own direction. */
 const POP_ISOLATE = "\u2069";
+
+/** Unicode's marks that open and close text of its own direction, which a person does not see. */
+const ISOLATES = new Set(["\u2066", "\u2067", FIRST_STRONG_ISOLATE, POP_ISOLATE]);
 
 /** The localizations people read in. */
 export const Localization = {
@@ -143,14 +148,49 @@ export const Localization = {
             (options?: Intl.RelativeTimeFormatOptions) =>
                 new Intl.RelativeTimeFormat(tag, { numeric: "auto", ...options }),
         );
-        const compiled = new Map<string, MessageFormat>();
+        const graphemes = new Intl.Segmenter(tag, { granularity: "grapheme" });
+        const formats = new Map<string, MessageFormat>();
         const compile = (locale: LocaleTag, text: string) => {
             // compile each locale's text once
             const key = `${locale}\u0000${text}`;
-            const found = compiled.get(key) ?? new MessageFormat(locale, text);
-            compiled.set(key, found);
+            const found = formats.get(key) ?? new MessageFormat(locale, text);
+            formats.set(key, found);
 
             return found;
+        };
+
+        // render a message, writing the phrase it starts with through the lead
+        const written = (
+            message: Message,
+            supplied: Readonly<Record<string, JsonValue>> | undefined,
+            lead: (text: string) => string,
+        ): string => {
+            // render each value that is a message itself, such as a field's label in an action's title
+            const values: Record<string, unknown> = Object.fromEntries(
+                Object.entries({ ...message.values, ...supplied }).map(([name, value]) => {
+                    // parse only objects, as a message is one and most values are not
+                    const inner =
+                        typeof value === "object" && value !== null
+                            ? Message.safeParse(value)
+                            : undefined;
+                    const phrase =
+                        inner?.success === true
+                            ? new Phrase(
+                                  name,
+                                  written(inner.data, undefined, (text) => text),
+                              )
+                            : value;
+
+                    return [name, phrase];
+                }),
+            );
+
+            // format the nearest translation, its leading phrase through the lead
+            const [compiled, locale] = translate(message, chain, source, translations, compile);
+            const text = format(compiled, values, lead);
+
+            // keep text of a language that runs the other way in its own order
+            return Locale.direction(locale) === runs ? text : isolate(text);
         };
 
         return {
@@ -158,36 +198,11 @@ export const Localization = {
             direction: runs,
             week: Locale.week(tag),
             timeZone,
-            render: function rendered(message, ...[supplied]) {
-                // show a person's text as written
-                if (typeof message === "string") {
-                    return message;
-                }
-
-                // render each value that is a message itself, such as a field's label in an action's title
-                const values: Record<string, unknown> = Object.fromEntries(
-                    Object.entries({ ...message.values, ...supplied }).map(([name, value]) => {
-                        // parse only objects, as a message is one and most values are not
-                        const inner =
-                            typeof value === "object" && value !== null
-                                ? Message.safeParse(value)
-                                : undefined;
-
-                        return [name, inner?.success === true ? rendered(inner.data) : value];
-                    }),
-                );
-                const [text, written] = render(
-                    message,
-                    values,
-                    chain,
-                    source,
-                    translations,
-                    compile,
-                );
-
-                // keep text of a language that runs the other way in its own order
-                return Locale.direction(written) === runs ? text : isolate(text);
-            },
+            render: (message, ...[supplied]) =>
+                // show a person's text as written, and start a message's sentence upper case
+                typeof message === "string"
+                    ? message
+                    : written(message, supplied, (text) => capitalize(text, tag, graphemes)),
             number: (value, options) => numbers(options).format(value),
             parseNumber: (text, options) => parsers(options).parse(text),
             money: (amount, currency) => money(amount, currency, numbers),
@@ -206,6 +221,7 @@ export const Localization = {
             relative: (time, now, { style = "long", precision = "second" } = {}) =>
                 relative(time, now, relatives({ style }), precision),
             duration: (milliseconds) => duration(milliseconds, numbers),
+            capitalize: (text) => capitalize(text, tag, graphemes),
         };
     },
 };
@@ -215,25 +231,43 @@ export const SOURCE_LOCALIZATION: Localization = Localization.of(SOURCE_LOCALE, 
     timeZone: TimeZone.utc,
 });
 
-/** Render a message in the nearest translation of its package, with the locale that has it. */
-function render(
+/** A message rendered as a value of another, such as a type's title in an action's title. */
+class Phrase {
+    /** The name of the value it is. */
+    readonly name: string;
+    /** The rendered text. */
+    readonly text: string;
+
+    /** Take a message's rendered text as the named value. */
+    constructor(name: string, text: string) {
+        this.name = name;
+        this.text = text;
+    }
+
+    /** Write the text, as the formatter writes a value it does not know. */
+    toString(): string {
+        return this.text;
+    }
+}
+
+/** Compile a message in the nearest translation of its package, with the locale that has it. */
+function translate(
     message: Message,
-    values: Readonly<Record<string, unknown>>,
     chain: readonly LocaleTag[],
     source: LocaleTag,
     translations: ReadonlyMap<string, Catalog>,
     compile: (locale: LocaleTag, text: string) => MessageFormat,
-): readonly [text: string, locale: LocaleTag] {
+): readonly [compiled: MessageFormat, locale: LocaleTag] {
     // take the nearest translation its own package's catalogs hold
     for (const tag of chain) {
         const translated = translations.get(`${message.package}\u0000${tag}`)?.messages[message.id];
         if (translated !== undefined) {
-            return [format(compile(tag, translated), values), tag];
+            return [compile(tag, translated), tag];
         }
     }
 
     // read the source text in the source language
-    return [format(compile(source, message.source), values), source];
+    return [compile(source, message.source), source];
 }
 
 /** Isolate text from the direction of the text around it, its first letter setting its own. */
@@ -241,11 +275,27 @@ function isolate(text: string): string {
     return `${FIRST_STRONG_ISOLATE}${text}${POP_ISOLATE}`;
 }
 
-/** Format a compiled message, refusing one that fails, such as one missing an argument. */
-function format(compiled: MessageFormat, values: Readonly<Record<string, unknown>>): string {
+/** Format a compiled message, its starting phrase through the lead, refusing one that fails. */
+function format(
+    compiled: MessageFormat,
+    values: Readonly<Record<string, unknown>>,
+    lead: (text: string) => string,
+): string {
     // collect the formatter's errors, which it would otherwise log and render around
     const errors: unknown[] = [];
-    const text = compiled.format(values, (error) => errors.push(error));
+    const collect = (error: unknown) => errors.push(error);
+
+    // find the phrase the text starts with, its formatter reading phrases as unknown values
+    const isPhrased = Object.values(values).some((value) => value instanceof Phrase);
+    const [start] = isPhrased
+        ? compiled.formatToParts(values, collect).filter((part) => part.type !== "bidiIsolation")
+        : [];
+    const phrase =
+        start?.type === "unknown" && start.value instanceof Phrase ? start.value : undefined;
+    const text = compiled.format(
+        phrase === undefined ? values : { ...values, [phrase.name]: lead(phrase.text) },
+        collect,
+    );
     const [first] = errors;
     if (first !== undefined) {
         throw new TypeError(
@@ -341,4 +391,18 @@ function cached<Options, Formatter>(
 
         return formatter;
     };
+}
+
+/** Write a text's first character a person sees upper case, as the locale writes it. */
+function capitalize(text: string, tag: LocaleTag, graphemes: Intl.Segmenter): string {
+    // write the first grapheme past direction isolates upper case, such as a letter with its marks
+    for (const { index, segment } of graphemes.segment(text)) {
+        if (!ISOLATES.has(segment)) {
+            const upper = segment.toLocaleUpperCase(tag);
+
+            return `${text.slice(0, index)}${upper}${text.slice(index + segment.length)}`;
+        }
+    }
+
+    return text;
 }

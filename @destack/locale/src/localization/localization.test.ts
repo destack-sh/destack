@@ -120,6 +120,38 @@ test("render nested messages", () => {
     ).toBe(`${OPEN}Priorität${CLOSE} ändern`);
 });
 
+test("capitalize a nested message that starts the sentence", () => {
+    // start the French success with the type, and the English one after its verb
+    const task = t.withModule(NOTES)`${plural(argument("count"), { one: "task", other: "tasks" })}`;
+    const created = t.withModule(MAIL)`${argument("objects")} created`;
+    const create = t.withModule(MAIL)`Create ${argument("objects")}`;
+    const catalogs: Catalog[] = [
+        { package: NOTES.package.id, locale: "fr", messages: { [task.id]: "tâche" } },
+        { package: MAIL.package.id, locale: "fr", messages: { [create.id]: "{$objects} à créer" } },
+    ];
+    const english = Localization.of("en", catalogs, { timeZone: "UTC" });
+    const french = Localization.of("fr", catalogs, { timeZone: "UTC" });
+    const objects = { ...task, values: { count: 1 } };
+    const amount = { ...t.withModule(MAIL)`${argument("type")}`, values: { type: objects } };
+
+    // capitalize the nested message alone, and a person's text never
+    expect([
+        english.render(created, { objects }),
+        english.render(create, { objects }),
+        english.render(create, { objects: amount }),
+        english.render(created, { objects: amount }),
+        french.render(create, { objects }),
+        english.render(created, { objects: "ada's list" }),
+    ]).toEqual([
+        `${OPEN}Task${CLOSE} created`,
+        `Create ${OPEN}task${CLOSE}`,
+        `Create ${OPEN}${OPEN}task${CLOSE}${CLOSE}`,
+        `${OPEN}${OPEN}Task${CLOSE}${CLOSE} created`,
+        `${OPEN}Tâche${CLOSE} à créer`,
+        `${OPEN}ada's list${CLOSE} created`,
+    ]);
+});
+
 test("render a package without a catalog in the source language", () => {
     // render a notes message with its catalogs, and a mail message without any
     const german = Localization.of("de", [GERMAN], { timeZone: "UTC" });
@@ -261,3 +293,19 @@ test("isolate opposing text", () => {
 
     expect(rendered).toEqual(["Close", "Close", `${OPEN}Close${CLOSE}`]);
 });
+
+test("capitalize the first character as the locale writes it", () => {
+    // capitalize a letter with its marks, a Turkish dotted i, and nothing past the first
+    expect(capitalized("en", "terms")).toBe("Terms");
+    expect(capitalized("en", "API keys")).toBe("API keys");
+    expect(capitalized("fr", "étapes")).toBe("Étapes");
+    expect(capitalized("tr", "istanbul")).toBe("İstanbul");
+    expect(capitalized("de", "Begriffe")).toBe("Begriffe");
+    expect(capitalized("en", "👩🏽‍💻 team")).toBe("👩🏽‍💻 team");
+    expect(capitalized("en", "")).toBe("");
+});
+
+/** Capitalize text in a locale with no catalogs. */
+function capitalized(tag: string, text: string): string {
+    return Localization.of(tag, [], { timeZone: "UTC" }).capitalize(text);
+}
