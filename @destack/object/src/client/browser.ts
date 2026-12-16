@@ -65,8 +65,6 @@ export class ChannelReplica<
     readonly #election: DeviceElection;
     /** The tab that joined the channel, which leaves it, absent for that tab itself. */
     readonly #base: ChannelReplica | undefined;
-    /** Resolve a home's refusal of a write, answering whether to submit it again. */
-    readonly #consent: ((refused: unknown) => Promise<boolean>) | undefined;
     /** The types the page's tabs declared, shared with the base tab. */
     readonly #pool: ObjectTypePool;
     /** Settles once the declarations so far are done. */
@@ -85,7 +83,6 @@ export class ChannelReplica<
             readonly scope: string;
             readonly caller: Subject;
             readonly election: DeviceElection;
-            readonly consent?: ((refused: unknown) => Promise<boolean>) | undefined;
             readonly environment: Environment;
         },
         base?: ChannelReplica,
@@ -93,7 +90,6 @@ export class ChannelReplica<
         // read and write the scope's object types at the device
         this.#remote = remote;
         this.#election = options.election;
-        this.#consent = options.consent;
         this.#base = base;
         this.$scope = options.scope;
         this.$caller = options.caller;
@@ -148,8 +144,6 @@ export class ChannelReplica<
         readonly caller: Subject;
         /** The page's election of the device, which starts its worker once the page leads. */
         readonly election: DeviceElection;
-        /** Resolve a home's refusal of a write, answering whether to submit it again. */
-        readonly consent?: (refused: unknown) => Promise<boolean>;
         /** The environment the tab runs in, with the browser's channels. */
         readonly environment: Environment & BrowserTabEnvironment;
     }): ChannelReplica<Objects> & ObjectClient<Objects> {
@@ -187,9 +181,9 @@ export class ChannelReplica<
 
     /** Call an object type's mutating method by name as one mutation, predicted at the device. */
     $call(object: ObjectType, name: string, input: JsonObject): Submission<unknown> {
-        return this.#submit((mutation) =>
-            this.#remote.mutate(this.$scope, object, name, input, mutation),
-        );
+        const mutation = RequestId.create(this.$environment);
+
+        return this.#remote.mutate(this.$scope, object, name, input, mutation);
     }
 
     /** Call an object type's method that reads by name at its home, through the device. */
@@ -199,7 +193,7 @@ export class ChannelReplica<
 
     /** Predict several calls together at the device and queue them as one mutation. */
     $mutation<Value>(run: (mutation: MutationContext) => Promise<Value>): Submission<Value> {
-        return this.#submit((mutation) => this.#remote.mutation(this.$scope, run, mutation));
+        return this.#remote.mutation(this.$scope, run, RequestId.create(this.$environment));
     }
 
     /** Remove a refused change at the device once its person dismisses it. */
@@ -215,30 +209,6 @@ export class ChannelReplica<
     /** Open the device's sockets anew at their next calls, as the person's session is now. */
     $reconnect(): Promise<void> {
         return this.#remote.reconnect();
-    }
-
-    /** Submit a write, and once more as a new mutation after a consent where the tab asks. */
-    #submit<Value>(submit: (mutation: string) => Submission<Value>): Submission<Value> {
-        // submit the write once without consents
-        const consent = this.#consent;
-        const first = RequestId.create(this.$environment);
-        if (consent === undefined) {
-            return submit(first);
-        }
-
-        // dismiss the refused write once the person consents, as its new mutation replaces it
-        return Submission.retry(
-            submit(first),
-            () => submit(RequestId.create(this.$environment)),
-            async (error) => {
-                const isConsented = await consent(error);
-                if (isConsented) {
-                    await this.$dismiss(first);
-                }
-
-                return isConsented;
-            },
-        );
     }
 
     /** Run an action's call on resolved inputs, predicted at the device. */
@@ -349,10 +319,9 @@ export class ChannelReplica<
         // open the scope's tab over the same device and election
         const { $caller: caller, $environment: environment } = this;
         const election = this.#election;
-        const consent = this.#consent;
         const tab = new ChannelReplica(
             this.#remote.at(),
-            { objects, scope, caller, election, consent, environment },
+            { objects, scope, caller, election, environment },
             this.#base ?? this,
         );
 

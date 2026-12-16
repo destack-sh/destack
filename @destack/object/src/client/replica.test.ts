@@ -1,5 +1,4 @@
 import { Call, ReplicaSet, RequestId, Scope, type Page, SyncError } from "@destack/sync";
-import { Failure } from "@destack/error";
 import { worldTelemetry } from "../test/world.ts";
 import {
     testSimulation,
@@ -1912,46 +1911,8 @@ test("reject a refused queued write", async () => {
     await expect.poll(refusals).toEqual([]);
 });
 
-test("dismiss a refused write its consented retry replaces", async () => {
-    // rename an archived notebook, waiting to consent until the tab lists the refusal
-    const consents: string[] = [];
-    const gate = Promise.withResolvers<void>();
-    const { simulation, tab, renamed } = await renameArchived(async (refused) => {
-        consents.push(Failure.of(refused).reason);
-        await gate.promise;
-
-        return true;
-    });
-
-    // record each list of refusals the tab sees until none is left
-    const listed: number[] = [];
-    const following = simulation.clock.timeout(5000);
-    const seen = (async () => {
-        for await (const { push } of tab.$sync.watch(following)) {
-            const { refusals } = push;
-            listed.push(refusals.length);
-            if (refusals.length === 1) {
-                gate.resolve();
-            }
-            if (listed.includes(1) && refusals.length === 0) {
-                return;
-            }
-        }
-    })();
-    const refused = await refusal(renamed);
-    await seen;
-
-    // list the first refusal, then none once the consent dismissed it
-    expect([refused[1], consents, listed.at(-1), Math.max(...listed)]).toEqual([
-        "OBJECT_BLOCKED",
-        ["OBJECT_BLOCKED"],
-        0,
-        1,
-    ]);
-});
-
 /** Rename a notebook in a tab whose device holds its push until the home archived the notebook. */
-async function renameArchived(consent?: (refused: unknown) => Promise<boolean>) {
+async function renameArchived() {
     const simulation = testSimulation();
     const { connect, connection } = await serveNotes({ simulation, node: "browser" });
     const alice = connect(users.alice);
@@ -1978,7 +1939,6 @@ async function renameArchived(consent?: (refused: unknown) => Promise<boolean>) 
         scope: spaceId,
         caller,
         election: openElection(worker, environment),
-        ...(consent === undefined ? {} : { consent }),
     });
     onTestFinished(() => tab.$close());
     await tab.$ready;
