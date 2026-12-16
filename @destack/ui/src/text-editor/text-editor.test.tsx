@@ -71,6 +71,11 @@ function press(element: HTMLElement, key: string, held: KeyboardEventInit = {}):
     flush();
 }
 
+/** Stop an event before any listener hears it. */
+function holdEvent(event: Event): void {
+    event.stopImmediatePropagation();
+}
+
 /** Read the texts of the elements a selector finds. */
 function texts(container: ParentNode, selector: string): (string | null)[] {
     return [...container.querySelectorAll(selector)].map((element) => element.textContent);
@@ -474,4 +479,24 @@ test("select across paragraphs without cloning DOM or resetting selection", () =
         0,
         ["Launch plan", "Ship X date", "Book the venue", "Small and early beats big and late."],
     ]);
+});
+
+test("bold a word by keys before its selection change arrives", () => {
+    // write a line, then select its last word, holding back its selectionchange
+    stubPopovers();
+    const { container } = render(textEditorEmpty);
+    const content = contentOf(container);
+    content.focus();
+    document.getSelection()?.collapse(content, 0);
+    input(content, "insertText", "Plant tomatoes in May");
+    const line = findTextNode(content, "Plant tomatoes in May");
+    window.addEventListener("selectionchange", holdEvent, { capture: true });
+    document.getSelection()?.setBaseAndExtent(line, 18, line, 21);
+    window.removeEventListener("selectionchange", holdEvent, { capture: true });
+
+    // press the bold keys before the browser's queued selectionchange arrives
+    const { isCommand } = Keyboard.of(navigator.userAgent);
+    press(content, "b", { metaKey: isCommand, ctrlKey: !isCommand });
+
+    expect(texts(content, "strong")).toEqual(["May"]);
 });
