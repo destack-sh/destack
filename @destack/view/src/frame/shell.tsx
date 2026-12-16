@@ -32,6 +32,7 @@ import type {
     FrameDocument,
     FrameLifecycle,
     FramePlacement,
+    FrameToast,
 } from "./method.ts";
 
 /** The elements a person tabs to, as the browser's sequential focus navigation takes them. */
@@ -240,6 +241,16 @@ export class Shell {
     /** Stop showing a status of the app. */
     hide(status: DeclarationReference): void {
         this.#channel.notify("status.hide", { status });
+    }
+
+    /** Show a toast of the app where the person is, in the place of one with the same id. */
+    toast(toast: FrameToast): void {
+        this.#channel.notify("toast.show", toast);
+    }
+
+    /** Dismiss a toast of the app. */
+    dismiss(id: string): void {
+        this.#channel.notify("toast.dismiss", { id });
     }
 
     /** Tell the shell each sync of the app, and dismiss what it dismisses. */

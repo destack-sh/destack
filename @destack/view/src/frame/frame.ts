@@ -24,6 +24,7 @@ import type {
     FrameSync,
     FramePlacement,
     FrameQuestion,
+    FrameToast,
 } from "./method.ts";
 
 /** The inspector every app's frame draws at the end, shown while its tab inspects objects. */
@@ -53,6 +54,10 @@ export interface FrameShell {
     readonly prompt: (question: FrameQuestion) => Promise<ActionAnswer | null>;
     /** Read the shell's actions where the person is, and the objects they selected there. */
     readonly actions: () => Promise<FrameResult<"actions.read">>;
+    /** Show a toast of the app where the person is, its button running an action in the app. */
+    readonly toast: (toast: FrameToast, run: (action: DeclarationReference) => void) => void;
+    /** Dismiss a toast of the app. */
+    readonly dismiss: (id: string) => void;
     /** Start an action of the shell where the person is, once the app closes. */
     readonly start: (action: DeclarationReference) => void;
     /** Close the app. */
@@ -167,6 +172,11 @@ export class Frame {
             "status.hide": ({ status }: { readonly status: DeclarationReference }) =>
                 this.statuses.hide(status),
             "sync.set": (sync: FrameSync) => this.#set.sync(sync),
+            "toast.show": (toast: FrameToast) =>
+                this.#shell.toast(toast, (action) => {
+                    this.run(action, {}).catch((error: unknown) => globalThis.reportError(error));
+                }),
+            "toast.dismiss": ({ id }: { readonly id: string }) => this.#shell.dismiss(id),
             "content.show": () => {
                 // show the app, and log it
                 this.#set.isShown(true);

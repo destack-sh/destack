@@ -6,12 +6,12 @@ import { schema } from "@destack/schema";
 import { expect, onTestFinished, test, vi } from "@destack/test";
 import { defineAction, Place } from "@destack/object";
 import { DeclarationReference } from "@destack/package/declare";
-import { type ActionQuestion, ActionRegistry } from "../page/action.ts";
+import { type ActionQuestion, ActionRegistry, undo } from "../page/action.ts";
 import type { LocationState } from "../location/location.ts";
 import type { Keybinding } from "@destack/object";
 import { FrameChannel } from "./channel.ts";
 import { Frame } from "./frame.ts";
-import type { FramePlacement, FrameQuestion } from "./method.ts";
+import type { FramePlacement, FrameQuestion, FrameToast } from "./method.ts";
 import { MemoryNavigation } from "@destack/environment/browser";
 import { peek, Shell } from "./shell.tsx";
 
@@ -92,6 +92,7 @@ async function connect(actions: ActionRegistry, panel: string | null = null) {
     }[] = [];
     const traversed: number[] = [];
     const prompted: FrameQuestion[] = [];
+    const toasted: (FrameToast | string)[] = [];
     const isOpened = Promise.withResolvers<void>();
     const channel = new FrameChannel<"shell">(
         await connected.promise,
@@ -109,6 +110,8 @@ async function connect(actions: ActionRegistry, panel: string | null = null) {
             "size.set": ignore,
             "status.show": ignore,
             "status.hide": ignore,
+            "toast.show": (toast) => void toasted.push(toast),
+            "toast.dismiss": ({ id }) => void toasted.push(id),
             "sync.set": ignore,
             "content.show": ignore,
             "actions.read": () => ({ actions: [], objects: [] }),
@@ -131,9 +134,28 @@ async function connect(actions: ActionRegistry, panel: string | null = null) {
         navigated,
         traversed,
         prompted,
+        toasted,
         isOpened: isOpened.promise,
     };
 }
+
+test("show and dismiss the app's toasts at the shell", async () => {
+    const { shell, toasted } = await connect(new ActionRegistry());
+
+    // show a toast offering undo, then dismiss it
+    const toast: FrameToast = {
+        id: "run-1",
+        type: "default",
+        title: "Task moved",
+        description: null,
+        button: { label: "Undo", action: undo.reference },
+    };
+    shell.toast(toast);
+    shell.dismiss("run-1");
+    await vi.waitFor(() => expect(toasted).toHaveLength(2));
+
+    expect(toasted).toEqual([toast, "run-1"]);
+});
 
 test("move the app once its outlet routes, waiting for it before", async () => {
     const { shell, channel } = await connect(new ActionRegistry());
@@ -310,6 +332,8 @@ test("show a mounted panel the entry its frame kept, and the objects kept in it 
         prompt: async () => null,
         actions: async () => ({ actions: [], objects: [] }),
         start: ignore,
+        toast: ignore,
+        dismiss: ignore,
         close: ignore,
     });
     frame.show({ key: "entry-2", path: "/task-1", index: 1, state: null, type: "push" });
@@ -378,6 +402,8 @@ test("connect a mounted app to its frame over a port, focus staying in its eleme
         prompt: async () => null,
         actions: async () => ({ actions: [], objects: [] }),
         start: ignore,
+        toast: ignore,
+        dismiss: ignore,
         close: ignore,
     });
     const { log } = TelemetryScope.of(import.meta.destack.package, testHost().telemetry);

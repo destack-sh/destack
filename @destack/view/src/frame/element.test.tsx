@@ -119,6 +119,8 @@ function showBoard(options: {
         prompt: async () => null,
         actions: async () => ({ actions: [], objects: [] }),
         start: () => {},
+        toast: () => {},
+        dismiss: () => {},
         close: () => {},
     });
     const { container } = render(() => (

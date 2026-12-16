@@ -107,6 +107,8 @@ function frameApp() {
         },
         actions: async () => ({ actions: [], objects: [] }),
         start: () => {},
+        toast: () => {},
+        dismiss: () => {},
         close: () => {},
     });
     frame.forward([PALETTE]);
