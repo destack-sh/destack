@@ -2,7 +2,7 @@ import { space } from "@destack/account/object";
 import { expect, test, refusal } from "@destack/test";
 import { principal, relation, union } from "@destack/access";
 import { Filter } from "@destack/db";
-import { defineObject, field, nested, RICH_TEXT } from "@destack/object";
+import { defineObject, field, nested, presentable, RICH_TEXT } from "@destack/object";
 import { Mention } from "@destack/object/markdown";
 import { Subject } from "@destack/sync";
 import { schema } from "@destack/schema";
@@ -327,4 +327,26 @@ test("build structs and variants from nested flags", () => {
         options: ["position-x", "position-y", "form-kind", "form-geo"],
         input: { position: { x: 1, y: 2.5 }, form: { kind: "box", geo: "ellipse" } },
     });
+});
+
+test("offer flags of the fields a person sets", () => {
+    // declare an item ordered by a fractional index, with a JSON field and a color
+    const ordered = defineObject(
+        {
+            name: "item",
+            plural: "items",
+            title: t`${plural(argument("count"), { one: "item", other: "items" })}`,
+            scope: space,
+            fields: {
+                title: field.string(),
+                position: field.fractionalIndex(),
+                extra: field.json(schema.jsonObject()),
+            },
+            traits: [presentable({ title: "title", color: true })],
+        },
+        (method) => ({ create: method.create() }),
+    );
+
+    // offer the title and the color, leaving the order and the JSON to --input
+    expect(Object.keys(FlagSet.input(ordered, "create").options())).toEqual(["title", "color"]);
 });

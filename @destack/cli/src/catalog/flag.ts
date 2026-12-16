@@ -496,9 +496,15 @@ export class FlagSet {
                 : [];
         });
         const textFields = new Set(texts.map((flag) => nth(flag.path, 0)));
+
+        // leave a field a person does not set to --input, and keep the method's other inputs
+        const seen = FlagSet.#seen(type);
         const rest = Object.fromEntries(
             Object.entries(properties).filter(
-                ([property]) => !subjectFields.has(property) && !textFields.has(property),
+                ([property]) =>
+                    !subjectFields.has(property) &&
+                    !textFields.has(property) &&
+                    (type.fields[property] === undefined || seen.has(property)),
             ),
         );
 
@@ -510,6 +516,11 @@ export class FlagSet {
             ...subjects,
             ...texts,
         ]);
+    }
+
+    /** Read the fields a person sees and sets: those shown, and those the presentation draws. */
+    static #seen(type: ObjectType): ReadonlySet<string> {
+        return new Set([...type.shown, ...type.presented]);
     }
 
     /** Read an action's flags, one per input given beside its object, and the object's revision. */
@@ -551,8 +562,7 @@ export class FlagSet {
         }
 
         // offer flags of the fields a person sees, leaving the others to --where
-        const { title } = type.presentation;
-        const seen = new Set([...type.shown, ...(title === undefined ? [] : [title])]);
+        const seen = FlagSet.#seen(type);
         const offered = Object.fromEntries(
             Object.entries(properties).filter(([property]) => seen.has(property)),
         );
