@@ -30,9 +30,13 @@ const ALIGN = {
 
 /** The styles of a cluster. */
 const styles = style.create({
+    // cluster as a list too, without the list's own room and markers
     cluster: {
         display: "flex",
         flexWrap: "wrap",
+        margin: 0,
+        paddingInlineStart: 0,
+        listStyle: "none",
     },
     layout: (gap: string, justify: string, align: string) => ({
         gap,

@@ -13,11 +13,15 @@ import {
 
 /** The styles of a stack. */
 const styles = style.create({
+    // stack as a list too, without the list's own room and markers
     stack: {
         display: "flex",
         flexDirection: "column",
         justifyContent: "flex-start",
         minWidth: 0,
+        margin: 0,
+        paddingInlineStart: 0,
+        listStyle: "none",
     },
     space: (value: string) => ({ "--stack-space": value, gap: value }),
     recursive: (value: string) => ({ "--stack-space": value, gap: 0 }),
