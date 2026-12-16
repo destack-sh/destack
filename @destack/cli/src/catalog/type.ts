@@ -335,15 +335,8 @@ function listCommand(noun: DiscoveryType): CommandBody {
             // print the rows once, nothing for a program when there are none
             else {
                 const drawn = await draw(await remote.list(noun.type, shaped.query));
-                const others = noun.type.views.filter((view) => view.name !== chosen.name);
                 if (drawn !== "") {
                     await terminal.print(drawn);
-                }
-                // tell a person which view is empty when the type offers others
-                else if (!json && others.length > 0) {
-                    const names = others.map((view) => `'${view.name}'`).join(", ");
-                    const text = `view '${chosen.name}' is empty, --view also takes ${names}`;
-                    await terminal.printDiagnostic(terminal.hint("empty", text));
                 }
             }
         },
@@ -1160,14 +1153,10 @@ async function renderResult(
         return frame.record(row.data, noun.type);
     }
 
-    // say what happened to the object, by its title and identifier
-    const returned = schema.looseObject({ id: schema.string().exactOptional() }).parse(row.data);
-    const id = returned.id ?? addressed;
-    const title = noun.type.presentation.title;
-    const named = title === undefined ? undefined : row.data[title];
-    const subject = typeof named === "string" ? `${noun.name} '${named}'` : noun.name;
+    // say what happened to the object
+    const frame = new Frame(context.terminal, acting, new Map());
 
-    return context.terminal.event(word, "done", subject, id);
+    return frame.event(word, noun.name, noun.type, row.data, addressed);
 }
 
 /** Stream a query's rows directly from the store until the signal aborts. */

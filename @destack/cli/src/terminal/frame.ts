@@ -85,6 +85,7 @@ export type Surface = Pick<
     | "tone"
     | "swatch"
     | "heading"
+    | "event"
     | "isTerminal"
     | "timeZone"
     | "locale"
@@ -213,15 +214,18 @@ export class Frame {
         return referenced === undefined ? subject.id : this.label(referenced);
     }
 
-    /** Read the identifier a reference field's value refers to, none for no value. */
+    /** Read the identifier a reference or person field's value refers to, none for no value. */
     static #identifier(
         type: ObjectType,
         field: string,
         value: JsonValue | undefined,
     ): string | undefined {
-        const kind = type.fields[field]?.reference ?? "none";
+        const declared = type.fields[field];
+        const isReferring =
+            declared !== undefined &&
+            (declared.reference !== "none" || declared.valueType.kind === "person");
 
-        return kind === "none" || value === null || value === undefined
+        return !isReferring || value === null || value === undefined
             ? undefined
             : ObjectReference.parse(value).id;
     }
@@ -229,9 +233,8 @@ export class Frame {
     /** List the objects rows refer to by field and type, each reference read from its value. */
     static #references(type: ObjectType, rows: readonly JsonObject[]): Reference[] {
         // read each row's reference fields, and the mentions in its rich text
-        const { fields = {} } = type.declared.source;
-        const referred = Object.entries(fields).flatMap(([column, field]) => {
-            const valueType = type.fields[column]?.valueType;
+        const referred = Object.entries(type.fields).flatMap(([column, field]) => {
+            const { valueType } = field;
 
             return rows.flatMap((row) => {
                 const value = row[column];
@@ -239,6 +242,8 @@ export class Frame {
                     return [];
                 } else if (field.isObjectReference) {
                     return [{ column, reference: ObjectReference.parse(value) }];
+                } else if (valueType?.kind === "person") {
+                    return [{ column, reference: Subject.object(Subject.parse(value)) }];
                 } else if (valueType?.kind === "text" && valueType.form === "spans") {
                     return schema
                         .array(TextSpan)
@@ -365,15 +370,8 @@ export class Frame {
 
     /** Draw rows as a table: a header, one row a line and their count, else tab-separated rows. */
     table(rows: readonly JsonObject[], columns: readonly string[], type: ObjectType): string {
-        // tell a person there are none, and a program nothing
-        const { terminal } = this;
-        if (rows.length === 0) {
-            return terminal.isTerminal
-                ? `${MARGIN}${terminal.style("dim", `no ${type.plural}`)}`
-                : "";
-        }
-
         // draw each row's cells under the columns' headings, the count below for a person
+        const { terminal } = this;
         const grid = Grid.draw(
             columns.map((column) => this.heading(type, column)),
             rows.map((row) => this.cells(type, row, columns)),
@@ -383,17 +381,36 @@ export class Frame {
         return terminal.isTerminal ? `${grid}\n\n${this.counted(rows, type)}` : grid;
     }
 
+    /** Draw what a method did to an object, by the object's title and the identifier people use. */
+    event(
+        word: string,
+        noun: string,
+        type: ObjectType,
+        row: JsonObject,
+        addressed: string | undefined,
+    ): string {
+        // read the identifier people use, else the one the call addressed
+        const id = row["id"] === undefined ? addressed : ObjectAppearance.identifier(type, row);
+        const title = type.presentation.title;
+        const named = title === undefined ? undefined : row[title];
+        const subject = typeof named === "string" ? `${noun} '${named}'` : noun;
+
+        return this.terminal.event(word, "done", subject, id);
+    }
+
     /** Draw one object as its fields, one a line, under its title for a person. */
     record(row: JsonObject, type: ObjectType): string {
         // head a person's record with the object's title and identifier
         const { terminal } = this;
         const title = type.presentation.title;
         const headed = terminal.isTerminal && title !== undefined && typeof row[title] === "string";
-        const shown = new Set(type.shown);
+        const properties = new Set(type.properties);
 
-        // show a person the shown fields under the heading, and a program every column
+        // show a person the properties under the heading, and a program every column
         const listed = terminal.isTerminal
-            ? Object.keys(row).filter((field) => shown.has(field) && (!headed || field !== title))
+            ? Object.keys(row).filter(
+                  (field) => properties.has(field) && (!headed || field !== title),
+              )
             : Object.keys(row);
 
         // show a person each rich text whole below the fields, as Markdown
@@ -510,13 +527,18 @@ export class Frame {
         type: ObjectType,
         window?: TimeScale,
     ): string {
-        // write records for a program, and tell a person when there are none
+        // write records for a program, and tell a person which view is empty and which others there are
         const { terminal } = this;
         const { layout } = view;
         if (!terminal.isTerminal) {
             return this.records(rows, view, type, window);
         } else if (rows.length === 0) {
-            return `${MARGIN}${terminal.style("dim", `no ${type.plural}`)}`;
+            const others = type.views.filter((each) => each.name !== view.name);
+            const names = others.map((each) => `'${each.name}'`).join(", ");
+            const also = others.length === 0 ? "" : `, --view also takes ${names}`;
+            const text = `no ${type.plural} in view '${view.name}'${also}`;
+
+            return `${MARGIN}${terminal.style("dim", text)}`;
         }
 
         // draw a board's columns, a calendar's month and a gallery's cards beside each other when they fit
