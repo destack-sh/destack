@@ -92,7 +92,7 @@ export const build = defineObject(
     {
         name: "build",
         plural: "builds",
-        title: t`${plural(argument("count"), { one: "Build", other: "Builds" })}`,
+        title: t`${plural(argument("count"), { one: "build", other: "builds" })}`,
         scope: space,
         fields: {
             /** The source compiled. */

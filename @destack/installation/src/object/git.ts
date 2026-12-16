@@ -8,7 +8,7 @@ import { argument, plural, t } from "@destack/locale";
 export const gitStorage = defineObject({
     name: "git",
     plural: "gitStorages",
-    title: t`${plural(argument("count"), { one: "Git storage", other: "Git storages" })}`,
+    title: t`${plural(argument("count"), { one: "git storage", other: "git storages" })}`,
     scope: space,
     fields: {},
     access: {

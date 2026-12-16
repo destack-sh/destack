@@ -18,7 +18,7 @@ export type Relationship = schema.Infer<typeof Relationship>;
 export const module = defineObject({
     name: "module",
     plural: "modules",
-    title: t`${plural(argument("count"), { one: "Module", other: "Modules" })}`,
+    title: t`${plural(argument("count"), { one: "module", other: "modules" })}`,
     scope: build,
     storage: "external",
     key: "moniker",
@@ -41,7 +41,7 @@ export const module = defineObject({
 export const declaration = defineObject({
     name: "declaration",
     plural: "declarations",
-    title: t`${plural(argument("count"), { one: "Declaration", other: "Declarations" })}`,
+    title: t`${plural(argument("count"), { one: "declaration", other: "declarations" })}`,
     scope: build,
     storage: "external",
     key: "moniker",
@@ -76,7 +76,7 @@ export const declaration = defineObject({
 export const symbol = defineObject({
     name: "symbol",
     plural: "symbols",
-    title: t`${plural(argument("count"), { one: "Symbol", other: "Symbols" })}`,
+    title: t`${plural(argument("count"), { one: "symbol", other: "symbols" })}`,
     scope: build,
     storage: "external",
     key: "moniker",
@@ -105,7 +105,7 @@ export const symbol = defineObject({
 export const catalog = defineObject({
     name: "catalog",
     plural: "catalogs",
-    title: t`${plural(argument("count"), { one: "Catalog", other: "Catalogs" })}`,
+    title: t`${plural(argument("count"), { one: "catalog", other: "catalogs" })}`,
     scope: build,
     storage: "external",
     key: "name",

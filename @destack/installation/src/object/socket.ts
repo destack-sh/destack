@@ -16,7 +16,7 @@ export type SocketKind = (typeof SOCKET_KINDS)[number];
 export const socket = defineObject({
     name: "socket",
     plural: "sockets",
-    title: t`${plural(argument("count"), { one: "Socket", other: "Sockets" })}`,
+    title: t`${plural(argument("count"), { one: "socket", other: "sockets" })}`,
     scope: space,
     storage: "ephemeral",
     fields: {
