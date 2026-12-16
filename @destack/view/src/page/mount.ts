@@ -21,6 +21,7 @@ import {
     typeface,
 } from "../setting/display.ts";
 import { DisplayContext, ThemeContext } from "./theme.ts";
+import { useSettingPreview } from "../setting/preview.ts";
 import { principal } from "@destack/access";
 import type { IconSprite } from "@destack/icon";
 import { type ActionRegistry, useActions } from "./action.ts";
@@ -144,8 +145,9 @@ export function ViewRoot(properties: ViewRootProperties): JSX.Element {
 
 /** Read the person's theme and display, and run their key combinations for the package. */
 function usePersonStyle(version: PackageVersion): readonly [Accessor<Theme>, Accessor<Display>] {
-    // show the person their own theme, else Destack's
-    const [setting] = useSetting(theme);
+    // show the person their own theme, else Destack's, each value as the page previews it
+    const preview = useSettingPreview();
+    const setting = preview.of(theme, useSetting(theme)[0]);
     const current = createMemo(() => {
         const own = setting();
 
@@ -154,13 +156,13 @@ function usePersonStyle(version: PackageVersion): readonly [Accessor<Theme>, Acc
 
     // read each display setting
     const values = {
-        appearance: useSetting(appearance)[0],
-        accent: useSetting(accent)[0],
-        contrast: useSetting(contrast)[0],
-        density: useSetting(density)[0],
-        motion: useSetting(motion)[0],
-        textSize: useSetting(textSize)[0],
-        typeface: useSetting(typeface)[0],
+        appearance: preview.of(appearance, useSetting(appearance)[0]),
+        accent: preview.of(accent, useSetting(accent)[0]),
+        contrast: preview.of(contrast, useSetting(contrast)[0]),
+        density: preview.of(density, useSetting(density)[0]),
+        motion: preview.of(motion, useSetting(motion)[0]),
+        textSize: preview.of(textSize, useSetting(textSize)[0]),
+        typeface: preview.of(typeface, useSetting(typeface)[0]),
     };
     const display = createMemo(() => ({
         appearance: values.appearance(),
@@ -230,6 +232,7 @@ export function MountRoot(properties: {
 }): JSX.Element {
     // run the view's statuses' actions where the person last was, as its own actions run
     const actions = useActions();
+    const preview = useSettingPreview();
     const statuses = new StatusRegistry((action, input) =>
         actions.start(actions.require(action), actions.last(), input),
     );
@@ -257,7 +260,7 @@ export function MountRoot(properties: {
                         value: statuses,
                         get children() {
                             return createComponent(FrameContext, {
-                                value: new FrameRegistry(actions),
+                                value: new FrameRegistry(actions, preview),
                                 get children() {
                                     return content();
                                 },

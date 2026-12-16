@@ -211,6 +211,11 @@ export const FRAME_METHODS = {
         from: "shell",
         parameters: schema.object({ keybindings: schema.array(Keybinding) }),
     }),
+    /** Show the setting values the shell previews, by their setting's name. */
+    "setting.preview": FrameMethod.define({
+        from: "shell",
+        parameters: schema.object({ values: schema.record(schema.string(), schema.json()) }),
+    }),
     /** Set the entry the app shows. */
     "navigation.entry": FrameMethod.define({ from: "shell", parameters: FrameEntry }),
     /** Ask the app to move to its screen showing an object, as a navigation of its own. */

@@ -3,11 +3,12 @@ import type { DeclarationReference } from "@destack/package/declare";
 import { t } from "@destack/locale";
 import type { ViewPanel, ViewPath } from "@destack/package/manifest";
 import type { ObjectReference } from "@destack/sync";
-import { canonicalize, type JsonObject, present } from "@destack/schema";
+import { canonicalize, type JsonObject, type JsonValue, present } from "@destack/schema";
 import { createContext, useContext } from "../solid/context.ts";
 import { type Accessor, createEffect, createSignal } from "../solid/reactive.ts";
 import type { ActionAnswer, ActionRegistry } from "../page/action.ts";
 import { StatusRegistry, type StatusEntry } from "../status/status.ts";
+import type { SettingPreview } from "../setting/preview.ts";
 import { type Keybinding, ObjectSync } from "@destack/object";
 import type { LocationState } from "../location/location.ts";
 import type { Log } from "@destack/telemetry";
@@ -97,6 +98,8 @@ export class Frame {
     #lifecycle: FrameLifecycle = "active";
     /** The shell's keybindings, sent to each new channel. */
     #keybindings: readonly Keybinding[] = [];
+    /** The setting values the shell previews, which the app shows once it opens a channel. */
+    #preview: Readonly<Record<string, JsonValue>> = {};
     /** The entry the shell shows the app at, sent to each new channel, none before the first. */
     #entry: FrameEntry | undefined;
     /** The element framing the app, none before it attaches. */
@@ -234,6 +237,7 @@ export class Frame {
         this.statuses.clear();
         this.#set.actions([]);
         channel.notify("keybindings.forward", { keybindings: [...this.#keybindings] });
+        channel.notify("setting.preview", { values: this.#preview });
         channel.notify("lifecycle.set", { state: this.#lifecycle });
         if (this.#entry !== undefined) {
             channel.notify("navigation.entry", this.#entry);
@@ -311,6 +315,16 @@ export class Frame {
         }
     }
 
+    /** Show the app the setting values the shell previews, once it opens a channel. */
+    preview(values: Readonly<Record<string, JsonValue>>): void {
+        this.#preview = values;
+        if (this.#isOpen) {
+            this.#channel.promise
+                .then((channel) => channel.notify("setting.preview", { values }))
+                .catch(reportError);
+        }
+    }
+
     /** Set how present the shell shows the app, telling it once it opened a channel. */
     setLifecycle(state: FrameLifecycle): void {
         this.#lifecycle = state;
@@ -331,17 +345,20 @@ export class FrameRegistry {
 
     /** The view's actions, their keybindings run in the view after each frame's own. */
     readonly #actions: ActionRegistry;
+    /** The view's previewed setting values, which each frame shows too. */
+    readonly #preview: SettingPreview;
 
-    /** Create a registry without frames, forwarding the keybindings of the view's actions. */
-    constructor(actions: ActionRegistry) {
-        // start without frames, with the view's actions
+    /** Create a registry without frames, forwarding the view's keybindings and previews. */
+    constructor(actions: ActionRegistry, preview: SettingPreview) {
+        // start without frames, with the view's actions and previews
         const [frames, setFrames] = createSignal<readonly Frame[]>([], { ownedWrite: true });
         this.frames = frames;
         this.#change = (change) => void setFrames(change);
         this.#actions = actions;
+        this.#preview = preview;
     }
 
-    /** Add a frame until the signal aborts, forwarding it the view's keybindings meanwhile. */
+    /** Add a frame until the signal aborts, forwarding it the view's keybindings and previews. */
     adopt(frame: Frame, signal: AbortSignal): void {
         // forward the keybindings as they change
         const actions = this.#actions;
@@ -351,6 +368,9 @@ export class FrameRegistry {
                 ViewState.report(error);
             },
         });
+
+        // forward the previewed setting values as they change
+        createEffect(this.#preview.values, (values) => frame.preview(values));
 
         // list the frame until it goes
         this.#change((frames) => [...frames, frame]);

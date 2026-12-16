@@ -6,6 +6,7 @@ import type { ActionRegistry } from "./action.ts";
 import { IconSpriteContext } from "../declare/icon.ts";
 import type { TelemetryScope } from "@destack/telemetry";
 import { ActionRegistryContext, EnvironmentContext, TelemetryContext } from "./context.ts";
+import { SettingPreview, SettingPreviewContext } from "../setting/preview.ts";
 
 /** What every component renders under, in a view, on a static page, in an example or in a test. */
 export interface PageRootProperties {
@@ -21,7 +22,7 @@ export interface PageRootProperties {
     readonly children: JSX.Element;
 }
 
-/** Render components under their environment, telemetry, actions and their icons' sprite. */
+/** Render components under their environment, telemetry, actions, icons' sprite and previews. */
 export function PageRoot(properties: PageRootProperties): JSX.Element {
     return createComponent(EnvironmentContext, {
         value: properties.environment,
@@ -35,7 +36,12 @@ export function PageRoot(properties: PageRootProperties): JSX.Element {
                             return createComponent(IconSpriteContext, {
                                 value: properties.sprite,
                                 get children() {
-                                    return properties.children;
+                                    return createComponent(SettingPreviewContext, {
+                                        value: new SettingPreview(),
+                                        get children() {
+                                            return properties.children;
+                                        },
+                                    });
                                 },
                             });
                         },
