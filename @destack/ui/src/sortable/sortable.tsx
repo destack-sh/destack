@@ -3,7 +3,8 @@ import { type Axis, ORIENTATION } from "../position/index.ts";
 import { Icon } from "@destack/ui/icon";
 import { t } from "@destack/locale";
 import * as style from "@destack/style";
-import { color, motion, radius, space, stroke, swatch } from "@destack/theme/tokens.stylex";
+import { color, icon, motion, radius, space, stroke, swatch } from "@destack/theme/tokens.stylex";
+import { icons } from "../icon/icons.stylex.ts";
 import {
     type Accessor,
     createContext,
@@ -132,7 +133,9 @@ const styles = style.create({
     emptyInline: {
         "::before": { width: LINE, alignSelf: "stretch" },
     },
+    // set the icon at a button's size
     handle: {
+        [icons.size]: icon.base,
         display: "inline-flex",
         alignItems: "center",
         justifyContent: "center",
