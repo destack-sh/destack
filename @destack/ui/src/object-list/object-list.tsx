@@ -90,7 +90,6 @@ const styles = style.create({
         textOverflow: "ellipsis",
         unicodeBidi: "plaintext",
         whiteSpace: "nowrap",
-        fontWeight: weight.medium,
     },
     // set the values a step below the title, as dense lists do
     itemMeta: {
