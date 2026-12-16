@@ -137,7 +137,7 @@ export const placementTable = defineTable(
 export const placement = defineObject({
     name: "placement",
     plural: "placements",
-    title: t`${plural(argument("count"), { one: "Placement", other: "Placements" })}`,
+    title: t`${plural(argument("count"), { one: "placement", other: "placements" })}`,
     mapping: {
         table: placementTable,
         id: "id",

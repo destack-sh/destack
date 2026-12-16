@@ -99,7 +99,7 @@ export const integration = defineObject(
     {
         name: "integration",
         plural: "integrations",
-        title: t`${plural(argument("count"), { one: "Integration", other: "Integrations" })}`,
+        title: t`${plural(argument("count"), { one: "integration", other: "integrations" })}`,
         fields: {
             /** Who issues the integration's tokens. */
             issuer: field.json(IntegrationIssuer),
