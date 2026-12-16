@@ -8,7 +8,7 @@ import { ObjectGroupIcon } from "./object-group.tsx";
 const note = defineObject({
     name: "note",
     plural: "notes",
-    title: t`${plural(argument("count"), { one: "Note", other: "Notes" })}`,
+    title: t`${plural(argument("count"), { one: "note", other: "notes" })}`,
     container: "scope",
     fields: {
         /** How far the note is. */

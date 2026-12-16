@@ -1067,6 +1067,11 @@
             "locations": ["src/content/content.scenario.tsx"],
             "translation": "Une note de version rendue depuis son arbre, ses mots forts remplacés par des badges."
         },
+        "1ebncgt66w3iq": {
+            "source": [".input {$count :number}", ".match $count", "one {{guide}}", "* {{guides}}"],
+            "locations": ["src/object-verification/object-verification.scenario.tsx"],
+            "translation": ".input {$count :number} .match $count one {{guide}} * {{guides}}"
+        },
         "1edd7waxe7byh": {
             "source": "Notes whose actions show in a menu by right click, a bar, a palette, a list of keys and a hint.",
             "locations": ["src/action/action-menu.scenario.tsx"],
@@ -2419,6 +2424,23 @@
             "locations": ["src/pane/drag.ts"],
             "translation": "le volet"
         },
+        "1tvd1nkhgts2q": {
+            "source": [".input {$count :number}", ".match $count", "one {{note}}", "* {{notes}}"],
+            "locations": [
+                "src/filter/facet.scenario.tsx",
+                "src/object-display/object-display.scenario.tsx",
+                "src/object-group/object-group.scenario.tsx",
+                "src/object-list/object-list.scenario.tsx",
+                "src/object-properties/object-properties.scenario.tsx",
+                "src/object-table/object-table.scenario.tsx"
+            ],
+            "translation": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{note}}",
+                "* {{notes}}"
+            ]
+        },
         "1tvxps6wjve9j": {
             "source": "Recent",
             "context": "option",
@@ -2623,11 +2645,6 @@
             "source": "Tap the text with a finger and write lines with a phone keyboard that composes each word.",
             "locations": ["src/text-editor/text-editor.browser.scenario.tsx"],
             "translation": "Toucher le texte du doigt et écrire des lignes avec un clavier de téléphone qui compose chaque mot."
-        },
-        "1wp183s4u3sr6": {
-            "source": [".input {$count :number}", ".match $count", "one {{Guide}}", "* {{Guides}}"],
-            "locations": ["src/object-verification/object-verification.scenario.tsx"],
-            "translation": ".input {$count :number} .match $count one {{Guide}} * {{Guides}}"
         },
         "1wr7vvhr1bwt7": {
             "source": "Whiteness",
@@ -4744,6 +4761,21 @@
             "source": "Before {$p0}",
             "locations": ["src/timeline/drag.ts"],
             "translation": "Avant {$p0}"
+        },
+        "2kdsyq619kn38": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{notebook}}",
+                "* {{notebooks}}"
+            ],
+            "locations": ["src/object-list/object-list.scenario.tsx"],
+            "translation": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{carnet}}",
+                "* {{carnets}}"
+            ]
         },
         "2khwuoz9apxoe": {
             "source": "A note's options, ordering by title set on its own.",
@@ -8262,19 +8294,6 @@
             "locations": ["src/relative-time/relative-time.tsx"],
             "translation": "La plus petite unité écrite, en dessous de laquelle c'est maintenant."
         },
-        "3sxcx2d9je172": {
-            "source": [
-                ".input {$count :number}",
-                ".match $count",
-                "one {{Project}}",
-                "* {{Projects}}"
-            ],
-            "locations": [
-                "src/object-header/object-header.scenario.tsx",
-                "src/object-picker/object-picker.scenario.tsx"
-            ],
-            "translation": ".input {$count :number} .match $count one {{Projet}} * {{Projets}}"
-        },
         "3t05or9terlts": {
             "source": "A toggle in a toolbar, framed so its edge shows while it is off.",
             "locations": ["src/toggle/toggle.tsx"],
@@ -9902,21 +9921,6 @@
             "locations": ["src/event-calendar/actions.ts"],
             "translation": "Afficher la semaine"
         },
-        "lmbdkrhu1ag4": {
-            "source": [
-                ".input {$count :number}",
-                ".match $count",
-                "one {{Notebook}}",
-                "* {{Notebooks}}"
-            ],
-            "locations": ["src/object-list/object-list.scenario.tsx"],
-            "translation": [
-                ".input {$count :number}",
-                ".match $count",
-                "one {{Carnet}}",
-                "* {{Carnets}}"
-            ]
-        },
         "lnkeazv5773l": {
             "source": "A film that fails to play.",
             "locations": ["src/player/player.scenario.tsx"],
@@ -10119,23 +10123,6 @@
             "context": "option",
             "locations": ["src/date-segment/format.ts"],
             "translation": "12 heures"
-        },
-        "o5du2wnohlya": {
-            "source": [".input {$count :number}", ".match $count", "one {{Note}}", "* {{Notes}}"],
-            "locations": [
-                "src/filter/facet.scenario.tsx",
-                "src/object-display/object-display.scenario.tsx",
-                "src/object-group/object-group.scenario.tsx",
-                "src/object-list/object-list.scenario.tsx",
-                "src/object-properties/object-properties.scenario.tsx",
-                "src/object-table/object-table.scenario.tsx"
-            ],
-            "translation": [
-                ".input {$count :number}",
-                ".match $count",
-                "one {{Note}}",
-                "* {{Notes}}"
-            ]
         },
         "o5rcyr70mp35": {
             "source": "Ada's picture, her initials standing in while it loads.",
@@ -10853,6 +10840,19 @@
             "source": "A note's actions, duplicating it unavailable.",
             "locations": ["src/dropdown-menu/dropdown-menu.scenario.tsx"],
             "translation": "Les actions d'une note, la duplication indisponible."
+        },
+        "wcwc4xouarpq": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{project}}",
+                "* {{projects}}"
+            ],
+            "locations": [
+                "src/object-header/object-header.scenario.tsx",
+                "src/object-picker/object-picker.scenario.tsx"
+            ],
+            "translation": ".input {$count :number} .match $count one {{projet}} * {{projets}}"
         },
         "wfdlm5jwcvn8": {
             "source": "A narrow header whose long title is cut short before its actions.",

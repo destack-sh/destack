@@ -61,7 +61,7 @@ const SCOPE = "notebook-1";
 const notebook = defineObject({
     name: "notebook",
     plural: "notebooks",
-    title: t`${plural(argument("count"), { one: "Notebook", other: "Notebooks" })}`,
+    title: t`${plural(argument("count"), { one: "notebook", other: "notebooks" })}`,
     scope: Scope.universe.id,
     fields: {},
     container: "scope",
@@ -71,7 +71,7 @@ const notebook = defineObject({
 const note = defineObject({
     name: "note",
     plural: "notes",
-    title: t`${plural(argument("count"), { one: "Note", other: "Notes" })}`,
+    title: t`${plural(argument("count"), { one: "note", other: "notes" })}`,
     scope: notebook,
     fields: {
         /** What the note says. */
