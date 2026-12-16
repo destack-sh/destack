@@ -57,7 +57,7 @@ const issue = defineObject({
         /** When the issue is due. */
         dueAt: field
             .time()
-            .labeled(t`Due at`)
+            .labeled(t`due at`)
             .optional(),
     },
     traits: [presentable({ title: "title" })],

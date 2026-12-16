@@ -55,7 +55,7 @@ const step = defineObject(
         plural: "steps",
         title: t`${plural(argument("count"), { one: "step", other: "steps" })}`,
         scope: space,
-        fields: { title: field.string().labeled(t.context("label")`Name`) },
+        fields: { title: field.string().labeled(t.context("label")`name`) },
         traits: [nested({ in: "self", optional: true, add: "write" })],
         access: { permissions: { read: relation("owner"), write: relation("owner") } },
     },
