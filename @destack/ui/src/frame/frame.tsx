@@ -34,7 +34,6 @@ import {
     type FrameEntry,
 } from "@destack/view/frame";
 import type { NavigationChange } from "@destack/environment/browser";
-import type { ObjectReference } from "@destack/sync";
 import { color } from "@destack/theme/tokens.stylex";
 import type { View } from "@destack/view/declare";
 import type { PanelRegion, ViewPanel } from "@destack/package/manifest";
@@ -47,7 +46,7 @@ import { tabbablesIn } from "../focus/index.ts";
 import { Header, type HeaderElementProperties } from "../header/index.ts";
 import { Icon } from "../icon/index.ts";
 import { InspectorPanel } from "../inspector/index.ts";
-import { ObjectLinkContext } from "../object-chip/index.ts";
+import { ObjectNavigationContext, type ObjectNavigation } from "../object-chip/index.ts";
 import {
     Shell,
     ShellContent,
@@ -129,16 +128,19 @@ export function FrameRoot(properties: FrameRootProperties): JSX.Element {
     // draw the view's own inspector, else the frame's
     const Inspector = properties.view.inspector;
 
-    // link objects to their pages: the view's own screen, else Home's at the shell, none without either
+    // link and open objects: on the view's own screen, else Home's at the shell, none without either
     const link = useLink(properties.view);
-    const linkObject = (reference: ObjectReference) =>
-        host === null && properties.view.destination(reference) === undefined
-            ? undefined
-            : link(reference);
+    const navigation: ObjectNavigation = {
+        link: (reference) =>
+            host === null && properties.view.destination(reference) === undefined
+                ? undefined
+                : link(reference),
+        open: (reference, placement) => link.open(reference, placement),
+    };
 
     return (
         <FrameContext value={properties.view}>
-            <ObjectLinkContext value={linkObject}>
+            <ObjectNavigationContext value={navigation}>
                 <Toaster>
                     <Switch>
                         {/* The panel the shell opens: a declared one, else the inspector */}
@@ -192,7 +194,7 @@ export function FrameRoot(properties: FrameRootProperties): JSX.Element {
                     <ShortcutDialog />
                     <ShortcutHint />
                 </Toaster>
-            </ObjectLinkContext>
+            </ObjectNavigationContext>
         </FrameContext>
     );
 }

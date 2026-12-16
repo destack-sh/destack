@@ -1,5 +1,6 @@
 import { t } from "@destack/locale";
 import type { Action, ObjectType } from "@destack/object";
+import { present } from "@destack/schema";
 import { ObjectReference } from "@destack/sync";
 import {
     createEffect,
@@ -12,6 +13,7 @@ import {
     useActions,
     useLocale,
     useSearch,
+    useContext,
 } from "@destack/view";
 import type { PaletteUse } from "@destack/view/setting";
 import {
@@ -23,6 +25,7 @@ import {
     toggleSelection,
 } from "./action.ts";
 import { ChoiceIcon } from "../choice-icon/index.ts";
+import { ObjectNavigationContext } from "../object-chip/index.ts";
 import type { PaletteGroup, PaletteItem, PalettePage } from "../palette/index.ts";
 import { CommandPalette } from "../palette/index.ts";
 
@@ -56,8 +59,6 @@ export interface ActionPaletteProperties {
         readonly types: readonly ObjectType[];
         /** Whether a text that finds nothing is corrected, as it is by default. */
         readonly typos?: "correct" | "keep";
-        /** Open one a person picks. */
-        readonly onOpen: (reference: ObjectReference) => void;
     };
     /** The groups after the actions, such as what a person opens. */
     readonly groups?: readonly PaletteGroup[];
@@ -76,6 +77,7 @@ export function ActionPalette(properties: ActionPaletteProperties): JSX.Element 
     // open over where the person is
     const actions = useActions();
     const locale = useLocale();
+    const navigation = useContext(ObjectNavigationContext);
     const [place, setPlace] = createSignal<Element | null>(null, { ownedWrite: true });
     const [isOpen, setOpen] = createSignal(false, { ownedWrite: true });
     const [listed, setListed] = createSignal<readonly Listed[]>([], { ownedWrite: true });
@@ -164,7 +166,11 @@ export function ActionPalette(properties: ActionPaletteProperties): JSX.Element 
                 {
                     id: "open",
                     title: locale().render(t.context("title")`Open`),
-                    run: () => properties.objects?.onOpen(ObjectReference.parse(choice.value)),
+                    run: () =>
+                        present(navigation, "the frame's object navigation").open(
+                            ObjectReference.parse(choice.value),
+                            "here",
+                        ),
                 },
             ],
         }));

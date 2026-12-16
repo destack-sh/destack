@@ -20,6 +20,7 @@ import {
     useLocale,
     useObject,
 } from "@destack/view";
+import type { FramePlacement } from "@destack/view/frame";
 import { useChoice } from "../avatar/index.ts";
 import { ChoiceIcon } from "../choice-icon/index.ts";
 import { type ElementProperties } from "../render/index.ts";
@@ -29,10 +30,26 @@ import { ObjectFieldValue } from "../value-field/index.ts";
 /** The lines of an object's description its preview shows at most. */
 const DESCRIPTION_LINES = 4;
 
-/** Link an object to its page, none where nothing opens it, null outside a frame. */
-export const ObjectLinkContext = createContext<
-    ((reference: ObjectReference) => LinkAttributes | undefined) | null
->(null);
+/** Link and open objects: on the view's own screen, else in Home through the shell. */
+export interface ObjectNavigation {
+    /** Link an object to its page, none where nothing opens it. */
+    readonly link: (reference: ObjectReference) => LinkAttributes | undefined;
+    /** Open an object's page where the placement asks. */
+    readonly open: (reference: ObjectReference, placement: FramePlacement) => void;
+}
+
+/** The frame's object navigation, null outside a frame. */
+export const ObjectNavigationContext = createContext<ObjectNavigation | null>(null);
+
+/** Read the frame's object navigation, failing outside a frame. */
+export function useObjectNavigation(): ObjectNavigation {
+    const navigation = useContext(ObjectNavigationContext);
+    if (navigation === null) {
+        throw new TypeError("object navigation needs a frame around it");
+    }
+
+    return navigation;
+}
 
 /** The styles of an object's chip and preview. */
 const styles = style.create({
@@ -185,7 +202,7 @@ export type ObjectChipTriggerProperties = ElementProperties &
 export function ObjectChipTrigger(properties: ObjectChipTriggerProperties): JSX.Element {
     // tint by the object's color, else by the accent
     const chip = useObjectChip();
-    const link = useContext(ObjectLinkContext);
+    const navigation = useContext(ObjectNavigationContext);
     const rest = omit(properties, "variant", "xstyle");
     const swatch = () => swatches[chip.choice().color ?? "accent"];
     const look = () =>
@@ -196,7 +213,7 @@ export function ObjectChipTrigger(properties: ObjectChipTriggerProperties): JSX.
     return (
         <HoverCardTrigger
             data-variant={properties.variant ?? "tint"}
-            {...link?.(chip.reference)}
+            {...navigation?.link(chip.reference)}
             {...rest}
             xstyle={[styles.trigger, look(), properties.xstyle]}
         />

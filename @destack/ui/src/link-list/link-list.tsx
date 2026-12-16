@@ -15,7 +15,7 @@ import {
     ItemLink,
     ItemTitle,
 } from "../item/index.ts";
-import { ObjectLinkContext } from "../object-chip/index.ts";
+import { ObjectNavigationContext } from "../object-chip/index.ts";
 
 /** The styles of a list of links: its rows and kinds. */
 const styles = style.create({
@@ -58,7 +58,7 @@ export interface ObjectLinkItemProperties {
 /** Render the link to an object as its face, opened where the frame opens it, nothing unread. */
 export function ObjectLinkItem(properties: ObjectLinkItemProperties): JSX.Element {
     const choice = useChoice(() => properties.reference);
-    const link = useContext(ObjectLinkContext);
+    const navigation = useContext(ObjectNavigationContext);
 
     return (
         <Show when={choice()}>
@@ -66,7 +66,7 @@ export function ObjectLinkItem(properties: ObjectLinkItemProperties): JSX.Elemen
                 <LinkItem
                     title={properties.title}
                     choice={shown()}
-                    link={link?.(properties.reference)}
+                    link={navigation?.link(properties.reference)}
                 />
             )}
         </Show>

@@ -1,3 +1,4 @@
+import { ObjectNavigationContext } from "../object-chip/index.ts";
 import { argument, t } from "@destack/locale";
 import {
     type Action,
@@ -208,8 +209,6 @@ export interface ObjectListOptions<Row extends ObjectRow> {
     readonly groups: Accessor<readonly ObjectGroup<Row>[]>;
     /** Change the view, such as folding a group. */
     readonly onViewChange: (view: ObjectView) => void;
-    /** Open an object. */
-    readonly onOpen?: (row: Row) => void;
     /** Handle another object taking the focus. */
     readonly onActiveChange?: (row: Row) => void;
 }
@@ -239,6 +238,7 @@ export class ObjectListState<Row extends ObjectRow> {
         const actions = useActions();
         const appearance = useAppearance(options.object);
         const selection = useSelection();
+        const navigation = useContext(ObjectNavigationContext);
         this.object = options.object;
         this.#options = options;
 
@@ -361,7 +361,10 @@ export class ObjectListState<Row extends ObjectRow> {
                 return Object.keys(options.view().orderBy ?? {}).length === 0 ? "manual" : "sorted";
             },
             reference: (id) => this.reference(id),
-            onAction: (row) => options.onOpen?.(row),
+            // open a row's page through the frame, none outside one
+            ...(navigation === null
+                ? {}
+                : { onAction: (row: Row) => navigation.open(options.object.page(row), "here") }),
             onActiveChange: (row) => options.onActiveChange?.(row),
             onMove: move,
         });

@@ -7262,6 +7262,11 @@
             "locations": ["src/tag-field/tag-field.tsx"],
             "translation": "Adicionar etiqueta"
         },
+        "3f6hwhuorlzg3": {
+            "source": "Open the launch post by pressing it, select another with Command, then open it by Enter.",
+            "locations": ["src/object-list/object-list.scenario.tsx"],
+            "translation": "Abrir a publicação de lançamento ao premi-la, selecionar outra com Comando e abri-la com Enter."
+        },
         "3f9tqiucmx3w": {
             "source": "Food and drink",
             "locations": ["src/emoji-picker/emoji-picker.tsx"],
@@ -10638,11 +10643,6 @@
             "source": "Tabs in a strip over their panels, the shown one filled.",
             "locations": ["src/tabs/tabs.tsx"],
             "translation": "Separadores numa faixa sobre os seus painéis, o mostrado preenchido."
-        },
-        "t5xao9ns2uig": {
-            "source": "Open the launch post by pressing it.",
-            "locations": ["src/object-list/object-list.scenario.tsx"],
-            "translation": "Abrir a publicação do lançamento ao premi-la."
         },
         "tadhrvnkmgzk": {
             "source": "Add shadow",

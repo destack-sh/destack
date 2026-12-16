@@ -762,10 +762,10 @@ export function Actions() {
 ### Search a page's objects
 
 `ActionPalette` finds the objects of some types on the device at once, and at the store as a person pauses.
+`ActionPalette` opens a chosen object through the frame's `ObjectNavigation`.
 
 ```tsx
 import type { ObjectType } from "@destack/object";
-import type { ObjectReference } from "@destack/sync";
 import { ActionPalette } from "@destack/ui/action";
 import { createSignal } from "@destack/view";
 import type { PaletteUse } from "@destack/view/setting";
@@ -774,8 +774,6 @@ import type { PaletteUse } from "@destack/view/setting";
 export function Palette(properties: {
     /** The types of the objects. */
     readonly types: readonly ObjectType[];
-    /** Open an object. */
-    readonly onOpen: (reference: ObjectReference) => void;
 }) {
     const [uses, setUses] = createSignal<readonly PaletteUse[]>([]);
 
@@ -784,7 +782,7 @@ export function Palette(properties: {
             title="Tasks"
             uses={uses()}
             onUsesChange={setUses}
-            objects={{ types: properties.types, onOpen: properties.onOpen }}
+            objects={{ types: properties.types }}
         />
     );
 }

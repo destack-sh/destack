@@ -7262,6 +7262,11 @@
             "locations": ["src/tag-field/tag-field.tsx"],
             "translation": "Tag hinzufügen"
         },
+        "3f6hwhuorlzg3": {
+            "source": "Open the launch post by pressing it, select another with Command, then open it by Enter.",
+            "locations": ["src/object-list/object-list.scenario.tsx"],
+            "translation": "Den Launch-Beitrag durch Drücken öffnen, mit Befehlstaste einen anderen auswählen und ihn mit Eingabe öffnen."
+        },
         "3f9tqiucmx3w": {
             "source": "Food and drink",
             "locations": ["src/emoji-picker/emoji-picker.tsx"],
@@ -10638,11 +10643,6 @@
             "source": "Tabs in a strip over their panels, the shown one filled.",
             "locations": ["src/tabs/tabs.tsx"],
             "translation": "Tabs in einer Leiste über ihren Bereichen, der angezeigte gefüllt."
-        },
-        "t5xao9ns2uig": {
-            "source": "Open the launch post by pressing it.",
-            "locations": ["src/object-list/object-list.scenario.tsx"],
-            "translation": "Den Launch-Beitrag durch Drücken öffnen."
         },
         "tadhrvnkmgzk": {
             "source": "Add shadow",

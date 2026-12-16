@@ -9,13 +9,14 @@ import {
     type ObjectView,
 } from "@destack/object";
 import { defineScenario } from "@destack/scenario";
-import { schema } from "@destack/schema";
+import { present, schema } from "@destack/schema";
 import { ObjectReference, Scope } from "@destack/sync";
 import { color, radius, space, stroke } from "@destack/theme/tokens.stylex";
 import { createSignal, type JSX, omit, onCleanup, useActions } from "@destack/view";
 import { viewInteraction } from "@destack/view/scenario";
 import { ActionBarClear, ActionBarCount } from "../action/index.ts";
 import { Button } from "../button/index.ts";
+import { ObjectNavigationContext, type ObjectNavigation } from "../object-chip/index.ts";
 import { ObjectGroupIcon } from "../object-group/index.ts";
 import {
     ObjectList,
@@ -176,12 +177,34 @@ const createNote = defineAction({
     title: t.context("action")`New note`,
 });
 
+/** Render notes in a stand-in for a frame, which shows the title of the note last opened. */
+function OpenedNotes(properties: { readonly notes: readonly Note[] }): JSX.Element {
+    // open a note by showing its title
+    const [opened, setOpened] = createSignal("");
+    const navigation: ObjectNavigation = {
+        link: () => undefined,
+        open: (reference) => {
+            const found = present(
+                properties.notes.find((each) => each.id === reference.id),
+                `the note '${reference.id}'`,
+            );
+            setOpened(found.title);
+        },
+    };
+
+    return (
+        <ObjectNavigationContext value={navigation}>
+            <Notes notes={properties.notes} />
+            <output>{opened()}</output>
+        </ObjectNavigationContext>
+    );
+}
+
 /** Render a launch's notes by stage, which the person folds, opens and adds to. */
 function Notes(properties: { readonly notes: readonly Note[] }): JSX.Element {
-    // keep the notes, the view and the note last opened
+    // keep the notes and the view
     const [notes, setNotes] = createSignal<readonly Note[]>(properties.notes);
     const [view, setView] = createSignal(VIEW);
-    const [opened, setOpened] = createSignal("");
     const actions = useActions();
     const groups = () => note.groups(view(), notes(), [STAGES], {});
 
@@ -231,7 +254,6 @@ function Notes(properties: { readonly notes: readonly Note[] }): JSX.Element {
         view,
         groups,
         onViewChange: setView,
-        onOpen: (row) => setOpened(row.title),
     });
 
     return (
@@ -270,7 +292,6 @@ function Notes(properties: { readonly notes: readonly Note[] }): JSX.Element {
                     <ActionBarClear />
                 </ObjectListActionBar>
             </ObjectList>
-            <output>{opened()}</output>
             <Button
                 variant="ghost"
                 size="sm"
@@ -296,7 +317,7 @@ export const objectListNotes = defineScenario({
     name: "notes",
     description: t`A launch's notes by stage, with the customer quotes nested under the launch post.`,
     layout: "padded",
-    render: () => <Notes notes={NOTES} />,
+    render: () => <OpenedNotes notes={NOTES} />,
 });
 
 /** A long launch's ten thousand notes by stage. */
@@ -305,7 +326,7 @@ export const objectListMany = defineScenario({
     name: "many",
     description: t`A long launch's ten thousand notes by stage, every tenth nested under the one before.`,
     layout: "padded",
-    render: () => <Notes notes={MANY} />,
+    render: () => <OpenedNotes notes={MANY} />,
 });
 
 /** Fold the ideas, leaving their heading. */
@@ -344,18 +365,31 @@ export const objectListCreateInGroup = defineScenario({
     ],
 });
 
-/** Open a note by pressing it. */
+/** Open a note by pressing it, select one with Command, and open it by Enter. */
 export const objectListOpen = defineScenario({
     of: ObjectList,
     interaction: viewInteraction,
     name: "open",
-    description: t`Open the launch post by pressing it.`,
+    description: t`Open the launch post by pressing it, select another with Command, then open it by Enter.`,
     from: objectListNotes,
     parameters: {},
     when: [
         {
             click: { role: "gridcell", name: "Launch post" },
             then: [{ text: { css: "output" }, is: "Launch post" }],
+        },
+        { keyDown: "ControlOrMeta" },
+        {
+            click: { role: "gridcell", name: "Pricing page" },
+            then: [
+                { text: { css: "output" }, is: "Launch post" },
+                { count: { text: "1 selected" }, is: 1 },
+            ],
+        },
+        { keyUp: "ControlOrMeta" },
+        {
+            press: "Enter",
+            then: [{ text: { css: "output" }, is: "Pricing page" }],
         },
     ],
 });
