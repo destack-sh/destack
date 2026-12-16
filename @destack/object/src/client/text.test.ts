@@ -527,6 +527,38 @@ test("type after a refused edit", async () => {
     });
 });
 
+test("type twice into an empty body before the first edit settles", async () => {
+    // run in a world of its own
+    const world = testSimulation().environment("test");
+
+    const { connection } = await serveDocuments(world);
+    const alice = await openClient(world, users.alice, connection(users.alice));
+
+    // follow the empty body of a new document
+    const created = alice.client.document.create({ title: "Plan" });
+    const { id } = await created.predicted;
+    await created;
+    const text = alice.client.$text(document, id, "body");
+    onTestFinished(() => text.close());
+    await text.ready;
+
+    // type twice, the second while the first is still pending
+    const first = text.edit((transaction) =>
+        transaction.change({ from: 0, to: 0, insert: "hello" }),
+    );
+    const second = text.edit((transaction) =>
+        transaction.change({ from: 5, to: 5, insert: " world" }),
+    );
+    await Promise.all([first, second]);
+
+    // converge on both words, failing nowhere
+    await expect.poll(() => body(alice.live)).toEqual(["hello world"]);
+    expect({ text: text.rope.read().text(), errors: alice.errors }).toEqual({
+        text: "hello world",
+        errors: [],
+    });
+});
+
 test("type by offsets", async () => {
     // run in a world of its own
     const world = testSimulation().environment("test");
