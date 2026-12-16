@@ -37,6 +37,7 @@ import {
     type ObjectType,
     Place,
     relationship,
+    SearchProjector,
     selected,
     StateMachine,
     type ValuesOf,
@@ -1005,16 +1006,12 @@ export class ActionRegistry {
         types: readonly ObjectTypeReference[] | "any",
         client: Pick<ObjectReplica, "$scope" | "$objects">,
     ): readonly ObjectType[] {
-        // take the named types the replica holds, else every searchable type but extensions,
-        //  which their hosts find as their own text
+        // take the named types the replica holds, else the scope's types every search finds
         const isGlobal = client.$scope === Scope.universe.id;
 
         return client.$objects.value.filter((type) =>
             types === "any"
-                ? type.storage === "durable" &&
-                  type.search !== undefined &&
-                  type.isGlobal === isGlobal &&
-                  type.parent?.once !== true
+                ? SearchProjector.finds(type) && type.isGlobal === isGlobal
                 : types.some((each) => type.isTypeOf(each)),
         );
     }
