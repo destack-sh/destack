@@ -1,10 +1,20 @@
 import { creating, Place, type ObjectRow, type ObjectType } from "@destack/object";
 import * as style from "@destack/style";
 import { color, space } from "@destack/theme/tokens.stylex";
-import { type JSX, omit, onCleanup, place, Show, useActions, useAppearance } from "@destack/view";
+import {
+    type JSX,
+    omit,
+    onCleanup,
+    place,
+    Show,
+    useActions,
+    useAppearance,
+    useContext,
+} from "@destack/view";
 import { ActionSelect } from "../action/index.ts";
 import { ChoiceIcon } from "../choice-icon/index.ts";
 import { Button } from "../button/index.ts";
+import { ObjectLinkContext } from "../object-chip/index.ts";
 import { ABSENT, ObjectFieldValue } from "../value-field/index.ts";
 import { Table, type TableElementProperties, TableRow } from "../table/index.ts";
 
@@ -22,6 +32,12 @@ const styles = style.create({
     title: {
         marginInlineStart: `calc(-1 * ${space[2]})`,
         fontWeight: "inherit",
+    },
+    // lay out a title nothing opens as the link's content
+    plain: {
+        display: "inline-flex",
+        alignItems: "center",
+        gap: space[2],
     },
     // gray a title that reads untitled, as an empty value's placeholder is
     untitled: {
@@ -84,20 +100,35 @@ export interface ObjectTableTitleProperties {
     readonly object: ObjectType;
     /** The object. */
     readonly row: ObjectRow;
-    /** Open the object. */
-    readonly onOpen: () => void;
 }
 
-/** Render an object's icon and title as the button that opens it. */
+/** Render an object's icon and title as the link to its page, plain where nothing opens it. */
 export function ObjectTableTitle(properties: ObjectTableTitleProperties): JSX.Element {
+    // read how the object looks, and its link through the frame
     const appearance = useAppearance(properties.object);
     const face = () => appearance(properties.row);
-
-    return (
-        <Button variant="ghost" size="sm" xstyle={styles.title} onClick={() => properties.onOpen()}>
+    const links = useContext(ObjectLinkContext);
+    const link = () => links?.link(properties.object.opens(properties.row));
+    const content = () => (
+        <>
             <ChoiceIcon choice={{ value: properties.row.id, ...face() }} />
             <span {...style.attrs(face().isUntitled && styles.untitled)}>{face().title}</span>
-        </Button>
+        </>
+    );
+
+    return (
+        <Show when={link()} fallback={<span {...style.attrs(styles.plain)}>{content()}</span>}>
+            {(found) => (
+                <Button
+                    variant="ghost"
+                    size="sm"
+                    xstyle={styles.title}
+                    render={(attributes) => <a {...attributes} {...found()} />}
+                >
+                    {content()}
+                </Button>
+            )}
+        </Show>
     );
 }
 

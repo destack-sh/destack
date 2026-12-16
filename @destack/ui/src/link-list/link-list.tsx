@@ -64,7 +64,7 @@ export function ObjectLinkItem(properties: ObjectLinkItemProperties): JSX.Elemen
                 <LinkItem
                     title={properties.title}
                     choice={shown()}
-                    link={link?.(properties.reference)}
+                    link={link?.link(properties.reference)}
                 />
             )}
         </Show>

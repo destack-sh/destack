@@ -9,6 +9,7 @@ import { Scope } from "@destack/sync";
 import { expect, onTestFinished, test } from "@destack/test";
 import { ActionHost, ActionRegistry, flush, handle, onCleanup, palette } from "@destack/view";
 import { render, stubPopovers, testWorld, wait } from "@destack/view/test";
+import { ObjectLinkContext } from "../object-chip/index.ts";
 import { ActionPalette, selectAll } from "./index.ts";
 
 /** Bold the text of an editor. */
@@ -161,12 +162,19 @@ test("find and open objects by search", async () => {
     );
     render(
         () => (
-            <ActionPalette
-                uses={[]}
-                onUsesChange={() => undefined}
-                title="Cards"
-                objects={{ types: [card], onOpen: ({ type, scope }) => opened.push(type, scope) }}
-            />
+            <ObjectLinkContext
+                value={{
+                    link: () => undefined,
+                    open: ({ type, scope }) => void opened.push(type, scope),
+                }}
+            >
+                <ActionPalette
+                    uses={[]}
+                    onUsesChange={() => undefined}
+                    title="Cards"
+                    objects={{ types: [card] }}
+                />
+            </ObjectLinkContext>
         ),
         { actions },
     );

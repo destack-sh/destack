@@ -20,6 +20,7 @@ import {
     useLocale,
     useObject,
 } from "@destack/view";
+import type { FramePlacement } from "@destack/view/frame";
 import { ObjectAvatar, useChoice } from "../avatar/index.ts";
 import { ChoiceIcon } from "../choice-icon/index.ts";
 import { type ElementProperties } from "../render/index.ts";
@@ -29,10 +30,26 @@ import { ObjectFieldValue } from "../value-field/index.ts";
 /** The lines of an object's description its preview shows at most. */
 const DESCRIPTION_LINES = 4;
 
-/** Link an object to its page, none where nothing opens it, null outside a frame. */
-export const ObjectLinkContext = createContext<
-    ((reference: ObjectReference) => LinkAttributes | undefined) | null
->(null);
+/** How a frame links and opens objects: on the view's screen, else in Home through the shell. */
+export interface ObjectLinks {
+    /** Link an object to its page, none where nothing opens it. */
+    readonly link: (reference: ObjectReference) => LinkAttributes | undefined;
+    /** Open an object's page where the placement asks. */
+    readonly open: (reference: ObjectReference, placement: FramePlacement) => void;
+}
+
+/** The frame's object links, null outside a frame. */
+export const ObjectLinkContext = createContext<ObjectLinks | null>(null);
+
+/** Read the frame's object links, failing outside a frame. */
+export function useObjectLinks(): ObjectLinks {
+    const links = useContext(ObjectLinkContext);
+    if (links === null) {
+        throw new TypeError("object links need a frame around them");
+    }
+
+    return links;
+}
 
 /** The styles of an object's chip and preview. */
 const styles = style.create({
@@ -203,7 +220,7 @@ export function ObjectChipTrigger(properties: ObjectChipTriggerProperties): JSX.
     return (
         <HoverCardTrigger
             data-variant={properties.variant ?? "tint"}
-            {...link?.(chip.reference)}
+            {...link?.link(chip.reference)}
             {...rest}
             xstyle={[styles.trigger, look(), properties.xstyle]}
         />
