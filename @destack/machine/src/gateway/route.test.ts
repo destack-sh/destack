@@ -6,9 +6,6 @@ import { type RouteAction, RouteRequest } from "./route.ts";
 /** The package of the routed installation. */
 const NOTES_PACKAGE = PackageId.parse("package-01996ab0-0000-7000-8000-0000000000b1");
 
-/** The space the routes serve. */
-const SPACE = schema.identifier("space").parse("space-01996ab0-0000-7000-8000-0000000000b2");
-
 /** The routed installation. */
 const INSTALLATION = schema
     .identifier("installation")
@@ -39,6 +36,11 @@ function described(action: RouteAction) {
         cookie,
         header,
     ];
+
+    // read the installation serving a mount or an origin, and an origin's views
+    if (action.kind === "mount") {
+        return [...forwarded, action.installation];
+    }
 
     return action.kind === "origin" ? [...forwarded, action.installation, action.mount] : forwarded;
 }
@@ -127,27 +129,31 @@ test("apply the most specific rule", async () => {
     ) => {
         const request = new Request(`https://eu.destack.cloud${path}`, init);
 
-        return described(RouteRequest.apply(routes[name], SPACE, request, () => mounts));
+        return described(RouteRequest.apply(routes[name], request, () => mounts));
     };
 
     // pick the most specific rule for each request
-    const feed = `https://eu.destack.cloud/spaces/${SPACE}/installations/${INSTALLATION}/${NOTES_PACKAGE}/feed`;
+    const feed = `https://eu.destack.cloud/${NOTES_PACKAGE}/feed`;
     expect([
         await act("api", "/api/notes?page=2"),
         await act("api", "/api/notes", { method: "POST" }),
         await act("api", "/api/notes", { method: "POST", headers: { "x-preview": "1" } }),
         await act("old", "/blog/2026/hello?ref=x"),
         await act("docs", "/docs/start?v=2", { headers: { cookie: "__Host-session=1" } }),
-        await act("docs", "/docs/start?v=next"),
+        await refusal(act("docs", "/docs/start?v=next")),
         await act("home", "/notes/1", { headers: { cookie: "__Host-session=1" } }),
         await refusal(act("api", "/api/notes", {}, [])),
     ]).toEqual([
-        ["mount", "GET", `${feed}/notes?page=2`, null, null, "max-age=60"],
-        ["mount", "POST", `${feed}/notes`, "write", null, null],
-        ["mount", "POST", `${feed}/preview/notes`, null, null, null],
+        ["mount", "GET", `${feed}/notes?page=2`, null, null, "max-age=60", INSTALLATION],
+        ["mount", "POST", `${feed}/notes`, "write", null, null, INSTALLATION],
+        ["mount", "POST", `${feed}/preview/notes`, null, null, null, INSTALLATION],
         [308, "https://blog.example/posts/2026/hello?ref=x"],
         ["url", "GET", "https://docs.example/destack/start?v=2", null, null, null],
-        [404, null],
+        [
+            "NOT_FOUND",
+            "ROUTE_NOT_FOUND",
+            `rule of route '${routes.docs.id}' for method 'GET' at '/docs/start' not found`,
+        ],
         [
             "origin",
             "GET",
