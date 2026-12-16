@@ -1,4 +1,5 @@
-import { type ActionInputs, field } from "@destack/object";
+import { type Action, type ActionInputs, field, type ValuesOf } from "@destack/object";
+import type { IconName } from "@destack/icon";
 import { state } from "@destack/theme/state";
 import { t } from "@destack/locale";
 import * as style from "@destack/style";
@@ -8,11 +9,17 @@ import { text } from "@destack/theme/text";
 import {
     Boundary,
     createContext,
+    createSignal,
     createUniqueId,
     type JSX,
     merge,
     omit,
+    onSettled,
+    Show,
+    useAction,
+    useActions,
     useContext,
+    useLocale,
 } from "@destack/view";
 import {
     type ComponentProperties,
@@ -22,9 +29,17 @@ import {
 import { BoundaryFailure } from "../boundary/index.ts";
 import { ActionButton, type ActionButtonProperties } from "../action/index.ts";
 import { CollectionBuilder } from "../collection/index.ts";
+import { Icon } from "../icon/index.ts";
 import { icons } from "../icon/icons.stylex.ts";
+import { KbdShortcut } from "../kbd/index.ts";
+import { Tooltip, TooltipContent, TooltipTrigger } from "../tooltip/index.ts";
 import { Input, type InputProperties } from "../input/index.ts";
-import { type ElementProperties, type Render, renderElement } from "../render/index.ts";
+import {
+    type ElementProperties,
+    mergeProperties,
+    type Render,
+    renderElement,
+} from "../render/index.ts";
 import { Skeleton } from "../skeleton/index.ts";
 import { entryMarker } from "./marker.stylex.ts";
 
@@ -413,6 +428,75 @@ export function PanelMenuAction<Inputs extends ActionInputs>(
             {...properties}
             xstyle={[styles.menuAction, properties.xstyle]}
         />
+    );
+}
+
+/** The properties of an entry that runs an action. */
+export interface PanelMenuActionButtonProperties<Inputs extends ActionInputs = ActionInputs> {
+    /** The action. */
+    readonly action: Action<Inputs>;
+    /** The values the entry gives, the rest from where the person is. */
+    readonly given?: Partial<ValuesOf<Inputs>>;
+    /** The icon before the title, the action's own by default. */
+    readonly icon?: IconName;
+    /** The title, the action's own by default. */
+    readonly children?: JSX.Element;
+}
+
+/** Render an entry that runs an action, such as searching or creating, its keys in its hint. */
+export function PanelMenuActionButton<Inputs extends ActionInputs>(
+    properties: PanelMenuActionButtonProperties<Inputs>,
+): JSX.Element {
+    // run it where the entry stands, once the entry is in the page
+    const actions = useActions();
+    const locale = useLocale();
+    const [entry, setEntry] = createSignal<Element | undefined>(undefined, { ownedWrite: true });
+    let created: HTMLElement | undefined;
+    onSettled(() => {
+        setEntry(created);
+    });
+    const own = useAction(() => {
+        const element = entry();
+
+        return element === undefined
+            ? undefined
+            : {
+                  action: properties.action,
+                  element: actions.placeOf(properties.action, element),
+                  given: properties.given,
+                  isFollowed: false,
+              };
+    });
+
+    // read its title and the keys that run it
+    const title = () => locale().render(properties.action.title);
+    const keys = () => actions.shortcut(properties.action, properties.given);
+
+    return (
+        <Tooltip>
+            <TooltipTrigger
+                render={(attributes) => (
+                    <PanelMenuButton
+                        {...mergeProperties(attributes, {
+                            ref: (element: HTMLElement) => (created = element),
+                        })}
+                        data-action={properties.action.name}
+                        aria-keyshortcuts={
+                            keys() === undefined ? undefined : actions.keyboard().aria(keys() ?? "")
+                        }
+                        aria-disabled={own.isEnabled() ? undefined : "true"}
+                        onClick={() => own.isEnabled() && own.start()}
+                    >
+                        <Icon icon={properties.icon ?? properties.action.icon} />
+                        {properties.children ?? title()}
+                    </PanelMenuButton>
+                )}
+            />
+            <TooltipContent side="right">
+                {title()}
+                <Show when={keys()}>{(shortcut) => <KbdShortcut keys={shortcut()} />}</Show>
+            </TooltipContent>
+        </Tooltip>
     );
 }
 

@@ -1,5 +1,7 @@
 import { defineScenario } from "@destack/scenario";
 import { Icon } from "@destack/ui/icon";
+import { ActionPalette } from "../action/index.ts";
+import { palette } from "@destack/view";
 import { viewInteraction } from "@destack/view/scenario";
 import {
     PanelContent,
@@ -8,6 +10,7 @@ import {
     PanelGroupLabel,
     PanelHeader,
     PanelMenu,
+    PanelMenuActionButton,
     PanelMenuBadge,
     PanelMenuButton,
     PanelMenuItem,
@@ -78,4 +81,42 @@ export const panelMenuSubButtonDefault = defineScenario({
             </PanelMenu>
         </PanelContent>
     ),
+});
+
+/** A panel's header of entries that run actions, its first opening the palette. */
+export const panelMenuActionButtonSearch = defineScenario({
+    of: PanelMenuActionButton,
+    interaction: viewInteraction,
+    name: "search",
+    layout: "fullscreen",
+    render: () => (
+        <>
+            <PanelHeader>
+                <PanelMenu>
+                    <PanelMenuItem>
+                        <PanelMenuActionButton action={palette} icon="search">
+                            Search
+                        </PanelMenuActionButton>
+                    </PanelMenuItem>
+                </PanelMenu>
+            </PanelHeader>
+            <PanelContent>
+                <PanelMenu>
+                    <PanelMenuItem>
+                        <PanelMenuButton href="/trips">
+                            <Icon icon="notebook" />
+                            Trips
+                        </PanelMenuButton>
+                    </PanelMenuItem>
+                </PanelMenu>
+            </PanelContent>
+            <ActionPalette uses={[]} onUsesChange={() => {}} title="Notes" />
+        </>
+    ),
+    when: [
+        {
+            click: { role: "button", name: "Search" },
+            then: [{ visible: { role: "dialog" }, is: true }],
+        },
+    ],
 });
