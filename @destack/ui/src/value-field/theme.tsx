@@ -14,6 +14,7 @@ import {
 } from "@destack/theme/tokens.stylex";
 import { text } from "@destack/theme/text";
 import { For, type JSX } from "@destack/view";
+import { present } from "@destack/schema";
 import { ToggleGroup, ToggleGroupItem } from "../toggle-group/index.ts";
 import type { ValueInputProperties } from "./value-field.tsx";
 
@@ -95,12 +96,21 @@ export function ThemeInput(properties: ValueInputProperties): JSX.Element {
     const [destack] = THEMES;
     const chosen = (): string =>
         ThemeDefinition.safeParse(properties.value).data?.name ?? destack.definition.name;
+    const valueOf = (name: string): ThemeDefinition | null => {
+        const theme = present(
+            THEMES.find((each) => each.definition.name === name),
+            `the theme '${name}'`,
+        );
+
+        return theme === destack ? null : theme.definition;
+    };
     const choose = (name: string | undefined): void => {
-        const theme = THEMES.find((each) => each.definition.name === name);
-        if (theme !== undefined) {
-            properties.onValueChange(theme === destack ? null : theme.definition);
+        if (name !== undefined) {
+            properties.onValueChange(valueOf(name));
         }
     };
+    const preview = (name: string | undefined): void =>
+        properties.onHighlightChange?.(name === undefined ? undefined : valueOf(name));
 
     return (
         <ToggleGroup
@@ -111,6 +121,7 @@ export function ThemeInput(properties: ValueInputProperties): JSX.Element {
             value={chosen()}
             disallowEmptySelection
             onValueChange={choose}
+            onHighlightChange={preview}
         >
             <For each={THEMES}>
                 {(theme) => (

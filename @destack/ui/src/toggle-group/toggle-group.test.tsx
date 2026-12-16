@@ -122,3 +122,32 @@ test("hint icon-only items", () => {
 
     expect(hints).toEqual(["Left", undefined]);
 });
+
+test("preview the value pointed at or focused until the person leaves", () => {
+    const previews: (string | undefined)[] = [];
+    const { container } = render(() => (
+        <>
+            <ToggleGroup
+                defaultValue="left"
+                aria-label="Alignment"
+                onHighlightChange={(value) => previews.push(value)}
+            >
+                <ToggleGroupItem value="left">Left</ToggleGroupItem>
+                <ToggleGroupItem value="center">Center</ToggleGroupItem>
+            </ToggleGroup>
+            <button type="button">Outside</button>
+        </>
+    ));
+    const [group] = container.querySelectorAll("[data-slot=toggle-group]");
+    const [left, center, outside] = container.querySelectorAll("button");
+
+    // point at the second item and away, then focus the first and leave the group
+    center?.dispatchEvent(new Event("pointerenter"));
+    group?.dispatchEvent(new Event("pointerleave"));
+    left?.focus();
+    outside?.focus();
+    flush();
+
+    // preview each value, and end each preview once the person leaves
+    expect(previews).toEqual(["center", undefined, "left", undefined]);
+});

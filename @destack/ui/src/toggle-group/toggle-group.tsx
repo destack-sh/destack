@@ -71,6 +71,8 @@ export type ToggleGroupAttributes = Omit<JSX.HTMLAttributes<HTMLDivElement>, "cl
     readonly xstyle?: style.Styles;
     /** Render another element with its attributes, its own by default. */
     readonly render?: Render;
+    /** Report the value a person points at or focuses, undefined once they leave the group. */
+    readonly onHighlightChange?: (value: string | undefined) => void;
 } & SelectionProperties;
 
 /** The properties of a toggle group's item, the native button's attributes included. */
@@ -135,6 +137,7 @@ export const ToggleGroup = defineComponent({
             "size",
             "orientation",
             "disabled",
+            "onHighlightChange",
         );
 
         return (
@@ -170,7 +173,14 @@ export const ToggleGroup = defineComponent({
                             return properties.disabled ? "" : undefined;
                         },
                         onKeyDown: (event) => group.list.focus.move(event, locale().direction),
-                        onFocusOut: (event) => group.list.focus.focusOut(event),
+                        onFocusOut: (event) => {
+                            // end the highlight once focus leaves the group
+                            group.list.focus.focusOut(event);
+                            if (!untrack(group.list.focus.isFocused)) {
+                                properties.onHighlightChange?.(undefined);
+                            }
+                        },
+                        onPointerLeave: () => properties.onHighlightChange?.(undefined),
                     },
                 )}
             </ToggleGroupContext>
@@ -237,7 +247,12 @@ export function ToggleGroupItem(properties: ToggleGroupItemProperties): JSX.Elem
                     element = target;
                 },
                 onClick: () => group.selection.toggle(properties.value),
-                onFocus: () => group.list.focus.enter(properties.value),
+                onFocus: () => {
+                    // move the tab stop here, and report the highlight
+                    group.list.focus.enter(properties.value);
+                    group.properties.onHighlightChange?.(properties.value);
+                },
+                onPointerEnter: () => group.properties.onHighlightChange?.(properties.value),
             },
         );
 

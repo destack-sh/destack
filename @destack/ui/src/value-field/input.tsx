@@ -77,6 +77,8 @@ export interface InputProperties<Value> {
     readonly mixed: Mixed;
     /** Handle the value changing. */
     readonly onValueChange: (value: Value) => void;
+    /** Report the value a person points at or focuses, undefined once they leave. */
+    readonly onHighlightChange?: ((value: Value | undefined) => void) | undefined;
     /** What a set of parts is called, shown as its legend, none for one control. */
     readonly label?: string | undefined;
     /** What the input is called where no label shows. */
@@ -106,10 +108,11 @@ export function ChoiceInput(
 ): JSX.Element {
     // write each choice by its value, none for the empty key
     const locale = useLocale();
-    const choose = (key: string | undefined): void =>
-        properties.onValueChange(
-            properties.choices.find((choice) => keyOf(choice.value) === key)?.value,
-        );
+    const valueOf = (key: string | undefined): JsonValue | undefined =>
+        properties.choices.find((choice) => keyOf(choice.value) === key)?.value;
+    const choose = (key: string | undefined): void => properties.onValueChange(valueOf(key));
+    const preview = (key: string | undefined): void =>
+        properties.onHighlightChange?.(key === undefined ? undefined : valueOf(key));
     const isIconic = (): boolean => properties.choices.every((choice) => choice.icon !== undefined);
     const isColored = (): boolean =>
         properties.choices.some((choice) => choice.color !== undefined) &&
@@ -120,7 +123,10 @@ export function ChoiceInput(
 
     // show swatches for colors, segments for a few icons, and otherwise a select
     return (
-        <Show when={!isColored()} fallback={<SwatchInput {...properties} choose={choose} />}>
+        <Show
+            when={!isColored()}
+            fallback={<SwatchInput {...properties} choose={choose} preview={preview} />}
+        >
             <Show
                 when={isIconic() && properties.choices.length <= SEGMENTS}
                 fallback={
@@ -175,6 +181,7 @@ export function ChoiceInput(
                     {...(properties.required === true
                         ? { disallowEmptySelection: true as const, onValueChange: choose }
                         : { onValueChange: choose })}
+                    onHighlightChange={preview}
                 >
                     <For each={properties.choices}>
                         {(choice) => {
@@ -312,6 +319,8 @@ function SwatchInput(
         readonly choices: readonly Choice[];
         /** Choose the choice of a key. */
         readonly choose: (key: string | undefined) => void;
+        /** Preview the choice of a key, undefined once the person leaves. */
+        readonly preview: (key: string | undefined) => void;
     },
 ): JSX.Element {
     // balance the rows: as few as the longest row allows, each as long as the others
@@ -327,6 +336,7 @@ function SwatchInput(
             value={keyOf(properties.value)}
             disallowEmptySelection
             onValueChange={properties.choose}
+            onHighlightChange={properties.preview}
         >
             <For each={properties.choices}>
                 {(choice) => {

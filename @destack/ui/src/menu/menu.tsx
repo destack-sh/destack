@@ -880,6 +880,10 @@ export interface MenuRadioState {
     readonly value: Accessor<string | undefined>;
     /** Select a value. */
     readonly select: (value: string) => void;
+    /** Report the value of a highlighted item. */
+    readonly highlight: (value: string) => void;
+    /** Report that an item is no longer highlighted. */
+    readonly leave: (value: string) => void;
 }
 
 /** The properties of an element of a menu, the native element's attributes included. */
@@ -928,6 +932,8 @@ export interface MenuRadioGroupProperties extends MenuElementProperties<HTMLDivE
     readonly value: string | undefined;
     /** Handle another value being selected. */
     readonly onValueChange?: (value: string) => void;
+    /** Report the value of the highlighted item, undefined once no item of the group is. */
+    readonly onHighlightChange?: (value: string | undefined) => void;
 }
 
 /** The properties of a menu's radio item besides its declared ones: its value. */
@@ -1208,10 +1214,22 @@ export type MenuCheckboxItemProperties = ComponentProperties<typeof MenuCheckbox
 
 /** Render a group of radio items that share one selected value. */
 export function MenuRadioGroup(properties: MenuRadioGroupProperties): JSX.Element {
-    const rest = omit(properties, "value", "onValueChange");
+    // report the highlight, ending it only for the item that holds it
+    const rest = omit(properties, "value", "onValueChange", "onHighlightChange");
+    let highlight: string | undefined;
     const radio: MenuRadioState = {
         value: () => properties.value,
         select: (value) => properties.onValueChange?.(value),
+        highlight: (value) => {
+            highlight = value;
+            properties.onHighlightChange?.(value);
+        },
+        leave: (value) => {
+            if (highlight === value) {
+                highlight = undefined;
+                properties.onHighlightChange?.(undefined);
+            }
+        },
     };
 
     return (
@@ -1237,6 +1255,20 @@ export const MenuRadioItem = defineComponent({
         const rest = omit(properties, "value", "onSelect", "disabled", "children");
         const isChecked = (): boolean => radio.value() === properties.value;
         const item = menu.join(() => properties.disabled);
+
+        // preview the value while the item is highlighted, until it goes
+        const value = untrack(() => properties.value);
+        createEffect(item.isHighlighted, (isHighlighted) => {
+            // preview it once highlighted
+            if (isHighlighted) {
+                radio.highlight(value);
+            }
+            // else stop previewing it
+            else {
+                radio.leave(value);
+            }
+        });
+        onCleanup(() => radio.leave(value));
         const hover: Hover = new Hover({
             onHoverStart: (event) => menu.hover(event.target, () => hover.isHovered()),
         });
