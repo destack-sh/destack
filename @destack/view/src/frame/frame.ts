@@ -192,16 +192,25 @@ export class Frame {
         log.info("destack.frame.failed", { ...this.#attributes(), ...Failure.attributes(failure) });
     }
 
-    /** Read the attributes of the frame's records: its element's title, if it has an element. */
+    /** Read the attributes of the frame's records: its element's kind and title. */
     #attributes(): Record<string, string> {
-        // name an iframe by its title, a mounted region by its label
+        // read an iframe's title
         const element = this.#element;
-        const title =
-            element instanceof HTMLIFrameElement
-                ? element.title
-                : (element?.ariaLabel ?? undefined);
+        if (element instanceof HTMLIFrameElement) {
+            return { "destack.frame.kind": "frame", "destack.frame.title": element.title };
+        }
+        // read a mounted region's label
+        else if (element !== undefined) {
+            const label = element.ariaLabel;
 
-        return title === undefined ? {} : { "destack.frame.title": title };
+            return label === null
+                ? { "destack.frame.kind": "mount" }
+                : { "destack.frame.kind": "mount", "destack.frame.title": label };
+        }
+        // read nothing before an element
+        else {
+            return {};
+        }
     }
 
     /** Switch to an app's new channel. */
