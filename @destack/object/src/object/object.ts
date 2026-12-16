@@ -2057,11 +2057,10 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
     ): JsonObject {
         // take each field the view's filter sets to one value, where it runs
         const { fields = {} } = this.declared.source;
-        const bound =
-            view.where === undefined ? undefined : ActionContext.bind(view.where, context);
-        const fixed = Condition.conjuncts(bound).flatMap((conjunct) =>
+        const where = view.where === undefined ? undefined : Condition.json(view.where);
+        const fixed = Condition.conjuncts(where).flatMap((conjunct) =>
             Object.entries(conjunct).flatMap(([name, entry]): [string, JsonValue][] => {
-                const value = fields[name]?.fixed(entry);
+                const value = fields[name]?.fixed(ActionContext.bindEntry(entry, context));
 
                 return value === undefined ? [] : [[name, value]];
             }),

@@ -64,8 +64,6 @@ import {
     type TextSpan,
 } from "../sequence/index.ts";
 import { OBJECT_SCHEMAS } from "../trait/presentable.ts";
-/** The operators a reference's condition takes beside its parts, as `Composite.condition` does. */
-const REFERENCE_OPERATORS = ["in", "isNull", "isNotNull"] as const;
 
 /** Whether each rollup always has a value: a count is zero without related objects. */
 const ROLLUP_REQUIRED = {
@@ -2313,11 +2311,9 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
         const operators = isObject ? JsonValue.object(entry) : {};
         const choices = schema.array(schema.json()).min(1).safeParse(operators["in"]);
 
-        // a reference by its parts, unless the entry asks a choice or a presence of it
+        // a whole reference, else none
         if (this.reference !== "none" && isObject) {
-            const isAsked = REFERENCE_OPERATORS.some((operator) => operator in operators);
-
-            return isAsked ? undefined : entry;
+            return ObjectReference.safeParse(entry).success ? entry : undefined;
         }
         // a value set by equality
         else if (operators["eq"] !== undefined) {

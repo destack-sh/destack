@@ -1,9 +1,10 @@
 import { argument, Localization, plural, SOURCE_LOCALE, t } from "@destack/locale";
 import { schema } from "@destack/schema";
 import { expect, test } from "@destack/test";
-import { through } from "@destack/access";
+import { principal, through } from "@destack/access";
 import type { OpenCondition } from "@destack/db";
-import { Choice, defineObject, field } from "../index.ts";
+import { Scope } from "@destack/sync";
+import { Choice, defineObject, field, me } from "../index.ts";
 import { nested, orderable } from "../trait/index.ts";
 import { space } from "../test/space.ts";
 import { ObjectLayout } from "./layout.ts";
@@ -23,6 +24,12 @@ const CONTEXT = {
     moment: { now: Date.UTC(2026, 10, 19, 12), timeZone: "Europe/Zurich" },
 };
 
+/** The person a view runs for. */
+const PERSON = principal.user.reference(
+    Scope.universe.id,
+    "user-019f7480-0000-7000-8000-000000000002",
+);
+
 /** Tasks nested under each other, with a state, times and a length. */
 const task = defineObject({
     name: "task",
@@ -32,6 +39,7 @@ const task = defineObject({
     fields: {
         title: field.string(),
         state: field.enum(["todo", "started", "done"]),
+        assignee: field.subject().optional(),
         dueAt: field.time().optional(),
         dueOn: field.date().optional(),
         startsAt: field.time(),
@@ -327,4 +335,13 @@ test("start an object with the values its view keeps", () => {
         task.defaults(filtered({ state: "done" }), CONTEXT),
         task.defaults(filtered({ title: { contains: "a" } }), CONTEXT),
     ]).toEqual([{ state: "started" }, { state: "done" }, {}]);
+});
+
+test("start an object with the person its view keeps", () => {
+    // take the person a filter compares by id, and nothing for anyone assigned
+    const context = { ...CONTEXT, subject: PERSON };
+    expect([
+        task.defaults(filtered({ assignee: { id: me.id } }), context),
+        task.defaults(filtered({ assignee: { isNotNull: true } }), context),
+    ]).toEqual([{ assignee: PERSON }, {}]);
 });

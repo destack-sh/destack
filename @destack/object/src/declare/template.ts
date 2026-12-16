@@ -33,6 +33,9 @@ export interface ActionContext {
     readonly moment: Moment;
 }
 
+/** A condition entry comparing only a reference's `id` with a variable, as in `{ id: me.id }`. */
+const IDENTITY = schema.object({ id: schema.object({ placeholder: schema.string() }) });
+
 /** Read the variables where an action runs, and bind and decide conditions over them. */
 export const ActionContext = {
     /** Read a variable where an action runs: a time, the space, or the person and their fields. */
@@ -87,6 +90,19 @@ export const ActionContext = {
     /** Bind a condition's variables where it runs. */
     bind(condition: OpenCondition, context: ActionContext): JsonCondition {
         return Condition.bind(condition, (name) => ActionContext.comparable(context, name));
+    },
+
+    /** Bind a condition's entry on a field, with `{ id: me.id }` as the whole reference of `me`. */
+    bindEntry(entry: JsonCondition[string], context: ActionContext): JsonValue {
+        // read the variable of an `id` comparison
+        const identity = IDENTITY.safeParse(entry).data;
+        const variable = identity?.id.placeholder;
+        const isIdentity = variable !== undefined && Template.field(variable) === "id";
+
+        // take its whole reference, else bind the entry
+        return isIdentity
+            ? ActionContext.read(context, Template.root(variable))
+            : schema.json().parse(ActionContext.bind({ entry }, context)["entry"]);
     },
 
     /** Decide a condition on a row of a table where it runs. */
