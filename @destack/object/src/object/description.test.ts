@@ -323,7 +323,7 @@ test("roundtrip write modes", () => {
 test("roundtrip integer choices", () => {
     // describe a type with an integer chosen from numbers, one drawn by a declared icon
     const bar = defineIcon({ name: "bar", drawing: { body: '<rect width="3" height="9"/>' } });
-    const urgent = { title: t`Urgent`, icon: "circle-alert", color: "red" } as const;
+    const urgent = { title: t`Urgent`, icon: "circle-exclamation-point", color: "red" } as const;
     const flag = defineObject(
         {
             name: "flag",

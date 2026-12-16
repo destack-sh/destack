@@ -38,7 +38,7 @@ const task = defineObject({
         title: field.string(),
         priority: field.enum({
             low: { title: t`Low`, icon: "arrow-down", color: "gray" },
-            urgent: { title: t`Urgent`, icon: "triangle-alert", color: "red" },
+            urgent: { title: t`Urgent`, icon: "triangle-exclamation-point", color: "red" },
         }),
         size: field.enum(["s", "l"]),
         review: field.state({
