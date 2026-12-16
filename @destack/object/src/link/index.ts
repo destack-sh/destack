@@ -1,1 +1,2 @@
-export { link, linkKinds } from "./link.ts";
+export { link } from "./link.ts";
+export { LinkKind, linkKinds } from "./kind.ts";

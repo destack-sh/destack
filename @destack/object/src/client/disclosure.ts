@@ -1,6 +1,7 @@
 import { type JsonObject, schema } from "@destack/schema";
 import { ObjectReference } from "@destack/sync";
 import type { ObjectType } from "../object/object.ts";
+import { LinkKind } from "../link/kind.ts";
 
 /** The most backlinks one answer gives, a page of chips: about 200 rows of under 1 KB each. */
 export const BACKLINK_LIMIT = 200;
@@ -39,7 +40,7 @@ export const BacklinkVia = schema.discriminatedUnion("kind", [
         /** A link from the source. */
         kind: schema.literal("link"),
         /** The link's kind, such as blocks. */
-        link: schema.string(),
+        link: LinkKind,
     }),
     schema.object({
         /** A mention in the source's text. */
