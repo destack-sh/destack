@@ -2,6 +2,36 @@
     "package": "package-01a0e95b-c8db-7258-a257-e7661dbc93c3",
     "locale": "it",
     "messages": {
+        "18zm09uw5meew": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{announcement}}",
+                "* {{announcements}}"
+            ],
+            "locations": ["src/object/announcement.ts"],
+            "translation": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{annuncio}}",
+                "* {{annunci}}"
+            ]
+        },
+        "197arrx0syxww": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{subscription}}",
+                "* {{subscriptions}}"
+            ],
+            "locations": ["src/object/subscription.ts"],
+            "translation": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{iscrizione}}",
+                "* {{iscrizioni}}"
+            ]
+        },
         "1bftcecmqehvm": {
             "source": "Quiet hours",
             "context": "title",
@@ -17,6 +47,36 @@
             "source": "Show notifications as banners on this device.",
             "locations": ["src/setting/setting.ts"],
             "translation": "Mostra le notifiche come banner su questo dispositivo."
+        },
+        "1fhyqbitnr2qh": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{summary}}",
+                "* {{summaries}}"
+            ],
+            "locations": ["src/object/summary.ts"],
+            "translation": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{riepilogo}}",
+                "* {{riepiloghi}}"
+            ]
+        },
+        "1hc2cmvkscj72": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{notice}}",
+                "* {{notices}}"
+            ],
+            "locations": ["src/object/notice.ts"],
+            "translation": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{avviso}}",
+                "* {{avvisi}}"
+            ]
         },
         "1hfh883idovz7": {
             "source": "Delivery",
@@ -77,21 +137,6 @@
             "locations": ["src/object/announcement.ts"],
             "translation": "Espandi"
         },
-        "201kpf3h9zgvs": {
-            "source": [
-                ".input {$count :number}",
-                ".match $count",
-                "one {{Announcement}}",
-                "* {{Announcements}}"
-            ],
-            "locations": ["src/object/announcement.ts"],
-            "translation": [
-                ".input {$count :number}",
-                ".match $count",
-                "one {{Annuncio}}",
-                "* {{Annunci}}"
-            ]
-        },
         "22wr1f76xzgax": {
             "source": "Show banners",
             "context": "title",
@@ -120,15 +165,15 @@
             "locations": ["src/package.ts"],
             "translation": "Consegnare le tue notifiche via e-mail, push e sui tuoi computer"
         },
-        "2dfkaj8neyql0": {
+        "2ed9lhxuugx3o": {
             "source": [
                 ".input {$count :number}",
                 ".match $count",
-                "one {{Notification}}",
-                "* {{Notifications}}"
+                "one {{notification}}",
+                "* {{notifications}}"
             ],
             "locations": ["src/object/notification.ts"],
-            "translation": ".input {$count :number} .match $count one {{Notifica}} * {{Notifiche}}"
+            "translation": ".input {$count :number} .match $count one {{notifica}} * {{notifiche}}"
         },
         "2hy10f1v5a8ro": {
             "source": "Where to send summaries besides this device.",
@@ -152,26 +197,26 @@
             "locations": ["src/server/summary.ts"],
             "translation": "Riepilogo programmato"
         },
-        "34jzqbzm187a1": {
-            "source": [
-                ".input {$count :number}",
-                ".match $count",
-                "one {{Summary}}",
-                "* {{Summaries}}"
-            ],
-            "locations": ["src/object/summary.ts"],
-            "translation": [
-                ".input {$count :number}",
-                ".match $count",
-                "one {{Riepilogo}}",
-                "* {{Riepiloghi}}"
-            ]
-        },
         "34zp5p7pawyac": {
             "source": "Email",
             "context": "option",
             "locations": ["src/setting/setting.ts"],
             "translation": "Email"
+        },
+        "37c9t3nqgi1te": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{receipt}}",
+                "* {{receipts}}"
+            ],
+            "locations": ["src/object/receipt.ts"],
+            "translation": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{conferma di lettura}}",
+                "* {{conferme di lettura}}"
+            ]
         },
         "3aes35ykw49rx": {
             "source": "After 15 minutes",
@@ -195,21 +240,6 @@
             "context": "title",
             "locations": ["src/object/change.ts"],
             "translation": "Modifiche"
-        },
-        "3kmvo17a2jm26": {
-            "source": [
-                ".input {$count :number}",
-                ".match $count",
-                "one {{Notice}}",
-                "* {{Notices}}"
-            ],
-            "locations": ["src/object/notice.ts"],
-            "translation": [
-                ".input {$count :number}",
-                ".match $count",
-                "one {{Avviso}}",
-                "* {{Avvisi}}"
-            ]
         },
         "3o6n579nusnzb": {
             "source": "Snooze",
@@ -270,21 +300,6 @@
             "locations": ["src/setting/setting.ts"],
             "translation": "Consenti notifiche"
         },
-        "e9fg17hqk8ds": {
-            "source": [
-                ".input {$count :number}",
-                ".match $count",
-                "one {{Subscription}}",
-                "* {{Subscriptions}}"
-            ],
-            "locations": ["src/object/subscription.ts"],
-            "translation": [
-                ".input {$count :number}",
-                ".match $count",
-                "one {{Iscrizione}}",
-                "* {{Iscrizioni}}"
-            ]
-        },
         "gqe7kkv266me": {
             "source": [
                 ".input {$count :number}",
@@ -298,21 +313,6 @@
                 ".match $count",
                 "one {{{$count} modifica}}",
                 "* {{{$count} modifiche}}"
-            ]
-        },
-        "jlisee2edn1u": {
-            "source": [
-                ".input {$count :number}",
-                ".match $count",
-                "one {{Receipt}}",
-                "* {{Receipts}}"
-            ],
-            "locations": ["src/object/receipt.ts"],
-            "translation": [
-                ".input {$count :number}",
-                ".match $count",
-                "one {{Conferma di lettura}}",
-                "* {{Conferme di lettura}}"
             ]
         },
         "jr8s89z5qu4n": {

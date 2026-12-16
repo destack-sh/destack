@@ -20,7 +20,7 @@ export const subscription = defineObject(
     {
         name: "subscription",
         plural: "subscriptions",
-        title: t`${plural(argument("count"), { one: "Subscription", other: "Subscriptions" })}`,
+        title: t`${plural(argument("count"), { one: "subscription", other: "subscriptions" })}`,
         scope: space,
         fields: {
             /** The subscriber. */
