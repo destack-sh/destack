@@ -37,9 +37,10 @@ test("list compiled views", async () => {
     });
 });
 
-test("find the main view and refuse a shadowed screen", async () => {
+test("find the main and root views, and refuse a shadowed screen", async () => {
     // mark one view main, then none, then two, then one with a screen below the other's name
-    const main = { ...VIEW, categories: ["main" as const, "home" as const] };
+    const main = { ...VIEW, categories: ["main" as const] };
+    const home = { ...VIEW, categories: ["home" as const] };
     const settings = { ...VIEW, entrypoint: "settings.js" };
     const screen = { path: "/settings/theme", objects: {}, priority: "default" as const };
     const shadowed = { ...main, screens: [screen] };
@@ -49,11 +50,31 @@ test("find the main view and refuse a shadowed screen", async () => {
         none: ViewDescription.main({ home: VIEW, settings }),
         refused: await refusal(() => ViewDescription.main({ home: main, settings: main })),
         shadowed: await refusal(() => ViewDescription.validate({ home: shadowed, settings })),
+        // refuse it in a main view beside a home view too, which serves below the installation's name
+        shadowedMain: await refusal(() =>
+            ViewDescription.validate({ shell: home, home: shadowed, settings }),
+        ),
+        // open the home view at the root over the main one, else the main one
+        root: ViewDescription.root({ main, space: home }),
+        rootMain: ViewDescription.root({ main, settings }),
+        rootRefused: await refusal(() => ViewDescription.root({ space: home, other: home })),
     }).toEqual({
         shadowed: [
             "BAD_REQUEST",
-            "VIEW_MAIN_INVALID",
-            "main view is invalid: its screen '/settings/theme' starts with another view's name",
+            "VIEW_ROOT_INVALID",
+            "view 'home' is invalid: its screen '/settings/theme' starts with a view's name",
+        ],
+        shadowedMain: [
+            "BAD_REQUEST",
+            "VIEW_ROOT_INVALID",
+            "view 'home' is invalid: its screen '/settings/theme' starts with a view's name",
+        ],
+        root: "space",
+        rootMain: "main",
+        rootRefused: [
+            "BAD_REQUEST",
+            "VIEW_ROOT_INVALID",
+            "root view is invalid: views 'space, other' are each home",
         ],
         found: "home",
         none: undefined,
@@ -154,7 +175,7 @@ test("match and write screen paths", () => {
         [null, null, null, null, null],
     ]);
 
-    // show a path a screen matches, and only the root without screens
+    // show a path a screen matches, and the root where every view opens
     const blog = {
         screens: ["/", "/blog/:slug"].map((path) => ({
             path,
@@ -162,13 +183,15 @@ test("match and write screen paths", () => {
             priority: "default" as const,
         })),
     };
+    const tasks = { screens: [{ path: "/tasks", objects: {}, priority: "default" as const }] };
     const bare = { screens: [] };
     expect([
         ViewDescription.shows(blog, "/blog/hello"),
         ViewDescription.shows(blog, "/contact/"),
+        ViewDescription.shows(tasks, "/"),
         ViewDescription.shows(bare, "/"),
         ViewDescription.shows(bare, "/contact/"),
-    ]).toEqual([true, false, true, false]);
+    ]).toEqual([true, false, true, true, false]);
 
     // write each pattern's path back, encoding parameters and keeping a rest's slashes
     expect([

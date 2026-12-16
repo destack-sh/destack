@@ -246,11 +246,11 @@ export const ViewDescription = Object.assign(viewDescription, {
         return views;
     },
 
-    /** Report whether a view shows a path below it: one a screen matches, else only its root. */
+    /** Report whether a view shows a path below it: its root, or one a screen matches. */
     shows(view: { readonly screens: readonly { readonly path: string }[] }, path: string): boolean {
-        return view.screens.length === 0
-            ? path === "/"
-            : view.screens.some((screen) => ViewScreen.match(screen, path) !== null);
+        return (
+            path === "/" || view.screens.some((screen) => ViewScreen.match(screen, path) !== null)
+        );
     },
 
     /** Find the view the package's origin opens at its root, refusing two, none without one. */
@@ -269,23 +269,42 @@ export const ViewDescription = Object.assign(viewDescription, {
         return found[0];
     },
 
-    /** Refuse views whose origin cannot serve each screen: two main views, or a shadowed screen. */
+    /** Find the view the package's origin opens at its root: its home view, else its main view. */
+    root(views: Readonly<Record<string, Pick<ViewDescription, "categories">>>): string | undefined {
+        // refuse two home views
+        const found = Object.entries(views)
+            .filter(([, view]) => view.categories.includes("home"))
+            .map(([name]) => name);
+        if (found.length > 1) {
+            throw PackageError.of(
+                "VIEW_ROOT_INVALID",
+                `root view is invalid: views '${found.join(", ")}' are each home`,
+            );
+        }
+
+        return found[0] ?? ViewDescription.main(views);
+    },
+
+    /** Refuse views whose origin cannot serve each screen of its root and main views. */
     validate(
         views: Readonly<Record<string, Pick<ViewDescription, "categories" | "screens">>>,
     ): void {
-        // find a screen of the main view that starts with another view's name, which serves it
-        const main = ViewDescription.main(views);
-        const screens = main === undefined ? [] : (views[main]?.screens ?? []);
-        const shadowed = screens.find(({ path }) => {
-            const [, segment = ""] = path.split("/");
+        // find a screen of an unnamed view that starts with a view's name, which serves it
+        const unnamed = new Set([ViewDescription.root(views), ViewDescription.main(views)]);
+        unnamed.delete(undefined);
+        for (const name of unnamed) {
+            const screens = views[String(name)]?.screens ?? [];
+            const shadowed = screens.find(({ path }) => {
+                const [, segment = ""] = path.split("/");
 
-            return segment !== main && Object.hasOwn(views, segment);
-        });
-        if (shadowed !== undefined) {
-            throw PackageError.of(
-                "VIEW_MAIN_INVALID",
-                `main view is invalid: its screen '${shadowed.path}' starts with another view's name`,
-            );
+                return Object.hasOwn(views, segment);
+            });
+            if (shadowed !== undefined) {
+                throw PackageError.of(
+                    "VIEW_ROOT_INVALID",
+                    `view '${String(name)}' is invalid: its screen '${shadowed.path}' starts with a view's name`,
+                );
+            }
         }
     },
 
