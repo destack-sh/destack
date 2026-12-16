@@ -286,7 +286,7 @@ const job = defineObject(
             assignee: field
                 .subject()
                 .optional()
-                .labeled(t`Assignee`),
+                .labeled(t`assignee`),
         },
     },
     (method) => ({ create: method.create(), update: method.update() }),

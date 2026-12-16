@@ -477,7 +477,7 @@ test("title a set value and leave out an unset one", async () => {
     const size = defineAction({
         name: "size",
         title: t`Size`,
-        input: { size: field.enum(["small", "large"]).labeled(t`Size`) },
+        input: { size: field.enum(["small", "large"]).labeled(t`size`) },
     });
     const [set, setSet] = createSignal<JsonValue>("large");
     const actions = new ActionRegistry();
@@ -723,7 +723,7 @@ const card = defineObject(
         scope: board,
         fields: {
             owner: field.reference(principal.user).caller(),
-            title: field.string(schema.string()).labeled(t`Title`),
+            title: field.string(schema.string()).labeled(t`title`),
             status: field.enum(["open", "done"]).default("open"),
         },
         access: { permissions: { read: relation("owner"), write: relation("owner") } },
@@ -759,7 +759,7 @@ const add = defineAction({
     name: "card.add",
     title: t`New card`,
     keybinding: "c",
-    input: { title: field.string(schema.string()).labeled(t`Title`) },
+    input: { title: field.string(schema.string()).labeled(t`title`) },
     call: ({ title }) => card.prepare("create", { title }),
 });
 
@@ -945,7 +945,7 @@ test("offer to undo a deletion", async () => {
             scope: board,
             fields: {
                 owner: field.reference(principal.user).caller(),
-                title: field.string(schema.string()).labeled(t`Title`),
+                title: field.string(schema.string()).labeled(t`title`),
             },
             access: { permissions: { read: relation("owner"), write: relation("owner") } },
             traits: [trashable({ within: { days: 30 }, by: "write" })],
@@ -1032,7 +1032,7 @@ test("offer the actions the caller may run", async () => {
             scope: board,
             fields: {
                 owner: field.reference(principal.user).caller(),
-                title: field.string(schema.string()).labeled(t`Title`),
+                title: field.string(schema.string()).labeled(t`title`),
             },
             access: { permissions: { read: relation("owner"), write: none() } },
         },
@@ -1087,11 +1087,11 @@ test("ask for the fields the caller may write", async () => {
                 stage: field
                     .enum(["idea", "draft"])
                     .default("idea")
-                    .labeled(t`Stage`),
+                    .labeled(t`stage`),
                 level: field
                     .enum(["low", "high"])
                     .optional()
-                    .labeled(t`Level`)
+                    .labeled(t`level`)
                     .guardWrite("seal"),
                 body: field.json(schema.json()).optional(),
             },
@@ -1171,7 +1171,7 @@ test("offer the next states", async () => {
                             finish: { from: ["started"], to: "done", permission: "write" },
                         },
                     })
-                    .labeled(t`State`),
+                    .labeled(t`state`),
             },
             access: { permissions: { read: relation("owner"), write: relation("owner") } },
         },

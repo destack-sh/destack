@@ -13,7 +13,7 @@ const Mark = defineComponent({
     properties: {
         weight: field
             .enum(["regular", "light", "bold"])
-            .labeled(t`Weight`)
+            .labeled(t`weight`)
             .default("regular"),
     },
     render: (properties) => <i>{properties.weight}</i>,
