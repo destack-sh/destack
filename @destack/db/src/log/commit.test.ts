@@ -2214,6 +2214,39 @@ test("flush deletes before inserts claiming the same unique key", async () => {
     ]);
 });
 
+test("flush partial-unique updates before inserts claiming the same key", async () => {
+    // open a migrated database with a partial unique index on live labels
+    const simulation = testSimulation();
+    const storage = await TestDatabase.create([label], {
+        environment: simulation.environment("test"),
+        isMigrated: true,
+    });
+    onTestFinished(() => storage.close());
+    const database = storage.database;
+
+    // insert a live label
+    const first = { id: "a", scope: "s", folder: "work", name: "urgent", archivedAt: null };
+    await database.transaction(async (transaction) => {
+        await transaction.insert(label).values(first);
+    });
+
+    // archive the old label and insert a new live label with the same key in one commit
+    const base = await database.log.position();
+    const changes = new ChangeSet();
+    changes.write({ table: label, before: first, after: { ...first, archivedAt: 1000 } });
+    changes.write({
+        table: label,
+        before: null,
+        after: { id: "b", scope: "s", folder: "work", name: "urgent", archivedAt: null },
+    });
+    await changes.commit(database, base, new ReadSet(), async () => {});
+
+    expect(await database.select().from(label).orderBy(asc(label.id))).toEqual([
+        { id: "a", scope: "s", folder: "work", name: "urgent", archivedAt: 1000 },
+        { id: "b", scope: "s", folder: "work", name: "urgent", archivedAt: null },
+    ]);
+});
+
 /** Read each change after a sequence with the begin entry before it. */
 async function identities(database: DatabaseConnection, after: number) {
     const log = sql.relation(LOG);

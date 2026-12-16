@@ -427,13 +427,11 @@ export class ChangeSet {
         }
     }
 
-    /** Write the set's changes in batched runs, in a transaction deferring its constraints. */
+    /** Write the set's changes in sequential phases, pipelining runs within each phase. */
     async apply(transaction: DatabaseConnection): Promise<void> {
-        await Promise.all(
-            ChangeSet.#runs(this.changes, transaction.dialect).map((run) =>
-                ChangeSet.#apply(transaction, run),
-            ),
-        );
+        for (const phase of ChangeSet.#phases(this.changes, transaction.dialect)) {
+            await Promise.all(phase.map((run) => ChangeSet.#apply(transaction, run)));
+        }
     }
 
     /** Report whether this change set defers constraints. */
@@ -477,29 +475,33 @@ export class ChangeSet {
         return false;
     }
 
-    /** Group non-single changes between single updates by operation and table in FK-safe order. */
-    static #runs(changes: Iterable<RowChange>, dialect: Dialect): RowChange[][] {
-        // split around single-row updates, coalescing each phase into per-table batches
-        const runs: RowChange[][] = [];
+    /** Group non-single changes into sequential phases of FK-safe per-table batches. */
+    static #phases(changes: Iterable<RowChange>, dialect: Dialect): RowChange[][][] {
+        // split around single-row updates and delete-then-insert barriers, coalescing each phase
+        const phases: RowChange[][][] = [];
         const inserts = new Map<Table, RowChange[]>();
         const updates = new Map<Table, RowChange[]>();
         const deletes = new Map<Table, RowChange[]>();
         const flush = () => {
             // apply inserts (referenced tables first), then plain updates, then deletes (referencing tables first)
+            const phase: RowChange[][] = [];
             for (const table of orderTables(inserts.keys(), "parentsFirst")) {
                 const batch = inserts.get(table);
                 if (batch !== undefined) {
-                    runs.push(batch);
+                    phase.push(batch);
                 }
             }
             for (const batch of updates.values()) {
-                runs.push(batch);
+                phase.push(batch);
             }
             for (const table of orderTables(deletes.keys(), "childrenFirst")) {
                 const batch = deletes.get(table);
                 if (batch !== undefined) {
-                    runs.push(batch);
+                    phase.push(batch);
                 }
+            }
+            if (phase.length > 0) {
+                phases.push(phase);
             }
             inserts.clear();
             updates.clear();
@@ -511,7 +513,7 @@ export class ChangeSet {
             const operation = ChangeSet.#operation(change, dialect);
             if (operation === "single") {
                 flush();
-                runs.push([change]);
+                phases.push([[change]]);
                 continue;
             }
             if (operation === "insert" && deletes.size > 0) {
@@ -528,7 +530,7 @@ export class ChangeSet {
         }
         flush();
 
-        return runs;
+        return phases;
     }
 
     /** Read how a change applies: inserted, updated or deleted in batches, else alone. */
@@ -544,10 +546,17 @@ export class ChangeSet {
             return "delete";
         }
 
-        // batch an update with its key and its unique values, its columns readable from JSON
+        // batch an update keeping its primary key and every unique key (including partial unique indexes)
         const definition = table[TABLE];
         const changed = changedColumns(change);
-        const unique = new Set(definition.uniqueKeys.flatMap((key) => key.columns));
+        const isKeyMoved = definition.uniqueKeys.some((key) => {
+            // treat entering, leaving or changing a covered unique key as moving it
+            const covers = covering(table, key);
+            const wasCovered = covers(before);
+            const isCovered = covers(after);
+
+            return wasCovered !== isCovered || (isCovered && !sameKey(table, key, before, after));
+        });
         const isBytes = [...definition.key, ...changed].some(
             (column) => definition.column(column).definition.kind === "binary",
         );
@@ -556,7 +565,7 @@ export class ChangeSet {
         );
         const isPlain =
             Key.name(table, before) === Key.name(table, after) &&
-            !changed.some((column) => unique.has(column)) &&
+            !isKeyMoved &&
             !(isBytes && dialect === "sqlite") &&
             !isBlob;
 
