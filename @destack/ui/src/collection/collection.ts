@@ -4,10 +4,12 @@ import {
     createMemo,
     createProjection,
     createSignal,
+    getOwner,
     isHydrating,
     isServer,
     onCleanup,
     onSettled,
+    runWithOwner,
     untrack,
 } from "@destack/view";
 import { inDocumentOrder, isInOrder, observeDocumentOrder } from "./order.ts";
@@ -152,28 +154,35 @@ export class CollectionBuilder<Item> {
     #mounts: CollectionMount<Item>[] = [];
     /** The number of mounts unmounted since. */
     #unmounted = 0;
-    /** The latest snapshot, which a server and a hydrating page read, whose signals stand still. */
-    #latest: CollectionSnapshot<Item>;
-    /** The snapshot of the frame on screen. */
-    readonly #shown: Accessor<CollectionSnapshot<Item>>;
-    /** Replace the snapshot. */
-    readonly #show: (snapshot: CollectionSnapshot<Item>) => void;
+    /** The current mounted items, appended in place and rebuilt on removal or reorder. */
+    #items: Item[] = [];
+    /** The latest item of each key when keyed, updated alongside the item list. */
+    readonly #byKey = new Map<string, Item>();
+    /** Whether the incremental list and key map need a rebuild from mounts before the next read. */
+    #isDirty = false;
+    /** The latest version, which a server and a hydrating page read, whose signals stand still. */
+    #version = 0;
+    /** The version of the frame on screen. */
+    readonly #shown: Accessor<number>;
+    /** Replace the version. */
+    readonly #show: (version: number) => void;
     /** Read an item's element, the items staying in mount order without one. */
     readonly #element: ((item: Item) => Element | undefined) | undefined;
     /** Read an item's key, the latest item of a key standing for it, as a move remounts. */
     readonly #key: ((item: Item) => string) | undefined;
-    /** The items laid out last, and the snapshot they came from. */
-    #layout: CollectionLayout<Item> | undefined;
-    /** Whether a snapshot update waits for the render to settle. */
-    #isPending = false;
+    /** The reactive owner that created this builder, which owns deferred ordering callbacks. */
+    readonly #owner = getOwner();
+    /** The immutable item list cached for the latest read version. */
+    #layout: { readonly version: number; readonly items: readonly Item[] } | undefined;
     /** Whether an order of the items waits for the render to settle. */
     #isOrdering = false;
+    /** Whether a mount lacked a connected element when added, requiring one settled refresh. */
+    #hadUnconnected = false;
 
     /** Start without items, ordering them by their elements and replacing them by their keys. */
     constructor(element?: (item: Item) => Element | undefined, key?: (item: Item) => string) {
         // start without items
-        this.#latest = { mounts: this.#mounts, length: 0 };
-        const [shown, show] = createSignal(this.#latest, { ownedWrite: true });
+        const [shown, show] = createSignal(0, { ownedWrite: true });
         this.#shown = shown;
         this.#show = show;
         this.#element = element;
@@ -183,31 +192,79 @@ export class CollectionBuilder<Item> {
         if (element !== undefined) {
             createEffect(
                 () => this.items().flatMap((item) => element(item) ?? []),
-                (elements) => observeDocumentOrder(elements, () => this.#change()),
+                (elements) =>
+                    observeDocumentOrder(elements, () => {
+                        this.#isDirty = true;
+                        this.#change();
+                    }),
             );
         }
     }
 
     /** List the items in the order of their elements in the document, else in mount order. */
     items(): readonly Item[] {
-        return this.#layOut().items;
+        // return the cached immutable copy for the current version
+        const version = this.#read();
+        if (this.#layout?.version === version) {
+            return this.#layout.items;
+        }
+        const items = [...this.#items];
+        this.#layout = { version, items };
+
+        return items;
     }
 
     /** Read the number of items. */
     size(): number {
-        return this.#layOut().items.length;
+        this.#read();
+
+        return this.#items.length;
     }
 
     /** Read the latest item of a key, none for a key of none. */
     item(key: string): Item | undefined {
-        return this.#layOut().byKey.get(key);
+        this.#read();
+
+        return this.#byKey.get(key);
     }
 
     /** Add an item until the component adding it unmounts, returning its place among the items. */
     add(item: Item): Accessor<number> {
-        // add a mount until the component unmounts
+        // append in O(1), marking dirty only on key replacement or out-of-order element mount
         const mount = { item, isMounted: true };
         this.#mounts.push(mount);
+        if (!this.#isDirty) {
+            const element = this.#element;
+            const isOutOfOrder =
+                element !== undefined &&
+                untrack(() => {
+                    // compare against the last item's element without tracking reactive getters
+                    const previous = this.#items.at(-1);
+                    const previousElement = previous === undefined ? undefined : element(previous);
+                    const nextElement = element(item);
+
+                    return (
+                        previousElement !== undefined &&
+                        nextElement !== undefined &&
+                        (previousElement.compareDocumentPosition(nextElement) &
+                            Node.DOCUMENT_POSITION_FOLLOWING) ===
+                            0
+                    );
+                });
+            if (isOutOfOrder) {
+                this.#isDirty = true;
+            } else if (this.#key === undefined) {
+                this.#items.push(item);
+            } else {
+                const name = this.#key(item);
+                if (this.#byKey.has(name)) {
+                    this.#isDirty = true;
+                } else {
+                    this.#byKey.set(name, item);
+                    this.#items.push(item);
+                }
+            }
+        }
         this.#change();
         onCleanup(() => {
             // mark it unmounted
@@ -220,71 +277,93 @@ export class CollectionBuilder<Item> {
                 this.#unmounted = 0;
             }
 
-            // show what is left
+            // mark for rebuild and notify readers immediately
+            this.#isDirty = true;
             this.#change();
         });
 
-        // order the items again once their elements stand in the document, once for all items added
+        // order the items once their elements stand in the document, scheduled on the builder's owner
         const element = this.#element;
-        if (element !== undefined && !this.#isOrdering) {
-            this.#isOrdering = true;
-            onSettled(() => {
-                // lay them out again where an element was missing or moved
-                this.#isOrdering = false;
-                const { items, isInDocument } = untrack(() => this.#layOut());
-                if (!isInDocument || !isInOrder(items.flatMap((each) => element(each) ?? []))) {
-                    this.#change();
-                }
-            });
+        if (element !== undefined && !isServer) {
+            if (untrack(() => element(item)?.isConnected !== true)) {
+                this.#hadUnconnected = true;
+            }
+            if (!this.#isOrdering) {
+                this.#isOrdering = true;
+                runWithOwner(this.#owner, () => {
+                    onSettled(() => {
+                        // sort when an item mounted before its element connected or landed out of order
+                        this.#isOrdering = false;
+                        const wasUnconnected = this.#hadUnconnected;
+                        this.#hadUnconnected = false;
+                        untrack(() => this.#sync());
+                        const isInDocument = this.#items.every(
+                            (each) => element(each)?.isConnected === true,
+                        );
+                        if (
+                            wasUnconnected ||
+                            !isInDocument ||
+                            !isInOrder(this.#items.flatMap((each) => element(each) ?? []))
+                        ) {
+                            this.#items = [...inDocumentOrder(this.#items, element)];
+                            this.#change();
+                        }
+                    });
+                });
+            }
         }
 
         return () => this.items().indexOf(item);
     }
 
-    /** Take a new snapshot, and show it once the current render settles. */
+    /** Bump the version and notify readers immediately. */
     #change(): void {
-        // coalesce all mounts and unmounts within one flush into one layout pass
-        this.#latest = { mounts: this.#mounts, length: this.#mounts.length };
-        if (isServer || this.#isPending) {
-            return;
+        this.#version += 1;
+        if (!isServer) {
+            this.#show(this.#version);
         }
-        this.#isPending = true;
-        onSettled(() => {
-            this.#isPending = false;
-            this.#show(this.#latest);
-        });
     }
 
-    /** Lay the mounted items out once per change. */
-    #layOut(): CollectionLayout<Item> {
-        // reuse the layout of the same snapshot, reading the latest mounts while a flush is pending
+    /** Subscribe to changes and ensure the incremental index is current. */
+    #read(): number {
+        // read the reactive version and rebuild only when dirty
         const shown = this.#shown();
-        const snapshot = isServer || isHydrating() || this.#isPending ? this.#latest : shown;
-        if (this.#layout?.snapshot === snapshot) {
-            return this.#layout;
-        }
+        const version = isServer || isHydrating() ? this.#version : shown;
+        this.#sync();
 
-        // take the mounted items, the latest of each key
+        return version;
+    }
+
+    /** Rebuild the incremental item list and key map from mounts when dirty. */
+    #sync(): void {
+        // skip when the incremental index is already current
+        if (!this.#isDirty) {
+            return;
+        }
+        this.#isDirty = false;
+
+        // collect mounted items, keeping the latest per key when keyed
         const key = this.#key;
-        const byKey = new Map<string, Item>();
-        let items: readonly Item[] = snapshot.mounts
-            .slice(0, snapshot.length)
-            .flatMap((mount) => (mount.isMounted ? [mount.item] : []));
+        this.#byKey.clear();
+        let items: Item[] = [];
+        for (const mount of this.#mounts) {
+            if (mount.isMounted) {
+                items.push(mount.item);
+            }
+        }
         if (key !== undefined) {
-            items.forEach((item) => byKey.set(key(item), item));
-            items = items.filter((item) => byKey.get(key(item)) === item);
+            for (const item of items) {
+                this.#byKey.set(key(item), item);
+            }
+            items = items.filter((item) => this.#byKey.get(key(item)) === item);
         }
 
-        // order the items as their elements stand in the document
+        // sort by document order when elements are provided
         const element = this.#element;
         if (element !== undefined) {
-            items = inDocumentOrder(items, element);
+            items = [...inDocumentOrder(items, element)];
         }
-        const isInDocument =
-            element === undefined || items.every((item) => element(item)?.isConnected === true);
-        this.#layout = { snapshot, items, byKey, isInDocument };
-
-        return this.#layout;
+        this.#items = items;
     }
 }
 
@@ -294,26 +373,6 @@ interface CollectionMount<Item> {
     readonly item: Item;
     /** Whether the component that added it is still mounted. */
     isMounted: boolean;
-}
-
-/** The mounts up to a change. */
-interface CollectionSnapshot<Item> {
-    /** The mounts, with later ones past the length. */
-    readonly mounts: readonly CollectionMount<Item>[];
-    /** The number of mounts up to the change. */
-    readonly length: number;
-}
-
-/** The mounted items laid out for lookups by place and by key. */
-interface CollectionLayout<Item> {
-    /** The snapshot laid out. */
-    readonly snapshot: CollectionSnapshot<Item>;
-    /** The items in order. */
-    readonly items: readonly Item[];
-    /** The latest item of each key. */
-    readonly byKey: ReadonlyMap<string, Item>;
-    /** Whether every item's element was in the document, so the order is the document's. */
-    readonly isInDocument: boolean;
 }
 
 /** Report whether two layouts have the same sections, each with the same items in order. */

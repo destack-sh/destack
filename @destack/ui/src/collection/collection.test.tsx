@@ -274,29 +274,72 @@ test("order items by document place", async () => {
     expect(builder.items()).toEqual(["third", "first", "second"]);
 });
 
-test("coalesce many mounts in one flush into one layout", () => {
-    // mount fifty items while each reader checks membership, as list options do
-    let layouts = 0;
-    const { builder, collection } = rooted(() => {
-        const built = new CollectionBuilder<string>();
-        const builtCollection = new Collection<string>({
-            sections: () => {
-                layouts += 1;
+test("keep interleaved mounts visible immediately without repeated document-order sorts", async () => {
+    // mount fifty items with DOM elements while checking size and key lookups after each mount
+    const list = document.createElement("ul");
+    document.body.append(list);
+    onTestFinished(() => list.remove());
+    let elementReads = 0;
+    const elements = new Map<string, HTMLLIElement>();
+    const sizes: number[] = [];
+    const builder = rooted(() => {
+        const built = new CollectionBuilder<string>(
+            (name) => {
+                elementReads += 1;
 
-                return [{ key: "items", items: built.items() }];
+                return elements.get(name);
             },
-            key: (item) => item,
-            text: (item) => item,
-        });
+            (name) => name,
+        );
         for (let index = 0; index < 50; index += 1) {
             const name = `item-${String(index)}`;
+            const itemElement = document.createElement("li");
+            list.append(itemElement);
+            elements.set(name, itemElement);
             built.add(name);
-            builtCollection.has(name);
+            sizes.push(built.size());
+            expect(built.item(name)).toBe(name);
         }
 
-        return { builder: built, collection: builtCollection };
+        return built;
     });
+    const readsBeforeFlush = elementReads;
+    await Promise.resolve();
     flush();
 
-    expect([builder.items().length, collection.size(), layouts]).toEqual([50, 50, 2]);
+    // every same-flush read saw its mount immediately, and element reads stay O(n) rather than O(n^2)
+    expect([sizes[0], sizes[49], builder.size()]).toEqual([1, 50, 50]);
+    expect(readsBeforeFlush).toBeLessThanOrEqual(150);
+});
+
+test("keep updating when a mounted item's owner disposes inside the same flush", async () => {
+    // mount one item in a child root and dispose it before the flush settles, then mount another
+    const list = document.createElement("ul");
+    document.body.append(list);
+    onTestFinished(() => list.remove());
+    const elements = new Map<string, HTMLLIElement>();
+    const builder = rooted(() => new CollectionBuilder<string>((name) => elements.get(name)));
+
+    const disposeFirst = createRoot((dispose) => {
+        const firstElement = document.createElement("li");
+        list.append(firstElement);
+        elements.set("first", firstElement);
+        builder.add("first");
+
+        return dispose;
+    });
+    disposeFirst();
+    flush();
+    await Promise.resolve();
+
+    rooted(() => {
+        const secondElement = document.createElement("li");
+        list.append(secondElement);
+        elements.set("second", secondElement);
+        builder.add("second");
+    });
+    flush();
+    await Promise.resolve();
+
+    expect(builder.items()).toEqual(["second"]);
 });
