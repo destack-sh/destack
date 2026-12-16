@@ -361,7 +361,9 @@ function askedOf(
         PermissionScope.options.flatMap((scope) => {
             const listed = set[scope] ?? [];
             const found = (listed === WILDCARD ? [] : listed).find(
-                (each) => PermissionReference.key(PermissionSet.permission(each)) === key,
+                (each) =>
+                    !("every" in each) &&
+                    PermissionReference.key(PermissionSet.permission(each)) === key,
             );
 
             return found === undefined ? [] : [[scope, [found]]];
@@ -408,7 +410,7 @@ async function requested(
         [...context.objects, ...options.known],
     );
 
-    // refuse a permission placed where its type is never read through
+    // refuse a permission placed where its type is never read through, every type being read
     const kinds = new Map<string, ObjectTypeReference>([
         [target.scope, principal.space.typeReference],
         [homed.id, principal.space.typeReference],
@@ -418,7 +420,7 @@ async function requested(
     const scoped = permissions.flatMap(({ entry, within }) => {
         const { permission, scope } = entry;
 
-        return permission === WILDCARD || scope === undefined
+        return permission === WILDCARD || "every" in permission || scope === undefined
             ? []
             : [{ permission, scope, within }];
     });
