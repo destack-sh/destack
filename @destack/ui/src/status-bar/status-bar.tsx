@@ -16,12 +16,11 @@ import { type ElementProperties, renderElement } from "../render/index.ts";
 
 /** The styles of a status bar: one row on the window's chrome at its foot, its ends apart. */
 const styles = style.create({
-    // stand as high as a pane's header, its items as high as the header's tabs
+    // stand as high as a small control, a quiet row at the window's foot
     bar: {
         flexShrink: 0,
         boxSizing: "border-box",
-        blockSize: size[3],
-        paddingBlock: `calc((${size[3]} - ${size[2]}) / 2)`,
+        blockSize: size[1],
         paddingInline: space[2],
         color: color.mutedForeground,
         backgroundColor: color.sidebar,

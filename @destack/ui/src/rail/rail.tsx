@@ -1,7 +1,16 @@
 import * as style from "@destack/style";
 import { state } from "@destack/theme/state";
 import { text } from "@destack/theme/text";
-import { color, radius, size, space, stroke, swatch, weight } from "@destack/theme/tokens.stylex";
+import {
+    color,
+    icon,
+    radius,
+    size,
+    space,
+    stroke,
+    swatch,
+    weight,
+} from "@destack/theme/tokens.stylex";
 import { icons } from "../icon/icons.stylex.ts";
 import { media } from "@destack/style/media.stylex";
 import { createUniqueId, type JSX, merge, omit, Boundary, Show, untrack } from "@destack/view";
@@ -53,7 +62,9 @@ const styles = style.create({
         alignSelf: "stretch",
         flexGrow: 1,
         minBlockSize: 0,
-        // stand each place in a row as high as a bar, the first in line with a page's header
+        // stand each place in line with a sidebar's row, as its first row and its gaps
+        gap: stroke.border,
+        paddingBlockStart: `calc((${size[3]} - ${size[2]}) / 2)`,
         paddingInline: space[2],
         overflowY: "auto",
         scrollbarWidth: "none",
@@ -66,12 +77,12 @@ const styles = style.create({
         alignSelf: "stretch",
         flexShrink: 0,
         boxSizing: "border-box",
-        blockSize: size[3],
+        blockSize: size[1],
     },
-    // size a place's mark as the header's and footer's avatars, so the rail reads as one column
+    // stand as high as a sidebar's row, its mark a step above the row's icons
     item: {
         position: "relative",
-        [icons.size]: size[1],
+        [icons.size]: icon.lg,
     },
     // sit on the mark's corner, small enough to leave the mark readable
     count: {
@@ -194,7 +205,6 @@ export function RailItem(properties: RailItemProperties): JSX.Element {
                         {...link}
                         isIconOnly
                         variant="ghost"
-                        size="lg"
                         aria-current={properties.active === true ? "page" : undefined}
                         {...mergeProperties(attributes, rest)}
                         aria-describedby={isCounted() ? countId : undefined}
