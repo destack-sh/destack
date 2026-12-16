@@ -17,7 +17,10 @@ export function createReducedMotion(element: Accessor<Element | undefined>): Acc
     // follow the device preference and the theme roots at and above the element
     const environment = useEnvironment();
     const isPreferred = createMediaQuery(REDUCED_MOTION_QUERY);
-    const [mutations, setMutations] = createSignal(0, { ownedWrite: true });
+    const [mutations, setMutations] = createSignal(0, {
+        ownedWrite: true,
+        name: "reduced motion mutations",
+    });
 
     // read the scale once in an idle moment after a burst of changes, when styles are settled, cancelled on cleanup
     let cancelIdle: (() => void) | undefined;

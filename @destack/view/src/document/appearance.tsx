@@ -108,7 +108,10 @@ export function createAppearance(options: AppearanceOptions = {}): LocalAppearan
 export function createColorScheme(element: Accessor<Element | undefined>): Accessor<ColorScheme> {
     // follow the device's scheme and every theme root's style above and at the element
     const isDeviceDark = createPrefersDark();
-    const [mutations, setMutations] = createSignal(0, { ownedWrite: true });
+    const [mutations, setMutations] = createSignal(0, {
+        ownedWrite: true,
+        name: "color scheme mutations",
+    });
     createMutationObserver(
         () => findRoots(element()),
         { attributes: true, attributeFilter: ["style", "class"] },
