@@ -91,10 +91,9 @@ function PaletteWindow(properties: {
             palette.close();
             present(navigation, "the page's object navigation").open(object, placement);
         },
-        run: (keybinding) => {
+        run: (action, input) => {
             const nearest = actions.nearest(focus);
-            const bound = present(nearest.find(keybinding.action), "the keybinding's action");
-            nearest.start(bound, focus, keybinding.input);
+            nearest.start(nearest.require(action), focus, input);
         },
         blur: (direction) => frame.focus(direction === "forward" ? "first" : "last"),
         prompt: async (question) => await actions.ask(question),

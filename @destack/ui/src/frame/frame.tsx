@@ -275,10 +275,9 @@ function FrameWindow(properties: { readonly view: View }): JSX.Element {
                 traverse: (delta) => navigation.go(delta),
                 prompt: async (question) => await actions.ask(question),
                 open: (object) => navigation.navigate(link(object).href),
-                run: (keybinding) => {
-                    // run the keybinding's action where the person is
-                    const action = actions.require(keybinding.action);
-                    actions.start(action, document.activeElement, keybinding.input);
+                run: (action, input) => {
+                    // start the action where the person is
+                    actions.start(actions.require(action), document.activeElement, input);
                 },
                 blur: (direction) => {
                     // step the focus from the panel, round the page's ends
