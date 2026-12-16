@@ -3,8 +3,17 @@ import { t } from "@destack/locale";
 import * as style from "@destack/style";
 import { surface } from "@destack/theme/surface";
 import { transition } from "@destack/theme/motion";
-import { color, motion, radius, space, weight, width } from "@destack/theme/tokens.stylex";
-import { text } from "@destack/theme/text";
+import {
+    color,
+    motion,
+    radius,
+    size,
+    space,
+    text,
+    weight,
+    width,
+} from "@destack/theme/tokens.stylex";
+import * as typography from "@destack/theme/text";
 import {
     type Accessor,
     createContext,
@@ -83,9 +92,10 @@ const styles = style.create({
             transitionBehavior: "allow-discrete",
         },
     },
+    // center the close button on the title's line
     close: {
         position: "absolute",
-        top: `calc(${space.sheetInset} - ${space[1]})`,
+        top: `calc(${space.sheetInset} + ${text.lgFontSize} * ${text.lgLineHeight} / 2 - ${size[2]} / 2)`,
         insetInlineEnd: space[3],
     },
     header: {
@@ -430,7 +440,7 @@ export function DialogTitle(properties: DialogElementProperties<HTMLHeadingEleme
     const dialog = useDialog();
     dialog.title();
 
-    return renderElement("h2", "dialog-title", properties, [text.lg, styles.title], {
+    return renderElement("h2", "dialog-title", properties, [typography.text.lg, styles.title], {
         id: dialog.titleId,
     });
 }
@@ -443,9 +453,15 @@ export function DialogDescription(
     const dialog = useDialog();
     dialog.describe();
 
-    return renderElement("p", "dialog-description", properties, [text.sm, styles.description], {
-        id: dialog.descriptionId,
-    });
+    return renderElement(
+        "p",
+        "dialog-description",
+        properties,
+        [typography.text.sm, styles.description],
+        {
+            id: dialog.descriptionId,
+        },
+    );
 }
 
 /** The properties of a dialog's content, its native attributes included. */
