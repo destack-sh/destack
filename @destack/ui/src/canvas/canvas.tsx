@@ -61,8 +61,14 @@ const TEXT_SIZES = { small: 12, medium: 16, large: 24, huge: 36 } as const;
 /** The line height of labels, a ratio of their text size that reads well in short lines. */
 const LINE_HEIGHT = 1.4;
 
-/** The percent of its swatch's fill a highlighter shows, half, to read as a marker over text. */
-const HIGHLIGHT_SHARE = 50;
+/** The percent of its swatch's fill a highlight shows beneath every shape, to read as a marker. */
+const HIGHLIGHT_UNDER = 80;
+
+/** The percent of its swatch's fill a highlight shows in its own place, faint so text reads through. */
+const HIGHLIGHT_OVER = 30;
+
+/** The layer a stroke draws on: beneath every shape, or in its own place. */
+type InkLayer = "under" | "over";
 
 /** The most screen pixels a kept stroke strays from the drawn one, half a pixel showing none. */
 const SIMPLIFY_DISTANCE = 0.5;
@@ -588,6 +594,15 @@ export function CanvasShapes(properties: CanvasShapesProperties): JSX.Element {
 
     return (
         <div {...style.attrs(styles.world(transform()))}>
+            {/* Highlights beneath every shape */}
+            <For each={ordered()} keyed={(shape) => shape.id}>
+                {(shape) => (
+                    <Show when={isHighlight(shape())}>
+                        <StrokeView shape={shape()} layer="under" />
+                    </Show>
+                )}
+            </For>
+
             {/* Each shape by its id, kept while it moves or restyles */}
             <For each={ordered()} keyed={(shape) => shape.id}>
                 {(shape) => <ShapeView shape={shape()} embed={properties.children} />}
@@ -610,7 +625,7 @@ function ShapeView(properties: {
                 <ArrowView shape={properties.shape} />
             </Match>
             <Match when={form().kind === "stroke"}>
-                <StrokeView shape={properties.shape} />
+                <StrokeView shape={properties.shape} layer="over" />
             </Match>
             <Match when={form().kind === "group"}>{null}</Match>
             <Match when={true}>
@@ -841,7 +856,10 @@ function ArrowView(properties: { readonly shape: CanvasShape }): JSX.Element {
 }
 
 /** Draw a freehand stroke as ink: an outline thinned by the pen's pressure, filled. */
-function StrokeView(properties: { readonly shape: CanvasShape }): JSX.Element {
+function StrokeView(properties: {
+    readonly shape: CanvasShape;
+    readonly layer: InkLayer;
+}): JSX.Element {
     const canvas = useCanvas();
     const path = () => {
         // read the stroke's points on the canvas
@@ -868,8 +886,10 @@ function StrokeView(properties: { readonly shape: CanvasShape }): JSX.Element {
             )}
             aria-hidden="true"
         >
-            <path d={path()} {...style.attrs(inkOf(properties.shape))} />
-            <path data-shape={properties.shape.id} d={path()} {...style.attrs(styles.hit)} />
+            <path d={path()} {...style.attrs(inkOf(properties.shape, properties.layer))} />
+            <Show when={properties.layer === "over"}>
+                <path data-shape={properties.shape.id} d={path()} {...style.attrs(styles.hit)} />
+            </Show>
         </svg>
     );
 }
@@ -1791,13 +1811,18 @@ function textOf(look: CanvasStyle): string {
     return `${String(TEXT_SIZES[look.text])}px`;
 }
 
-/** Read the look of a stroke's pen in its swatch: filled, without a line. */
-function inkOf(shape: CanvasShape): style.Styles {
-    // fill ink in the swatch's mark, and a highlighter in its fill half through
+/** Decide whether a shape is a stroke of the highlighter. */
+function isHighlight(shape: CanvasShape): boolean {
+    return shape.form.kind === "stroke" && shape.form.pen === "highlighter";
+}
+
+/** Read the look of a stroke's pen in its swatch on a layer: filled, without a line. */
+function inkOf(shape: CanvasShape, layer: InkLayer): style.Styles {
+    // fill ink in the swatch's mark, and a highlight strong beneath the shapes and faint over them
     const { solid, mark } = swatches[shape.style.color];
-    const isHighlighter = shape.form.kind === "stroke" && shape.form.pen === "highlighter";
-    const fill = isHighlighter
-        ? `color-mix(in oklab, ${solid} ${String(HIGHLIGHT_SHARE)}%, transparent)`
+    const share = layer === "under" ? HIGHLIGHT_UNDER : HIGHLIGHT_OVER;
+    const fill = isHighlight(shape)
+        ? `color-mix(in oklab, ${solid} ${String(share)}%, transparent)`
         : mark;
 
     return styles.paint(fill, "none", 0, "none");
