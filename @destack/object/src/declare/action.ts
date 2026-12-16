@@ -39,9 +39,9 @@ export interface ActionDefinition<
 > {
     /** The name, unique among the package's actions. */
     readonly name: string;
-    /** The title menus, the command palette and the command line show. */
+    /** The title in menus, the command palette and the command line. */
     readonly title: Message;
-    /** The icon menus, toolbars and the command palette show beside the title. */
+    /** The icon beside the title in menus, toolbars and the command palette. */
     readonly icon: IconName;
     /** One sentence on what the action does, which tooltips and the command palette show. */
     readonly description?: Message;
@@ -73,9 +73,9 @@ export class Action<Inputs extends ActionInputs = ActionInputs> {
     readonly package: PackageVersion;
     /** The name, unique among the package's actions. */
     readonly name: string;
-    /** The title menus, the command palette and the command line show. */
+    /** The title in menus, the command palette and the command line. */
     readonly title: Message;
-    /** The icon menus, toolbars and the command palette show beside the title. */
+    /** The icon beside the title in menus, toolbars and the command palette. */
     readonly icon: IconName;
     /** One sentence on what the action does, absent for none. */
     readonly description: Message | undefined;
