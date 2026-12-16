@@ -38,7 +38,7 @@ const card = defineObject(
     {
         name: "card",
         plural: "cards",
-        title: t`${plural(argument("count"), { one: "Card", other: "Cards" })}`,
+        title: t`${plural(argument("count"), { one: "card", other: "cards" })}`,
         fields: {
             owner: field.reference(principal.user).caller(),
             title: field.string(schema.string().min(1)),
@@ -252,7 +252,7 @@ const round = defineObject(
     {
         name: "round",
         plural: "rounds",
-        title: t`${plural(argument("count"), { one: "Round", other: "Rounds" })}`,
+        title: t`${plural(argument("count"), { one: "round", other: "rounds" })}`,
         scope: space,
         access: {
             permissions: { read: through("scope", "read"), write: through("scope", "write") },
@@ -275,7 +275,7 @@ const job = defineObject(
     {
         name: "job",
         plural: "jobs",
-        title: t`${plural(argument("count"), { one: "Job", other: "Jobs" })}`,
+        title: t`${plural(argument("count"), { one: "job", other: "jobs" })}`,
         scope: space,
         access: {
             permissions: { read: through("scope", "read"), write: through("scope", "write") },
@@ -511,7 +511,7 @@ const visit = defineObject(
     {
         name: "visit",
         plural: "visits",
-        title: t`${plural(argument("count"), { one: "Visit", other: "Visits" })}`,
+        title: t`${plural(argument("count"), { one: "visit", other: "visits" })}`,
         scope: space,
         storage: "ephemeral",
         access: {

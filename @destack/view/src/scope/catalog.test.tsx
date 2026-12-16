@@ -56,7 +56,7 @@ const OPEN = ObjectView.of({
 const card = defineObject({
     name: "card",
     plural: "cards",
-    title: t`${plural(argument("count"), { one: "Card", other: "Cards" })}`,
+    title: t`${plural(argument("count"), { one: "card", other: "cards" })}`,
     scope: [principal.space],
     fields: { title: field.string(), state: field.enum(["open", "done"]).default("open") },
     access: { permissions: { read: through("scope", "read") } },

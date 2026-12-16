@@ -25,7 +25,7 @@ import { settingReplica } from "@destack/setting/test";
 const notebook = defineObject({
     name: "notebook",
     plural: "notebooks",
-    title: t`${plural(argument("count"), { one: "Notebook", other: "Notebooks" })}`,
+    title: t`${plural(argument("count"), { one: "notebook", other: "notebooks" })}`,
     scope: Scope.universe.id,
     fields: {},
     container: "scope",
@@ -39,7 +39,7 @@ const note = defineObject(
     {
         name: "note",
         plural: "notes",
-        title: t`${plural(argument("count"), { one: "Note", other: "Notes" })}`,
+        title: t`${plural(argument("count"), { one: "note", other: "notes" })}`,
         scope: notebook,
         fields: { owner: field.reference(principal.user).caller(), body: field.text() },
         access: {

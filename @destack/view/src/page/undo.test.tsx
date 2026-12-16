@@ -16,7 +16,7 @@ import { PageUndo } from "./undo.ts";
 const board = defineObject({
     name: "board",
     plural: "boards",
-    title: t`${plural(argument("count"), { one: "Board", other: "Boards" })}`,
+    title: t`${plural(argument("count"), { one: "board", other: "boards" })}`,
     scope: Scope.universe.id,
     fields: {},
     container: "scope",
@@ -30,7 +30,7 @@ const card = defineObject(
     {
         name: "card",
         plural: "cards",
-        title: t`${plural(argument("count"), { one: "Card", other: "Cards" })}`,
+        title: t`${plural(argument("count"), { one: "card", other: "cards" })}`,
         scope: board,
         fields: { owner: field.reference(principal.user).caller(), title: field.string() },
         access: {

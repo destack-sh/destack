@@ -702,7 +702,7 @@ const board = defineObject(
     {
         name: "board",
         plural: "boards",
-        title: t`${plural(argument("count"), { one: "Board", other: "Boards" })}`,
+        title: t`${plural(argument("count"), { one: "board", other: "boards" })}`,
         scope: [principal.space],
         fields: {},
         container: "scope",
@@ -719,7 +719,7 @@ const card = defineObject(
     {
         name: "card",
         plural: "cards",
-        title: t`${plural(argument("count"), { one: "Card", other: "Cards" })}`,
+        title: t`${plural(argument("count"), { one: "card", other: "cards" })}`,
         scope: board,
         fields: {
             owner: field.reference(principal.user).caller(),
@@ -941,7 +941,7 @@ test("offer to undo a deletion", async () => {
         {
             name: "note",
             plural: "notes",
-            title: t`${plural(argument("count"), { one: "Note", other: "Notes" })}`,
+            title: t`${plural(argument("count"), { one: "note", other: "notes" })}`,
             scope: board,
             fields: {
                 owner: field.reference(principal.user).caller(),
@@ -1028,7 +1028,7 @@ test("offer the actions the caller may run", async () => {
         {
             name: "memo",
             plural: "memos",
-            title: t`${plural(argument("count"), { one: "Memo", other: "Memos" })}`,
+            title: t`${plural(argument("count"), { one: "memo", other: "memos" })}`,
             scope: board,
             fields: {
                 owner: field.reference(principal.user).caller(),
@@ -1080,7 +1080,7 @@ test("ask for the fields the caller may write", async () => {
         {
             name: "memo",
             plural: "memos",
-            title: t`${plural(argument("count"), { one: "Memo", other: "Memos" })}`,
+            title: t`${plural(argument("count"), { one: "memo", other: "memos" })}`,
             scope: board,
             fields: {
                 owner: field.reference(principal.user).caller(),
@@ -1158,7 +1158,7 @@ test("offer the next states", async () => {
         {
             name: "chore",
             plural: "chores",
-            title: t`${plural(argument("count"), { one: "Chore", other: "Chores" })}`,
+            title: t`${plural(argument("count"), { one: "chore", other: "chores" })}`,
             scope: board,
             fields: {
                 owner: field.reference(principal.user).caller(),
@@ -1422,7 +1422,7 @@ test("take stored types people search at a replica's level for any object", () =
         {
             name: "entry",
             plural: "entries",
-            title: t`${plural(argument("count"), { one: "Entry", other: "Entries" })}`,
+            title: t`${plural(argument("count"), { one: "entry", other: "entries" })}`,
             scope: board,
             fields: {},
             access: { permissions: { read: none() } },
@@ -1433,7 +1433,7 @@ test("take stored types people search at a replica's level for any object", () =
         {
             name: "cursor",
             plural: "cursors",
-            title: t`${plural(argument("count"), { one: "Cursor", other: "Cursors" })}`,
+            title: t`${plural(argument("count"), { one: "cursor", other: "cursors" })}`,
             scope: board,
             storage: "ephemeral",
             fields: {},
@@ -1445,7 +1445,7 @@ test("take stored types people search at a replica's level for any object", () =
         {
             name: "deck",
             plural: "decks",
-            title: t`${plural(argument("count"), { one: "Deck", other: "Decks" })}`,
+            title: t`${plural(argument("count"), { one: "deck", other: "decks" })}`,
             scope: Scope.universe.id,
             fields: {},
             access: { permissions: { read: none() } },
