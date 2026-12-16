@@ -707,7 +707,9 @@ async function readGrants(
             const lacking = uncovered.map(({ entry }) =>
                 typeof entry.permission === "string"
                     ? entry.permission
-                    : `${entry.permission.type}.${entry.permission.name}`,
+                    : "every" in entry.permission
+                      ? `*.${entry.permission.every}`
+                      : `${entry.permission.type}.${entry.permission.name}`,
             );
             const delegator = parties.delegator.id;
             const delegate = parties.delegate.id;

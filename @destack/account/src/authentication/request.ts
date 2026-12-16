@@ -118,6 +118,7 @@ export const GrantDetail = Object.assign(grantDetailSchema, {
 
             return (
                 permission !== WILDCARD &&
+                !("every" in permission) &&
                 NORMAL_PERMISSIONS[prompt.within].some(
                     (normal) =>
                         PermissionReference.key(normal) === PermissionReference.key(permission),

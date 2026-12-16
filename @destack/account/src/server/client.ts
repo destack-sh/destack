@@ -245,7 +245,12 @@ async function requireIssuable(context: MethodCallOf<typeof client, "issue">): P
     const unscoped = issued.permissions.find((entry) => entry.scope === undefined);
     if (unscoped !== undefined) {
         const { permission } = unscoped;
-        const named = permission === WILDCARD ? WILDCARD : `${permission.type}.${permission.name}`;
+        const named =
+            permission === WILDCARD
+                ? WILDCARD
+                : "every" in permission
+                  ? `${WILDCARD}.${permission.every}`
+                  : `${permission.type}.${permission.name}`;
         throw AccountError.of(
             "PERMISSION_SCOPE_REQUIRED",
             `scope of token permission '${named}' is required`,
@@ -254,7 +259,7 @@ async function requireIssuable(context: MethodCallOf<typeof client, "issue">): P
 
     // require each listed permission declared by the served objects
     const listed = issued.permissions.flatMap(({ permission }) =>
-        permission === WILDCARD ? [] : [permission],
+        permission === WILDCARD || "every" in permission ? [] : [permission],
     );
     for (const permission of listed) {
         const served = context.objects.filter(
