@@ -2,7 +2,7 @@ import type { Clock } from "@destack/environment";
 import type { JsonValue } from "@destack/schema";
 import { computeAccessibleName, getRole, isDisabled, isInaccessible } from "dom-accessibility-api";
 import { OBSERVE } from "solid-js";
-import { attribution, type ChangeRecord } from "solid-js/attribution";
+import { ScopeProfiler, SOURCE_LENGTH } from "./profiler.ts";
 import type { Locator } from "../locator.ts";
 import { OBSERVED_STATES, type Observation } from "../observation.ts";
 
@@ -37,15 +37,6 @@ const TEXT_LENGTH = 80;
 /** The components around a node a diagnostic shows, the nearest ones, enough to find its part. */
 const PLACE_DEPTH = 4;
 
-/** The characters of a node's code a diagnostic shows, enough to find it in the source. */
-const SOURCE_LENGTH = 400;
-
-/** The latest runs a screen tells apart, many times the runs of one flush. */
-const RUNS = 2000;
-
-/** The latest re-runs or abandoned flights of a node a screen times, past any rate diagnostic. */
-const NODE_RUNS = 1000;
-
 /** The elements a person types in or presses, besides hidden ones. */
 const CONTROLS =
     'input:not([type="hidden"]), select, textarea, button, [role="combobox"], [role="button"]';
@@ -68,6 +59,12 @@ const LOADING = '[data-slot="loading"]';
 /** The code of Solid's diagnostic about many hot scopes, which names no node. */
 const FANOUT = "HOT_SCOPE_FANOUT";
 
+/** The window of real time a hot scope diagnostic counts runs in, Solid's hot scope window. */
+const HOT_WINDOW = 1000;
+
+/** The scopes a hot scope diagnostic lists, the busiest, enough to see what drives it. */
+const HOT_SCOPES = 6;
+
 /** How often a waiting step looks for its target again, one frame at 60 Hz. */
 export const FRAME_INTERVAL = 16;
 
@@ -83,6 +80,8 @@ interface ScreenDiagnostic {
     readonly writes: readonly string[];
     /** Where the node sits: the nearest components around it, and its source line where known. */
     readonly place: string;
+    /** The scopes that ran most when it fired, each with what drives it. */
+    readonly scopes: readonly string[];
 }
 
 /** The count and window of a rate diagnostic, as Solid reports them. */
@@ -100,15 +99,9 @@ export class Screen {
     readonly #diagnostics: ScreenDiagnostic[] = [];
     /** The fanouts Solid reported with their counts, each waiting for the run that raised it. */
     readonly #fanouts: { readonly diagnostic: ScreenDiagnostic; readonly share: RateData }[] = [];
-    /** The compute functions of the latest runs, by their sequence number. */
-    readonly #runs = new Map<number, { readonly toString: () => string } | undefined>();
-    /** The writes that caused each node's latest re-run, by node. */
-    readonly #causes = new WeakMap<object, readonly ChangeRecord[]>();
-    /** The real times of each node's latest re-runs, by node. */
-    readonly #reruns = new WeakMap<object, number[]>();
-    /** The real times of each node's latest abandoned flights, by node. */
-    readonly #abandons = new WeakMap<object, number[]>();
-    /** The ends of the screen's attribution hold and its subscriptions. */
+    /** The profiler of the page's scopes. */
+    readonly #profiler = new ScopeProfiler();
+    /** The ends of the screen's subscriptions. */
     readonly #ends: (() => void)[];
 
     /** Create a screen of an element, its page settling by a wait. */
@@ -118,32 +111,11 @@ export class Screen {
         this.#idle = idle;
         this.#clock = clock;
 
-        // record the page's re-runs, warning of the graph's shape, its timing varying by machine
-        const hold = attribution.enable({
-            log: false,
-            hotTime: false,
-            waterfalls: false,
-            holds: false,
-            longHolds: false,
-            wastedRecompute: false,
-        });
-
-        // record each node's re-runs
-        const reruns = OBSERVE?.records.subscribe("rerun", (event, node) => {
-            // store its causes and its real time
-            this.#causes.set(node, event.causes);
-            recordTime(this.#reruns, node);
-
-            // store its compute function lazily by run, forgetting the oldest
-            const compute: unknown = Reflect.get(node, "_fn");
-            this.#runs.set(event.run, typeof compute === "function" ? compute : undefined);
-            if (this.#runs.size > RUNS) {
-                this.#runs.delete(this.#runs.keys().next().value ?? event.run);
-            }
-
-            // place the fanouts its run raised at its code and writes
+        // place the fanouts a run raised at its code and writes
+        const reruns = OBSERVE?.records.subscribe("rerun", (_event, node) => {
             if (this.#fanouts.length > 0) {
                 // keep those whose scope ran its share of runs within the window on the real clock
+                const compute: unknown = Reflect.get(node, "_fn");
                 const source = typeof compute === "function" ? compute.toString() : undefined;
                 const fanouts = this.#fanouts
                     .splice(0)
@@ -152,16 +124,10 @@ export class Screen {
                     ...fanouts.map(({ diagnostic }) => ({
                         ...diagnostic,
                         source,
-                        writes: this.#writes(node),
+                        writes: this.#profiler.writes(node),
+                        scopes: this.#profiler.hot(0, HOT_WINDOW).slice(0, HOT_SCOPES),
                     })),
                 );
-            }
-        });
-
-        // store the real time of each abandoned flight
-        const flights = OBSERVE?.records.subscribe("flight", (event, node) => {
-            if (event.outcome === "abandoned") {
-                recordTime(this.#abandons, node);
             }
         });
 
@@ -180,6 +146,7 @@ export class Screen {
                 message: event.message.split(" — ")[0] ?? event.message,
                 source: typeof compute === "function" ? compute.toString() : undefined,
                 writes: [],
+                scopes: [],
                 place: [
                     ...(event.ownerPath ?? [])
                         .filter((name) => name.startsWith("<"))
@@ -195,40 +162,22 @@ export class Screen {
             // store any other once its node's run ends, as Solid tells the causes of a run after its diagnostics
             else {
                 queueMicrotask(() =>
-                    this.#diagnostics.push({ ...diagnostic, writes: this.#writes(subject) }),
+                    this.#diagnostics.push({
+                        ...diagnostic,
+                        writes: this.#profiler.writes(subject),
+                    }),
                 );
             }
         });
 
-        // end the hold and the subscriptions with the screen
-        this.#ends = [hold, reruns, flights, diagnostics].filter((end) => end !== undefined);
+        // end the subscriptions with the screen
+        this.#ends = [reruns, diagnostics].filter((end) => end !== undefined);
     }
 
-    /** End the screen's attribution hold and its subscriptions. */
+    /** End the screen's recording and its subscriptions. */
     [Symbol.dispose](): void {
         this.#ends.splice(0).forEach((end) => end());
-    }
-
-    /** List the writes that caused a node's latest run, each with its writer. */
-    #writes(subject: object | undefined): string[] {
-        return (subject === undefined ? [] : (this.#causes.get(subject) ?? []))
-            .flatMap((change) => [change, ...rootsOf(change).filter((root) => root !== change)])
-            .map(({ name, origin }) => {
-                // stringify the originating effect lazily only when reporting a diagnostic
-                const compute = origin?.run === undefined ? undefined : this.#runs.get(origin.run);
-                const effect = compute === undefined ? undefined : compute.toString();
-
-                // name the effect that wrote it, else the kind of writer
-                if (effect !== undefined) {
-                    return `${name} by ${effect.slice(0, SOURCE_LENGTH)}`;
-                } else if (origin !== undefined) {
-                    const writer = [origin.kind, origin.name, origin.target];
-
-                    return `${name} by ${writer.filter((each) => each !== undefined).join(" ")}`;
-                }
-
-                return name;
-            });
+        this.#profiler[Symbol.dispose]();
     }
 
     /** Report whether a diagnostic has no rate, or its events fall in its window of real time. */
@@ -244,8 +193,11 @@ export class Screen {
         }
 
         // time its last runs or abandoned flights on the real clock
-        const recorded = typeof runs === "number" ? this.#reruns : this.#abandons;
-        const times = (recorded.get(subject) ?? []).slice(-count);
+        const recorded =
+            typeof runs === "number"
+                ? this.#profiler.times(subject)
+                : this.#profiler.abandons(subject);
+        const times = recorded.slice(-count);
         const first = times[0];
         const last = times.at(-1);
 
@@ -359,8 +311,8 @@ export class Screen {
             ...this.#diagnostics,
             ...this.#fanouts.map(({ diagnostic }) => diagnostic),
         ].map(
-            ({ code, message, source, writes, place }) =>
-                `${code} (${message}) in ${source?.slice(0, SOURCE_LENGTH) ?? "an unnamed node"}, written by ${writes.join(", ")}, at ${place}`,
+            ({ code, message, source, writes, place, scopes }) =>
+                `${code} (${message}) in ${source?.slice(0, SOURCE_LENGTH) ?? "an unnamed node"}, via ${writes.join(", ")}, at ${place}${scopes.length === 0 ? "" : `, scopes ${scopes.join("; ")}`}`,
         );
 
         return [...unreachable, ...raw, ...found];
@@ -764,30 +716,6 @@ function isModal(dialog: Element): boolean {
     const isMatched = typeof CSS !== "undefined" && CSS.supports("selector(:modal)");
 
     return isMatched && dialog.matches(":modal");
-}
-
-/** Append the real time now to a node's latest times in place, forgetting the oldest. */
-function recordTime(timesByNode: WeakMap<object, number[]>, node: object): void {
-    // append in place and cap to the latest window
-    let times = timesByNode.get(node);
-    if (times === undefined) {
-        times = [];
-        timesByNode.set(node, times);
-    }
-    times.push(now());
-    if (times.length > NODE_RUNS) {
-        times.shift();
-    }
-}
-
-/** Read the real time in milliseconds, which the browser stamps events with past a faked clock. */
-function now(): number {
-    return new Event("time").timeStamp;
-}
-
-/** Walk a change down to the writes that caused it. */
-function rootsOf(change: ChangeRecord): ChangeRecord[] {
-    return change.causes === undefined ? [change] : change.causes.flatMap(rootsOf);
 }
 
 /** Read a fanout's runs as one scope's share of them, in the same window. */

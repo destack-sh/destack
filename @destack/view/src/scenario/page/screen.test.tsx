@@ -104,7 +104,7 @@ test("place a fanout at the run that raised it", () => {
     const codes = warned.mock.calls.map(([text]) => String(text).split(" ")[0]);
     expect({ faults: screen.faults(), codes }).toEqual({
         faults: [
-            "HOT_SCOPE_FANOUT ([HOT_SCOPE_FANOUT] 5 scopes have gone hot (600 re-runs) within 1000ms, all driven by count) in () => count(), written by count by external, at ",
+            "HOT_SCOPE_FANOUT ([HOT_SCOPE_FANOUT] 5 scopes have gone hot (600 re-runs) within 1000ms, all driven by count) in () => count(), via count from 119 to 120 by external, at , scopes 120 runs of effect, reading count via count from 119 to 120 by external; 120 runs of effect, reading count via count from 119 to 120 by external; 120 runs of effect, reading count via count from 119 to 120 by external; 120 runs of effect, reading count via count from 119 to 120 by external; 120 runs of effect, reading count via count from 119 to 120 by external",
         ],
         codes: ["[HOT_SCOPE_RERUNS]", "[HOT_SCOPE_FANOUT]"],
     });
