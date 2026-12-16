@@ -12,7 +12,7 @@ export const displayGroup = defineSettingGroup({
 export const accessibilityGroup = defineSettingGroup({
     name: "accessibility",
     title: t.context("title")`Accessibility`,
-    icon: "accessibility",
+    icon: "person-wheelchair-mobility",
 });
 
 /** The settings of how views lay out. */
