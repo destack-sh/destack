@@ -104,6 +104,11 @@ function showBoard(options: {
             },
         }),
         consents,
+        consent: async () => {
+            consents.dispatchEvent(new Event(CONSENT_EVENT));
+
+            return true;
+        },
         connect: unreached,
         host: null,
         attach: null,

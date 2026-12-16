@@ -1,5 +1,6 @@
 import { type Accessor, createContext, useContext } from "solid-js";
 import type { BrowserEnvironment } from "@destack/environment/browser";
+import type { Failure } from "@destack/error";
 import type { TelemetryScope } from "@destack/telemetry";
 import type {
     ClientOptions,
@@ -41,6 +42,8 @@ export interface ViewMount {
     readonly origin: (path: string) => Endpoint;
     /** The consents the page's person gives, each a `consent` event. */
     readonly consents: EventTarget;
+    /** Ask the page's person to lift a refusal, returning whether they did. */
+    readonly consent: (refusal: Failure) => Promise<boolean>;
     /** Connect to a scope at the store below a path of the page's origin, as the page. */
     readonly connect: (path: string, scope: string) => ObjectConnection;
     /** The mount's lifetime, ending as the view unmounts or its render passes its deadline. */
@@ -80,6 +83,7 @@ export const ViewMount = {
             origin: requireBrowser("origin"),
             connect: requireBrowser("connect"),
             consents: new EventTarget(),
+            consent: requireBrowser("consent"),
             attach: null,
         };
     },
@@ -231,7 +235,7 @@ export function useView(): Accessor<ViewContext> {
 }
 
 /** Refuse a call of a detached mount's part that only a browser has. */
-function requireBrowser(part: string): () => never {
+export function requireBrowser(part: string): () => never {
     return () => {
         throw ViewError.of(
             "BROWSER_REQUIRED",

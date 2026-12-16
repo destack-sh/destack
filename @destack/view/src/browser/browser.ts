@@ -176,6 +176,7 @@ class BrowserMount {
             packages: mountPackages(view.packages, context.space, call),
             origin: call,
             consents: authorization.consents,
+            consent: (refusal) => authorization.request(refusal),
             connect,
             signal,
             host,
