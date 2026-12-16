@@ -245,6 +245,20 @@ test("query through the device", async () => {
     await notebooks.close();
 });
 
+test("fail a live read whose answer the party cannot read", async () => {
+    // serve a device to a party
+    const { party } = await openParty();
+
+    // search while refusing every answer's types, so reading the first answer fails
+    const refused = new TypeError("the party holds none of the types");
+    const hold = () => {
+        throw refused;
+    };
+    const found = party.hits(spaceId, hold, "Travel", { types: [notebook], limit: 5 });
+    await expect(found.ready).rejects.toBe(refused);
+    await found.close();
+});
+
 test("get an object by its whole reference through the device", async () => {
     // serve a device to a party on the tabs' channel, then create a notebook through it
     const { party, query } = await openParty();

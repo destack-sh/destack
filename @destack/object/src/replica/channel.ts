@@ -1117,6 +1117,24 @@ export class ObjectChannel implements ObjectRemote {
         open.fail(reason);
     }
 
+    /** Hand a page, value or advance to its send, abandoning the send when its handler fails. */
+    #take(
+        frame: Extract<Frame, { readonly kind: "page" | "value" | "advance" }>,
+        open: OpenSend | undefined,
+    ): void {
+        try {
+            if (frame.kind === "page") {
+                open?.page(frame.page);
+            } else if (frame.kind === "value") {
+                open?.value(frame.value);
+            } else {
+                open?.advance(frame);
+            }
+        } catch (error) {
+            this.#abandon(frame.id, error);
+        }
+    }
+
     /** Send a verb once the node serves, answering its answer until a signal aborts. */
     async #send(
         send: Send,
@@ -1236,12 +1254,8 @@ export class ObjectChannel implements ObjectRemote {
             frame.to === this.#party
         ) {
             const open = this.#open.get(frame.id);
-            if (frame.kind === "page") {
-                open?.page(frame.page);
-            } else if (frame.kind === "value") {
-                open?.value(frame.value);
-            } else if (frame.kind === "advance") {
-                open?.advance(frame);
+            if (frame.kind === "page" || frame.kind === "value" || frame.kind === "advance") {
+                this.#take(frame, open);
             } else if (frame.kind === "answer") {
                 this.#open.delete(frame.id);
                 open?.answer(frame.value);
