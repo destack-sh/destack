@@ -276,6 +276,7 @@ test("serve notes' origin by session", async () => {
     const completed = await listener.fetch(
         new Request(granting.href, { headers: { cookie: firstCookie(asking) } }),
     );
+    const state = granting.searchParams.get("state");
 
     // load Home's page as the owner
     const cookie = firstCookie(completed);
@@ -367,13 +368,58 @@ test("serve notes' origin by session", async () => {
             303,
             "/",
             [
-                "destack-sign-in=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0",
-                "destack-sign-in.1=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0",
+                `destack-sign-in-${state}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`,
+                `destack-sign-in-${state}.1=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`,
             ],
         ],
         page: [200, "start"],
     });
 });
+test("complete two sign-ins one origin starts at once", async () => {
+    // start two sign-ins at Home's origin, as two frames of one page do
+    const opened = await openHome();
+    const { computer } = opened;
+    const listener = computer.computer;
+    const start = await originOf(opened, HOME_INSTALLATION);
+    const started = [
+        await listener.fetch(new Request(`${start}/`, { headers: DOCUMENT })),
+        await listener.fetch(new Request(`${start}/`, { headers: DOCUMENT })),
+    ];
+
+    // keep each attempt's cookie by its name, as the browser does
+    const jar = new Map(
+        started.map((response) => {
+            const cookie = firstCookie(response);
+
+            return [nth(cookie.split("="), 0), cookie];
+        }),
+    );
+    const cookie = [...jar.values()].join("; ");
+
+    // return from the issuer for both attempts
+    const returned = await Promise.all(
+        started.map(async (response) => {
+            const back = await computer.world.universe.approve(
+                header(response, "location"),
+                computer.world.owner,
+            );
+
+            return await listener.fetch(new Request(back, { headers: { cookie } }));
+        }),
+    );
+
+    // go on to Home's own grant for both, neither losing its attempt to the other
+    expect(
+        returned.map((response) => [
+            response.status,
+            new URL(header(response, "location")).pathname,
+        ]),
+    ).toEqual([
+        [302, "/oauth/oauth2/authorize"],
+        [302, "/oauth/oauth2/authorize"],
+    ]);
+});
+
 test("retain sessions across restarts", async () => {
     // open the start page, then restart the computer serving the home
     const home = await openHome();
