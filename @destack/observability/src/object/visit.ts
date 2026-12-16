@@ -27,7 +27,7 @@ export const visit = defineObject(
     {
         name: "visit",
         plural: "visits",
-        title: t`${plural(argument("count"), { one: "Visit", other: "Visits" })}`,
+        title: t`${plural(argument("count"), { one: "visit", other: "visits" })}`,
         scope: space,
         storage: {
             kind: "events",

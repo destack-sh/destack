@@ -148,7 +148,7 @@ export const issue = defineObject(
     {
         name: "issue",
         plural: "issues",
-        title: t`${plural(argument("count"), { one: "Issue", other: "Issues" })}`,
+        title: t`${plural(argument("count"), { one: "issue", other: "issues" })}`,
         scope: space,
         fields: {
             /** The installation whose exceptions it groups. */

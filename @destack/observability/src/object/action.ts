@@ -19,7 +19,7 @@ export const action = defineObject(
     {
         name: "action",
         plural: "actions",
-        title: t`${plural(argument("count"), { one: "Action", other: "Actions" })}`,
+        title: t`${plural(argument("count"), { one: "action", other: "actions" })}`,
         scope: space,
         storage: {
             kind: "events",

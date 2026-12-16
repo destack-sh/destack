@@ -78,7 +78,7 @@ export const alert = defineObject(
     {
         name: "alert",
         plural: "alerts",
-        title: t`${plural(argument("count"), { one: "Alert", other: "Alerts" })}`,
+        title: t`${plural(argument("count"), { one: "alert", other: "alerts" })}`,
         scope: space,
         fields: {
             /** The rule that raised it. */

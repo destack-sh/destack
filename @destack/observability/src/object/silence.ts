@@ -33,7 +33,7 @@ export const silence = defineObject(
     {
         name: "silence",
         plural: "silences",
-        title: t`${plural(argument("count"), { one: "Silence", other: "Silences" })}`,
+        title: t`${plural(argument("count"), { one: "silence", other: "silences" })}`,
         scope: space,
         fields: {
             /** The rule whose alerts it silences, every rule's when absent. */
