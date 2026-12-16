@@ -6,6 +6,7 @@ import {
     objectView,
     presentable,
     property,
+    revision,
     searchable,
     template,
     templated,
@@ -48,7 +49,7 @@ export const note = defineObject(
 export const wiki = defineView({
     name: "wiki",
     title: t.context("title")`Wiki`,
-    objects: [note, term, template, objectView, property],
+    objects: [note, term, template, objectView, property, revision],
     component: () => import("./root.tsx"),
     screens: [defineScreen("/terms", { collection: term, component: () => import("./terms.tsx") })],
 });
