@@ -57,6 +57,9 @@ type Shown =
           readonly head: PageHead;
       };
 
+/** Why an element opens its view: first, at a new revision or trust, at a consent, or on a retry. */
+type FrameLoad = "start" | "revision" | "trust" | "consent" | "retry";
+
 /** An installation's view as an element opens it. */
 export interface FrameElementProperties {
     /** The address of the view to open, or the location of a view the page already serves. */
@@ -205,7 +208,7 @@ export function FrameElement(properties: FrameElementProperties): JSX.Element {
                             properties.panel === undefined || ViewState.of(refused) !== "ungranted"
                         }
                     >
-                        <ViewErrored failure={refused} retry={opened.load} />
+                        <ViewErrored failure={refused} retry={() => opened.load("retry")} />
                     </Show>
                 </div>
             )}
@@ -221,7 +224,7 @@ function useView(
 ): {
     readonly shown: Accessor<Shown | undefined>;
     readonly failure: Accessor<Failure | undefined>;
-    readonly load: () => void;
+    readonly load: (reason: FrameLoad) => void;
 } {
     // open the view
     const mount = useMount();
@@ -230,16 +233,26 @@ function useView(
     const [shown, setShown] = createSignal<Shown>();
     const failure = () => frame.failure() ?? undefined;
     let loading = new AbortController();
-    const load = () => {
+    const load = (reason: FrameLoad) => {
         // end the last load and clear the failure
         loading.abort();
         frame.clearFailure();
         loading = new AbortController();
         const loadSignal = AbortSignal.any([signal, loading.signal]);
 
-        // show the view, else its refusal
+        // log the load and its reason
         const address = untrack(() => properties.address);
         const trust = untrack(() => properties.trust);
+        log.info("destack.frame.loading", {
+            "destack.frame.title": untrack(() => properties.title),
+            "destack.frame.category": untrack(() => properties.category),
+            "destack.frame.panel": untrack(() => properties.panel) ?? "",
+            "destack.frame.reason": reason,
+            "destack.frame.revision": untrack(() => properties.revision) ?? "",
+            "destack.frame.trust": trust,
+        });
+
+        // show the view, else its refusal
         const opening: Promise<Shown> =
             address instanceof URL
                 ? Promise.resolve({ kind: "frame", location: address.href })
@@ -269,15 +282,34 @@ function useView(
         );
     };
 
-    // open it again only when revision or trust actually changes
-    createEffect(() => `${properties.revision ?? ""}\0${properties.trust ?? ""}`, load);
+    // open it first, then again only when revision or trust actually changes
+    let last: { readonly revision: string | undefined; readonly trust: string } | undefined;
+    createEffect(
+        () => ({ revision: properties.revision, trust: properties.trust }),
+        (next) => {
+            // open it the first time
+            const previous = last;
+            last = next;
+            if (previous === undefined) {
+                load("start");
+            }
+            // open it at another trust
+            else if (next.trust !== previous.trust) {
+                load("trust");
+            }
+            // open it at another revision
+            else if (next.revision !== previous.revision) {
+                load("revision");
+            }
+        },
+    );
 
     // open it again at each consent while it opens or fails
     untrack(mount).consents.addEventListener(
         CONSENT_EVENT,
         () => {
             if (untrack(shown) === undefined || untrack(failure) !== undefined) {
-                load();
+                load("consent");
             }
         },
         { signal },

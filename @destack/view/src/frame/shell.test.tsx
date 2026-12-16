@@ -408,10 +408,13 @@ test("connect a mounted app to its frame over a port, focus staying in its eleme
     frame.focus("first");
     await expect.poll(() => document.activeElement).toBe(inside);
 
-    // log the opened channel under the region's label
+    // log the opened channel as a mount under the region's label
     expect({ navigated, opened, logged: logged.mock.calls[0] }).toEqual({
         navigated: [TASK],
         opened: [{ object: NOTE, placement: BESIDE }],
-        logged: ["destack.frame.opened", { "destack.frame.title": "Tasks" }],
+        logged: [
+            "destack.frame.opened",
+            { "destack.frame.kind": "mount", "destack.frame.title": "Tasks" },
+        ],
     });
 });

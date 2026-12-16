@@ -36,6 +36,8 @@ interface Waiting {
 
 /** One side of a frame's private channel, which calls the other side and handles its calls. */
 export class FrameChannel<Side extends FrameSide> {
+    /** The signal that closes the channel. */
+    readonly signal: AbortSignal;
     /** The port to the other side. */
     readonly #port: MessagePort;
     /** The handlers of the other side's calls, by method. */
@@ -47,7 +49,8 @@ export class FrameChannel<Side extends FrameSide> {
 
     /** Open a side of a channel on its port until the signal aborts. */
     constructor(port: MessagePort, handlers: FrameHandlers<Side>, signal: AbortSignal) {
-        // take each handler by its method's name, which its parameters' schema matches
+        // take the signal, the port and each handler by its method's name
+        this.signal = signal;
         this.#port = port;
         // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- each handler takes its method's parsed parameters
         this.#handlers = handlers as Readonly<Record<string, (parameters: unknown) => unknown>>;
