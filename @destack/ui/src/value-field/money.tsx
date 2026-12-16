@@ -10,6 +10,7 @@ import {
     ComboboxEmpty,
     ComboboxInput,
     ComboboxItem,
+    ComboboxItems,
 } from "../combobox/index.ts";
 import { ValueSet, valueStyles } from "./group.tsx";
 import type { InputProperties } from "./input.tsx";
@@ -81,15 +82,21 @@ export function MoneyInput(properties: InputProperties<Money>): JSX.Element {
                     disabled={properties.disabled}
                     xstyle={styles.currency}
                 />
-                <ComboboxContent items={currencies()} itemValue={(code) => code} itemText={titleOf}>
+                <ComboboxContent>
                     <ComboboxEmpty>
                         {locale().render(t.context("title")`No results.`)}
                     </ComboboxEmpty>
-                    {(code) => (
-                        <ComboboxItem value={code} textValue={titleOf(code)}>
-                            {titleOf(code)}
-                        </ComboboxItem>
-                    )}
+                    <ComboboxItems
+                        items={currencies()}
+                        itemValue={(code) => code}
+                        itemText={titleOf}
+                    >
+                        {(code) => (
+                            <ComboboxItem value={code} textValue={titleOf(code)}>
+                                {titleOf(code)}
+                            </ComboboxItem>
+                        )}
+                    </ComboboxItems>
                 </ComboboxContent>
             </Combobox>
         </ValueSet>
