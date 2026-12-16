@@ -19,7 +19,7 @@ import { DatabaseDriver } from "./driver.ts";
 import { TransactionSpans } from "./spans.ts";
 import type { ColumnCipher } from "./encryption.ts";
 import type { Session } from "./session.ts";
-import { type Insert, type Table, TABLE } from "../table/table.ts";
+import { type Insert, Table, TABLE } from "../table/table.ts";
 import { SelectBuilder } from "../query/select.ts";
 import { MutationQuery } from "../query/mutation.ts";
 import {
@@ -1255,7 +1255,7 @@ export class DatabaseConnectionState {
         this.#cascades = listCascades(declared, this.#dialect);
         this.#dependent = new Set(
             declared
-                .filter((table) => table[TABLE].dependents.length > 0)
+                .filter((table) => Table.dependents(table, declared).length > 0)
                 .map((table) => table[TABLE].sqlName),
         );
         this.#fullText = new Map(
@@ -1413,7 +1413,7 @@ function listCascades(
 ): ReadonlyMap<WriteOperation, ReadonlyMap<string, readonly string[]>> {
     // link each operation's write of a table to the writes its triggers and referential actions make
     const links = new Map<string, CascadeLink[]>();
-    for (const link of tables.flatMap((table) => cascadeLinks(table, dialect))) {
+    for (const link of tables.flatMap((table) => cascadeLinks(table, tables, dialect))) {
         for (const operation of link.operations) {
             const from = `${operation} ${link.written}`;
             links.set(from, [...(links.get(from) ?? []), link]);
@@ -1442,10 +1442,10 @@ function listCascades(
 }
 
 /** List a table's links from a write of one table to the write it makes in another. */
-function cascadeLinks(table: Table, dialect: Dialect): CascadeLink[] {
+function cascadeLinks(table: Table, tables: readonly Table[], dialect: Dialect): CascadeLink[] {
     // delete the dependents a deletion deletes
     const definition = table[TABLE];
-    const dependents = definition.dependents
+    const dependents = Table.dependents(table, tables)
         .filter((dependent) => dependent.onDelete === "cascade")
         .map((dependent): CascadeLink => ({
             written: definition.sqlName,

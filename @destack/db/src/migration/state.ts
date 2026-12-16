@@ -1,7 +1,7 @@
 import { canonicalize, JsonValue, present, schema, Version } from "@destack/schema";
 import { Expression } from "../expression/expression.ts";
 import { PackageVersion, type PackageId } from "@destack/package";
-import { TABLE, type Table } from "../table/table.ts";
+import { TABLE, Table } from "../table/table.ts";
 import type { Dialect } from "../dialect/dialect.ts";
 import type { DatabaseConnection } from "../database/connection.ts";
 import {
@@ -860,7 +860,7 @@ function describeDependents(
 ): DependentDescription[] {
     // take a replicated table's dependents this database has, its declarer cascading the others
     const definition = table[TABLE];
-    const kept = definition.dependents.filter(
+    const kept = Table.dependents(table, tables).filter(
         (dependent) => !isReplicated || tables.has(dependent.from()),
     );
 

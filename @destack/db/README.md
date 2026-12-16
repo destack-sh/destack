@@ -88,6 +88,10 @@ export interface TableOptions {
     readonly convert?: Readonly<Record<number, RowConversion<Columns>>>;
     /** The rows of other tables referencing this table's rows. */
     readonly dependents?: readonly Dependent[];
+    /** The table's tags. */
+    readonly tags?: TableTags;
+    /** The tags of the tables its rows depend on. */
+    readonly parents?: readonly Parent[];
     /** The predefined rows every database has, identical everywhere and never written. */
     readonly predefined?: readonly PredefinedRow<Columns>[];
     /** The text properties a full-text index covers, in a logged table. */

@@ -129,12 +129,36 @@ export class Table<
             moved: {},
             convert: {},
             dependents: [],
+            tags: undefined,
+            parents: [],
             predefined: [],
             fullText: undefined,
             globalIndexes: () => [],
         });
 
         return Object.assign(table, columns);
+    }
+
+    /** List a table's dependents among some tables, its tagged children included. */
+    static dependents(table: Table, tables: Iterable<Table>): Dependent[] {
+        // add the tagged children
+        const { tags, dependents } = table[TABLE];
+        if (tags === undefined) {
+            return [...dependents];
+        }
+        const listed = new Set(dependents.map((dependent) => dependent.from()));
+        const parented = [...tables].flatMap((child) =>
+            (listed.has(child) ? [] : child[TABLE].parents)
+                .filter((parent) => tags.names.includes(parent.tag))
+                .map((parent) => ({
+                    from: () => child,
+                    key: parent.key,
+                    where: tags.where,
+                    onDelete: parent.onDelete,
+                })),
+        );
+
+        return [...dependents, ...parented];
     }
 
     /** Add to tables those their dependents cascade into. */
@@ -213,6 +237,8 @@ export class Table<
                 moved: {},
                 convert: {},
                 dependents: [],
+                tags: undefined,
+                parents: [],
                 predefined: [],
                 globalIndexes: () => state.globalIndexes ?? [],
                 fullText:
@@ -398,6 +424,10 @@ export class TableDefinition<
     readonly convert: Readonly<Record<number, RowConversion>>;
     /** The rows of other tables referencing this table's rows. */
     readonly dependents: readonly Dependent[];
+    /** The table's tags, absent for none. */
+    readonly tags: TableTags | undefined;
+    /** The tags of the tables its rows depend on. */
+    readonly parents: readonly Parent[];
     /** The predefined rows every database has, identical everywhere, each in its columns. */
     readonly predefined: readonly Row[];
     /** The table's full-text index, absent for a table nothing searches. */
@@ -475,6 +505,8 @@ export class TableDefinition<
         this.moved = declaration.moved;
         this.convert = declaration.convert;
         this.dependents = declaration.dependents;
+        this.tags = declaration.tags;
+        this.parents = declaration.parents;
         this.fullText = declaration.fullText;
         this.composites = declaration.composites;
         this.#compositeEntries = Object.entries(declaration.composites);
@@ -505,6 +537,8 @@ export class TableDefinition<
                 moved: this.moved,
                 convert,
                 dependents: this.dependents,
+                tags: this.tags,
+                parents: this.parents,
                 predefined: this.predefined,
                 fullText: this.fullText,
                 globalIndexes: this.#globalIndexes,
@@ -1221,6 +1255,10 @@ interface TableDeclaration {
     readonly convert: Readonly<Record<number, RowConversion>>;
     /** The rows of other tables referencing this table's rows. */
     readonly dependents: readonly Dependent[];
+    /** The table's tags, absent for none. */
+    readonly tags: TableTags | undefined;
+    /** The tags of the tables its rows depend on. */
+    readonly parents: readonly Parent[];
     /** The predefined rows every database has, identical everywhere. */
     readonly predefined: readonly Row[];
     /** The table's full-text index, absent for a table nothing searches. */
@@ -1254,6 +1292,24 @@ export interface Dependent {
     /** The values of the dependent rows, such as the referenced type. */
     readonly where?: Readonly<Record<string, Scalar>>;
     /** Cascade or restrict the deletion. */
+    readonly onDelete: "cascade" | "restrict";
+}
+
+/** A table's tags and the values its children store. */
+export interface TableTags {
+    /** The tag names, such as its object type's traits. */
+    readonly names: readonly string[];
+    /** The values its children store, such as its object type. */
+    readonly where: Readonly<Record<string, Scalar>>;
+}
+
+/** A tag of the tables a table's rows depend on. */
+export interface Parent {
+    /** The tag. */
+    readonly tag: string;
+    /** The property referencing the parent's rows. */
+    readonly key: string;
+    /** Cascade or restrict the parent's deletion. */
     readonly onDelete: "cascade" | "restrict";
 }
 
@@ -1297,6 +1353,10 @@ export interface TableOptions<
     readonly convert?: Readonly<Record<number, RowConversion<Columns>>>;
     /** The rows of other tables referencing this table's rows. */
     readonly dependents?: readonly Dependent[];
+    /** The table's tags. */
+    readonly tags?: TableTags;
+    /** The tags of the tables its rows depend on. */
+    readonly parents?: readonly Parent[];
     /** The predefined rows every database has, identical everywhere and never written. */
     readonly predefined?: readonly PredefinedRow<Columns>[];
     /** The text properties a full-text index covers, in a logged table. */
@@ -1553,6 +1613,8 @@ export function defineTable<
             moved: options.moved ?? {},
             convert: options.convert ?? {},
             dependents: options.dependents ?? [],
+            tags: options.tags,
+            parents: options.parents ?? [],
             predefined: options.predefined ?? [],
             fullText: fullTextOf(name, sqlName, columns, options),
             composites: options.composites ?? {},
@@ -1596,6 +1658,8 @@ export function alias<Definition extends Table, Name extends string>(
             moved: source[TABLE].moved,
             convert: source[TABLE].convert,
             dependents: source[TABLE].dependents,
+            tags: source[TABLE].tags,
+            parents: source[TABLE].parents,
             predefined: source[TABLE].predefined,
             fullText: source[TABLE].fullText,
             globalIndexes: () => source[TABLE].globalIndexes,
