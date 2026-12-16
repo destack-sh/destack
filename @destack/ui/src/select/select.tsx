@@ -92,7 +92,7 @@ const styles = style.create({
         alignItems: "center",
         justifyContent: "space-between",
         gap: space.rowGap,
-        minHeight: size[2],
+        minHeight: size.row,
         paddingBlock: space.rowBlock,
         paddingInline: space.rowInset,
         borderRadius: radius[2],
@@ -330,7 +330,7 @@ export function SelectItem(
         "option",
         "select-item",
         properties,
-        [state.disabled, styles.item, transition.hover],
+        [text.chrome, state.disabled, styles.item, transition.hover],
         {
             ref: (created: HTMLOptionElement) => {
                 option = created;

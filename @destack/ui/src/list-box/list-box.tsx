@@ -63,7 +63,7 @@ const styles = style.create({
         display: "flex",
         alignItems: "center",
         gap: space.rowGap,
-        minHeight: size[2],
+        minHeight: size.row,
         paddingBlock: space.rowBlock,
         paddingInline: space.rowInset,
         borderRadius: radius[2],

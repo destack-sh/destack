@@ -513,7 +513,7 @@ export function ComboboxContent(properties: ComboboxContentProperties): JSX.Elem
                     combobox.setContent(element);
                 }}
                 xstyle={[
-                    text.sm,
+                    text.chrome,
                     surface.overlay,
                     styles.content,
                     Position.beside("bottom", "start"),
