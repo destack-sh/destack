@@ -8,7 +8,7 @@ export const favorite = defineObject(
     {
         name: "favorite",
         plural: "favorites",
-        title: t`${plural(argument("count"), { one: "Favorite", other: "Favorites" })}`,
+        title: t`${plural(argument("count"), { one: "favorite", other: "favorites" })}`,
         scope: space,
         fields: {
             /** The principal. */

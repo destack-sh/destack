@@ -16,7 +16,7 @@ export const presence = defineObject(
     {
         name: "presence",
         plural: "presences",
-        title: t`${plural(argument("count"), { one: "Presence", other: "Presences" })}`,
+        title: t`${plural(argument("count"), { one: "presence", other: "presences" })}`,
         scope: space,
         storage: "ephemeral",
         fields: {
