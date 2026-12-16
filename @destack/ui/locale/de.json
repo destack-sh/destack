@@ -8859,6 +8859,12 @@
             "locations": ["src/marker/marker.scenario.tsx"],
             "translation": "Was ein Assistent für eine Antwort tat, der letzte Schritt läuft noch."
         },
+        "8hczsg7188bf": {
+            "source": "Set",
+            "context": "action",
+            "locations": ["src/object-properties/object-properties.tsx"],
+            "translation": "Festlegen"
+        },
         "8nbnsxd5mebv": {
             "source": "Play",
             "context": "action",

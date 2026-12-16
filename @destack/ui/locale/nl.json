@@ -8859,6 +8859,12 @@
             "locations": ["src/marker/marker.scenario.tsx"],
             "translation": "Wat een assistent deed voor een antwoord, de laatste stap nog bezig."
         },
+        "8hczsg7188bf": {
+            "source": "Set",
+            "context": "action",
+            "locations": ["src/object-properties/object-properties.tsx"],
+            "translation": "Instellen"
+        },
         "8nbnsxd5mebv": {
             "source": "Play",
             "context": "action",

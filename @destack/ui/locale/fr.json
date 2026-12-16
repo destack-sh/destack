@@ -8859,6 +8859,12 @@
             "locations": ["src/marker/marker.scenario.tsx"],
             "translation": "Ce qu'un assistant a fait pour une réponse, la dernière étape en cours."
         },
+        "8hczsg7188bf": {
+            "source": "Set",
+            "context": "action",
+            "locations": ["src/object-properties/object-properties.tsx"],
+            "translation": "Définir"
+        },
         "8nbnsxd5mebv": {
             "source": "Play",
             "context": "action",

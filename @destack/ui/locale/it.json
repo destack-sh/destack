@@ -8859,6 +8859,12 @@
             "locations": ["src/marker/marker.scenario.tsx"],
             "translation": "Ciò che un assistente ha fatto per una risposta, con l'ultimo passo in corso."
         },
+        "8hczsg7188bf": {
+            "source": "Set",
+            "context": "action",
+            "locations": ["src/object-properties/object-properties.tsx"],
+            "translation": "Imposta"
+        },
         "8nbnsxd5mebv": {
             "source": "Play",
             "context": "action",
