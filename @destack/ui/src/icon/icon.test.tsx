@@ -14,12 +14,12 @@ const nut: IconDrawing = {
 
 /** Wrap an icon body in the SVG element an icon renders, with its style's classes. */
 function svg(attributes: string, body: string): string {
-    return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" ${attributes} data-slot="icon" class="x2lah0s xl058ic x1rh74zt">${body}</svg>`;
+    return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" ${attributes} data-slot="icon" class="x2lah0s xl058ic x14o7qlr">${body}</svg>`;
 }
 
 /** Wrap an icon body in the SVG element a sized icon renders, its size as its font size. */
 function sized(size: string, body: string): string {
-    return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" width="1em" height="1em" aria-hidden="true" data-slot="icon" class="x2lah0s x1rh74zt xdmh292" style="--x-fontSize: ${size};">${body}</svg>`;
+    return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" width="1em" height="1em" aria-hidden="true" data-slot="icon" class="x2lah0s x14o7qlr xdmh292" style="--x-fontSize: ${size};">${body}</svg>`;
 }
 
 /** Close each shape element the way the DOM serialises it. */
