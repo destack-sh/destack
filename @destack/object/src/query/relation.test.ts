@@ -198,7 +198,7 @@ test("relate the platform's types and an attaching type", () => {
           "target:destack__object__proof": "one destack__object__proof {"kind":"key","column":"id","parent":"targetId"} null",
           "target:destack__object__property": "one destack__object__property {"kind":"key","column":"id","parent":"targetId"} null",
           "target:destack__object__revision": "one destack__object__revision {"kind":"key","column":"id","parent":"targetId"} null",
-          "target:destack__object__tag": "one destack__object__tag {"kind":"key","column":"id","parent":"targetId"} null",
+          "target:destack__object__tag": "one destack__object__tag {"kind":"key","column":"id","parent":"targetId"} {"deletedAt":{"isNull":true}}",
           "target:destack__object__tagging": "one destack__object__tagging {"kind":"key","column":"id","parent":"targetId"} null",
           "target:destack__object__template": "one destack__object__template {"kind":"key","column":"id","parent":"targetId"} null",
           "target:destack__object__term": "one destack__object__term {"kind":"key","column":"id","parent":"targetId"} null",
@@ -226,7 +226,7 @@ test("relate the platform's types and an attaching type", () => {
         },
         "destack__object__tagging": {
           "backlinks": "many destack__object__link {"kind":"key","column":"targetId","parent":"id"} {"AND":[{"target":{"packageId":"package-01a0d462-1b26-7401-be27-6258e0a32141"}},{"target":{"type":"tagging"}}]}",
-          "tag": "one destack__object__tag {"kind":"key","column":"id","parent":"tagId"} null",
+          "tag": "one destack__object__tag {"kind":"key","column":"id","parent":"tagId"} {"deletedAt":{"isNull":true}}",
         },
         "destack__object__template": {
           "backlinks": "many destack__object__link {"kind":"key","column":"targetId","parent":"id"} {"AND":[{"target":{"packageId":"package-01a0d462-1b26-7401-be27-6258e0a32141"}},{"target":{"type":"template"}}]}",
@@ -246,7 +246,7 @@ test("relate the platform's types and an attaching type", () => {
           "root:destack__object__proof": "one destack__object__proof {"kind":"key","column":"id","parent":"rootId"} null",
           "root:destack__object__property": "one destack__object__property {"kind":"key","column":"id","parent":"rootId"} null",
           "root:destack__object__revision": "one destack__object__revision {"kind":"key","column":"id","parent":"rootId"} null",
-          "root:destack__object__tag": "one destack__object__tag {"kind":"key","column":"id","parent":"rootId"} null",
+          "root:destack__object__tag": "one destack__object__tag {"kind":"key","column":"id","parent":"rootId"} {"deletedAt":{"isNull":true}}",
           "root:destack__object__tagging": "one destack__object__tagging {"kind":"key","column":"id","parent":"rootId"} null",
           "root:destack__object__template": "one destack__object__template {"kind":"key","column":"id","parent":"rootId"} null",
           "root:destack__object__term": "one destack__object__term {"kind":"key","column":"id","parent":"rootId"} null",
