@@ -34,11 +34,11 @@ export const ObjectAppearance = {
         context: ActionContext,
         localization: Localization,
     ): ObjectAppearance {
-        // read its own title, else untitled
+        // read its title
         const titled = ObjectAppearance.titled(type, row, localization);
 
         return {
-            title: titled ?? ObjectAppearance.untitled(localization),
+            title: ObjectAppearance.title(type, row, localization),
             isUntitled: titled === undefined,
             icon: ObjectAppearance.icon(type, row, localization),
             color: ObjectAppearance.color(type, row, context, localization),
@@ -152,12 +152,15 @@ export const ObjectAppearance = {
             : field.choice(ChoiceValue.parse(value), localization);
     },
 
-    /** Read an object's title, key, type and number or identifier, else untitled. */
+    /** Read an object's title, else untitled. */
     title(type: ObjectType, row: JsonObject, localization: Localization): string {
-        return (
-            ObjectAppearance.titled(type, row, localization) ??
-            ObjectAppearance.untitled(localization)
-        );
+        // read an untitled nested object as its type
+        const titled = ObjectAppearance.titled(type, row, localization);
+        if (titled === undefined && type.parent !== undefined) {
+            return localization.capitalize(localization.render(type.title));
+        }
+
+        return titled ?? ObjectAppearance.untitled(localization);
     },
 
     /** Read what an object without a title of its own reads as. */
