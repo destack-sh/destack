@@ -119,13 +119,14 @@ const styles = style.create({
         backgroundColor: color.popover,
         color: color.foreground,
     },
+    // start the icon and the words on the options' edges, past the list's inset
     search: {
         display: "flex",
         alignItems: "center",
-        gap: space[2],
+        gap: space.rowGap,
         flexShrink: 0,
         height: size[3],
-        paddingInline: space[3],
+        paddingInline: `calc(${space.popupInset} + ${space.rowInset})`,
         borderBottomStyle: "solid",
         borderBottomWidth: stroke.border,
         borderBottomColor: color.border,
