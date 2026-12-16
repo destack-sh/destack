@@ -404,6 +404,10 @@ tester.run("no-ambient-effect", rules["no-ambient-effect"], {
         },
         { code: "const now = environment.clock.now();", filename: SOURCE },
         {
+            code: "interface Tab { readonly location: string; history(): void }\nconst areas = { sessionStorage: 1, localStorage: 2 };\nconst shown = settings.sessionStorage;",
+            filename: SOURCE,
+        },
+        {
             code: 'const imports = new Bun.Transpiler({ loader: "ts" }).scanImports(text);',
             filename: SOURCE,
         },
@@ -628,12 +632,25 @@ tester.run("no-ambient-effect", rules["no-ambient-effect"], {
             ],
         },
         {
+            code: "const shown = new Window(workspace, { session: sessionStorage });",
+            filename: SOURCE,
+            errors: [
+                {
+                    messageId: "effect",
+                    data: { name: "sessionStorage", replacement: "environment.storage.session" },
+                },
+            ],
+        },
+        {
             code: 'const theme = localStorage.getItem("theme");\nconst path = window.location.pathname;\nconst lock = await navigator.locks.request("sync", work);\nconst events = new EventSource(url);',
             filename: SOURCE,
             errors: [
                 {
                     messageId: "effect",
-                    data: { name: "localStorage.getItem", replacement: "environment.storage" },
+                    data: {
+                        name: "localStorage.getItem",
+                        replacement: "environment.storage.local",
+                    },
                 },
                 {
                     messageId: "effect",

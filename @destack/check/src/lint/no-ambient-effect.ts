@@ -54,8 +54,8 @@ const PURE_CRYPTO = new Set([
 const HOSTS = new Map([
     ["process", "environment.process"],
     ["Bun", "the environment"],
-    ["localStorage", "environment.storage"],
-    ["sessionStorage", "environment.storage"],
+    ["localStorage", "environment.storage.local"],
+    ["sessionStorage", "environment.storage.session"],
     ["location", "environment.navigation.currentEntry"],
     ["history", "environment.navigation"],
 ]);
@@ -324,6 +324,29 @@ export const noAmbientEffect: Rule = {
                     !isLocal(node, object.name)
                 ) {
                     context.report({ node, messageId: "effect", data: { name, replacement } });
+                }
+            },
+            Identifier(node) {
+                // read a host global taken whole, whose receiver reads its members unseen
+                const { parent } = node;
+                const replacement = HOSTS.get(node.name);
+                const isReference = context.sourceCode
+                    .getScope(node)
+                    .references.some((reference) => reference.identifier === node);
+                if (replacement === undefined || !isReference || isLocal(node, node.name)) {
+                    return;
+                }
+
+                // report it outside member reads and patterns, which the other visitors report
+                const isMember = parent.type === "MemberExpression" && parent.object === node;
+                const isTaken =
+                    parent.type === "VariableDeclarator" && parent.id.type === "ObjectPattern";
+                if (!isMember && !isTaken) {
+                    context.report({
+                        node,
+                        messageId: "effect",
+                        data: { name: node.name, replacement },
+                    });
                 }
             },
             VariableDeclarator(node) {
