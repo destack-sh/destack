@@ -97,8 +97,8 @@ const nestedTrait: TraitBehavior<NestedDefinition> = {
         if (options.in === "any") {
             return {
                 parent: isOptional
-                    ? field.reference().local().optional().labeled(PARENT)
-                    : field.reference().local().labeled(PARENT),
+                    ? field.reference().local().optional().labeled(PARENT, "corner-left-up")
+                    : field.reference().local().labeled(PARENT, "corner-left-up"),
             };
         }
 
@@ -108,8 +108,12 @@ const nestedTrait: TraitBehavior<NestedDefinition> = {
 
         return {
             parent: isOptional
-                ? field.reference(target, action).local().optional().labeled(PARENT)
-                : field.reference(target, action).local().labeled(PARENT),
+                ? field
+                      .reference(target, action)
+                      .local()
+                      .optional()
+                      .labeled(PARENT, "corner-left-up")
+                : field.reference(target, action).local().labeled(PARENT, "corner-left-up"),
         };
     },
     columns: (options): Record<string, ColumnBuilder> =>

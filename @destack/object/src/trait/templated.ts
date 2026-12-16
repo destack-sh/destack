@@ -64,6 +64,7 @@ export const Templated = {
         return new ActionInput({
             name: "template",
             label: t.context("label")`template`,
+            icon: "layout-template",
             presence,
             type: {
                 kind: "object",
