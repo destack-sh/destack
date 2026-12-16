@@ -569,6 +569,7 @@ export class MemorySpace {
             view: view.name,
             build: MemorySpace.#build,
             base: "",
+            root: `/${view.name}`,
             universe: MemorySpace.#universe,
             catalogs: [],
             locale: profile.locale,

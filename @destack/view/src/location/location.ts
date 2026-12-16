@@ -107,17 +107,13 @@ export interface Navigate<State extends schema.Object> {
 export function useLocation<State extends schema.Object>(
     view: View<State>,
 ): [Accessor<ViewLocation<State>>, Navigate<State>] {
-    // find the view's root: a site's origin, the installation's for a main view, else the view's name
+    // find the view's root: a site's origin, the installation's for a main or home view, else the view's path
     const { navigation } = useEnvironment();
     const mount = view.render.mode === "static" ? null : useMount();
     const context = () => (mount === null ? null : mount().context);
-    const isMain = view.categories.includes("main");
-    const named = () => {
-        const mounted = context();
-
-        return mounted === null ? "" : `${mounted.base}/${mounted.view}`;
-    };
-    const root = () => (isMain ? (context()?.base ?? "") : named());
+    const isRoot = view.categories.some((category) => category === "main" || category === "home");
+    const named = () => context()?.root ?? "";
+    const root = () => (isRoot ? (context()?.base ?? "") : named());
     const below = (pathname: string): string => {
         // read the path below the view's name
         const prefix = named();
@@ -125,8 +121,8 @@ export function useLocation<State extends schema.Object>(
         if (pathname === prefix || pathname.startsWith(`${prefix}/`)) {
             return pathname.slice(prefix.length) || "/";
         }
-        // read the path of a main view without its name
-        else if (isMain && base !== undefined && pathname.startsWith(`${base}/`)) {
+        // read the path of a root view without its name
+        else if (isRoot && base !== undefined && pathname.startsWith(`${base}/`)) {
             return pathname.slice(base.length);
         }
         // refuse a path of another view

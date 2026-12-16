@@ -1,4 +1,5 @@
 import { InstallationOrigin, SpaceAddress } from "@destack/account/address";
+import { ViewAddress } from "../declare/address.ts";
 import { Caller } from "@destack/access";
 import { CompilerPool, Linker, outputsOf, Workspace } from "@destack/build";
 import { BuildBundle } from "@destack/build/bundle";
@@ -258,16 +259,19 @@ export class ScenarioServer {
         if (build instanceof Error) {
             throw build;
         }
-        const views = ViewDescription.list(build.reader.manifest);
-        const [, segment = ""] = url.pathname.split("/");
-        const isNamed = Object.hasOwn(views, segment);
-        const rest = isNamed ? url.pathname.slice(segment.length + 1) : url.pathname;
+        const views = Object.keys(ViewDescription.list(build.reader.manifest));
+        const [label = ""] = url.hostname.split(".");
+        const name = present(
+            InstallationOrigin.parse(label)?.name,
+            `the installation of '${url.hostname}'`,
+        );
+        const { view, path } = ViewAddress.read(name, views, url.pathname);
 
         // show the view's first scenario at its path
         const location = new URL(OriginPath.scenario, url);
         location.search = url.search;
-        location.searchParams.set(VIEW_PARAMETER, isNamed ? segment : "main");
-        location.searchParams.set("properties", JSON.stringify({ path: rest === "" ? "/" : rest }));
+        location.searchParams.set(VIEW_PARAMETER, view ?? "main");
+        location.searchParams.set("properties", JSON.stringify({ path }));
 
         return Response.redirect(location.href, 303);
     }
@@ -356,6 +360,7 @@ export class ScenarioServer {
                 view: SCENARIO_VIEW,
                 build: imageDigest,
                 base: "",
+                root: `/${SCENARIO_VIEW}`,
                 user: Caller.anonymous().subject,
                 locale: SOURCE_LOCALE,
                 timeZone: "UTC",

@@ -83,7 +83,7 @@ async function connect(actions: ActionRegistry, panel: string | null = null) {
     const preview = new SettingPreview();
     const shell = new Shell(
         { kind: "frame", origin: "https://home.example.test", category: "main", panel },
-        { base: "", view: "main" },
+        { base: "", root: "/main" },
         actions,
         preview,
         { navigation: new MemoryNavigation("https://tasks.example.test/main") },
@@ -377,7 +377,7 @@ test("show a mounted panel the entry its frame kept, and the objects kept in it 
             category: "main",
             panel: "inspector",
         },
-        { base: "", view: "main" },
+        { base: "", root: "/main" },
         new ActionRegistry(),
         new SettingPreview(),
         { navigation: new MemoryNavigation("https://home.example.test/tasks") },
@@ -444,7 +444,7 @@ test("connect a mounted app to its frame over a port, focus staying in its eleme
             category: "main",
             panel: null,
         },
-        { base: "", view: "main" },
+        { base: "", root: "/main" },
         new ActionRegistry(),
         new SettingPreview(),
         { navigation: new MemoryNavigation("https://home.example.test/tasks") },

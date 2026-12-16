@@ -70,11 +70,39 @@ export const ViewAddress = {
     },
 
     /** Write the URL of a view's page at its installation's origin. */
-    url(parts: Pick<ViewAddressParts, "view" | "path">, origin: string): string {
-        const view = parts.view === undefined ? "" : `/${parts.view}`;
+    url(parts: Pick<ViewAddressParts, "installation" | "view" | "path">, origin: string): string {
+        const view =
+            parts.view === undefined ? "" : ViewAddress.root(parts.installation, parts.view);
         const path = parts.path === "/" ? "" : parts.path;
 
         return new URL(`${origin}${view}${path}`).href;
+    },
+
+    /** Write the root path of a named view at its installation's origin, Home's under its name. */
+    root(installation: string, view: string): string {
+        return installation === HOME_INSTALLATION ? `/${HOME_INSTALLATION}/${view}` : `/${view}`;
+    },
+
+    /** Read the named view a path at an installation's origin shows, absent for its root view. */
+    read(
+        installation: string,
+        views: readonly string[],
+        pathname: string,
+    ): { readonly view: string | undefined; readonly path: string } {
+        // find the view whose path the path starts with
+        const view = views.find((name) => {
+            const root = ViewAddress.root(installation, name);
+
+            return pathname === root || pathname.startsWith(`${root}/`);
+        });
+        if (view === undefined) {
+            return { view, path: pathname };
+        }
+
+        // take the path below it
+        const rest = pathname.slice(ViewAddress.root(installation, view).length);
+
+        return { view, path: rest === "" ? "/" : rest };
     },
 };
 

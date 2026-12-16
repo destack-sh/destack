@@ -44,13 +44,32 @@ test("read no view from other addresses", () => {
     expect(addresses).toEqual([undefined, undefined, undefined, undefined]);
 });
 
-test("write a view's page at its origin", () => {
+test("write a view's page at its origin, Home's under its name", () => {
     const origin = "https://tasks--team--ada.example";
 
     expect([
-        ViewAddress.url({ view: "board", path: "/task/42" }, origin),
-        ViewAddress.url({ path: "/" }, origin),
-    ]).toEqual([`${origin}/board/task/42`, `${origin}/`]);
+        ViewAddress.url({ installation: "tasks", view: "board", path: "/task/42" }, origin),
+        ViewAddress.url({ installation: "tasks", path: "/" }, origin),
+        ViewAddress.url({ installation: "home", view: "command", path: "/" }, origin),
+    ]).toEqual([`${origin}/board/task/42`, `${origin}/`, `${origin}/home/command`]);
+});
+
+test("read the view a path shows at its origin, Home's under its name", () => {
+    const views = ["board", "command"];
+
+    expect([
+        ViewAddress.read("tasks", views, "/board/task/42"),
+        ViewAddress.read("tasks", views, "/boards"),
+        ViewAddress.read("home", views, "/home/command"),
+        ViewAddress.read("home", views, "/command"),
+        ViewAddress.read("home", views, "/home/settings/profile"),
+    ]).toEqual([
+        { view: "board", path: "/task/42" },
+        { view: undefined, path: "/boards" },
+        { view: "command", path: "/" },
+        { view: undefined, path: "/command" },
+        { view: undefined, path: "/home/settings/profile" },
+    ]);
 });
 
 test("write a view's page at its space's origin", () => {

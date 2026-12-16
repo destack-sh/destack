@@ -39,16 +39,16 @@ export class FrameNavigation implements Navigation {
     /** The current entry, as the shell last sent it. */
     #entry: NavigationEntry;
 
-    /** Start at the page's first address, below a view's base and name, kept by a shell. */
+    /** Start at the page's first address, below a view's base and root, kept by a shell. */
     constructor(
         url: string,
-        view: { readonly base: string; readonly name: string },
+        view: { readonly base: string; readonly root: string },
         shell: FrameNavigationShell,
         page: Navigation,
     ) {
         // take the root on the page's origin, and the host's parameters of the first address
         const first = new URL(url);
-        this.#root = new URL(`${view.base}/${view.name}`, first.origin);
+        this.#root = new URL(view.root, first.origin);
         this.#base = view.base;
         this.#parameters = ViewHost.parameters(first);
         this.#shell = shell;
