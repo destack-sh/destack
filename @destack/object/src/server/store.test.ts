@@ -1967,13 +1967,13 @@ test("resolve, page and address a space's paths", async () => {
     expect(
         await Promise.all([
             store.resolve(scope, ["writer"], { tab: "recent" }, context),
-            store.resolve(scope, ["writer", "editor", "drafts", "today"], {}, context),
+            store.resolve(scope, ["writer", "drafts", "today"], {}, context),
             store.resolve(scope, ["urgent"], {}, context),
             store.resolve(scope, [packing.id], {}, context),
         ]),
     ).toEqual([
         { object: writer, view: null, path: "/", state: { tab: "recent" } },
-        { object: writer, view: "editor", path: "/drafts/today", state: {} },
+        { object: writer, view: null, path: "/drafts/today", state: {} },
         { object: at(urgent.id, tag), view: null, path: "/", state: {} },
         { object: at(packing.id, memo), view: null, path: "/", state: {} },
     ]);
@@ -2008,8 +2008,8 @@ test("resolve, page and address a space's paths", async () => {
             store.page(scope, { ...memoAt, object: writer }, context),
         ]),
     ).toEqual([
-        { installation: "writer", view: "editor", path: `/${packing.id}` },
-        { installation: "writer", view: "editor", path: "/" },
+        { installation: "writer", path: `/${packing.id}` },
+        { installation: "writer", path: "/" },
     ]);
 
     // refuse a view two apps serve, an app without a main view, and a view an app lacks
@@ -2038,10 +2038,5 @@ test("resolve, page and address a space's paths", async () => {
     ];
     expect(
         await Promise.all(locations.map((location) => store.address(scope, location, context))),
-    ).toEqual([
-        ["urgent"],
-        [packing.id],
-        ["writer", "drafts", "today"],
-        ["writer", "editor", "drafts"],
-    ]);
+    ).toEqual([["urgent"], [packing.id], ["writer", "drafts", "today"], ["writer", "drafts"]]);
 });

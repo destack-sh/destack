@@ -95,13 +95,11 @@ export const Location = Object.assign(location, {
 /** What a person looks at. */
 export type Location = schema.Infer<typeof Location>;
 
-/** The page that shows a location: an installation's view and the path below it. */
+/** The page that shows a location. */
 export const ViewPage = schema.object({
     /** The installation's name in its space. */
     installation: InstallationName,
-    /** The view's name. */
-    view: DeclarationName,
-    /** The path below the view. */
+    /** The path at the installation's origin. */
     path: schema.string().regex(/^\/[^?#]*$/u),
 });
 /** The page that shows a location. */

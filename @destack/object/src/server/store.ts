@@ -13,6 +13,7 @@ import {
     type BuildReader,
     BuildManifest,
     ViewDescription,
+    ViewPath,
     ViewScreen,
     ViewScreenPriority,
 } from "@destack/package/manifest";
@@ -1420,14 +1421,14 @@ export class ObjectStore {
         state: Readonly<Record<string, string>>,
         context: RequestContext,
     ): Promise<Location> {
-        // take an installation by its name, at the view and the path below it
+        // take an installation by its name
         const [segment, ...deeper] = path;
         const installed = this.#installations().find((server) => server.name === segment);
         if (installed !== undefined) {
-            const [view, ...rest] = deeper;
             const object = principal.installation.reference(scope, installed.installation);
+            const read = ViewDescription.read(this.#declared(segment), `/${deeper.join("/")}`);
 
-            return { object, view: view ?? null, path: `/${rest.join("/")}`, state };
+            return { object, view: read.view ?? null, path: read.path, state };
         }
         // refuse segments below any other object
         else if (deeper.length > 0) {
@@ -1455,32 +1456,41 @@ export class ObjectStore {
         const { object } = location;
         if (principal.installation.is(object)) {
             const { name } = this.#installation(object);
-            const declared = this.#views().filter((each) => each.installation === name);
-            const main = ViewDescription.main(
-                Object.fromEntries(declared.map((each) => [each.view, each.description])),
-            );
-            const view = location.view ?? main;
+            const declared = this.#declared(name);
+            const view = location.view ?? ViewDescription.main(declared);
             // refuse an installation without a main view when none is asked
             if (view === undefined) {
                 throw ObjectError.of("VIEW_NOT_FOUND", `main view of '${name}' not found`);
             }
             // refuse a view the installation does not declare
-            else if (!declared.some((each) => each.view === view)) {
+            else if (!Object.hasOwn(declared, view)) {
                 throw ObjectError.of("VIEW_NOT_FOUND", `view '${view}' of '${name}' not found`);
             }
 
-            return { installation: name, view, path: location.path };
+            return this.#page(name, view, location.path);
         }
 
         // open the object's strongest screen, in the view the location names if any
-        const { screen, parameter, ...shown } = ObjectStore.#strongest(
-            this.#views(),
-            object,
-            location.view,
-        );
+        const shown = ObjectStore.#strongest(this.#views(), object, location.view);
         const key = await this.#key(scope, object, context);
+        const path = ViewScreen.write(shown.screen, { [shown.parameter]: key });
 
-        return { ...shown, path: ViewScreen.write(screen, { [parameter]: key }) };
+        return this.#page(shown.installation, shown.view, path);
+    }
+
+    /** Write the page of an installation's view. */
+    #page(installation: string, view: string, path: string): ViewPage {
+        const description = present(this.#declared(installation)[view], `the view '${view}'`);
+        const root = ViewDescription.root(view, description);
+
+        return { installation, path: ViewPath.join(root, path) };
+    }
+
+    /** Read an installation's views by name. */
+    #declared(installation: string): Readonly<Record<string, ViewDescription>> {
+        const declared = this.#views().filter((each) => each.installation === installation);
+
+        return Object.fromEntries(declared.map((each) => [each.view, each.description]));
     }
 
     /** Write the segments below a space that address a location, as the caller reads it. */
@@ -1501,7 +1511,7 @@ export class ObjectStore {
         // write the page that shows it otherwise
         const page = await this.page(scope, location, context);
 
-        return [page.installation, page.view, ...ObjectStore.#segments(page.path)];
+        return [page.installation, ...ObjectStore.#segments(page.path)];
     }
 
     /** List the installations the store serves, each once: with a package here, or isolated. */
