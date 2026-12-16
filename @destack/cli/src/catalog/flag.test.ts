@@ -113,6 +113,46 @@ function day(month: number, date: number): number {
     return Date.UTC(2026, month - 1, date);
 }
 
+test("describe a choice flag by the titles that read unlike its values", () => {
+    // rank tickets by number and move them through titled states
+    const ticket = defineObject(
+        {
+            name: "ticket",
+            plural: "tickets",
+            title: t`${plural(argument("count"), { one: "ticket", other: "tickets" })}`,
+            scope: space,
+            fields: {
+                rank: field
+                    .integer({
+                        0: { title: t`No rank` },
+                        1: { title: t`Urgent` },
+                        2: { title: t`2 points` },
+                        3: { title: t`P3` },
+                    })
+                    .labeled(t`Rank`),
+                status: field
+                    .state({
+                        initial: "todo",
+                        final: ["done"],
+                        states: { todo: { title: t`To do` }, done: { title: t`Done` } },
+                        transitions: {
+                            finish: { from: ["todo"], to: "done", permission: "write" },
+                        },
+                    })
+                    .labeled(t`Status`),
+            },
+            access: { permissions: { read: relation("owner"), write: relation("owner") } },
+        },
+        (method) => ({ create: method.create() }),
+    );
+    const { rank, status } = FlagSet.input(ticket, "create").options();
+
+    expect([rank?.description, status?.description]).toEqual([
+        "Rank: 0 (No rank), 1 (Urgent), 2, 3 (P3)",
+        "Status: todo (To do), done",
+    ]);
+});
+
 test("filter lists by flags", () => {
     const flags = FlagSet.rows(task);
     const filter = flags.filter("user-1", NOW, "UTC");

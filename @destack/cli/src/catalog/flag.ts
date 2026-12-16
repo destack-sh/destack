@@ -145,7 +145,7 @@ type ValueSchema = schema.Infer<typeof ValueSchema>;
 type FlagType = "string" | "integer" | "number" | "boolean";
 
 /** A flag's value type, enumeration and identity, as its property's JSON Schema gives them. */
-type FlagShape = Pick<Flag, "type" | "values" | "identity" | "isKeyed" | "label">;
+type FlagShape = Pick<Flag, "type" | "values" | "titles" | "identity" | "isKeyed" | "label">;
 
 /** One field a flag refers to. */
 export class Flag {
@@ -157,6 +157,8 @@ export class Flag {
     readonly type: FlagType;
     /** The values an enumeration allows, absent for any. */
     readonly values?: readonly string[];
+    /** The titles people read the values by, by value, absent for values read as stored. */
+    readonly titles?: ReadonlyMap<string, string>;
     /** The identity of the objects whose identifiers the flag takes. */
     readonly identity?: string;
     /** Whether the flag also takes the objects' keys. */
@@ -173,6 +175,9 @@ export class Flag {
         this.isKeyed = shape.isKeyed;
         if (shape.values !== undefined) {
             this.values = shape.values;
+        }
+        if (shape.titles !== undefined) {
+            this.titles = shape.titles;
         }
         if (shape.identity !== undefined) {
             this.identity = shape.identity;
@@ -196,11 +201,36 @@ export class Flag {
             : TERMINAL_SOURCE.render(label);
     }
 
+    /** Read the titles of a field's choices that say more than their values, absent without any. */
+    static titlesOf(field: Field | undefined): ReadonlyMap<string, string> | undefined {
+        // render each titled choice, leaving out a title with its value as a word, such as 1 point
+        const titles = new Map(
+            (field?.choices ?? []).flatMap(({ value, title }) => {
+                const read =
+                    title === undefined || typeof title === "string"
+                        ? title
+                        : TERMINAL_SOURCE.render(title);
+
+                return read === undefined ||
+                    read.toLowerCase().split(/\W+/u).includes(String(value).toLowerCase())
+                    ? []
+                    : [[String(value), read] as const];
+            }),
+        );
+
+        return titles.size === 0 ? undefined : titles;
+    }
+
     /** Describe the flag's command-line option: its words, its choices and the value it takes. */
     option(): CommandOption {
         // describe the flag's words, its choices, and the value it takes
         const words = this.name.replaceAll("-", " ");
-        const choices = this.values === undefined ? "" : `: ${this.values.join(", ")}`;
+        const titled = this.values?.map((value) => {
+            const title = this.titles?.get(value);
+
+            return title === undefined ? value : `${value} (${title})`;
+        });
+        const choices = titled === undefined ? "" : `: ${titled.join(", ")}`;
         const argument =
             this.identity === undefined
                 ? (this.values?.join("|") ?? this.type)
@@ -964,9 +994,13 @@ export class FlagSet {
             const identifier =
                 parts?.["id"] === undefined ? undefined : FlagSet.#scalar(parts["id"]);
             const nested = isNested ? FlagSet.#properties(alternatives) : undefined;
-            // take a scalar
+            // take a scalar, with the titles of its field's choices
             if (scalar !== undefined) {
-                return [new Flag(name, path, { ...scalar, ...labeled })];
+                const titles =
+                    prefix.length === 0 ? Flag.titlesOf(type.fields[property]) : undefined;
+                const titled = titles === undefined ? {} : { titles };
+
+                return [new Flag(name, path, { ...scalar, ...labeled, ...titled })];
             }
             // take a reference as one flag of its identifier
             else if (identifier !== undefined) {
