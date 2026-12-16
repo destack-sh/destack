@@ -891,6 +891,7 @@ export class Prediction {
         // take those every replica of the tables they read reached
         const reflections = await new ReplicaSet(transaction).reflections();
         const reflected = executed.flatMap((row) => {
+            // read its position and read set
             const position = {
                 log: present(row.log, "an executed mutation's log"),
                 epoch: present(row.epoch, "an executed mutation's epoch"),
@@ -898,6 +899,7 @@ export class Prediction {
             };
             const tables = this.#readSet(row.calls);
 
+            // take it once its replicas all reached the position
             const { replicas, late } = Prediction.#replicas(position, tables, reflections);
 
             return replicas.length > 0 && late.length === 0 ? [{ id: row.id, tables }] : [];
