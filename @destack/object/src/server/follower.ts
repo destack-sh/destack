@@ -95,8 +95,6 @@ export class Follower implements Audience {
     readonly #below = new Set<string>();
     /** The scopes an outside follower replicates via, with the rows deciding its replication. */
     readonly #via: readonly Relay[];
-    /** The deciding access rows of the chain and lower scopes, none for ephemeral or external. */
-    watches: readonly Watch[];
 
     /** Serve a caller of a scope with resolved access. */
     private constructor(
@@ -126,7 +124,6 @@ export class Follower implements Audience {
         this.#isContained = isContained;
         this.#via = via;
         this.#concealment = concealment;
-        this.watches = this.#watched();
     }
 
     /** Resolve a reader's access to a scope's objects: a remote caller or a replica's principal. */
@@ -417,12 +414,8 @@ export class Follower implements Audience {
         this.#until = earliest([this.#until, filtered.until]);
 
         // watch the access of the scopes below that decided rows
-        const known = this.#below.size;
         for (const scope of filtered.below) {
             this.#below.add(scope);
-        }
-        if (this.#below.size > known) {
-            this.watches = this.#watched();
         }
 
         // answer the positions of the rows left
@@ -914,31 +907,31 @@ export class Follower implements Audience {
         if (this.#storage !== "durable") {
             this.#decided = await this.#store.database.log.position();
         }
-        this.watches = this.#watched();
     }
 
-    /** List the rows whose changes decide again: listing access, and via replicating access. */
-    #watched(): Watch[] {
-        return [...this.#deciding(), ...this.#via.flatMap((relay) => relay.watches)];
+    /** List the rows whose changes decide visibility, narrowed to queried tables when given. */
+    watches(tables?: ReadonlySet<Table>): Watch[] {
+        return [...this.#deciding(tables), ...this.#via.flatMap((relay) => relay.watches)];
     }
 
     /** List the rows deciding what the caller lists: the chain's access rows and mapped rows. */
-    #deciding(): Watch[] {
+    #deciding(tables?: Iterable<Table>): Watch[] {
         // watch nothing for another storage, which decides as of one position
         if (this.#storage !== "durable") {
             return [];
         }
 
-        // watch the chain's access rows, and the rows of every mapped type anywhere, which policies read
+        // watch the chain's access rows, and the mapped tables reachable from the queried tables
         const { authorizer } = this.#store;
         const access = authorizer.chain.watch(
             [...this.chain, ...this.#below],
             this.#authorization.access.authority.subjects,
         );
-        const mapped = authorizer.schema.mappedTables.map((table): Watch => ({
-            table,
-            scopes: "every",
-        }));
+        const mappedTables =
+            tables === undefined
+                ? authorizer.schema.mappedTables
+                : authorizer.schema.dependencyTables(tables);
+        const mapped = mappedTables.map((table): Watch => ({ table, scopes: "every" }));
 
         return [...access, ...mapped];
     }
