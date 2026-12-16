@@ -85,8 +85,11 @@ export interface Localization {
         end: PlainDate,
         options?: Intl.DateTimeFormatOptions,
     ) => string;
-    /** Write a list joined as the locale joins one, such as a, b and c. */
-    readonly list: (items: readonly string[], options?: Intl.ListFormatOptions) => string;
+    /** Write a list as the locale joins one, such as a, b and c, its messages as in a sentence. */
+    readonly list: (
+        items: readonly (Message | string)[],
+        options?: Intl.ListFormatOptions,
+    ) => string;
     /** Write an instant relative to now in its largest whole unit, such as 3 days ago. */
     readonly relative: (time: number, now: number, format?: RelativeFormat) => string;
     /** Write a length of time in milliseconds in its largest unit, such as 8.5ms or 2min. */
@@ -237,7 +240,13 @@ export const Localization = {
                     TimeZone.instant("UTC", start, "00:00"),
                     TimeZone.instant("UTC", end, "00:00"),
                 ),
-            list: (items, options) => lists(options).format(items),
+            list: (items, options) =>
+                // write each message as it reads inside a sentence, uncapitalized
+                lists(options).format(
+                    items.map((item) =>
+                        typeof item === "string" ? item : write(item, undefined, (text) => text),
+                    ),
+                ),
             relative: (time, now, { style = "long", precision = "second" } = {}) =>
                 relative(time, now, relatives({ style }), precision),
             duration: (milliseconds) => duration(milliseconds, numbers),

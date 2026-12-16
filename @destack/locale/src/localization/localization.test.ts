@@ -296,6 +296,17 @@ test("isolate opposing text", () => {
     expect(rendered).toEqual(["Close", "Close", `${OPEN}Close${CLOSE}`]);
 });
 
+test("list messages as they read in a sentence", () => {
+    // render a label inside an action's title, and among a list with a person's text
+    const english = Localization.of("en", [], { timeZone: "UTC", bidiIsolation: "none" });
+    const due = t`due date`;
+
+    expect([
+        english.render(t`Change ${argument("field")}`, { field: due }),
+        english.list([due, t`owner`, "Ada"]),
+    ]).toEqual(["Change due date", "due date, owner, and Ada"]);
+});
+
 test("render plain text without isolates", () => {
     // render a value and an opposing language's text, isolated by default and plain on request
     const message = t`Move to ${argument("state")}`;
