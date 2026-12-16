@@ -5,10 +5,10 @@ import { trackerExample } from "../test/tracker.ts";
 import { ObjectType } from "../object/object.ts";
 
 /** Archive issues, list the archive, and unarchive them, each within its statements. */
-export const archiveIssues = defineScenario({
+export const archive = defineScenario({
     of: ObjectType,
     interaction: objectInteraction,
-    name: "archiveIssues",
+    name: "archive",
     description: t`Archive issues, list them from the archive and unarchive them, each verb within its statements.`,
     from: trackerExample,
     parameters: { calls: 10, warmup: 10 },
@@ -18,7 +18,6 @@ export const archiveIssues = defineScenario({
             as: "alice",
             input: { key: "TRK" },
             bind: "teams",
-            operation: "team.create",
             times: 1,
         },
         {
@@ -26,14 +25,14 @@ export const archiveIssues = defineScenario({
             as: "alice",
             input: { team: { id: "$teams.0" }, title: "issue {n}" },
             bind: "issues",
-            operation: "issue.create",
+            operation: "object.create",
             times: "{calls + warmup}",
         },
         {
             call: "issue.archive",
             as: "alice",
             input: { id: "$issues.{n}" },
-            operation: "issue.archive",
+            operation: "object.archive",
             times: "{calls}",
             warmup: "{warmup}",
             then: [{ metric: { name: "db.client.operation.duration" }, atMost: 10 }],
@@ -42,7 +41,7 @@ export const archiveIssues = defineScenario({
             call: "issue.list",
             as: "alice",
             input: { archived: "only", limit: 20 },
-            operation: "issue.list",
+            operation: "object.list",
             times: "{calls}",
             warmup: "{warmup}",
             then: [{ metric: { name: "db.client.operation.duration" }, count: 0 }],
@@ -51,7 +50,7 @@ export const archiveIssues = defineScenario({
             call: "issue.unarchive",
             as: "alice",
             input: { id: "$issues.{n}" },
-            operation: "issue.unarchive",
+            operation: "object.unarchive",
             times: "{calls}",
             warmup: "{warmup}",
             then: [{ metric: { name: "db.client.operation.duration" }, atMost: 9 }],

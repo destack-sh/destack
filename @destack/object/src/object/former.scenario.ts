@@ -5,10 +5,10 @@ import { trackerExample } from "../test/tracker.ts";
 import { ObjectType } from "./object.ts";
 
 /** Rename teams' keys and address them by the old ones, each within its statements. */
-export const renameKeys = defineScenario({
+export const rename = defineScenario({
     of: ObjectType,
     interaction: objectInteraction,
-    name: "renameKeys",
+    name: "rename",
     description: t`Rename teams' keys and get the teams by their former keys, each verb within its statements.`,
     from: trackerExample,
     parameters: { calls: 10, warmup: 10 },
@@ -18,14 +18,13 @@ export const renameKeys = defineScenario({
             as: "alice",
             input: { key: "old{n}" },
             bind: "teams",
-            operation: "team.create",
             times: 20,
         },
         {
             call: "team.update",
             as: "alice",
             input: { id: "$teams.{n}", key: "new{n}" },
-            operation: "team.update",
+            operation: "object.update",
             times: "{calls}",
             warmup: "{warmup}",
             then: [{ metric: { name: "db.client.operation.duration" }, atMost: 14 }],
@@ -34,7 +33,7 @@ export const renameKeys = defineScenario({
             call: "team.get",
             as: "alice",
             input: { id: "old{n}" },
-            operation: "team.get",
+            operation: "object.get",
             times: "{calls}",
             warmup: "{warmup}",
             then: [{ metric: { name: "db.client.operation.duration" }, atMost: 4 }],

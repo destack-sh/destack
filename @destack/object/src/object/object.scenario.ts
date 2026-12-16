@@ -6,10 +6,10 @@ import { trackerExample } from "../test/tracker.ts";
 import { ObjectType } from "./object.ts";
 
 /** Create, read, list, update, nest and delete notebooks as one person. */
-export const manageNotebooks = defineScenario({
+export const manage = defineScenario({
     of: ObjectType,
     interaction: objectInteraction,
-    name: "manageNotebooks",
+    name: "manage",
     description: t`Create, get, list, update, nest and delete notebooks as one person, each verb within its statements.`,
     from: notesExample,
     parameters: { calls: 10, warmup: 10 },
@@ -19,7 +19,7 @@ export const manageNotebooks = defineScenario({
             as: "alice",
             input: { name: "book {n}" },
             bind: "books",
-            operation: "notebook.create",
+            operation: "object.create",
             times: "{calls}",
             warmup: "{warmup}",
             then: [{ metric: { name: "db.client.operation.duration" }, atMost: 9 }],
@@ -28,7 +28,7 @@ export const manageNotebooks = defineScenario({
             call: "notebook.get",
             as: "alice",
             input: { id: "$books.{n}" },
-            operation: "notebook.get",
+            operation: "object.get",
             times: "{calls}",
             warmup: "{warmup}",
             then: [{ metric: { name: "db.client.operation.duration" }, atMost: 2 }],
@@ -37,7 +37,7 @@ export const manageNotebooks = defineScenario({
             call: "notebook.list",
             as: "alice",
             input: { limit: 20 },
-            operation: "notebook.list",
+            operation: "object.list",
             times: "{calls}",
             warmup: "{warmup}",
             then: [{ metric: { name: "db.client.operation.duration" }, count: 0 }],
@@ -46,7 +46,7 @@ export const manageNotebooks = defineScenario({
             call: "notebook.update",
             as: "alice",
             input: { id: "$books.{n}", name: "renamed {n}" },
-            operation: "notebook.update",
+            operation: "object.update",
             times: "{calls}",
             warmup: "{warmup}",
             then: [{ metric: { name: "db.client.operation.duration" }, atMost: 9 }],
@@ -55,7 +55,7 @@ export const manageNotebooks = defineScenario({
             call: "note.create",
             as: "alice",
             input: { parent: { id: "$books.{n}" }, title: "note {n}" },
-            operation: "note.create",
+            operation: "object.createChild",
             times: "{calls}",
             warmup: "{warmup}",
             then: [{ metric: { name: "db.client.operation.duration" }, atMost: 11 }],
@@ -64,7 +64,7 @@ export const manageNotebooks = defineScenario({
             call: "notebook.delete",
             as: "alice",
             input: { id: "$books.{n}" },
-            operation: "notebook.delete",
+            operation: "object.delete",
             times: "{calls}",
             warmup: "{warmup}",
             then: [{ metric: { name: "db.client.operation.duration" }, atMost: 12 }],
@@ -74,10 +74,10 @@ export const manageNotebooks = defineScenario({
 });
 
 /** Collaborate across two people on a team's issues: create, filter, update and read. */
-export const collaborateOnIssues = defineScenario({
+export const share = defineScenario({
     of: ObjectType,
     interaction: objectInteraction,
-    name: "collaborateOnIssues",
+    name: "share",
     description: t`Create issues as one person, then list, update and read them across two people.`,
     from: trackerExample,
     parameters: { issues: 40, calls: 10, warmup: 5 },
@@ -100,7 +100,7 @@ export const collaborateOnIssues = defineScenario({
             call: "issue.list",
             as: "bob",
             input: { where: { team: { id: "$teams.0" } }, limit: 25 },
-            operation: "issue.list",
+            operation: "object.list",
             times: "{calls}",
             warmup: "{warmup}",
             then: [{ metric: { name: "db.client.operation.duration" }, count: 0 }],
@@ -109,7 +109,7 @@ export const collaborateOnIssues = defineScenario({
             call: "issue.update",
             as: "alice",
             input: { id: "$issues.{n}", title: "updated {n}" },
-            operation: "issue.update",
+            operation: "object.update",
             times: "{calls}",
             warmup: "{warmup}",
             then: [{ metric: { name: "db.client.operation.duration" }, atMost: 11 }],
@@ -118,7 +118,7 @@ export const collaborateOnIssues = defineScenario({
             call: "issue.get",
             as: "alice",
             input: { id: "$issues.{n}" },
-            operation: "issue.get",
+            operation: "object.get",
             times: "{calls}",
             warmup: "{warmup}",
             then: [{ metric: { name: "db.client.operation.duration" }, atMost: 3 }],

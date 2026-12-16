@@ -39,10 +39,10 @@ const inside = {
 } as const;
 
 /** Type into new pages, each edit within its statements. */
-export const typeIntoPages = defineScenario({
+export const appendText = defineScenario({
     of: ObjectType,
     interaction: objectInteraction,
-    name: "typeIntoPages",
+    name: "appendText",
     description: t`Type a sentence into empty pages, each edit within its statements.`,
     from: trackerExample,
     parameters: { calls: 10, warmup: 10 },
@@ -50,7 +50,7 @@ export const typeIntoPages = defineScenario({
         created,
         {
             ...typed,
-            operation: "page.edit",
+            operation: "text.append",
             times: "{calls}",
             warmup: "{warmup}",
             then: [{ metric: { name: "db.client.operation.duration" }, atMost: 15 }],
@@ -60,10 +60,10 @@ export const typeIntoPages = defineScenario({
 });
 
 /** Type inside text typed earlier, each edit within its statements. */
-export const typeInsideText = defineScenario({
+export const insertText = defineScenario({
     of: ObjectType,
     interaction: objectInteraction,
-    name: "typeInsideText",
+    name: "insertText",
     description: t`Type a word inside each page's earlier sentence, each edit within its statements.`,
     from: trackerExample,
     parameters: { calls: 10, warmup: 10 },
@@ -72,7 +72,7 @@ export const typeInsideText = defineScenario({
         { ...typed, times: PAGES },
         {
             ...inside,
-            operation: "page.edit",
+            operation: "text.insert",
             times: "{calls}",
             warmup: "{warmup}",
             then: [{ metric: { name: "db.client.operation.duration" }, atMost: 13 }],
@@ -82,10 +82,10 @@ export const typeInsideText = defineScenario({
 });
 
 /** Delete exact pieces around a word typed inside them, each edit within its statements. */
-export const deletePieces = defineScenario({
+export const deleteText = defineScenario({
     of: ObjectType,
     interaction: objectInteraction,
-    name: "deletePieces",
+    name: "deleteText",
     description: t`Delete each page's quick, keeping the word another person typed inside it, each edit within its statements.`,
     from: trackerExample,
     parameters: { calls: 10, warmup: 10 },
@@ -101,7 +101,7 @@ export const deletePieces = defineScenario({
                 field: "body",
                 edits: [{ delete: [{ run: "a.{n}", start: 4, text: 6 }] }],
             },
-            operation: "page.edit",
+            operation: "text.delete",
             times: "{calls}",
             warmup: "{warmup}",
             then: [{ metric: { name: "db.client.operation.duration" }, atMost: 11 }],
