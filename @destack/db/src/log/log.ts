@@ -11,7 +11,7 @@ import { SpanPath, abortTrace } from "@destack/environment";
 import { LOG_EPOCH, LOG_CHECKPOINT, LOG_START, LOG_REPLICA, LOG } from "./schema.ts";
 import { describeLog } from "./schema.ts";
 import type { StagedChange } from "./transaction.ts";
-import { LogEntry, type SequencedEntry } from "./entry.ts";
+import { LogEntry, type LogTransaction, type LogChange, type SequencedEntry } from "./entry.ts";
 import type { TailRead } from "./tail.ts";
 import {
     committedEntry,
@@ -567,7 +567,7 @@ export class Log {
             changes,
             sequence,
             isLast: changes.length < limit,
-            watermarks: watermarksOf(entries),
+            transactions: transactionsOf(entries),
         };
     }
 
@@ -638,77 +638,67 @@ export class Log {
 
     /** Read the results a request recorded. */
     async replay(caller: string, request: string): Promise<readonly JsonValue[] | undefined> {
-        // look the request up on its unique key
+        // look the request up on its unique key through its begin entry
         const [row] = await this.database.all(sql`
             SELECT results FROM ${sql.relation(LOG)}
             WHERE caller = ${caller} AND request = ${request}
         `);
-        const results = row?.["results"] ?? null;
+        if (row === undefined) {
+            return undefined;
+        }
+        const { results } = LogEntry.readTransaction(row, this.database.dialect);
 
-        return results === null
-            ? undefined
-            : schema.array(schema.json()).parse(LogColumn.array(results, this.database.dialect));
+        return results ?? undefined;
     }
 
     /** Read the watermarks some transactions follow, each once. */
     async after(transactions: readonly string[]): Promise<Watermark[]> {
-        const watermarks = [...(await this.watermarks(transactions)).values()].flat();
-
-        return [...new Map(watermarks.map((each) => [JSON.stringify(each), each])).values()];
-    }
-
-    /** Read the watermarks each of some transactions follows, none for an unattributed one. */
-    async watermarks(transactions: readonly string[]): Promise<Map<string, Watermark[]>> {
-        // start every transaction with none
-        const watermarks = new Map<string, Watermark[]>(
-            transactions.map((transaction) => [transaction, []]),
+        const watermarks = [...(await this.transactions(transactions)).values()].flatMap(
+            (begin) => begin.after,
         );
 
-        // parse each attributed commit's watermarks from its begin entry
-        for (const row of await this.#begins(transactions)) {
-            const after = row["after"];
-            if (after !== null) {
-                const value: unknown = typeof after === "string" ? JSON.parse(after) : after;
-                const transaction = schema.string().parse(row["transaction"]);
-                watermarks.set(transaction, schema.array(Watermark).parse(value));
-            }
-        }
-
-        return watermarks;
+        return [...new Map(watermarks.map((each) => [JSON.stringify(each), each])).values()];
     }
 
     /** Read the actors of some logged transactions, by transaction, absent for one without. */
     async actors(transactions: readonly string[]): Promise<Map<string, JsonValue>> {
         // read the begin entries with an actor
-        const rows = (await this.#begins(transactions)).filter((row) => row["actor"] !== null);
+        const actors = new Map<string, JsonValue>();
+        for (const [transaction, begin] of await this.transactions(transactions)) {
+            if (begin.actor !== null) {
+                actors.set(transaction, begin.actor);
+            }
+        }
 
-        return new Map(
-            rows.map((row): [string, JsonValue] => {
-                // read SQLite's text and PostgreSQL's JSON alike
-                const actor = row["actor"];
-                const value: unknown = typeof actor === "string" ? JSON.parse(actor) : actor;
-
-                return [schema.string().parse(row["transaction"]), schema.json().parse(value)];
-            }),
-        );
+        return actors;
     }
 
-    /** Read the begin entries of some transactions by id. */
-    async #begins(transactions: readonly string[]): Promise<Record<string, unknown>[]> {
+    /** Read the begin entries of some transactions by id, absent for transactions without one. */
+    async transactions(transactions: readonly string[]): Promise<Map<string, LogTransaction>> {
         // read nothing for no transactions
         const unique = [...new Set(transactions)];
         if (unique.length === 0) {
-            return [];
+            return new Map();
         }
 
-        // look each one up on the log's key
-        return await this.database.all(sql`
-            SELECT "transaction", actor, after FROM ${sql.relation(LOG)}
+        // look each begin entry up on the log's key
+        const rows = await this.database.all(sql`
+            SELECT sequence, "transaction", actor, after, caller, request, changed_at
+            FROM ${sql.relation(LOG)}
             WHERE kind = 'begin' AND sequence IN (${sql.join(
                 unique.map((id) => sql`${Number(id)}`),
                 sql.raw(", "),
             )})
         `);
+        const entries = new Map<string, LogTransaction>();
+        for (const row of rows) {
+            const entry = LogEntry.readTransaction(row, this.database.dialect);
+            if (entry.transaction !== null) {
+                entries.set(entry.transaction, entry);
+            }
+        }
+
+        return entries;
     }
 
     /** Read the open transaction's own changes after a log id, in write order. */
@@ -756,7 +746,7 @@ export class Log {
 
         // decode each entry, continuing after the last one read
         const changes = rows.map((row) => {
-            const entry = LogEntry.read(row, dialect);
+            const entry = LogEntry.readChange(row, dialect);
 
             return decodeChange(entry, tableOf(byName, entry.table), dialect);
         });
@@ -912,7 +902,7 @@ export class Log {
             changes,
             sequence: page.sequence,
             isLast: page.isLast,
-            watermarks: watermarksOf(page.entries),
+            transactions: transactionsOf(page.entries),
         };
     }
 
@@ -1658,15 +1648,17 @@ function entryRead(shape: EntryShape): Statement {
                 ${shape.part === "rest" ? sql`` : sql`LIMIT ${value("limit")}`}
             )
             SELECT bounds.logged, bounds."logStart", bounds.compacted, entries.*,
-                (
-                    SELECT begin.after FROM ${log} AS begin
-                    WHERE begin.sequence = ${dialectSQL({
-                        sqlite: sql`CAST(entries."transaction" AS INTEGER)`,
-                        postgresql: sql`CAST(entries."transaction" AS BIGINT)`,
-                    })} AND begin.kind = 'begin'
-                ) AS after
+                begin.sequence AS begin_sequence,
+                begin.after,
+                begin.caller,
+                begin.request
             FROM bounds
             LEFT JOIN entries ON 1 = 1
+            LEFT JOIN ${log} AS begin
+                ON begin.sequence = ${dialectSQL({
+                    sqlite: sql`CAST(entries."transaction" AS INTEGER)`,
+                    postgresql: sql`CAST(entries."transaction" AS BIGINT)`,
+                })} AND begin.kind = 'begin'
             ORDER BY entries.sequence
         `,
     );
@@ -1683,7 +1675,7 @@ function keyed(key: SQLWrapper): SQLWrapper {
 /** Decode a log entry through its table's columns. */
 function decodeChange<Definition extends Table>(
     entry: Pick<
-        LogEntry,
+        LogChange,
         "transaction" | "table" | "key" | "operation" | "row" | "previous" | "scope" | "changedAt"
     >,
     table: Definition,
@@ -1810,51 +1802,61 @@ function presentEntries(
     rows: readonly Record<string, unknown>[],
     dialect: Dialect,
 ): SequencedEntry[] {
-    // parse each transaction's watermarks once across its entries in the page
-    const parsed = new Map<string, readonly Watermark[]>();
+    // parse each transaction's begin entry once across its changes in the page
+    const parsed = new Map<string, LogTransaction | undefined>();
 
     return rows
         .filter((row) => row["sequence"] !== null)
         .map((row) => {
-            // decode the entry and attach its transaction's watermarks
-            const entry = LogEntry.read(row, dialect);
+            // decode the change entry and attach its transaction's begin entry when present
+            const entry = LogEntry.readChange(row, dialect);
             const { transaction } = entry;
-            let after: readonly Watermark[] = [];
+            let begin: LogTransaction | undefined;
             if (transaction !== null) {
-                const known = parsed.get(transaction);
-                // reuse the transaction's watermarks once parsed
-                if (known !== undefined) {
-                    after = known;
+                // reuse the transaction's begin entry once parsed
+                if (parsed.has(transaction)) {
+                    begin = parsed.get(transaction);
                 }
-                // parse the begin row's watermark array once per transaction
+                // parse the begin row once per transaction when present
                 else {
-                    const raw = row["after"];
-                    if (raw !== null && raw !== undefined) {
-                        const value: unknown = typeof raw === "string" ? JSON.parse(raw) : raw;
-                        after = schema.array(Watermark).parse(value);
+                    if (row["begin_sequence"] !== null && row["begin_sequence"] !== undefined) {
+                        begin = LogEntry.readTransaction(
+                            {
+                                sequence: row["begin_sequence"],
+                                transaction,
+                                after: row["after"],
+                                caller: row["caller"],
+                                request: row["request"],
+                            },
+                            dialect,
+                        );
                     }
-                    parsed.set(transaction, after);
+                    parsed.set(transaction, begin);
                 }
             }
 
             return {
                 ...entry,
                 sequence: LogColumn.integer(row["sequence"]),
-                after,
+                ...(begin === undefined ? {} : { begin }),
             };
         });
 }
 
-/** Collect each transaction's watermarks from a page's entries. */
-function watermarksOf(entries: readonly SequencedEntry[]): Map<string, readonly Watermark[]> {
-    const watermarks = new Map<string, readonly Watermark[]>();
+/** Collect each transaction's begin entry from a page's entries. */
+function transactionsOf(entries: readonly SequencedEntry[]): Map<string, LogTransaction> {
+    const transactions = new Map<string, LogTransaction>();
     for (const entry of entries) {
-        if (entry.transaction !== null && !watermarks.has(entry.transaction)) {
-            watermarks.set(entry.transaction, entry.after ?? []);
+        if (
+            entry.transaction !== null &&
+            entry.begin !== undefined &&
+            !transactions.has(entry.transaction)
+        ) {
+            transactions.set(entry.transaction, entry.begin);
         }
     }
 
-    return watermarks;
+    return transactions;
 }
 
 /** Find the table an entry changed, failing for a table the selection does not read. */

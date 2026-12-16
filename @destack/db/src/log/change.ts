@@ -1,6 +1,6 @@
 import { TABLE, type RowImage, type Table } from "../table/table.ts";
 import type { Key } from "../query/key.ts";
-import type { Watermark } from "./position.ts";
+import type { LogTransaction } from "./entry.ts";
 
 /** One logged write: an insert with the row after, an update with both, a delete with before. */
 export type Write<Definition extends Table = Table> = {
@@ -114,8 +114,8 @@ export interface ChangePage<Definition extends Table = Table> {
     readonly sequence: number;
     /** Whether the page reached the log's end as read, leaving nothing past it for now. */
     readonly isLast: boolean;
-    /** The watermarks each transaction in the page follows, by transaction identifier. */
-    readonly watermarks?: ReadonlyMap<string, readonly Watermark[]>;
+    /** The begin entries of the transactions in the page, by transaction identifier. */
+    readonly transactions?: ReadonlyMap<string, LogTransaction>;
 }
 
 /** The write-order id of a log entry: the row id on SQLite, the identity column on PostgreSQL. */

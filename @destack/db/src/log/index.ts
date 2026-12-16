@@ -1,4 +1,5 @@
 export * from "./change.ts";
+export * from "./entry.ts";
 export * from "./position.ts";
 export * from "./description.ts";
 export * from "./query.ts";
