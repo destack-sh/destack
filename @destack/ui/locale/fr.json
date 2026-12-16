@@ -2491,7 +2491,11 @@
         "27r15dh01y97k": {
             "source": "Text",
             "context": "label",
-            "locations": ["src/editable/editable.tsx", "src/value-field/design.scenario.tsx"],
+            "locations": [
+                "src/editable/editable.tsx",
+                "src/filter/filter.scenario.tsx",
+                "src/value-field/design.scenario.tsx"
+            ],
             "translation": "Texte"
         },
         "27whwt0s6c2mz": {
@@ -2541,6 +2545,12 @@
                 "src/player/actions.ts"
             ],
             "translation": "Précédent"
+        },
+        "285idds9cvgym": {
+            "source": "Search or filter…",
+            "context": "label",
+            "locations": ["src/filter/filter.tsx"],
+            "translation": "Rechercher ou filtrer…"
         },
         "289jmfw9fpgco": {
             "source": "First control point",
@@ -6722,6 +6732,12 @@
             "context": "label",
             "locations": ["src/input/input.tsx", "src/select/select.tsx"],
             "translation": "texte indicatif"
+        },
+        "ecaj4ssyi6zf": {
+            "source": "Search “{$text}”",
+            "context": "action",
+            "locations": ["src/filter/filter.tsx"],
+            "translation": "Rechercher « {$text} »"
         },
         "ehbpx8s1ik5m": {
             "source": "No values",

@@ -300,6 +300,26 @@ export class FilterState {
         return id;
     }
 
+    /** Add a search of the objects' text to a set, returning its id. */
+    addSearch(text: string, set: number = this.root().id): number {
+        // search with the filter that searches the text
+        const filter = this.textFilter();
+        if (filter === undefined) {
+            throw new TypeError("filter is invalid: missing a filter searching the objects' text");
+        }
+        const id = this.next();
+        const rule = {
+            id,
+            kind: "rule",
+            field: filter.input.name,
+            comparison: Comparison.search.name,
+            values: [text],
+        } as const;
+        this.edit(append(this.root(), set, rule));
+
+        return id;
+    }
+
     /** Add a set of conditions of which any holds, returning its id. */
     addSet(set: number = this.root().id): number {
         const id = this.next();

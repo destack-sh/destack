@@ -1,6 +1,6 @@
 import { Search } from "@destack/db";
 import { ORIENTATION } from "../position/index.ts";
-import { type Localization, plural, t } from "@destack/locale";
+import { argument, type Localization, plural, t } from "@destack/locale";
 import {
     type ActionType,
     type Choice,
@@ -183,6 +183,21 @@ const styles = style.create({
     },
     of: {
         color: color.mutedForeground,
+    },
+    // keep the search in view at the list's bottom
+    search: {
+        position: "sticky",
+        insetBlockEnd: `calc(-1 * ${space.popupInset})`,
+        marginInline: `calc(-1 * ${space.popupInset})`,
+        marginBlockEnd: `calc(-1 * ${space.popupInset})`,
+        padding: space.popupInset,
+        backgroundColor: color.popover,
+    },
+    // divide the search from the matches above it
+    divided: {
+        borderTopStyle: "solid",
+        borderTopWidth: stroke.border,
+        borderTopColor: color.border,
     },
     check: (isOn: boolean) => ({ visibility: isOn ? "visible" : "hidden" }),
 });
@@ -848,7 +863,11 @@ export function FilterAdd(properties: FilterAddProperties): JSX.Element {
             <PopoverContent align="start" xstyle={styles.menu}>
                 <Command aria-label={label()} shouldFilter={false}>
                     <CommandInput
-                        placeholder={locale().render(t.context("label")`Filter by…`)}
+                        placeholder={locale().render(
+                            state.textFilter() === undefined
+                                ? t.context("label")`Filter by…`
+                                : t.context("label")`Search or filter…`,
+                        )}
                         onValueChange={(next) => void setTyped(next)}
                     />
                     <CommandList>
@@ -899,6 +918,28 @@ export function FilterAdd(properties: FilterAddProperties): JSX.Element {
                                 )}
                             </For>
                         </CommandGroup>
+                        {/* Search of the objects' text, kept in view while the person types */}
+                        <Show when={state.textFilter() !== undefined && typed().trim()}>
+                            {(phrase) => (
+                                <CommandGroup
+                                    xstyle={[styles.search, matches().length > 0 && styles.divided]}
+                                >
+                                    <CommandItem
+                                        forceMount
+                                        value="search"
+                                        onSelect={() =>
+                                            add((id) => state.addSearch(phrase(), id), false)
+                                        }
+                                    >
+                                        <Icon icon="search" />
+                                        {locale().render(
+                                            t.context("action")`Search “${argument("text")}”`,
+                                            { text: phrase() },
+                                        )}
+                                    </CommandItem>
+                                </CommandGroup>
+                            )}
+                        </Show>
                         <Show
                             when={
                                 properties.groups === true &&

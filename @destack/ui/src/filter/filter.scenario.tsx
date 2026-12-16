@@ -1,6 +1,6 @@
 import * as style from "@destack/style";
 import { type Message, t } from "@destack/locale";
-import { ActionInput, type ActionType, ObjectFilter } from "@destack/object";
+import { ActionInput, type ActionType, Comparison, ObjectFilter } from "@destack/object";
 import { Condition, type JsonCondition, Moment, now } from "@destack/db";
 import { defineScenario } from "@destack/scenario";
 import { space } from "@destack/theme/tokens.stylex";
@@ -170,6 +170,37 @@ export const filterTasks = defineScenario({
                         )}
                     </For>
                 </div>
+                <output>{JSON.stringify(where())}</output>
+            </div>
+        );
+    },
+});
+
+/** Tasks whose type searches their text, filtered by a field or searched from one menu. */
+export const filterSearch = defineScenario({
+    of: Filter,
+    name: "search",
+    layout: "padded",
+    render: () => {
+        const [where, setWhere] = createSignal<JsonCondition>({ state: { in: ["open"] } });
+        const search = new ObjectFilter(
+            new ActionInput({
+                name: "search",
+                label: t.context("label")`Text`,
+                presence: "optional",
+                type: { kind: "text", form: "plain" },
+            }),
+            [Comparison.search],
+        );
+
+        return (
+            <div {...style.attrs(styles.page)}>
+                <Filter
+                    filters={[...FILTERS, search]}
+                    choices={CHOICES}
+                    value={where()}
+                    onValueChange={setWhere}
+                />
                 <output>{JSON.stringify(where())}</output>
             </div>
         );
@@ -371,5 +402,23 @@ export const filterAddAndRemoveByKeyboard = defineScenario({
             ],
         },
         { press: "Enter", then: [{ count: values, is: 1 }] },
+    ],
+});
+
+/** Search the tasks' text from the filter's menu, the search kept in view under the matches. */
+export const filterSearchText = defineScenario({
+    of: Filter,
+    interaction: viewInteraction,
+    name: "searchText",
+    from: filterSearch,
+    parameters: {},
+    when: [
+        { press: "f", then: [{ focused: {}, is: "Search or filter…" }] },
+        {
+            fill: { role: "combobox", name: "Search or filter…" },
+            value: "book",
+            then: [{ visible: { role: "option", name: "Search “book”" }, is: true }],
+        },
+        { click: { role: "option", name: "Search “book”" }, then: [{ count: values, is: 2 }] },
     ],
 });
