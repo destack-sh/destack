@@ -83,6 +83,35 @@ const styles = style.create({
         paddingInline: space.rowInset,
         cursor: "default",
     },
+    // indent a nested object's icon under the title of the object it is under
+    itemIcon: (depth: number) => ({
+        position: "relative",
+        display: "inline-flex",
+        flexShrink: 0,
+        marginInlineStart: `calc(${String(depth)} * (${icon.base} + ${space.rowGap}))`,
+    }),
+    // hide the icon of an object with others under it while its row is pointed at
+    itemGlyph: {
+        display: "inline-flex",
+        opacity: {
+            default: 1,
+            [style.when.ancestor(":hover", cellMarker)]: 0,
+            [style.when.ancestor(":focus-within", cellMarker)]: 0,
+        },
+    },
+    // show the fold in the icon's place while its row is pointed at
+    itemFold: {
+        position: "absolute",
+        inset: 0,
+        display: "inline-flex",
+        alignItems: "center",
+        justifyContent: "center",
+        opacity: {
+            default: 0,
+            [style.when.ancestor(":hover", cellMarker)]: 1,
+            [style.when.ancestor(":focus-within", cellMarker)]: 1,
+        },
+    },
     itemTitle: {
         flexGrow: 1,
         flexShrink: 1,
@@ -223,6 +252,8 @@ export class ObjectListState<Row extends ObjectRow> {
     readonly #options: ObjectListOptions<Row>;
     /** How deep each object nests under others of its group, by identifier. */
     readonly #depths: Accessor<ReadonlyMap<string, number>>;
+    /** The identifiers of the objects others nest under. */
+    readonly #parents: Accessor<ReadonlySet<string>>;
     /** The objects by identifier. */
     readonly #rows: Accessor<ReadonlyMap<string, Row>>;
     /** Every group, each before the groups inside it. */
@@ -246,8 +277,11 @@ export class ObjectListState<Row extends ObjectRow> {
         const groups = createMemo(() => options.groups().flatMap((each) => each.walk()));
         this.#groups = groups;
 
-        // nest each innermost group's objects under those they are under, where the type is a tree
-        const tree = () => options.object.layouts.find((layout) => layout.kind === "tree");
+        // nest each innermost group's objects under those they are under, where the view shows a tree
+        const tree = () =>
+            options.view().children === "tree"
+                ? options.object.layouts.find((layout) => layout.kind === "tree")
+                : undefined;
         const nested = createMemo(
             () =>
                 new Map(
@@ -265,6 +299,20 @@ export class ObjectListState<Row extends ObjectRow> {
                     }),
                 ),
         );
+        this.#parents = createMemo(() => {
+            // take each object the next one in its group nests under
+            const parents = new Set<string>();
+            for (const rows of nested().values()) {
+                rows.forEach((each, index) => {
+                    const next = rows[index + 1];
+                    if (next !== undefined && next.isLast.length > each.isLast.length) {
+                        parents.add(each.row.id);
+                    }
+                });
+            }
+
+            return parents;
+        });
         this.#depths = createMemo(() => {
             const depths = new Map<string, number>();
             for (const rows of nested().values()) {
@@ -343,7 +391,7 @@ export class ObjectListState<Row extends ObjectRow> {
                               }),
                         items: this.isCollapsed(group.key)
                             ? []
-                            : (nested().get(group.key) ?? []).map((each) => each.row),
+                            : this.#unfolded(nested().get(group.key) ?? []),
                     })),
             key: (row) => row.id,
             text: (row) => appearance(row).title,
@@ -400,12 +448,34 @@ export class ObjectListState<Row extends ObjectRow> {
         return this.object.reference(row.scope, row.id);
     }
 
-    /** Report whether a group's objects are hidden. */
+    /** Report whether the objects in a group or under an object are hidden, by its key. */
     isCollapsed(key: string): boolean {
         return (this.view.collapsed ?? []).includes(key);
     }
 
-    /** Hide a group's objects, or show them, as a change of the view. */
+    /** Report whether other objects nest under an object. */
+    isParent(id: string): boolean {
+        return this.#parents().has(id);
+    }
+
+    /** Take the rows outside the objects folded over those under them. */
+    #unfolded(rows: readonly { readonly row: Row; readonly isLast: readonly boolean[] }[]): Row[] {
+        // leave out each row deeper than the last folded one above it
+        const shown: Row[] = [];
+        let folded: number | undefined;
+        for (const { row, isLast } of rows) {
+            // keep a row at or above the folded depth, and fold below it when it is folded
+            const depth = isLast.length;
+            if (folded === undefined || depth <= folded) {
+                folded = this.isCollapsed(row.id) ? depth : undefined;
+                shown.push(row);
+            }
+        }
+
+        return shown;
+    }
+
+    /** Hide the objects in a group or under an object, or show them, as a change of the view. */
     toggle(key: string): void {
         const collapsed = this.view.collapsed ?? [];
         this.#options.onViewChange({
@@ -515,6 +585,12 @@ export interface ObjectListItemProperties<
 > extends GridListCellProperties<Row> {
     /** How deep it nests under other objects of its group, zero at the top. */
     readonly depth: number;
+    /** Whether other objects nest under it. */
+    readonly isParent: boolean;
+    /** Whether the objects under it are hidden. */
+    readonly isFolded: boolean;
+    /** Hide the objects under it, or show them. */
+    readonly onFold: () => void;
     /** The object's title, as people read it. */
     readonly label: string;
     /** Select the object, or the range up to it. */
@@ -566,6 +642,13 @@ export function ObjectListRows<Row extends ObjectRow>(
                     get depth() {
                         return state().depth(cell.item.id);
                     },
+                    get isParent() {
+                        return state().isParent(cell.item.id);
+                    },
+                    get isFolded() {
+                        return state().isCollapsed(cell.item.id);
+                    },
+                    onFold: () => state().toggle(cell.item.id),
                     get label() {
                         return appearance(cell.item).title;
                     },
@@ -616,6 +699,44 @@ export type ObjectListItemCellProperties = GridListCellFrameProperties & {
 export function ObjectListItem(properties: ObjectListItemCellProperties): JSX.Element {
     return (
         <GridListCell {...omit(properties, "xstyle")} xstyle={[styles.item, properties.xstyle]} />
+    );
+}
+
+/** Render an object's icon in its row, indented, with a fold in its place over nested objects. */
+export function ObjectListItemIcon(
+    properties: ElementProperties & JSX.HTMLAttributes<HTMLSpanElement>,
+): JSX.Element {
+    const item = present(useContext(ItemContext), "a list's row around the icon");
+    const children = (
+        <Show when={item.isParent} fallback={properties.children}>
+            {/* Icon, hidden under the fold while pointed at */}
+            <span {...style.attrs(styles.itemGlyph)}>{properties.children}</span>
+
+            {/* Fold of the objects under it */}
+            <Button
+                isIconOnly
+                size="sm"
+                variant="ghost"
+                aria-label={item.label}
+                aria-expanded={item.isFolded ? "false" : "true"}
+                data-slot="object-list-item-fold"
+                xstyle={styles.itemFold}
+                onClick={(event) => {
+                    // fold without opening the row
+                    event.stopPropagation();
+                    item.onFold();
+                }}
+            >
+                <Icon icon="chevron-down" xstyle={[styles.caret, item.isFolded && styles.folded]} />
+            </Button>
+        </Show>
+    );
+
+    return renderElement(
+        "span",
+        "object-list-item-icon",
+        merge(omit(properties, "children"), { children }),
+        () => styles.itemIcon(item.depth),
     );
 }
 

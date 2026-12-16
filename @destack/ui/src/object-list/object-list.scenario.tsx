@@ -1,4 +1,5 @@
 import * as style from "@destack/style";
+import { Icon } from "../icon/index.ts";
 import { argument, plural, t } from "@destack/locale";
 import {
     creating,
@@ -11,7 +12,7 @@ import {
 import { defineScenario } from "@destack/scenario";
 import { present, schema } from "@destack/schema";
 import { ObjectReference, Scope } from "@destack/sync";
-import { color, radius, space, stroke } from "@destack/theme/tokens.stylex";
+import { color, radius, stroke } from "@destack/theme/tokens.stylex";
 import { createSignal, type JSX, omit, onCleanup, useActions } from "@destack/view";
 import { viewInteraction } from "@destack/view/scenario";
 import { ActionBarClear, ActionBarCount } from "../action/index.ts";
@@ -29,6 +30,7 @@ import {
     ObjectListGroupHeader,
     ObjectListItem,
     ObjectListItemCheck,
+    ObjectListItemIcon,
     ObjectListItemTitle,
     ObjectListRows,
     ObjectListGroupTitle,
@@ -50,9 +52,6 @@ const styles = style.create({
         borderRadius: radius[4],
         overflow: "hidden",
     },
-    nested: (depth: number) => ({
-        paddingInlineStart: `calc(${String(depth)} * ${space[6]})`,
-    }),
 });
 
 /** The scope the notes live in. */
@@ -168,6 +167,7 @@ const VIEW: ObjectView = {
     title: t.context("title")`Notes by stage`,
     groupBy: ["stage"],
     hasEmptyGroups: true,
+    children: "tree",
     layout: { kind: "list" },
 };
 
@@ -281,9 +281,10 @@ function Notes(properties: { readonly notes: readonly Note[] }): JSX.Element {
                         {(cell) => (
                             <ObjectListItem {...omit(cell, "item", "depth", "onPick")}>
                                 <ObjectListItemCheck />
-                                <ObjectListItemTitle xstyle={styles.nested(cell.depth)}>
-                                    {cell.item.title}
-                                </ObjectListItemTitle>
+                                <ObjectListItemIcon>
+                                    <Icon icon="file" />
+                                </ObjectListItemIcon>
+                                <ObjectListItemTitle>{cell.item.title}</ObjectListItemTitle>
                             </ObjectListItem>
                         )}
                     </ObjectListRows>
@@ -343,6 +344,28 @@ export const objectListFold = defineScenario({
                 { count: { role: "gridcell", name: "Launch post" }, is: 1 },
                 { count: { role: "columnheader", name: "Idea" }, is: 1 },
             ],
+        },
+    ],
+});
+
+/** Fold the launch post over the quotes under it, then show them again. */
+export const objectListFoldObject = defineScenario({
+    of: ObjectList,
+    interaction: viewInteraction,
+    name: "foldObject",
+    from: objectListNotes,
+    parameters: {},
+    when: [
+        {
+            click: { role: "button", name: "Launch post" },
+            then: [
+                { count: { role: "gridcell", name: "Customer quotes" }, is: 0 },
+                { count: { role: "gridcell", name: "Launch post" }, is: 1 },
+            ],
+        },
+        {
+            click: { role: "button", name: "Launch post" },
+            then: [{ count: { role: "gridcell", name: "Customer quotes" }, is: 1 }],
         },
     ],
 });
