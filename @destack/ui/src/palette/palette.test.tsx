@@ -14,7 +14,7 @@ test("open many entries with a few runs of each scope", () => {
             id: `group-${String(group)}`,
             title: `Group ${String(group)}`,
             items: () =>
-                Array.from({ length: 50 }, (_, index) => ({
+                Array.from({ length: 50 }, (_entry, index) => ({
                     id: `entry-${String(group)}-${String(index)}`,
                     title: `Entry ${String(group)} ${String(index)}`,
                     actions: [{ id: "run", title: "Run", run: () => undefined }],
