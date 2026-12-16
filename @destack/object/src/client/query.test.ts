@@ -134,7 +134,7 @@ test("search rows live", async () => {
     // search both types, as they are added
     const found = client.$search("ord", { types: [note, task], limit: 3 });
     const hits = async () =>
-        (await found.read()).hits.map(({ type, row }) => [type.name, row["title"]]);
+        (await found.read()).hits.map(({ reference, row }) => [reference.type, row["title"]]);
     await client.task.create({ title: "Ord" }).predicted;
     const both = await hits();
     await client.note.create({ title: "ORD" }).predicted;

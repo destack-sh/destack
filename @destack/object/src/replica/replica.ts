@@ -2,7 +2,7 @@ import { canonicalize, Digest, schema } from "@destack/schema";
 import { DeclarationName, graph, PackageVersion, PackageId } from "@destack/package";
 import { InstallationName } from "../installation/name.ts";
 import { Location, ViewPage } from "../address/address.ts";
-import { EncodedSearchResult } from "../client/search.ts";
+import { SearchResult } from "../client/search.ts";
 import { Expression, Condition, OrderBy, Scalar, FindOptions, LogPosition } from "@destack/db";
 import { eventIterator, Procedure } from "../procedure/index.ts";
 import {
@@ -553,7 +553,7 @@ export const objectStoreProcedures = {
                 facets: schema.boolean().exactOptional(),
             }),
         )
-        .output(EncodedSearchResult),
+        .output(SearchResult),
 };
 
 /** The procedures a client replica or a database replicating the served one uses. */

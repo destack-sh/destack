@@ -59,7 +59,7 @@ import {
 } from "./replica.ts";
 import type { graph, Kind } from "@destack/package";
 import { ObjectFileClient } from "../file/client.ts";
-import type { EncodedSearchResult } from "../client/search.ts";
+import type { SearchResult } from "../client/search.ts";
 
 /** The format of a store's connection, offered and selected as a WebSocket subprotocol. */
 export const STORE_FORMAT = new Format("@destack/object", "store", { current: 3, oldest: 3 });
@@ -355,7 +355,7 @@ export class ObjectConnection implements ObjectRemote {
             readonly facets?: boolean;
         },
         signal?: AbortSignal,
-    ): Promise<EncodedSearchResult> {
+    ): Promise<SearchResult> {
         return this.#call((store) =>
             store.search(
                 {

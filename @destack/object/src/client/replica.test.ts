@@ -1563,6 +1563,25 @@ test("keep a query's rows through a search over their types", async () => {
     expect([before, await parents()]).toEqual([["Travel"], ["Travel"]]);
 });
 
+test("search objects at their home that the device lacks", async () => {
+    const { connect, openDevice } = await serveNotes();
+    const alice = connect(users.alice);
+    await alice.notebook.create({ spaceId, name: "Travel" });
+
+    // search a device that follows nothing, finding the notebook at its home once indexed
+    const device = await openDevice(users.alice, []);
+    device.online();
+    await expect.poll(() => device.client.$sync.value.connection.status).toBe("online");
+    const found = async () => {
+        const searched = device.client.$search("travel", { types: [notebook], limit: 5 });
+        const { hits } = await searched.read();
+        await searched.close();
+
+        return hits.map((hit) => [hit.reference.type, hit.row["name"]]);
+    };
+    await expect.poll(found).toEqual([["notebook", "Travel"]]);
+});
+
 test("follow a rollup as its related objects change", async () => {
     const { connect, openDevice } = await serveNotes();
     const alice = connect(users.alice);
@@ -1680,12 +1699,12 @@ test("share a device between tabs", async () => {
     await travel;
     expect((await alice.notebook.get({ scope: spaceId, id })).name).toBe("Travel");
 
-    // search through the second tab, each hit's type read back as the tab's own
+    // search through the second tab
     const searched = second.$search(" ", { types: [notebook], limit: 5 });
     const { hits } = await searched.read();
     await searched.close();
-    expect(hits.map((hit) => [hit.type === notebook, hit.reference, hit.row["name"]])).toEqual([
-        [true, notebook.reference(spaceId, id), "Travel"],
+    expect(hits.map((hit) => [hit.reference, hit.row["name"]])).toEqual([
+        [notebook.reference(spaceId, id), "Travel"],
     ]);
 
     // read one query twice through the second tab, over one send to the device
@@ -1731,6 +1750,28 @@ test("share a device between tabs", async () => {
     // expect one more query followed while the tab read it, and it unfollowed once kept
     expect([added.length, await isUnfollowed()]).toEqual([1, true]);
 
+    // find notebooks through a tab with only edits, which adds the notebook type as the device describes it
+    const edits = ChannelReplica.open({
+        environment,
+        name: "notes",
+        objects: { edit },
+        scope: spaceId,
+        caller,
+        election: openElection(worker, environment),
+    });
+    await edits.$ready;
+    const isHeld = () => edits.$objects.value.some((type) => type.isTypeOf(notebook.typeReference));
+    const wasHeld = isHeld();
+    const found = edits.$search(" ", { types: [notebook], limit: 5 });
+    const { hits: notebookHits } = await found.read();
+    await found.close();
+    expect([
+        wasHeld,
+        notebookHits.map((hit) => [hit.reference.type, hit.row["name"]]),
+        isHeld(),
+    ]).toEqual([false, [["notebook", "Travel"]], true]);
+    await edits.$close();
+
     // hand the device over once the leading tab closes, and go on writing through the second
     await first.$close();
     const packing = second.note.create({ parent: { id: id }, title: "Packing" });
@@ -1738,6 +1779,7 @@ test("share a device between tabs", async () => {
     expect((await alice.note.findMany({ scope: spaceId })).map((item) => item.title)).toEqual([
         "Packing",
     ]);
+
     await second.$close();
 });
 

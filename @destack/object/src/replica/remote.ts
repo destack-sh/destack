@@ -13,7 +13,7 @@ import { Failure } from "@destack/error";
 import { Refusal, SyncError } from "@destack/sync";
 import { waitAborted, TaskGroup } from "@destack/environment";
 import type { ApplyResult, PushResult, StoreDescription } from "./replica.ts";
-import type { EncodedSearchResult } from "../client/search.ts";
+import type { SearchResult } from "../client/search.ts";
 import type { ObjectDescription } from "../object/description.ts";
 import type { Digest } from "@destack/schema";
 import type { graph, Kind } from "@destack/package";
@@ -220,7 +220,7 @@ export interface ObjectRemote extends sync.Publisher {
             readonly facets?: boolean;
         },
         signal?: AbortSignal,
-    ) => Promise<EncodedSearchResult>;
+    ) => Promise<SearchResult>;
     /** Send an unstored event to an object's readers, as a signing principal or the caller. */
     readonly broadcast: (
         scope: string,

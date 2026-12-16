@@ -133,9 +133,10 @@ export const Choice = {
         }
     },
 
-    /** Read a search's hit as a choice in a locale, as it looks where it shows. */
+    /** Read a search's hit of a type as a choice in a locale, as it looks where it shows. */
     hit(
-        { type, reference, row, excerpt }: Hit,
+        type: ObjectType,
+        { reference, row, excerpt }: Hit,
         context: ActionContext,
         localization: Localization,
     ): Choice {

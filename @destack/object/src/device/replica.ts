@@ -1744,32 +1744,14 @@ export class DeviceReplica<
             },
             signal,
         );
-        const hits: Hit[] = [];
-        for (const hit of encoded.hits) {
-            const type = typesByKey.get(
-                sync.ObjectTypeReference.key({
-                    packageId: hit.reference.packageId,
-                    type: hit.reference.type,
-                }),
-            );
-            if (type === undefined) {
-                continue;
-            }
-            hits.push({
-                type,
-                reference: hit.reference,
-                row: hit.row,
-                relevance: hit.relevance,
-                ...(hit.excerpt === undefined ? {} : { excerpt: hit.excerpt }),
-            });
-        }
+        // declare the hits' types, as a view declares another app's types it reads
+        const references = encoded.hits.map(({ reference: { packageId, type } }) => ({
+            packageId,
+            type,
+        }));
+        await this.$declare(references);
 
-        return {
-            text: encoded.text,
-            isCorrected: encoded.isCorrected,
-            hits,
-            ...(encoded.facets === undefined ? {} : { facets: encoded.facets }),
-        };
+        return encoded;
     }
 
     /** Search the objects of some types by a text as it is. */
@@ -1797,14 +1779,13 @@ export class DeviceReplica<
 
         return Subscription.map(union, (entries) => ({
             text,
-            hits: entries.map(({ name, row: read }) => {
+            hits: entries.map(({ name, row: read }): Hit => {
                 // reference the object
                 const type = found(byKey, name);
                 const { relevance, changed: _changed, ...row } = JsonValue.object(read);
                 const excerpt = excerptOf(type, search, row);
 
                 return {
-                    type,
                     reference: type.reference(this.$scope, schema.string().parse(row["id"])),
                     row,
                     relevance: schema.number().parse(relevance),

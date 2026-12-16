@@ -257,7 +257,6 @@ export class SearchIndex {
                         match.access === "read" ? excerptOf(document, parsed.words) : undefined;
                     const weight = match.access === "read" ? score : (parsed.score(shown) ?? 0);
                     hits.push({
-                        type: match.type,
                         reference: match.type.reference(document.scope, document.objectId),
                         row: JsonValue.object(match.row),
                         relevance: weight,

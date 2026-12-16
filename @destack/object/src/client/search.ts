@@ -1,5 +1,5 @@
 import type { JsonCondition } from "@destack/db";
-import { type JsonObject, schema } from "@destack/schema";
+import { schema } from "@destack/schema";
 import { ObjectReference } from "@destack/sync";
 import type { ObjectType } from "../object/object.ts";
 
@@ -59,58 +59,32 @@ export const SearchOptions = {
 /** Facet counts grouped by dimension name and value. */
 export type SearchFacets = Readonly<Record<string, Readonly<Record<string, number>>>>;
 
-/** What a search finds. */
-export interface SearchResult {
-    /** The text it found them by: the one given, else what that most likely meant. */
-    readonly text: string;
-    /** Whether that is another text than the one given. */
-    readonly isCorrected: boolean;
-    /** The objects, the best and newest first. */
-    readonly hits: readonly Hit[];
-    /** Facet counts by dimension and value when requested via `facets: true`. */
-    readonly facets?: SearchFacets;
-}
-
-/** An object a search finds. */
-export interface Hit {
-    /** The object's type. */
-    readonly type: ObjectType;
+/** An object a search finds: its row, or its presentation where the caller only describes it. */
+export const Hit = schema.object({
     /** The object. */
-    readonly reference: ObjectReference;
-    /** The object's row, which shows its title and icon. */
-    readonly row: JsonObject;
-    /** How relevant it is, as `Search.relevance` scores it. */
-    readonly relevance: number;
-    /** The passage of its long text the search matched, absent where none did. */
-    readonly excerpt?: string;
-}
-
-/** One search hit as sent over the store wire protocol. */
-export const EncodedHit = schema.object({
-    /** The matched object's reference. */
     reference: ObjectReference,
     /** The object's row, which shows its title and icon. */
     row: schema.jsonObject(),
-    /** How relevant the hit is. */
+    /** How relevant it is, as `Search.relevance` scores it. */
     relevance: schema.number(),
-    /** The passage of its text the search matched, absent where none did. */
+    /** The passage of its long text the search matched, absent where none did. */
     excerpt: schema.string().exactOptional(),
 });
-/** One search hit as sent over the store wire protocol. */
-export type EncodedHit = schema.Infer<typeof EncodedHit>;
+/** An object a search finds. */
+export type Hit = schema.Infer<typeof Hit>;
 
-/** A search result as sent over the store wire protocol. */
-export const EncodedSearchResult = schema.object({
+/** What a search finds. */
+export const SearchResult = schema.object({
     /** The text it found them by: the one given, else what that most likely meant. */
     text: schema.string(),
     /** Whether that is another text than the one given. */
     isCorrected: schema.boolean(),
-    /** The matched hits, the best and newest first. */
-    hits: schema.array(EncodedHit),
-    /** Facet counts by dimension and value when requested. */
+    /** The objects, the best and newest first. */
+    hits: schema.array(Hit),
+    /** Facet counts by dimension and value when requested via `facets: true`. */
     facets: schema
         .record(schema.string(), schema.record(schema.string(), schema.number()))
         .exactOptional(),
 });
-/** A search result as sent over the store wire protocol. */
-export type EncodedSearchResult = schema.Infer<typeof EncodedSearchResult>;
+/** What a search finds. */
+export type SearchResult = schema.Infer<typeof SearchResult>;

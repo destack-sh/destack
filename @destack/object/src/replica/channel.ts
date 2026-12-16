@@ -16,7 +16,7 @@ import { type Attributes, TelemetryScope } from "@destack/telemetry";
 import { ObjectError } from "../error/error.ts";
 import { traceCalls } from "../procedure/telemetry.ts";
 import { type MutationContext, Submission, type Writer } from "../client/submission.ts";
-import { type SearchOptions, type SearchResult } from "../client/search.ts";
+import { type SearchOptions, SearchResult } from "../client/search.ts";
 import { undoEntry } from "../client/undo.ts";
 import { Method } from "../method/method.ts";
 import type { ObjectReplica } from "../client/replica.ts";
@@ -38,19 +38,9 @@ const READ = { scope: schema.string(), query: ObjectQueryInput };
 /** An object type as the channel refers to it. */
 const TYPE = schema.object({ package: schema.string(), object: schema.string() });
 
-/** A search's hits as the channel sends them, each type by reference. */
-const SEARCH_RESULT = schema.object({
-    text: schema.string(),
-    isCorrected: schema.boolean(),
-    hits: schema.array(
-        schema.object({
-            type: TYPE,
-            reference: sync.ObjectReference,
-            row: schema.jsonObject(),
-            relevance: schema.number(),
-            excerpt: schema.string().exactOptional(),
-        }),
-    ),
+/** A search's result as the channel sends it, beside the hits' types. */
+const SEARCH_RESULT = SearchResult.extend({
+    types: schema.array(schema.lazy(() => ObjectDescription)),
 });
 
 /** A call of an object type's method as the channel sends it. */
@@ -922,7 +912,10 @@ export class ObjectChannel implements ObjectRemote {
     /** Search some object types of one scope at the node, its hits' types read back here. */
     search(
         scope: string,
-        objects: readonly ObjectType[],
+        add: (
+            described: readonly ObjectDescription[],
+            references: readonly sync.ObjectTypeReference[],
+        ) => void,
         text: string,
         options: SearchOptions,
     ): Subscription<SearchResult> {
@@ -944,15 +937,16 @@ export class ObjectChannel implements ObjectRemote {
             ...(includeDeleted === undefined ? {} : { includeDeleted }),
         };
 
-        // read each hit's type back among the node's types
         return this.#live(send, (value) => {
-            const result = SEARCH_RESULT.parse(value);
-            const hits = result.hits.map((hit) => ({
-                ...hit,
-                type: ObjectChannel.#type(objects, hit.type.package, hit.type.object),
+            // add the hits' types as the node describes them
+            const { types: described, ...result } = SEARCH_RESULT.parse(value);
+            const references = result.hits.map(({ reference: { packageId, type } }) => ({
+                packageId,
+                type,
             }));
+            add(described, references);
 
-            return { ...result, hits };
+            return result;
         });
     }
 
@@ -1740,8 +1734,8 @@ export class ObjectChannel implements ObjectRemote {
 
     /** Follow a read on a node, its values as the channel sends them. */
     static #followed(
-        send: Extract<Send, { readonly verb: "results" | "search" }>,
-        replica: ObjectReplica,
+        send: Extract<Send, { readonly verb: "results" | "hits" }>,
+        replica: DeviceReplica,
     ): Subscription<unknown> {
         // search the named types, sending each hit's type by reference
         if (send.verb === "search") {
@@ -1757,15 +1751,32 @@ export class ObjectChannel implements ObjectRemote {
                       }),
             });
 
-            return Subscription.map(searched, (result) =>
-                SEARCH_RESULT.parse({
+            // describe each hit type once per search, as each read of it shapes its value again
+            const described = new Map<string, readonly ObjectDescription[]>();
+            const describe = (type: sync.ObjectTypeReference) => {
+                // describe it at the store once
+                const key = sync.ObjectTypeReference.key(type);
+                const known = described.get(key) ?? replica.$store.types([type]);
+                described.set(key, known);
+
+                return known;
+            };
+
+            return Subscription.map(searched, (result) => {
+                // describe each type of the hits once
+                const referenced = new Map(
+                    result.hits.map(({ reference: { packageId, type } }) => [
+                        sync.ObjectTypeReference.key({ packageId, type }),
+                        { packageId, type },
+                    ]),
+                );
+                const descriptions = [...referenced.values()].flatMap(describe);
+
+                return SEARCH_RESULT.parse({
                     ...result,
-                    hits: result.hits.map((hit) => ({
-                        ...hit,
-                        type: { package: hit.type.package.id, object: hit.type.name },
-                    })),
-                }),
-            );
+                    types: descriptions,
+                });
+            });
         }
 
         // follow the groups of one object type
