@@ -1117,17 +1117,11 @@ export class ObjectSource {
                         where: Relationship.heldBy(subjects),
                     },
                 };
-                const options = this.#feedOptions(
-                    subscription,
-                    dataflow.EVERYONE,
-                    chain,
-                    lifetime,
-                    {
-                        requested,
-                        compile: () => queries,
-                        isMoved: false,
-                    },
-                );
+                const options = this.#feedOptions(subscription, dataflow.EVERYONE, [], lifetime, {
+                    requested,
+                    compile: () => queries,
+                    isMoved: false,
+                });
                 const pages = this.store.feed.subscribe(
                     queries,
                     isResumed ? after : undefined,

@@ -240,7 +240,11 @@ export class ClientDriver implements Driver<ClientStep, ObjectObservation> {
         if (this.#storage === "wasm") {
             const filename = `wasm-${name}-${Uuid.v4(environment.random)}.db`;
             const wasm = await WasmClient.file(filename, environment);
-            const opened = connectWasmSqlite(wasm, tables, { name: `wasm-${name}`, environment });
+            const opened = connectWasmSqlite(wasm, tables, {
+                name: `wasm-${name}`,
+                log: "session",
+                environment,
+            });
             database = opened;
             this.#disposables.defer(() => opened.close());
         }

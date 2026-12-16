@@ -1190,10 +1190,12 @@ export class ObjectStore {
             remote,
             publisher: (home) => publisher?.(home) ?? present(remote, `the publisher of ${home}`),
             subscriptions: async (view, changes) => {
-                // follow the shapes and the followed ones, then the chains
+                // read the active followers once for both shape and access subscriptions
+                const followers = await this.#liveFollowers(view);
                 const followed = await this.#shapeSubscriptions({
                     target,
                     view,
+                    followers,
                     ...(changes === undefined ? {} : { changes }),
                 });
                 const chainedEntries = (await this.sink.chains(target, view)).map(
@@ -1201,7 +1203,7 @@ export class ObjectStore {
                 );
 
                 // follow the principal's access rows in each scope a predicting store follows anything at
-                const access = this.outbox === undefined ? [] : await this.#accessEntries(view);
+                const access = this.outbox === undefined ? [] : this.#accessEntries(followers);
 
                 return [...chainedEntries, ...access, ...followed];
             },
@@ -1785,13 +1787,8 @@ export class ObjectStore {
     }
 
     /** List the access replicas a predicting store follows: one per scope of replicated rows. */
-    async #accessEntries(view: Snapshot): Promise<SubscriberEntry[]> {
-        // read the scopes followed open or not yet lapsed in one read, leaving out local objects' shapes
-        const rows = await view.read(shapeFollower).findMany({
-            where: {
-                OR: [{ expiresAt: { isNull: true } }, { expiresAt: { gt: this.clock.now() } }],
-            },
-        });
+    #accessEntries(rows: readonly Select<typeof shapeFollower>[]): SubscriberEntry[] {
+        // take each scope followed open or not yet lapsed, leaving out local objects' shapes
         const scopes = [
             ...new Set(rows.filter((row) => this.#isReplicated(row)).map((row) => row.scope)),
         ].toSorted();
@@ -6173,6 +6170,7 @@ export class ObjectStore {
     async #shapeSubscriptions(options: {
         readonly target: string;
         readonly view: Snapshot;
+        readonly followers: readonly Select<typeof shapeFollower>[];
         readonly changes?: readonly Change[];
     }): Promise<SubscriberEntry[]> {
         // read the shapes: fixed, per row of the store's own types, and followed
@@ -6183,7 +6181,7 @@ export class ObjectStore {
                     : [shape],
             ),
         );
-        const live = await this.#live(options.view);
+        const live = ObjectStore.#liveShapes(options.followers);
 
         // group the queries by replica: publication, scope and principal, the store's own as none
         const groups = new Map<string, Map<string, Shape>>();
@@ -6214,13 +6212,17 @@ export class ObjectStore {
         });
     }
 
-    /** List the followed shapes that have not lapsed, each once. */
-    async #live(view: Snapshot): Promise<Shape[]> {
-        const rows = await view.read(shapeFollower).findMany({
+    /** Read the active follower rows that have not lapsed. */
+    #liveFollowers(view: Snapshot): Promise<Select<typeof shapeFollower>[]> {
+        return view.read(shapeFollower).findMany({
             where: {
                 OR: [{ expiresAt: { isNull: true } }, { expiresAt: { gt: this.clock.now() } }],
             },
         });
+    }
+
+    /** Deduplicate active follower rows into distinct followed shapes. */
+    static #liveShapes(rows: readonly Select<typeof shapeFollower>[]): Shape[] {
         const unique = new Map(
             rows.map((row) => [canonicalize([row.scope, row.queries, row.subject]), row]),
         );

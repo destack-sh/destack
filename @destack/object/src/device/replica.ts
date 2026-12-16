@@ -221,6 +221,8 @@ export class DeviceReplica<
     #branchFollows: readonly Subscription<readonly Item[]>[] = [];
     /** The party's undo and redo stacks. */
     readonly $undoStack: UndoStack;
+    /** Mutations remembered with results already present, skipping undo settle reads. */
+    readonly #settledUndo: Set<string>;
     /** The party the client queues its mutations as: its caller, as the outbox keys parties. */
     readonly $party: string;
     /** The node the client follows and writes through, such as its machine or device. */
@@ -293,6 +295,7 @@ export class DeviceReplica<
         });
         this.$party = Outbox.origin(options.caller);
         this.$undoStack = new UndoStack(this);
+        this.#settledUndo = base === undefined ? new Set<string>() : base.#settledUndo;
 
         // replicate the scope's objects for the caller, and the principals storing local objects
         this.#relations =
@@ -426,8 +429,19 @@ export class DeviceReplica<
                 ...(options.push === undefined ? {} : { mutations: options.push.mutations }),
                 ...(options.retry === undefined ? {} : { retry: options.retry }),
                 ...(options.closed === undefined ? {} : { closed: options.closed }),
-                executed: (transaction, id, value) => UndoStack.settle(transaction, id, value),
-                rejected: (transaction, ids) => UndoStack.forget(transaction, ids),
+                executed: async (database, id, value) => {
+                    if (this.#settledUndo.delete(id)) {
+                        return;
+                    }
+                    await UndoStack.settle(database, id, value);
+                },
+                rejected: (transaction, ids) => {
+                    for (const id of ids) {
+                        this.#settledUndo.delete(id);
+                    }
+
+                    return UndoStack.forget(transaction, ids);
+                },
             },
             environment: options.environment,
         });
@@ -978,6 +992,11 @@ export class DeviceReplica<
                 const isPredicted = calls.every((call) => this.$method(call).method.isPredicted);
                 const composable = isPredicted ? latest?.id : undefined;
                 const composed = await this.$undoStack.remember(database, id, steps, composable);
+                if (steps.every((step) => step.result !== undefined)) {
+                    this.#settledUndo.add(
+                        composed !== undefined && latest !== undefined ? latest.id : id,
+                    );
+                }
 
                 // queue the calls, or replace the latest mutation's with the composed ones
                 if (composed === undefined || latest === undefined) {

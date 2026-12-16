@@ -1376,7 +1376,7 @@ test("queue and rebase offline writes", async () => {
     device.push();
     const lost = device.client.note.create({ parent: { id: book.id }, title: "Tickets" });
     const { id: lostId } = await lost.predicted;
-    await device.waitFor(() => device.client.$prediction.pending(device.client.$database), []);
+    await expect.poll(() => device.client.$prediction.pending(device.client.$database)).toEqual([]);
     await database.transaction(
         async (transaction) =>
             await transaction.delete(note.table).where(eq(note.table.id, lostId)),

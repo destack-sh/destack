@@ -385,8 +385,8 @@ export class ObjectSink {
             when: {},
             concurrency: Infinity,
             follow: async (rows, following) => {
-                const key = present(rows[0], "a requested replica").key;
-                await this.#follow(subscriber, key, following);
+                const initial = present(rows[0], "a requested replica");
+                await this.#follow(subscriber, initial, following);
             },
         };
     }
@@ -456,21 +456,21 @@ export class ObjectSink {
             "destack.replica.reason": this.#reason(version, touched),
             "destack.replica.touched": [...new Set(tables)],
         };
+        const checkpoint = {
+            cursor: { name: SUBSCRIPTIONS_CURSOR, tables: this.#replicaWatches() },
+            sequence: position.sequence,
+            expiresAt: this.store.clock.now(),
+        };
         this.#listedReads = await database.state.scope.span(
             "destack.replica.request.list",
             attributes,
-            () => this.#list(subscriber, changes),
+            () => this.#list(subscriber, changes, checkpoint),
         );
 
-        // move past the changes
+        // record the listed sequence once committed
         this.#listed = position.sequence;
         this.#listedVersion = version;
         this.#listedEvictions = evictions;
-        await database.log.advance(
-            { name: SUBSCRIPTIONS_CURSOR, tables: this.#replicaWatches() },
-            position.sequence,
-            this.store.clock.now(),
-        );
     }
 
     /** Tell why the requests list again: first, for a new catalog, unread or touched changes. */
@@ -501,7 +501,15 @@ export class ObjectSink {
     }
 
     /** List the requested replicas, reusing untouched keys, and write the changed requests. */
-    async #list(subscriber: Subscriber, changes: readonly Change[] | undefined): Promise<ReadSet> {
+    async #list(
+        subscriber: Subscriber,
+        changes: readonly Change[] | undefined,
+        checkpoint: {
+            readonly cursor: { readonly name: string; readonly tables: readonly Table[] };
+            readonly sequence: number;
+            readonly expiresAt: number;
+        },
+    ): Promise<ReadSet> {
         // list the requests, a primary following nothing at its own scope, whose rows it writes here
         const { database } = this.store;
         const reads = new ReadSet();
@@ -557,7 +565,20 @@ export class ObjectSink {
                 for (const key of removed) {
                     await transaction.delete(replicaRequest).where(eq(replicaRequest.key, key));
                 }
+                await transaction.log.advance(
+                    checkpoint.cursor,
+                    checkpoint.sequence,
+                    checkpoint.expiresAt,
+                );
             });
+        }
+        // advance the cursor checkpoint alone when no request row changed
+        else {
+            await database.log.advance(
+                checkpoint.cursor,
+                checkpoint.sequence,
+                checkpoint.expiresAt,
+            );
         }
 
         return reads;
@@ -602,10 +623,15 @@ export class ObjectSink {
     }
 
     /** Follow or drop one requested replica until stopped, revised as its request changes. */
-    async #follow(subscriber: Subscriber, key: string, following: Following): Promise<void> {
+    async #follow(
+        subscriber: Subscriber,
+        initial: ReplicaRequest,
+        following: Following,
+    ): Promise<void> {
         // follow the request as it stands, then each revision of it
         const { signal } = following;
-        let request = await this.#read(key);
+        const { key } = initial;
+        let request: ReplicaRequest | undefined = initial;
         while (request !== undefined && !signal.aborted) {
             // revise the follow once the request changes, requesting it at the log's position now
             const revised = new AbortController();

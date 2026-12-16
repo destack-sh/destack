@@ -67,7 +67,7 @@ export interface OutboxOptions {
     readonly retry?: Partial<RetryPolicy>;
     /** Take an executed mutation's results, such as for undo. */
     readonly executed?: (
-        transaction: DatabaseConnection,
+        database: DatabaseConnection,
         id: string,
         value: JsonValue,
     ) => Promise<void>;
@@ -384,6 +384,7 @@ export class Outbox {
         let listedRefusals: string | undefined;
         while (!signal.aborted) {
             const { generation } = database.state.commits;
+            const acknowledged = this.prediction.changed;
             const {
                 pending: waiting,
                 executed,
@@ -407,14 +408,20 @@ export class Outbox {
                 this.refusals.set(refusals);
             }
 
-            // wait for the next commit that can change pending or refused mutations
+            // wait for the next commit or in-memory acknowledgement that can change pending or refused mutations
             const tables = executed > 0 ? allTables : mutationTables;
-            await database.log.waitUntil(
-                async (written) =>
-                    written.has(mutationName) || (executed > 0 && written.has(replicaName)),
-                signal,
-                { generation, tables },
-            );
+            await database.log
+                .waitUntil(
+                    async (written) =>
+                        written.has(mutationName) || (executed > 0 && written.has(replicaName)),
+                    AbortSignal.any([signal, acknowledged]),
+                    { generation, tables },
+                )
+                .catch((error: unknown) => {
+                    if (!acknowledged.aborted || signal.aborted) {
+                        throw error;
+                    }
+                });
         }
         signal.throwIfAborted();
     }
@@ -684,70 +691,105 @@ export class Outbox {
             "destack.outbox.reasons": rejections.map((error) => error.reason),
         });
 
-        // record the whole push in one transaction, reading the home's tables once
+        // classify outcomes so the common all-followed happy path avoids opening a write transaction
         const { database } = this.#store;
         const followed = await this.#store.sink.tables(pushed.home);
-        const batch = await database.transaction(
-            async (transaction) => {
-                // acknowledge followed mutations at the watermark, settling unfollowed ones directly
-                const unfollowed: string[] = [];
-                const settled: string[] = [];
-                const failures: { readonly id: string; readonly error: Failure }[] = [];
-                const acknowledgeOrSettle = async (id: string) => {
-                    const tables = found(pushed.written, id);
-                    // acknowledge when a replica will confirm the mutation
-                    if (tables.some((table) => followed.has(table))) {
-                        if (await this.prediction.acknowledge(transaction, id, watermark)) {
-                            settled.push(id);
-                        }
-                    }
-                    // settle immediately when no replica follows the written tables
-                    else {
-                        unfollowed.push(id);
+        const isFollowed = (id: string) =>
+            found(pushed.written, id).some((table) => followed.has(table));
+        const needsTransaction =
+            outcomes.some(({ id, outcome }) => "error" in outcome || !isFollowed(id)) ||
+            queued.some((id) => !isFollowed(id));
+
+        // acknowledge followed mutations in memory when no rejection or unfollowed write needs a transaction
+        let batch: {
+            readonly settled: string[];
+            readonly failures: { readonly id: string; readonly error: Failure }[];
+        };
+        if (!needsTransaction) {
+            const settled: string[] = [];
+            for (const { id, outcome } of outcomes) {
+                if ("value" in outcome) {
+                    if (await this.prediction.acknowledge(database, id, watermark)) {
                         settled.push(id);
                     }
-                };
-                for (const { id, outcome } of outcomes) {
-                    // record an executed mutation's acknowledgement, results and undo settlement
-                    if ("value" in outcome) {
+                    if (this.#waiting.has(id)) {
+                        this.#results.set(id, outcome.value);
+                    }
+                    if (!edits.has(id)) {
+                        await this.#options.executed?.(database, id, outcome.value);
+                    }
+                }
+            }
+            for (const id of queued) {
+                if (await this.prediction.acknowledge(database, id, watermark)) {
+                    settled.push(id);
+                }
+            }
+            batch = { settled, failures: [] };
+        }
+        // record rejections and unfollowed settlements in one transaction
+        else {
+            batch = await database.transaction(
+                async (transaction) => {
+                    // acknowledge followed mutations at the watermark, settling unfollowed ones directly
+                    const unfollowed: string[] = [];
+                    const settled: string[] = [];
+                    const failures: { readonly id: string; readonly error: Failure }[] = [];
+                    const acknowledgeOrSettle = async (id: string) => {
+                        // acknowledge when a replica will confirm the mutation
+                        if (isFollowed(id)) {
+                            if (await this.prediction.acknowledge(transaction, id, watermark)) {
+                                settled.push(id);
+                            }
+                        }
+                        // settle immediately when no replica follows the written tables
+                        else {
+                            unfollowed.push(id);
+                            settled.push(id);
+                        }
+                    };
+                    for (const { id, outcome } of outcomes) {
+                        // record an executed mutation's acknowledgement, results and undo settlement
+                        if ("value" in outcome) {
+                            await acknowledgeOrSettle(id);
+                            // keep the results for this node's own waiters, another party's reaching it on its pages
+                            if (this.#waiting.has(id)) {
+                                this.#results.set(id, outcome.value);
+                            }
+                            if (!edits.has(id)) {
+                                await this.#options.executed?.(transaction, id, outcome.value);
+                            }
+                        }
+                        // record a rejected mutation
+                        else {
+                            await this.prediction.reject(transaction, id, outcome.error);
+                            failures.push({ id, error: outcome.error });
+                        }
+                    }
+
+                    // acknowledge each mutation a queueing receiver took at its position, its outcome to arrive on a page
+                    for (const id of queued) {
                         await acknowledgeOrSettle(id);
-                        // keep the results for this node's own waiters, another party's reaching it on its pages
-                        if (this.#waiting.has(id)) {
-                            this.#results.set(id, outcome.value);
-                        }
-                        if (!edits.has(id)) {
-                            await this.#options.executed?.(transaction, id, outcome.value);
-                        }
                     }
-                    // record a rejected mutation
-                    else {
-                        await this.prediction.reject(transaction, id, outcome.error);
-                        failures.push({ id, error: outcome.error });
+
+                    // drop what the rejected left, then settle the unconfirmed and predict the rest again, once
+                    if (failures.length > 0) {
+                        await this.#options.rejected?.(
+                            transaction,
+                            failures.map(({ id }) => id),
+                        );
                     }
-                }
+                    // rebase remaining predictions and drop unfollowed settled mutations in one pass
+                    if (unfollowed.length > 0 || failures.length > 0) {
+                        const rebaseOptions = unfollowed.length === 0 ? {} : { drop: unfollowed };
+                        await this.prediction.rebase(transaction, async () => {}, rebaseOptions);
+                    }
 
-                // acknowledge each mutation a queueing receiver took at its position, its outcome to arrive on a page
-                for (const id of queued) {
-                    await acknowledgeOrSettle(id);
-                }
-
-                // drop what the rejected left, then settle the unconfirmed and predict the rest again, once
-                if (failures.length > 0) {
-                    await this.#options.rejected?.(
-                        transaction,
-                        failures.map(({ id }) => id),
-                    );
-                }
-                // rebase remaining predictions and drop unfollowed settled mutations in one pass
-                if (unfollowed.length > 0 || failures.length > 0) {
-                    const rebaseOptions = unfollowed.length === 0 ? {} : { drop: unfollowed };
-                    await this.prediction.rebase(transaction, async () => {}, rebaseOptions);
-                }
-
-                return { settled, failures };
-            },
-            { constraints: "deferred" },
-        );
+                    return { settled, failures };
+                },
+                { constraints: "deferred" },
+            );
+        }
 
         // publish the outcomes no waiter here takes to the parties that queued them, such as tabs, holding them while none listens
         const published = Map.groupBy(
