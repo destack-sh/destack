@@ -4899,7 +4899,7 @@ export class ObjectStore {
         });
 
         // load the permitted target at the given revision
-        const target = await ObjectStore.#loaded(context, { id, targetId, revision }, snapshot);
+        const target = await ObjectStore.#load(context, { id, targetId, revision }, snapshot);
 
         return {
             context: target === undefined ? context : context.with({ target }),
@@ -4961,7 +4961,7 @@ export class ObjectStore {
         const target =
             known !== undefined && known !== null
                 ? object.table[TABLE].record(known)
-                : await ObjectStore.#loaded(context, { id, targetId, revision });
+                : await ObjectStore.#load(context, { id, targetId, revision });
 
         return target === undefined ? context : context.with({ target });
     }
@@ -5133,7 +5133,7 @@ export class ObjectStore {
     }
 
     /** Load a call's target, refusing predefined, changed and blocked targets. */
-    static async #loaded(
+    static async #load(
         context: MethodCall,
         address: {
             readonly id: unknown;
