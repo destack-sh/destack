@@ -25,7 +25,7 @@ const task = defineObject(
     {
         name: "task",
         plural: "tasks",
-        title: t`${plural(argument("count"), { one: "Task", other: "Tasks" })}`,
+        title: t`${plural(argument("count"), { one: "task", other: "tasks" })}`,
         scope: space,
         fields: {
             owner: field.subject().caller(),
