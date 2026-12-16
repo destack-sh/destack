@@ -1165,3 +1165,46 @@ test("replace an emoji whole, refusing a run the text has", async () => {
         ],
     ]);
 });
+
+test("stamp the revision of a changed text alone", async () => {
+    // create a body, replace it, then replace it with the same text
+    const world = testSimulation().environment("test");
+    const { connect } = await serveDocuments(world);
+    const alice = connect(users.alice);
+    const created = await alice.document.create({ spaceId, title: "Plan", body: [{ text: "go" }] });
+    const replace = async (text: string) => {
+        await alice.document.replace({
+            spaceId,
+            id: created.id,
+            field: "body",
+            text: [{ text }],
+            run: text,
+        });
+
+        return (await alice.document.get({ scope: spaceId, id: created.id })).revision;
+    };
+    const changed = await replace("stay");
+    const unchanged = await replace("stay");
+
+    expect([created.revision, changed, unchanged]).toEqual([1, 2, 2]);
+});
+
+test("stamp concurrent text writes in turn, refusing neither", async () => {
+    // replace one body twice at once, each in a run of its own
+    const world = testSimulation().environment("test");
+    const { connect } = await serveDocuments(world);
+    const alice = connect(users.alice);
+    const created = await alice.document.create({ spaceId, title: "Plan", body: [{ text: "go" }] });
+    const replace = async (text: string) =>
+        await alice.document.replace({
+            spaceId,
+            id: created.id,
+            field: "body",
+            text: [{ text }],
+            run: text,
+        });
+    await Promise.all([replace("go north"), replace("go now")]);
+    const read = await alice.document.get({ scope: spaceId, id: created.id });
+
+    expect(read.revision).toBe(3);
+});
