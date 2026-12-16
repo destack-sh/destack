@@ -1146,11 +1146,6 @@
             "locations": ["src/file-item/file-item.scenario.tsx"],
             "translation": "Las fotos de un viaje como tarjetas que se abren y quitan."
         },
-        "1f5mzqhjjdz4y": {
-            "source": "A frame outside a shell, its start panel and the default inspector framed beside its screen.",
-            "locations": ["src/frame/frame.browser.scenario.tsx"],
-            "translation": "Un marco fuera de un shell, con su panel inicial y el inspector predeterminado enmarcados junto a su pantalla."
-        },
         "1f9479ojgc88g": {
             "source": "Start",
             "context": "option",
@@ -7334,6 +7329,11 @@
             "context": "option",
             "locations": ["src/color-picker/name.ts"],
             "translation": "gris"
+        },
+        "3g0h31no48q7y": {
+            "source": "A frame outside a shell, its start panel beside its screen, the inspector folded while nothing is inspected.",
+            "locations": ["src/frame/frame.browser.scenario.tsx"],
+            "translation": "Un marco fuera de un shell, su panel de inicio junto a su pantalla, el inspector plegado mientras no se inspecciona nada."
         },
         "3g9m8ubsgjzj6": {
             "source": "Files in panes, which split, merge and keep what is typed in them.",

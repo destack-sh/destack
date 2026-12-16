@@ -1146,11 +1146,6 @@
             "locations": ["src/file-item/file-item.scenario.tsx"],
             "translation": "Die Fotos einer Reise als Karten, die man öffnet und entfernt."
         },
-        "1f5mzqhjjdz4y": {
-            "source": "A frame outside a shell, its start panel and the default inspector framed beside its screen.",
-            "locations": ["src/frame/frame.browser.scenario.tsx"],
-            "translation": "Ein Rahmen außerhalb einer Shell, sein Startpanel und der Standard-Inspektor neben seinem Bildschirm gerahmt."
-        },
         "1f9479ojgc88g": {
             "source": "Start",
             "context": "option",
@@ -7334,6 +7329,11 @@
             "context": "option",
             "locations": ["src/color-picker/name.ts"],
             "translation": "Grau"
+        },
+        "3g0h31no48q7y": {
+            "source": "A frame outside a shell, its start panel beside its screen, the inspector folded while nothing is inspected.",
+            "locations": ["src/frame/frame.browser.scenario.tsx"],
+            "translation": "Ein Rahmen außerhalb einer Shell, sein Startpanel neben seinem Bildschirm, der Inspektor eingeklappt, solange nichts inspiziert wird."
         },
         "3g9m8ubsgjzj6": {
             "source": "Files in panes, which split, merge and keep what is typed in them.",
