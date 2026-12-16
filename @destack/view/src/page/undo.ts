@@ -160,6 +160,15 @@ export class PageUndo {
                 const run = this.#acting ?? null;
                 origins.set(mutation, { run, selection: this.#selecting ?? null });
                 this.#setNewest(run);
+
+                // allow undo at once, before the stack's history shows the mutation
+                this.#setStates((states) => {
+                    const before = states[position];
+
+                    return before?.canUndo === true && !before.canRedo
+                        ? states
+                        : states.with(position, { canUndo: true, canRedo: false });
+                });
             });
             signal.addEventListener("abort", stop, { once: true });
         }
