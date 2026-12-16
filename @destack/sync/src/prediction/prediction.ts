@@ -1243,6 +1243,10 @@ export class Prediction {
                   ];
         const tables = written.length > 0 ? written : this.#readSet(acknowledged.calls);
         const reflections = await new ReplicaSet(database).reflections();
+        // skip rebasing when a replica page already confirmed and dropped the mutation while awaiting
+        if (!this.#executed.has(id)) {
+            return true;
+        }
         const { replicas, late } = Prediction.#replicas(position, tables, reflections);
         const isReflected = replicas.length > 0 && late.length === 0;
         Prediction.#scope(database).log.info("destack.prediction.acknowledged", {
