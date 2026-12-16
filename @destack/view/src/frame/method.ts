@@ -11,7 +11,7 @@ import { StatusEntry } from "../status/status.ts";
 import { ActionEntry } from "../palette/entry.ts";
 
 /** The format of the protocol both sides of a frame speak. */
-export const FRAME_FORMAT = new Format("@destack/view", "frame", { current: 1, oldest: 1 });
+export const FRAME_FORMAT = new Format("@destack/view", "frame", { current: 2, oldest: 1 });
 
 /** A side of a frame: the framed app, or the shell around it. */
 export type FrameSide = "frame" | "shell";
@@ -75,6 +75,30 @@ export const FrameQuestion = schema.object({
 });
 /** A question for the person before an action runs. */
 export type FrameQuestion = schema.Infer<typeof FrameQuestion>;
+
+/** A toast of a framed app, which its shell shows for it. */
+export const FrameToast = schema.object({
+    /** The id of the toast, which a later toast with the same id replaces. */
+    id: schema.string().min(1),
+    /** The kind of the toast. */
+    type: schema.enum(["default", "error"]),
+    /** The main text. */
+    title: schema.string().min(1),
+    /** The text under the title, null without one. */
+    description: schema.string().min(1).nullable(),
+    /** The button, which runs an action in the app, null without one. */
+    button: schema
+        .object({
+            /** The text of the button. */
+            label: schema.string().min(1),
+            /** The action the button runs in the app. */
+            action: DeclarationReference,
+        })
+        .nullable(),
+});
+
+/** A toast of a framed app. */
+export type FrameToast = schema.Infer<typeof FrameToast>;
 
 /** What a framed app shows, as a tab shows its page: a title, an icon and the object. */
 export const FrameDocument = schema.object({
@@ -280,6 +304,13 @@ export const FRAME_METHODS = {
     "status.hide": FrameMethod.define({
         from: "frame",
         parameters: schema.object({ status: DeclarationReference }),
+    }),
+    /** Show a toast of the app where the person is, in the place of one with the same id. */
+    "toast.show": FrameMethod.define({ from: "frame", parameters: FrameToast }),
+    /** Dismiss a toast of the app. */
+    "toast.dismiss": FrameMethod.define({
+        from: "frame",
+        parameters: schema.object({ id: schema.string().min(1) }),
     }),
     /** Set the app's sync. */
     "sync.set": FrameMethod.define({ from: "frame", parameters: FrameSync }),
