@@ -22,6 +22,7 @@ import { objectViews } from "../setting/view.ts";
 import { useEnvironment, useView } from "../page/context.ts";
 import { type QueryAccessor, useClient, useQuery } from "./query.ts";
 import { type SettingState, useSetting } from "./scope.ts";
+import { useOutlet } from "../location/outlet.tsx";
 
 /** A view the space saved, as its queries find it. */
 type ObjectViewRow = FindResult<typeof objectView, typeof objectView>;
@@ -205,10 +206,6 @@ export interface ObjectViewSource<Row extends ObjectRow> {
 export interface ObjectViewQueryProperties {
     /** The views of the type. */
     readonly catalog: ObjectViewCatalog;
-    /** The name of the view it shows the objects by. */
-    readonly view: string;
-    /** Show the objects by another view, by its name. */
-    readonly onView: (name: string) => void;
     /** The condition every object it shows meets, such as being in a project, none for all. */
     readonly within: JsonCondition;
 }
@@ -227,6 +224,8 @@ export class ObjectViewQuery<Row extends ObjectRow> {
     readonly filter: Accessor<JsonCondition>;
     /** The properties it follows. */
     readonly #properties: ObjectViewQueryProperties;
+    /** The address of the nearest outlet, which picks the view, and its navigation. */
+    readonly #outlet: ReturnType<typeof useOutlet>;
     /** Replace the person's filter. */
     readonly #setFilter: (condition: JsonCondition) => void;
 
@@ -238,6 +237,9 @@ export class ObjectViewQuery<Row extends ObjectRow> {
         this.filter = filter;
         this.#properties = properties;
         this.#setFilter = (condition) => void setFilter(condition);
+
+        // read and write the view in the nearest outlet's address
+        this.#outlet = useOutlet();
 
         // follow the view's groups of the objects, and their totals
         this.groups = useQuery(() => source.groups({ view: this.view(), where: this.filtered() }));
@@ -253,20 +255,26 @@ export class ObjectViewQuery<Row extends ObjectRow> {
             } = this.view();
 
             return source.totals({
-                view: { ...view, hasNested: true, totals: { count: { function: "count" } } },
+                view: { ...view, children: "flat", totals: { count: { function: "count" } } },
                 where: properties.within,
             });
         });
     }
 
-    /** Read the name of the view shown. */
+    /** Read the name of the view shown: the address's, else the catalog's first. */
     name(): string {
-        return this.#properties.view;
+        // take the first view, which every type declares at least one of
+        const [location] = this.#outlet;
+        const [first] = this.catalog.views();
+
+        return (
+            location().query.view ?? present(first, `a view of '${this.catalog.type.name}'`).name
+        );
     }
 
     /** Read the view shown. */
     view(): ObjectView {
-        return this.catalog.view(this.#properties.view);
+        return this.catalog.view(this.name());
     }
 
     /** Read the condition of the objects within, as the person filters them. */
@@ -305,7 +313,8 @@ export class ObjectViewQuery<Row extends ObjectRow> {
 
     /** Show the objects by another view, by its name. */
     pick(name: string): void {
-        this.#properties.onView(name);
+        const [, navigate] = this.#outlet;
+        navigate({ query: { view: name } });
     }
 
     /** Replace the person's filter. */
