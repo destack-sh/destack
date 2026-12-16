@@ -2773,6 +2773,11 @@
             "locations": ["src/number-field/number-field.scenario.tsx"],
             "translation": "Números como montantes, proporções, medidas e contagens."
         },
+        "1y5iofwttp4rq": {
+            "source": "Show all terms from a view that takes none of the terms.",
+            "locations": ["src/object-view/status.browser.scenario.tsx"],
+            "translation": "Mostrar todos os termos a partir de uma vista que não inclui nenhum dos termos."
+        },
         "1y72v0ekni5ch": {
             "source": "Whether it is a dashed box, or none, as around a page or a message.",
             "locations": ["src/dropzone/dropzone.tsx"],
@@ -5109,11 +5114,6 @@
             "source": "The space between the elements and between their rows.",
             "locations": ["src/cluster/cluster.tsx"],
             "translation": "O espaço entre os elementos e entre as suas linhas."
-        },
-        "2pde319jahli7": {
-            "source": "Show the dictionary from a view that takes none of the terms.",
-            "locations": ["src/object-view/status.browser.scenario.tsx"],
-            "translation": "Mostrar o dicionário a partir de uma vista que não inclui nenhum dos termos."
         },
         "2pfr98vwvm92l": {
             "source": "Brands",
