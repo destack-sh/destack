@@ -407,7 +407,7 @@ export class RelationGraph {
                 ? { parent: { packageId: object.policy.definition.packageId, type: object.name } }
                 : undefined;
             // relate an extension once, by its type's name, and other children by their plural
-            if (column !== undefined && isAttached && children.parent?.once === true) {
+            if (column !== undefined && isAttached && children.isExtension) {
                 const on = { kind: "key", column, parent: "id" } as const;
                 relate(children.name, QueryDerivation.one(children, on, where));
             } else if (column !== undefined) {

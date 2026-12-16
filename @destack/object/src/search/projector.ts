@@ -64,7 +64,7 @@ export class SearchProjector {
         const watched: Table[] = [];
         let hasText = false;
         for (const object of objects) {
-            if (!SearchProjector.indexes(object)) {
+            if (!object.isSearchable) {
                 continue;
             }
             const packageId = object.policy.definition.packageId;
@@ -80,18 +80,6 @@ export class SearchProjector {
         }
         this.#watched = watched;
         this.#cursor = { name: CHECKPOINT_NAME, tables: watched };
-    }
-
-    /** Report whether an object type should be projected into `search_document`. */
-    static indexes(object: ObjectType): boolean {
-        if (object.storage === "ephemeral" || object.storage === "events") {
-            return false;
-        }
-        if (object.definition.searchable === false) {
-            return false;
-        }
-
-        return object.search !== undefined || object.definition.presentable !== undefined;
     }
 
     /** The tables whose commits can change `search_document`. */

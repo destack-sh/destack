@@ -1388,9 +1388,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
 
     /** The types each object takes at most one of, which are then part of it. */
     get extensions(): readonly ObjectType[] {
-        return this.attachments.flatMap(({ object }) =>
-            object.parent?.once === true ? [object] : [],
-        );
+        return this.attachments.flatMap(({ object }) => (object.isExtension ? [object] : []));
     }
 
     /** The relations reading an object with its extensions, by each extension's name. */
@@ -4278,6 +4276,23 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
     /** Whether the objects hold the properties people define for the type in their space. */
     get isCustomizable(): boolean {
         return this.traits.some((applied) => applied.trait === customizable);
+    }
+
+    /** Whether a search finds the objects: stored, searchable or presentable, not opted out. */
+    get isSearchable(): boolean {
+        // leave out objects without rows, and types opting out
+        if (this.storage === "ephemeral" || this.storage === "events") {
+            return false;
+        } else if (this.definition.searchable === false) {
+            return false;
+        }
+
+        return this.search !== undefined || this.definition.presentable !== undefined;
+    }
+
+    /** Whether a parent takes at most one, which is then part of it, such as a term of a page. */
+    get isExtension(): boolean {
+        return this.parent?.once === true;
     }
 
     /** Whether the objects can be suspended. */

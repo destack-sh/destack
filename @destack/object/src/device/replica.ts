@@ -108,7 +108,6 @@ import { Package } from "../declare/package.ts";
 import type { ClientInspection } from "../client/inspection.ts";
 import type { MemberItem, UnionEntry, UnionOptions } from "../client/union.ts";
 import type { MutationContext, Writer } from "../client/submission.ts";
-import { SearchProjector } from "../search/projector.ts";
 import type { Hit, SearchOptions, SearchResult } from "../client/search.ts";
 import { Submission } from "../client/submission.ts";
 import { ObjectSource, ObjectCollection, type ObjectClient } from "../client/collection.ts";
@@ -1585,7 +1584,7 @@ export class DeviceReplica<
                 ? { ...options, types: options.types }
                 : {
                       ...options,
-                      types: this.$objects.value.filter((type) => SearchProjector.indexes(type)),
+                      types: this.$objects.value.filter((type) => type.isSearchable),
                   };
 
         // build the live local/predicted subscription first

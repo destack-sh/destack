@@ -63,7 +63,7 @@ export class SearchIndex {
         this.projector = new SearchProjector(database, objects, clock);
         this.#authorize = authorize;
         for (const object of objects) {
-            if (SearchProjector.indexes(object)) {
+            if (object.isSearchable) {
                 this.#byKey.set(`${object.policy.definition.packageId}/${object.name}`, object);
             }
         }
