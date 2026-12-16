@@ -133,6 +133,13 @@ export const OUTCOME_KINDS: ReadonlySet<MessageKind> = new Set<MessageKind>([
     "revoke",
 ]);
 
+/** The kinds that take objects out of view, whose success a person may undo. */
+export const REMOVAL_KINDS: ReadonlySet<MessageKind> = new Set<MessageKind>([
+    "delete",
+    "trash",
+    "archive",
+]);
+
 /** The messages of any other change, around its title as `action`, as it may change no objects. */
 export const TITLE_MESSAGES: Readonly<Record<ChangeMessage, Message>> = {
     question: t`${argument("action")}?`,

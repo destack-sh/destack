@@ -109,3 +109,9 @@ test("read custom messages as declared, else by an outcome kind, else around the
         },
     });
 });
+
+test("read a method's message kind, a deletion with a trash as moving to it", () => {
+    expect(
+        ["archive", "delete", "remove", "add", "verify"].map((name) => card.messageKind(name)),
+    ).toEqual(["archive", "trash", "trash", "create", "custom"]);
+});

@@ -12,6 +12,7 @@ import {
     type ValuesOf,
     Variable,
 } from "./variable.ts";
+import { REMOVAL_KINDS } from "../method/message.ts";
 import { ActionInput, ActionInputDescription } from "./input.ts";
 import { ActionContext, Template } from "./template.ts";
 import type { Place } from "./place.ts";
@@ -137,6 +138,11 @@ export class ActionCall {
                 `action '${name}' is invalid: its call must act on its objects or under them, not both`,
             );
         }
+    }
+
+    /** Whether the call takes its objects out of view, so a person may undo its success. */
+    get isRemoval(): boolean {
+        return REMOVAL_KINDS.has(this.object.messageKind(this.method));
     }
 
     /** Build an action's call from its inputs and the call its definition prepares. */

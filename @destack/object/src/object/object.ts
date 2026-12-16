@@ -122,6 +122,7 @@ import { MethodBuilder } from "../method/builder.ts";
 import {
     KIND_ALIASES,
     KIND_MESSAGES,
+    type MessageKind,
     OUTCOME_KINDS,
     type MethodMessage,
     TITLE_MESSAGES,
@@ -2869,14 +2870,8 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             return title;
         }
 
-        // read a deletion on a type with a trash as moving to it, and a bulk kind as its single one
-        const kind =
-            method.kind === "delete" && this.lifecycle.trashable !== undefined
-                ? "trash"
-                : method.kind;
-
         // read the kind's message when untitled or of an outcome kind, else around the title
-        const read = KIND_ALIASES[kind] ?? kind;
+        const read = this.messageKind(name);
         const known =
             method.title === undefined || OUTCOME_KINDS.has(read)
                 ? KIND_MESSAGES[read]?.[which]
@@ -2887,6 +2882,14 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             ...message,
             values: { ...message.values, action: title, objects },
         };
+    }
+
+    /** Read the kind of a method's messages, a deletion with a trash as moving to it. */
+    messageKind(this: ObjectType, name: string): MessageKind {
+        const { kind } = this.method(name);
+        const read = kind === "delete" && this.lifecycle.trashable !== undefined ? "trash" : kind;
+
+        return KIND_ALIASES[read] ?? read;
     }
 
     /** Read the objects a change takes as people read them: "Task", "3 Tasks". */
