@@ -350,6 +350,7 @@ export const PanelMenuButton = defineComponent({
             "panel-menu-button",
             rest,
             () => [
+                text.sm,
                 state.focus,
                 state.hover,
                 styles.menuButton,
@@ -450,6 +451,7 @@ export const PanelMenuSubButton = defineComponent({
             "panel-menu-sub-button",
             rest,
             () => [
+                text.sm,
                 state.focus,
                 state.hover,
                 styles.menuButton,
