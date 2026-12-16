@@ -66,7 +66,7 @@ import {
     untrack,
 } from "../../solid/reactive.ts";
 import { type Accessor, useContext } from "solid-js";
-import { useEnvironment, ViewHost, ViewMount } from "../../page/context.ts";
+import { requireBrowser, useEnvironment, ViewHost, ViewMount } from "../../page/context.ts";
 import { useDisplay, useTheme } from "../../page/theme.ts";
 import { Language } from "../../page/locale.ts";
 import { ViewPerson } from "../../scope/person.ts";
@@ -605,6 +605,7 @@ export class MemorySpace {
             mount: {
                 describe: async () => await this.describe(context.space),
                 consents: new EventTarget(),
+                consent: requireBrowser("consent"),
                 context,
                 clients: () => this.clients,
                 signal,

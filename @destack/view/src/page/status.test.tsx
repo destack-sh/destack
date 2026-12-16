@@ -8,6 +8,8 @@ import { createMemo } from "../solid/reactive.ts";
 import { changed, render } from "../test/dom.ts";
 import { testWorld } from "../test/browser.ts";
 import type { ViewErroredProperties } from "../declare/view.ts";
+import { framedMount } from "../test/frame.ts";
+import { ViewMountContext } from "./context.ts";
 import { ViewContent } from "./mount.ts";
 
 /** The longest a test waits for a render, far above the few microtasks a local resource takes. */
@@ -148,9 +150,14 @@ test("ask again for what the person lifts", async () => {
         component: async () => ({ default: Asking }),
     });
 
-    // continue from the runtime's error part
+    // continue from the runtime's error part, the person consenting
     await asking.preload();
-    const { container } = render(() => <ViewContent view={asking} />);
+    const consenting = { ...framedMount(null), consent: async () => true };
+    const { container } = render(() => (
+        <ViewMountContext value={() => consenting}>
+            <ViewContent view={asking} />
+        </ViewMountContext>
+    ));
     const refused = container.textContent;
     container.querySelector("button")?.click();
     await changed(container, () => container.textContent === "Ready", RENDER_MILLISECONDS);

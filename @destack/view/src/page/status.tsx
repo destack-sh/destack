@@ -8,7 +8,7 @@ import { ViewState } from "../declare/state.ts";
 import type { ViewErroredProperties } from "../declare/view.ts";
 import { isServer, type JSX } from "../solid/component.ts";
 import { onCleanup } from "../solid/reactive.ts";
-import { useEnvironment } from "./context.ts";
+import { useEnvironment, useMount } from "./context.ts";
 import { useLocale } from "./locale.ts";
 
 /** The styles of a page's states: each centred in the place the host gives the view. */
@@ -66,6 +66,14 @@ export function ViewErrored(properties: ViewErroredProperties): JSX.Element {
         onCleanup(() => environment.clock.clearTimeout(handle));
     }
 
+    // ask the person for the grant, and open the view again once they give it
+    const mount = useMount();
+    const consent = async () => {
+        if (await mount().consent(properties.failure)) {
+            properties.retry();
+        }
+    };
+
     // sign in again where the failure asks for it, else by loading the page again
     const signIn = () => {
         if (ViewState.request(properties.failure) === undefined) {
@@ -85,7 +93,7 @@ export function ViewErrored(properties: ViewErroredProperties): JSX.Element {
             {shown() === "ungranted" ? (
                 <button
                     type="button"
-                    onClick={() => properties.retry()}
+                    onClick={() => void consent().catch(reportError)}
                     {...style.attrs(state.focus, ...ACTION)}
                 >
                     {locale().render(t.context("action")`Continue`)}
