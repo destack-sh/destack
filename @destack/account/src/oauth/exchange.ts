@@ -704,11 +704,7 @@ async function readGrants(
         const isAsking = only === undefined || uncovered.length > 0;
         if (requested !== undefined && others.length === 0 && isAsking) {
             // list the permissions the grants lack
-            const lacking = uncovered.map(({ entry }) =>
-                typeof entry.permission === "string"
-                    ? entry.permission
-                    : `${entry.permission.type}.${entry.permission.name}`,
-            );
+            const lacking = uncovered.map(({ entry }) => GrantPermission.name(entry.permission));
             const delegator = parties.delegator.id;
             const delegate = parties.delegate.id;
             const message =

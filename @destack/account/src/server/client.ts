@@ -1,4 +1,4 @@
-import { principal, WILDCARD } from "@destack/access";
+import { GrantPermission, principal, WILDCARD, DESCRIBE } from "@destack/access";
 import {
     grant,
     type MethodCall,
@@ -245,7 +245,7 @@ async function requireIssuable(context: MethodCallOf<typeof client, "issue">): P
     const unscoped = issued.permissions.find((entry) => entry.scope === undefined);
     if (unscoped !== undefined) {
         const { permission } = unscoped;
-        const named = permission === WILDCARD ? WILDCARD : `${permission.type}.${permission.name}`;
+        const named = GrantPermission.name(permission);
         throw AccountError.of(
             "PERMISSION_SCOPE_REQUIRED",
             `scope of token permission '${named}' is required`,
@@ -254,7 +254,7 @@ async function requireIssuable(context: MethodCallOf<typeof client, "issue">): P
 
     // require each listed permission declared by the served objects
     const listed = issued.permissions.flatMap(({ permission }) =>
-        permission === WILDCARD ? [] : [permission],
+        permission === WILDCARD || permission === DESCRIBE ? [] : [permission],
     );
     for (const permission of listed) {
         const served = context.objects.filter(
