@@ -108,7 +108,7 @@ test("authorize an application with PKCE", async () => {
     const consentPage = new URL(TestBrowser.location(authorized));
     expect([authorized.status, `${consentPage.origin}${consentPage.pathname}`]).toEqual([
         302,
-        `${ORIGIN}/home/consent`,
+        `${ORIGIN}/consent`,
     ]);
 
     // consent and return the user to the application with a code for its state from this issuer
@@ -328,7 +328,7 @@ test("authorize an application with PKCE", async () => {
     const refused = await browser.fetch(`/oauth2/authorize?${disabled}`);
     expect([refused.status, refused.headers.get("location")]).toEqual([
         302,
-        `${ORIGIN}/home/sign-in?error=unauthorized_client&error_description=client+is+invalid%3A+disabled`,
+        `${ORIGIN}/sign-in?error=unauthorized_client&error_description=client+is+invalid%3A+disabled`,
     ]);
 
     // delete the application
@@ -406,7 +406,7 @@ test("require a recent sign-in", async () => {
     const signIn = new URL(TestBrowser.location(repeated));
     expect([repeated.status, `${signIn.origin}${signIn.pathname}`]).toEqual([
         302,
-        `${ORIGIN}/home/sign-in`,
+        `${ORIGIN}/sign-in`,
     ]);
 
     // authorize another asking for a sign-in no older than zero seconds
@@ -435,7 +435,7 @@ test("require a recent sign-in", async () => {
 
     // send the browser to sign in first, then on to consent
     expect([`${asked.origin}${asked.pathname}`, `${next.origin}${next.pathname}`]).toEqual([
-        `${ORIGIN}/home/sign-in`,
-        `${ORIGIN}/home/consent`,
+        `${ORIGIN}/sign-in`,
+        `${ORIGIN}/consent`,
     ]);
 });

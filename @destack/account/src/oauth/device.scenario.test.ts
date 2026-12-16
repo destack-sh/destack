@@ -92,8 +92,8 @@ test("sign in by device code", async () => {
             {
                 device_code: grant.device_code,
                 user_code: grant.user_code,
-                verification_uri: `${ORIGIN}/home/verification`,
-                verification_uri_complete: `${ORIGIN}/home/verification?user_code=${grant.user_code}`,
+                verification_uri: `${ORIGIN}/verification`,
+                verification_uri_complete: `${ORIGIN}/verification?user_code=${grant.user_code}`,
                 expires_in: 1800,
                 interval: 5,
             },
@@ -182,8 +182,8 @@ test("sign in a loopback client", async () => {
         away: [away.status, `${signIn.origin}${signIn.pathname}`],
         asked: [asked.status, `${consentPage.origin}${consentPage.pathname}`],
     }).toEqual({
-        away: [302, `${ORIGIN}/home/sign-in`],
-        asked: [302, `${ORIGIN}/home/consent`],
+        away: [302, `${ORIGIN}/sign-in`],
+        asked: [302, `${ORIGIN}/consent`],
     });
 
     // return a denial to the client, then a code once the person allows a new request

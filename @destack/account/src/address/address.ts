@@ -74,12 +74,12 @@ const MCP_PATHS: ReadonlySet<string> = new Set([
     "/.well-known/oauth-protected-resource/mcp/readonly",
 ]);
 
-/** The paths of the universe's pages to sign in, consent and approve devices on, below Home. */
+/** The paths of the universe's pages to sign in, consent and approve devices on: Home's views. */
 export const UNIVERSE_PAGES = {
-    signIn: `/${HOME_INSTALLATION}/sign-in`,
-    signUp: `/${HOME_INSTALLATION}/sign-up`,
-    consent: `/${HOME_INSTALLATION}/consent`,
-    verification: `/${HOME_INSTALLATION}/verification`,
+    signIn: "/sign-in",
+    signUp: "/sign-up",
+    consent: "/consent",
+    verification: "/verification",
 } as const;
 
 /** What a path at the universe's origin addresses. */
