@@ -1,7 +1,7 @@
 import { window } from "@destack/desktop/object";
 import { DesktopLock } from "@destack/desktop/workload";
 import { schema } from "@destack/schema";
-import { InstallationOrigin, SpaceAddress } from "@destack/account/address";
+import { SpaceAddress, SpaceOrigin } from "@destack/account/address";
 import { ViewAddress } from "@destack/view/declare";
 import { expect, onTestFinished, test } from "@destack/test";
 import { TestCli } from "../test/cli.ts";
@@ -93,20 +93,16 @@ test("open an object", async () => {
 });
 
 test("open a view", async () => {
-    // open the start page of the Home a work space of the owner's installed at its creation
+    // open Home's start in the shell of a work space of the owner's
     const world = await TestWorld.open(scenarios.home, { localObjects: DESKTOP_OBJECTS });
     const terminal = await TestCli.open(await world.computer(HOME), world.owner, {
         DESTACK_PROFILE: "local",
     });
     await terminal.space("work");
-    const start = InstallationOrigin.format({
-        ...SpaceAddress.origin(terminal.address("work")),
-        name: "home",
-    });
+    const start = SpaceOrigin.format(SpaceAddress.origin(terminal.address("work")));
     const address = ViewAddress.of({
         space: terminal.address("work"),
         installation: "home",
-        view: "start",
         path: "/",
     });
     const link = `destack-local:${address}`;
@@ -124,6 +120,6 @@ test("open a view", async () => {
     }).toEqual({
         printed: { code: 0, output: `${JSON.stringify({ url })}\n`, error: `Opening  ${url}\n` },
         opened: 1,
-        page: [`${start}.space.localhost`, "/home/start", ["token"]],
+        page: [`${start}.space.localhost`, "/home", ["token"]],
     });
 });

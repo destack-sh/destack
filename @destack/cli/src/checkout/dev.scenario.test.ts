@@ -228,12 +228,7 @@ test("serve views live", async () => {
     const place = await locate(space);
     const spaced = Location.of(accountObject.PlacementEndpoint.space(place));
     const address = SpaceAddress.parse(await session.address(spaced, undefined, locate));
-    const opened = ViewAddress.of({
-        space: address,
-        installation: installed,
-        view: "page",
-        path: "/",
-    });
+    const opened = ViewAddress.of({ space: address, installation: installed, path: "/" });
     const located = await session.resolve(opened, undefined, locate);
     const launched = await terminal.device.launch(session, located, [], APPROVING);
     const exchanged = await listener.fetch(new Request(launched.url));
