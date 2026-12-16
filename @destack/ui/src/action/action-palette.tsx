@@ -25,6 +25,7 @@ import {
     toggleSelection,
 } from "./action.ts";
 import { ChoiceIcon } from "../choice-icon/index.ts";
+import { Icon } from "../icon/index.ts";
 import { ObjectNavigationContext } from "../object-chip/index.ts";
 import type { PaletteGroup, PaletteItem, PalettePage } from "../palette/index.ts";
 import { CommandPalette } from "../palette/index.ts";
@@ -120,6 +121,7 @@ export function ActionPalette(properties: ActionPaletteProperties): JSX.Element 
         return {
             id: `${action.package.id}/${action.name}`,
             title,
+            icon: () => <Icon icon={action.icon} />,
             ...(subtitle === undefined ? {} : { subtitle }),
             ...(shortcut === undefined ? {} : { shortcut }),
             actions: [{ id: "run", title, run: () => actions.start(action, place()) }],
