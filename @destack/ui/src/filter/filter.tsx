@@ -1,3 +1,4 @@
+import { Search } from "@destack/db";
 import { ORIENTATION } from "../position/index.ts";
 import { type Localization, plural, t } from "@destack/locale";
 import {
@@ -775,7 +776,7 @@ export type FilterAddProperties = ButtonProperties & {
 
 /** Render the button that adds a condition to the nearest set, its fields and values searched. */
 export function FilterAdd(properties: FilterAddProperties): JSX.Element {
-    // open by its key where it adds to the filter itself
+    // read the filter and the typed words
     const state = useFilter();
     const locale = useLocale();
     const set = useContext(SetContext);
@@ -785,6 +786,28 @@ export function FilterAdd(properties: FilterAddProperties): JSX.Element {
     const filters = createMemo(() => state.filters());
     const label = (): string => locale().render(t.context("action")`Filter`);
     let trigger: HTMLElement | undefined;
+
+    // rank the fields and values by the typed words
+    const search = createMemo(() => Search.of(typed()));
+    const matches = createMemo(() => {
+        // offer each field but the text search, which has its own row
+        const fields = filters()
+            .filter((filter) => filter !== state.textFilter())
+            .map(({ input }) => ({ input, choice: undefined }));
+
+        // offer the values once the person types
+        const values = search().isEmpty
+            ? []
+            : filters().flatMap(({ input }) =>
+                  state.suggestions(input.name, locale()).map((choice) => ({ input, choice })),
+              );
+
+        return search().rank([...fields, ...values], ({ input, choice }) =>
+            choice === undefined ? [input.title(locale())] : [choice.title, input.title(locale())],
+        );
+    });
+
+    // open by its key where it adds to the filter itself
     if (set === null) {
         const actions = useActions();
         onCleanup(actions.handle(addFilter, { run: () => void setOpen(true) }));
@@ -823,7 +846,7 @@ export function FilterAdd(properties: FilterAddProperties): JSX.Element {
                 ))}
             </PopoverTrigger>
             <PopoverContent align="start" xstyle={styles.menu}>
-                <Command aria-label={label()}>
+                <Command aria-label={label()} shouldFilter={false}>
                     <CommandInput
                         placeholder={locale().render(t.context("label")`Filter by…`)}
                         onValueChange={(next) => void setTyped(next)}
@@ -833,64 +856,61 @@ export function FilterAdd(properties: FilterAddProperties): JSX.Element {
                             {locale().render(t.context("title")`No results.`)}
                         </CommandEmpty>
                         <CommandGroup>
-                            <For each={filters()}>
-                                {({ input }) => (
-                                    <CommandItem
-                                        value={input.name}
-                                        keywords={[input.title(locale())]}
-                                        onSelect={() =>
-                                            add((id) => state.add(input.name, [], id), true)
+                            <For each={matches()}>
+                                {({ input, choice }) => (
+                                    <Show
+                                        when={choice}
+                                        fallback={
+                                            <CommandItem
+                                                value={input.name}
+                                                onSelect={() =>
+                                                    add((id) => state.add(input.name, [], id), true)
+                                                }
+                                            >
+                                                <ValueIcon type={input.type} icon={input.icon} />
+                                                {input.title(locale())}
+                                            </CommandItem>
                                         }
                                     >
-                                        <ValueIcon type={input.type} icon={input.icon} />
-                                        {input.title(locale())}
-                                    </CommandItem>
+                                        {(value) => (
+                                            <CommandItem
+                                                value={`${input.name} ${JSON.stringify(value().value)}`}
+                                                onSelect={() =>
+                                                    add(
+                                                        (id) =>
+                                                            state.add(
+                                                                input.name,
+                                                                [value().value],
+                                                                id,
+                                                            ),
+                                                        false,
+                                                    )
+                                                }
+                                            >
+                                                <ValueIcon type={input.type} icon={input.icon} />
+                                                <span {...style.attrs(styles.of)}>
+                                                    {input.title(locale())}
+                                                </span>
+                                                <ChoiceIcon choice={value()} />
+                                                {value().title}
+                                            </CommandItem>
+                                        )}
+                                    </Show>
                                 )}
                             </For>
                         </CommandGroup>
-                        <Show when={typed().trim() !== ""}>
-                            <CommandGroup>
-                                <For each={filters()}>
-                                    {({ input }) => (
-                                        <For each={state.suggestions(input.name, locale())}>
-                                            {(choice) => (
-                                                <CommandItem
-                                                    value={`${input.name} ${JSON.stringify(choice.value)}`}
-                                                    keywords={[choice.title]}
-                                                    onSelect={() =>
-                                                        add(
-                                                            (id) =>
-                                                                state.add(
-                                                                    input.name,
-                                                                    [choice.value],
-                                                                    id,
-                                                                ),
-                                                            false,
-                                                        )
-                                                    }
-                                                >
-                                                    <ValueIcon
-                                                        type={input.type}
-                                                        icon={input.icon}
-                                                    />
-                                                    <span {...style.attrs(styles.of)}>
-                                                        {input.title(locale())}
-                                                    </span>
-                                                    <ChoiceIcon choice={choice} />
-                                                    {choice.title}
-                                                </CommandItem>
-                                            )}
-                                        </For>
-                                    )}
-                                </For>
-                            </CommandGroup>
-                        </Show>
-                        <Show when={properties.groups === true}>
+                        <Show
+                            when={
+                                properties.groups === true &&
+                                search().score([
+                                    locale().render(t.context("title")`Filter group`),
+                                ]) !== undefined
+                            }
+                        >
                             <CommandSeparator />
                             <CommandGroup>
                                 <CommandItem
                                     value="group"
-                                    keywords={[locale().render(t.context("title")`Filter group`)]}
                                     onSelect={() => add((id) => state.addSet(id), true)}
                                 >
                                     <Icon icon="list-plus" />
