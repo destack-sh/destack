@@ -19,7 +19,7 @@ export const distribution = defineObject(
     {
         name: "distribution",
         plural: "distributions",
-        title: t`${plural(argument("count"), { one: "Distribution", other: "Distributions" })}`,
+        title: t`${plural(argument("count"), { one: "distribution", other: "distributions" })}`,
         scope: device,
         fields: {
             /** The installed release's version. */
