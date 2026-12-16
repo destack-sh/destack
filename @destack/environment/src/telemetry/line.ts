@@ -14,6 +14,7 @@ import {
     SPAN_TOTALS_ATTRIBUTE,
 } from "./runner.ts";
 import { Level } from "./level.ts";
+import { EXCEPTION_EVENT } from "./exception.ts";
 import { type ExportResult, ExportResultCode } from "@opentelemetry/core";
 import {
     type LogRecordExporter,
@@ -152,9 +153,7 @@ export class LineExporter {
         const severity = isFailed ? SeverityNumber.ERROR : SeverityNumber.INFO;
         const line = this.#render(at, isFailed ? "ERROR" : "INFO", span.name, {
             ...attributes,
-            ...(isFailed && span.status.message !== undefined
-                ? { "error.message": span.status.message }
-                : {}),
+            ...(isFailed ? LineExporter.#failure(span) : {}),
             duration_ms: duration,
             trace_id: traceId,
             span_id: spanId,
@@ -162,6 +161,19 @@ export class LineExporter {
             ...(links.length === 0 ? {} : { links: links.join(",") }),
         });
         this.#print(`${line}\n`, severity, "traces");
+    }
+
+    /** Read the exception that ended a failed span, with its stack, else its status message. */
+    static #failure(span: ReadableSpan): Attributes {
+        // take the last exception the span recorded, the one that ended it
+        const raised = span.events.findLast((event) => event.name === EXCEPTION_EVENT)?.attributes;
+        if (raised !== undefined) {
+            return Object.fromEntries(
+                Object.entries(raised).filter(([key]) => key.startsWith("exception.")),
+            );
+        }
+
+        return span.status.message === undefined ? {} : { "error.message": span.status.message };
     }
 
     /** Write a line until a write fails, raising that failure once, as a broken pipe does. */
