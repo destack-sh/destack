@@ -188,7 +188,7 @@ const styles = style.create({
         position: "relative",
         display: "flex",
         alignItems: "center",
-        minHeight: size[2],
+        minHeight: size.row,
         gap: space.rowGap,
         paddingBlock: space.rowBlock,
         paddingInline: space.rowInset,
@@ -243,7 +243,7 @@ const styles = style.create({
         display: "flex",
         alignItems: "center",
         gap: space.rowGap,
-        minHeight: size[2],
+        minHeight: size.row,
         paddingBlock: space.rowBlock,
         paddingInline: space.rowInset,
         paddingInlineStart: INSET,
@@ -252,7 +252,7 @@ const styles = style.create({
     // line up a control and its label with the items, the label taking the room between
     field: {
         gap: space[6],
-        minHeight: size[2],
+        minHeight: size.row,
         paddingInline: space.rowInset,
         paddingInlineStart: INSET,
     },
@@ -263,7 +263,7 @@ const styles = style.create({
     },
     // a search field lined up with the items' text
     search: {
-        minHeight: size[2],
+        minHeight: size.row,
         paddingInline: space.rowInset,
         paddingInlineStart: INSET,
     },
@@ -1000,7 +1000,7 @@ export const MenuContent = defineComponent({
                     "menu-content",
                     rest,
                     () => [
-                        text.sm,
+                        text.chrome,
                         surface.overlay,
                         styles.content,
                         Position.beside(properties.side, properties.align),
@@ -1413,7 +1413,9 @@ export function MenuField(properties: MenuElementProperties<HTMLDivElement>): JS
 
 /** Render the label of a menu's control, with its icon, at the size of an item's text. */
 export function MenuFieldLabel(properties: LabelProperties): JSX.Element {
-    return <FieldLabel {...properties} xstyle={[text.sm, styles.fieldLabel, properties.xstyle]} />;
+    return (
+        <FieldLabel {...properties} xstyle={[text.chrome, styles.fieldLabel, properties.xstyle]} />
+    );
 }
 
 /** Render the keyboard shortcut of an item at its end. */

@@ -35,3 +35,21 @@ export const shellNarrow = defineScenario({
         { count: { role: "complementary", name: "Details" }, is: 0 },
     ],
 });
+
+/** A space's frame, the rail's places on the lines of the sidebar's rows. */
+export const shellRows = defineScenario({
+    of: Shell,
+    interaction: viewInteraction,
+    name: "rows",
+    description: t`Stand the rail's places on the lines of the sidebar's rows.`,
+    layout: "fullscreen",
+    render: () => <SpaceFrame />,
+    then: [
+        {
+            middles: {
+                css: "[data-slot=rail-content] [data-slot=rail-item], [data-slot=panel-menu-button]",
+            },
+            is: [60, 89, 118, 60, 89, 118],
+        },
+    ],
+});

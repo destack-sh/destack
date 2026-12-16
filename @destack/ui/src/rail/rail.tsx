@@ -64,7 +64,7 @@ const styles = style.create({
         minBlockSize: 0,
         // stand each place in line with a sidebar's row, as its first row and its gaps
         gap: stroke.border,
-        paddingBlockStart: `calc((${size[3]} - ${size[2]}) / 2)`,
+        paddingBlockStart: `calc((${size[3]} - ${size.row}) / 2)`,
         paddingInline: space[2],
         overflowY: "auto",
         scrollbarWidth: "none",
@@ -79,10 +79,12 @@ const styles = style.create({
         boxSizing: "border-box",
         blockSize: size[1],
     },
-    // stand as high as a sidebar's row, its mark a step above the row's icons
+    // stand as high as a sidebar's row, its icon as large as the row's
     item: {
         position: "relative",
-        [icons.size]: icon.lg,
+        width: size.row,
+        height: size.row,
+        [icons.size]: icon.base,
     },
     // sit on the mark's corner, small enough to leave the mark readable
     count: {

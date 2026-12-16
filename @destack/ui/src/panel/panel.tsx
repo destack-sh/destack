@@ -66,14 +66,14 @@ const styles = style.create({
         padding: space[2],
         paddingBlockStart: {
             default: space[2],
-            ":first-child": `calc((${size[3]} - ${size[2]}) / 2)`,
+            ":first-child": `calc((${size[3]} - ${size.row}) / 2)`,
         },
     },
     groupLabel: {
         display: "flex",
         alignItems: "center",
         gap: space.rowGap,
-        height: size[2],
+        height: size.row,
         paddingInline: space.rowInset,
         color: color.mutedForeground,
         fontWeight: weight.medium,
@@ -126,7 +126,7 @@ const styles = style.create({
         display: "flex",
         alignItems: "center",
         gap: space.rowGap,
-        height: size[2],
+        height: size.row,
         paddingInline: space.rowInset,
     },
     skeletonIcon: {
@@ -159,7 +159,7 @@ const styles = style.create({
 
 /** The height of a menu button in each size. */
 const sizes = style.create({
-    default: { height: size[2] },
+    default: { height: size.row },
     sm: { height: size[1] },
     lg: { height: size[4] },
 });
@@ -350,7 +350,7 @@ export const PanelMenuButton = defineComponent({
             "panel-menu-button",
             rest,
             () => [
-                text.sm,
+                text.chrome,
                 state.focus,
                 state.hover,
                 styles.menuButton,
@@ -451,7 +451,7 @@ export const PanelMenuSubButton = defineComponent({
             "panel-menu-sub-button",
             rest,
             () => [
-                text.sm,
+                text.chrome,
                 state.focus,
                 state.hover,
                 styles.menuButton,

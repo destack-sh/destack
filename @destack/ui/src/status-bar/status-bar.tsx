@@ -98,7 +98,7 @@ export function StatusBar(properties: OverflowAttributes): JSX.Element {
             {...properties}
             render={(attributes) => <footer {...attributes} />}
             data-slot="status-bar"
-            xstyle={[text.sm, styles.bar, properties.xstyle]}
+            xstyle={[text.chrome, styles.bar, properties.xstyle]}
         />
     );
 }

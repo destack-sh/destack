@@ -64,7 +64,11 @@ export type HeaderElementProperties<Element extends HTMLElement = HTMLElement> =
 
 /** Render the bar atop a page or a pane: where the person is, then what they can do there. */
 export function Header(properties: HeaderElementProperties): JSX.Element {
-    return renderElement("header", "header", properties, [headerMarker, text.sm, styles.header]);
+    return renderElement("header", "header", properties, [
+        headerMarker,
+        text.chrome,
+        styles.header,
+    ]);
 }
 
 /** Render the icon before a header's title. */

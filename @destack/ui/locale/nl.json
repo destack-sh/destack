@@ -6132,6 +6132,11 @@
             "locations": ["src/text-editor/actions.ts"],
             "translation": "Tabel"
         },
+        "33h22c3yxipfe": {
+            "source": "Stand the rail's places on the lines of the sidebar's rows.",
+            "locations": ["src/shell/shell.browser.scenario.tsx"],
+            "translation": "De plekken van de rail op de lijnen van de rijen van de zijbalk zetten."
+        },
         "33lougtg6bc9w": {
             "source": "Use for everyone",
             "context": "action",

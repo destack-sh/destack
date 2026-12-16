@@ -83,7 +83,7 @@ export function BreadcrumbList(
     const isLine = useContext(OverflowContext) !== null;
 
     return renderElement("ol", "breadcrumb-list", properties, [
-        text.sm,
+        text.chrome,
         styles.list,
         isLine && styles.line,
     ]);

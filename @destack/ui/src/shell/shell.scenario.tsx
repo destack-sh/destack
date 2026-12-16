@@ -7,6 +7,13 @@ import { Icon } from "../icon/index.ts";
 import { Rail, RailContent, RailFooter, RailHeader, RailItem } from "../rail/index.ts";
 import { createSignal, type JSX } from "@destack/view";
 import { Header, HeaderTitle } from "../header/index.ts";
+import {
+    PanelContent,
+    PanelGroup,
+    PanelMenu,
+    PanelMenuButton,
+    PanelMenuItem,
+} from "../panel/index.ts";
 import { StatusBar, StatusBarGroup, StatusBarItem } from "../status-bar/index.ts";
 import { ShellLayout } from "@destack/view/frame/layout";
 import { ShellMap, ShellMapRegion } from "./map.tsx";
@@ -72,6 +79,30 @@ export function SpaceFrame(): JSX.Element {
                 <Header>
                     <HeaderTitle>Projects</HeaderTitle>
                 </Header>
+                <PanelContent>
+                    <PanelGroup>
+                        <PanelMenu>
+                            <PanelMenuItem>
+                                <PanelMenuButton href="/inbox">
+                                    <Icon icon="inbox" />
+                                    Inbox
+                                </PanelMenuButton>
+                            </PanelMenuItem>
+                            <PanelMenuItem>
+                                <PanelMenuButton href="/today" active>
+                                    <Icon icon="calendar" />
+                                    Today
+                                </PanelMenuButton>
+                            </PanelMenuItem>
+                            <PanelMenuItem>
+                                <PanelMenuButton href="/projects">
+                                    <Icon icon="folder" />
+                                    Projects
+                                </PanelMenuButton>
+                            </PanelMenuItem>
+                        </PanelMenu>
+                    </PanelGroup>
+                </PanelContent>
             </ShellStart>
             <ShellEnd aria-label="Details">
                 <Header>

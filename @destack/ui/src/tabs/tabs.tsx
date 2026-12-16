@@ -1020,7 +1020,7 @@ export const TabsTrigger = defineComponent({
                     "tabs-trigger",
                     rest,
                     () => [
-                        text.sm,
+                        text.chrome,
                         state.focusInset,
                         state.disabled,
                         styles.trigger,

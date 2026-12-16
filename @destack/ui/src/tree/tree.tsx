@@ -49,7 +49,7 @@ const styles = style.create({
         position: "relative",
         display: "flex",
         alignItems: "center",
-        minHeight: size[2],
+        minHeight: size.row,
         gap: space.rowGap,
         paddingBlock: space.rowBlock,
         paddingInlineEnd: space.rowInset,
@@ -309,7 +309,7 @@ export function Tree(properties: TreeProperties): JSX.Element {
 
     return (
         <TreeContext value={tree}>
-            {renderElement("ul", "tree", rest, [text.sm, styles.tree], {
+            {renderElement("ul", "tree", rest, [text.chrome, styles.tree], {
                 role: "tree" as const,
                 ref: placeItems({
                     targets: (element) => tree.targets(element),
