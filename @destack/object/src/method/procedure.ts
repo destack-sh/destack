@@ -118,7 +118,14 @@ export const PageFields = {
 };
 
 /** The revision a change requires. */
-export const RevisionFields = { revision: schema.number().int().positive().exactOptional() };
+export const RevisionFields = {
+    revision: schema
+        .number()
+        .int()
+        .positive()
+        .meta({ description: "Refuse the change if the object moved past this revision" })
+        .exactOptional(),
+};
 
 /** The empty result of methods returning nothing. */
 export const Empty = schema.object({});
