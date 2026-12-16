@@ -147,7 +147,7 @@ import { ACCESS_KINDS, type ObjectStorage, ObjectType } from "../object/object.t
 import { ObjectTypePool, ObjectDescription, type KnownDeclaration } from "../object/description.ts";
 import { ObjectController } from "../object/controller.ts";
 import { Chunk } from "../text/chunk.ts";
-import type { SearchOptions, SearchResult } from "../client/search.ts";
+import { type SearchOptions, SearchRequest, type SearchResult } from "../client/search.ts";
 import { SearchIndex } from "../search/index.ts";
 import { CHUNKS, textChunkTable } from "../text/table.ts";
 import { Authorization } from "./authorization.ts";
@@ -1891,6 +1891,15 @@ export class ObjectStore {
                         ...(push.origin === undefined ? {} : { origin: push.origin }),
                     }),
                 ),
+            search: (request) =>
+                trace(["search"], () =>
+                    this.search(
+                        callerOf(undefined),
+                        request.scope,
+                        request.text,
+                        SearchRequest.options(request, this.objects),
+                    ),
+                ),
             call: (scope, call, signer) =>
                 trace(["call"], async () =>
                     schema
@@ -2496,59 +2505,19 @@ export class ObjectStore {
                 return await this.#watch(object, name, called, context);
             }),
             search: store.search.handler(async ({ input, context }) => {
-                // enter the scope and resolve any explicitly requested object types
+                // enter the scope, refusing a type outside the caller's protocol
                 await this.enter(context, input.scope, false);
-                const types =
-                    input.types === undefined
-                        ? undefined
-                        : input.types
-                              .map((reference) => {
-                                  this.requireProtocolType(context, reference);
-                                  const key = ObjectTypeReference.key(reference);
+                for (const reference of input.types ?? []) {
+                    this.requireProtocolType(context, reference);
+                }
+                const options = SearchRequest.options(input, this.objects);
 
-                                  return this.objects.find(
-                                      (object) =>
-                                          ObjectTypeReference.key(object.typeReference) === key,
-                                  );
-                              })
-                              .filter((object): object is ObjectType => object !== undefined);
-                const result = await this.search(
+                return await this.search(
                     context.access(input.scope),
                     input.scope,
                     input.text,
-                    {
-                        limit: input.limit,
-                        ...(types === undefined ? {} : { types }),
-                        ...(input.typos === undefined ? {} : { typos: input.typos }),
-                        ...(input.creator === undefined ? {} : { creator: input.creator }),
-                        ...(input.parent === undefined ? {} : { parent: input.parent }),
-                        ...(input.updatedAfter === undefined
-                            ? {}
-                            : { updatedAfter: input.updatedAfter }),
-                        ...(input.updatedBefore === undefined
-                            ? {}
-                            : { updatedBefore: input.updatedBefore }),
-                        ...(input.includeArchived === undefined
-                            ? {}
-                            : { includeArchived: input.includeArchived }),
-                        ...(input.includeDeleted === undefined
-                            ? {}
-                            : { includeDeleted: input.includeDeleted }),
-                        ...(input.facets === undefined ? {} : { facets: input.facets }),
-                    },
+                    options,
                 );
-
-                return {
-                    text: result.text,
-                    isCorrected: result.isCorrected,
-                    hits: result.hits.map((hit) => ({
-                        reference: hit.reference,
-                        row: hit.row,
-                        relevance: hit.relevance,
-                        ...(hit.excerpt === undefined ? {} : { excerpt: hit.excerpt }),
-                    })),
-                    ...(result.facets === undefined ? {} : { facets: result.facets }),
-                };
             }),
             broadcast: store.broadcast.handler(async ({ input, context }) => {
                 // send as the request's caller, in the scope it entered, refusing a type outside its protocol

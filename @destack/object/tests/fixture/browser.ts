@@ -90,6 +90,7 @@ export function holdRemote(
         },
         apply: (subscription, pages, signer) => remote.apply(subscription, pages, signer),
         call: (scope, call, signer) => remote.call(scope, call, signer),
+        search: (request, signal) => remote.search(request, signal),
         broadcast: (scope, object, event, signer) => remote.broadcast(scope, object, event, signer),
         reconnect: () => remote.reconnect(),
         describe: (signal) => remote.describe(signal),

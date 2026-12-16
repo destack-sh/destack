@@ -108,7 +108,12 @@ import { Package } from "../declare/package.ts";
 import type { ClientInspection } from "../client/inspection.ts";
 import type { MemberItem, UnionEntry, UnionOptions } from "../client/union.ts";
 import type { MutationContext, Writer } from "../client/submission.ts";
-import type { Hit, SearchOptions, SearchResult } from "../client/search.ts";
+import {
+    type Hit,
+    type SearchOptions,
+    SearchRequest,
+    type SearchResult,
+} from "../client/search.ts";
 import { Submission } from "../client/submission.ts";
 import { ObjectSource, ObjectCollection, type ObjectClient } from "../client/collection.ts";
 
@@ -1586,28 +1591,28 @@ export class DeviceReplica<
 
     /** Search the objects of some types live, the best and newest first, all for an empty text. */
     $search(text: string, options: SearchOptions): Subscription<SearchResult> {
-        // default to all searchable and presentable types in the scope when types are omitted
-        const resolved =
-            options.types !== undefined
-                ? { ...options, types: options.types }
-                : {
-                      ...options,
-                      types: this.$objects.value.filter((type) => type.isSearchable),
-                  };
+        // search the scope's types when the options give none
+        const resolved = {
+            ...options,
+            types:
+                options.types ??
+                this.$objects.value.filter((type) => type.isSearchable),
+        };
 
         // build the live local/predicted subscription first
         const local = this.#localSearch(text, resolved);
+
+        // search locally only for an empty type list, a condition, or without the server
         if (
-            resolved.types.length === 0 ||
+            options.types?.length === 0 ||
             resolved.where !== undefined ||
-            this.#connections.connection.value.status !== "online" ||
-            this.#remote.searchStore === undefined
+            this.#connections.connection.value.status !== "online"
         ) {
             return local;
         }
 
         // merge full-space server search_document hits with instant local/predicted hits
-        return this.#hybridSearch(local, text, resolved);
+        return this.#hybridSearch(local, text, options);
     }
 
     /** Run the local live search subscription with optional typo correction. */
@@ -1645,26 +1650,36 @@ export class DeviceReplica<
     #hybridSearch(
         local: Subscription<SearchResult>,
         text: string,
-        resolved: SearchOptions & { readonly types: readonly ObjectType[] },
+        options: SearchOptions,
     ): Subscription<SearchResult> {
-        // fire the server search in parallel, aborting cleanly on close
+        // search on the server in parallel, aborting cleanly on close
         const aborting = new AbortController();
-        const typesByKey = new Map(
-            resolved.types.map((type) => [sync.ObjectTypeReference.key(type.typeReference), type]),
-        );
+        const request = SearchRequest.of(this.$scope, text, options);
         let remoteResult: SearchResult | undefined;
-        const remoteReady = this.#fetchRemoteSearch(text, resolved, typesByKey, aborting.signal)
-            .then((result) => {
+        const remoteReady = this.#remote.search(request, aborting.signal).then(
+            async (result) => {
+                // declare the hit types the device lacks, as a view declares another app's types
+                await this.$declare(
+                    result.hits.map(({ reference: { packageId, type } }) => ({ packageId, type })),
+                );
                 remoteResult = result;
-            })
-            .catch(() => undefined);
+            },
+            // end quietly only once closed, failing the search otherwise
+            (error: unknown) => {
+                if (!aborting.signal.aborted) {
+                    throw error;
+                }
+            },
+        );
+        // let reads and watches take a failure, leaving none unhandled without them
+        remoteReady.catch(() => undefined);
 
         return {
             ready: local.ready,
             read: async () => {
                 const [localValue] = await Promise.all([local.read(), remoteReady]);
 
-                return mergeSearchResults(localValue, remoteResult, resolved.limit);
+                return mergeSearchResults(localValue, remoteResult, options.limit);
             },
             latest: () => {
                 const current = local.latest();
@@ -1674,7 +1689,7 @@ export class DeviceReplica<
 
                 return {
                     ...current,
-                    value: mergeSearchResults(current.value, remoteResult, resolved.limit),
+                    value: mergeSearchResults(current.value, remoteResult, options.limit),
                 };
             },
             async *watch(signal) {
@@ -1682,7 +1697,7 @@ export class DeviceReplica<
                 for await (const next of local.watch(signal)) {
                     yield {
                         ...next,
-                        value: mergeSearchResults(next.value, remoteResult, resolved.limit),
+                        value: mergeSearchResults(next.value, remoteResult, options.limit),
                     };
                     if (remoteResult === undefined) {
                         await Promise.race([
@@ -1694,7 +1709,7 @@ export class DeviceReplica<
                         if (!signal.aborted && remoteResult !== undefined) {
                             yield {
                                 ...next,
-                                value: mergeSearchResults(next.value, remoteResult, resolved.limit),
+                                value: mergeSearchResults(next.value, remoteResult, options.limit),
                             };
                         }
                     }
@@ -1705,53 +1720,6 @@ export class DeviceReplica<
                 await local.close();
             },
         };
-    }
-
-    /** Query the server's `search_document` index and resolve hits to local types. */
-    async #fetchRemoteSearch(
-        text: string,
-        resolved: SearchOptions & { readonly types: readonly ObjectType[] },
-        typesByKey: ReadonlyMap<string, ObjectType>,
-        signal: AbortSignal,
-    ): Promise<SearchResult | undefined> {
-        // query the remote store when a search procedure is available
-        const searchStore = this.#remote.searchStore;
-        if (searchStore === undefined) {
-            return undefined;
-        }
-        const encoded = await searchStore(
-            {
-                scope: this.$scope,
-                text,
-                types: resolved.types.map((type) => type.typeReference),
-                limit: resolved.limit,
-                ...(resolved.typos === undefined ? {} : { typos: resolved.typos }),
-                ...(resolved.creator === undefined ? {} : { creator: resolved.creator }),
-                ...(resolved.parent === undefined ? {} : { parent: resolved.parent }),
-                ...(resolved.updatedAfter === undefined
-                    ? {}
-                    : { updatedAfter: resolved.updatedAfter }),
-                ...(resolved.updatedBefore === undefined
-                    ? {}
-                    : { updatedBefore: resolved.updatedBefore }),
-                ...(resolved.includeArchived === undefined
-                    ? {}
-                    : { includeArchived: resolved.includeArchived }),
-                ...(resolved.includeDeleted === undefined
-                    ? {}
-                    : { includeDeleted: resolved.includeDeleted }),
-                ...(resolved.facets === undefined ? {} : { facets: resolved.facets }),
-            },
-            signal,
-        );
-        // declare the hits' types, as a view declares another app's types it reads
-        const references = encoded.hits.map(({ reference: { packageId, type } }) => ({
-            packageId,
-            type,
-        }));
-        await this.$declare(references);
-
-        return encoded;
     }
 
     /** Search the objects of some types by a text as it is. */
@@ -1836,24 +1804,16 @@ export class DeviceReplica<
         }
 
         // fall back to the server's search_document vocabulary when online
-        if (
-            options.where === undefined &&
-            this.#connections.connection.value.status === "online" &&
-            this.#remote.searchStore !== undefined
-        ) {
-            const remote = await this.#remote.searchStore({
-                scope: this.$scope,
-                text,
-                types: options.types.map((type) => type.typeReference),
+        if (options.where === undefined && this.#connections.connection.value.status === "online") {
+            const { types, includeArchived, includeDeleted } = options;
+            const request = SearchRequest.of(this.$scope, text, {
+                types,
                 limit: 1,
                 typos: "correct",
-                ...(options.includeArchived === undefined
-                    ? {}
-                    : { includeArchived: options.includeArchived }),
-                ...(options.includeDeleted === undefined
-                    ? {}
-                    : { includeDeleted: options.includeDeleted }),
+                ...(includeArchived === undefined ? {} : { includeArchived }),
+                ...(includeDeleted === undefined ? {} : { includeDeleted }),
             });
+            const remote = await this.#remote.search(request);
             if (remote.isCorrected && remote.hits.length > 0) {
                 return remote.text;
             }

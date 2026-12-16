@@ -59,7 +59,7 @@ import {
 } from "./replica.ts";
 import type { graph, Kind } from "@destack/package";
 import { ObjectFileClient } from "../file/client.ts";
-import type { SearchResult } from "../client/search.ts";
+import type { SearchRequest, SearchResult } from "../client/search.ts";
 
 /** The format of a store's connection, offered and selected as a WebSocket subprotocol. */
 export const STORE_FORMAT = new Format("@destack/object", "store", { current: 3, oldest: 3 });
@@ -338,51 +338,9 @@ export class ObjectConnection implements ObjectRemote {
             : this.#signed(signer).store.call({ scope, call });
     }
 
-    /** Search indexed objects in a scope at the store. */
-    async searchStore(
-        input: {
-            readonly scope: string;
-            readonly text: string;
-            readonly types?: readonly sync.ObjectTypeReference[];
-            readonly limit: number;
-            readonly typos?: "correct" | "keep";
-            readonly creator?: string;
-            readonly parent?: string;
-            readonly updatedAfter?: number;
-            readonly updatedBefore?: number;
-            readonly includeArchived?: boolean;
-            readonly includeDeleted?: boolean;
-            readonly facets?: boolean;
-        },
-        signal?: AbortSignal,
-    ): Promise<SearchResult> {
-        return this.#call((store) =>
-            store.search(
-                {
-                    scope: input.scope,
-                    text: input.text,
-                    limit: input.limit,
-                    ...(input.types === undefined ? {} : { types: [...input.types] }),
-                    ...(input.typos === undefined ? {} : { typos: input.typos }),
-                    ...(input.creator === undefined ? {} : { creator: input.creator }),
-                    ...(input.parent === undefined ? {} : { parent: input.parent }),
-                    ...(input.updatedAfter === undefined
-                        ? {}
-                        : { updatedAfter: input.updatedAfter }),
-                    ...(input.updatedBefore === undefined
-                        ? {}
-                        : { updatedBefore: input.updatedBefore }),
-                    ...(input.includeArchived === undefined
-                        ? {}
-                        : { includeArchived: input.includeArchived }),
-                    ...(input.includeDeleted === undefined
-                        ? {}
-                        : { includeDeleted: input.includeDeleted }),
-                    ...(input.facets === undefined ? {} : { facets: input.facets }),
-                },
-                signal === undefined ? {} : { signal },
-            ),
-        );
+    /** Search a scope at its home. */
+    async search(request: SearchRequest, signal?: AbortSignal): Promise<SearchResult> {
+        return this.#call((store) => store.search(request, signal === undefined ? {} : { signal }));
     }
 
     /** Send an unstored event to an object's readers, as a signing principal or the caller. */

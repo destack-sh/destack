@@ -38,6 +38,7 @@ export const TestRemote = {
             push: writes.push ?? TestRemote.refused("pushes"),
             apply: writes.apply ?? TestRemote.refused("pages"),
             call: writes.call ?? TestRemote.refused("calls"),
+            search: TestRemote.refused("searches"),
             broadcast: writes.broadcast ?? TestRemote.refused("events"),
             reconnect: async () => {},
             describe: TestRemote.refused("descriptions"),

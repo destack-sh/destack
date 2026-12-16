@@ -1,6 +1,6 @@
 import type { JsonCondition } from "@destack/db";
 import { schema } from "@destack/schema";
-import { ObjectReference } from "@destack/sync";
+import { ObjectReference, ObjectTypeReference } from "@destack/sync";
 import type { ObjectType } from "../object/object.ts";
 
 /** What a search looks for. */
@@ -55,6 +55,65 @@ export const SearchOptions = {
         );
     },
 };
+
+/** A search as its home runs it: a scope, a text and the options, each type by reference. */
+const searchRequest = schema.object({
+    /** The scope to search in. */
+    scope: schema.string().min(1),
+    /** The text to find, empty for recently updated objects. */
+    text: schema.string(),
+    /** The types to find, or every one the scope searches when omitted. */
+    types: schema.array(ObjectTypeReference).exactOptional(),
+    /** The most objects it finds. */
+    limit: schema.number().int().min(1).max(200),
+    /** What becomes of a text that finds nothing, kept as it is by default. */
+    typos: schema.enum(["correct", "keep"]).exactOptional(),
+    /** Filter to objects created or owned by one subject identifier. */
+    creator: schema.string().min(1).exactOptional(),
+    /** Filter to objects directly under one parent object identifier. */
+    parent: schema.string().min(1).exactOptional(),
+    /** Filter to objects updated at or after this epoch millisecond timestamp. */
+    updatedAfter: schema.number().int().exactOptional(),
+    /** Filter to objects updated at or before this epoch millisecond timestamp. */
+    updatedBefore: schema.number().int().exactOptional(),
+    /** Whether to include archived objects, false by default. */
+    includeArchived: schema.boolean().exactOptional(),
+    /** Whether to include trashed objects, false by default. */
+    includeDeleted: schema.boolean().exactOptional(),
+    /** Whether to compute facet counts over matched hits, false by default. */
+    facets: schema.boolean().exactOptional(),
+});
+/** A search as its home runs it. */
+export type SearchRequest = schema.Infer<typeof searchRequest>;
+
+/** A search as its home runs it, and how a replica asks it. */
+export const SearchRequest = Object.assign(searchRequest, {
+    /** Ask a scope's home to search a text, each type by reference, without a condition. */
+    of(scope: string, text: string, options: SearchOptions): SearchRequest {
+        const { types, where: _where, ...rest } = options;
+
+        return {
+            scope,
+            text,
+            ...rest,
+            ...(types === undefined ? {} : { types: types.map((type) => type.typeReference) }),
+        };
+    },
+
+    /** Read a request's options, each of its types among some served ones. */
+    options(request: SearchRequest, objects: readonly ObjectType[]): SearchOptions {
+        // read every type when the request names none, else the served ones it names
+        const { scope: _scope, text: _text, types, ...options } = request;
+        if (types === undefined) {
+            return options;
+        }
+        const served = objects.filter((object) =>
+            types.some((reference) => object.isTypeOf(reference)),
+        );
+
+        return { ...options, types: served };
+    },
+});
 
 /** Facet counts grouped by dimension name and value. */
 export type SearchFacets = Readonly<Record<string, Readonly<Record<string, number>>>>;

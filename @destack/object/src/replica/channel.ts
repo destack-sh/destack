@@ -16,7 +16,7 @@ import { type Attributes, TelemetryScope } from "@destack/telemetry";
 import { ObjectError } from "../error/error.ts";
 import { traceCalls } from "../procedure/telemetry.ts";
 import { type MutationContext, Submission, type Writer } from "../client/submission.ts";
-import { type SearchOptions, SearchResult } from "../client/search.ts";
+import { type SearchOptions, SearchRequest, SearchResult } from "../client/search.ts";
 import { undoEntry } from "../client/undo.ts";
 import { Method } from "../method/method.ts";
 import type { ObjectReplica } from "../client/replica.ts";
@@ -92,6 +92,7 @@ const Send = schema.discriminatedUnion("verb", [
         verb: schema.literal("types"),
         types: schema.array(sync.ObjectTypeReference).exactOptional(),
     }),
+    schema.object({ verb: schema.literal("search"), request: SearchRequest }),
 
     // a node's reads and writes, answered by the serving node's client of the scope
     schema.object({ verb: schema.literal("rows"), ...READ }),
@@ -106,7 +107,7 @@ const Send = schema.discriminatedUnion("verb", [
     }),
     schema.object({ verb: schema.literal("measure"), ...READ }),
     schema.object({
-        verb: schema.literal("search"),
+        verb: schema.literal("hits"),
         scope: schema.string(),
         text: schema.string(),
         types: schema.array(TYPE).exactOptional(),
@@ -541,6 +542,16 @@ export class ObjectChannel implements ObjectRemote {
         return schema.array(ObjectDescription).parse(answer);
     }
 
+    /** Search a scope on the node's server. */
+    async search(request: SearchRequest, signal?: AbortSignal): Promise<SearchResult> {
+        const answer = await this.#send(
+            { verb: "search", request },
+            signal === undefined ? {} : { signal },
+        );
+
+        return SearchResult.parse(answer);
+    }
+
     /** Answer a reading call at the node. */
     call(scope: string, call: sync.Call): Promise<JsonValue> {
         return this.#send({ verb: "call", scope, call });
@@ -909,8 +920,8 @@ export class ObjectChannel implements ObjectRemote {
         );
     }
 
-    /** Search some object types of one scope at the node, its hits' types read back here. */
-    search(
+    /** Follow a search of one scope at the node, adding its hits' types here. */
+    hits(
         scope: string,
         add: (
             described: readonly ObjectDescription[],
@@ -922,7 +933,7 @@ export class ObjectChannel implements ObjectRemote {
         // refer to each type by package and name
         const { types, limit, where, typos, includeArchived, includeDeleted } = options;
         const send: Send = {
-            verb: "search",
+            verb: "hits",
             scope,
             text,
             ...(types === undefined
@@ -1266,7 +1277,7 @@ export class ObjectChannel implements ObjectRemote {
                 channel.notify({ kind: "answer", to, id, value: described });
             }
             // stream a read's values from the scope's node until abandoned
-            else if (send.verb === "rows" || send.verb === "results" || send.verb === "search") {
+            else if (send.verb === "rows" || send.verb === "results" || send.verb === "hits") {
                 const party = follows.get(to) ?? new Set();
                 follows.set(to, party);
                 const replica = await replicas(send.scope);
@@ -1712,7 +1723,7 @@ export class ObjectChannel implements ObjectRemote {
     /** Label a send's span with the types and method it reaches, and a search's text length. */
     static #labels(send: Send): Attributes {
         // a search's types and how much it searches for
-        if (send.verb === "search") {
+        if (send.verb === "hits") {
             return {
                 "destack.object.type": (send.types ?? []).map((type) => type.object),
                 "destack.search.length": send.text.length,
@@ -1738,7 +1749,7 @@ export class ObjectChannel implements ObjectRemote {
         replica: DeviceReplica,
     ): Subscription<unknown> {
         // search the named types, sending each hit's type by reference
-        if (send.verb === "search") {
+        if (send.verb === "hits") {
             const { scope: _scope, verb: _verb, text, types, ...options } = send;
             const searched = replica.$search(text, {
                 ...options,
@@ -1839,7 +1850,8 @@ export class ObjectChannel implements ObjectRemote {
                     | "reconnect"
                     | "describe"
                     | "declarations"
-                    | "types";
+                    | "types"
+                    | "search";
             }
         >,
         remote: ObjectRemote,
@@ -1879,6 +1891,10 @@ export class ObjectChannel implements ObjectRemote {
             const { build, verb: _verb, ...kind } = send;
 
             return schema.json().parse(await remote.declarations(build, kind));
+        }
+        // search on the server
+        else if (send.verb === "search") {
+            return schema.json().parse(await remote.search(send.request));
         }
         // describe object types
         else if (send.verb === "types") {

@@ -13,7 +13,7 @@ import { Failure } from "@destack/error";
 import { Refusal, SyncError } from "@destack/sync";
 import { waitAborted, TaskGroup } from "@destack/environment";
 import type { ApplyResult, PushResult, StoreDescription } from "./replica.ts";
-import type { SearchResult } from "../client/search.ts";
+import type { SearchRequest, SearchResult } from "../client/search.ts";
 import type { ObjectDescription } from "../object/description.ts";
 import type { Digest } from "@destack/schema";
 import type { graph, Kind } from "@destack/package";
@@ -203,24 +203,8 @@ export interface ObjectRemote extends sync.Publisher {
     ) => Promise<ApplyResult>;
     /** Answer a reading call in the scope it reads, as a signing principal or the caller. */
     readonly call: (scope: string, call: sync.Call, signer?: Signer) => Promise<JsonValue>;
-    /** Search indexed objects in a scope at the store. */
-    readonly searchStore?: (
-        input: {
-            readonly scope: string;
-            readonly text: string;
-            readonly types?: readonly sync.ObjectTypeReference[];
-            readonly limit: number;
-            readonly typos?: "correct" | "keep";
-            readonly creator?: string;
-            readonly parent?: string;
-            readonly updatedAfter?: number;
-            readonly updatedBefore?: number;
-            readonly includeArchived?: boolean;
-            readonly includeDeleted?: boolean;
-            readonly facets?: boolean;
-        },
-        signal?: AbortSignal,
-    ) => Promise<SearchResult>;
+    /** Search a scope at its home. */
+    readonly search: (request: SearchRequest, signal?: AbortSignal) => Promise<SearchResult>;
     /** Send an unstored event to an object's readers, as a signing principal or the caller. */
     readonly broadcast: (
         scope: string,
@@ -264,6 +248,7 @@ export const ObjectRemote = {
             push: refuse,
             apply: refuse,
             call: refuse,
+            search: refuse,
             broadcast: refuse,
             reconnect: async () => {},
             describe: refuse,
@@ -297,6 +282,7 @@ export const ObjectRemote = {
             push: never,
             apply: never,
             call: never,
+            search: never,
             broadcast: never,
             reconnect: never,
             describe: never,

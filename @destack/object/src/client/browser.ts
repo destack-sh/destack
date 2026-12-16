@@ -165,7 +165,7 @@ export class ChannelReplica<
 
     /** Search the objects of some types live at the device, adding the hits' types to the tab. */
     $search(text: string, options: SearchOptions): Subscription<SearchResult> {
-        return this.#remote.search(
+        return this.#remote.hits(
             this.$scope,
             (described, references) => this.#add(described, references),
             text,
