@@ -506,8 +506,10 @@ export class HibernationHost {
 
         return {
             fetch: async (request) => {
-                // answer the request
-                const answer = await fetch(request);
+                // answer the request, a thrown failure as its failed answer
+                const answer = await fetch(request).catch((error: unknown) =>
+                    CallError.response(error, this.#telemetry),
+                );
                 const isUpgrade = WebSocketUpgrade.of(request) !== undefined;
                 const refusal = await SocketRefusal.of(request, answer);
                 // open a refused upgrade's socket to state its refusal
@@ -623,8 +625,9 @@ export class HibernationHost {
             },
         );
 
-        // send the upgrade, and keep the end of the socket the instance accepts
+        // send the upgrade, reading a thrown failure as its failed answer
         void fetch(upgrade.request)
+            .catch((error: unknown) => CallError.response(error, this.#telemetry))
             .then(async (answer) => {
                 // open a socket the instance refused to state its refusal
                 const refusal = await SocketRefusal.of(upgrade.request, answer);
@@ -652,7 +655,7 @@ export class HibernationHost {
                 client.opened(acceptance.protocol ?? "");
             })
             .catch((error: unknown) => {
-                // close a socket whose upgrade failed
+                // close a socket whose accepting or refusing failed
                 this.#instruments.captureException(error, { isEscaped: true });
                 client.closed(WebSocketClosure.policy, "upgrade failed");
             });

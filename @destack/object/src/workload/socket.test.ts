@@ -1,4 +1,4 @@
-import { WebSocketClosure } from "@destack/environment";
+import { WebSocketClosure, WebSocketUpgrade } from "@destack/environment";
 import { schema } from "@destack/schema";
 import { expect, test } from "@destack/test";
 import { TestTelemetry } from "@destack/telemetry/test";
@@ -52,6 +52,82 @@ test("send a refused upgrade", async () => {
     expect({ protocol: socket.protocol, frames, code, reason }).toEqual({
         protocol: "destack.refusal",
         frames: [refused.toJSON()],
+        code: 1008,
+        reason: "upgrade refused: SERVER_UNAVAILABLE",
+    });
+});
+
+test("send the failure of an upgrade whose answer throws", async () => {
+    // open a socket in this process through a fetch that throws as a space failing to start does
+    const simulation = testSimulation({ seed: 1, start: Date.UTC(2026, 9, 16) });
+    const unavailable = new CallError("SERVICE_UNAVAILABLE", {
+        reason: "SERVER_UNAVAILABLE",
+        domain: "@destack/object",
+        message: "space 'space-1' is unavailable: cannot start",
+    });
+    const host = new HibernationHost(
+        async () => new Response(null, { status: 204 }),
+        simulation.environment("host").telemetry,
+    );
+    const offered = ["destack.object.store.1", "destack.refusal"];
+    const socket = host.open(
+        async () => {
+            throw unavailable;
+        },
+        WebSocketUpgrade.to("ws://host.test/", offered),
+    );
+
+    // record its frames and its close
+    const frames: unknown[] = [];
+    socket.addEventListener("message", (event) => frames.push(JSON.parse(String(event.data))));
+    const closed = new Promise<CloseEvent>((resolve) => {
+        socket.addEventListener("close", resolve, { once: true });
+    });
+    const { code, reason } = await simulation.wait(closed);
+
+    // expect the thrown failure stated as a refusal, as a failed answer states it
+    expect({ protocol: socket.protocol, frames, code, reason }).toEqual({
+        protocol: "destack.refusal",
+        frames: [unavailable.toJSON()],
+        code: 1008,
+        reason: "upgrade refused: SERVER_UNAVAILABLE",
+    });
+});
+
+test("send the failure of a listened upgrade whose answer throws", async () => {
+    // listen through a fetch that throws as a space failing to start does
+    const simulation = testSimulation({ seed: 1, start: Date.UTC(2026, 9, 16) });
+    const unavailable = new CallError("SERVICE_UNAVAILABLE", {
+        reason: "SERVER_UNAVAILABLE",
+        domain: "@destack/object",
+        message: "space 'space-1' is unavailable: cannot start",
+    });
+    const host = new HibernationHost(
+        async () => new Response(null, { status: 204 }),
+        simulation.environment("host").telemetry,
+    );
+    simulation.network.server("host").http({
+        hostname: "host.test",
+        port: 80,
+        ...host.listen(async () => {
+            throw unavailable;
+        }),
+    });
+
+    // open a socket offering the store's and the refusal's subprotocols, recording its frames and its close
+    const offered = ["destack.object.store.1", "destack.refusal"];
+    const socket = simulation.network.of("client").websocket("ws://host.test/", offered);
+    const frames: unknown[] = [];
+    socket.addEventListener("message", (event) => frames.push(JSON.parse(String(event.data))));
+    const closed = new Promise<CloseEvent>((resolve) => {
+        socket.addEventListener("close", resolve, { once: true });
+    });
+    const { code, reason } = await simulation.wait(closed);
+
+    // expect the thrown failure stated as a refusal, as a failed answer states it
+    expect({ protocol: socket.protocol, frames, code, reason }).toEqual({
+        protocol: "destack.refusal",
+        frames: [unavailable.toJSON()],
         code: 1008,
         reason: "upgrade refused: SERVER_UNAVAILABLE",
     });
