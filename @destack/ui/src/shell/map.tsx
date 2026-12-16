@@ -19,15 +19,10 @@ const ASPECT_RATIO = "5 / 2";
 const styles = style.create({
     map: {
         display: "grid",
-        gridTemplateAreas: '"start content end" "start bottom end"',
+        gridTemplateAreas: '"start content end"',
         gridTemplateColumns: "1fr 2fr 1fr",
-        gridTemplateRows: "3fr 2fr",
         gap: space[1],
         aspectRatio: ASPECT_RATIO,
-    },
-    // run the bottom region across under the side regions
-    justify: {
-        gridTemplateAreas: '"start content end" "bottom bottom bottom"',
     },
     // draw each region and the content as an outlined tile
     tile: {
@@ -57,37 +52,28 @@ const styles = style.create({
 const areas = style.create({
     start: { gridArea: "start" },
     end: { gridArea: "end" },
-    bottom: { gridArea: "bottom" },
 });
 
 /** Render a picture of the shell's regions around its content, each region a button. */
 export function ShellMap(properties: ShellElementProperties<HTMLDivElement>): JSX.Element {
     // lay the regions out as the shell does, its content a tile among them
-    const shell = useShell();
-
-    return renderElement(
-        "div",
-        "shell-map",
-        omit(properties, "children"),
-        () => [styles.map, shell.layout().alignment === "justify" && styles.justify],
-        {
-            role: "group",
-            get children() {
-                return (
-                    <>
-                        <div
-                            data-slot="shell-map-content"
-                            {...style.attrs(styles.tile, styles.content)}
-                        />
-                        {properties.children}
-                    </>
-                );
-            },
+    return renderElement("div", "shell-map", omit(properties, "children"), styles.map, {
+        role: "group",
+        get children() {
+            return (
+                <>
+                    <div
+                        data-slot="shell-map-content"
+                        {...style.attrs(styles.tile, styles.content)}
+                    />
+                    {properties.children}
+                </>
+            );
         },
-    );
+    });
 }
 
-/** Render a region on a shell's map: a button that steps it on, pressed while shown. */
+/** Render a region on a shell's map: a button that folds and unfolds it, pressed while shown. */
 export function ShellMapRegion(
     properties: Omit<JSX.ButtonHTMLAttributes<HTMLButtonElement>, "class"> &
         ElementProperties & {
@@ -118,7 +104,7 @@ export function ShellMapRegion(
                 get "aria-pressed"() {
                     return isFolded() ? "false" : "true";
                 },
-                onClick: () => shell.cycle(properties.region),
+                onClick: () => shell.toggle(properties.region),
             },
         );
 

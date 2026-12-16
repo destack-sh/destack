@@ -33,6 +33,5 @@ export const shellNarrow = defineScenario({
     then: [
         { count: { role: "complementary", name: "Projects" }, is: 0 },
         { count: { role: "complementary", name: "Details" }, is: 0 },
-        { count: { role: "complementary", name: "Activity" }, is: 1 },
     ],
 });

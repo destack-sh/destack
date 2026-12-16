@@ -10,7 +10,7 @@ import { Header, HeaderTitle } from "../header/index.ts";
 import { StatusBar, StatusBarGroup, StatusBarItem } from "../status-bar/index.ts";
 import { ShellLayout } from "@destack/view/frame/layout";
 import { ShellMap, ShellMapRegion } from "./map.tsx";
-import { Shell, ShellBottom, ShellContent, ShellEnd, ShellStart, ShellToggle } from "./shell.tsx";
+import { Shell, ShellContent, ShellEnd, ShellStart, ShellToggle } from "./shell.tsx";
 
 /** The width of the map of the panels, as wide as a menu. */
 const MAP_WIDTH = "12rem";
@@ -78,11 +78,6 @@ export function SpaceFrame(): JSX.Element {
                     <HeaderTitle>Details</HeaderTitle>
                 </Header>
             </ShellEnd>
-            <ShellBottom aria-label="Activity">
-                <Header>
-                    <HeaderTitle>Activity</HeaderTitle>
-                </Header>
-            </ShellBottom>
 
             {/* Shown app */}
             <ShellContent>
@@ -91,11 +86,10 @@ export function SpaceFrame(): JSX.Element {
                         <EmptyTitle>Tasks</EmptyTitle>
                     </EmptyHeader>
 
-                    {/* Map of the panels, each stepped on and off */}
+                    {/* Map of the panels, each folded and unfolded */}
                     <EmptyContent>
                         <ShellMap aria-label="Panels" xstyle={styles.map}>
                             <ShellMapRegion region="start" aria-label="Projects" />
-                            <ShellMapRegion region="bottom" aria-label="Activity" />
                             <ShellMapRegion region="end" aria-label="Details" />
                         </ShellMap>
                     </EmptyContent>
@@ -114,12 +108,6 @@ export function SpaceFrame(): JSX.Element {
                     <StatusBarItem priority={10}>Synced</StatusBarItem>
                 </StatusBarGroup>
                 <StatusBarGroup>
-                    <ShellToggle
-                        region="bottom"
-                        priority={20}
-                        label="Activity"
-                        aria-label="Activity"
-                    />
                     <ShellToggle region="end" priority={20} label="Details" aria-label="Details" />
                 </StatusBarGroup>
             </StatusBar>

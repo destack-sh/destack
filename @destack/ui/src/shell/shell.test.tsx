@@ -6,7 +6,6 @@ import { markup, render } from "@destack/view/test";
 import { StatusBar } from "../status-bar/index.ts";
 import {
     Shell,
-    ShellBottom,
     ShellContent,
     ShellEnd,
     ShellMap,
@@ -21,7 +20,6 @@ test("render a shell around its regions and content", () => {
             <ShellStart>Projects</ShellStart>
             <ShellContent>Tasks</ShellContent>
             <ShellEnd>Details</ShellEnd>
-            <ShellBottom>Activity</ShellBottom>
         </Shell>
     ));
 
@@ -31,7 +29,6 @@ test("render a shell around its regions and content", () => {
             '<aside data-slot="shell-start">Projects<div data-slot="shell-handle" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Resize"></div></aside>',
             '<main data-slot="shell-content">Tasks</main>',
             '<aside data-slot="shell-end">Details<div data-slot="shell-handle" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Resize"></div></aside>',
-            '<aside data-slot="shell-bottom">Activity<div data-slot="shell-handle" role="separator" tabindex="0" aria-orientation="horizontal" aria-label="Resize"></div></aside>',
             "</div>",
         ].join(""),
     );
@@ -73,8 +70,8 @@ test("fold and unfold a region from the status bar, saving each layout", () => {
         pressed: toggle.getAttribute("aria-pressed"),
     }).toEqual({
         saved: [
-            { sizes: {}, folded: ["start"], alignment: "center" },
-            { sizes: {}, folded: [], alignment: "center" },
+            { sizes: {}, folded: ["start"] },
+            { sizes: {}, folded: [] },
         ],
         folded: { hidden: true, pressed: "false" },
         hidden: false,
@@ -82,34 +79,34 @@ test("fold and unfold a region from the status bar, saving each layout", () => {
     });
 });
 
-test("step a bottom running across off from the shell's map", () => {
-    const [layout, setLayout] = createSignal(ShellLayout.align(ShellLayout.of(), "justify"));
+test("fold the end from the shell's map", () => {
+    const [layout, setLayout] = createSignal(ShellLayout.of());
     const { container } = render(() => (
         <Shell layout={layout()} onLayoutChange={setLayout}>
-            <ShellBottom aria-label="Output">Output</ShellBottom>
+            <ShellEnd aria-label="Details">Details</ShellEnd>
             <ShellContent>
                 <ShellMap aria-label="Panels">
-                    <ShellMapRegion region="bottom" aria-label="Output" />
+                    <ShellMapRegion region="end" aria-label="Details" />
                 </ShellMap>
             </ShellContent>
         </Shell>
     ));
 
-    // step the bottom off from its picture
+    // fold the end from its picture
     const region = present(
-        container.querySelector<HTMLElement>('button[aria-label="Output"]'),
-        "the bottom's picture",
+        container.querySelector<HTMLElement>('button[aria-label="Details"]'),
+        "the end's picture",
     );
-    const bottom = present(container.querySelector("aside"), "the bottom");
+    const end = present(container.querySelector("aside"), "the end");
     region.click();
     flush();
 
     expect({
         layout: layout(),
-        hidden: bottom.hidden,
+        hidden: end.hidden,
         pressed: region.getAttribute("aria-pressed"),
     }).toEqual({
-        layout: { sizes: {}, folded: ["bottom"], alignment: "center" },
+        layout: { sizes: {}, folded: ["end"] },
         hidden: true,
         pressed: "false",
     });

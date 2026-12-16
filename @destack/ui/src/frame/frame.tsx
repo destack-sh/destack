@@ -48,7 +48,6 @@ import { InspectorPanel } from "../inspector/index.ts";
 import { ObjectLinkContext } from "../object-chip/index.ts";
 import {
     Shell,
-    ShellBottom,
     ShellContent,
     ShellEnd,
     ShellStart,
@@ -58,7 +57,7 @@ import {
 import { Toaster } from "../toast/index.ts";
 
 /** The regions a page outside a shell frames its panels in, in the order it lays them out. */
-const REGIONS = ["start", "end", "bottom"] as const satisfies readonly PanelRegion[];
+const REGIONS = ["start", "end"] as const satisfies readonly PanelRegion[];
 
 /** The styles of a frame's parts. */
 const styles = style.create({
@@ -301,7 +300,6 @@ function FrameWindow(properties: { readonly view: View }): JSX.Element {
     const regions = {
         start: ShellStart,
         end: ShellEnd,
-        bottom: ShellBottom,
     } satisfies Record<PanelRegion, typeof ShellStart>;
 
     return (
