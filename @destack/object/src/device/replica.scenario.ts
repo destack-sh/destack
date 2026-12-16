@@ -1,6 +1,7 @@
 import { defineScenario } from "@destack/scenario";
 import { clientInteraction } from "../scenario/interaction.ts";
 import { notesExample } from "../test/note.ts";
+import { trackerExample } from "../test/tracker.ts";
 import { DeviceReplica } from "./replica.ts";
 
 /** Predict, confirm and read a person's notebooks through their client's replica. */
@@ -95,6 +96,57 @@ export const predictInWasm = defineScenario({
             until: "confirmed",
             bind: "confirmed",
             operation: "replica.confirm",
+            times: "{calls}",
+            warmup: "{warmup}",
+        },
+    ],
+});
+
+/** Predict and confirm rich text edits on a followed page through a WASM SQLite client replica. */
+export const editTextInWasm = defineScenario({
+    of: DeviceReplica,
+    interaction: clientInteraction,
+    name: "editTextInWasm",
+    from: trackerExample,
+    globals: { storage: "wasm" },
+    parameters: { calls: 10, warmup: 5 },
+    when: [
+        {
+            call: "page.create",
+            as: "alice",
+            input: { title: "Draft" },
+            until: "confirmed",
+            bind: "pages",
+            times: 1,
+        },
+        {
+            query: "page",
+            as: "alice",
+            times: 1,
+        },
+        {
+            call: "page.edit",
+            as: "alice",
+            input: {
+                id: "$pages.0",
+                field: "body",
+                edits: [{ insert: "word ", run: "p.{n}", start: 0 }],
+            },
+            until: "predicted",
+            operation: "text.predict",
+            times: "{calls}",
+            warmup: "{warmup}",
+        },
+        {
+            call: "page.edit",
+            as: "alice",
+            input: {
+                id: "$pages.0",
+                field: "body",
+                edits: [{ insert: "word ", run: "c.{n}", start: 0 }],
+            },
+            until: "confirmed",
+            operation: "text.confirm",
             times: "{calls}",
             warmup: "{warmup}",
         },
