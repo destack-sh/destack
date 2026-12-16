@@ -17,6 +17,7 @@ import {
     Bookmark,
     presentable,
     shareable,
+    tracked,
     Address,
     ScopePath,
 } from "@destack/object";
@@ -445,7 +446,7 @@ export const article = defineObject(
             title: field.string(schema.string().min(1)),
         },
         attachments: [comment.attach({ by: "comment" })],
-        traits: [presentable({}), shareable({ isPublic: true })],
+        traits: [presentable({}), shareable({ isPublic: true }), tracked({ by: "read" })],
     },
     (method) => ({
         create: method.create(),
