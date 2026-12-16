@@ -4952,16 +4952,18 @@ export class ObjectStore {
             replicas: this.replicas,
         });
 
-        // reuse a written or loaded target when no revision check is needed, else load it
+        // load and validate the target at the given revision, reusing a written or given row
         const known =
-            Method.loads(method) && revision === undefined && targetId !== undefined
+            Method.loads(method) && targetId !== undefined
                 ? (transaction.changes.written(object.table, { id: targetId }) ??
                   targets?.get(targetId))
                 : undefined;
-        const target =
-            known !== undefined && known !== null
-                ? object.table[TABLE].record(known)
-                : await ObjectStore.#load(context, { id, targetId, revision });
+        const target = await ObjectStore.#load(
+            context,
+            { id, targetId, revision },
+            undefined,
+            known === null ? undefined : known,
+        );
 
         return target === undefined ? context : context.with({ target });
     }
@@ -5141,6 +5143,7 @@ export class ObjectStore {
             readonly revision: unknown;
         },
         snapshot?: Snapshot,
+        row?: Row,
     ): Promise<Row | undefined> {
         // refuse writing a predefined row, then load the target
         const { object, method } = context;
@@ -5148,11 +5151,12 @@ export class ObjectStore {
         if (method.mutates && targetId !== undefined) {
             object.refusePredefined(targetId);
         }
-        const target = await ObjectStore.#target(context, targetId, snapshot).catch(
-            (error: unknown) => {
-                throw ObjectStore.#addressed(object, id, targetId, error);
-            },
-        );
+        const target =
+            Method.loads(method) && row !== undefined
+                ? object.table[TABLE].record(row)
+                : await ObjectStore.#target(context, targetId, snapshot).catch((error: unknown) => {
+                      throw ObjectStore.#addressed(object, id, targetId, error);
+                  });
 
         // refuse a changed revision, and a method a trashed or archived target no longer takes
         if (revision !== undefined && target?.["revision"] !== revision) {
