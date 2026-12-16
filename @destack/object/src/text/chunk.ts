@@ -2,7 +2,7 @@ import { type ObjectReference, Subject } from "@destack/sync";
 import { ObjectError } from "../error/error.ts";
 import { type RecordImage, Table } from "@destack/db";
 import type { RowChange, Snapshot } from "@destack/db/database";
-import { schema, canonicalize, Identifier, JsonValue, present, Uuid } from "@destack/schema";
+import { schema, canonicalize, Identifier, JsonValue, present } from "@destack/schema";
 
 import { FractionalIndex } from "../field/fractional-index.ts";
 import type { MethodCall } from "../method/call.ts";
@@ -305,18 +305,14 @@ export const Chunk = {
         return inverse;
     },
 
-    /** Write a created object's first text in a field, as one editor's edit of the empty text. */
+    /** Write a created object's first text in a field into a run of the object and field. */
     async start(
         context: MethodCall,
         id: string,
         field: string,
         spans: readonly TextSpan[],
     ): Promise<void> {
-        const run = Uuid.v7(context.environment);
-        const edits = startingEdits(spans, textSchema(context.object, field), run);
-        if (edits.length > 0) {
-            await Chunk.apply(context, id, field, edits, { isEmpty: true });
-        }
+        await writeSpans(context, id, field, spans, new TextSequence(), `${id}.${field}`, true);
     },
 
     /** Compose edits into the previous ones when they type or delete the next characters. */
@@ -393,71 +389,20 @@ function continues(last: TextEdit, edits: readonly TextEdit[], undo: readonly Te
     }
 }
 
-/** Build the edits that write spans into an empty text as one run, with their marks. */
-function startingEdits(spans: readonly TextSpan[], allowed: TextSchema, run: string): TextEdit[] {
-    // insert each stretch and node in order, each after the last element
-    const inserts: TextEdit[] = [];
-    let offset = 0;
-    for (const span of spans) {
-        const insert = "text" in span ? span.text : span.node;
-        const length = typeof insert === "string" ? insert.length : 1;
-        if (length > 0) {
-            const after = offset === 0 ? {} : { after: { run, offset: offset - 1 } };
-            inserts.push({ insert, run, start: offset, ...after });
-            offset += length;
-        }
-    }
+/** Write spans over a text as the edits turning it into them, answering their undo. */
+async function writeSpans(
+    context: MethodCall,
+    id: string,
+    field: string,
+    spans: readonly TextSpan[],
+    current: TextSequence,
+    run: string,
+    isEmpty: boolean,
+): Promise<TextEdit[]> {
+    // build the edits into the run, and apply them, writing nothing for an unchanged text
+    const edits = current.replace(spans, textSchema(context.object, field), run);
 
-    // mark each stretch of spans with one value of a type, over the inserted text
-    const sequence = inserts.reduce((text, each) => text.apply(each), new TextSequence());
-    const marks: TextEdit[] = [];
-    let at = 0;
-    const open = new Map<string, { readonly value: JsonValue; readonly from: number }>();
-
-    // close a type's open stretch into a mark
-    const close = (type: string, to: number) => {
-        // refuse a mark type the field does not allow
-        const opened = open.get(type);
-        const declared = allowed.marks.get(type);
-        if (declared === undefined) {
-            throw ObjectError.of(
-                "TEXT_EDIT_INVALID",
-                `mark ${type} is invalid: disallowed in the field`,
-            );
-        }
-        if (opened !== undefined) {
-            const range = sequence.range(opened.from, to, declared);
-            marks.push({
-                mark: {
-                    id: `${run}.${marks.length + 1}`,
-                    type,
-                    value: opened.value,
-                    ...range,
-                    order: null,
-                },
-            });
-        }
-        open.delete(type);
-    };
-    for (const span of spans) {
-        const values = "text" in span ? (span.marks ?? {}) : {};
-        for (const [type, opened] of open) {
-            if (!JsonValue.equals(values[type] ?? null, opened.value)) {
-                close(type, at);
-            }
-        }
-        for (const [type, value] of Object.entries(values)) {
-            if (!open.has(type)) {
-                open.set(type, { value, from: at });
-            }
-        }
-        at += "text" in span ? span.text.length : 1;
-    }
-    for (const type of open.keys()) {
-        close(type, at);
-    }
-
-    return [...inserts, ...marks];
+    return edits.length === 0 ? [] : await Chunk.apply(context, id, field, edits, { isEmpty });
 }
 
 /** Count the characters edits undoing deletions restore, absent when one restores no text. */
