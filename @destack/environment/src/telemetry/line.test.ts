@@ -1,8 +1,10 @@
 import { AsyncLocalStorageContextManager } from "@opentelemetry/context-async-hooks";
-import { diag, DiagLogLevel, SeverityNumber } from "@opentelemetry/api";
+import { diag, DiagLogLevel, SeverityNumber, trace } from "@opentelemetry/api";
+import { present } from "@destack/schema";
 import { expect, onTestFinished, test } from "@destack/test";
 import { Clock } from "../clock/clock.ts";
 import { yieldToEventLoop } from "../clock/wait.ts";
+import { recordSpanException } from "./exception.ts";
 import { LineExporter } from "./line.ts";
 import { SpanRunner } from "./runner.ts";
 import { SpanPath } from "./span.ts";
@@ -129,15 +131,20 @@ test("write info spans and failed spans as lines", async () => {
         },
         { level: "info" },
     );
-    const full = new Error("no space left on the device");
-    const failure = new Error("the disk is gone", { cause: full });
+    const failure = thrown("the disk is gone", thrown("no space left on the device"));
     await span("notes.load", {}, () => Promise.reject(failure), {
         level: "info",
     }).catch(() => undefined);
     await span("notes.request", {}, () => undefined);
-    await span("notes.save", {}, () => Promise.reject(new Error("the note is gone"))).catch(
-        () => undefined,
-    );
+    await span("notes.save", {}, () => {
+        // record an earlier attempt's failure, then fail the span
+        recordSpanException(
+            present(trace.getSpan(telemetry.context.active()), "the active span"),
+            thrown("the note is locked"),
+        );
+
+        return Promise.reject(thrown("the note is gone"));
+    }).catch(() => undefined);
 
     // write the info spans with their durations, traces and parents, and each failed one as an error
     const ids: string[] = [];
@@ -159,8 +166,8 @@ test("write info spans and failed spans as lines", async () => {
     ).toEqual([
         "INFO  notes.open duration_ms=… trace_id=#0 span_id=#1 parent_span_id=#2\n",
         "INFO  notes.start notes.count=2 duration_ms=… trace_id=#0 span_id=#2\n",
-        'ERROR notes.load destack.error.cause="no space left on the device" error.type=INTERNAL_SERVER_ERROR error.message="the disk is gone" duration_ms=… trace_id=#3 span_id=#4\n',
-        'ERROR notes.save error.type=INTERNAL_SERVER_ERROR error.message="the note is gone" duration_ms=… trace_id=#5 span_id=#6\n',
+        'ERROR notes.load destack.error.cause="no space left on the device" error.type=INTERNAL_SERVER_ERROR duration_ms=… trace_id=#3 span_id=#4 Error: the disk is gone\nError: the disk is gone\n    at notes\nCaused by: Error: no space left on the device\n    at notes\n',
+        "ERROR notes.save error.type=INTERNAL_SERVER_ERROR duration_ms=… trace_id=#5 span_id=#6 Error: the note is gone\nError: the note is gone\n    at notes\n",
     ]);
 });
 
@@ -230,3 +237,10 @@ test("write records as JSON", () => {
         },
     ]);
 });
+
+/** Make an error with a fixed stack, the same on every machine. */
+function thrown(message: string, cause?: Error): Error {
+    return Object.assign(new Error(message, cause === undefined ? {} : { cause }), {
+        stack: `Error: ${message}\n    at notes`,
+    });
+}
