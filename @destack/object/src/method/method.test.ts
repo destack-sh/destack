@@ -488,6 +488,14 @@ test("share and narrow agents", async () => {
     });
     await delegate(agent, [{ permission: task.permission("read"), scope: spaceId }]);
     expect((await execute("get", { id: created.id })).title).toBe("Ship the plan");
+
+    // refuse a missing task as not found
+    const gone = Identifier.create("task", environment);
+    expect(await refusal(execute("get", { id: gone }))).toEqual([
+        "NOT_FOUND",
+        "NOT_FOUND",
+        `task '${gone}' not found`,
+    ]);
     const planned = Identifier.create("task", environment);
     expect(
         await refusal(
