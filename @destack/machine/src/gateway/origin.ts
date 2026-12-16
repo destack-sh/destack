@@ -63,7 +63,6 @@ import {
     PageHead,
     SCENARIO_VIEW,
     ViewContext,
-    AUTHORIZE_WINDOW,
     ViewState,
 } from "@destack/view/declare";
 import { PARTITION_HEADER, PARTITION_PARAMETER } from "@destack/object/workload";
@@ -220,11 +219,6 @@ export class Origin {
                 return await this.#complete(request, url, found, mount);
             }
 
-            // close a request's window
-            if (request.method === "GET" && url.pathname === OriginPath.close) {
-                return this.#close();
-            }
-
             // take a device's token outside development paths
             const isDevelopment = url.pathname.startsWith(`${OriginPath.development}/`);
             const token = isDevelopment ? null : url.searchParams.get(TOKEN_PARAMETER);
@@ -287,25 +281,6 @@ export class Origin {
             return refused;
         }
     }
-    /** Serve the page that closes a request's window: one script that tells its opener first. */
-    #close(): Response {
-        // allow the page's one script alone
-        const nonce = Uuid.v4(this.#space.machine.environment.random);
-        const message = JSON.stringify({ destack: AUTHORIZE_WINDOW });
-        const script = `opener?.postMessage(${message}, location.origin); close();`;
-
-        return new Response(
-            `<!doctype html><title>Destack</title><script nonce="${nonce}">${script}</script>`,
-            {
-                headers: {
-                    "content-type": "text/html; charset=utf-8",
-                    "cache-control": "no-store",
-                    "content-security-policy": `default-src 'none'; script-src 'nonce-${nonce}'`,
-                },
-            },
-        );
-    }
-
     /** Report whether Home's image can mount an installation's views. */
     async #isMountable(image: Digest, row: Installation): Promise<boolean> {
         // frame an installation the space does not trust

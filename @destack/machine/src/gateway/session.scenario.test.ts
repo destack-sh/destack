@@ -247,10 +247,6 @@ test("serve notes' origin by session", async () => {
         }),
     );
 
-    // serve the page that closes a request's window, allowing its one script
-    const close = await listener.fetch(new Request(`${origin}${OriginPath.close}`));
-    const nonce = /nonce="([^"]+)"/u.exec(await close.clone().text())?.[1] ?? "";
-
     // send a page load of a view and its path with no session there too, without the launch's host
     const loaded = await listener.fetch(
         new Request(`${origin}/editor/groceries?host=x&tab=2`, { headers: navigate }),
@@ -264,16 +260,12 @@ test("serve notes' origin by session", async () => {
     const back = new URL(
         await computer.world.universe.approve(authorize.href, computer.world.owner),
     );
-    const asking = await listener.fetch(new Request(back.href, { headers: { cookie: attempt } }));
 
-    // approve Home's own grant at the issuer without a consent page, as the platform's client
-    const granting = new URL(
-        await computer.world.universe.approve(header(asking, "location"), computer.world.owner),
-    );
+    // complete the sign-in, granting Home its own grant without a consent
     const completed = await listener.fetch(
-        new Request(granting.href, { headers: { cookie: firstCookie(asking) } }),
+        new Request(back.href, { headers: { cookie: attempt } }),
     );
-    const state = granting.searchParams.get("state");
+    const state = back.searchParams.get("state");
 
     // load Home's page as the owner
     const cookie = firstCookie(completed);
@@ -292,11 +284,6 @@ test("serve notes' origin by session", async () => {
         forgedSession: [...(await summary(forgedSession)), ...forgedSession.headers.getSetCookie()],
         foreign: [foreign.status, header(foreign, "location")],
         framed: [framed.status, new URL(header(framed, "location")).pathname],
-        close: [
-            close.status,
-            (await close.text()).replaceAll(nonce, "nonce"),
-            close.headers.get("content-security-policy")?.replaceAll(nonce, "nonce"),
-        ],
         loaded: [loaded.status, header(loaded, "location")],
         signedOut: signedOut.status,
         client: [
@@ -305,7 +292,6 @@ test("serve notes' origin by session", async () => {
             authorize.searchParams.get("client_id"),
         ],
         back: back.origin + back.pathname,
-        asking: [asking.status, new URL(header(asking, "location")).pathname],
         completed: [
             completed.status,
             header(completed, "location"),
@@ -345,11 +331,6 @@ test("serve notes' origin by session", async () => {
         ],
         foreign: [303, `https://${space}.destack.space/notes`],
         framed: [302, OriginPath.authorize],
-        close: [
-            200,
-            `<!doctype html><title>Destack</title><script nonce="nonce">opener?.postMessage({"destack":"destack-authorize"}, location.origin); close();</script>`,
-            "default-src 'none'; script-src 'nonce-nonce'",
-        ],
         loaded: [303, `https://${space}.destack.space/notes/editor/groceries?tab=2`],
         signedOut: 302,
         client: [
@@ -358,7 +339,6 @@ test("serve notes' origin by session", async () => {
             start,
         ],
         back: `${start}${OriginPath.callback}`,
-        asking: [302, "/oauth/oauth2/authorize"],
         completed: [
             303,
             "/",
@@ -403,15 +383,10 @@ test("complete two sign-ins one origin starts at once", async () => {
         }),
     );
 
-    // go on to Home's own grant for both, neither losing its attempt to the other
-    expect(
-        returned.map((response) => [
-            response.status,
-            new URL(header(response, "location")).pathname,
-        ]),
-    ).toEqual([
-        [302, "/oauth/oauth2/authorize"],
-        [302, "/oauth/oauth2/authorize"],
+    // complete both, granting Home its own grant, neither losing its attempt to the other
+    expect(returned.map((response) => [response.status, header(response, "location")])).toEqual([
+        [303, "/"],
+        [303, "/"],
     ]);
 });
 
