@@ -164,6 +164,7 @@ export class Setting<
             {
                 name: `${definition.name}.set`,
                 title: { ...title, values: { setting: definition.title } },
+                icon: "sliders-horizontal",
             },
             undefined,
             [input],
