@@ -1068,6 +1068,16 @@ export class Prediction {
             readonly limit?: number;
         } = {},
     ): Promise<(Mutation & { readonly origin: string; readonly branch?: string })[]> {
+        const { pending } = await this.#readPending(database);
+
+        return options.limit === undefined ? pending : pending.slice(0, options.limit);
+    }
+
+    /** Read all queued mutations and separate the pending ones from in-memory executed ones. */
+    async #readPending(database: DatabaseConnection): Promise<{
+        readonly queued: number;
+        readonly pending: (Mutation & { readonly origin: string; readonly branch?: string })[];
+    }> {
         // evict any in-memory acknowledgements whose log moved to a new epoch
         await this.#evictLost(database);
         const rows = await database
@@ -1082,14 +1092,16 @@ export class Prediction {
             .orderBy(asc(mutation.position));
         const filtered =
             this.#executed.size === 0 ? rows : rows.filter((row) => !this.#executed.has(row.id));
-        const limited = options.limit === undefined ? filtered : filtered.slice(0, options.limit);
 
-        return limited.map((row) => ({
-            id: row.id,
-            origin: row.origin,
-            calls: row.calls,
-            ...(row.branch === null ? {} : { branch: row.branch }),
-        }));
+        return {
+            queued: rows.length,
+            pending: filtered.map((row) => ({
+                id: row.id,
+                origin: row.origin,
+                calls: row.calls,
+                ...(row.branch === null ? {} : { branch: row.branch }),
+            })),
+        };
     }
 
     /** Claim the pending mutations in memory and read them in order, as a push sends them. */
@@ -1179,23 +1191,32 @@ export class Prediction {
         signal.throwIfAborted();
     }
 
-    /** Wait until a committed mutation is pending. */
-    async wait(database: DatabaseConnection, signal: AbortSignal): Promise<void> {
-        // check pending and queued counts, sleeping on the minimal table set
+    /** Wait until a committed mutation is pending, claiming and returning the next batch. */
+    async next(
+        database: DatabaseConnection,
+        signal: AbortSignal,
+        options: {
+            /** The most mutations to send, every pending one when absent. */
+            readonly limit?: number;
+        } = {},
+    ): Promise<(Mutation & { readonly origin: string; readonly branch?: string })[]> {
+        // read queued mutations once per wakeup, claiming pending ones or sleeping on the minimal table set
         const mutationName = mutation[TABLE].sqlName;
         const replicaName = replicaPosition[TABLE].sqlName;
         for (;;) {
             const { generation } = database.state.commits;
-            await this.#evictLost(database);
-            const rows = await database
-                .select({ id: mutation.id })
-                .from(mutation)
-                .where(eq(mutation.state, "queued"));
-            const queued = rows.length;
-            const pendingCount = rows.filter((row) => !this.#executed.has(row.id)).length;
-            if (pendingCount > 0) {
-                return;
+            const { queued, pending } = await this.#readPending(database);
+            if (pending.length > 0) {
+                const limited =
+                    options.limit === undefined ? pending : pending.slice(0, options.limit);
+                for (const row of limited) {
+                    this.#sent.add(row.id);
+                }
+
+                return limited;
             }
+
+            // sleep until a mutation or, while executed ones remain, a replica position changes
             const tables = queued === 0 ? [mutation] : [mutation, replicaPosition];
             await database.log.waitUntil(
                 async (written) =>
