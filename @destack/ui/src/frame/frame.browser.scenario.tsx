@@ -49,22 +49,18 @@ const notes = defineView({
 /** The notes' root, its screen and panel loaded. */
 await notes.preload();
 
-/** An app's frame outside a shell, its start panel and the default inspector beside its screen. */
+/** An app's frame outside a shell, its start panel beside its screen, the inspector folded. */
 export const frameNotes = defineScenario({
     of: notes,
     interaction: viewInteraction,
     name: "notes",
-    description: t`A frame outside a shell, its start panel and the default inspector framed beside its screen.`,
+    description: t`A frame outside a shell, its start panel beside its screen, the inspector folded while nothing is inspected.`,
     layout: "fullscreen",
     render: () => <ViewContent view={notes} />,
     then: [
         { count: { text: "Milk, bread, apples" }, is: 1 },
         { count: { role: "button", name: "Toggle sidebar" }, is: 1 },
         { count: { text: "Reading list", within: { frame: "Navigation" } }, is: 1 },
-        { count: { css: "[data-slot=inspector]", within: { frame: "Inspector" } }, is: 1 },
-        {
-            count: { css: "[data-slot=inspector] [data-slot]", within: { frame: "Inspector" } },
-            is: 0,
-        },
+        { visible: { css: "[title=Inspector]" }, is: false },
     ],
 });
