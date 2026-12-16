@@ -29,6 +29,33 @@ export interface SearchOptions {
     readonly facets?: boolean;
 }
 
+/** The options that read only the presentation. */
+const PRESENTED: ReadonlySet<string> = new Set<keyof SearchOptions>([
+    "types",
+    "limit",
+    "typos",
+    "facets",
+]);
+
+/** The options that exclude objects when false, their default. */
+const EXCLUDING: ReadonlySet<string> = new Set<keyof SearchOptions>([
+    "includeArchived",
+    "includeDeleted",
+]);
+
+/** The options of a search. */
+export const SearchOptions = {
+    /** Report whether options filter beyond the presentation. */
+    isFiltered(options: SearchOptions): boolean {
+        return Object.entries(options).some(
+            ([key, value]) =>
+                value !== undefined &&
+                !PRESENTED.has(key) &&
+                !(EXCLUDING.has(key) && value === false),
+        );
+    },
+};
+
 /** Facet counts grouped by dimension name and value. */
 export type SearchFacets = Readonly<Record<string, Readonly<Record<string, number>>>>;
 

@@ -1,12 +1,13 @@
-import type { AccessContext } from "@destack/access";
+import { type AccessContext, DESCRIBE } from "@destack/access";
 import { type Condition, Expression, type Row, Search, TABLE, Table } from "@destack/db";
 import type { DatabaseConnection } from "@destack/db/database";
 import type { Clock } from "@destack/environment";
 import { JsonValue } from "@destack/schema";
-import type { Hit, SearchFacets, SearchOptions, SearchResult } from "../client/search.ts";
+import { type Hit, type SearchFacets, SearchOptions, type SearchResult } from "../client/search.ts";
 import type { ObjectType } from "../object/object.ts";
 import type { Authorization } from "../server/authorization.ts";
 import { SearchProjector, type SearchDocument } from "./projector.ts";
+import { Presentation } from "../trait/presentable.ts";
 import { searchDocumentTable } from "./table.ts";
 
 /** Maximum candidate windows scanned when ACL post-filtering underfills. */
@@ -27,6 +28,8 @@ interface PermittedCandidate {
     readonly type: ObjectType;
     /** The candidate's live row when loaded for hit rendering, absent for facet-only tallies. */
     readonly row: Row | undefined;
+    /** What the caller may see of it: the whole object, or its presentation alone. */
+    readonly access: "read" | "describe";
 }
 
 /** Space-wide and type-scoped full-text search over `search_document`. */
@@ -164,6 +167,7 @@ export class SearchIndex {
         const trimmed = text.trim();
         const parsed = Search.of(trimmed);
         const where = this.#buildWhere(scope, trimmed, parsed, options);
+        const isFiltered = SearchOptions.isFiltered(options);
 
         // page candidate windows with cursor pagination and authorize each matched type in batch
         const snapshot = this.#database.snapshot();
@@ -219,21 +223,32 @@ export class SearchIndex {
                 limit - hits.length,
             );
             for (const { document, score } of candidates) {
+                // match a DESCRIBE result by title and subtitle only, and never through a filter
                 const match = permitted.get(document.id);
-                if (match === undefined) {
+                const shown = [document.title, document.subtitle];
+                const isHidden =
+                    match?.access === "describe" &&
+                    (isFiltered || (!parsed.isEmpty && !parsed.isIn(shown)));
+                if (match === undefined || isHidden) {
                     continue;
                 }
-                if (tallied < facetLimit) {
+
+                // tally the facets of the objects it reads
+                if (match.access === "read" && tallied < facetLimit) {
                     recordFacets(facetCounts, document);
                     tallied += 1;
                 }
+
+                // add the hit, without excerpt or weight for a DESCRIBE result
                 if (hits.length < limit && match.row !== undefined) {
-                    const excerpt = excerptOf(document, parsed.words);
+                    const excerpt =
+                        match.access === "read" ? excerptOf(document, parsed.words) : undefined;
+                    const weight = match.access === "read" ? score : (parsed.score(shown) ?? 0);
                     hits.push({
                         type: match.type,
                         reference: match.type.reference(document.scope, document.objectId),
                         row: JsonValue.object(match.row),
-                        relevance: score,
+                        relevance: weight,
                         ...(excerpt === undefined ? {} : { excerpt }),
                     });
                 }
@@ -403,6 +418,7 @@ export class SearchIndex {
                         permitted.set(document.id, {
                             type: object,
                             row: loadedById.get(document.objectId),
+                            access: "read",
                         });
                     }
 
@@ -430,7 +446,30 @@ export class SearchIndex {
                 for (const document of documents) {
                     const row = allowedById.get(document.objectId);
                     if (row !== undefined) {
-                        permitted.set(document.id, { type: object, row });
+                        permitted.set(document.id, { type: object, row, access: "read" });
+                    }
+                }
+
+                // project the rows it may not read onto their presentation
+                const unread = rows.filter((row) => !allowed.includes(row));
+                if (unread.length === 0 || !object.permissions.includes(DESCRIBE)) {
+                    return;
+                }
+                const described = await authorization.filterAt(
+                    unread,
+                    object.permission(DESCRIBE),
+                    snapshot,
+                    scope,
+                );
+                const describedById = new Map(described.map((row) => [row["id"], row]));
+                for (const document of documents) {
+                    const row = describedById.get(document.objectId);
+                    if (row !== undefined) {
+                        permitted.set(document.id, {
+                            type: object,
+                            row: Presentation.describe(object.presentation, JsonValue.object(row)),
+                            access: "describe",
+                        });
                     }
                 }
             }),
