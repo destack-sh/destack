@@ -5729,6 +5729,12 @@
             "locations": ["src/composer/composer.scenario.tsx"],
             "translation": "Zurücknehmen, worauf eine Antwort antwortet, und die Datei, die sie mitbringt."
         },
+        "2wxcwcu9mnkx1": {
+            "source": "Backlinks",
+            "context": "title",
+            "locations": ["src/object-backlinks/object-backlinks.tsx"],
+            "translation": "Rückverweise"
+        },
         "2wzmmcaxsl0b8": {
             "source": "End",
             "context": "label",

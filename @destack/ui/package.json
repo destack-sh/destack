@@ -172,6 +172,7 @@
         "./object-display": "./src/object-display/index.ts",
         "./object-header": "./src/object-header/index.ts",
         "./object-tags": "./src/object-tags/index.ts",
+        "./object-backlinks": "./src/object-backlinks/index.ts",
         "./object-chip": "./src/object-chip/index.ts",
         "./object-term": "./src/object-term/index.ts",
         "./object-verification": "./src/object-verification/index.ts",

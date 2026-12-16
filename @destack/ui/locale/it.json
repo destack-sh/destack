@@ -5729,6 +5729,12 @@
             "locations": ["src/composer/composer.scenario.tsx"],
             "translation": "Ritirare ciò a cui risponde una risposta e il file che porta."
         },
+        "2wxcwcu9mnkx1": {
+            "source": "Backlinks",
+            "context": "title",
+            "locations": ["src/object-backlinks/object-backlinks.tsx"],
+            "translation": "Collegamenti in entrata"
+        },
         "2wzmmcaxsl0b8": {
             "source": "End",
             "context": "label",
