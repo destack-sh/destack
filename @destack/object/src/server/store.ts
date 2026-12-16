@@ -382,8 +382,6 @@ type MutationProgress = {
 type CallOptions = {
     /** The call's prepared external work. */
     readonly prepared?: Prepared;
-    /** The log position before the mutation, for tracked objects. */
-    readonly from?: LogPosition;
     /** The client instance writing ephemeral objects. */
     readonly writerId?: string;
     /** The request a durable mutation replays under. */
@@ -1190,7 +1188,7 @@ export class ObjectStore {
             remote,
             publisher: (home) => publisher?.(home) ?? present(remote, `the publisher of ${home}`),
             subscriptions: async (view, changes) => {
-                // read the active followers once for both shape and access subscriptions
+                // read the active followers once
                 const followers = await this.#liveFollowers(view);
                 const followed = await this.#shapeSubscriptions({
                     target,
@@ -1788,7 +1786,7 @@ export class ObjectStore {
 
     /** List the access replicas a predicting store follows: one per scope of replicated rows. */
     #accessEntries(rows: readonly Select<typeof shapeFollower>[]): SubscriberEntry[] {
-        // take each scope followed open or not yet lapsed, leaving out local objects' shapes
+        // take each live followed scope
         const scopes = [
             ...new Set(rows.filter((row) => this.#isReplicated(row)).map((row) => row.scope)),
         ].toSorted();
@@ -3404,10 +3402,7 @@ export class ObjectStore {
         run: MutationRun,
         progress: MutationProgress,
     ): Promise<unknown[]> {
-        // execute the calls in order, tracked objects from the mutation's base
-        const from = run.calls.some((call) => call.object.definition.tracked !== undefined)
-            ? transaction.base
-            : undefined;
+        // execute the calls in order
         const decidingTables = this.authorizer.schema.decidingTables;
         let sharedAuthorization:
             | { readonly authorization: Authorization; readonly writes: number }
@@ -3452,7 +3447,6 @@ export class ObjectStore {
             }
             const options: CallOptions = {
                 prepared: run.prepared[index],
-                ...(from === undefined ? {} : { from }),
                 ...(call.as === undefined ? {} : { as: call.as }),
                 ...(call.expansion === undefined ? {} : { expansion: call.expansion }),
                 ...(run.component === undefined ? {} : { component: run.component }),
@@ -5448,7 +5442,7 @@ export class ObjectStore {
         options: CallOptions,
     ): Promise<unknown> {
         // build the call on the served type, a creation identified, hiding a refused target the caller cannot see
-        const { prepared, from, writerId, requestId } = options;
+        const { prepared, writerId, requestId } = options;
         const writes = transaction.changes.writes("every");
         const textWrites =
             object.text.length === 0 ? 0 : transaction.changes.writes([textChunkTable]);
@@ -5534,7 +5528,7 @@ export class ObjectStore {
                 : earlierText === undefined
                   ? transaction.changes.changes
                   : transaction.changes.changes.filter((change) => !earlierText.has(change));
-            await ObjectStore.#change(object, context.with({ id }), from, textChanges);
+            await ObjectStore.#change(object, context.with({ id }), transaction.base, textChanges);
         }
         this.#record(
             transaction,
@@ -5584,9 +5578,8 @@ export class ObjectStore {
         options: CallOptions,
     ): Run {
         // pass the call's options down as the nested calls' parent
-        const { from, writerId, requestId, component } = options;
+        const { writerId, requestId, component } = options;
         const recorded: CallOptions = {
-            ...(from === undefined ? {} : { from }),
             ...(writerId === undefined ? {} : { writerId }),
             ...(requestId === undefined ? {} : { requestId }),
             ...(component === undefined ? {} : { component }),
@@ -5718,7 +5711,7 @@ export class ObjectStore {
                 }
             }
             const id = requireIdentifier(row["id"]);
-            // assemble a new object's text directly from its written chunks, skipping a text_chunk read
+            // assemble a new object's text from its chunks
             const isFreshCreate = method.kind === "create" && method.onConflict === undefined;
             const hasNoTextChunks =
                 object.text.length > 0 &&
@@ -5840,7 +5833,7 @@ export class ObjectStore {
     static async #change(
         object: ObjectType,
         context: MethodCall,
-        from: LogPosition | undefined,
+        from: LogPosition,
         textChanges: readonly RowChange[],
     ): Promise<void> {
         // skip objects without history or texts
@@ -5902,14 +5895,13 @@ export class ObjectStore {
 
         // record the change in the object's history
         if (history !== undefined) {
-            const recorded = present(from, "the log position before a tracked call");
             await TrackedHistory.record(history, context, {
                 object,
                 parent: reference,
                 before,
                 after,
                 changed: fields,
-                from: recorded,
+                from,
             });
         }
     }

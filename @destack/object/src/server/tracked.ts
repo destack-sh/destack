@@ -6,6 +6,7 @@ import type { MethodCall } from "../method/call.ts";
 import type { ObjectType } from "../object/object.ts";
 
 import type { TrackedDefinition } from "../trait/tracked.ts";
+import { revision } from "../history/revision.ts";
 
 /** The history of tracked objects: its required reads and the revisions changes record. */
 export const TrackedHistory = {
@@ -22,7 +23,6 @@ export const TrackedHistory = {
             }
 
             // refuse an object whose revision type nothing here serves
-            const { revision } = tracked;
             if (!objects.some((served) => served.same(revision))) {
                 const error = new TypeError(
                     `object '${recorder.name}' records history in '${revision.name}', which nothing here serves`,
@@ -71,26 +71,32 @@ export const TrackedHistory = {
             )
             .filter(([, value]) => canonicalize(value.before) !== canonicalize(value.after));
 
-        // find the caller's latest revision on the object, none on a created one
-        const table = options.revision.table;
+        // find the caller's latest revision
+        const table = revision.table;
         const caller = Subject.object(
             present(context.caller.subject, "the author of a tracked change"),
         );
         const actors = [...context.caller.actors];
-        const latest =
-            change.before === undefined
-                ? undefined
-                : await TrackedHistory.latestRevision(context, options, { parent, caller });
+        const isRevised =
+            change.before !== undefined || context.transaction.changes.writes([table]) > 0;
+        const latest = isRevised
+            ? await TrackedHistory.latestRevision(context, options, { parent, caller })
+            : undefined;
 
-        // read whether the change continues it: within the session window, by the same actors
+        // continue a revision of this transaction
+        const isSameTransaction =
+            latest !== undefined && canonicalize(latest.from) === canonicalize(change.from);
+
+        // continue a recent update by the same actors
         const session = Duration.milliseconds(options.session ?? SESSION);
-        const isContinued =
+        const isSession =
             latest !== undefined &&
-            latest.endedAt >= context.now - session &&
+            latest.kind === "update" &&
+            latest.endedAt > context.now - session &&
             canonicalize(latest.actors) === canonicalize(actors);
 
-        // continue the revision, keeping each field's first value before and dropping one changed back
-        if (latest !== undefined && isContinued) {
+        // continue the revision
+        if (latest !== undefined && (isSameTransaction || isSession)) {
             const upgraded = object.upgradeRevision(latest);
             const continued = values.map(([name, value]) => {
                 const first = upgraded.fields[name] ?? value;
@@ -210,11 +216,11 @@ export const TrackedHistory = {
     async latestRevision(
         context: MethodCall,
         options: TrackedDefinition,
-        revision: { readonly parent: ObjectReference; readonly caller: ObjectReference },
+        where: { readonly parent: ObjectReference; readonly caller: ObjectReference },
     ) {
         // read the newest revision of the caller on the object
-        const [latest] = await context.transaction.read(options.revision.table).findMany({
-            where: revision,
+        const [latest] = await context.transaction.read(revision.table).findMany({
+            where,
             orderBy: { endedAt: "desc" },
             limit: 1,
         });
