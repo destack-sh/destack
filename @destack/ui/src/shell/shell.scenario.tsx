@@ -139,7 +139,7 @@ export function SpaceFrame(): JSX.Element {
                     />
                     <StatusBarItem priority={10}>Synced</StatusBarItem>
                 </StatusBarGroup>
-                <StatusBarGroup>
+                <StatusBarGroup align="end">
                     <ShellToggle region="end" priority={20} label="Details" aria-label="Details" />
                 </StatusBarGroup>
             </StatusBar>
