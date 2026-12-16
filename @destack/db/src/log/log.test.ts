@@ -1579,3 +1579,42 @@ onPostgresql(
         expect(counts).toEqual(Array.from({ length: WRITERS * COMMITS + 1 }, (_, index) => index));
     },
 );
+
+test("list a caller's committed requests through a sequence", async () => {
+    const { database } = await open();
+
+    // commit two requests for alice and one for bob, recording the sequence after the first
+    await database.transaction(async (transaction) => {
+        transaction.log.record({ caller: "alice", request: "req-1", results: ["ok"] });
+        await transaction.insert(note).values({ ...first, id: "a" });
+    });
+    const afterFirst = (await database.log.position()).sequence;
+    await database.transaction(async (transaction) => {
+        transaction.log.record({ caller: "bob", request: "req-bob", results: ["ok"] });
+        await transaction.insert(note).values({ ...first, id: "b" });
+    });
+    await database.transaction(async (transaction) => {
+        transaction.log.record({ caller: "alice", request: "req-2", results: ["ok"] });
+        await transaction.insert(note).values({ ...first, id: "c" });
+    });
+    const afterAll = (await database.log.position()).sequence;
+
+    // return only matching committed requests for the caller at or before the sequence, in commit order
+    expect({
+        empty: await database.log.requests("alice", [], afterAll),
+        throughFirst: await database.log.requests(
+            "alice",
+            ["req-2", "req-1", "missing"],
+            afterFirst,
+        ),
+        throughAll: await database.log.requests(
+            "alice",
+            ["req-2", "req-1", "req-bob", "missing"],
+            afterAll,
+        ),
+    }).toEqual({
+        empty: [],
+        throughFirst: ["req-1"],
+        throughAll: ["req-1", "req-2"],
+    });
+});

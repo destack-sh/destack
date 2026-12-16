@@ -651,6 +651,35 @@ export class Log {
         return results ?? undefined;
     }
 
+    /** List which of a caller's requests committed at or before a sequence, in commit order. */
+    async requests(
+        caller: string,
+        requests: readonly string[],
+        through: number,
+    ): Promise<string[]> {
+        // skip querying when no requests are checked
+        const unique = [...new Set(requests)];
+        if (unique.length === 0) {
+            return [];
+        }
+
+        // look up matching begin entries through the unique caller-request index
+        const rows = await this.database.all(sql`
+            SELECT request FROM ${sql.relation(LOG)}
+            WHERE caller = ${caller}
+              AND request IN (${sql.join(
+                  unique.map((request) => sql`${request}`),
+                  sql.raw(", "),
+              )})
+              AND sequence <= ${through}
+            ORDER BY sequence ASC
+        `);
+
+        return rows
+            .map((row) => row["request"])
+            .filter((request): request is string => typeof request === "string");
+    }
+
     /** Read the watermarks some transactions follow, each once. */
     async after(transactions: readonly string[]): Promise<Watermark[]> {
         const watermarks = [...(await this.transactions(transactions)).values()].flatMap(
