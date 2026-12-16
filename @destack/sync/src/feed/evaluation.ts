@@ -716,9 +716,17 @@ export class Evaluation {
         changes: readonly Change[],
         rows: Invalidation["rows"],
     ): Promise<Patch> {
-        // take each changed row's first and last image
+        // take each changed row's first and last image for tables the queries read
+        const readTables = new Set(
+            [...this.#dataflows.values()].flatMap((dataflow) =>
+                dataflow.reads().map((watch) => watch.table),
+            ),
+        );
         const images = new Map<string, Image>();
         for (const change of changes) {
+            if (!readTables.has(change.table)) {
+                continue;
+            }
             const key = Key.name(change.table, change.key);
             const known = images.get(key);
             images.set(key, {
@@ -734,6 +742,9 @@ export class Evaluation {
         const invalidated =
             rows === undefined ? new Map<Table, Condition>() : await rows(snapshots);
         for (const [table, where] of invalidated) {
+            if (!readTables.has(table)) {
+                continue;
+            }
             const [before, after] = await Promise.all([
                 this.#run(previous).matching(table, where),
                 this.#run(position).matching(table, where),
