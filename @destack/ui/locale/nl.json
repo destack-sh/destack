@@ -1347,7 +1347,7 @@
         "1h24uokidmy25": {
             "source": "Extra small",
             "context": "option",
-            "locations": ["src/item/item.tsx"],
+            "locations": ["src/avatar/avatar.tsx", "src/item/item.tsx"],
             "translation": "Extra klein"
         },
         "1hd99edyansl9": {
