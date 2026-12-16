@@ -9,6 +9,7 @@ import {
     Initial,
     ObjectGroup,
     type ObjectGroupListing,
+    type ObjectRow,
     ObjectView,
 } from "../presentation/view.ts";
 import { AuditTarget } from "../audit/execution.ts";
@@ -2418,6 +2419,13 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         id: Id,
     ): ObjectReference & { readonly id: BrandedId<Id> } {
         return this.policy.reference(scope, id);
+    }
+
+    /** Reference the object whose page shows a row: an extension's host, else its own. */
+    page(row: ObjectRow): ObjectReference {
+        return this.isExtension
+            ? ObjectReference.parse(row["parent"])
+            : this.reference(row.scope, row.id);
     }
 
     /** Read the type's events under a cursor of the reading package, page by page, each once. */
