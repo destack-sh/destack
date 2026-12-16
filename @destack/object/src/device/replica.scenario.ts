@@ -65,3 +65,42 @@ export const follow = defineScenario({
         { query: "notebook", as: "alice", operation: "replica.follow", times: 1 },
     ],
 });
+
+/** Predict, confirm and follow notebooks through a disk-backed WASM SQLite client replica. */
+export const wasm = defineScenario({
+    of: DeviceReplica,
+    interaction: clientInteraction,
+    name: "wasm",
+    description: t`Create notebooks through a person's client, waiting for the prediction or the confirmation, and read them back.`,
+    from: notesExample,
+    globals: { storage: "wasm" },
+    parameters: { calls: 10, warmup: 5 },
+    when: [
+        {
+            call: "notebook.create",
+            as: "alice",
+            input: { name: "predicted {n}" },
+            until: "predicted",
+            bind: "predicted",
+            operation: "replica.predict",
+            times: "{calls}",
+            warmup: "{warmup}",
+        },
+        {
+            query: "notebook",
+            as: "alice",
+            operation: "replica.follow",
+            times: 1,
+        },
+        {
+            call: "notebook.create",
+            as: "alice",
+            input: { name: "confirmed {n}" },
+            until: "confirmed",
+            bind: "confirmed",
+            operation: "replica.confirm",
+            times: "{calls}",
+            warmup: "{warmup}",
+        },
+    ],
+});

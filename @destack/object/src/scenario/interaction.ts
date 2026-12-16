@@ -132,10 +132,13 @@ export type ClientStep = schema.Infer<typeof ClientStep>;
 export const clientInteraction = defineInteraction<
     ClientStep,
     ObjectObservation,
-    Record<never, never>
+    { readonly storage?: "memory" | "wasm" }
 >({
     name: "client",
     step: ClientStep,
     observation: ObjectObservation,
-    globals: schema.object({}),
+    globals: schema.object({
+        /** Where each client stores its replica database: in memory, or on disk via WASM SQLite. */
+        storage: schema.enum(["memory", "wasm"]).exactOptional(),
+    }),
 });

@@ -1,8 +1,10 @@
 import { TaskGroup } from "@destack/environment";
 import type { Scenario, SetStep } from "@destack/scenario";
 import type { Simulation } from "@destack/environment/simulation";
+import type { DatabaseConnection } from "@destack/db/database";
+import { connectWasmSqlite, WasmClient } from "@destack/db/browser";
 import { TestDatabase } from "@destack/db/test";
-import { Identifier, type JsonValue, present, schema } from "@destack/schema";
+import { Identifier, type JsonValue, present, schema, Uuid } from "@destack/schema";
 import type { Driver } from "@destack/test/scenario";
 import { principal } from "@destack/access";
 import { Scope } from "@destack/sync";
@@ -54,6 +56,8 @@ export class ClientDriver implements Driver<ClientStep, ObjectObservation> {
     readonly #types: ReadonlyMap<string, ObjectType>;
     /** The served packages. */
     readonly #packages: readonly ObjectPackage[];
+    /** Where each client stores its replica database: in memory, or on disk via WASM SQLite. */
+    readonly #storage: "memory" | "wasm";
     /** Each person's user identifier, by name, created on their first step. */
     readonly #users = new Map<string, Identifier<"user">>();
     /** Each person's client, by name, opened on their first step. */
@@ -68,11 +72,13 @@ export class ClientDriver implements Driver<ClientStep, ObjectObservation> {
         simulation: Simulation,
         store: TestObjectStore,
         packages: readonly ObjectPackage[],
+        storage: "memory" | "wasm",
     ) {
         // keep the world, the store, the packages and the served types by name
         this.simulation = simulation;
         this.#store = store;
         this.#packages = packages;
+        this.#storage = storage;
         this.#types = new Map(
             packages
                 .flatMap((served) => Object.values(served.objects))
@@ -83,7 +89,13 @@ export class ClientDriver implements Driver<ClientStep, ObjectObservation> {
 
     /** Start a home serving the package a scenario renders, as the object driver does. */
     static async start(
-        scenario: Scenario<unknown, ClientStep, ObjectObservation, unknown, ObjectPackage>,
+        scenario: Scenario<
+            unknown,
+            ClientStep,
+            ObjectObservation,
+            { readonly storage?: "memory" | "wasm" },
+            ObjectPackage
+        >,
         simulation: Simulation,
     ): Promise<ClientDriver> {
         // serve the package over the world's imaged store, in the scope the image kept
@@ -97,7 +109,12 @@ export class ClientDriver implements Driver<ClientStep, ObjectObservation> {
             mount: "store",
             ...ObjectDriver.scope(packages, simulation, restored.scope),
         });
-        const driver = new ClientDriver(simulation, store, packages);
+        const driver = new ClientDriver(
+            simulation,
+            store,
+            packages,
+            scenario.globals?.storage ?? "memory",
+        );
 
         // take the people and bindings the image kept, and keep them in the world's images
         for (const [name, user] of Object.entries(restored.people)) {
@@ -214,21 +231,32 @@ export class ClientDriver implements Driver<ClientStep, ObjectObservation> {
 
     /** Open a person's client over a database of its own, running its loops until disposal. */
     async #open(name: string): Promise<PersonClient> {
-        // store the client's replica in a database of its own
+        // store the client's replica in a database of its own, in memory or on disk via WASM SQLite
         const { environment } = this.#store;
         const objects = ObjectType.keyed([...this.#types.values()]);
-        const storage = await TestDatabase.create(DeviceReplica.tables(objects), {
-            environment,
-            dialect: "sqlite",
-        });
-        this.#disposables.defer(() => storage.close());
+        const tables = DeviceReplica.tables(objects);
+        let database: DatabaseConnection;
+        // open a file-backed WASM SQLite database
+        if (this.#storage === "wasm") {
+            const filename = `wasm-${name}-${Uuid.v4(environment.random)}.db`;
+            const wasm = await WasmClient.file(filename, environment);
+            const opened = connectWasmSqlite(wasm, tables, { name: `wasm-${name}`, environment });
+            database = opened;
+            this.#disposables.defer(() => opened.close());
+        }
+        // open an in-memory SQLite database
+        else {
+            const storage = await TestDatabase.create(tables, { environment, dialect: "sqlite" });
+            database = storage.database;
+            this.#disposables.defer(() => storage.close());
+        }
 
         // open the client toward the store as the person, the first package serving the scope
         const user = this.#user(name);
         const served = present(this.#packages[0], "a served package");
-        await DeviceReplica.migrate(storage.database, this.#store.scope, objects);
+        await DeviceReplica.migrate(database, this.#store.scope, objects);
         const client = await DeviceReplica.open({
-            database: storage.database,
+            database,
             objects,
             scope: this.#store.scope,
             caller: principal.user.reference(Scope.universe.id, user),
