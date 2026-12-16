@@ -62,6 +62,18 @@ export class SearchIndex {
         this.#database = database;
         this.projector = new SearchProjector(database, objects, clock);
         this.#authorize = authorize;
+        this.#index(objects);
+    }
+
+    /** Index the searchable types a store serves now. */
+    declare(objects: readonly ObjectType[]): void {
+        this.#index(objects);
+        this.projector.declare(objects);
+    }
+
+    /** Key the searchable types by package and name. */
+    #index(objects: readonly ObjectType[]): void {
+        this.#byKey.clear();
         for (const object of objects) {
             if (object.isSearchable) {
                 this.#byKey.set(`${object.policy.definition.packageId}/${object.name}`, object);
