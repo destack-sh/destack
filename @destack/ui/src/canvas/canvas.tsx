@@ -85,6 +85,9 @@ const ROTATE_OFFSET = 24;
 /** The bumps around a cloud's outline. */
 const CLOUD_BUMPS = 10;
 
+/** The screen pixels a side of the selection needs for its handles: three knobs of 10 px. */
+const HANDLE_ROOM = 30;
+
 /** The sides and corners a resize handle moves. */
 const HANDLES: readonly CanvasHandle[] = [
     "top-left",
@@ -951,13 +954,7 @@ export function CanvasSelection(): JSX.Element {
                             />
                         </Show>
                         <Show when={isResizable()}>
-                            <For
-                                each={
-                                    single()?.form.kind === "text"
-                                        ? (["left", "right"] as const)
-                                        : HANDLES
-                                }
-                            >
+                            <For each={handlesOf(at(), single())}>
                                 {(handle) => (
                                     <div
                                         data-handle={handle}
@@ -1809,6 +1806,34 @@ function paintOf(look: CanvasStyle, isFillable: boolean): style.Styles {
 /** Read the size of a style's text in canvas pixels. */
 function textOf(look: CanvasStyle): string {
     return `${String(TEXT_SIZES[look.text])}px`;
+}
+
+/** List the handles a selection box on screen has room for, a text's sides alone. */
+function handlesOf(box: CanvasBox, shape: CanvasShape | undefined): readonly CanvasHandle[] {
+    // read which sides have room for their knobs
+    const isWide = box.width >= HANDLE_ROOM;
+    const isTall = box.height >= HANDLE_ROOM;
+
+    // resize a text by its sides
+    if (shape?.form.kind === "text") {
+        return ["left", "right"];
+    }
+    // resize a roomy box by every side and corner
+    else if (isWide && isTall) {
+        return HANDLES;
+    }
+    // resize a flat box by its ends
+    else if (isWide) {
+        return ["left", "right"];
+    }
+    // resize a narrow box by its ends
+    else if (isTall) {
+        return ["top", "bottom"];
+    }
+    // move a box too small for handles
+    else {
+        return [];
+    }
 }
 
 /** Decide whether a shape is a stroke of the highlighter. */
