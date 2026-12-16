@@ -1,5 +1,13 @@
 import { expect, onTestFinished, test } from "@destack/test";
-import { createEffect, createMemo, createRoot, createSignal, flush, Show } from "@destack/view";
+import {
+    createEffect,
+    createMemo,
+    createRoot,
+    createSignal,
+    flush,
+    Loading,
+    Show,
+} from "@destack/view";
 import { render, wait } from "@destack/view/test";
 import { Collection, CollectionBuilder, type CollectionSection } from "./collection.ts";
 
@@ -113,6 +121,45 @@ test("rerun only changed readers", () => {
         keys: ["groceries"],
         runs: { plans: 2, groceries: 1 },
     });
+});
+
+test("lay out sections that load", async () => {
+    // read a collection whose sections wait for a load, then show them once loaded
+    const load = Promise.withResolvers<readonly CollectionSection<Note>[]>();
+    const [loading, setLoad] = createSignal(load);
+    const { container } = render(() => {
+        const sections = createMemo(() => loading().promise);
+        const notes = new Collection<Note>({
+            sections,
+            key: (note) => note.id,
+            text: (note) => note.title,
+        });
+
+        return (
+            <Loading>
+                <p>{notes.keys().join(",")}</p>
+            </Loading>
+        );
+    });
+    load.resolve(SECTIONS);
+    await wait(0);
+    flush();
+    const first = container.textContent;
+
+    // load other sections while the first stay shown
+    const next = Promise.withResolvers<readonly CollectionSection<Note>[]>();
+    setLoad(next);
+    flush();
+    const held = container.textContent;
+    next.resolve(SECTIONS.slice(1));
+    await wait(0);
+    flush();
+
+    expect([first, held, container.textContent]).toEqual([
+        "groceries,lisbon,plans,taxes",
+        "groceries,lisbon,plans,taxes",
+        "plans,taxes",
+    ]);
 });
 
 test("list items in mount order", () => {

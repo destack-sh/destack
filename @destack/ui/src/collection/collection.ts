@@ -67,12 +67,16 @@ export class Collection<Item> {
         // lay the items out by key and place, tracking section membership without per-item key reads
         this.#options = options;
         this.#index = createMemo(
-            () => {
+            (previous: CollectionIndex<Item> | undefined) => {
+                // keep the earlier layout while its sections stand the same
                 const sections = options.sections();
+                if (previous !== undefined && isSameSections(previous.sections, sections)) {
+                    return previous;
+                }
 
                 return untrack(() => layOut(sections, options.key));
             },
-            { equals: isSameIndex, name: "collection layout", lazy: true },
+            { name: "collection layout", lazy: true },
         );
 
         // read single items as the owner does, else from the layout
@@ -93,18 +97,21 @@ export class Collection<Item> {
         );
     }
 
-    /** Follow each key of a layout apart, revising only the keys whose item came, went or changed. */
+    /** Follow each key of a layout apart, revising only the keys whose item changed. */
     #itemOf(index: Accessor<CollectionIndex<Item>>): (key: string) => Item | undefined {
         // revise the keys that changed since the previous layout
         let previous: ReadonlyMap<string, Item> = new Map();
         const revisions = createProjection<Record<string, number>>(
             (draft) => {
+                // drop the keys gone from the layout
                 const items = index().items;
                 for (const name of previous.keys()) {
                     if (!items.has(name)) {
                         delete draft[name];
                     }
                 }
+
+                // revise the keys whose item came or changed
                 for (const [name, item] of items) {
                     if (previous.get(name) !== item) {
                         draft[name] = (draft[name] ?? 0) + 1;
@@ -282,7 +289,7 @@ export class CollectionBuilder<Item> {
         return this.#leader;
     }
 
-    /** Read the latest item of a key, none for a key of none, following only that key when keyed. */
+    /** Read the latest item of a key, following only that key when keyed. */
     item(key: string): Item | undefined {
         // read the key's own entry on a client
         if (this.#key !== undefined && !isServer && !isHydrating()) {
@@ -328,8 +335,8 @@ export class CollectionBuilder<Item> {
                 this.#items.push(item);
             } else {
                 const name = this.#key(item);
+                // replace the first item by a remount of its key
                 if (this.#byKey.has(name)) {
-                    // replace the first item by a remount of its key
                     const first = this.#leader;
                     if (first !== undefined && this.#key(first) === name) {
                         this.#write(item);
@@ -407,6 +414,7 @@ export class CollectionBuilder<Item> {
         this.#unobserve = observeDocumentOrder(
             this.#items.flatMap((item) => element(item) ?? []),
             () => {
+                // order the items again, then write the first
                 this.#isDirty = true;
                 this.#sync();
                 this.#write(this.#items[0]);
@@ -415,7 +423,7 @@ export class CollectionBuilder<Item> {
         );
     }
 
-    /** Write the first item outside a server, whose signals stand still, as a value even when a function. */
+    /** Write the first item, as a value even when a function, outside a server. */
     #write(item: Item | undefined): void {
         this.#leader = item;
         if (!isServer) {
@@ -465,8 +473,9 @@ export class CollectionBuilder<Item> {
         }
     }
 
-    /** Read the signal of a key, created on the builder's owner for its readers, dropped once unread. */
+    /** Read the signal of a key, created on the builder's owner and dropped once unread. */
     #signal(name: string): CollectionKey<Item> {
+        // reuse the key's signal while read
         const found = this.#keys.get(name);
         if (found !== undefined) {
             return found;
@@ -560,12 +569,15 @@ interface CollectionMount<Item> {
     isMounted: boolean;
 }
 
-/** Report whether two layouts have the same sections, each with the same items in order. */
-function isSameIndex<Item>(one: CollectionIndex<Item>, other: CollectionIndex<Item>): boolean {
+/** Report whether two lists of sections have the same keys, labels and items in order. */
+function isSameSections<Item>(
+    one: readonly CollectionSection<Item>[],
+    other: readonly CollectionSection<Item>[],
+): boolean {
     return (
-        one.sections.length === other.sections.length &&
-        one.sections.every((section, index) => {
-            const next = other.sections[index];
+        one.length === other.length &&
+        one.every((section, index) => {
+            const next = other[index];
 
             return (
                 section.key === next?.key &&
