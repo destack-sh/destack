@@ -4,10 +4,10 @@ import { Feed } from "./feed.ts";
 import { feedInteraction } from "../scenario/interaction.ts";
 
 /** Snapshot thousands of rows of every query set into memory, and into a replica database. */
-export const snapshotThousandsOfRows = defineScenario({
+export const snapshot = defineScenario({
     of: Feed,
     interaction: feedInteraction,
-    name: "snapshotThousandsOfRows",
+    name: "snapshot",
     description: t`Snapshot thousands of rows of every query set into memory, and into a replica database.`,
 
     parameters: { rows: 4000 },
@@ -36,10 +36,10 @@ export const snapshotThousandsOfRows = defineScenario({
 });
 
 /** Write rows a hundred followers of one audience follow. */
-export const writeToHundredSubscribers = defineScenario({
+export const broadcast = defineScenario({
     of: Feed,
     interaction: feedInteraction,
-    name: "writeToHundredSubscribers",
+    name: "broadcast",
     description: t`Write rows a hundred followers of one audience follow, each until all have it.`,
 
     parameters: { rows: 500, followers: 100, warmup: 20, writes: 40 },
@@ -48,7 +48,7 @@ export const writeToHundredSubscribers = defineScenario({
         { follow: "filters-windows", followers: "{followers}" },
         {
             write: {},
-            operation: "row.write",
+            operation: "feed.advance",
             times: "{writes}",
             warmup: "{warmup}",
             then: [
@@ -63,10 +63,10 @@ export const writeToHundredSubscribers = defineScenario({
 });
 
 /** Rank one task a thousand direct subscribers follow. */
-export const writeToThousandRowSubscribers = defineScenario({
+export const rank = defineScenario({
     of: Feed,
     interaction: feedInteraction,
-    name: "rankForThousandSubscribers",
+    name: "rank",
     description: t`Rank one task anew while a thousand direct subscribers follow it.`,
 
     parameters: { rows: 200, subscribers: 1000, warmup: 20, writes: 40 },
@@ -75,7 +75,7 @@ export const writeToThousandRowSubscribers = defineScenario({
         { subscribe: "filters-windows", subscribers: "{subscribers}" },
         {
             rank: "s1",
-            operation: "task.rank",
+            operation: "feed.rank",
             times: "{writes}",
             warmup: "{warmup}",
             then: [
@@ -86,10 +86,10 @@ export const writeToThousandRowSubscribers = defineScenario({
 });
 
 /** Write rows three hundred followers of fifty distinct audiences follow. */
-export const writeAcrossDistinctAccess = defineScenario({
+export const authorize = defineScenario({
     of: Feed,
     interaction: feedInteraction,
-    name: "writeAcrossDistinctAccess",
+    name: "authorize",
     description: t`Write rows three hundred followers of fifty distinct audiences follow.`,
 
     parameters: { rows: 500, followers: 300, audiences: 50, warmup: 20, writes: 40 },
@@ -98,7 +98,7 @@ export const writeAcrossDistinctAccess = defineScenario({
         { follow: "filters-windows", followers: "{followers}", audiences: "{audiences}" },
         {
             write: {},
-            operation: "row.write",
+            operation: "feed.advance",
             times: "{writes}",
             warmup: "{warmup}",
             then: [
@@ -113,10 +113,10 @@ export const writeAcrossDistinctAccess = defineScenario({
 });
 
 /** Rename a project back and forth, flipping its tasks in and out of a lookup. */
-export const flipRowsThroughLookup = defineScenario({
+export const rejoin = defineScenario({
     of: Feed,
     interaction: feedInteraction,
-    name: "flipRowsThroughLookup",
+    name: "rejoin",
     description: t`Rename a project back and forth, flipping its fifteen hundred tasks in and out of a lookup.`,
 
     parameters: { tasks: 1500, warmup: 20, flips: 6 },
@@ -125,7 +125,7 @@ export const flipRowsThroughLookup = defineScenario({
         { follow: "lookups", followers: 1 },
         {
             rename: "p0",
-            operation: "project.rename",
+            operation: "feed.rejoin",
             times: "{flips}",
             warmup: "{warmup}",
             then: [
@@ -137,10 +137,10 @@ export const flipRowsThroughLookup = defineScenario({
 });
 
 /** Write rows one follower of every query set follows at scale. */
-export const followEveryQuerySet = defineScenario({
+export const follow = defineScenario({
     of: Feed,
     interaction: feedInteraction,
-    name: "followEveryQuerySet",
+    name: "follow",
     description: t`Write rows one follower of every query set follows over three thousand rows.`,
 
     parameters: { rows: 3000, warmup: 20, writes: 48 },
@@ -149,7 +149,7 @@ export const followEveryQuerySet = defineScenario({
         { follow: "everything", followers: 1 },
         {
             write: {},
-            operation: "row.write",
+            operation: "feed.advance",
             times: "{writes}",
             warmup: "{warmup}",
             then: [
@@ -164,10 +164,10 @@ export const followEveryQuerySet = defineScenario({
 });
 
 /** Comment on tasks a window of the ten most commented among ten thousand follows. */
-export const reorderTasksByRollup = defineScenario({
+export const reorder = defineScenario({
     of: Feed,
     interaction: feedInteraction,
-    name: "reorderTasksByRollup",
+    name: "reorder",
     description: t`Comment on tasks a window of the ten most commented among ten thousand follows.`,
 
     parameters: { tasks: 10_000, warmup: 20, comments: 60, among: 40 },
@@ -176,7 +176,7 @@ export const reorderTasksByRollup = defineScenario({
         { follow: "discussed", followers: 1 },
         {
             comment: { among: "{among}" },
-            operation: "comment.create",
+            operation: "feed.reorder",
             times: "{comments}",
             warmup: "{warmup}",
             then: [
@@ -188,10 +188,10 @@ export const reorderTasksByRollup = defineScenario({
 });
 
 /** Resume a replicated follower after commits land while it is stopped. */
-export const resumeAfterWrites = defineScenario({
+export const resume = defineScenario({
     of: Feed,
     interaction: feedInteraction,
-    name: "resumeAfterWrites",
+    name: "resume",
     description: t`Resume a replicated follower after commits land while it is stopped.`,
 
     parameters: { rows: 500, writes: 10, warmup: 2, resumes: 5 },
