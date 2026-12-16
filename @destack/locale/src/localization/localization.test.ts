@@ -120,6 +120,28 @@ test("render nested messages", () => {
     ).toBe(`${OPEN}Priorität${CLOSE} ändern`);
 });
 
+test("render a translation's text around its argument places", () => {
+    // place the arguments where the German sentence orders them, and the own values as text
+    const changed = t.withModule(
+        MAIL,
+    )`changed ${argument("field")} in ${"Trips"} to ${argument("after")}`;
+    const catalogs: Catalog[] = [
+        {
+            package: MAIL.package.id,
+            locale: "de",
+            messages: { [changed.id]: "hat {$field} in {$p1} auf {$after} geändert" },
+        },
+    ];
+
+    expect(Localization.of("de", catalogs, { timeZone: "UTC" }).renderToParts(changed)).toEqual([
+        { kind: "text", text: "hat " },
+        { kind: "argument", name: "field" },
+        { kind: "text", text: " in Trips auf " },
+        { kind: "argument", name: "after" },
+        { kind: "text", text: " geändert" },
+    ]);
+});
+
 test("capitalize a nested message that starts the sentence", () => {
     // start the French success with the type, and the English one after its verb
     const task = t.withModule(NOTES)`${plural(argument("count"), { one: "task", other: "tasks" })}`;

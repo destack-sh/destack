@@ -1,5 +1,5 @@
 import { type NumberFormat, NumberParser } from "../number/index.ts";
-import { MessageFormat } from "messageformat";
+import { MessageFormat, parseMessage, validate } from "messageformat";
 import { type Direction, Locale, type LocaleTag } from "../locale/locale.ts";
 import type { Catalog } from "../message/catalog.ts";
 import { Message } from "../message/message.ts";
@@ -40,6 +40,12 @@ export interface RelativeFormat {
 }
 
 /** The arguments a message's reader supplies, none for a message without any. */
+/** A piece of a rendered message: its text, or the place of one of its arguments. */
+export type MessagePart =
+    | { readonly kind: "text"; readonly text: string }
+    | { readonly kind: "argument"; readonly name: string };
+
+/** The arguments a message renders with, none for a message without arguments. */
 export type RenderArguments<Names extends string> = [Names] extends [never]
     ? []
     : string extends Names
@@ -62,6 +68,9 @@ export interface Localization {
         message: Message<Names> | string,
         ...rest: RenderArguments<Names>
     ) => string;
+
+    /** Render a message as text and the places of its arguments, which a head fills. */
+    readonly renderToParts: (message: Message) => readonly MessagePart[];
 
     /** Write a number. */
     readonly number: (value: number, options?: Intl.NumberFormatOptions) => string;
@@ -226,6 +235,30 @@ export const Localization = {
                 typeof message === "string"
                     ? message
                     : write(message, supplied, (text) => capitalize(text, tag, graphemes)),
+            renderToParts: (message) => {
+                // read the nearest translation with every argument a place, and the message's own values as text
+                const [compiled, , text] = translate(message, chain, source, translations, compile);
+                const values: Record<string, unknown> = Object.fromEntries(
+                    Object.entries(message.values).map(([name, value]) => {
+                        const inner =
+                            typeof value === "object" && value !== null
+                                ? Message.safeParse(value)
+                                : undefined;
+
+                        return [
+                            name,
+                            inner?.success === true
+                                ? write(inner.data, undefined, (each) => each)
+                                : value,
+                        ];
+                    }),
+                );
+                for (const name of variables(text)) {
+                    values[name] ??= new Place(name);
+                }
+
+                return placed(compiled, values);
+            },
             number: (value, options) => numbers(options).format(value),
             parseNumber: (text, options) => parsers(options).parse(text),
             money: (amount, currency) => money(amount, currency, numbers),
@@ -279,6 +312,63 @@ class Phrase {
     }
 }
 
+/** The place of a message's argument, which formatting leaves for a head to fill. */
+class Place {
+    /** The argument's name. */
+    readonly name: string;
+
+    /** Take the place of the named argument. */
+    constructor(name: string) {
+        this.name = name;
+    }
+}
+
+/** Read the variables a message's text uses. */
+function variables(text: string): ReadonlySet<string> {
+    return validate(parseMessage(text)).variables;
+}
+
+/** Format a compiled message into text and argument places, refusing one that fails. */
+function placed(compiled: MessageFormat, values: Readonly<Record<string, unknown>>): MessagePart[] {
+    // collect the formatter's errors, which it would otherwise render around
+    const errors: unknown[] = [];
+    const parts = compiled.formatToParts(values, (error) => errors.push(error));
+    const [first] = errors;
+    if (first !== undefined) {
+        throw new TypeError(
+            `could not format message: '${first instanceof Error ? first.message : JSON.stringify(first)}'`,
+        );
+    }
+
+    // write each part as text, an argument's place as its name, joining neighbouring text
+    const pieces: MessagePart[] = [];
+    for (const part of parts) {
+        const piece: MessagePart | undefined =
+            part.type === "bidiIsolation"
+                ? undefined
+                : part.type === "unknown" && part.value instanceof Place
+                  ? { kind: "argument", name: part.value.name }
+                  : { kind: "text", text: textOf(part) };
+        const last = pieces.at(-1);
+        if (piece?.kind === "text" && last?.kind === "text") {
+            pieces[pieces.length - 1] = { kind: "text", text: last.text + piece.text };
+        } else if (piece !== undefined) {
+            pieces.push(piece);
+        }
+    }
+
+    return pieces;
+}
+
+/** Read a formatted part's text. */
+function textOf(part: ReturnType<MessageFormat["formatToParts"]>[number]): string {
+    return "parts" in part && Array.isArray(part.parts)
+        ? part.parts.map((each: { readonly value?: unknown }) => String(each.value)).join("")
+        : "value" in part
+          ? String(part.value)
+          : "";
+}
+
 /** Compile a message in the nearest translation of its package, with the locale that has it. */
 function translate(
     message: Message,
@@ -286,17 +376,17 @@ function translate(
     source: LocaleTag,
     translations: ReadonlyMap<string, Catalog>,
     compile: (locale: LocaleTag, text: string) => MessageFormat,
-): readonly [compiled: MessageFormat, locale: LocaleTag] {
+): readonly [compiled: MessageFormat, locale: LocaleTag, text: string] {
     // take the nearest translation its own package's catalogs hold
     for (const tag of chain) {
         const translated = translations.get(`${message.package}\u0000${tag}`)?.messages[message.id];
         if (translated !== undefined) {
-            return [compile(tag, translated), tag];
+            return [compile(tag, translated), tag, translated];
         }
     }
 
     // read the source text in the source language
-    return [compile(source, message.source), source];
+    return [compile(source, message.source), source, message.source];
 }
 
 /** Isolate text from the direction of the text around it, its first letter setting its own. */
