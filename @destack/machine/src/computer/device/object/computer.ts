@@ -18,7 +18,7 @@ export const computer = defineObject(
     {
         name: "computer",
         plural: "computers",
-        title: t`${plural(argument("count"), { one: "Computer", other: "Computers" })}`,
+        title: t`${plural(argument("count"), { one: "computer", other: "computers" })}`,
         scope: device,
         key: "machine",
         fields: {

@@ -13,7 +13,7 @@ export const team = defineObject(
     {
         name: "team",
         plural: "teams",
-        title: t`${plural(argument("count"), { one: "Team", other: "Teams" })}`,
+        title: t`${plural(argument("count"), { one: "team", other: "teams" })}`,
         scope: space,
         fields: {
             /** The principal who created the team. */
@@ -39,7 +39,7 @@ export const issue = defineObject(
     {
         name: "issue",
         plural: "issues",
-        title: t`${plural(argument("count"), { one: "Issue", other: "Issues" })}`,
+        title: t`${plural(argument("count"), { one: "issue", other: "issues" })}`,
         scope: space,
         fields: {
             /** The issue's title. */
@@ -67,7 +67,7 @@ export const comment = defineObject(
     {
         name: "comment",
         plural: "comments",
-        title: t`${plural(argument("count"), { one: "Comment", other: "Comments" })}`,
+        title: t`${plural(argument("count"), { one: "comment", other: "comments" })}`,
         scope: space,
         fields: { text: field.string(schema.string().min(1).max(4000)) },
         access: {

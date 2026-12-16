@@ -28,7 +28,7 @@ export const checkout = defineObject(
     {
         name: "checkout",
         plural: "checkouts",
-        title: t`${plural(argument("count"), { one: "Checkout", other: "Checkouts" })}`,
+        title: t`${plural(argument("count"), { one: "checkout", other: "checkouts" })}`,
         scope: accountObject.machine,
         fields: {
             /** The working tree's root, absolute and canonical. */

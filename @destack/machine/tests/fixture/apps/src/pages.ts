@@ -10,7 +10,7 @@ export const workspace = defineObject(
     {
         name: "workspace",
         plural: "workspaces",
-        title: t`${plural(argument("count"), { one: "Workspace", other: "Workspaces" })}`,
+        title: t`${plural(argument("count"), { one: "workspace", other: "workspaces" })}`,
         scope: space,
         fields: {
             /** The principal who created the workspace. */
@@ -36,7 +36,7 @@ export const page = defineObject(
     {
         name: "page",
         plural: "pages",
-        title: t`${plural(argument("count"), { one: "Page", other: "Pages" })}`,
+        title: t`${plural(argument("count"), { one: "page", other: "pages" })}`,
         scope: space,
         fields: {
             /** The page's title. */

@@ -8,7 +8,7 @@ import { schema } from "@destack/schema";
 export const entry = defineObject({
     name: "entry",
     plural: "entries",
-    title: t`${plural(argument("count"), { one: "Entry", other: "Entries" })}`,
+    title: t`${plural(argument("count"), { one: "entry", other: "entries" })}`,
     scope: space,
     access: {
         permissions: { read: through("scope", "read"), write: through("scope", "write") },

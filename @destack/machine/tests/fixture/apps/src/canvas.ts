@@ -13,7 +13,7 @@ export const file = defineObject(
     {
         name: "file",
         plural: "files",
-        title: t`${plural(argument("count"), { one: "File", other: "Files" })}`,
+        title: t`${plural(argument("count"), { one: "file", other: "files" })}`,
         scope: space,
         fields: {
             /** The principal who created the file. */
@@ -39,7 +39,7 @@ export const shape = defineObject(
     {
         name: "shape",
         plural: "shapes",
-        title: t`${plural(argument("count"), { one: "Shape", other: "Shapes" })}`,
+        title: t`${plural(argument("count"), { one: "shape", other: "shapes" })}`,
         scope: space,
         fields: {
             /** What the shape draws. */
