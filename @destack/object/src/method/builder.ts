@@ -10,6 +10,7 @@ import {
 } from "@destack/db";
 
 import type { MethodCall } from "./call.ts";
+import { refuseInput } from "../error/error.ts";
 import { eventIterator } from "../procedure/index.ts";
 import { ListPage } from "./page.ts";
 import { Step } from "./step.ts";
@@ -802,11 +803,27 @@ export class MethodBuilder<
                 const target: Readonly<Record<string, unknown>> = context.target;
                 const patched = JsonValue.entries(input).map(
                     ([name, value]): [string, JsonValue] => {
+                        // write a whole value as given
                         const field = fields[name];
+                        if (field?.patch === undefined || value === null) {
+                            return [name, value];
+                        }
 
-                        return field?.patch === undefined || value === null
-                            ? [name, value]
-                            : [name, field.merge(schema.json().parse(target[name] ?? null), value)];
+                        // refuse a merged value the field rejects, as input it rejects
+                        const merged = field.merge(
+                            schema.json().parse(target[name] ?? null),
+                            value,
+                        );
+                        const checked = field.input.safeParse(merged);
+                        if (!checked.success) {
+                            const issues = checked.error.issues.map((issue) => ({
+                                ...issue,
+                                path: [name, ...issue.path],
+                            }));
+                            throw refuseInput(input, issues);
+                        }
+
+                        return [name, merged];
                     },
                 );
 
