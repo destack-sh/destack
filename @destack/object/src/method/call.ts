@@ -1246,23 +1246,23 @@ export class MethodCall<
 
         // remove the loaded target through the mutation, whose commit refuses a target changed since
         const table: Table = this.object.table;
-        await this.write({ table, before: await this.#current(), after: null });
+        await this.write({ table, before: this.#current(), after: null });
     }
 
-    /** Read the target's row after the call's writes, refusing a target removed since. */
-    async #current(this: MethodCall<{ readonly table: Table }, unknown>): Promise<Row> {
-        // refuse a target the transaction removed
+    /** Read the target row as the transaction currently has it, refusing a removed one. */
+    #current(this: MethodCall<{ readonly table: Table }, unknown>): Row {
+        // read the latest pending write in this transaction before falling back to the loaded target
         const { id } = RowRevision.parse(this.target);
         const table: Table = this.object.table;
-        const row = await this.transaction.read(table).findFirst({ where: { id } });
-        if (row === undefined) {
+        const written = this.transaction.changes.written(table, { id });
+        if (written === null) {
             throw ObjectError.of(
                 "OBJECT_BLOCKED",
                 `cannot change ${this.object.name} '${id}': removed`,
             );
         }
 
-        return row;
+        return written === undefined ? this.target : table[TABLE].record(written);
     }
 
     /** Write stamped changes to the target at the loaded revision. */
@@ -1271,17 +1271,20 @@ export class MethodCall<
         const table: Table = this.object.table;
         const target = RowRevision.parse(this.target);
         const { transaction } = this;
-        const current = await this.#current();
+        const current = this.#current();
         await this.write({
             table,
             before: current,
             after: Row.parse({ ...current, ...stamped }),
         });
 
-        return present(
-            await transaction.read(table).findFirst({ where: { id: target.id } }),
+        // read the constrained row directly from the transaction's latest write
+        const written = present(
+            transaction.changes.written(table, { id: target.id }),
             `the written ${this.object.name} ${target.id}`,
         );
+
+        return table[TABLE].record(written);
     }
 
     /** The time of the call in UTC epoch milliseconds: its caller's. */
