@@ -68,7 +68,7 @@ const HASH_FORMATS: ReadonlySet<string> = new Set(
 type Position = "property" | "branch" | "value";
 
 /** Descriptive metadata that cannot replace exported validation rules. */
-const METADATA_KEYS = new Set(["id", "title", "description", "deprecated", "examples"]);
+const METADATA_KEYS = new Set(["id", "title", "description", "deprecated", "examples", "atomic"]);
 
 /** The schema nodes that passed the declarable check, by the positions they passed at. */
 const DECLARABLE = new WeakMap<z.core.$ZodType, Set<Position>>();
