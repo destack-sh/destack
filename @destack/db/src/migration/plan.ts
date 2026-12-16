@@ -1,6 +1,8 @@
 import type { Dialect } from "../dialect/dialect.ts";
 import type { TableDescription } from "../table/description.ts";
 import { createLog, logTriggers } from "../log/trigger.ts";
+import { LOG, type LogDurability } from "../log/schema.ts";
+import { dropDurableLog } from "../sqlite/log.ts";
 import { multikeyIndexTriggers, rebuildMultikeyIndex } from "../multikey/trigger.ts";
 import { FullTextIndex } from "../search/fulltext.ts";
 import { aggregateTriggers } from "../aggregate/trigger.ts";
@@ -41,7 +43,10 @@ export interface TableStep extends Step {
     /** The step's SQL, empty for log updates. */
     readonly statements: readonly string[];
     /** The table and columns a conversion step writes, whose values the apply checks. */
-    readonly converted?: { readonly table: string; readonly columns: readonly string[] };
+    readonly converted?: {
+        readonly table: string;
+        readonly columns: readonly string[];
+    };
     /** The table a SQLite replace step rebuilds, written with the plan's other rebuilds. */
     readonly rebuild?: statement.TableRebuild;
     /** The table whose new full-text index SQLite fills after the steps. */
@@ -88,6 +93,8 @@ export interface PlanInput {
     readonly conflicts?: Merge["conflicts"];
     /** The database's dialect. */
     readonly dialect: Dialect;
+    /** Whether a SQLite database keeps its change log on disk or in session-scoped memory. */
+    readonly log?: LogDurability;
     /** The database's namespace in a shared SQLite store, a prefix of the states' names. */
     readonly namespace?: string;
     /** The applied tables whose declared state differs, by applied name. */
@@ -199,7 +206,11 @@ export function planTables(input: PlanInput): TablePlan {
     }
 
     // reinstall the changed tables' triggers around the steps
+    const log = input.log ?? "durable";
+    const isSession = dialect === "sqlite" && log === "session";
     const isCreated = input.existing.includes(relation(STATE, input.namespace));
+    const isLegacyLog = isSession && input.existing.includes(relation(LOG, input.namespace));
+    const installedTriggers = isSession ? TRIGGERS.filter((set) => set !== logTriggers) : TRIGGERS;
     const triggers = reinstallTriggers(
         [...applied, ...followed],
         [...declared, ...followed],
@@ -207,6 +218,9 @@ export function planTables(input: PlanInput): TablePlan {
         steps,
         isCreated,
         input.namespace,
+        log,
+        isLegacyLog,
+        installedTriggers,
     );
 
     // install the triggers of the tables the contract rebuilds again, as a rebuild drops them
@@ -220,7 +234,7 @@ export function planTables(input: PlanInput): TablePlan {
     const restored = [...declared, ...followed]
         .filter((state) => contracted.has(state.table.name))
         .flatMap((state) =>
-            TRIGGERS.flatMap((set) => set.install(state, dialect, input.namespace)),
+            installedTriggers.flatMap((set) => set.install(state, dialect, input.namespace)),
         );
 
     // list the steps in the order the phases run them
@@ -642,7 +656,10 @@ function droppedTables(
     declared: readonly TableState[],
     remaining: ReadonlyMap<string, TableState>,
     purged: ReadonlySet<string>,
-): { readonly ordered: string[]; readonly cyclic: readonly TableDescription[] } {
+): {
+    readonly ordered: string[];
+    readonly cyclic: readonly TableDescription[];
+} {
     // find each declared package's newest release
     const releases = new Map<string, Version>();
     for (const state of declared) {
@@ -722,19 +739,22 @@ function reinstallTriggers(
     steps: readonly TableStep[],
     isCreated: boolean,
     namespace: string | undefined,
+    log: LogDurability,
+    isLegacyLog: boolean,
+    installedTriggers: readonly TriggerSet[],
 ): { readonly before: string[]; readonly after: string[] } {
     // leave the current triggers of an unchanged database
     const appliedBy = new Map(applied.map((state) => [state.table.name, state]));
     const isCurrent = (state: TableState) =>
         appliedBy.get(state.table.name)?.logTriggerKey === state.logTriggerKey;
-    if (isCreated && steps.length === 0 && declared.every(isCurrent)) {
+    if (isCreated && !isLegacyLog && steps.length === 0 && declared.every(isCurrent)) {
         return { before: [], after: [] };
     }
 
     // list the tables the steps change, the second segment of each step's address
     const changed = new Set(steps.map((each) => nth(Address.split(each.target), 1)));
     const install = (state: TableState) =>
-        TRIGGERS.flatMap((triggers) => triggers.install(state, dialect, namespace));
+        installedTriggers.flatMap((triggers) => triggers.install(state, dialect, namespace));
     const isChanged = (state: TableState) =>
         [state.table.name, ...TRIGGERS.flatMap((triggers) => triggers.tables(state))].some(
             (table) => changed.has(table),
@@ -742,17 +762,19 @@ function reinstallTriggers(
 
     // keep the current triggers of a table no step changes whose declared triggers equal its applied ones
     const kept = new Set(
-        declared.flatMap((state) => {
-            const previous = appliedBy.get(state.table.name);
-            const isKept =
-                previous !== undefined &&
-                isCurrent(state) &&
-                !isChanged(previous) &&
-                !isChanged(state) &&
-                install(previous).join("\n") === install(state).join("\n");
+        isLegacyLog
+            ? []
+            : declared.flatMap((state) => {
+                  const previous = appliedBy.get(state.table.name);
+                  const isKept =
+                      previous !== undefined &&
+                      isCurrent(state) &&
+                      !isChanged(previous) &&
+                      !isChanged(state) &&
+                      install(previous).join("\n") === install(state).join("\n");
 
-            return isKept ? [state.table.name] : [];
-        }),
+                  return isKept ? [state.table.name] : [];
+              }),
     );
 
     // remove triggers only from the declared tables and the tables they rename
@@ -765,11 +787,18 @@ function reinstallTriggers(
     );
 
     return {
-        before: applied
-            .filter((state) => declaredTables.has(state.table.name) && !kept.has(state.table.name))
-            .flatMap((state) => TRIGGERS.flatMap((triggers) => triggers.remove(state, dialect))),
+        before: [
+            ...applied
+                .filter(
+                    (state) => declaredTables.has(state.table.name) && !kept.has(state.table.name),
+                )
+                .flatMap((state) =>
+                    TRIGGERS.flatMap((triggers) => triggers.remove(state, dialect)),
+                ),
+            ...(isLegacyLog ? dropDurableLog(namespace) : []),
+        ],
         after: [
-            ...createLog(dialect, namespace),
+            ...createLog(dialect, namespace, log),
             createState(namespace),
             createStamp(namespace),
             ...declared.filter((state) => !kept.has(state.table.name)).flatMap(install),
@@ -815,7 +844,10 @@ function changeTable(
             columns.set(column.name, { ...renamed, name: column.name });
         }
     }
-    const current: TableDescription = { ...previous, columns: [...columns.values()] };
+    const current: TableDescription = {
+        ...previous,
+        columns: [...columns.values()],
+    };
 
     // derive added, removed and changed columns
     const added = next.columns.filter((column) => !columns.has(column.name));
@@ -1365,7 +1397,11 @@ function renderConversions(
         .toSorted(([left], [right]) => Number(left) - Number(right));
     const rendered: Record<string, Record<string, string>> = {};
     for (const [edition, assignments] of editions) {
-        const row = { ...previous.table, name: state.table.name, columns: [...columns] };
+        const row = {
+            ...previous.table,
+            name: state.table.name,
+            columns: [...columns],
+        };
         const stored = Table.from(row, previous.package);
         rendered[edition] = Object.fromEntries(
             Object.entries(assignments).flatMap(([column, expression]) => {

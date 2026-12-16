@@ -1,7 +1,15 @@
 import type { ChangeDescription } from "../log/description.ts";
 import { literal, quote } from "../dialect/quote.ts";
 import { relation } from "../table/namespace.ts";
-import { createEpoch, LOG, LOG_EPOCH, LOG_START, type LogDialect } from "../log/schema.ts";
+import {
+    createEpoch,
+    LOG,
+    LOG_CHECKPOINT,
+    LOG_EPOCH,
+    LOG_REPLICA,
+    LOG_START,
+    type LogDialect,
+} from "../log/schema.ts";
 
 /** The most arguments of a SQLite function call before 3.48, as Bun and Durable Objects build. */
 const FUNCTION_ARGUMENT_LIMIT = 127;
@@ -21,13 +29,35 @@ export const sqliteLog: LogDialect = {
         ),
 };
 
-/** Create the SQLite log and its log start within the database's namespace. */
-function createSQLiteLog(namespace?: string): readonly string[] {
+/** Create the SQLite session log tables and TEMP change triggers for one connection. */
+export function createSessionLog(
+    entries: readonly { readonly table: string; readonly log: ChangeDescription }[],
+    namespace?: string,
+): readonly string[] {
     const name = (table: string) => quote(relation(table, namespace));
+
+    return [
+        ...createSQLiteLog(namespace, true),
+        ...entries.flatMap((entry) => sqliteLogTriggers(entry.table, entry.log, name, true)),
+    ];
+}
+
+/** Drop durable SQLite log tables when a database switches to session-scoped logging. */
+export function dropDurableLog(namespace?: string): readonly string[] {
+    return [LOG, LOG_START, LOG_CHECKPOINT, LOG_REPLICA].map(
+        (table) => `DROP TABLE IF EXISTS ${quote(relation(table, namespace))}`,
+    );
+}
+
+/** Create the SQLite log and its log start within the database's namespace. */
+function createSQLiteLog(namespace?: string, isSession = false): readonly string[] {
+    // qualify each table name and switch to TEMP tables for session logs
+    const name = (table: string) => quote(relation(table, namespace));
+    const table = isSession ? "TEMP TABLE" : "TABLE";
     const log = name(LOG);
 
     return [
-        `CREATE TABLE IF NOT EXISTS ${log} (
+        `CREATE ${table} IF NOT EXISTS ${log} (
             sequence INTEGER PRIMARY KEY,
             "transaction" TEXT NOT NULL,
             kind TEXT NOT NULL CHECK (kind IN ('begin', 'change', 'commit')),
@@ -49,11 +79,11 @@ function createSQLiteLog(namespace?: string): readonly string[] {
         `CREATE INDEX IF NOT EXISTS ${name(`${LOG}_table`)} ON ${log}("table", sequence, changed_at, retention) WHERE kind = 'change'`,
         `CREATE INDEX IF NOT EXISTS ${name(`${LOG}_history`)} ON ${log}("table", key, sequence) WHERE kind = 'change' AND retention = 'history'`,
         `CREATE UNIQUE INDEX IF NOT EXISTS ${name(`${LOG}_request`)} ON ${log} (caller, request) WHERE request IS NOT NULL`,
-        `CREATE TABLE IF NOT EXISTS ${name(LOG_START)} (
+        `CREATE ${table} IF NOT EXISTS ${name(LOG_START)} (
             "table" TEXT PRIMARY KEY,
             sequence INTEGER NOT NULL
         )`,
-        ...createEpoch(namespace),
+        ...createEpoch(namespace, isSession),
     ];
 }
 
@@ -62,9 +92,11 @@ function sqliteLogTriggers(
     target: string,
     description: ChangeDescription,
     name: (table: string) => string,
+    isSession = false,
 ): string[] {
     // abort a change outside a transaction or without the database's scope
-    const table = quote(target);
+    const table = isSession ? `main.${quote(target)}` : quote(target);
+    const trigger = isSession ? "TEMP TRIGGER IF NOT EXISTS" : "TRIGGER";
     const stamped = `SELECT RAISE(ABORT, ${outsideMessage(description)}) WHERE NOT EXISTS (SELECT 1 FROM ${name(LOG)} WHERE sequence = (SELECT max(sequence) FROM ${name(LOG)}) AND kind IN ('begin', 'change'));`;
     const scoped =
         description.scope === undefined
@@ -76,14 +108,14 @@ function sqliteLogTriggers(
     const prefix = `${target}__change`;
 
     // log only the insertions of an append-only table, refusing its updates and leaving its deletions unlogged
-    const insert = `CREATE TRIGGER ${quote(`${prefix}_insert`)} AFTER INSERT ON ${table} BEGIN
+    const insert = `CREATE ${trigger} ${quote(`${prefix}_insert`)} AFTER INSERT ON ${table} BEGIN
             ${scoped}
             ${logEntry(description, "'insert'", "NEW", name)}
         END`;
     if (description.appendOnly === true) {
         return [
             insert,
-            `CREATE TRIGGER ${quote(`${prefix}_update`)} BEFORE UPDATE ON ${table} BEGIN
+            `CREATE ${trigger} ${quote(`${prefix}_update`)} BEFORE UPDATE ON ${table} BEGIN
                 SELECT RAISE(ABORT, ${literal(`append-only table: ${description.table}`)});
             END`,
         ];
@@ -92,10 +124,10 @@ function sqliteLogTriggers(
     // log an update that changed a column with its old values, and a key or scope change as a deletion and an insertion
     return [
         insert,
-        `CREATE TRIGGER ${quote(`${prefix}_update`)} AFTER UPDATE ON ${table} BEGIN
+        `CREATE ${trigger} ${quote(`${prefix}_update`)} AFTER UPDATE ON ${table} BEGIN
             ${logUpdate(description, name)}
         END`,
-        `CREATE TRIGGER ${quote(`${prefix}_delete`)} AFTER DELETE ON ${table} BEGIN
+        `CREATE ${trigger} ${quote(`${prefix}_delete`)} AFTER DELETE ON ${table} BEGIN
             ${scoped}
             ${logEntry(description, "'delete'", "OLD", name)}
         END`,

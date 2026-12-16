@@ -479,8 +479,9 @@ export class TransactionIdentity {
         // look for the log once per connection
         const connection = this.#connection;
         if (connection.logging === "unknown") {
+            const catalog = connection.log === "session" ? "sqlite_temp_schema" : "sqlite_schema";
             const found = await this.#session.values(
-                "SELECT name FROM sqlite_schema WHERE type = 'table' AND name = ?",
+                `SELECT name FROM ${catalog} WHERE type = 'table' AND name = ?`,
                 [relation(LOG, connection.namespace)],
             );
             connection.logging = found.length > 0 ? "logged" : "unlogged";

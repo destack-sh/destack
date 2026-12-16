@@ -55,7 +55,15 @@ import { type Announcer, CommitWatch } from "../log/watch.ts";
 import { LogTail } from "../log/tail.ts";
 import type { SequencedEntry } from "../log/entry.ts";
 import { DATABASE_FORMAT, DATABASE_MANAGER, STAMP } from "../log/format.ts";
-import { LOG_TABLES, LOG_TOPIC, LOG_WINDOW_MILLISECONDS } from "../log/schema.ts";
+import {
+    describeLog,
+    LOG_TABLES,
+    LOG_TOPIC,
+    LOG_WINDOW_MILLISECONDS,
+    type LogDurability,
+} from "../log/schema.ts";
+import type { ChangeDescription } from "../log/description.ts";
+import { createSessionLog } from "../sqlite/log.ts";
 import { Commit, typedChannel, type Channel } from "../channel/channel.ts";
 import { Tracker, TRACKER_CHANNEL } from "../tracker/tracker.ts";
 import type { Dialect } from "../dialect/dialect.ts";
@@ -431,6 +439,14 @@ export class DatabaseConnection<
                 const migrated = await this.#migrate(tables, options);
                 ({ outcome } = migrated);
                 const { plan } = migrated;
+
+                // install session-scoped log tables and triggers in SQLite's TEMP schema
+                if (this.state.log === "session" && this.dialect === "sqlite") {
+                    const entries = sessionLogEntries(tables, options, this.state.namespace);
+                    const script = createSessionLog(entries, this.state.namespace);
+                    await this.driver.session.exec(script.join(";\n"));
+                    this.state.logging = "logged";
+                }
                 span.setAttributes({
                     "destack.migration.stamp": migrated.stamp,
                     "destack.migration.steps": plan.steps.length,
@@ -467,6 +483,7 @@ export class DatabaseConnection<
             purged = [],
             replicated,
             others,
+            log,
             ...declaring
         } = options;
         const { build } = environment;
@@ -500,6 +517,7 @@ export class DatabaseConnection<
         const stamped = {
             format: DATABASE_FORMAT.tag,
             ...described,
+            ...(log === "session" ? { log } : {}),
             ...(others.length === 0 ? {} : { left: others }),
             ...(purged.length === 0 ? {} : { purged }),
         };
@@ -547,7 +565,7 @@ export class DatabaseConnection<
             scope.span("destack.database.stamp", {}, () =>
                 DatabaseConnection.stamp(
                     tables,
-                    { ...options, replicated, others },
+                    { ...options, replicated, others, log: this.state.log },
                     this.dialect,
                     this.state.environment,
                     describe,
@@ -759,6 +777,7 @@ export class DatabaseConnection<
                 table: relation(conflict.table, namespace),
             })),
             dialect: this.dialect,
+            log: this.state.log,
             ...(namespace === undefined ? {} : { namespace }),
         });
 
@@ -964,6 +983,8 @@ export interface StampOptions extends Omit<MigrateOptions, "scope"> {
     readonly replicated: ReadonlySet<string>;
     /** The replicated tables other managers apply, which the stamp leaves to them. */
     readonly others: readonly string[];
+    /** Whether a SQLite database keeps its change log on disk or in session-scoped memory. */
+    readonly log?: LogDurability;
 }
 
 /** Whether a connection writes its database, or only reads one others write unseen. */
@@ -989,6 +1010,8 @@ export interface DatabaseConnectionOptions {
     readonly tables: readonly Table[];
     /** The dialect the tables render in. */
     readonly dialect: Dialect;
+    /** Whether a SQLite database keeps its change log on disk or in session-scoped memory. */
+    readonly log?: LogDurability;
     /** The SQL names of the tables the database replicates from elsewhere. */
     readonly replicated: ReadonlySet<string>;
     /** The namespace of the database's relations, absent for none. */
@@ -1056,6 +1079,8 @@ export class DatabaseConnectionState {
     #list: readonly Table[] = [];
     /** The dialect the tables render in. */
     readonly #dialect: Dialect;
+    /** Whether a SQLite database keeps its change log on disk or in session-scoped memory. */
+    readonly log: LogDurability;
     /** Whether the database announces its logged tables' commits itself. */
     readonly #isAnnouncing: boolean;
     /** The prepared query of each query shape, such as a snapshot's reads. */
@@ -1117,6 +1142,7 @@ export class DatabaseConnectionState {
         this.namespace = options.namespace;
         this.schema = options.schema;
         this.#dialect = options.dialect;
+        this.log = options.log ?? "durable";
         this.#isAnnouncing = options.announcer === "database";
 
         // watch commits on the log channel, then declare the tables
@@ -1491,6 +1517,34 @@ export function requireDistinct(tables: readonly Table[], dialect: Dialect): voi
             relations.add(name);
         }
     }
+}
+
+/** List the logged tables and their change descriptions for SQLite session triggers. */
+function sessionLogEntries(
+    tables: readonly Table[],
+    options: MigrateOptions,
+    namespace: string | undefined,
+): { readonly table: string; readonly log: ChangeDescription }[] {
+    // collect logged tables from declarations, local tables and stored states once per relation
+    const entries = new Map<string, { readonly table: string; readonly log: ChangeDescription }>();
+    for (const table of [...tables, ...(options.local ?? [])]) {
+        if (table[TABLE].storage !== "table") {
+            continue;
+        }
+        const log = describeLog(table);
+        if (log !== undefined) {
+            const name = relation(table[TABLE].sqlName, namespace);
+            entries.set(name, { table: name, log });
+        }
+    }
+    for (const state of (options.states ?? []).flat()) {
+        if (state.log !== undefined) {
+            const name = relation(state.table.name, namespace);
+            entries.set(name, { table: name, log: state.log });
+        }
+    }
+
+    return [...entries.values()];
 }
 
 /** Plan nothing in a dialect, as a stamped or copied migration does. */

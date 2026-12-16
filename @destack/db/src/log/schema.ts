@@ -114,12 +114,29 @@ export function loggedKey(table: Table): readonly Column[] {
     return columns;
 }
 
+/** Whether a SQLite database keeps its change log on disk or in session-scoped memory. */
+export type LogDurability = "durable" | "session";
+
+/** Create the log's identity row table once. */
+export function createEpochOnly(namespace?: string): string {
+    const name = quote(relation(LOG_EPOCH, namespace));
+
+    return `CREATE TABLE IF NOT EXISTS ${name} (
+            slot INTEGER PRIMARY KEY CHECK (slot = 1),
+            log TEXT NOT NULL,
+            epoch TEXT NOT NULL,
+            format TEXT NOT NULL,
+            scope TEXT
+        )`;
+}
+
 /** Create the log's checkpoint, replica marker and epoch tables once. */
-export function createEpoch(namespace?: string): readonly string[] {
+export function createEpoch(namespace?: string, isSession = false): readonly string[] {
     const name = (table: string) => quote(relation(table, namespace));
+    const table = isSession ? "TEMP TABLE" : "TABLE";
 
     return [
-        `CREATE TABLE IF NOT EXISTS ${name(LOG_CHECKPOINT)} (
+        `CREATE ${table} IF NOT EXISTS ${name(LOG_CHECKPOINT)} (
             name TEXT PRIMARY KEY,
             sequence BIGINT NOT NULL,
             expires_at BIGINT NOT NULL,
@@ -129,16 +146,10 @@ export function createEpoch(namespace?: string): readonly string[] {
             wakes TEXT NOT NULL DEFAULT '{}',
             CHECK ((claim IS NULL) = (claimed_at IS NULL))
         )`,
-        `CREATE TABLE IF NOT EXISTS ${name(LOG_REPLICA)} (
+        `CREATE ${table} IF NOT EXISTS ${name(LOG_REPLICA)} (
             slot INTEGER PRIMARY KEY CHECK (slot = 1)
         )`,
-        `CREATE TABLE IF NOT EXISTS ${name(LOG_EPOCH)} (
-            slot INTEGER PRIMARY KEY CHECK (slot = 1),
-            log TEXT NOT NULL,
-            epoch TEXT NOT NULL,
-            format TEXT NOT NULL,
-            scope TEXT
-        )`,
+        ...(isSession ? [] : [createEpochOnly(namespace)]),
     ];
 }
 

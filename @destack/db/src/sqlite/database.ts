@@ -13,6 +13,7 @@ import { DatabaseDriver } from "../database/driver.ts";
 import { SqliteSession } from "../database/session.ts";
 import type * as declaration from "../declare/database.ts";
 import type { Table } from "../table/table.ts";
+import type { LogDurability } from "../log/schema.ts";
 import { Relations } from "../query/relation.ts";
 import type { Model } from "../query/model.ts";
 
@@ -51,6 +52,7 @@ export class SqliteDatabase<
                     announcer: "connection",
                     tables: declared,
                     dialect: "sqlite",
+                    ...(options.log === undefined ? {} : { log: options.log }),
                     replicated: "tables" in tables ? tables.replicated : new Set(),
                     name: options.name,
                     ...(options.namespace === undefined ? {} : { namespace: options.namespace }),
@@ -92,7 +94,12 @@ export class SqliteDatabase<
         const stamped = await stamp();
         let image = images.get(stamped);
         if (image === undefined) {
-            image = SqliteDatabase.#template(client, migrate, this.state.environment);
+            image = SqliteDatabase.#template(
+                client,
+                migrate,
+                this.state.environment,
+                this.state.log,
+            );
             images.set(stamped, image);
             image.catch(() => images.delete(stamped));
         }
@@ -106,12 +113,14 @@ export class SqliteDatabase<
         client: SqliteImageClient,
         migrate: (template: DatabaseConnection) => Promise<void>,
         environment: DatabaseEnvironment,
+        log: LogDurability,
     ): Promise<Uint8Array> {
         // open the template in an empty database beside it
         const empty = await client.empty(environment);
         await using template = new SqliteDatabase(empty, [], "embedded", "writer", {
             environment,
             name: "template",
+            log,
         });
         await migrate(template);
 
@@ -139,6 +148,8 @@ export type SqliteImageOptions<Client extends SqliteConnectionClient> =
 export interface SqliteConnectOptions {
     /** Open a channel of a name to the database's other connections, absent for a sole writer. */
     readonly openChannel?: (name: string) => Channel<unknown>;
+    /** Whether the database keeps its change log on disk or in session-scoped memory. */
+    readonly log?: LogDurability;
     /** The clock, randomness, crypto and telemetry the connection runs on. */
     readonly environment: DatabaseEnvironment;
 }

@@ -1,6 +1,6 @@
 import type { TriggerSet } from "../migration/trigger.ts";
 import type { Dialect } from "../dialect/dialect.ts";
-import type { LogDialect } from "./schema.ts";
+import { createEpochOnly, type LogDialect, type LogDurability } from "./schema.ts";
 import { sqliteLog } from "../sqlite/log.ts";
 import { postgresLog } from "../postgres/log.ts";
 
@@ -8,7 +8,15 @@ import { postgresLog } from "../postgres/log.ts";
 const LOGS: Readonly<Record<Dialect, LogDialect>> = { sqlite: sqliteLog, postgresql: postgresLog };
 
 /** Create the log's tables and functions once within the database's namespace. */
-export function createLog(dialect: Dialect, namespace?: string): readonly string[] {
+export function createLog(
+    dialect: Dialect,
+    namespace?: string,
+    log: LogDurability = "durable",
+): readonly string[] {
+    if (dialect === "sqlite" && log === "session") {
+        return [createEpochOnly(namespace)];
+    }
+
     return LOGS[dialect].create(namespace);
 }
 
