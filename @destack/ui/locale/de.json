@@ -6699,6 +6699,11 @@
             "locations": ["src/text-editor/actions.ts", "src/timeline/actions.ts"],
             "translation": "Verknüpfen"
         },
+        "38wtwmhicgo4t": {
+            "source": "The backlinks of a note another note blocks.",
+            "locations": ["src/object-backlinks/object-backlinks.browser.scenario.tsx"],
+            "translation": "Die Rückverweise einer Notiz, die von einer anderen Notiz blockiert wird."
+        },
         "38z3ifd1cuw1l": {
             "source": "white",
             "context": "option",

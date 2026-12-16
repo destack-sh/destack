@@ -3,6 +3,7 @@ import { argument, plural, t } from "@destack/locale";
 import {
     defineObject,
     field,
+    link,
     objectView,
     presentable,
     property,
@@ -26,7 +27,10 @@ export const note = defineObject(
             /** What the note is about. */
             title: field.string(schema.string().max(200)).labeled(t.context("label")`Title`),
         },
-        attachments: [term.extend({ by: "write" })],
+        attachments: [
+            term.extend({ by: "write" }),
+            link.attach({ by: "write", types: { target: ["self"] } }),
+        ],
         access: {
             permissions: { read: through("scope", "read"), write: through("scope", "write") },
         },
@@ -48,7 +52,7 @@ export const note = defineObject(
 export const wiki = defineView({
     name: "wiki",
     title: t.context("title")`Wiki`,
-    objects: [note, term, template, objectView, property],
+    objects: [note, term, template, objectView, property, link],
     component: async () => ({ default: () => null }),
 });
 
@@ -75,4 +79,18 @@ export const WIKI_CALLS = [
         bind: "incident",
     },
     { call: "term.accept", as: "owner", input: { id: "$incident" } },
+] as const;
+
+/** Write the two notes, and link Deploys as blocking Incidents. */
+export const WIKI_LINK_CALLS = [
+    ...WIKI_CALLS,
+    {
+        call: "link.create",
+        as: "owner",
+        input: {
+            parent: "$deploys.reference",
+            kind: "blocks",
+            target: "$incidents.reference",
+        },
+    },
 ] as const;

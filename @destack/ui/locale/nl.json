@@ -6699,6 +6699,11 @@
             "locations": ["src/text-editor/actions.ts", "src/timeline/actions.ts"],
             "translation": "Koppelen"
         },
+        "38wtwmhicgo4t": {
+            "source": "The backlinks of a note another note blocks.",
+            "locations": ["src/object-backlinks/object-backlinks.browser.scenario.tsx"],
+            "translation": "De terugverwijzingen van een notitie die door een andere notitie wordt geblokkeerd."
+        },
         "38z3ifd1cuw1l": {
             "source": "white",
             "context": "option",
