@@ -115,15 +115,16 @@ export class Focus<Key> {
         this.#setFocusedWithin = setFocusedWithin;
         this.#focused = focused;
 
-        // resolve the controlled, focused or initial key to one the layout takes, else its first
+        // resolve the controlled, focused or initial key to one the layout takes, else its first,
+        //  following the keys only for a focused key to move on from, so mounts leave the default alone
         this.#place = createMemo<FocusPlace<Key>>(
             (before) => ({
-                keys: options.delegate.keys?.() ?? [],
+                keys: focused().kind === "focused" ? (options.delegate.keys?.() ?? []) : [],
                 active: this.#resolve(focused(), before),
             }),
-            { equals: (one, other) => this.#isSamePlace(one, other) },
+            { equals: (one, other) => this.#isSamePlace(one, other), name: "focus place" },
         );
-        this.active = createMemo(() => this.#place().active);
+        this.active = createMemo(() => this.#place().active, { name: "focus active" });
 
         // mark the focused key alone, so a move reruns only the items it leaves and lands on
         this.#actives = createProjection<Record<string, boolean>>((draft) => {
