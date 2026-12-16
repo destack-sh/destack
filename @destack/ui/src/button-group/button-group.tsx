@@ -1,7 +1,8 @@
 import { t } from "@destack/locale";
 import { ORIENTATION } from "../position/index.ts";
 import * as style from "@destack/style";
-import { color, radius, space, stroke, weight } from "@destack/theme/tokens.stylex";
+import { color, icon, radius, space, stroke, weight } from "@destack/theme/tokens.stylex";
+import { icons } from "../icon/icons.stylex.ts";
 import { text } from "@destack/theme/text";
 import { type JSX, merge, omit, untrack } from "@destack/view";
 import { DivideContext, JoinContext, useJoin } from "../join/index.ts";
@@ -21,7 +22,9 @@ const styles = style.create({
         width: "fit-content",
         gap: { default: 0, ":has(> [data-slot=button-group])": space[2] },
     },
+    // set the icon at a button's size, beside the group's buttons
     text: {
+        [icons.size]: icon.base,
         display: "flex",
         alignItems: "center",
         gap: space[2],
