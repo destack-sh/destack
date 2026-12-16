@@ -5,14 +5,17 @@ import { space } from "../test/space.ts";
 import { argument, plural, t } from "@destack/locale";
 
 test("derive edit from the update", () => {
-    // declare a note with a body
+    // declare a note with a labeled body, which stays a text field
     const note = defineObject(
         {
             name: "note",
             plural: "notes",
             title: t`${plural(argument("count"), { one: "note", other: "notes" })}`,
             scope: space,
-            fields: { owner: field.reference(principal.user).caller(), body: field.text() },
+            fields: {
+                owner: field.reference(principal.user).caller(),
+                body: field.text().labeled(t`Body`),
+            },
             access: { permissions: { read: relation("owner"), write: relation("owner") } },
         },
         (method) => ({ update: method.update() }),

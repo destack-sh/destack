@@ -102,7 +102,7 @@ import {
     type FieldFill,
     type FieldType,
     type ReferenceOf,
-    RollupField,
+    type RollupField,
     type TextField,
     StateMachine,
 } from "../field/field.ts";
@@ -4533,8 +4533,8 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             .filter(([, declared]) => declared.type === "text")
             .map(([name]) => name);
         const rollups = Object.fromEntries(
-            fields.flatMap(([name, declared]) =>
-                declared instanceof RollupField ? [[name, declared.expression]] : [],
+            fields.flatMap(([name, { expression }]) =>
+                expression === undefined ? [] : [[name, expression]],
             ),
         );
 
