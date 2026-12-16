@@ -1,4 +1,5 @@
 export { archivable, Archivable } from "./archivable.ts";
+export { authored } from "./authored.ts";
 export { templated, Templated } from "./templated.ts";
 export { trashable, Trashable } from "./trashable.ts";
 export type { ManagedTable } from "./record.ts";

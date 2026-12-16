@@ -2,7 +2,7 @@ import { ObjectReference } from "@destack/sync";
 import { Duration, type Identifier, present, schema } from "@destack/schema";
 import { boolean, type ColumnBuilder, index, uniqueIndex } from "@destack/db";
 import { t } from "@destack/locale";
-import type { Attachment, ObjectType, PermissionOf } from "../object/object.ts";
+import type { Attachment, ObjectTraits, ObjectType, PermissionOf } from "../object/object.ts";
 import { field, type FieldOf } from "../field/field.ts";
 import { type TraitBehavior, callableTrait } from "./trait.ts";
 
@@ -35,7 +35,17 @@ export type NestedDefinition<
     readonly move?: Permissions;
     /** The attachments a host takes with these objects. */
     readonly with?: readonly Attachment[];
+    /** The trait of the hosts these attachments go on. */
+    readonly on?: AttachmentOn;
 };
+
+/** The hosts an attachment goes on, by trait. */
+export interface AttachmentOn {
+    /** The hosts' trait. */
+    readonly trait: keyof ObjectTraits;
+    /** Attach by the host's read permission, else by the trait's own permission. */
+    readonly by?: "read";
+}
 
 /** The permissions of a parent: its type's, the type's own in a tree, any for attachments. */
 type ParentPermission<Permissions extends string, Parent> = Parent extends ObjectType
@@ -124,8 +134,27 @@ const nestedTrait: TraitBehavior<NestedDefinition> = {
                 ]
               : [],
     // declare a tree over the parent column
-    table: (options) =>
-        options.in === "self" ? { tree: { id: "id", scope: "scope", parent: "parentId" } } : {},
+    table: (options) => {
+        // index a tree in its own type
+        if (options.in === "self") {
+            return { tree: { id: "id", scope: "scope", parent: "parentId" } };
+        }
+        // depend on every host with the trait
+        else if (options.on !== undefined) {
+            if (options.delete === "trash") {
+                throw new TypeError(
+                    `attachments on '${options.on.trait}' cannot move to the trash`,
+                );
+            }
+            const onDelete = options.delete ?? "cascade";
+
+            return { parents: [{ tag: options.on.trait, key: "parentId", onDelete }] };
+        }
+        // depend on nothing else
+        else {
+            return {};
+        }
+    },
     policy: (options, object) => {
         // relate objects to a parent of any type through an open relation
         if (options.in === "any") {

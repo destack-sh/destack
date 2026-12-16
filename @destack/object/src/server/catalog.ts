@@ -10,7 +10,7 @@ import { Authorizer } from "@destack/access/authorizer";
 import { ObjectTypeReference, Scope, type Subject } from "@destack/sync";
 import { TABLE, type Table } from "@destack/db";
 import type { BlobStore, DatabaseConnection } from "@destack/db/database";
-import { found, type Identifier } from "@destack/schema";
+import { found, type Identifier, zip } from "@destack/schema";
 import { PackageContext, type ServerContext } from "../workload/workload.ts";
 import { PACKAGE_KIND, PackageDescription } from "../declare/description.ts";
 import { Package } from "../declare/package.ts";
@@ -769,12 +769,15 @@ export class Catalog {
         served: readonly Served[],
     ): ReadonlyMap<string, { readonly type: ObjectType; readonly entry: Served }> {
         // implement each package's declared types, which the refusals left served once
+        const types = served.flatMap((entry) => entry.objects.map((type) => ({ type, entry })));
+
+        // attach each trait's attachment types to the served types
+        const composed = ObjectType.compose(types.map((each) => each.type));
+
         return new Map(
-            served.flatMap((entry) =>
-                entry.objects.map(
-                    (type) =>
-                        [ObjectTypeReference.key(type.typeReference), { type, entry }] as const,
-                ),
+            zip(types, composed).map(
+                ([{ entry }, type]) =>
+                    [ObjectTypeReference.key(type.typeReference), { type, entry }] as const,
             ),
         );
     }

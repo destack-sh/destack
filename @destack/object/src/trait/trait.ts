@@ -39,7 +39,7 @@ export interface TraitObject {
 }
 
 /** The table options a trait adds. */
-export type TraitTable = Pick<TableOptions<never>, "dependents" | "tree"> & {
+export type TraitTable = Pick<TableOptions<never>, "dependents" | "parents" | "tree"> & {
     /** The text properties the table's full-text index has. */
     readonly fullText?: readonly string[];
 };
@@ -65,11 +65,24 @@ export interface TraitPolicy {
 /** Where access finds the relations a trait adds. */
 export type TraitMapping = Pick<TableMapping, "relations"> & Partial<Pick<TableMapping, "parent">>;
 
-/** A trait whose methods the holders of one object permission call. */
+/** The object permission that calls a trait's methods. */
 export interface TraitPermission<Permission extends string = string> {
     /** The permission whose holders call the trait's methods. */
     readonly by: Permission;
 }
+
+/** The object permission that calls a trait's methods. */
+export const TraitPermission = {
+    /** Read the permission in a trait's options. */
+    of(options: unknown): string | undefined {
+        const by: unknown =
+            typeof options === "object" && options !== null && "by" in options
+                ? options.by
+                : undefined;
+
+        return typeof by === "string" ? by : undefined;
+    },
+};
 
 /** The permission a gated trait's definition sets, undefined without the trait. */
 export type TraitPermissionOf<Definition> =
@@ -128,6 +141,8 @@ export interface Trait<Key extends keyof ObjectTraits = keyof ObjectTraits, Opti
     readonly key: Key;
     /** The trait's options. */
     readonly options: TraitValue<Key>;
+    /** The traits it requires, with their default options. */
+    readonly requires?: readonly Trait[];
     /** The type of the trait's options as the declaring object type reads them. */
     readonly [OPTIONS]?: Options;
 }

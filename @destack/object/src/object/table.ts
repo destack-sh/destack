@@ -13,6 +13,7 @@ import {
     type Select,
     type Table,
     type TableColumnMap,
+    type TableTags,
     Expression,
     type OpenCondition,
 } from "@destack/db";
@@ -328,6 +329,17 @@ export const ObjectTable = {
             .flatMap((traitTable) => traitTable.fullText ?? [])
             .filter((property) => Object.hasOwn(builders, property));
 
+        // tag a durable table with its traits
+        const tags: TableTags | undefined =
+            object.storage === "durable"
+                ? {
+                      names: applied.flatMap(({ trait }) =>
+                          trait.key === undefined ? [] : [trait.key],
+                      ),
+                      where: { parentPackageId: packageId, parentType: name },
+                  }
+                : undefined;
+
         // define the table
         const tableName = Casing.snake(name);
         const defined = defineTable(
@@ -357,8 +369,10 @@ export const ObjectTable = {
                               ),
                           ]),
                 ],
-                // add the traits' dependents
+                // add the traits' dependents and parents
                 dependents: added.flatMap((traitTable) => traitTable.dependents ?? []),
+                parents: added.flatMap((traitTable) => traitTable.parents ?? []),
+                ...(tags === undefined ? {} : { tags }),
                 // rename the columns of renamed fields in place and convert stored rows
                 moved: { columns: ObjectTable.renames(definition, builders) },
                 ...(definition.convert === undefined

@@ -56,7 +56,7 @@ export const revision = defineObject({
     access: {
         permissions: { read: through("parent", "read") },
     },
-    traits: [nested({ in: "any", add: "revision" })],
+    traits: [nested({ in: "any", add: "revision", on: { trait: "tracked" } })],
 });
 
 /** One writer's session of changes to an object. */

@@ -2,11 +2,10 @@ import type { Permission } from "@destack/access";
 import { Duration, present, schema } from "@destack/schema";
 import { TABLE, type Row, Table, LogPosition } from "@destack/db";
 import type { Snapshot } from "@destack/db/database";
-import type { RevisionTable } from "../history/revision.ts";
 import { defineMethod, type Method } from "../method/method.ts";
 import type { MethodCall } from "../method/call.ts";
 import { Step } from "../method/step.ts";
-import type { ObjectOf, ObjectType } from "../object/object.ts";
+import type { ObjectType } from "../object/object.ts";
 import type { Procedure, ReplayFields, TargetFields } from "../method/procedure.ts";
 import { type TraitPermission, type TraitBehavior, callableTrait } from "./trait.ts";
 import { t } from "@destack/locale";
@@ -18,8 +17,6 @@ import { TextEdit } from "../sequence/index.ts";
 export interface TrackedDefinition<
     Permissions extends string = string,
 > extends TraitPermission<Permissions> {
-    /** The revision type the history groups changes into, attached by the tracked permission. */
-    readonly revision: ObjectOf<{ table: RevisionTable }>;
     /** How long one revision continues after its last change, 10 minutes by default. */
     readonly session?: Duration;
 }

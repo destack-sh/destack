@@ -362,30 +362,31 @@ export const task = defineObject({
 
 `traits` lists each trait with its options.
 
-| Trait          | What it does                                                | Example                                                        |
-| -------------- | ----------------------------------------------------------- | -------------------------------------------------------------- |
-| `shareable`    | shares objects through relationships and invitations        | `shareable({})`                                                |
-| `nested`       | nests objects under a parent, or in a tree of their type    | `nested({ in: notebook, delete: "cascade", add: "write" })`    |
-| `searchable`   | finds objects by text, and filters and sorts them           | `searchable({ text: ["title"], sort: ["title"] })`             |
-| `orderable`    | orders objects among their siblings                         | `orderable({ within: "state", move: "write" })`                |
-| `presentable`  | shows objects with an icon, a cover, a color and views      | `presentable({ subtitle: "summary" })`                         |
-| `numbered`     | numbers objects, each number issued once                    | `numbered({ within: "team", identifier: "live" })`             |
-| `trashable`    | deletes objects to a restorable trash                       | `trashable({ within: { days: 30 }, by: "delete" })`            |
-| `archivable`   | archives objects out of lists until they are unarchived     | `archivable({ by: "manage" })`                                 |
-| `expiring`     | removes objects once a window passes                        | `expiring([{ after: { days: 7 }, from: "expiresAt" }])`        |
-| `tracked`      | records the history of objects as revisions                 | `tracked({ revision, by: "update" })`                          |
-| `controlled`   | reconciles records, one condition per controller            | `controlled({ conditions: ["place"], finalizers: ["place"] })` |
-| `bindable`     | lets installations and machines bind to objects             | `bindable({ by: "manage" })`                                   |
-| `suspendable`  | lets people suspend objects                                 | `suspendable({ by: "manage", read: "act" })`                   |
-| `templated`    | lets people save objects as templates                       | `templated({ by: "write" })`                                   |
-| `fencing`      | fences a scope while it moves between machines              | `fencing({ by: "cancel" })`                                    |
-| `provisioned`  | provisions objects as resources of a kind                   | `provisioned({ kind: ConnectionKind })`                        |
-| `propagated`   | copies objects into the scopes inside their own             | `propagated({})`                                               |
-| `published`    | publishes some fields to a scope further up                 | `published({ to: "universe", fields: ["title"] })`             |
-| `audited`      | records reads in the audit, beside writes                   | `audited({ reads: true })`                                     |
-| `declarable`   | lets stacks declare objects                                 | `declarable(["release"])`                                      |
-| `customizable` | lets people add their own fields to the type                | `customizable()`                                               |
-| `verifiable`   | marks objects verified until a time, or flagged as outdated | `verifiable({ by: "manage", flag: "read" })`                   |
+| Trait          | What it does                                                                | Example                                                        |
+| -------------- | --------------------------------------------------------------------------- | -------------------------------------------------------------- |
+| `shareable`    | shares objects through relationships and invitations                        | `shareable({})`                                                |
+| `nested`       | nests objects under a parent, or in a tree of their type                    | `nested({ in: notebook, delete: "cascade", add: "write" })`    |
+| `searchable`   | finds objects by text, and filters and sorts them                           | `searchable({ text: ["title"], sort: ["title"] })`             |
+| `orderable`    | orders objects among their siblings                                         | `orderable({ within: "state", move: "write" })`                |
+| `presentable`  | shows objects with an icon, a cover, a color and views                      | `presentable({ subtitle: "summary" })`                         |
+| `numbered`     | numbers objects, each number issued once                                    | `numbered({ within: "team", identifier: "live" })`             |
+| `trashable`    | deletes objects to a restorable trash                                       | `trashable({ within: { days: 30 }, by: "delete" })`            |
+| `archivable`   | archives objects out of lists until they are unarchived                     | `archivable({ by: "manage" })`                                 |
+| `expiring`     | removes objects once a window passes                                        | `expiring([{ after: { days: 7 }, from: "expiresAt" }])`        |
+| `tracked`      | records the history of objects as revisions                                 | `tracked({ by: "update" })`                                    |
+| `authored`     | makes objects people author: tracked, trashable, presentable and searchable | `authored({ by: "write" })`                                    |
+| `controlled`   | reconciles records, one condition per controller                            | `controlled({ conditions: ["place"], finalizers: ["place"] })` |
+| `bindable`     | lets installations and machines bind to objects                             | `bindable({ by: "manage" })`                                   |
+| `suspendable`  | lets people suspend objects                                                 | `suspendable({ by: "manage", read: "act" })`                   |
+| `templated`    | lets people save objects as templates                                       | `templated({ by: "write" })`                                   |
+| `fencing`      | fences a scope while it moves between machines                              | `fencing({ by: "cancel" })`                                    |
+| `provisioned`  | provisions objects as resources of a kind                                   | `provisioned({ kind: ConnectionKind })`                        |
+| `propagated`   | copies objects into the scopes inside their own                             | `propagated({})`                                               |
+| `published`    | publishes some fields to a scope further up                                 | `published({ to: "universe", fields: ["title"] })`             |
+| `audited`      | records reads in the audit, beside writes                                   | `audited({ reads: true })`                                     |
+| `declarable`   | lets stacks declare objects                                                 | `declarable(["release"])`                                      |
+| `customizable` | lets people add their own fields to the type                                | `customizable()`                                               |
+| `verifiable`   | marks objects verified until a time, or flagged as outdated                 | `verifiable({ by: "manage", flag: "read" })`                   |
 
 Each object is in one phase, which its traits give it.
 An object is in the first phase whose mark it has, in this order.
@@ -542,7 +543,7 @@ An object can nest in, attach to, extend or link to any other object.
 
 ```ts
 import { t } from "@destack/locale";
-import { defineObject, field, nested } from "@destack/object";
+import { authored, defineObject, field, nested } from "@destack/object";
 
 // a notebook contains notes
 export const notebook = defineObject({
@@ -563,33 +564,34 @@ export const note = defineObject({
     traits: [nested({ in: notebook, add: "write" })],
 });
 
-// a comment attaches to any object
+// a comment attaches to every authored object
 export const comment = defineObject({
     name: "comment",
     plural: "comments",
     title: t`Comments`,
     fields: { text: field.string() },
-    traits: [nested({ in: "any", add: "comment" })],
+    traits: [nested({ in: "any", add: "comment", on: { trait: "authored", by: "read" } })],
 });
 
-// a task takes comments
+// a task is authored, so it takes comments
 export const task = defineObject({
     name: "task",
     plural: "tasks",
     title: t`Tasks`,
-    access: { permissions: ["comment"] },
-    attachments: [comment.attach({ by: "comment" })],
+    access: { permissions: ["read", "write"] },
+    traits: [authored({ by: "write" })],
 });
 ```
 
 Each way differs in how many children a parent has, and in what each side declares.
+A host lists an attachment with `on` only when it refers to it, such as in a `commentCount` rollup.
 
-| Way    | Per parent | Child declares                           | Parent declares                         | Example                    |
-| ------ | ---------- | ---------------------------------------- | --------------------------------------- | -------------------------- |
-| nest   | many       | `nested({ in: notebook, add })`          | nothing                                 | notes in a notebook        |
-| attach | many       | `nested({ in: "any", add })`             | `attachments: [comment.attach({ by })]` | comments on a task         |
-| extend | one        | `nested({ in: "any", once: true, add })` | `attachments: [task.extend({ by })]`    | an email that is a task    |
-| link   | many       | the `link` type                          | `attachments: [link.attach({ by })]`    | a task that blocks another |
+| Way    | Per parent | Child declares                           | Parent declares                      | Example                    |
+| ------ | ---------- | ---------------------------------------- | ------------------------------------ | -------------------------- |
+| nest   | many       | `nested({ in: notebook, add })`          | nothing                              | notes in a notebook        |
+| attach | many       | `nested({ in: "any", add, on })`         | its trait                            | comments on a task         |
+| extend | one        | `nested({ in: "any", once: true, add })` | `attachments: [task.extend({ by })]` | an email that is a task    |
+| link   | many       | the `link` type                          | `attachments: [link.attach({ by })]` | a task that blocks another |
 
 Set `types` to limit the objects an attachment's field refers to, with `"self"` for the host's type.
 Pickers offer only those objects, and the store refuses others.

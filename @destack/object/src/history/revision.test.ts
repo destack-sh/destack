@@ -54,7 +54,7 @@ const page = defineObject(
                 manage: relation("owner"),
             },
         },
-        traits: [shareable({ by: "manage" }), tracked({ by: "write", revision })],
+        traits: [shareable({ by: "manage" }), tracked({ by: "write" })],
     },
     (method) => ({
         create: method.create(),
@@ -82,7 +82,7 @@ const document = defineObject(
                 manage: relation("owner"),
             },
         },
-        traits: [shareable({ by: "manage" }), tracked({ by: "write", revision })],
+        traits: [shareable({ by: "manage" }), tracked({ by: "write" })],
     },
     (method) => ({
         create: method.create(),
@@ -93,7 +93,7 @@ const document = defineObject(
 test("group and revert revisions", async () => {
     const { storage, call, as, at } = await servePages();
 
-    // write a page as alice, twice within one session
+    // create, share and edit a page in one session
     const created = await call(page, "create", { title: "Plan", body: "draft" });
     const host = {
         parent: { packageId: page.policy.definition.packageId, type: "page", id: created.id },
@@ -115,7 +115,7 @@ test("group and revert revisions", async () => {
     await at(30 * MINUTE);
     await call(page, "update", { id: created.id, body: "final" });
 
-    // list one revision per session, with each field's first value before and latest after
+    // list the creation, then one revision per session
     const listed = await call(revision, "list", {});
     const sessions = listed.items.toSorted((left, right) => left.startedAt - right.startedAt);
     expect(
@@ -132,13 +132,21 @@ test("group and revert revisions", async () => {
             caller: principal.user.reference("universe", users.alice),
             kind: "create",
             startedAt: 0,
-            endedAt: 1 * MINUTE,
+            endedAt: 0,
             fields: {
                 owner: { before: null, after: principal.user.reference("universe", users.alice) },
                 title: { before: null, after: "Plan" },
-                body: { before: null, after: "outline" },
+                body: { before: null, after: "draft" },
             },
-            changes: 3,
+            changes: 1,
+        },
+        {
+            caller: principal.user.reference("universe", users.alice),
+            kind: "update",
+            startedAt: 1 * MINUTE,
+            endedAt: 1 * MINUTE,
+            fields: { body: { before: "draft", after: "outline" } },
+            changes: 2,
         },
         {
             caller: principal.user.reference("universe", users.bob),
@@ -164,9 +172,9 @@ test("group and revert revisions", async () => {
 
         return [row.title, row.body];
     };
-    const [first, second, third] = sessions;
+    const [first, , second, third] = sessions;
     if (first === undefined || second === undefined || third === undefined) {
-        throw new TypeError("the page's history has fewer than three sessions");
+        throw new TypeError("the page's history has fewer than four sessions");
     }
     expect([await read(second.from), await read(third.from)]).toEqual([
         ["Plan", "outline"],
@@ -319,7 +327,7 @@ test("refuse untracked history", async () => {
         access: {
             permissions: { read: through("parent", "read") },
         },
-        traits: [nested({ in: folder, add: "read" }), tracked({ by: "read", revision })],
+        traits: [nested({ in: folder, add: "read" }), tracked({ by: "read" })],
     });
 
     // refuse the sheet's history, which the folder's lost changes decided
@@ -396,7 +404,7 @@ test("refuse unserved revision types", async () => {
         access: {
             permissions: { read: relation("owner") },
         },
-        traits: [tracked({ by: "read", revision })],
+        traits: [tracked({ by: "read" })],
     });
 
     // serve the memos as an installation beside nothing serving the revision type
@@ -462,7 +470,7 @@ test("serve relationship-decided history", async () => {
         access: {
             permissions: { read: through("parent", "read") },
         },
-        traits: [nested({ in: shelf, add: "read" }), tracked({ by: "read", revision })],
+        traits: [nested({ in: shelf, add: "read" }), tracked({ by: "read" })],
     });
 
     // serve the sheet's history, as the shelf's relationships keep theirs
@@ -610,7 +618,7 @@ test("read, revert and undo a document's title and body", async () => {
     const sessions = (await call(revision, "list", {})).items.toSorted(
         (left, right) => left.startedAt - right.startedAt,
     );
-    const later = present(sessions[1], "the later session");
+    const later = present(sessions.at(-1), "the later session");
     const version = await call(document, "get", { id: created.id, at: later.from });
     expect({ title: version.title, body: version.body }).toEqual({
         title: first.title,

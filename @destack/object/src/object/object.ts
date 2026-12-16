@@ -168,7 +168,7 @@ import {
 } from "../trait/controlled.ts";
 import { type Progress, type Standing, Status } from "./status.ts";
 import { Declarable } from "../trait/declarable.ts";
-import { nested, type NestedDefinition } from "../trait/nested.ts";
+import { type AttachmentOn, nested, type NestedDefinition } from "../trait/nested.ts";
 import { movable, type MoveMethodMap } from "../trait/move.ts";
 import { transitions, type TransitionMethodMap } from "../trait/transition.ts";
 import {
@@ -203,6 +203,7 @@ import {
     type VerifiableMethodMap,
 } from "../trait/verifiable.ts";
 import { archivable, type ArchivableMethodMap } from "../trait/archivable.ts";
+import { authored } from "../trait/authored.ts";
 import { Templated, type TemplatedMethodMap, templated } from "../trait/templated.ts";
 import {
     numbered,
@@ -254,12 +255,12 @@ import {
     type CustomizableDefinition,
     type CustomizedFieldsOf,
 } from "../trait/customizable.ts";
-import type {
-    TraitPermissionOf,
+import {
+    type TraitPermissionOf,
     TraitPermission,
-    TraitBehavior,
-    Trait,
-    TraitOptionsOf,
+    type TraitBehavior,
+    type Trait,
+    type TraitOptionsOf,
 } from "../trait/trait.ts";
 import { SYSTEM_TABLES } from "../stack/db.ts";
 import { eventTables } from "@destack/event/stack";
@@ -454,6 +455,7 @@ const FOREIGN_REFUSED = [
     "suspendable",
     "fencing",
     "tracked",
+    "authored",
     "attachments",
     "constraints",
     "predefined",
@@ -637,6 +639,8 @@ export interface ObjectTraits<Permissions extends string = string> {
     readonly fencing?: TraitPermission<Permissions>;
     /** Every change stays in the log, grouped into revisions. */
     readonly tracked?: TrackedDefinition<Permissions>;
+    /** Objects people author: tracked, trashable, presentable and searchable. */
+    readonly authored?: TraitPermission<Permissions>;
     /** Whether the audit also records reads. */
     readonly audited?: { readonly reads: true };
     /** How pickers, mentions and titles show the objects: title, subtitle, icon, accent, cover. */
@@ -802,6 +806,8 @@ type ObjectParent =
           readonly delete: "cascade" | "trash" | "restrict";
           /** The attachments a host takes with these objects. */
           readonly with: readonly Attachment[];
+          /** The trait of the hosts these attachments go on. */
+          readonly on: AttachmentOn | undefined;
       }
     | undefined;
 
@@ -4581,11 +4587,27 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
     with<Self extends ObjectType>(
         this: Self,
         changes: Partial<
-            Pick<Self, "methods" | "controllers" | "cursors" | "declaration" | "definition">
+            Pick<
+                Self,
+                "methods" | "controllers" | "cursors" | "declaration" | "definition" | "attachments"
+            >
         >,
     ): Self {
-        // replicate the members, building the changed type's schemas and procedures afresh
-        return ObjectType.#copy(this, changes, "derive");
+        // keep the table on new attachments
+        const { attachments: hosted, ...rest } = changes;
+        const kept =
+            hosted === undefined
+                ? {}
+                : {
+                      methods: this.methods,
+                      declaration: this.declaration,
+                      definition: {
+                          ...this.definition,
+                          attachments: ObjectType.#attachments(hosted),
+                      },
+                  };
+
+        return ObjectType.#copy(this, { ...kept, ...rest }, "derive");
     }
 
     /** Copy an object type with some members changed and the given cache. */
@@ -4596,10 +4618,15 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         >,
         members: "share" | "derive",
     ): Type {
-        // construct the copy, so its private members work, then take the type's members and the changed ones
+        // construct the copy with its attachments
         const { methods, definition, controllers, cursors } = changes;
-        const constructed = new ObjectType(type.package, type.declared, type.assembler);
+        const declared =
+            definition === undefined
+                ? type.declared
+                : { ...type.declared, attachments: definition.attachments };
+        const constructed = new ObjectType(type.package, declared, type.assembler);
         const copy: Type = Object.assign(constructed, type, {
+            declared,
             ...(controllers === undefined ? {} : { controllers }),
             ...(cursors === undefined ? {} : { cursors }),
             cache: members === "share" ? type.cache : ObjectCache.empty(),
@@ -4717,12 +4744,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             identity: definition.identity ?? definition.name,
             scope: definition.scope ?? [],
             fields: definition.fields ?? {},
-            attachments: ObjectType.#attachments([
-                ...(definition.attachments ?? []),
-                ...(definition.tracked === undefined
-                    ? []
-                    : [definition.tracked.revision.attach({ by: definition.tracked.by })]),
-            ]),
+            attachments: ObjectType.#attachments(definition.attachments ?? []),
             indexes: definition.indexes ?? {},
         };
     }
@@ -5519,6 +5541,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             bindable,
             attachments,
             tracked,
+            authored,
             text,
             searchable,
             orderable,
@@ -5616,8 +5639,43 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                 add: definition.nested.add,
                 delete: definition.nested.delete ?? "cascade",
                 with: definition.nested.with ?? [],
+                on: definition.nested.on,
             }
         );
+    }
+
+    /** Attach each trait's attachment types to the durable types with that trait. */
+    static compose(types: readonly ObjectType[]): ObjectType[] {
+        // find the attachment types on a trait
+        const attaching = types.filter((type) => type.parent?.on !== undefined);
+
+        // attach them to each host with the trait
+        return types.map((host) => {
+            // list the attachments the host takes
+            const added = attaching.flatMap((attachment) => {
+                // skip other hosts
+                const on = present(attachment.parent?.on, "an attachment's hosts");
+                const options: unknown = host.declared[on.trait];
+                const isHosted = host.attachments.some((each) => each.object.same(attachment));
+                if (host.storage !== "durable" || options === undefined || isHosted) {
+                    return [];
+                }
+
+                // attach by the host's read permission, else the trait's
+                const by = on.by === "read" ? host.reading?.name : TraitPermission.of(options);
+                if (by === undefined) {
+                    throw new TypeError(
+                        `cannot attach '${attachment.name}' to '${host.name}': it lacks a permission to attach by`,
+                    );
+                }
+
+                return [attachment.attach({ by })];
+            });
+
+            return added.length === 0
+                ? host
+                : host.with({ attachments: [...host.attachments, ...added] });
+        });
     }
 
     /** Read the permission a type's standard method of a kind needs, absent without one. */
@@ -6088,8 +6146,24 @@ type AccessDefinition<Options> = Options extends { readonly access: infer Access
 type TraitDefinition<Options> = Options extends {
     readonly traits: infer Uses extends readonly Trait[];
 }
-    ? { readonly [Use in Uses[number] as Use["key"]]: TraitOptionsOf<Use> }
+    ? TraitsTaken<Uses[number]>
     : {};
+
+/** The definition keys of some traits and the traits they require. */
+type TraitsTaken<Use extends Trait> = TraitKeys<Use> &
+    Omit<TraitKeys<RequiredTrait<Use>>, Use["key"]>;
+
+/** The definition keys of some traits. */
+type TraitKeys<Use extends Trait> = {
+    readonly [Each in Use as Each["key"]]: TraitOptionsOf<Each>;
+};
+
+/** The traits a trait requires. */
+type RequiredTrait<Use> = Use extends { readonly requires: readonly (infer Required)[] }
+    ? Required extends Trait
+        ? Required
+        : never
+    : never;
 
 /** The definition keys an object's container declares. */
 type ContainerDefinition<Options> = Options extends { readonly container: "partition" }
@@ -6116,6 +6190,16 @@ export const ObjectOptions = {
                 );
             }
             setTrait(declared, use);
+        }
+
+        // add the required traits breadth first
+        let level = (traits ?? []).flatMap((use) => use.requires ?? []);
+        while (level.length > 0) {
+            const added = level.filter((use) => !Object.hasOwn(declared, use.key));
+            for (const use of added) {
+                setTrait(declared, use);
+            }
+            level = added.flatMap((use) => use.requires ?? []);
         }
 
         return {

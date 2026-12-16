@@ -2,7 +2,7 @@ import { principal, through } from "@destack/access";
 import { argument, plural, t } from "@destack/locale";
 import { field } from "../field/field.ts";
 import { defineObject } from "../object/object.ts";
-import { orderable, trashable } from "../trait/index.ts";
+import { authored, orderable } from "../trait/index.ts";
 import { ObjectView, ObjectViewName } from "./view.ts";
 
 /** A view people saved in a space: one type's objects, replacing the declared view of its name. */
@@ -29,10 +29,7 @@ export const objectView = defineObject(
                 write: through("scope", "write"),
             },
         },
-        traits: [
-            orderable({ within: "of", move: "write" }),
-            trashable({ within: { days: 30 }, by: "write" }),
-        ],
+        traits: [orderable({ within: "of", move: "write" }), authored({ by: "write" })],
     },
     (method) => ({
         create: method.create(),

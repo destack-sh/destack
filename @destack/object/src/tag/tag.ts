@@ -3,7 +3,7 @@ import { argument, plural, t } from "@destack/locale";
 import { schema } from "@destack/schema";
 import { field } from "../field/field.ts";
 import { defineObject } from "../object/object.ts";
-import { archivable, nested, presentable, searchable } from "../trait/index.ts";
+import { archivable, authored, nested, presentable, searchable } from "../trait/index.ts";
 
 /** The longest tag name, as long as a short phrase such as Waiting on Ines. */
 const NAME_LENGTH = 100;
@@ -28,6 +28,7 @@ export const tag = defineObject(
             permissions: { read: through("scope", "read"), write: through("scope", "write") },
         },
         traits: [
+            authored({ by: "write" }),
             presentable({ icon: true, color: true }),
             nested({ in: "self", optional: true, add: "write" }),
             searchable({ text: ["name"], sort: ["name"] }),
@@ -37,6 +38,5 @@ export const tag = defineObject(
     (method) => ({
         create: method.create({ title: t.context("action")`New tag` }),
         update: method.update(),
-        delete: method.delete(),
     }),
 );
