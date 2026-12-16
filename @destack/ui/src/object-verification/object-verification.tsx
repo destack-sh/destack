@@ -20,7 +20,6 @@ import {
     useNow,
 } from "@destack/view";
 import { Badge } from "../badge/index.ts";
-import { Button } from "../button/index.ts";
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -59,10 +58,9 @@ export interface ObjectVerificationProperties {
     readonly row: ObjectRow & VerificationRow;
 }
 
-/** Render where an object's verification stands, and a menu to verify, unverify or flag it. */
+/** Render a verified, expired or flagged object's state, which opens a menu to change it. */
 export function ObjectVerification(properties: ObjectVerificationProperties): JSX.Element {
-    // read the state, judging the verification's end once the time is known, and run each method
-    //  where the badge is
+    // read the state once the time is known, and run each method where the badge is
     const locale = useLocale();
     const actions = useActions();
     const { clock } = useEnvironment();
@@ -85,19 +83,12 @@ export function ObjectVerification(properties: ObjectVerificationProperties): JS
         locale().render(properties.object.message(method, "title", properties.object.amount(1)));
 
     return (
-        <DropdownMenu>
-            {/* State, else a quiet button to verify an unverified object */}
-            <DropdownMenuTrigger
-                render={(attributes) => (
-                    <Show
-                        when={badge()}
-                        fallback={
-                            <Button {...attributes} ref={anchor} variant="ghost" size="sm">
-                                {methodTitle("verify")}
-                            </Button>
-                        }
-                    >
-                        {(each) => (
+        <Show when={badge()}>
+            {(each) => (
+                <DropdownMenu>
+                    {/* State */}
+                    <DropdownMenuTrigger
+                        render={(attributes) => (
                             <Badge
                                 {...attributes}
                                 ref={anchor}
@@ -108,40 +99,42 @@ export function ObjectVerification(properties: ObjectVerificationProperties): JS
                                 {titleOf(each(), properties.row, locale())}
                             </Badge>
                         )}
-                    </Show>
-                )}
-            />
+                    />
 
-            {/* Verify for a time or for good, unverify, or flag */}
-            <DropdownMenuContent align="start">
-                <For each={VERIFY_DAYS}>
-                    {(days) => (
-                        <DropdownMenuItem
-                            onSelect={() => run("verify", { until: clock.now() + days * DAY })}
-                        >
-                            {locale().render(
-                                t.context("action")`Verify for ${argument("days")} days`,
-                                { days },
+                    {/* Verify for a time or for good, unverify, or flag */}
+                    <DropdownMenuContent align="start">
+                        <For each={VERIFY_DAYS}>
+                            {(days) => (
+                                <DropdownMenuItem
+                                    onSelect={() =>
+                                        run("verify", { until: clock.now() + days * DAY })
+                                    }
+                                >
+                                    {locale().render(
+                                        t.context("action")`Verify for ${argument("days")} days`,
+                                        { days },
+                                    )}
+                                </DropdownMenuItem>
                             )}
+                        </For>
+                        <DropdownMenuItem onSelect={() => run("verify", { until: null })}>
+                            {locale().render(t.context("action")`Verify for good`)}
                         </DropdownMenuItem>
-                    )}
-                </For>
-                <DropdownMenuItem onSelect={() => run("verify", { until: null })}>
-                    {locale().render(t.context("action")`Verify for good`)}
-                </DropdownMenuItem>
-                <DropdownMenuSeparator />
-                <Show when={state() === "verified" || state() === "expired"}>
-                    <DropdownMenuItem onSelect={() => run("unverify")}>
-                        {methodTitle("unverify")}
-                    </DropdownMenuItem>
-                </Show>
-                <Show when={state() !== "flagged"}>
-                    <DropdownMenuItem onSelect={() => run("flag")}>
-                        {methodTitle("flag")}
-                    </DropdownMenuItem>
-                </Show>
-            </DropdownMenuContent>
-        </DropdownMenu>
+                        <DropdownMenuSeparator />
+                        <Show when={state() === "verified" || state() === "expired"}>
+                            <DropdownMenuItem onSelect={() => run("unverify")}>
+                                {methodTitle("unverify")}
+                            </DropdownMenuItem>
+                        </Show>
+                        <Show when={state() !== "flagged"}>
+                            <DropdownMenuItem onSelect={() => run("flag")}>
+                                {methodTitle("flag")}
+                            </DropdownMenuItem>
+                        </Show>
+                    </DropdownMenuContent>
+                </DropdownMenu>
+            )}
+        </Show>
     );
 }
 

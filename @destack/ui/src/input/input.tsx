@@ -167,7 +167,7 @@ export const Input = defineComponent({
             () => [
                 inputStyle({ variant: properties.variant, invalid: isInvalid() }),
                 styles.input,
-                fieldSize === "sm" && [text.xs, styles.sm],
+                fieldSize === "sm" && [text.chrome, styles.sm],
                 join(),
             ],
             merge(fieldState?.attributes() ?? {}, { ref: autofocus() }),

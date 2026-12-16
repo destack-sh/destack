@@ -1,6 +1,6 @@
 import * as style from "@destack/style";
 import { text } from "@destack/theme/text";
-import { color, radius, size, space, stroke, width } from "@destack/theme/tokens.stylex";
+import { color, icon, radius, space, stroke, width } from "@destack/theme/tokens.stylex";
 import { createSignal, type JSX, omit } from "@destack/view";
 import {
     type ComponentProperties,
@@ -57,7 +57,7 @@ const styles = style.create({
     column: {
         display: "flex",
         flexDirection: "column",
-        gap: space[6],
+        gap: space[5],
         width: "100%",
         maxWidth: width.page,
         marginInline: "auto",
@@ -96,7 +96,7 @@ const styles = style.create({
     header: {
         display: "grid",
         justifyItems: "start",
-        gap: space[3],
+        gap: space[2],
     },
     // draw a banner as wide as the header, as tall as a third of the screen as documents do
     cover: {
@@ -112,7 +112,7 @@ const styles = style.create({
     }),
     // keep the icon at its own size, as a grid would stretch it, its icons at a page icon's size
     icon: {
-        [icons.size]: size[3],
+        [icons.size]: icon.xl,
         display: "flex",
         justifySelf: "start",
     },

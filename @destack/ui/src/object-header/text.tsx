@@ -64,7 +64,7 @@ export function ObjectText(properties: ObjectTextProperties): JSX.Element {
 
                     {/* Text */}
                     <TextEditorContent
-                        aria-label={typeof label === "string" ? label : locale().render(label)}
+                        aria-label={locale().capitalize(locale().render(label))}
                         placeholder={properties.placeholder}
                     />
 

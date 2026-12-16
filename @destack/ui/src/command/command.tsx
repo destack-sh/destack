@@ -527,7 +527,7 @@ export function Command(properties: CommandProperties): JSX.Element {
             <AutocompleteContext value={autocomplete}>
                 <ListBoxContext value={list}>
                     {renderElement("div", "command", rest, () => [
-                        typography.text.sm,
+                        typography.text.chrome,
                         styles.command,
                         isDialog && dialogStyles.command,
                         placement === "window" && windowStyles.command,

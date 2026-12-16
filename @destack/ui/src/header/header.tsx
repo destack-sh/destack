@@ -15,7 +15,7 @@ const styles = style.create({
     header: {
         display: "flex",
         alignItems: "center",
-        gap: space[2],
+        gap: space.rowGap,
         flexShrink: 0,
         minWidth: 0,
         // stand as high as a large control, its first icon at the pane's inset as every bar's
@@ -27,15 +27,15 @@ const styles = style.create({
         [icons.size]: icon.base,
         display: "inline-flex",
         flexShrink: 0,
-        marginInlineStart: space[2],
+        marginInlineStart: space.rowInset,
     },
-    // inset the text as a button insets its own, so it lines up with the glyphs of controls
+    // line the text up with the text of rows, after the icon or at their inset
     title: {
         minWidth: 0,
         margin: 0,
         paddingInlineEnd: space[2],
         paddingInlineStart: {
-            default: space[2],
+            default: space.rowInset,
             [style.when.siblingBefore(":is(*)", iconMarker)]: 0,
         },
         overflow: "hidden",

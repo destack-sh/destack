@@ -233,7 +233,7 @@ export const InputGroupAddon = defineComponent({
             typeof INPUT_GROUP_ADDON_PROPERTIES
         >,
     ): JSX.Element {
-        // set the text small in a small group, as its control's
+        // set the text of chrome in a small group, as its control's
         const rest = omit(properties, "align", "onClick");
         const fieldSize = useFieldSize();
 
@@ -242,7 +242,7 @@ export const InputGroupAddon = defineComponent({
             "input-group-addon",
             rest,
             () => [
-                fieldSize === "sm" ? text.xs : text.sm,
+                fieldSize === "sm" ? text.chrome : text.sm,
                 styles.addon,
                 alignments[properties.align],
                 addonMarker,

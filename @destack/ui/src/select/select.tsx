@@ -254,7 +254,7 @@ export const Select = defineComponent({
                         [
                             inputStyle({ invalid: isInvalid() }),
                             styles.select,
-                            properties.size === "sm" && styles.sm,
+                            properties.size === "sm" && [text.chrome, styles.sm],
                             properties.variant === "ghost" && styles.ghost,
                             transition.hover,
                             properties.multiple === true && styles.multiple,

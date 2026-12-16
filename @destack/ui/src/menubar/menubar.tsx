@@ -225,7 +225,7 @@ export function MenubarTrigger(
         "button",
         "menubar-trigger",
         properties,
-        () => [text.sm, styles.trigger, menu.isOpen() && state.selected],
+        () => [text.chrome, styles.trigger, menu.isOpen() && state.selected],
         {
             type: "button",
             id,

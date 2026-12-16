@@ -38,7 +38,7 @@ export type ViewBarElementProperties<Element extends HTMLElement = HTMLElement> 
 
 /** Render the bar atop a view: its saved views, then how the person narrows and arranges it. */
 export function ViewBar(properties: ViewBarElementProperties<HTMLDivElement>): JSX.Element {
-    return renderElement("div", "view-bar", properties, [text.sm, styles.bar]);
+    return renderElement("div", "view-bar", properties, [text.chrome, styles.bar]);
 }
 
 /** Render the actions at a view bar's end, such as the filter field, filter, display and create. */

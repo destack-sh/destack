@@ -33,6 +33,7 @@ import {
     defineComponent,
     type RenderProperties,
 } from "@destack/view/declare";
+import { icons } from "../icon/icons.stylex.ts";
 
 /** The wait before a resting pointer opens a hover card, in milliseconds. */
 const DELAY = 700;
@@ -51,7 +52,9 @@ const HoverCardContext = createContext<HoverCardState | null>(null);
 
 /** The styles of a hover card. */
 const styles = style.create({
+    // start icons at the text's size again, as a layer of its own whatever it opens from
     content: {
+        [icons.size]: "1em",
         width: width.hoverCard,
         maxWidth: `calc(100vw - 2 * ${space[1]})`,
         maxHeight: `calc(100dvh - 2 * ${space[1]})`,

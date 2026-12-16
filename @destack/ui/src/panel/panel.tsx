@@ -104,7 +104,12 @@ const styles = style.create({
         whiteSpace: "nowrap",
         cursor: "pointer",
     },
-    menuAction: { position: "absolute", top: space[1], right: space[1] },
+    // center an entry's action in its row, its icon as far from the end as the row's icon from the start
+    menuAction: {
+        position: "absolute",
+        insetBlockStart: `calc((${size.row} - ${size[1]}) / 2)`,
+        insetInlineEnd: `calc(${space.rowInset} - (${size[1]} - ${icon.base}) / 2)`,
+    },
     menuBadge: {
         position: "absolute",
         display: "flex",

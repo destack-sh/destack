@@ -104,7 +104,7 @@ export function ButtonGroupText(properties: ButtonGroupElementProperties): JSX.E
     const join = useJoin();
 
     return renderElement("div", "button-group-text", properties, () => [
-        text.sm,
+        text.chrome,
         styles.text,
         join(),
     ]);

@@ -445,14 +445,14 @@ function ActionChoices(properties: ActionChoicesProperties): JSX.Element {
 /** Render the objects the picker around it found, numbered while short, then creating one. */
 function ActionObjects(properties: ActionChoicesProperties): JSX.Element {
     // number the objects found while few
-    const { found, types } = useObjectPicker();
-    const digits = numbered(() => found.choices() ?? [], properties.onPick);
+    const picker = useObjectPicker();
+    const digits = numbered(() => picker.found.choices() ?? [], properties.onPick);
 
     // offer to create an object of the input's one type by its titled creation
     const actions = useActions();
     const locale = useLocale();
     const context = useActionContext();
-    const creating = creationType(types);
+    const creating = () => creationType(picker.types);
     const create = async (type: ObjectType, title: string) => {
         // run the creation with the text as its title, and leave it once canceled
         const { element } = properties.prompt.question;
@@ -488,7 +488,7 @@ function ActionObjects(properties: ActionChoicesProperties): JSX.Element {
                         </ObjectPickerItem>
                     )}
                 </ObjectPickerItems>
-                <Show when={creating}>
+                <Show when={creating()}>
                     {(type) => (
                         <ObjectPickerCreate
                             type={type()}

@@ -52,6 +52,7 @@ import {
     defineComponent,
     type RenderProperties,
 } from "@destack/view/declare";
+import { icons } from "../icon/icons.stylex.ts";
 
 /** The combobox of the nearest combobox root, null outside one. */
 const ComboboxContext = createContext<ComboboxState | null>(null);
@@ -81,7 +82,9 @@ const styles = style.create({
         display: "inline-flex",
         cursor: { default: "pointer", ":disabled": "not-allowed" },
     },
+    // start icons at the text's size again, as a layer of its own whatever it opens from
     content: {
+        [icons.size]: "1em",
         width: "anchor-size(width)",
         maxHeight: `calc(8 * ${size[3]})`,
         overflowY: "auto",

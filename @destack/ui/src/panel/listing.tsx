@@ -1,0 +1,104 @@
+import type { ObjectRow, ObjectType } from "@destack/object";
+import { present } from "@destack/schema";
+import {
+    createContext,
+    For,
+    type JSX,
+    Show,
+    useAppearance,
+    useContext,
+    useLink,
+    useLocale,
+    useLocation,
+} from "@destack/view";
+import type { View } from "@destack/view/declare";
+import { ChoiceIcon } from "../choice-icon/index.ts";
+import { Icon } from "../icon/index.ts";
+import {
+    PanelMenuAction,
+    PanelMenuButton,
+    PanelMenuItem,
+    PanelMenuSub,
+    PanelMenuSubButton,
+    PanelMenuSubItem,
+} from "./panel.tsx";
+
+/** The view and type of the nearest listing's row, null outside one. */
+const PanelMenuListingContext = createContext<{
+    /** The view whose screens the row links to. */
+    readonly view: View;
+    /** The type the row lists. */
+    readonly type: ObjectType;
+} | null>(null);
+
+/** Render a type's row, linked to its listing, with a button creating one and what nests below. */
+export function PanelMenuListing(properties: {
+    /** The view whose screens the row links to. */
+    readonly view: View;
+    /** The type the row lists. */
+    readonly type: ObjectType;
+    /** What nests below the row, such as its objects. */
+    readonly children?: JSX.Element;
+}): JSX.Element {
+    // read the listing, active on every screen listing the type
+    const { view, type } = properties;
+    const screen = present(view.listing(type), `the listing of '${type.name}'`);
+    const icon = present(type.declared.icon, `the icon of '${type.name}'`);
+    const creation = type.creation();
+    const locale = useLocale();
+    const link = useLink(view);
+    const [location] = useLocation(view);
+    const isActive = () => location().screen.collection?.same(type) === true;
+
+    return (
+        <PanelMenuListingContext value={{ view, type }}>
+            <PanelMenuItem>
+                <PanelMenuButton active={isActive()} {...link({ screen, parameters: {} })}>
+                    <Icon icon={icon} />
+                    {locale().capitalize(locale().render(type.declared.title, { count: 2 }))}
+                </PanelMenuButton>
+                <Show when={creation}>
+                    {(action) => <PanelMenuAction action={action()} icon="plus" />}
+                </Show>
+                {properties.children}
+            </PanelMenuItem>
+        </PanelMenuListingContext>
+    );
+}
+
+/** Render the objects of the listing's type below its row, each linked to its own screen. */
+export function PanelMenuObjects(properties: {
+    /** The objects, in the order the app lists them. */
+    readonly rows: readonly ObjectRow[];
+}): JSX.Element {
+    // read the screen showing one object, and the parameter taking it
+    const { view, type } = present(useContext(PanelMenuListingContext), "the listing around");
+    const screen = present(view.showing(type), `the screen showing a '${type.name}'`);
+    const name = present(screen.parameter(type), `the parameter taking a '${type.name}'`);
+    const appearance = useAppearance(type);
+    const link = useLink(view);
+    const [location] = useLocation(view);
+    const isActive = (row: ObjectRow) =>
+        location().screen === screen && location().objects[name]?.id === row.id;
+
+    return (
+        <PanelMenuSub>
+            <For each={properties.rows} keyed={(row) => row.id}>
+                {(row) => (
+                    <PanelMenuSubItem>
+                        <PanelMenuSubButton
+                            active={isActive(row())}
+                            {...link({
+                                screen,
+                                parameters: { [name]: type.reference(row().scope, row().id) },
+                            })}
+                        >
+                            <ChoiceIcon choice={{ value: row().id, ...appearance(row()) }} />
+                            {appearance(row()).title}
+                        </PanelMenuSubButton>
+                    </PanelMenuSubItem>
+                )}
+            </For>
+        </PanelMenuSub>
+    );
+}

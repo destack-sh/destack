@@ -3,16 +3,19 @@ import { Icon } from "@destack/ui/icon";
 import { t } from "@destack/locale";
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
-import { color, motion, size, space } from "@destack/theme/tokens.stylex";
+import { color, icon, motion, size, space } from "@destack/theme/tokens.stylex";
 import { text } from "@destack/theme/text";
 import { type JSX, omit, useContext, useLocale } from "@destack/view";
+import { icons } from "../icon/icons.stylex.ts";
 import { OverflowContext, OverflowEntryContext, useOverflowEntry } from "../overflow/index.ts";
 import { contentOr, type Render, renderElement } from "../render/index.ts";
 import { visuallyHiddenStyle } from "../visually-hidden/index.ts";
 
 /** The styles of a breadcrumb and its elements. */
 const styles = style.create({
+    // set its icons at the theme's size
     list: {
+        [icons.size]: icon.base,
         display: "flex",
         flexWrap: "wrap",
         alignItems: "center",

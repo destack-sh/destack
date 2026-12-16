@@ -312,7 +312,7 @@ export type NavigationMenuProperties = NavigationMenuElementProperties<
 
 /** Return the StyleX styles of a navigation menu's trigger, for its top-level links. */
 export function navigationMenuTriggerStyle(): style.Styles {
-    return [text.sm, state.focus, styles.trigger];
+    return [text.chrome, state.focus, styles.trigger];
 }
 
 /** Read the navigation menu around an element, refusing elements outside one. */
@@ -476,7 +476,7 @@ export function NavigationMenuTrigger(
         "navigation-menu-trigger",
         rest,
         () => [
-            text.sm,
+            text.chrome,
             state.focus,
             styles.trigger,
             isOpen() && state.selected,
@@ -649,7 +649,7 @@ export const NavigationMenuLink = defineComponent({
             "a",
             "navigation-menu-link",
             rest,
-            [text.sm, state.focus, styles.link],
+            [text.chrome, state.focus, styles.link],
             {
                 get "aria-current"() {
                     return properties.active ? "page" : undefined;

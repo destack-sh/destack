@@ -4,8 +4,11 @@ import * as style from "@destack/style";
 import { color, space } from "@destack/theme/tokens.stylex";
 import { ObjectReference } from "@destack/sync";
 import { type JSX, Show, useContext, useLink, useLocale, useObject } from "@destack/view";
+import { useShell } from "@destack/view/frame";
 import type { View } from "@destack/view/declare";
 import { ObjectTitle } from "../avatar/index.ts";
+import { Glyph } from "../glyph/index.ts";
+import { icons } from "../icon/icons.stylex.ts";
 import {
     OverflowContext,
     OverflowMenu,
@@ -21,6 +24,13 @@ import {
 
 /** The styles of an object's steps. */
 const styles = style.create({
+    // size the app's glyph as the trail's icons, in the step's color
+    glyph: {
+        width: "1em",
+        height: "1em",
+        fontSize: icons.size,
+        color: "inherit",
+    },
     identifier: {
         color: color.mutedForeground,
         marginInlineEnd: space[1],
@@ -64,7 +74,7 @@ export function ObjectTrail<State extends schema.Object>(
     );
 }
 
-/** Render the steps before an object: its parents, else its type's list. */
+/** Render the steps before an object: its parents, else the app and its type's list. */
 function ObjectTrailParents<State extends schema.Object>(
     properties: ObjectTrailProperties<State>,
 ): JSX.Element {
@@ -84,6 +94,7 @@ function ObjectTrailParents<State extends schema.Object>(
                     when={parent()}
                     fallback={
                         <>
+                            <ObjectTrailApp view={properties.view} />
                             <ObjectTrailListing view={properties.view} type={object().type} />
                             <ObjectTrailMenu />
                         </>
@@ -119,18 +130,64 @@ function ObjectTrailMenu(): JSX.Element {
     );
 }
 
-/** Render a link to the screen listing a type's objects, nothing where the view lists none. */
+/** Render a link to the app's start, as the shell framing it presents the app, nothing unframed. */
+function ObjectTrailApp<State extends schema.Object>(properties: {
+    /** The view whose start the step links to. */
+    readonly view: View<State>;
+}): JSX.Element {
+    const shell = useShell();
+    const link = useLink(properties.view);
+
+    return (
+        <Show when={shell?.app()}>
+            {(app) => {
+                // show the app's icon and title, linked to its start where it has one
+                const label = (
+                    <>
+                        <Glyph glyph={app().icon} xstyle={styles.glyph} />
+                        {app().title}
+                    </>
+                );
+
+                return (
+                    <>
+                        <BreadcrumbItem>
+                            <Show when={properties.view.start()} fallback={<span>{label}</span>}>
+                                {(start) => (
+                                    <BreadcrumbLink {...link({ screen: start(), parameters: {} })}>
+                                        {label}
+                                    </BreadcrumbLink>
+                                )}
+                            </Show>
+                        </BreadcrumbItem>
+                        <BreadcrumbSeparator />
+                    </>
+                );
+            }}
+        </Show>
+    );
+}
+
+/** Render a link to the screen listing a type's objects, unless the app's step links there. */
 function ObjectTrailListing<State extends schema.Object>(properties: {
     /** The view whose screens the trail links to. */
     readonly view: View<State>;
     /** The type. */
     readonly type: ObjectType;
 }): JSX.Element {
+    // link the listing, leaving out the view's start where the app's step links there already
     const locale = useLocale();
     const link = useLink(properties.view);
+    const shell = useShell();
+    const listing = () => {
+        const screen = properties.view.listing(properties.type);
+        const isApp = shell !== null && shell.app() !== null;
+
+        return isApp && screen === properties.view.start() ? undefined : screen;
+    };
 
     return (
-        <Show when={properties.view.listing(properties.type)}>
+        <Show when={listing()}>
             {(screen) => (
                 <>
                     <BreadcrumbItem>

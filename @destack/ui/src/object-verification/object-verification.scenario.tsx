@@ -38,7 +38,7 @@ const row = {
     title: "Onboarding",
 };
 
-/** A guide nobody verified yet, offering to verify it. */
+/** A guide nobody verified yet, which shows nothing. */
 export const objectVerificationUnverified = defineScenario({
     of: ObjectVerification,
     name: "unverified",

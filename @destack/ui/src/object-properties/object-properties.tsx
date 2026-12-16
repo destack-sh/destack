@@ -36,7 +36,6 @@ import {
     ValueInput,
     ValueLine,
 } from "../value-field/index.ts";
-import { useFieldSize } from "../field/index.ts";
 
 /** The kinds of values set in place, as a pill does not set them. */
 const INLINE_KINDS: ReadonlySet<string> = new Set([
@@ -155,9 +154,8 @@ export type ObjectPropertiesElementProperties<Element extends HTMLElement = HTML
 
 /** Render a group of an object's properties, labelled by its title. */
 export function ObjectProperties(properties: ObjectPropertiesElementProperties): JSX.Element {
-    // set the text small in a small field size, as its controls'
+    // set the text of chrome, as its controls'
     const id = createUniqueId();
-    const fieldSize = useFieldSize();
 
     return (
         <TitleContext value={id}>
@@ -165,7 +163,7 @@ export function ObjectProperties(properties: ObjectPropertiesElementProperties):
                 "section",
                 "object-properties",
                 properties,
-                [fieldSize === "sm" ? text.xs : text.sm, styles.group],
+                [text.chrome, styles.group],
                 {
                     "aria-labelledby": id,
                 },

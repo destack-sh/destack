@@ -26,6 +26,7 @@ import { DisclosureCaret, indent, indicator } from "../disclosure/index.ts";
 import { Focus, ListDelegate } from "../focus/index.ts";
 import { contentOr, type ElementProperties, renderElement, type Render } from "../render/index.ts";
 import { Selection, type SingleSelection } from "../selection/index.ts";
+import { icons } from "../icon/icons.stylex.ts";
 import { rowMarker } from "./marker.stylex.ts";
 
 /** The tree of the nearest tree, null outside one. */
@@ -45,7 +46,9 @@ const styles = style.create({
     item: {
         outlineStyle: "none",
     },
+    // set the row's icons at the theme's size, as every row's
     row: {
+        [icons.size]: icon.base,
         position: "relative",
         display: "flex",
         alignItems: "center",
@@ -109,12 +112,14 @@ const styles = style.create({
         whiteSpace: "nowrap",
         textOverflow: "ellipsis",
     },
-    // show while the row is pointed at, or while focus is in it
+    // show while the row is pointed at or holds focus, keeping its height and end inset to every row's
     actions: {
         display: "flex",
         alignItems: "center",
         gap: space[1],
         marginInlineStart: "auto",
+        marginBlock: `calc(-1 * ${space.rowBlock})`,
+        marginInlineEnd: `calc((${icon.base} - ${size[1]}) / 2)`,
         opacity: {
             default: 0,
             ":focus-within": 1,

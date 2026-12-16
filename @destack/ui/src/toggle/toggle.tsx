@@ -169,9 +169,9 @@ export interface ToggleAttributes extends Omit<
 
 /** Return the StyleX styles of a toggle in its look. */
 function toggleVariants(look: ToggleLook): style.Styles {
-    // set a small toggle's text small too, as its height leaves room for no more
+    // set the text of chrome, a large toggle's a step larger
     return [
-        look.size === "sm" ? text.xs : text.sm,
+        look.size === "lg" ? text.sm : text.chrome,
         state.focus,
         state.disabled,
         state.hover,

@@ -93,7 +93,9 @@ const ITEM_MEDIA_PROPERTIES = {
 
 /** The styles of an item and its elements. */
 const styles = style.create({
+    // set the row's icons at the theme's size, as every row's
     item: {
+        [icons.size]: icon.base,
         position: "relative",
         display: "flex",
         flexWrap: "wrap",

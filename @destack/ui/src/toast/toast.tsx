@@ -411,8 +411,8 @@ export const Toaster = defineComponent({
             else if (result.next !== null && navigation !== null) {
                 navigation.open(result.next, "here");
             }
-            // tell a change that took its objects out of view, offering to undo it
-            else if (result.isHidden) {
+            // tell a removal, offering to undo it, and leave every other change to show itself
+            else if (result.run.action.call?.isRemoval === true) {
                 const title = locale().render(result.message("success"));
                 const button = { label: locale().render(undo.title), action: undo.reference };
                 show({ id: result.key, type: "default", title, description: null, button });

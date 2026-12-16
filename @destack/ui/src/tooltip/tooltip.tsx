@@ -41,6 +41,7 @@ import {
     defineComponent,
     type RenderProperties,
 } from "@destack/view/declare";
+import { icons } from "../icon/icons.stylex.ts";
 
 /** The wait before a resting pointer shows a tooltip, in milliseconds. */
 const DELAY = 700;
@@ -188,7 +189,9 @@ export function TooltipProvider(properties: TooltipProviderProperties): JSX.Elem
 
 /** The styles of a tooltip. */
 const styles = style.create({
+    // start icons at the text's size again, as a layer of its own whatever it opens from
     content: {
+        [icons.size]: "1em",
         outlineStyle: { default: "none", [media.forcedColors]: "solid" },
         outlineWidth: stroke.border,
         // set its text and the keys that run it in a row, while it shows

@@ -194,9 +194,9 @@ type ButtonLook = Pick<
 
 /** Return the StyleX styles of a button in its look. */
 function buttonVariants(look: ButtonLook): style.Styles {
-    // set a small button's text small too, as its height leaves room for no more
+    // set the text of chrome, a large button's a step larger
     return [
-        look.size === "sm" ? text.xs : text.sm,
+        look.size === "lg" ? text.sm : text.chrome,
         state.focus,
         state.disabled,
         state.press,

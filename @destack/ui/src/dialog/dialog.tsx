@@ -40,6 +40,7 @@ import {
     defineComponent,
 } from "@destack/view/declare";
 import { field } from "@destack/object";
+import { icons } from "../icon/icons.stylex.ts";
 
 /** The widest a dialog grows. */
 const DIALOG_WIDTH = width.dialog;
@@ -52,7 +53,9 @@ const SCRIM_FADE = `max(calc(${motion.durationMedium} * 2 / 3), 150ms)`;
 
 /** The styles of a dialog and its elements. */
 const styles = style.create({
+    // start icons at the text's size again, as a layer of its own whatever it opens from
     content: {
+        [icons.size]: "1em",
         display: { default: "none", ":is([open])": "grid" },
         gap: space[4],
         width: `min(100% - 2 * ${space[4]}, ${DIALOG_WIDTH})`,

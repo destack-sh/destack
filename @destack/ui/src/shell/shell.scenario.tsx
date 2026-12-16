@@ -5,7 +5,7 @@ import { Empty, EmptyContent, EmptyHeader, EmptyTitle } from "../empty/index.ts"
 import { Icon } from "../icon/index.ts";
 import { Rail, RailContent, RailFooter, RailHeader, RailItem } from "../rail/index.ts";
 import { createSignal, type JSX } from "@destack/view";
-import { Header, HeaderTitle } from "../header/index.ts";
+import { Header, HeaderIcon, HeaderTitle } from "../header/index.ts";
 import {
     PanelContent,
     PanelGroup,
@@ -75,6 +75,9 @@ export function SpaceFrame(): JSX.Element {
             {/* Panels around the shown app */}
             <ShellStart aria-label="Projects">
                 <Header>
+                    <HeaderIcon>
+                        <Icon icon="folder" />
+                    </HeaderIcon>
                     <HeaderTitle>Projects</HeaderTitle>
                 </Header>
                 <PanelContent>

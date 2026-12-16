@@ -51,6 +51,7 @@ import {
     defineComponent,
     type RenderProperties,
 } from "@destack/view/declare";
+import { icons } from "../icon/icons.stylex.ts";
 
 /** The properties people change in a popover's controls and inspector. */
 const POPOVER_CONTENT_PROPERTIES = {
@@ -102,8 +103,9 @@ const styles = style.create({
     },
     content: {
         outlineStyle: "none",
-        // set its own text, as its element inherits from wherever it sits in the page
+        // set its own text and icons, as its element inherits from wherever it sits in the page
         textAlign: "start",
+        [icons.size]: "1em",
         width: width.popover,
         maxWidth: `calc(100vw - 2 * ${space[1]})`,
         maxHeight: `calc(100dvh - 2 * ${space[1]})`,

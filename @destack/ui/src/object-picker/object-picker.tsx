@@ -83,17 +83,32 @@ export function ObjectPicker(properties: {
     // list every object from the start: found by the text where every type is searchable,
     //  else filtered by the list as the person types
     const command = useCommand();
-    const { types, where, scope } = properties;
-    const isSearched = types.every((type) => type.search !== undefined);
-    const found = useSearch(() => (isSearched ? command.search.value() : ""), {
-        types,
+    const isSearched = () => properties.types.every((type) => type.search !== undefined);
+    const found = useSearch(() => (isSearched() ? command.search.value() : ""), {
+        get types() {
+            return properties.types;
+        },
         limit: FOUND,
-        ...(where === undefined ? {} : { where }),
-        ...(scope === undefined ? {} : { scope }),
+        get where() {
+            return properties.where;
+        },
+        get scope() {
+            return properties.scope;
+        },
     });
 
     return (
-        <ObjectPickerContext value={{ found, isSearched, types }}>
+        <ObjectPickerContext
+            value={{
+                found,
+                get isSearched() {
+                    return isSearched();
+                },
+                get types() {
+                    return properties.types;
+                },
+            }}
+        >
             {properties.children}
         </ObjectPickerContext>
     );
@@ -201,13 +216,13 @@ export function ObjectPickerItem(properties: {
     /** What shows after its title, such as its values. */
     readonly children?: JSX.Element;
 }): JSX.Element {
-    const { found, isSearched } = useObjectPicker();
+    const picker = useObjectPicker();
 
     return (
         <CommandItem
             value={JSON.stringify(properties.choice.value)}
             keywords={[properties.choice.title]}
-            forceMount={isSearched}
+            forceMount={picker.isSearched}
             onSelect={() => properties.onSelect(properties.choice)}
         >
             <CommandItemIcon>
@@ -215,7 +230,7 @@ export function ObjectPickerItem(properties: {
             </CommandItemIcon>
             <Highlight
                 text={properties.choice.title}
-                search={isSearched ? searchOf(found.text()) : undefined}
+                search={picker.isSearched ? searchOf(picker.found.text()) : undefined}
             />
             <CommandItemMeta>{properties.children}</CommandItemMeta>
         </CommandItem>

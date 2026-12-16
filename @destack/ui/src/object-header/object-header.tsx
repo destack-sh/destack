@@ -6,7 +6,7 @@ import * as style from "@destack/style";
 import { transition } from "@destack/theme/motion";
 import { Hue } from "@destack/style";
 import { media } from "@destack/style/media.stylex";
-import { color, size, space } from "@destack/theme/tokens.stylex";
+import { color, icon, size, space } from "@destack/theme/tokens.stylex";
 import {
     ActionRegistry,
     createSignal,
@@ -50,19 +50,39 @@ import {
 } from "../value-field/index.ts";
 import { headerMarker } from "./marker.stylex.ts";
 
+/** The state of a header with a cover, whose button adding an icon then sits below it. */
+const COVERED = ":has(> [data-slot=page-cover])";
+
 /** The styles of an object's page header: its icon, and the button adding one, shown on hover. */
 const styles = style.create({
+    // place the button adding an icon over the page's padding above the header
+    header: {
+        position: "relative",
+    },
+    // take no room without an icon, its button then placed above the header, else below its cover
+    slot: {
+        display: {
+            default: null,
+            ":has([data-slot=object-icon-add])": {
+                default: "contents",
+                [style.when.ancestor(COVERED, headerMarker)]: "flex",
+            },
+        },
+    },
     // set the icon bare on the page, as a document's, its glyph in the title's column
     icon: {
-        marginInlineStart: `calc((${size[3]} - ${size[4]}) / 2)`,
+        marginInlineStart: `calc((${icon.xl} - ${size[3]}) / 2)`,
         backgroundColor: {
             default: "transparent",
             ":hover": { default: null, [media.hover]: color.hover },
         },
     },
     add: {
-        justifySelf: "start",
+        position: { default: "absolute", [style.when.ancestor(COVERED, headerMarker)]: "static" },
+        insetBlockEnd: "100%",
+        insetInlineStart: 0,
         marginInlineStart: `calc(-1 * ${space[2]})`,
+        marginBlockEnd: space[1],
         color: color.mutedForeground,
         opacity: {
             default: 0,
@@ -85,7 +105,7 @@ export type ObjectHeaderProperties = PageElementProperties & {
 export function ObjectHeader(properties: ObjectHeaderProperties): JSX.Element {
     // read how the type presents its objects, which stays for the header's lifetime
     const object = untrack(() => properties.object);
-    const { subtitle, icon, cover } = object.presentation;
+    const { subtitle, icon: glyph, cover } = object.presentation;
     const locale = useLocale();
 
     // set each field through its action where the header is, the object's place
@@ -114,7 +134,7 @@ export function ObjectHeader(properties: ObjectHeaderProperties): JSX.Element {
     return (
         <PageHeader
             {...omit(properties, "object", "row", "xstyle")}
-            xstyle={[headerMarker, properties.xstyle]}
+            xstyle={[headerMarker, styles.header, properties.xstyle]}
             ref={(element: HTMLElement) => {
                 current(element);
                 setHeader(element);
@@ -126,15 +146,15 @@ export function ObjectHeader(properties: ObjectHeaderProperties): JSX.Element {
             )}
 
             {/* Icon: the object's own in a picker, else the type's; a choice's shows with its field */}
-            {icon !== undefined && !("choice" in icon) && (
-                <PageIcon>
-                    {"fixed" in icon ? (
-                        <Glyph glyph={{ icon: icon.fixed }} size="lg" />
+            {glyph !== undefined && !("choice" in glyph) && (
+                <PageIcon xstyle={styles.slot}>
+                    {"fixed" in glyph ? (
+                        <Glyph glyph={{ icon: glyph.fixed }} size="lg" />
                     ) : (
                         <ObjectIcon
                             object={object}
                             row={properties.row}
-                            field={icon.field}
+                            field={glyph.field}
                             set={set}
                         />
                     )}
@@ -222,12 +242,12 @@ function ObjectIcon(properties: {
         object: properties.object,
         field: properties.field,
     }));
-    const { icon, color: tint } = object.presentation;
+    const { icon: glyph, color: tint } = object.presentation;
     const locale = useLocale();
     const objects = useClient({ type: object });
 
     // send images to the collection of the object shown now, where its icons take images
-    const hasImages = icon !== undefined && "limits" in icon && icon.limits !== undefined;
+    const hasImages = glyph !== undefined && "limits" in glyph && glyph.limits !== undefined;
     const files: ObjectFiles | null = hasImages
         ? {
               collection: objects.type,
@@ -258,7 +278,7 @@ function ObjectIcon(properties: {
                 aria-label={locale().render(setter.title)}
                 required={false}
                 disabled={false}
-                size="xl"
+                size="lg"
                 value={properties.row[field] ?? undefined}
                 onValueChange={(value) => properties.set(field, value)}
                 color={hue()}
@@ -293,6 +313,7 @@ function ObjectIconPicker(properties: GlyphInputProperties): JSX.Element {
                             render={(attributes) => (
                                 <Button
                                     {...attributes}
+                                    data-slot="object-icon-add"
                                     variant="ghost"
                                     size="sm"
                                     xstyle={[styles.add, transition.reveal]}

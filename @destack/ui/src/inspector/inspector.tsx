@@ -83,19 +83,17 @@ export function useInspected(view: View): Accessor<readonly (readonly ObjectRefe
     };
 }
 
-/** Render an inspector's header: the one object's icon and title, else how many it inspects. */
-export function InspectorHeader(properties: {
-    /** The objects it inspects. */
-    readonly references: readonly ObjectReference[];
-}): JSX.Element {
-    // read the objects, the first of which titles the header alone
+/** Render the selection's header: its one object, else how many it holds. */
+export function InspectorHeader(): JSX.Element {
+    // read the selected objects, the first of which titles the header alone
     const locale = useLocale();
-    const found = useObjects(() => properties.references);
+    const selection = useSelection();
+    const found = useObjects(() => selection.items());
 
     // count several by their one type's name, else as items
     const title = () => {
         // read how many there are, and of which types
-        const count = properties.references.length;
+        const count = selection.items().length;
         const types = new Set(found().map((object) => object.type));
         const [type] = types;
         const items = t`${plural(argument("count"), { one: "# item", other: "# items" })}`;
@@ -108,10 +106,10 @@ export function InspectorHeader(properties: {
     };
 
     return (
-        <Show when={properties.references.length > 0}>
+        <Show when={selection.items().length > 0}>
             <Header>
                 <Show
-                    when={properties.references.length === 1 && found()[0]}
+                    when={selection.items().length === 1 && found()[0]}
                     keyed
                     fallback={<HeaderTitle>{title()}</HeaderTitle>}
                 >
@@ -197,7 +195,7 @@ export function InspectorPanel(properties: { readonly view: View }): JSX.Element
 
     return (
         <>
-            <InspectorHeader references={inspected().flat()} />
+            <InspectorHeader />
             <Inspector>
                 {/* One group per type, kept across changes of its objects */}
                 <For
