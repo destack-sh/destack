@@ -28,7 +28,7 @@ const notes = PackageVersion.parse({
 const note = defineObject({
     name: "note",
     plural: "notes",
-    title: t`${plural(argument("count"), { one: "Note", other: "Notes" })}`,
+    title: t`${plural(argument("count"), { one: "note", other: "notes" })}`,
     scope: space,
     fields: {},
     access: {
@@ -40,7 +40,7 @@ const note = defineObject({
 const page = defineObject({
     name: "page",
     plural: "pages",
-    title: t`${plural(argument("count"), { one: "Page", other: "Pages" })}`,
+    title: t`${plural(argument("count"), { one: "page", other: "pages" })}`,
     scope: space,
     key: "slug",
     fields: { slug: field.string() },
@@ -53,7 +53,7 @@ const page = defineObject({
 const budget = defineObject({
     name: "budget",
     plural: "budgets",
-    title: t`${plural(argument("count"), { one: "Budget", other: "Budgets" })}`,
+    title: t`${plural(argument("count"), { one: "budget", other: "budgets" })}`,
     scope: account,
     fields: {},
     access: {
@@ -65,7 +65,7 @@ const budget = defineObject({
 const mark = defineObject({
     name: "mark",
     plural: "marks",
-    title: t`${plural(argument("count"), { one: "Mark", other: "Marks" })}`,
+    title: t`${plural(argument("count"), { one: "mark", other: "marks" })}`,
     scope: space,
     fields: {},
     access: {
@@ -78,7 +78,7 @@ const mark = defineObject({
 const card = defineObject({
     name: "card",
     plural: "cards",
-    title: t`${plural(argument("count"), { one: "Card", other: "Cards" })}`,
+    title: t`${plural(argument("count"), { one: "card", other: "cards" })}`,
     scope: space,
     fields: {
         markCount: field.rollup("count", "marks"),

@@ -172,7 +172,7 @@ const tally = defineObject(
     {
         name: "tally",
         plural: "tallies",
-        title: t`${plural(argument("count"), { one: "Tally", other: "Tallies" })}`,
+        title: t`${plural(argument("count"), { one: "tally", other: "tallies" })}`,
         scope: Scope.universe.id,
         fields: {},
         access: {
