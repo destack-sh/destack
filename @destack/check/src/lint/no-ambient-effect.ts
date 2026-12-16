@@ -337,11 +337,12 @@ export const noAmbientEffect: Rule = {
                     return;
                 }
 
-                // report it outside member reads and patterns, which the other visitors report
+                // report it outside types, member reads and patterns, which the other visitors report
+                const isType = parent.type === "TSQualifiedName";
                 const isMember = parent.type === "MemberExpression" && parent.object === node;
                 const isTaken =
                     parent.type === "VariableDeclarator" && parent.id.type === "ObjectPattern";
-                if (!isMember && !isTaken) {
+                if (!isType && !isMember && !isTaken) {
                     context.report({
                         node,
                         messageId: "effect",

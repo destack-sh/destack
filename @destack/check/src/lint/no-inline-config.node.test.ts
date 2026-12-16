@@ -397,6 +397,7 @@ tester.run("no-ambient-effect", rules["no-ambient-effect"], {
     valid: [
         { code: "const counted = body.pipeThrough(counting);", filename: ENVIRONMENT_HOST },
         { code: 'import { validate } from "uuid";', filename: SOURCE },
+        { code: "const loaders: Record<string, Bun.Loader> = {};", filename: SOURCE },
         { code: "const answer = await environment.network.fetch(request);", filename: SOURCE },
         {
             code: "function read(fetch: typeof globalThis.fetch, process: { env: object }) {\n    return [fetch(url), process.env];\n}",
