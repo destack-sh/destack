@@ -57,7 +57,11 @@ const styles = style.create({
         flexDirection: "column",
         gap: space[2],
     },
+    // set an action the title has at its end, such as adding one
     title: {
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "space-between",
         margin: 0,
         color: color.mutedForeground,
         fontWeight: weight.medium,

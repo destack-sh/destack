@@ -2,7 +2,7 @@ import { t } from "@destack/locale";
 import type { Action } from "@destack/object";
 import { present } from "@destack/schema";
 import * as style from "@destack/style";
-import { color, radius, stroke } from "@destack/theme/tokens.stylex";
+import { space } from "@destack/theme/tokens.stylex";
 import {
     handle,
     type JSX,
@@ -44,14 +44,12 @@ import { TimelineItem } from "./tree.ts";
 
 /** The styles of a timeline and its body. */
 const styles = style.create({
+    // set in from the page's edges as a table's cells are, without a frame of its own
     timeline: {
         display: "flex",
         flexDirection: "column",
         minHeight: 0,
-        borderWidth: stroke.border,
-        borderStyle: "solid",
-        borderColor: color.border,
-        borderRadius: radius[4],
+        paddingInline: space[3],
         overflow: "hidden",
         outlineStyle: "none",
     },

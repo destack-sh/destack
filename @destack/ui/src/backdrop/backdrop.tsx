@@ -1,4 +1,5 @@
 import * as style from "@destack/style";
+import { space } from "@destack/theme/tokens.stylex";
 import { createSignal, type JSX, onSettled, untrack, useEnvironment } from "@destack/view";
 import { createMutationObserver } from "@destack/view/primitives/mutation-observer";
 import { createResizeObserver } from "@destack/view/primitives/resize-observer";
@@ -87,8 +88,11 @@ const styles = style.create({
         blockSize: "100%",
         pointerEvents: "none",
     },
+    // set the content in from the picture's edges, as a sheet's
     content: {
         position: "relative",
+        boxSizing: "border-box",
         blockSize: "100%",
+        padding: space.sheetInset,
     },
 });
