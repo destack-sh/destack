@@ -89,7 +89,7 @@ test("notify and request across a frame's channel", async () => {
     frame.notify("sync.set", {
         connection: OFFLINE,
         push: { waiting: [WAITING], refusals: [] },
-        pull: { pending: 0 },
+        pull: { isPending: false },
     });
     const answer = await shell.request("action.run", { action: GO_TO_LINE, input: {} });
     const dismissal = await shell.request("sync.dismiss", { id: REFUSED });
@@ -101,7 +101,7 @@ test("notify and request across a frame's channel", async () => {
             {
                 connection: OFFLINE,
                 push: { waiting: [WAITING], refusals: [] },
-                pull: { pending: 0 },
+                pull: { isPending: false },
             },
         ],
         dismissal: null,
@@ -134,7 +134,7 @@ test("refuse a notification sent as a request, and a request sent as a notificat
         frame.request("sync.set", {
             connection: ObjectConnectionState.online,
             push: { waiting: [], refusals: [] },
-            pull: { pending: 0 },
+            pull: { isPending: false },
         }),
     ).toThrow(new TypeError("method 'sync.set' is invalid: it does not answer, so notify it"));
     expect(() => shell.notify("action.run", { action: GO_TO_LINE, input: {} })).toThrow(

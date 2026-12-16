@@ -218,7 +218,7 @@ test("follow what a frame's own app says, and do what it asks of the shell", asy
     app.channel.notify("sync.set", {
         connection: OFFLINE,
         push: { waiting: [WAITING], refusals: [] },
-        pull: { pending: 0 },
+        pull: { isPending: false },
     });
     app.channel.notify("size.set", { height: 480 });
     app.channel.notify("object.open", { object: TASK, placement: BESIDE });
@@ -227,7 +227,7 @@ test("follow what a frame's own app says, and do what it asks of the shell", asy
     other.channel.notify("sync.set", {
         connection: ObjectConnectionState.online,
         push: { waiting: [], refusals: [] },
-        pull: { pending: 0 },
+        pull: { isPending: false },
     });
     await frame.dismiss(REFUSED);
 
@@ -253,7 +253,7 @@ test("follow what a frame's own app says, and do what it asks of the shell", asy
             sync: {
                 connection: OFFLINE,
                 push: { waiting: [WAITING], refusals: [] },
-                pull: { pending: 0 },
+                pull: { isPending: false },
             },
             size: 480,
             shell: {
@@ -633,14 +633,14 @@ test("join a framed app's sync with its view's once, and dismiss its refusal in 
     const told = {
         connection: OFFLINE,
         push: { waiting: [WAITING], refusals: [refusal] },
-        pull: { pending: 2 },
+        pull: { isPending: true },
     };
     app.channel.notify("sync.set", told);
     panelApp.channel.notify("sync.set", told);
     const joined = present(sync, "the view's sync");
 
     // show the device's changes once, and each frame's pending queries
-    await expect.poll(() => joined.sync()).toEqual({ ...told, pull: { pending: 4 } });
+    await expect.poll(() => joined.sync()).toEqual({ ...told, pull: { isPending: true } });
 
     // dismiss the refusal in each frame listing it
     await joined.dismiss(REFUSED);

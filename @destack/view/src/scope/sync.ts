@@ -1,6 +1,6 @@
 import { ObjectConnectionState, type ObjectSync } from "@destack/object";
 import { ObjectTypeReference, type Refusal } from "@destack/sync";
-import { present } from "@destack/schema";
+import { canonicalize, present } from "@destack/schema";
 import { Observable } from "@destack/object/client";
 import { useMount } from "../page/context.ts";
 import { useLocale } from "../page/locale.ts";
@@ -55,32 +55,35 @@ export function useSync(): ViewSync {
         };
     };
 
-    // combine the replicas' syncs with each frame's
-    const sync = (): FrameSync => {
-        // read the replicas' syncs, their refusals titled, and each frame's
-        const all: readonly FrameSync[] = [
-            ...replicas().map((each) => ({
-                ...each,
-                push: { ...each.push, refusals: each.push.refusals.map(title) },
-            })),
-            ...frames()
-                .frames()
-                .map((frame) => frame.sync()),
-        ];
+    // combine the replicas' syncs with each frame's, changing only as the sync does
+    const sync = createMemo(
+        (): FrameSync => {
+            // read the replicas' syncs, their refusals titled, and each frame's
+            const all: readonly FrameSync[] = [
+                ...replicas().map((each) => ({
+                    ...each,
+                    push: { ...each.push, refusals: each.push.refusals.map(title) },
+                })),
+                ...frames()
+                    .frames()
+                    .map((frame) => frame.sync()),
+            ];
 
-        // take each change once, as the frames of one app share its device's changes
-        const waiting = new Set(all.flatMap((each) => each.push.waiting));
-        const refusals = new Map(
-            all.flatMap((each) => each.push.refusals).map((refusal) => [refusal.id, refusal]),
-        );
-        const pending = all.reduce((total, each) => total + each.pull.pending, 0);
+            // take each change once, as the frames of one app share its device's changes
+            const waiting = new Set(all.flatMap((each) => each.push.waiting));
+            const refusals = new Map(
+                all.flatMap((each) => each.push.refusals).map((refusal) => [refusal.id, refusal]),
+            );
+            const isPending = all.some((each) => each.pull.isPending);
 
-        return {
-            connection: ObjectConnectionState.combine(all.map((each) => each.connection)),
-            push: { waiting: [...waiting], refusals: [...refusals.values()] },
-            pull: { pending },
-        };
-    };
+            return {
+                connection: ObjectConnectionState.combine(all.map((each) => each.connection)),
+                push: { waiting: [...waiting], refusals: [...refusals.values()] },
+                pull: { isPending },
+            };
+        },
+        { equals: (one, other) => canonicalize(one) === canonicalize(other), name: "view sync" },
+    );
 
     return {
         sync,
