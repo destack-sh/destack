@@ -82,6 +82,7 @@ export function serveDevice(
                         DeviceReplica.tables(stored),
                         {
                             name,
+                            log: "session",
                             environment: traced,
                         },
                     ),
