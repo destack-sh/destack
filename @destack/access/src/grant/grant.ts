@@ -300,10 +300,23 @@ async function write(
         );
     }
 
-    // refuse an undeclared attribute
+    // refuse an undeclared attribute, and any condition on a permission of every type
     for (const { permission, where } of input.permissions) {
         if (permission !== WILDCARD && where !== undefined) {
-            AccessSchema.validateGrant(where, authorization.authorizer.schema.policy(permission));
+            // refuse a condition no one policy declares
+            if ("every" in permission) {
+                throw AccessError.of(
+                    "PERMISSION_INVALID",
+                    `permission '${permission.every}' is invalid: a permission on every type takes no condition`,
+                );
+            }
+            // validate a condition against its type's policy
+            else {
+                AccessSchema.validateGrant(
+                    where,
+                    authorization.authorizer.schema.policy(permission),
+                );
+            }
         }
     }
 

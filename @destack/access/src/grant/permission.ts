@@ -2,13 +2,13 @@ import { Condition, type JsonCondition } from "@destack/db";
 import { canonicalize, Instant, schema } from "@destack/schema";
 import { AuthenticationAssurance } from "../context/elevation.ts";
 import { WILDCARD } from "../declare/grant.ts";
-import { PERMISSION_MODES, PermissionReference } from "../declare/permission.ts";
+import { EveryPermission, PERMISSION_MODES, PermissionReference } from "../declare/permission.ts";
 
 /** The schema of a grant permission: a permission or the wildcard, with what narrows it. */
 const grantPermissionSchema = schema
     .object({
-        /** The permission, or the wildcard. */
-        permission: schema.union([PermissionReference, schema.literal(WILDCARD)]),
+        /** The permission, the permission on every type, or the wildcard. */
+        permission: schema.union([PermissionReference, EveryPermission, schema.literal(WILDCARD)]),
         /** The scope the permission applies in, absent for every scope of the delegator. */
         scope: schema.string().min(1).exactOptional(),
         /** The one object the permission applies to, absent for every object of the scope. */
@@ -35,10 +35,29 @@ export const GrantPermission = {
 
     /** Report whether an entry gives a permission. */
     matches(entry: GrantPermission, permission: PermissionReference): boolean {
-        return (
-            entry.permission === WILDCARD ||
-            PermissionReference.key(entry.permission) === PermissionReference.key(permission)
-        );
+        return GrantPermission.encloses(entry.permission, permission);
+    },
+
+    /** Report whether a granted permission gives another, the wildcard widest. */
+    encloses(
+        granted: GrantPermission["permission"],
+        other: GrantPermission["permission"],
+    ): boolean {
+        // give everything by the wildcard, and the wildcard by nothing else
+        if (granted === WILDCARD || other === WILDCARD) {
+            return granted === WILDCARD;
+        }
+        // give a permission on every type, by name
+        else if ("every" in granted) {
+            return granted.every === ("every" in other ? other.every : other.name);
+        }
+        // give one type's permission
+        else {
+            return (
+                !("every" in other) &&
+                PermissionReference.key(granted) === PermissionReference.key(other)
+            );
+        }
     },
 
     /** Report whether grant permissions allow a permission on an object, all when absent. */
@@ -96,12 +115,11 @@ export const GrantPermission = {
     /** Take what two entries both give, or undefined when disjoint. */
     narrow(entry: GrantPermission, other: GrantPermission): GrantPermission | undefined {
         // take the narrower permission
-        const permission =
-            entry.permission === WILDCARD
-                ? other.permission
-                : GrantPermission.matches(other, entry.permission)
-                  ? entry.permission
-                  : undefined;
+        const permission = GrantPermission.encloses(entry.permission, other.permission)
+            ? other.permission
+            : GrantPermission.encloses(other.permission, entry.permission)
+              ? entry.permission
+              : undefined;
 
         // give nothing for two disjoint entries
         if (
@@ -177,11 +195,8 @@ export const GrantPermission = {
 
     /** Report whether an entry gives everything another does: the same or a wider selection. */
     contains(entry: GrantPermission, other: GrantPermission): boolean {
-        // contain the other's permission: a wildcard only within a wildcard
-        const isContained =
-            other.permission === WILDCARD
-                ? entry.permission === WILDCARD
-                : GrantPermission.matches(entry, other.permission);
+        // contain the other's permission
+        const isContained = GrantPermission.encloses(entry.permission, other.permission);
 
         return (
             isContained &&
@@ -209,11 +224,12 @@ export const GrantPermission = {
         method: string,
         permissions: readonly GrantPermission[] | undefined,
     ): boolean {
-        // list the entries for the type in the scope, wildcards too
+        // list the entries for the type in the scope, wildcards too, every type's binding no method
         const entries = (permissions ?? []).filter(
             (entry) =>
                 (entry.permission === WILDCARD ||
-                    (entry.permission.packageId === type.packageId &&
+                    ("packageId" in entry.permission &&
+                        entry.permission.packageId === type.packageId &&
                         entry.permission.type === type.type)) &&
                 GrantPermission.overlaps(entry.scope, scope),
         );

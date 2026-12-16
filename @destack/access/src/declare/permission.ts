@@ -20,6 +20,19 @@ const permissionReference = schema.object({
 /** A stable reference to a declared permission, independent of a package version. */
 export type PermissionReference = schema.Infer<typeof permissionReference>;
 
+/** The permission to see and find objects by their presentation alone. */
+export const DESCRIBE = "describe";
+
+/** A permission on every object type declaring it: describing every object. */
+export const EveryPermission = schema
+    .object({
+        /** The permission's name on each type. */
+        every: schema.literal(DESCRIBE),
+    })
+    .strict();
+/** A permission on every object type declaring it. */
+export type EveryPermission = schema.Infer<typeof EveryPermission>;
+
 /** What a refusal names: a stored object, a new one, or a type's objects in a scope. */
 export type RefusedTarget =
     | Pick<ObjectReference, "type" | "scope" | "id">

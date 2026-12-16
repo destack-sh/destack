@@ -13,6 +13,7 @@ import {
     union,
     type AccessContext,
     GrantPermission,
+    AuthorizationDetail,
     type PermissionReference,
     ANY_SCOPE,
     type TableMapping,
@@ -688,6 +689,41 @@ test("give the wildcard of a scope", () => {
         GrantPermission.includes([here], [wildcard]),
         GrantPermission.merge([wildcard], [here, other]),
     ]).toEqual([true, false, false, [wildcard, other]]);
+});
+
+test("give a permission on every type", () => {
+    const pages = { packageId: module1.package.id, type: "page" };
+    const describe = { ...pages, name: "describe" };
+    const read = { ...pages, name: "read" };
+    const every: GrantPermission = { permission: { every: "describe" }, scope: "space-1" };
+    const one: GrantPermission = { permission: describe, scope: "space-1" };
+    const wildcard: GrantPermission = { permission: WILDCARD, scope: "space-1" };
+
+    // give describing on any type in the scope, nothing else, and bind no method
+    expect([
+        GrantPermission.gives(every, describe, "space-1"),
+        GrantPermission.gives(every, read, "space-1"),
+        GrantPermission.gives(every, describe, "space-2"),
+        GrantPermission.allowsMethod(pages, "space-1", "get", [every, { ...one, method: "list" }]),
+    ]).toEqual([true, false, false, false]);
+
+    // narrow to the narrower side, and nest one type's within every type's within the wildcard
+    expect([
+        GrantPermission.intersect([every], [one]),
+        GrantPermission.intersect([wildcard], [every]),
+        GrantPermission.intersect([every], [{ permission: read, scope: "space-1" }]),
+        GrantPermission.includes([every], [one]),
+        GrantPermission.includes([one], [every]),
+        GrantPermission.includes([every], [wildcard]),
+    ]).toEqual([[one], [every], [], true, false, false]);
+
+    // round-trip through authorization details beside one type's permission and the wildcard
+    const entries = [every, one, wildcard];
+    expect(
+        AuthorizationDetail.group(entries).flatMap((detail) =>
+            AuthorizationDetail.permissions(detail),
+        ),
+    ).toEqual([every, one, wildcard]);
 });
 
 test("narrow grants by condition", async () => {

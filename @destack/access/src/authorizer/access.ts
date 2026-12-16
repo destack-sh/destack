@@ -740,8 +740,8 @@ export class Access {
             if (entry.scope === undefined) {
                 return true;
             }
-            // give a wildcard in one of the access's scopes
-            else if (entry.permission === WILDCARD) {
+            // give a wildcard or a permission on every type in one of the access's scopes
+            else if (entry.permission === WILDCARD || "every" in entry.permission) {
                 return this.scopes.some((scope) => scope.id === entry.scope);
             }
             // give a permission in a scope along its type's path
