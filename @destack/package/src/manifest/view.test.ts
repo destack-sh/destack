@@ -1,5 +1,5 @@
 import { expect, test, refusal } from "@destack/test";
-import { ViewDescription, ViewScreen } from "./view.ts";
+import { ViewDescription, ViewPath, ViewScreen } from "./view.ts";
 
 /** A view of no type, as an output compiles it. */
 const VIEW: ViewDescription = {
@@ -37,51 +37,41 @@ test("list compiled views", async () => {
     });
 });
 
-test("find the main and root views, and refuse a shadowed screen", async () => {
-    // mark one view main, then none, then two, then one with a screen below the other's name
+test("find the main and home views, and refuse a screen colliding with a view", async () => {
+    // find each category's one view, and refuse two
     const main = { ...VIEW, categories: ["main" as const] };
     const home = { ...VIEW, categories: ["home" as const] };
     const settings = { ...VIEW, entrypoint: "settings.js" };
     const screen = { path: "/settings/theme", objects: {}, priority: "default" as const };
-    const shadowed = { ...main, screens: [screen] };
+    const collision = { ...main, screens: [screen] };
 
     expect({
-        found: ViewDescription.main({ home: main, settings }),
-        none: ViewDescription.main({ home: VIEW, settings }),
-        refused: await refusal(() => ViewDescription.main({ home: main, settings: main })),
-        shadowed: await refusal(() => ViewDescription.validate({ home: shadowed, settings })),
-        // refuse it in a main view beside a home view too, which serves below the installation's name
-        shadowedMain: await refusal(() =>
-            ViewDescription.validate({ shell: home, home: shadowed, settings }),
-        ),
-        // open the home view at the root over the main one, else the main one
-        root: ViewDescription.root({ main, space: home }),
-        rootMain: ViewDescription.root({ main, settings }),
-        rootRefused: await refusal(() => ViewDescription.root({ space: home, other: home })),
+        main: ViewDescription.main({ main, settings }),
+        noMain: ViewDescription.main({ main: VIEW, settings }),
+        twoMain: await refusal(() => ViewDescription.main({ main, settings: main })),
+        home: ViewDescription.home({ main, space: home }),
+        noHome: ViewDescription.home({ main, settings }),
+        twoHome: await refusal(() => ViewDescription.home({ space: home, other: home })),
+        collision: await refusal(() => ViewDescription.validate({ main: collision, settings })),
     }).toEqual({
-        shadowed: [
-            "BAD_REQUEST",
-            "VIEW_ROOT_INVALID",
-            "view 'home' is invalid: its screen '/settings/theme' starts with a view's name",
-        ],
-        shadowedMain: [
-            "BAD_REQUEST",
-            "VIEW_ROOT_INVALID",
-            "view 'home' is invalid: its screen '/settings/theme' starts with a view's name",
-        ],
-        root: "space",
-        rootMain: "main",
-        rootRefused: [
-            "BAD_REQUEST",
-            "VIEW_ROOT_INVALID",
-            "root view is invalid: views 'space, other' are each home",
-        ],
-        found: "home",
-        none: undefined,
-        refused: [
+        main: "main",
+        noMain: undefined,
+        twoMain: [
             "BAD_REQUEST",
             "VIEW_MAIN_INVALID",
-            "main view is invalid: views 'home, settings' are each main",
+            "main view is invalid: views 'main, settings' are each main",
+        ],
+        home: "space",
+        noHome: undefined,
+        twoHome: [
+            "BAD_REQUEST",
+            "VIEW_HOME_INVALID",
+            "home view is invalid: views 'space, other' are each home",
+        ],
+        collision: [
+            "BAD_REQUEST",
+            "VIEW_MAIN_INVALID",
+            "view 'main' is invalid: its screen '/settings/theme' starts with a view's name",
         ],
     });
 });
@@ -201,4 +191,53 @@ test("match and write screen paths", () => {
         ViewScreen.write({ path: "/docs/*path" }, { path: "" }),
         ViewScreen.names({ path: "/blog/:slug/*rest" }),
     ]).toEqual(["/", "/blog/hello%20world", "/docs/a/b", "/docs", ["slug", "rest"]]);
+});
+
+test("read a view by its first segment, the main view's name as a path", () => {
+    const views = { main: { categories: ["main" as const] }, board: { categories: [] } };
+
+    expect([
+        ViewDescription.read(views, "/board/task/42"),
+        ViewDescription.read(views, "/board"),
+        ViewDescription.read(views, "/boards"),
+        ViewDescription.read(views, "/"),
+        // read the main view's name as a path
+        ViewDescription.read(views, "/main/boards"),
+    ]).toEqual([
+        { view: "board", path: "/task/42" },
+        { view: "board", path: "/" },
+        { view: undefined, path: "/boards" },
+        { view: undefined, path: "/" },
+        { view: undefined, path: "/main/boards" },
+    ]);
+});
+
+test("write a view's root, the main view's at the origin's root", () => {
+    expect([
+        ViewDescription.root("board", { categories: [] }),
+        ViewDescription.root("main", { categories: ["main"] }),
+    ]).toEqual(["/board", ""]);
+});
+
+test("join and read paths below a named root and an empty root", () => {
+    const pairs = ["/board", ""].flatMap((root) =>
+        ["/", "/task-1", "/?tab=2"].map((path) => {
+            const joined = ViewPath.join(root, path);
+
+            return { joined, read: ViewPath.relative(root, joined.split("?")[0] ?? "") };
+        }),
+    );
+
+    // roundtrip each path, and read none outside its root
+    expect({ pairs, outside: ViewPath.relative("/board", "/boards/task-1") }).toEqual({
+        pairs: [
+            { joined: "/board", read: "/" },
+            { joined: "/board/task-1", read: "/task-1" },
+            { joined: "/board?tab=2", read: "/" },
+            { joined: "/", read: "/" },
+            { joined: "/task-1", read: "/task-1" },
+            { joined: "/?tab=2", read: "/" },
+        ],
+        outside: undefined,
+    });
 });

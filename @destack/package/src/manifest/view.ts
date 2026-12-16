@@ -126,7 +126,23 @@ export const ViewCategory = schema.enum(VIEW_CATEGORIES);
 export type ViewCategory = schema.Infer<typeof ViewCategory>;
 
 /** A location within a view, with its query, excluding another origin. */
-export const ViewPath = schema.string().regex(/^\/(?:[^/\\\r\n][^\\\r\n]*)?$/u);
+export const ViewPath = Object.assign(schema.string().regex(/^\/(?:[^/\\\r\n][^\\\r\n]*)?$/u), {
+    /** Write a path below a root. */
+    join(root: string, path: string): string {
+        // drop the start's slash below a root
+        const isStart = path === "/" || path.startsWith("/?");
+        const below = root !== "" && isStart ? path.slice(1) : path;
+
+        return `${root}${below}`;
+    },
+
+    /** Read a path below a root, absent for a path outside it. */
+    relative(root: string, pathname: string): string | undefined {
+        const isBelow = pathname === root || pathname.startsWith(`${root}/`);
+
+        return isBelow ? pathname.slice(root.length) || "/" : undefined;
+    },
+});
 /** A location within a view. */
 export type ViewPath = schema.Infer<typeof ViewPath>;
 
@@ -253,58 +269,58 @@ export const ViewDescription = Object.assign(viewDescription, {
         );
     },
 
-    /** Find the view the package's origin opens at its root, refusing two, none without one. */
+    /** Find the main view, refusing two. */
     main(views: Readonly<Record<string, Pick<ViewDescription, "categories">>>): string | undefined {
-        // refuse two main views
-        const found = Object.entries(views)
-            .filter(([, view]) => view.categories.includes("main"))
-            .map(([name]) => name);
-        if (found.length > 1) {
-            throw PackageError.of(
-                "VIEW_MAIN_INVALID",
-                `main view is invalid: views '${found.join(", ")}' are each main`,
-            );
-        }
-
-        return found[0];
+        return only(views, "main");
     },
 
-    /** Find the view the package's origin opens at its root: its home view, else its main view. */
-    root(views: Readonly<Record<string, Pick<ViewDescription, "categories">>>): string | undefined {
-        // refuse two home views
-        const found = Object.entries(views)
-            .filter(([, view]) => view.categories.includes("home"))
-            .map(([name]) => name);
-        if (found.length > 1) {
-            throw PackageError.of(
-                "VIEW_ROOT_INVALID",
-                `root view is invalid: views '${found.join(", ")}' are each home`,
-            );
-        }
-
-        return found[0] ?? ViewDescription.main(views);
+    /** Find the shell view, refusing two. */
+    home(views: Readonly<Record<string, Pick<ViewDescription, "categories">>>): string | undefined {
+        return only(views, "home");
     },
 
-    /** Refuse views whose origin cannot serve each screen of its root and main views. */
+    /** Write the path a view's screens sit below. */
+    root(name: string, view: { readonly categories: readonly ViewCategory[] }): string {
+        return view.categories.includes("main") ? "" : `/${name}`;
+    },
+
+    /** Read a path's view by its first segment. */
+    read(
+        views: Readonly<Record<string, Pick<ViewDescription, "categories">>>,
+        pathname: string,
+    ): { readonly view: string | undefined; readonly path: string } {
+        // take a view by its name
+        const [, segment = ""] = pathname.split("/");
+        const found = Object.hasOwn(views, segment) ? views[segment] : undefined;
+        if (found === undefined || found.categories.includes("main")) {
+            return { view: undefined, path: pathname };
+        }
+
+        return { view: segment, path: pathname.slice(segment.length + 1) || "/" };
+    },
+
+    /** Refuse a main view whose screens collide with views. */
     validate(
         views: Readonly<Record<string, Pick<ViewDescription, "categories" | "screens">>>,
     ): void {
-        // find a screen of an unnamed view that starts with a view's name, which serves it
-        const unnamed = new Set([ViewDescription.root(views), ViewDescription.main(views)]);
-        unnamed.delete(undefined);
-        for (const name of unnamed) {
-            const screens = views[String(name)]?.screens ?? [];
-            const shadowed = screens.find(({ path }) => {
-                const [, segment = ""] = path.split("/");
+        // take the main view's screens
+        const main = ViewDescription.main(views);
+        const screens = main === undefined ? undefined : views[main]?.screens;
+        if (main === undefined || screens === undefined) {
+            return;
+        }
 
-                return Object.hasOwn(views, segment);
-            });
-            if (shadowed !== undefined) {
-                throw PackageError.of(
-                    "VIEW_ROOT_INVALID",
-                    `view '${String(name)}' is invalid: its screen '${shadowed.path}' starts with a view's name`,
-                );
-            }
+        // refuse a main screen starting with a view's name
+        const collision = screens.find(({ path }) => {
+            const [, segment = ""] = path.split("/");
+
+            return Object.hasOwn(views, segment);
+        });
+        if (collision !== undefined) {
+            throw PackageError.of(
+                "VIEW_MAIN_INVALID",
+                `view '${main}' is invalid: its screen '${collision.path}' starts with a view's name`,
+            );
         }
     },
 
@@ -411,4 +427,23 @@ function segments(path: string): string[] {
     const trimmed = path.endsWith("/") ? path.slice(0, -1) : path;
 
     return trimmed === "" ? [] : trimmed.slice(1).split("/");
+}
+
+/** Find the one view of a category, refusing two. */
+function only(
+    views: Readonly<Record<string, Pick<ViewDescription, "categories">>>,
+    category: "main" | "home",
+): string | undefined {
+    // refuse two views of the category
+    const found = Object.entries(views)
+        .filter(([, view]) => view.categories.includes(category))
+        .map(([name]) => name);
+    if (found.length > 1) {
+        throw PackageError.of(
+            category === "main" ? "VIEW_MAIN_INVALID" : "VIEW_HOME_INVALID",
+            `${category} view is invalid: views '${found.join(", ")}' are each ${category}`,
+        );
+    }
+
+    return found[0];
 }
