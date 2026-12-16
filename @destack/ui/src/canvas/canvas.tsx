@@ -64,7 +64,7 @@ const LINE_HEIGHT = 1.4;
 /** The percent of its swatch's fill a highlight shows beneath every shape, to read as a marker. */
 const HIGHLIGHT_UNDER = 80;
 
-/** The percent of its swatch's fill a highlight shows in its own place, faint so text reads through. */
+/** The percent of its swatch's fill a highlight shows in its own place, faint over text. */
 const HIGHLIGHT_OVER = 30;
 
 /** The layer a stroke draws on: beneath every shape, or in its own place. */
