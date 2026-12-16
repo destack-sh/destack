@@ -4,7 +4,7 @@ import { defineObject, field } from "../index.ts";
 import { space } from "../test/space.ts";
 import { argument, plural, t } from "@destack/locale";
 
-test("derive edit from the update", () => {
+test("derive edit and replace from the update", () => {
     // declare a note with a labeled body, which stays a text field
     const note = defineObject(
         {
@@ -21,12 +21,14 @@ test("derive edit from the update", () => {
         (method) => ({ update: method.update() }),
     );
 
-    // edit and contains take the update's permission
-    const { edit, contains, update } = note.methods;
-    expect([update?.permission, edit?.kind, edit?.permission, contains?.kind]).toEqual([
-        "write",
-        "edit",
-        "write",
-        "contains",
-    ]);
+    // edit, replace and contains take the update's permission
+    const { edit, replace, contains, update } = note.methods;
+    expect([
+        update?.permission,
+        edit?.kind,
+        edit?.permission,
+        replace?.kind,
+        replace?.permission,
+        contains?.kind,
+    ]).toEqual(["write", "edit", "write", "replace", "write", "contains"]);
 });

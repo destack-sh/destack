@@ -57,7 +57,7 @@ const PHASE_KINDS: Readonly<Partial<Record<MethodKind, ObjectPhase>>> = {
 const PHASE_METHODS: Readonly<Partial<Record<ObjectPhase, ReadonlySet<MethodKind>>>> = {
     trashed: new Set(["get", "relationships", "restore", "purge"]),
     archived: new Set(["unarchive", "delete", "grant", "revoke"]),
-    template: new Set(["update", "move", "delete", "grant", "revoke", "edit"]),
+    template: new Set(["update", "move", "delete", "grant", "revoke", "edit", "replace"]),
 };
 
 /** The traits that put objects in phases beyond live. */

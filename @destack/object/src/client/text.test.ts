@@ -1121,3 +1121,93 @@ test("edit one chunk of a multi-chunk text via the run index", async () => {
             read[0] !== undefined && "text" in read[0] && read[0].text.startsWith("p!aragraph 0:"),
     }).toEqual({ sameChunkCount: true, startsWithEdited: true });
 });
+
+test("replace a body by its whole text and undo it", async () => {
+    // create a body, then replace one word by a bold one and add a line
+    const simulation = testSimulation();
+    const world = simulation.environment("test");
+    const { connection } = await serveDocuments(world);
+    const alice = await openClient(world, users.alice, connection(users.alice));
+    const created = alice.client.document.create({
+        title: "Plan",
+        body: [{ text: "plan the trip" }],
+    });
+    const { id } = await created.predicted;
+    await created;
+    const text = alice.client.$text(document, id, "body");
+    onTestFinished(() => text.close());
+    await text.ready;
+    const allowed = TextSchema.of(...RICH_TEXT);
+    const spans = () => text.rope.read().spans(allowed);
+    const before = spans();
+
+    // replace, keeping the untouched elements of the first run
+    const replaced = [
+        { text: "plan the " },
+        { text: "long", marks: { bold: true } },
+        { text: " walk" },
+    ];
+    const replacing = alice.client.document.replace({
+        id,
+        field: "body",
+        text: replaced,
+        run: "r",
+    });
+    await replacing.predicted;
+    await replacing;
+    const after = spans();
+    const kept = text.rope.read().element(0);
+
+    // undo the replacement back to the first text
+    await alice.client.$undoStack.undo();
+    const undone = spans();
+
+    expect([before, after, kept, undone]).toEqual([
+        [{ text: "plan the trip" }],
+        replaced,
+        { run: `${id}.body`, offset: 0 },
+        [{ text: "plan the trip" }],
+    ]);
+    expect(alice.errors).toEqual([]);
+});
+
+test("replace an emoji whole, refusing a run the text has", async () => {
+    // create a body with an emoji, then swap it for one sharing its high surrogate
+    const world = testSimulation().environment("test");
+    const { connect } = await serveDocuments(world);
+    const alice = connect(users.alice);
+    const created = await alice.document.create({
+        spaceId,
+        title: "Plan",
+        body: [{ text: "go 😀!" }],
+    });
+    await alice.document.replace({
+        spaceId,
+        id: created.id,
+        field: "body",
+        text: [{ text: "go 😃!" }],
+        run: "r",
+    });
+    const replaced = (await alice.document.get({ scope: spaceId, id: created.id })).body;
+
+    // write again into the run the creation started
+    const reused = await refusal(
+        alice.document.replace({
+            spaceId,
+            id: created.id,
+            field: "body",
+            text: [{ text: "stop" }],
+            run: `${created.id}.body`,
+        }),
+    );
+
+    expect([replaced, reused]).toEqual([
+        [{ text: "go 😃!" }],
+        [
+            "BAD_REQUEST",
+            "RUN_INVALID",
+            `run '${created.id}.body' is invalid: 'body' already has its elements from 0`,
+        ],
+    ]);
+});
+

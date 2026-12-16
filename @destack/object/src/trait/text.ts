@@ -5,9 +5,14 @@ import { Step } from "../method/step.ts";
 import type { TextField } from "../field/field.ts";
 import { defineMethod, Method } from "../method/method.ts";
 import type { MethodCall } from "../method/call.ts";
-import type { Procedure, ReplayFields, TargetFields } from "../method/procedure.ts";
+import {
+    type Procedure,
+    type ReplayFields,
+    type TargetFields,
+    TEXT_SPANS,
+} from "../method/procedure.ts";
 import type { ObjectType, TextFieldName } from "../object/object.ts";
-import { TextElement, TextEdit } from "../sequence/index.ts";
+import { TextElement, TextEdit, TextSpan } from "../sequence/index.ts";
 import { permission } from "@destack/access";
 import { Chunk, Containment, Undo } from "../text/chunk.ts";
 import { TEXT_READ, textChunkPolicy, textNodePolicy } from "../text/policy.ts";
@@ -38,6 +43,12 @@ export type TextMethodMap<Fields> = {
               output: typeof Undo;
               mutates: true;
           }>;
+          readonly replace: Method<{
+              kind: "replace";
+              permission: string;
+              output: typeof Undo;
+              mutates: true;
+          }>;
           readonly contains: Method<{
               kind: "contains";
               permission: string;
@@ -54,6 +65,17 @@ export type TextProcedures<Object extends ObjectType> = {
                 ReplayFields<Object> & {
                     field: schema.Schema<TextFieldName<Object["fields"]>>;
                     edits: schema.Schema<TextEdit[]>;
+                }
+        >,
+        typeof Undo
+    >;
+    replace: Procedure<
+        schema.Object<
+            TargetFields<Object> &
+                ReplayFields<Object> & {
+                    field: schema.Schema<TextFieldName<Object["fields"]>>;
+                    text: schema.Schema<TextSpan[]>;
+                    run: schema.Schema<string>;
                 }
         >,
         typeof Undo
@@ -122,6 +144,7 @@ export const text: TraitBehavior<TextDefinition> = {
             ? {}
             : {
                   edit: Text.edit(options.permission, options.fields),
+                  replace: Text.replace(options.permission, options.fields),
                   contains: Text.contains(options.fields),
               },
     validate: (options, object) => {
@@ -160,6 +183,18 @@ export const Text = {
         return textMethod("edit", t.context("action")`Edit text`, required, fields, input, {
             handler: (context) => Chunk.edit(context),
             compose: (previous, next) => Chunk.compose(previous, next),
+        });
+    },
+
+    /** Replace one text field of an object by its whole new text, written into one run. */
+    replace(
+        required: string,
+        fields: readonly [string, ...string[]],
+    ): Method<{ kind: "replace"; permission: string; output: typeof Undo; mutates: true }> {
+        const input = { text: schema.array(TextSpan).max(TEXT_SPANS), run: schema.string().min(1) };
+
+        return textMethod("replace", t.context("action")`Replace text`, required, fields, input, {
+            handler: (context) => Chunk.replace(context),
         });
     },
 
@@ -208,7 +243,7 @@ export const Text = {
 };
 
 /** Build a method writing one text field, undone by the edits that invert it. */
-function textMethod<const Kind extends "edit">(
+function textMethod<const Kind extends "edit" | "replace">(
     kind: Kind,
     title: Message,
     required: string,

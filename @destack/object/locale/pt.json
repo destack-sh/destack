@@ -1409,6 +1409,12 @@
             "locations": ["src/method/message.ts"],
             "translation": "Eliminar {$objects} definitivamente?"
         },
+        "s1ius4ccl8o2": {
+            "source": "Replace text",
+            "context": "action",
+            "locations": ["src/trait/text.ts"],
+            "translation": "Substituir texto"
+        },
         "sckwlb7f97ww": {
             "source": "verified by",
             "context": "label",
