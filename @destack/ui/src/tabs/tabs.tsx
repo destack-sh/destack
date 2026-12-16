@@ -208,6 +208,10 @@ const styles = style.create({
     iconClose: {
         display: { default: "inline-flex", [NARROW_QUERY]: "none" },
     },
+    // set the words in a pill's middle, at its start once they do not fit
+    middle: {
+        justifyContent: "safe center",
+    },
     // hide what does not fit, the room at the end the title's, which cuts its words
     cut: {
         justifyContent: "flex-start",
@@ -405,6 +409,7 @@ const looks = style.create({
     },
     // a pill each, filled under the pointer, as a toolbar's toggles are
     subtle: {
+        position: "relative",
         borderRadius: radius.full,
         color: { default: color.mutedForeground, ":is([data-active])": color.foreground },
         backgroundColor: {
@@ -428,9 +433,29 @@ const words = style.create({
         paddingInline: `calc(${space[2]} - ${stroke.border})`,
         fontWeight: weight.regular,
     },
+    // stand a chrome row tall, as a sidebar's rows do
     subtle: {
+        height: size.row,
         paddingInline: space[2],
         fontWeight: weight.regular,
+    },
+});
+
+/** The place of each variant's close button. */
+const closePlaces = style.create({
+    default: {},
+    line: {},
+    card: {},
+    // lie over the pill's end on its ground, shown under the pointer or the focus
+    subtle: {
+        position: "absolute",
+        insetInlineEnd: space[1],
+        backgroundColor: "inherit",
+        opacity: {
+            default: 0,
+            [style.when.ancestor(":has(:focus-visible)", itemMarker)]: 1,
+            [style.when.ancestor(":hover", itemMarker)]: { default: null, [media.hover]: 1 },
+        },
     },
 });
 
@@ -864,13 +889,20 @@ export function TabsClose(
         throw new TypeError("a tab's close button needs a tab's item around it");
     }
     item.addClose();
+    const { variant } = useContext(TabsListContext);
     const rest = omit(properties, "children");
 
     return renderElement(
         "button",
         "tabs-close",
         rest,
-        [state.focusInset, state.touch, styles.close, styles.iconClose],
+        () => [
+            state.focusInset,
+            state.touch,
+            styles.close,
+            styles.iconClose,
+            closePlaces[variant()],
+        ],
         {
             type: "button" as const,
             tabindex: -1,
@@ -1038,6 +1070,7 @@ export const TabsTrigger = defineComponent({
                             (strip.properties.orientation === "vertical" || sizing() === "fixed"
                                 ? [styles.cut, styles.icon]
                                 : styles.cut),
+                        variant() === "subtle" && styles.middle,
                         isSelected() && [
                             item === null && styles.selected,
                             item === null && strip.place() === undefined && markOf(variant()),
@@ -1087,7 +1120,7 @@ export const TabsTrigger = defineComponent({
     },
 });
 
-/** Render a header of tabs as cards on the shell's chrome, those that do not fit in its menu. */
+/** Render a header of tabs on the shell's chrome, those that do not fit in its menu. */
 export function TabsHeader(properties: OverflowProperties): JSX.Element {
     return (
         <Overflow
