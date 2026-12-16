@@ -31,7 +31,7 @@ export const metric = defineObject(
     {
         name: "metric",
         plural: "metrics",
-        title: t`${plural(argument("count"), { one: "Metric", other: "Metrics" })}`,
+        title: t`${plural(argument("count"), { one: "metric", other: "metrics" })}`,
         scope: [space, machine],
         storage: {
             kind: "events",

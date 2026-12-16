@@ -23,7 +23,7 @@ export const exception = defineObject(
     {
         name: "exception",
         plural: "exceptions",
-        title: t`${plural(argument("count"), { one: "Exception", other: "Exceptions" })}`,
+        title: t`${plural(argument("count"), { one: "exception", other: "exceptions" })}`,
         scope: space,
         storage: {
             kind: "events",

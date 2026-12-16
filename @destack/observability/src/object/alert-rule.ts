@@ -171,7 +171,7 @@ export const alertRule = defineObject(
     {
         name: "alert-rule",
         plural: "alertRules",
-        title: t`${plural(argument("count"), { one: "Alert rule", other: "Alert rules" })}`,
+        title: t`${plural(argument("count"), { one: "alert rule", other: "alert rules" })}`,
         scope: space,
         fields: {
             /** The principal who last set the condition or actions, whom its calls act as. */
