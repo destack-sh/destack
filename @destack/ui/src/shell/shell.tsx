@@ -159,13 +159,19 @@ const styles = style.create({
     },
 });
 
-/** The sheet each region turns into in a narrow shell, on its own edge. */
+/** A narrow shell's regions as sheets, styled in place, as a dialog would reload their frames. */
 const sheets = style.create({
     start: {
         insetInlineStart: 0,
+        borderInlineEndWidth: stroke.border,
+        borderInlineEndStyle: "solid",
+        borderInlineEndColor: color.border,
     },
     end: {
         insetInlineEnd: 0,
+        borderInlineStartWidth: stroke.border,
+        borderInlineStartStyle: "solid",
+        borderInlineStartColor: color.border,
     },
 });
 
