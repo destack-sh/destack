@@ -37,6 +37,7 @@ export const notebook = defineObject(
             noteCount: field.rollup("count", "notes", { where: { deletedAt: { isNull: true } } }),
         },
         traits: [shareable({}), archivable({ by: "manage" })],
+        presentable: { title: "name" },
     },
     (method) => ({
         create: method.create({ permission: "manage" }),

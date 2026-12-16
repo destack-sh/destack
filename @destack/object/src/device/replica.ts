@@ -1837,8 +1837,13 @@ export class DeviceReplica<
         // match the words of each type's objects, scored by the columns it searches
         const search = Search.of(text);
         const where = search.isEmpty ? {} : { SEARCH: search.words.join(" ") };
+
+        // match text only in types with their own full text, the home finding the others by it
+        const types = search.isEmpty
+            ? options.types
+            : options.types.filter((type) => type.isTextSearched);
         const members = Object.fromEntries(
-            options.types.map((type) => [
+            types.map((type) => [
                 type.key,
                 this.$collection(type).findMany({
                     where: { AND: [options.where ?? {}, where] },
@@ -1846,7 +1851,7 @@ export class DeviceReplica<
                 }),
             ]),
         );
-        const byKey = new Map(options.types.map((type) => [type.key, type]));
+        const byKey = new Map(types.map((type) => [type.key, type]));
         const union = this.$union(members, {
             orderBy: { relevance: "desc", changed: "desc" },
             limit: options.limit,

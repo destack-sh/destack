@@ -1563,6 +1563,25 @@ test("keep a query's rows through a search over their types", async () => {
     expect([before, await parents()]).toEqual([["Travel"], ["Travel"]]);
 });
 
+test("search objects at their home that the device does not hold", async () => {
+    const { connect, openDevice } = await serveNotes();
+    const alice = connect(users.alice);
+    await alice.notebook.create({ spaceId, name: "Travel" });
+
+    // search a device that follows nothing, finding the notebook at its home once indexed
+    const device = await openDevice(users.alice, []);
+    device.online();
+    await expect.poll(() => device.client.$sync.value.connection.status).toBe("online");
+    const found = async () => {
+        const searched = device.client.$search("travel", { types: [notebook], limit: 5 });
+        const { hits } = await searched.read();
+        await searched.close();
+
+        return hits.map((hit) => [hit.type.name, hit.row["name"]]);
+    };
+    await expect.poll(found).toEqual([["notebook", "Travel"]]);
+});
+
 test("follow a rollup as its related objects change", async () => {
     const { connect, openDevice } = await serveNotes();
     const alice = connect(users.alice);

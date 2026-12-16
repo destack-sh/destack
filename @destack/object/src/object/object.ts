@@ -4284,6 +4284,11 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return this.traits.some((applied) => applied.trait === customizable);
     }
 
+    /** Whether the objects' own table searches their text, as a searchable type's does. */
+    get isTextSearched(): boolean {
+        return this.table[TABLE].fullText !== undefined;
+    }
+
     /** Report whether a row is in the type's trash, never for a type without one. */
     isDeleted(row: Row): boolean {
         const column: keyof DeletionColumns = "deletedAt";
