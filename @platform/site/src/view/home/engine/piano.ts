@@ -95,7 +95,7 @@ export const PIANO: readonly SourceFile[] = [
             ['    name: "piece",', "Database"],
             ['    plural: "pieces",', "Database"],
             [
-                '    title: t`${plural(argument("count"), { one: "Piece", other: "Pieces" })}`,',
+                '    title: t`${plural(argument("count"), { one: "piece", other: "pieces" })}`,',
                 "Database",
             ],
             ["    scope: space,", "Identity"],
@@ -140,7 +140,7 @@ export const PIANO: readonly SourceFile[] = [
             ['    name: "session",', "Database"],
             ['    plural: "sessions",', "Database"],
             [
-                '    title: t`${plural(argument("count"), { one: "Session", other: "Sessions" })}`,',
+                '    title: t`${plural(argument("count"), { one: "session", other: "sessions" })}`,',
                 "Database",
             ],
             ["    scope: space,", "Database"],
@@ -193,7 +193,7 @@ export const PIANO: readonly SourceFile[] = [
             ['    name: "note",', "Database"],
             ['    plural: "notes",', "Database"],
             [
-                '    title: t`${plural(argument("count"), { one: "Note", other: "Notes" })}`,',
+                '    title: t`${plural(argument("count"), { one: "note", other: "notes" })}`,',
                 "Database",
             ],
             ["    scope: space,", "Database"],
