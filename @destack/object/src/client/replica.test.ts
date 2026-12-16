@@ -2101,13 +2101,16 @@ test("decide group checks on the device", async () => {
 test("resume a stream under its access", async () => {
     // run in a world of its own
     const simulation = testSimulation();
-    const { connect, connection } = await serveNotes({ simulation });
+    const { connect, connection, idle } = await serveNotes({ simulation });
     const alice = connect(users.alice);
     await alice.notebook.create({
         spaceId,
         name: "Research",
     });
     const { store } = connection(users.alice);
+
+    // let the store settle its controllers, such as indexing the notebook, so the log stays put
+    await idle();
     const subscription = {
         name: "access",
         publication: "access",
