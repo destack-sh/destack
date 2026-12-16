@@ -27,7 +27,7 @@ export const window = defineObject(
     {
         name: "window",
         plural: "windows",
-        title: t`${plural(argument("count"), { one: "Window", other: "Windows" })}`,
+        title: t`${plural(argument("count"), { one: "window", other: "windows" })}`,
         scope: device,
         storage: "local",
         fields: {
