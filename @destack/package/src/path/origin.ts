@@ -11,8 +11,6 @@ export const OriginPath = {
     token: "/.destack/token",
     /** Ask for a permission or a fresh sign-in, then return to the page. */
     request: "/.destack/request",
-    /** Close the window a request opened, telling the page that opened it. */
-    close: "/.destack/request/close",
     /** Register the browser as the person's client. */
     session: "/.destack/session",
     /** Bind the origin's session to the browser's key. */
