@@ -18,6 +18,7 @@ import {
     PanelMenuAction,
     PanelMenuButton,
     PanelMenuItem,
+    PanelMenuNest,
     PanelMenuSub,
     PanelMenuSubButton,
     PanelMenuSubItem,
@@ -43,7 +44,7 @@ export function PanelMenuListing(properties: {
     // read the listing, active on every screen listing the type
     const { view, type } = properties;
     const screen = present(view.listing(type), `the listing of '${type.name}'`);
-    const icon = present(type.declared.icon, `the icon of '${type.name}'`);
+    const glyph = present(type.declared.icon, `the icon of '${type.name}'`);
     const creation = type.creation();
     const locale = useLocale();
     const link = useLink(view);
@@ -54,13 +55,15 @@ export function PanelMenuListing(properties: {
         <PanelMenuListingContext value={{ view, type }}>
             <PanelMenuItem>
                 <PanelMenuButton active={isActive()} {...link({ screen, parameters: {} })}>
-                    <Icon icon={icon} />
+                    <Icon icon={glyph} />
                     {locale().capitalize(locale().render(type.declared.title, { count: 2 }))}
                 </PanelMenuButton>
                 <Show when={creation}>
                     {(action) => <PanelMenuAction action={action()} icon="plus" />}
                 </Show>
-                {properties.children}
+                <Show when={properties.children}>
+                    {(children) => <PanelMenuNest>{children()}</PanelMenuNest>}
+                </Show>
             </PanelMenuItem>
         </PanelMenuListingContext>
     );

@@ -149,11 +149,9 @@ const styles = style.create({
         width: "100%",
         height: space[4],
     },
-    menuSub: {
-        display: "flex",
-        flexDirection: "column",
-        gap: space[1],
-        // draw the line under the middle of the parent row's icon
+    menuSub: { display: "flex", flexDirection: "column", gap: space[1] },
+    // draw the line under the middle of the parent row's icon
+    menuNest: {
         marginInlineStart: `calc(${space.rowInset} + ${icon.base} / 2)`,
         paddingInlineStart: space[2],
         borderInlineStartStyle: "solid",
@@ -425,7 +423,14 @@ export function PanelMenuBadge(
     return renderElement("div", "panel-menu-badge", properties, [text.xs, styles.menuBadge]);
 }
 
-/** Render a nested list of an entry's sub-entries. */
+/** Render what nests below an entry, indented on a line under the entry's icon. */
+export function PanelMenuNest(
+    properties: PanelElementProperties<JSX.HTMLAttributes<HTMLDivElement>>,
+): JSX.Element {
+    return renderElement("div", "panel-menu-nest", properties, styles.menuNest);
+}
+
+/** Render a list of an entry's sub-entries, to nest below it. */
 export function PanelMenuSub(
     properties: PanelElementProperties<JSX.HTMLAttributes<HTMLUListElement>>,
 ): JSX.Element {

@@ -11,6 +11,7 @@ import {
     PanelMenuBadge,
     PanelMenuButton,
     PanelMenuItem,
+    PanelMenuNest,
     PanelMenuSub,
     PanelMenuSubButton,
     PanelMenuSubItem,
@@ -35,13 +36,15 @@ export const panelNotebooks = defineScenario({
                                 Trips
                             </PanelMenuButton>
                             <PanelMenuBadge>12</PanelMenuBadge>
-                            <PanelMenuSub>
-                                <PanelMenuSubItem>
-                                    <PanelMenuSubButton href="/trips/lisbon" active>
-                                        Lisbon
-                                    </PanelMenuSubButton>
-                                </PanelMenuSubItem>
-                            </PanelMenuSub>
+                            <PanelMenuNest>
+                                <PanelMenuSub>
+                                    <PanelMenuSubItem>
+                                        <PanelMenuSubButton href="/trips/lisbon" active>
+                                            Lisbon
+                                        </PanelMenuSubButton>
+                                    </PanelMenuSubItem>
+                                </PanelMenuSub>
+                            </PanelMenuNest>
                         </PanelMenuItem>
                     </PanelMenu>
                 </PanelGroup>
@@ -62,13 +65,15 @@ export const panelMenuSubButtonDefault = defineScenario({
             <PanelMenu>
                 <PanelMenuItem>
                     <PanelMenuButton href="/trips">Trips</PanelMenuButton>
-                    <PanelMenuSub>
-                        <PanelMenuSubItem>
-                            <PanelMenuSubButton href="/trips/lisbon" {...properties}>
-                                Lisbon
-                            </PanelMenuSubButton>
-                        </PanelMenuSubItem>
-                    </PanelMenuSub>
+                    <PanelMenuNest>
+                        <PanelMenuSub>
+                            <PanelMenuSubItem>
+                                <PanelMenuSubButton href="/trips/lisbon" {...properties}>
+                                    Lisbon
+                                </PanelMenuSubButton>
+                            </PanelMenuSubItem>
+                        </PanelMenuSub>
+                    </PanelMenuNest>
                 </PanelMenuItem>
             </PanelMenu>
         </PanelContent>
