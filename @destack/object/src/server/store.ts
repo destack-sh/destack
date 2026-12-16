@@ -123,6 +123,7 @@ import * as sync from "@destack/sync";
 import * as dataflow from "@destack/sync/dataflow";
 import { Shape, type RowBinding, type RowShape } from "../replica/shape.ts";
 import { shapeFollower, STORE_FOLLOWER } from "../replica/follower.ts";
+import { replicaRequest } from "../replica/request.ts";
 import {
     ACCESS_PUBLICATION,
     QUERIES_PUBLICATION,
@@ -3875,6 +3876,18 @@ export class ObjectStore {
         return object !== undefined && !this.objects.some((served) => served.same(object));
     }
 
+    /** Cached replica routing results keyed by replica_request and replica commit versions. */
+    #replicaRoutes:
+        | {
+              readonly requestVersion: number;
+              readonly replicaVersion: number;
+              readonly routes: Map<
+                  string,
+                  { readonly remote: ObjectRemote; readonly chain: readonly string[] } | undefined
+              >;
+          }
+        | undefined;
+
     /** Find the remote and chain of the followed replica of a call's table. */
     async #replicaOf(
         call: sync.Call,
@@ -3885,6 +3898,22 @@ export class ObjectStore {
             return undefined;
         }
         const scope = object.readScope(call.method, call.input);
+        const [requestVersion, replicaVersion] =
+            this.database.cacheVersions([
+                replicaRequest[TABLE].sqlName,
+                sync.replica[TABLE].sqlName,
+            ]) ?? [];
+        const key = `${object.table[TABLE].sqlName}\0${scope}`;
+        const cached = this.#replicaRoutes;
+        if (
+            requestVersion !== undefined &&
+            replicaVersion !== undefined &&
+            cached?.requestVersion === requestVersion &&
+            cached.replicaVersion === replicaVersion &&
+            cached.routes.has(key)
+        ) {
+            return cached.routes.get(key);
+        }
         const followed = (await this.sink.followed()).flatMap(({ subscription, publisher }) => {
             const replica = this.source.buildReplica(subscription);
             const isReplicating =
@@ -3896,14 +3925,31 @@ export class ObjectStore {
         // prefer the replica of the call's scope, else one that relays it
         const own = followed.find((entry) => entry.replica.scope === scope);
         const ordered = own === undefined ? followed : [own];
+        let route: { readonly remote: ObjectRemote; readonly chain: readonly string[] } | undefined;
         for (const entry of ordered) {
             const chain = await entry.replica.chain(this.database);
             if (entry === own || chain.includes(scope)) {
-                return { remote: entry.remote, chain };
+                route = { remote: entry.remote, chain };
+                break;
             }
         }
+        if (requestVersion !== undefined && replicaVersion !== undefined) {
+            let routes = this.#replicaRoutes;
+            if (
+                routes?.requestVersion !== requestVersion ||
+                routes.replicaVersion !== replicaVersion
+            ) {
+                routes = {
+                    requestVersion,
+                    replicaVersion,
+                    routes: new Map(),
+                };
+                this.#replicaRoutes = routes;
+            }
+            routes.routes.set(key, route);
+        }
 
-        return undefined;
+        return route;
     }
 
     /** Find the remote taking a call, with the chain of the replica relaying it. */

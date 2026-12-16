@@ -291,7 +291,6 @@ export class ObjectSink {
     /** List the tables the store follows at a scope, whose replicas confirm their changes. */
     async tables(scope: string): Promise<ReadonlySet<Table>> {
         // reuse the per-scope table set while subscription and scope tables have not committed
-        const { commits } = this.store.database.state;
         const watched = [
             replicaRequest[TABLE].sqlName,
             shapeFollower[TABLE].sqlName,
@@ -299,9 +298,7 @@ export class ObjectSink {
             sync.replica[TABLE].sqlName,
             Scope.table[TABLE].sqlName,
         ];
-        const stamp = watched.every((table) => commits.isVersioned(table))
-            ? commits.versions(watched).join(",")
-            : undefined;
+        const stamp = this.store.database.cacheVersions(watched)?.join(",");
         if (stamp !== undefined && this.#tablesByScope?.stamp === stamp) {
             const cached = this.#tablesByScope.scopes.get(scope);
             if (cached !== undefined) {
