@@ -1,24 +1,17 @@
 import { OriginPath } from "@destack/package";
-import { CONSENT_EVENT } from "../page/context.ts";
 import type { BrowserEnvironment } from "@destack/environment/browser";
 import { Failure } from "@destack/error";
-import { schema } from "@destack/schema";
-import { AUTHORIZE_WINDOW, ViewState } from "../declare/state.ts";
-
-/** The message a request's window sends its opener as it closes. */
-const Closing = schema.object({ destack: schema.literal(AUTHORIZE_WINDOW) });
+import { ViewState } from "../declare/state.ts";
 
 /** The browser a page reaches its person through: its network and navigation. */
 type AuthorizeEnvironment = Pick<BrowserEnvironment, "network" | "navigation">;
 
-/** A page's calls, each sent again once its person authorizes what its refusal asks. */
+/** A page's calls to its origin, and the requests that lift their refusals. */
 export class PageAuthorization {
     /** The page's origin with its base, which serves the request. */
     readonly root: string;
     /** The origin's bearer session, null for a cookie. */
     readonly session: string | null;
-    /** The consents the page's person gives, each a `consent` event. */
-    readonly consents: EventTarget;
     /** The browser the page reaches its person through. */
     readonly #environment: AuthorizeEnvironment;
 
@@ -28,7 +21,6 @@ export class PageAuthorization {
         this.root = root;
         this.session = session;
         this.#environment = environment;
-        this.consents = new EventTarget();
     }
 
     /** Add a bearer session to a request, if any. */
@@ -57,79 +49,23 @@ export class PageAuthorization {
         return `${root}${OriginPath.request}?${query.toString()}`;
     }
 
-    /** Send a call, and again once its person authorized what its refusal asks. */
-    async fetch(request: Request): Promise<Response> {
-        // send the call, keeping a copy to send again
-        const { network } = this.#environment;
-        const authorized = PageAuthorization.authorize(request, this.session);
-        const again = authorized.clone();
-        const response = await network.fetch(authorized);
-        const refusal = response.ok ? undefined : await Failure.read(response.clone());
-        const isLifted = refusal !== undefined && (await this.request(refusal));
-
-        return isLifted ? network.fetch(again) : response;
-    }
-
-    /** Request what lifts a refusal from the page's person, returning whether they gave it. */
-    async request(refusal: Failure): Promise<boolean> {
+    /** Request what lifts a refusal from the page's person, on the page itself. */
+    request(refusal: Failure): void {
         // leave a refusal the person does not lift
         const { navigation } = this.#environment;
         const current = new URL(navigation.currentEntry.url);
         const back = `${current.pathname}${current.search}`;
         const here = PageAuthorization.url(refusal, this.root, back);
-        const closing = PageAuthorization.url(refusal, this.root, OriginPath.close);
-        if (here === undefined || closing === undefined) {
-            return false;
+        if (here === undefined) {
+            return;
         }
 
-        // leave a refusal outside the person's gesture to the page, as browsers block its window
+        // leave a refusal outside the person's gesture, as leaving the page would surprise them
         if (!navigator.userActivation.isActive) {
-            return false;
+            return;
         }
 
-        // request it in a window that closes itself after, else in the page itself
-        const requesting = window.open(closing, AUTHORIZE_WINDOW, "popup");
-        if (requesting === null) {
-            navigation.assign(here);
-
-            return false;
-        }
-
-        // tell the page's views and sockets of a consent, which they open again under
-        const isLifted = await this.#settle(requesting);
-        if (isLifted) {
-            this.consents.dispatchEvent(new Event(CONSENT_EVENT));
-        }
-
-        return isLifted;
-    }
-
-    /** Wait until the request's window closes: by itself once done, or by its person. */
-    #settle(requesting: Window): Promise<boolean> {
-        // settle once, closing the window and leaving both listeners
-        const { promise, resolve } = Promise.withResolvers<boolean>();
-        const settle = (isLifted: boolean) => {
-            // stop listening, close the window, and resolve
-            window.removeEventListener("message", done);
-            window.removeEventListener("focus", closed);
-            requesting.close();
-            resolve(isLifted);
-        };
-
-        // settle on the window's message, or once the person closes the window
-        const done = (event: MessageEvent) => {
-            if (event.source === requesting && Closing.safeParse(event.data).success) {
-                settle(true);
-            }
-        };
-        const closed = () => {
-            if (requesting.closed) {
-                settle(false);
-            }
-        };
-        window.addEventListener("message", done);
-        window.addEventListener("focus", closed);
-
-        return promise;
+        // request it on the page
+        navigation.assign(here);
     }
 }

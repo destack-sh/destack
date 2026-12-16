@@ -127,24 +127,18 @@ test("retry transient failures", async () => {
     ]);
 });
 
-test("ask again for what the person lifts", async () => {
-    // refuse the first draw for a launch's consent, then draw
-    let draws = 0;
+test("request what the person lifts on continue", async () => {
+    // refuse the draw for a launch's consent
     const Asking = (): JSX.Element => {
-        draws += 1;
-        if (draws === 1) {
-            throw Failure.error(
-                Failure.parse({
-                    code: "FORBIDDEN",
-                    reason: "VIEW_GRANT_DENIED",
-                    domain: "@destack/machine",
-                    message: "view of 'tasks' is forbidden",
-                    data: { installation: "tasks" },
-                }),
-            );
-        }
-
-        return <p>Ready</p>;
+        throw Failure.error(
+            Failure.parse({
+                code: "FORBIDDEN",
+                reason: "VIEW_GRANT_DENIED",
+                domain: "@destack/machine",
+                message: "view of 'tasks' is forbidden",
+                data: { installation: "tasks" },
+            }),
+        );
     };
     const asking = defineView({
         name: "asking",
@@ -152,21 +146,24 @@ test("ask again for what the person lifts", async () => {
         component: async () => ({ default: Asking }),
     });
 
-    // continue from the runtime's error part, the person consenting
+    // continue from the runtime's error part
     await asking.preload();
-    const consenting = { ...framedMount(null), consent: async () => true };
+    const consented: string[] = [];
+    const consenting = {
+        ...framedMount(null),
+        consent: (refusal: Failure) => void consented.push(refusal.reason),
+    };
     const { container } = render(() => (
         <ViewMountContext value={() => consenting}>
             <ViewContent view={asking} />
         </ViewMountContext>
     ));
-    const refused = container.textContent;
     container.querySelector("button")?.click();
-    await changed(container, () => container.textContent === "Ready", RENDER_MILLISECONDS);
 
-    expect([refused, container.textContent]).toEqual([
+    // request the grant once, on the page
+    expect([container.textContent, consented]).toEqual([
         "Allow to continueThis needs your approval.Continue",
-        "Ready",
+        ["VIEW_GRANT_DENIED"],
     ]);
 });
 

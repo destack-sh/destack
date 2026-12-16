@@ -2,7 +2,6 @@ import { IconSprite } from "@destack/icon";
 import { createComponent, createSignal } from "solid-js";
 import { render } from "@solidjs/web";
 import { TelemetryScope } from "@destack/telemetry";
-import { Failure } from "@destack/error";
 import type { Environment } from "@destack/environment";
 import type { BrowserCapability, BrowserEnvironment } from "@destack/environment/browser";
 import "../styles/styles.ts";
@@ -27,13 +26,7 @@ import { CONTEXT_ELEMENT, CONTEXT_SCOPES, ViewContext } from "../declare/context
 import { ScopePath } from "@destack/object";
 import { account, space, user } from "@destack/account/object";
 import type { View } from "../declare/view.ts";
-import {
-    CONSENT_EVENT,
-    type ViewAttach,
-    ViewHost,
-    ViewModule,
-    type ViewMount,
-} from "../page/context.ts";
+import { type ViewAttach, ViewHost, ViewModule, type ViewMount } from "../page/context.ts";
 import { INTERACTIVE_MARK } from "../static/mark.ts";
 import { ViewPage } from "../static/page.ts";
 import { appendFaces } from "../document/font.tsx";
@@ -109,7 +102,6 @@ class BrowserMount {
                     name,
                     election,
                     request: requested.resolve,
-                    consent: (refused) => authorization.request(Failure.of(refused)),
                 },
                 environment,
             ),
@@ -122,7 +114,8 @@ class BrowserMount {
         // call the view's origin
         const call = (path: string): Endpoint => ({
             url: `${root}${path}`,
-            fetch: (request) => authorization.fetch(request),
+            fetch: (request) =>
+                environment.network.fetch(PageAuthorization.authorize(request, session)),
         });
         const authorize = async (request: Request) => PageAuthorization.authorize(request, session);
 
@@ -148,21 +141,6 @@ class BrowserMount {
             return connection;
         };
 
-        // open the sockets again under each consent the person gives, through any path
-        const reconnect = async () => {
-            await (await tabs).reconnect();
-            for (const connection of connections.values()) {
-                await connection.reconnect();
-            }
-        };
-        authorization.consents.addEventListener(
-            CONSENT_EVENT,
-            () => {
-                reconnect().catch(reportError);
-            },
-            { signal },
-        );
-
         // take or open the scope's tab
         const mounted: ViewMount = {
             context,
@@ -175,7 +153,6 @@ class BrowserMount {
             describe: async () => await (await tabs).describe(),
             packages: mountPackages(view.packages, context.space, call),
             origin: call,
-            consents: authorization.consents,
             consent: (refusal) => authorization.request(refusal),
             connect,
             signal,
@@ -558,7 +535,6 @@ async function openTabs(
         readonly name: string;
         readonly election: DeviceElection;
         readonly request: (request: JsonObject) => void;
-        readonly consent: (refused: unknown) => Promise<boolean>;
     },
     environment: Environment<"workers" | BrowserCapability>,
 ): Promise<{
@@ -625,7 +601,6 @@ async function openTabs(
     const base = ChannelReplica.open({
         name,
         election,
-        consent: devices.consent,
         objects: DeviceRole.objects(view.objects, played),
         scope: first,
         caller: context.user,

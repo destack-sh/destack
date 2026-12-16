@@ -14,9 +14,6 @@ export type ViewState =
     | "ungranted"
     | "failed";
 
-/** The name of the window a page requests its person's authorization in, and of its message. */
-export const AUTHORIZE_WINDOW = "destack-authorize";
-
 /** A refusal for a missing view grant, read for the installation it names. */
 const ViewGrantDenial = schema.looseObject({ installation: InstallationName });
 

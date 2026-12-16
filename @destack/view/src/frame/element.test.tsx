@@ -1,4 +1,3 @@
-import { CONSENT_EVENT } from "../page/context.ts";
 import { principal } from "@destack/access";
 import { Failure } from "@destack/error";
 import { InstallationOrigin, SpaceAddress } from "@destack/account/address";
@@ -80,13 +79,13 @@ function showBoard(options: {
     readonly answers?: readonly (Response | Promise<Response>)[];
     readonly trust?: "trusted" | "untrusted";
     readonly address?: string;
-    readonly consents?: EventTarget;
     readonly xstyle?: style.Styles;
     readonly panel?: string;
 }) {
     // answer each call of the page's origin with the next answer
-    const { answers = [], consents = new EventTarget() } = options;
+    const { answers = [] } = options;
     const calls: string[] = [];
+    const consented: string[] = [];
     const mount: ViewMount = {
         context: CONTEXT,
         signal: new AbortController().signal,
@@ -102,12 +101,7 @@ function showBoard(options: {
                 return await (answers[calls.length - 1] ?? unreached(request.url));
             },
         }),
-        consents,
-        consent: async () => {
-            consents.dispatchEvent(new Event(CONSENT_EVENT));
-
-            return true;
-        },
+        consent: (refusal) => void consented.push(refusal.reason),
         connect: unreached,
         host: null,
         attach: null,
@@ -141,7 +135,7 @@ function showBoard(options: {
         </MountRoot>
     ));
 
-    return { container, calls, frame };
+    return { container, calls, consented, frame };
 }
 
 /** Wait until a container shows a frame, and read its source. */
@@ -221,79 +215,20 @@ test("leave a panel's missing grant to its view's screens", async () => {
     ]).toEqual([null, "<div></div>", "ungranted"]);
 });
 
-test("exchange again on continue", async () => {
-    // refuse the board twice
-    const { container, calls } = showBoard({
-        answers: [
-            Response.json(UNGRANTED, { status: 403 }),
-            Response.json(FORBIDDEN, { status: 403 }),
-        ],
+test("request the grant on continue", async () => {
+    // refuse the board
+    const { container, calls, consented } = showBoard({
+        answers: [Response.json(UNGRANTED, { status: 403 })],
     });
     await changed(container, () => container.textContent !== "", RENDER_MILLISECONDS);
-    const asked = container.textContent;
 
-    // continue to exchange again
+    // continue to request the grant on the page
     container.querySelector("button")?.click();
-    await changed(
-        container,
-        () => ![asked, ""].includes(container.textContent),
-        RENDER_MILLISECONDS,
-    );
 
-    // show both refusals in turn
-    expect({ asked, calls: calls.length, shown: container.textContent }).toEqual({
-        asked: "Allow to continueThis needs your approval.Continue",
-        calls: 2,
-        shown: "You don't have accessAsk whoever runs this space to share it with you.",
+    // ask once, exchanging no more
+    expect({ shown: container.textContent, calls: calls.length, consented }).toEqual({
+        shown: "Allow to continueThis needs your approval.Continue",
+        calls: 1,
+        consented: ["VIEW_GRANT_DENIED"],
     });
-});
-
-test("exchange refused views again at a consent", async () => {
-    // show a refused board and an untrusted one on one page
-    const consents = new EventTarget();
-    const refused = showBoard({
-        answers: [
-            Response.json(UNGRANTED, { status: 403 }),
-            Response.json(FORBIDDEN, { status: 403 }),
-        ],
-        consents,
-    });
-    const untrusted = showBoard({ trust: "untrusted", consents });
-    await changed(
-        refused.container,
-        () => refused.container.textContent !== "",
-        RENDER_MILLISECONDS,
-    );
-    await framed(untrusted.container);
-
-    // give a consent in another view
-    const asked = refused.container.textContent;
-    consents.dispatchEvent(new Event(CONSENT_EVENT));
-    await changed(
-        refused.container,
-        () => refused.container.textContent !== asked,
-        RENDER_MILLISECONDS,
-    );
-
-    // exchange again for the refused board only
-    expect([refused.calls.length, untrusted.calls.length]).toEqual([2, 0]);
-});
-
-test("ignore a late refusal at a consent during an exchange", async () => {
-    // hold the first exchange's refusal until a consent started another exchange
-    const consents = new EventTarget();
-    const held = Promise.withResolvers<Response>();
-    const board = showBoard({
-        answers: [held.promise, Response.json(FORBIDDEN, { status: 403 })],
-        consents,
-    });
-    consents.dispatchEvent(new Event(CONSENT_EVENT));
-    held.resolve(Response.json(UNGRANTED, { status: 403 }));
-
-    // show the second refusal only
-    await changed(board.container, () => board.container.textContent !== "", RENDER_MILLISECONDS);
-    expect([board.calls.length, board.container.textContent]).toEqual([
-        2,
-        "You don't have accessAsk whoever runs this space to share it with you.",
-    ]);
 });

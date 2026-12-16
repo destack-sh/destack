@@ -23,9 +23,6 @@ import type { Action } from "@destack/object";
 import type { PageDeclarations } from "./view.ts";
 import { ViewError } from "../error/error.ts";
 
-/** The event a page's consents fire each time its person gives one. */
-export const CONSENT_EVENT = "consent";
-
 /** A mounted view. */
 export interface ViewMount {
     /** What the host gives the view. */
@@ -40,10 +37,8 @@ export interface ViewMount {
     readonly packages: ReadonlyMap<string, ClientOptions>;
     /** Address a path below the page's origin with the page's credential. */
     readonly origin: (path: string) => Endpoint;
-    /** The consents the page's person gives, each a `consent` event. */
-    readonly consents: EventTarget;
-    /** Ask the page's person to lift a refusal, returning whether they did. */
-    readonly consent: (refusal: Failure) => Promise<boolean>;
+    /** Ask the page's person to lift a refusal, on the page itself, which returns after. */
+    readonly consent: (refusal: Failure) => void;
     /** Connect to a scope at the store below a path of the page's origin, as the page. */
     readonly connect: (path: string, scope: string) => ObjectConnection;
     /** The mount's lifetime, ending as the view unmounts or its render passes its deadline. */
@@ -82,7 +77,6 @@ export const ViewMount = {
             describe: requireBrowser("describe"),
             origin: requireBrowser("origin"),
             connect: requireBrowser("connect"),
-            consents: new EventTarget(),
             consent: requireBrowser("consent"),
             attach: null,
         };

@@ -615,7 +615,6 @@ export class MemorySpace {
             localization,
             mount: {
                 describe: async () => await this.describe(context.space),
-                consents: new EventTarget(),
                 consent: requireBrowser("consent"),
                 context,
                 clients: () => this.clients,

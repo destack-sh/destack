@@ -18,7 +18,7 @@ import {
     PANEL_PARAMETER,
 } from "../declare/context.ts";
 import { useActions } from "../page/action.ts";
-import { CONSENT_EVENT, useEnvironment, useMount, type ViewMount } from "../page/context.ts";
+import { useEnvironment, useMount, type ViewMount } from "../page/context.ts";
 import { ViewErrored } from "../page/status.tsx";
 import { Show } from "../solid/flow.ts";
 import {
@@ -57,8 +57,8 @@ type Shown =
           readonly head: PageHead;
       };
 
-/** Why an element opens its view: first, at a new revision or trust, at consent, or on retry. */
-type FrameLoad = "start" | "revision" | "trust" | "consent" | "retry";
+/** Why an element opens its view: first, at a new revision or trust, or on retry. */
+type FrameLoad = "start" | "revision" | "trust" | "retry";
 
 /** An installation's view as an element opens it. */
 export interface FrameElementProperties {
@@ -216,7 +216,7 @@ export function FrameElement(properties: FrameElementProperties): JSX.Element {
     );
 }
 
-/** Open an element's view at each revision, trust and consent. */
+/** Open an element's view at each revision and trust. */
 function useView(
     properties: FrameElementProperties,
     signal: AbortSignal,
@@ -304,18 +304,7 @@ function useView(
         },
     );
 
-    // open it again at each consent while it opens or fails
-    untrack(mount).consents.addEventListener(
-        CONSENT_EVENT,
-        () => {
-            if (untrack(shown) === undefined || untrack(failure) !== undefined) {
-                load("consent");
-            }
-        },
-        { signal },
-    );
-
-    // retry a frame only while it still fails, as a consent may have opened it again already
+    // retry a frame only while it still fails
     const retry = () => {
         if (untrack(failure) !== undefined) {
             load("retry");
