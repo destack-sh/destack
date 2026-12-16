@@ -221,7 +221,7 @@ export class DeviceReplica<
     #branchFollows: readonly Subscription<readonly Item[]>[] = [];
     /** The party's undo and redo stacks. */
     readonly $undoStack: UndoStack;
-    /** Mutations remembered with results already present, skipping undo settle reads. */
+    /** The mutations whose results are already known. */
     readonly #settledUndo: Set<string>;
     /** The party the client queues its mutations as: its caller, as the outbox keys parties. */
     readonly $party: string;
@@ -2523,7 +2523,7 @@ export class DeviceReplica<
                         : (Change.before(first) ?? undefined);
             }
         }
-        // read the target before predicting a regular method, reusing a loaded row when present
+        // read the target before predicting
         else {
             before =
                 method.kind === "create" || given === undefined
@@ -2541,7 +2541,7 @@ export class DeviceReplica<
             }
         }
 
-        // reuse a returned row or the written row from changes before querying the database
+        // reuse a known row before querying
         const created = Method.resultId(result) ?? given;
         const returned =
             result === undefined || method.result !== "object"
@@ -2631,7 +2631,7 @@ export class DeviceReplica<
         input: JsonObject,
         target?: Row,
     ): Promise<{ readonly result: unknown; readonly changes: readonly RowChange[] }> {
-        // predict the call over the replica, passing the loaded target when present
+        // predict the call over the replica
         const call = object.call(name, input);
         const targets =
             target !== undefined && typeof target["id"] === "string"
@@ -2694,7 +2694,7 @@ export class DeviceReplica<
         return object.call(name, { ...input, ...generated, ...scoped });
     }
 
-    /** Read the scope a call acts in and its loaded target row when already read. */
+    /** Read a call's scope and loaded target. */
     async #actingScope(
         database: DatabaseConnection,
         object: ObjectType,

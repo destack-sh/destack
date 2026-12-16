@@ -1249,9 +1249,9 @@ export class MethodCall<
         await this.write({ table, before: this.#current(), after: null });
     }
 
-    /** Read the target row as the transaction currently has it, refusing a removed one. */
+    /** Read the target row as the transaction has it. */
     #current(this: MethodCall<{ readonly table: Table }, unknown>): Row {
-        // read the latest pending write in this transaction before falling back to the loaded target
+        // read the transaction's latest write first
         const { id } = RowRevision.parse(this.target);
         const table: Table = this.object.table;
         const written = this.transaction.changes.written(table, { id });

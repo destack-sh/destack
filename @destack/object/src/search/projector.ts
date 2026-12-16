@@ -29,7 +29,7 @@ interface SearchTarget {
     readonly scope: string;
     /** The object's identifier. */
     readonly id: string;
-    /** Latest row image from the log page, null for delete, or absent to load. */
+    /** The latest row image on the log page, null once deleted, absent to load. */
     readonly row?: Row | null;
 }
 
@@ -191,7 +191,7 @@ export class SearchProjector {
             if (page.sequence <= this.#sequence) {
                 continue;
             }
-            // drain pending declarations first if any, otherwise apply the page directly
+            // drain pending declarations first
             if (this.#isPending || this.#inflight !== undefined) {
                 await this.catchUp();
             } else {
@@ -307,16 +307,16 @@ export class SearchProjector {
         }
     }
 
-    /** Project one log page into `search_document` and advance its checkpoint in one pass. */
+    /** Project one log page into `search_document`. */
     async #projectPage(page: ChangePage, through = page.sequence): Promise<void> {
-        // collect the touched objects, retaining each object row image from the page
+        // collect the touched objects
         const targets = new Map<string, SearchTarget>();
         for (const change of page.changes) {
             const row = change.operation === "delete" ? change.before : change.after;
             this.#collect(change.table[TABLE].sqlName, change.operation, row, targets);
         }
 
-        // build upserts and deletes without re-reading unchanged tables or search_document
+        // build upserts and deletes
         const { upserts, deleted } =
             targets.size === 0
                 ? { upserts: [], deleted: [] }
@@ -337,7 +337,7 @@ export class SearchProjector {
         this.#sequence = through;
     }
 
-    /** Apply upserts and deletes to `search_document` inside an open transaction. */
+    /** Apply upserts and deletes to `search_document`. */
     static async #write(
         transaction: DatabaseConnection,
         upserts: readonly SearchDocument[],
@@ -389,7 +389,7 @@ export class SearchProjector {
             return;
         }
 
-        // map an object table change directly to its object, carrying the latest row image
+        // map an object table change to its object
         const object = this.#byTable.get(tableName);
         if (object === undefined) {
             return;
@@ -407,12 +407,12 @@ export class SearchProjector {
         }
     }
 
-    /** Build `search_document` upserts and deletes using log row images when present. */
+    /** Build `search_document` upserts and deletes from log row images. */
     async #materialize(
         targets: readonly SearchTarget[],
         isDiffed: boolean,
     ): Promise<{ readonly upserts: SearchDocument[]; readonly deleted: string[] }> {
-        // read existing search documents only when diffing a backfill to skip unchanged rows
+        // read existing documents for a backfill
         const snapshot = this.#database.snapshot();
         const existingById = isDiffed
             ? new Map(
@@ -434,7 +434,7 @@ export class SearchProjector {
               )
             : undefined;
 
-        // group targets by (object type, scope) to batch any missing object or text_chunk loads
+        // group targets by type and scope
         const groups = new Map<
             string,
             { readonly object: ObjectType; readonly scope: string; readonly items: SearchTarget[] }
@@ -449,7 +449,7 @@ export class SearchProjector {
             }
         }
 
-        // build documents directly from log rows, querying only for text-chunk-only targets or chunks
+        // build documents from log rows
         const upserts: SearchDocument[] = [];
         const deleted: string[] = [];
         for (const { object, scope, items } of groups.values()) {
@@ -508,7 +508,7 @@ export class SearchProjector {
                 }
             }
 
-            // emit upserts for present rows and deletes for removed rows
+            // emit upserts and deletes
             for (const item of items) {
                 const documentId = searchDocumentId(packageId, object.name, item.id);
                 const before = existingById?.get(documentId) ?? null;

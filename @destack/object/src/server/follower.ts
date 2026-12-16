@@ -909,7 +909,7 @@ export class Follower implements Audience {
         }
     }
 
-    /** List the rows whose changes decide visibility, narrowed to queried tables when given. */
+    /** List the rows whose changes decide visibility. */
     watches(tables?: ReadonlySet<Table>): Watch[] {
         return [...this.#deciding(tables), ...this.#via.flatMap((relay) => relay.watches)];
     }
@@ -921,7 +921,7 @@ export class Follower implements Audience {
             return [];
         }
 
-        // watch the chain's access rows, and the mapped tables reachable from the queried tables
+        // watch the chain's access and mapped tables
         const { authorizer } = this.#store;
         const access = authorizer.chain.watch(
             [...this.chain, ...this.#below],

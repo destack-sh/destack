@@ -152,7 +152,7 @@ export const Chunk = {
         return INCLUDED_CHUNKS.parse(value ?? []);
     },
 
-    /** Assemble an owner's texts from the chunks a creation wrote in its transaction. */
+    /** Assemble a created owner's texts from its written chunks. */
     fromChanges(
         owner: ObjectType,
         scope: string,
@@ -268,7 +268,7 @@ export const Chunk = {
         edits: readonly TextEdit[],
         options?: { readonly isEmpty?: boolean },
     ): Promise<TextEdit[]> {
-        // read the touched chunks and mark order counter together
+        // read the touched chunks and the order counter
         const owner = context.object;
         const parent: Parent = {
             scope: context.scope,
@@ -497,7 +497,7 @@ interface ChunkChange {
     readonly after: Chunk | null;
 }
 
-/** Read the chunks an edit touches via the run index when no chunk writes are pending. */
+/** Read the chunks an edit touches. */
 async function loadTouched(
     context: MethodCall,
     parent: Parent,
@@ -514,7 +514,7 @@ async function loadTouched(
         return { chunks: [], touched: [], nextAfter: async () => undefined };
     }
 
-    // fall back to scanning every chunk when earlier calls in this transaction wrote text chunks
+    // scan every chunk after earlier chunk writes
     if (context.transaction.changes.writes([textChunkTable]) > 0) {
         const allChunks = await readChunks(context, parent);
         const { touched, nextAfter } = selectTouched(allChunks, edits, field);
@@ -522,7 +522,7 @@ async function loadTouched(
         return { chunks: allChunks, touched, nextAfter: async () => nextAfter };
     }
 
-    // locate only the chunks mentioning runs named or inserted by these edits
+    // locate the chunks the edits touch
     const { named, inserted, isAtStart } = editedElements(edits);
     const runIds = [...new Set([...named.map((element) => element.run), ...inserted.keys()])];
     const [entries, firstChunk] = await Promise.all([
@@ -579,7 +579,7 @@ async function loadTouched(
         }
     }
 
-    // defer reading the chunk immediately after the touched slice until recut splits a chunk
+    // defer reading the next chunk until a recut
     const lastTouched = contiguous.at(-1);
     const nextAfter = async (): Promise<string | undefined> => {
         const after = await context.read(textChunkTable).findFirst({

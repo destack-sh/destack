@@ -1095,7 +1095,7 @@ test("edit one chunk of a multi-chunk text via the run index", async () => {
     expect(before.length).toBeGreaterThan(2);
     expect(indexed.length).toBeGreaterThanOrEqual(before.length);
 
-    // edit inside the first chunk and verify only that chunk changes while the full text matches
+    // edit inside the first chunk
     const firstChunk = before.toSorted((left, right) =>
         left.position < right.position ? -1 : 1,
     )[0];

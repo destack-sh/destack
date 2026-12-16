@@ -1659,7 +1659,7 @@ export class ObjectChannel implements ObjectRemote {
             | undefined;
 
         return (found) => {
-            // key each row and clone only the rows whose JSON changed since the last send
+            // clone only the changed rows
             const order: string[] = [];
             const rows: JsonObject[] = [];
             const next = new Map<string, string>();

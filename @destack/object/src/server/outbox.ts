@@ -372,7 +372,7 @@ export class Outbox {
 
     /** Follow the waiting and refused mutations in one pass per change until aborted. */
     async #observe(signal: AbortSignal): Promise<void> {
-        // reread after writes to mutations, and replica positions while executed mutations exist
+        // list the tables to reread on
         const { database } = this.#store;
         const mutationName = sync.mutation[TABLE].sqlName;
         const replicaName = sync.replicaPosition[TABLE].sqlName;
@@ -408,7 +408,7 @@ export class Outbox {
                 this.refusals.set(refusals);
             }
 
-            // wait for the next commit or in-memory acknowledgement that can change pending or refused mutations
+            // wait for the next commit or acknowledgement
             const tables = executed > 0 ? allTables : mutationTables;
             await database.log
                 .waitUntil(
@@ -689,7 +689,7 @@ export class Outbox {
             "destack.outbox.reasons": rejections.map((error) => error.reason),
         });
 
-        // classify outcomes so the common all-followed happy path avoids opening a write transaction
+        // classify the outcomes
         const { database } = this.#store;
         const followed = await this.#store.sink.tables(pushed.home);
         const isFollowed = (id: string) =>
@@ -698,7 +698,7 @@ export class Outbox {
             outcomes.some(({ id, outcome }) => "error" in outcome || !isFollowed(id)) ||
             queued.some((id) => !isFollowed(id));
 
-        // acknowledge followed mutations in memory when no rejection or unfollowed write needs a transaction
+        // acknowledge followed mutations in memory
         let batch: {
             readonly settled: string[];
             readonly failures: { readonly id: string; readonly error: Failure }[];
@@ -726,11 +726,11 @@ export class Outbox {
             }
             batch = { settled, failures: [] };
         }
-        // record rejections and unfollowed settlements in one transaction
+        // record rejections and settlements
         else {
             batch = await database.transaction(
                 async (transaction) => {
-                    // acknowledge followed mutations at the watermark, settling unfollowed ones directly
+                    // acknowledge followed mutations at the watermark
                     const unfollowed: string[] = [];
                     const settled: string[] = [];
                     const failures: { readonly id: string; readonly error: Failure }[] = [];
@@ -751,10 +751,10 @@ export class Outbox {
                         }
                     };
                     for (const { id, outcome } of outcomes) {
-                        // record an executed mutation's acknowledgement, results and undo settlement
+                        // record an executed mutation
                         if ("value" in outcome) {
                             await acknowledgeOrSettle(id, outcome.watermark ?? watermark);
-                            // keep the results for this node's own waiters, another party's reaching it on its pages
+                            // keep the results for local waiters
                             if (this.#waiting.has(id)) {
                                 this.#results.set(id, outcome.value);
                             }
@@ -769,19 +769,19 @@ export class Outbox {
                         }
                     }
 
-                    // acknowledge each mutation a queueing receiver took at its position, its outcome to arrive on a page
+                    // acknowledge each queued mutation at its position
                     for (const id of queued) {
                         await acknowledgeOrSettle(id);
                     }
 
-                    // drop what the rejected left, then settle the unconfirmed and predict the rest again, once
+                    // drop the rejected mutations' writes
                     if (failures.length > 0) {
                         await this.#options.rejected?.(
                             transaction,
                             failures.map(({ id }) => id),
                         );
                     }
-                    // rebase remaining predictions and drop unfollowed settled mutations in one pass
+                    // rebase the remaining predictions
                     if (unfollowed.length > 0 || failures.length > 0) {
                         const rebaseOptions = unfollowed.length === 0 ? {} : { drop: unfollowed };
                         await this.prediction.rebase(transaction, async () => {}, rebaseOptions);

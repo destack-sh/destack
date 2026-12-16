@@ -323,10 +323,12 @@ export class ObjectConnection implements ObjectRemote {
             return pushed;
         }
 
-        // read the replica's watermark once it has the home's commit, replacing the home's per-outcome watermarks
+        // wait for the replica to reach the home's watermark
         const scope = present(this.scope, "the enclosed scope");
         const homes = [pushed.watermark];
         const watermark = await this.#call((store) => store.watermark({ scope, homes }, options));
+
+        // answer each outcome with the replica's watermark
         const outcomes = pushed.outcomes.map((entry) =>
             "value" in entry.outcome
                 ? { id: entry.id, outcome: { value: entry.outcome.value, watermark } }

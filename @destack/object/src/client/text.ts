@@ -153,7 +153,7 @@ export class TextDocument {
             edits,
         });
 
-        // drop the edits once the server settles them, relying on watch for predicted updates
+        // drop the edits once settled
         const settled = async () => {
             this.#pending = this.#pending.filter((pending) => pending !== edits);
             await this.#refresh();

@@ -87,7 +87,7 @@ export const textChunkTable = defineTable(
     },
 );
 
-/** The entry table indexing each text chunk's runs by parent, field and run identifier. */
+/** The entry table indexing text chunk runs. */
 export const textChunkRuns = textChunkTable[TABLE].entryTable("text_chunk_run");
 
 /** The nodes of owners' texts, one row per field and node, such as a mention. */
