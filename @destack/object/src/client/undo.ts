@@ -120,8 +120,8 @@ export interface UndoHistory {
 export class UndoStack {
     /** The client whose mutations the stacks record. */
     readonly client: UndoClient;
-    /** The latest toggle, which the next one waits for. */
-    #toggling: Promise<unknown> = Promise.resolve();
+    /** The latest toggle or queued prediction, which later reads and toggles wait for. */
+    #queued: Promise<unknown> = Promise.resolve();
     /** The entry whose group the next mutation may join, absent once closed. */
     #open: string | undefined = undefined;
     /** The listeners told of each mutation the client queues. */
@@ -149,8 +149,12 @@ export class UndoStack {
         return () => void this.#listeners.delete(listener);
     }
 
-    /** Tell the listeners of a mutation the client queues, whose identifier names its group. */
-    queue(mutation: string): void {
+    /** Order later reads and toggles after a mutation the client queues, and tell the listeners. */
+    queue(mutation: string, predicted: Promise<unknown>): void {
+        // read and toggle only once the mutation's prediction joined the stacks, failed or not
+        this.#queued = Promise.all([this.#queued, predicted.catch(() => {})]);
+
+        // tell the listeners
         for (const listener of this.#listeners) {
             listener(mutation);
         }
@@ -163,16 +167,11 @@ export class UndoStack {
         return Promise.resolve();
     }
 
-    /** Read the client's latest entry in a state: the last done, or the first undone. */
+    /** Read the client's latest entry in a state once the mutations queued before are predicted. */
     async latest(state: "done" | "undone"): Promise<Select<typeof undoEntry> | undefined> {
-        const [entry] = await this.client.$database
-            .select()
-            .from(undoEntry)
-            .where(and(eq(undoEntry.scope, this.client.$scope), eq(undoEntry.state, state)))
-            .orderBy(state === "done" ? desc(undoEntry.sequence) : asc(undoEntry.sequence))
-            .limit(1);
+        await this.#queued;
 
-        return entry;
+        return await this.#entry(state);
     }
 
     /** Yield the party's history now and after each change, until aborted. */
@@ -371,11 +370,11 @@ export class UndoStack {
 
     /** Invert the client's latest group in a state as one new mutation. */
     #toggle(from: "done" | "undone", to: "done" | "undone"): Submission<boolean> {
-        // chain after the previous toggle
+        // chain after the previous toggle and every mutation queued before
         const mutationId = RequestId.create(this.client.$environment);
-        const predicted = this.#toggling.then(() => this.#invert(from, to, mutationId));
+        const predicted = this.#queued.then(() => this.#invert(from, to, mutationId));
         // go on toggling after a failed one, and answer its failure in the returned prediction
-        this.#toggling = predicted.catch(() => {});
+        this.#queued = predicted.catch(() => {});
         const answered = predicted.then(async (isApplied) => {
             if (isApplied) {
                 await this.client.$outcome(mutationId);
@@ -426,9 +425,21 @@ export class UndoStack {
         }
     }
 
+    /** Read the client's latest entry in a state: the last done, or the first undone. */
+    async #entry(state: "done" | "undone"): Promise<Select<typeof undoEntry> | undefined> {
+        const [entry] = await this.client.$database
+            .select()
+            .from(undoEntry)
+            .where(and(eq(undoEntry.scope, this.client.$scope), eq(undoEntry.state, state)))
+            .orderBy(state === "done" ? desc(undoEntry.sequence) : asc(undoEntry.sequence))
+            .limit(1);
+
+        return entry;
+    }
+
     /** Read the entries of the client's latest group in a state, in sequence order. */
     async #group(from: "done" | "undone"): Promise<Select<typeof undoEntry>[]> {
-        const latest = await this.latest(from);
+        const latest = await this.#entry(from);
         if (latest === undefined) {
             return [];
         }

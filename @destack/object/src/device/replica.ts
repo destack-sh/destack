@@ -929,10 +929,8 @@ export class DeviceReplica<
         isMainLine: boolean,
         id: string,
     ): Promise<{ readonly id: string; readonly result: Queued<Value> }> {
-        // tell the undo stack's listeners, then predict every call as a new mutation or composed into the latest one
-        this.$undoStack.queue(id);
-
-        return this.$prediction.predict<Queued<Value>>(
+        // predict every call as a new mutation or composed into the latest one
+        const added = this.$prediction.predict<Queued<Value>>(
             this.$database,
             id,
             this.$party,
@@ -1004,6 +1002,11 @@ export class DeviceReplica<
             },
             { isMainLine },
         );
+
+        // order the undo stack's reads after the prediction, and tell its listeners
+        this.$undoStack.queue(id, added);
+
+        return added;
     }
 
     /** Predict recorded calls and queue them as one mutation. */
