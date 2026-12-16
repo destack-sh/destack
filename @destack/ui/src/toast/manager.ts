@@ -1,4 +1,6 @@
+import type { DeclarationReference } from "@destack/package/declare";
 import { type Accessor, createSignal, type Setter, untrack } from "@destack/view";
+import type { FrameToast } from "@destack/view/frame";
 
 /** The kind of a toast, which picks its icon. */
 export type ToastType = "default" | "success" | "error" | "warning" | "info" | "loading";
@@ -121,6 +123,21 @@ export class ToastManager {
         );
 
         return promise;
+    }
+
+    /** Show a framed app's toast, its button running its action through the given run. */
+    receive(toast: FrameToast, run: (action: DeclarationReference) => void): string {
+        // turn its button into a click that runs the action
+        const { button, description } = toast;
+        const options: ToastOptions = {
+            id: toast.id,
+            ...(description === null ? {} : { description }),
+            ...(button === null
+                ? {}
+                : { action: { label: button.label, onClick: () => run(button.action) } }),
+        };
+
+        return this.#add(toast.title, toast.type, options);
     }
 
     /** Dismiss a toast, or every toast without an id, sliding each out and telling it. */

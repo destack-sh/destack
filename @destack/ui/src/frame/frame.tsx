@@ -56,7 +56,7 @@ import {
     toggleStart,
     useShell,
 } from "../shell/index.ts";
-import { Toaster } from "../toast/index.ts";
+import { Toaster, useToast } from "../toast/index.ts";
 
 /** The regions a page outside a shell frames its panels in, in the order it lays them out. */
 const REGIONS = ["start", "end"] as const satisfies readonly PanelRegion[];
@@ -265,6 +265,7 @@ function FrameWindow(properties: { readonly view: View }): JSX.Element {
     // make each panel's frame, answering it in the page
     const actions = useActions();
     const palette = usePalette();
+    const toaster = useToast();
     const link = useLink(properties.view);
     const panels = [...properties.view.panels, INSPECTOR];
     const frames = new Map(
@@ -292,6 +293,8 @@ function FrameWindow(properties: { readonly view: View }): JSX.Element {
                 },
                 actions: async () => await palette.actions(document.activeElement),
                 start: (reference) => palette.start(reference, document.activeElement),
+                toast: (toast, run) => void toaster.receive(toast, run),
+                dismiss: (id) => toaster.dismiss(id),
                 close: () => {
                     const folded = untrack(layout).folded.filter((each) => each !== panel.region);
                     void store({ ...untrack(layout), folded: [...folded, panel.region] });

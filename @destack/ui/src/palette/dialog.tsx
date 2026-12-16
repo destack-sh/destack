@@ -17,6 +17,7 @@ import { Frame, FrameElement } from "@destack/view/frame";
 import { type PaletteOpening, usePalette } from "@destack/view/palette";
 import { CommandDialogContent, commandFrame } from "../command/index.ts";
 import { Dialog } from "../dialog/index.ts";
+import { useToast } from "../toast/index.ts";
 
 /** Show the space's command palette over the page in a command dialog, opened by its action. */
 export function PaletteDialog(): JSX.Element {
@@ -52,6 +53,7 @@ function PaletteWindow(properties: {
     // address the palette view once, over where it opened and at the asked action
     const palette = usePalette();
     const actions = useActions();
+    const toaster = useToast();
     const environment = useEnvironment();
     const view = useView();
     const { focus, address } = untrack(() => ({
@@ -94,6 +96,8 @@ function PaletteWindow(properties: {
         prompt: async (question) => await actions.ask(question),
         actions: async () => await palette.actions(focus),
         start: (reference) => palette.start(reference, focus),
+        toast: (toast, run) => void toaster.receive(toast, run),
+        dismiss: (id) => toaster.dismiss(id),
         close: () => palette.close(),
     });
 

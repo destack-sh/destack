@@ -37,6 +37,7 @@ import {
     useActions,
     useLocale,
 } from "@destack/view";
+import { type FrameToast, useShell } from "@destack/view/frame";
 import { usePageVisibility } from "@destack/view/primitives/page-visibility";
 import { createResizeObserver } from "@destack/view/primitives/resize-observer";
 import { Timeout } from "@destack/view/primitives/timer";
@@ -387,8 +388,9 @@ export const Toaster = defineComponent({
         const locale = useLocale();
         const manager = new ToastManager();
 
-        // tell the person how a change ended, replacing the toast of its last result
+        // tell the person how a change ended, through the shell where it frames the page
         const actions = useActions();
+        const shell = useShell();
         const [offered, setOffered] = createSignal<
             { readonly key: string; readonly run: ActionRun } | undefined
         >(undefined, { ownedWrite: true });
@@ -396,23 +398,33 @@ export const Toaster = defineComponent({
             // tell a failure with the reason its error declares
             if (result.kind === "failed") {
                 const { reason } = result;
-                manager.error(locale().render(result.message("failure")), {
-                    id: result.key,
-                    ...(reason === undefined
-                        ? {}
-                        : { description: `${reason.charAt(0).toUpperCase()}${reason.slice(1)}` }),
-                });
+                const description =
+                    reason === undefined
+                        ? null
+                        : `${reason.charAt(0).toUpperCase()}${reason.slice(1)}`;
+                const title = locale().render(result.message("failure"));
+                show({ id: result.key, type: "error", title, description, button: null });
             }
             // tell a change that took its objects out of view, offering to undo it
             else if (result.isHidden) {
-                const label = locale().render(undo.title);
-                manager.show(locale().render(result.message("success")), {
-                    id: result.key,
-                    action: { label, onClick: () => actions.start(undo, null) },
-                });
+                const title = locale().render(result.message("success"));
+                const button = { label: locale().render(undo.title), action: undo.reference };
+                show({ id: result.key, type: "default", title, description: null, button });
                 setOffered({ key: result.key, run: result.run });
             }
         });
+
+        // show a toast here, or at the shell framing the page
+        function show(toast: FrameToast): void {
+            // forward it to the shell
+            if (shell !== null) {
+                shell.toast(toast);
+            }
+            // else run its button here
+            else {
+                manager.receive(toast, (action) => actions.start(actions.require(action), null));
+            }
+        }
 
         // close the offer once another change is the newest, which undo would take back instead
         createEffect(
@@ -424,7 +436,17 @@ export const Toaster = defineComponent({
                     : shown.key;
             },
             (stale) => {
-                if (stale !== undefined) {
+                // keep an offer that stays the newest
+                if (stale === undefined) {
+                    return;
+                }
+
+                // dismiss it at the shell framing the page
+                if (shell !== null) {
+                    shell.dismiss(stale);
+                }
+                // else dismiss it here
+                else {
                     manager.dismiss(stale);
                 }
             },
