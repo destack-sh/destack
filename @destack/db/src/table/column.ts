@@ -571,7 +571,7 @@ export function json<Value extends JsonValue>(
 
 /** Read a JSON column's stored value as the driver returns it: SQLite's text parsed. */
 function storedJson(value: unknown, dialect: Dialect, name: string): unknown {
-    // parse SQLite JSON text, skipping JSON.parse for empty arrays and objects
+    // parse SQLite JSON text
     if (dialect === "sqlite") {
         const raw = stored(value, "string", name);
         if (raw === "[]") {

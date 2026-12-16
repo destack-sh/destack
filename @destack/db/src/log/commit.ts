@@ -1431,7 +1431,7 @@ function isColumnChanged(
     left: ColumnValue | undefined,
     right: ColumnValue | undefined,
 ): boolean {
-    // skip encoding when both sides hold the same reference or scalar
+    // skip identical values
     if (left === right) {
         return false;
     }

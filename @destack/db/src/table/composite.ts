@@ -469,7 +469,7 @@ export class Composite<Value extends JsonObject = JsonObject, Columns extends st
         return JsonValue.object(value);
     }
 
-    /** Report whether a value is a plain object whose own fields are JSON scalars or null. */
+    /** Report whether a value is a flat JSON object. */
     static isFlatObject(value: unknown): value is JsonObject {
         // require a plain object
         if (typeof value !== "object" || value === null || Array.isArray(value)) {
@@ -480,7 +480,7 @@ export class Composite<Value extends JsonObject = JsonObject, Columns extends st
             return false;
         }
 
-        // require every own field to be a JSON scalar, null or undefined
+        // require scalar fields
         for (const key in value) {
             if (!Object.hasOwn(value, key)) {
                 continue;
