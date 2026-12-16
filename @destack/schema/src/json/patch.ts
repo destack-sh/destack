@@ -140,6 +140,11 @@ function unwrapped(definition: z.core.$ZodType): z.core.$ZodType {
 
 /** Report whether patches merge into a schema's values: objects, records, plain object unions. */
 function isMerged(definition: z.core.$ZodType): boolean {
+    // replace an atomic value whole
+    if (z.globalRegistry.get(definition)?.["atomic"] === true) {
+        return false;
+    }
+
     return (
         definition instanceof z.core.$ZodObject ||
         definition instanceof z.core.$ZodRecord ||

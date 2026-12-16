@@ -121,6 +121,23 @@ test("replace a discriminated union's value whole", () => {
     ).toEqual([true, false]);
 });
 
+test("replace an atomic object whole", () => {
+    // patch a cover whose file is atomic
+    const file = z.strictObject({ name: z.string(), size: z.number() }).meta({ atomic: true });
+    const patch = MergePatch.schema(
+        z.strictObject({ cover: z.strictObject({ file, focus: z.number() }) }),
+    );
+
+    // take a whole file beside a focus, and refuse a part of one
+    expect(
+        [
+            { cover: { file: { name: "a.png", size: 1 } } },
+            { cover: { focus: 0.5 } },
+            { cover: { file: { name: "a.png" } } },
+        ].map((each) => patch?.safeParse(each).success),
+    ).toEqual([true, true, false]);
+});
+
 test("diff a value into the patch that rebuilds it", () => {
     // turn a leaf into a split: drop its keys, take the shared kind's change, and leave the rest
     const before: JsonValue = { root: { kind: "leaf", id: "a", items: [1] }, active: "a" };
