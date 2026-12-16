@@ -777,25 +777,30 @@ export class Prediction {
     ): Promise<void> {
         let cursor = after;
         for (const [index, entry] of layers.entries()) {
-            // re-apply carried changes directly for partially reflected executed mutations without re-running JS
+            // re-apply carried changes through #record so before-images stay exact without re-running JS
             const remaining =
                 entry.kind === "mutation" ? carried?.get(entry.mutation.id) : undefined;
             if (entry.kind === "mutation" && remaining !== undefined) {
-                const set = new ChangeSet();
-                for (const change of remaining) {
-                    set.write(change);
-                }
-                await set.apply(transaction);
+                const recorded = await this.#record(transaction, async (nested) => {
+                    // write each carried row change into the nested transaction
+                    const set = new ChangeSet();
+                    for (const change of remaining) {
+                        set.write(change);
+                    }
+                    await set.apply(nested);
+
+                    return { calls: entry.mutation.calls, result: undefined };
+                });
                 const tables = [
                     ...new Set(remaining.map((change) => change.table[TABLE].sqlName)),
                 ].toSorted();
                 await transaction.insert(layer).values({
                     key: entry.mutation.id,
                     position: position + index,
-                    changes: this.#encode(remaining),
+                    changes: this.#encode(recorded.changes),
                     tables: JSON.stringify(tables),
                 });
-                cursor = undefined;
+                cursor = recorded.after;
                 continue;
             }
 
@@ -1215,12 +1220,12 @@ export class Prediction {
         }
     }
 
-    /** Record an executed mutation's home position, settling it once every replica reflects it. */
+    /** Record an executed mutation's home position, answering whether it is already reflected. */
     async acknowledge(
         transaction: DatabaseConnection,
         id: string,
         position: LogPosition,
-    ): Promise<void> {
+    ): Promise<boolean> {
         // record the position for a replica's later page to settle
         await transaction
             .update(mutation)
@@ -1239,7 +1244,7 @@ export class Prediction {
             .from(mutation)
             .where(eq(mutation.id, id));
         if (acknowledged === undefined) {
-            return;
+            return true;
         }
         const [activeLayer] = await transaction
             .select({ changes: layer.changes })
@@ -1271,6 +1276,8 @@ export class Prediction {
         if (isReflected) {
             await this.rebase(transaction, async () => {});
         }
+
+        return isReflected;
     }
 
     /** Record the home position of page-listed mutations, answering their ids grouped by origin. */
@@ -1354,7 +1361,7 @@ export class Prediction {
             if (replicas.length > 0 && late.length === 0) {
                 reflected.push({ id: row.id, tables: writtenTables });
             }
-            // keep only changes for tables whose replicas have not yet reached the position
+            // keep only changes for lagging tables when some other tables of this mutation are already reflected
             else if (prior !== undefined && prior.length > 0 && late.length > 0) {
                 const lateTables = new Set(late.flatMap((replica) => replica.tables));
                 const remaining = prior.filter((change) =>
