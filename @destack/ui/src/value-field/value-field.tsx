@@ -168,7 +168,7 @@ export interface ValueFieldProperties<Value> {
     /** Whether it takes no input. */
     readonly disabled?: boolean | undefined;
     /** Render the input of the value. */
-    readonly children: (input: InputProperties<Value>) => JSX.Element;
+    readonly children: (input: Omit<InputProperties<Value>, "onValuePreview">) => JSX.Element;
 }
 
 /** Render a value's field: its label, state and input. */

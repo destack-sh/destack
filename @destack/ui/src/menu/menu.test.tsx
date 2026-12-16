@@ -421,6 +421,30 @@ test("check and select menu items", () => {
     });
 });
 
+test("preview the highlighted radio item's value until the highlight leaves the group", () => {
+    // open a menu whose first item stands outside its radio group
+    const previews: (string | undefined)[] = [];
+    const [container] = drawMenu(() => (
+        <>
+            <MenuCheckboxItem checked={false}>Show archived</MenuCheckboxItem>
+            <MenuRadioGroup value="title" onValuePreview={(value) => previews.push(value)}>
+                <MenuRadioItem value="title">Title</MenuRadioItem>
+                <MenuRadioItem value="date">Date</MenuRadioItem>
+            </MenuRadioGroup>
+        </>
+    ));
+    open(container);
+
+    // walk through both radio items, then back out of the group
+    const walked = walk(["ArrowDown", "ArrowDown", "ArrowDown"]);
+
+    // preview each radio item as it is highlighted, and none once the highlight leaves
+    expect({ walked, previews }).toEqual({
+        walked: ["Title", "Date", "Show archived"],
+        previews: ["title", "date", undefined],
+    });
+});
+
 test("run caller clicks on checkboxes", () => {
     const calls: string[] = [];
     const [container] = drawMenu(() => (

@@ -20,7 +20,9 @@ import {
     untrack,
     useLocale,
     useSetting,
+    onCleanup,
 } from "@destack/view";
+import { useSettingPreview } from "@destack/view/setting";
 import { SettingTargetMenu } from "../setting-target/index.ts";
 import type { Setting, SettingPlacement } from "@destack/setting";
 
@@ -251,6 +253,10 @@ export function SettingControl(properties: {
     const setting = untrack(() => properties.setting);
     const [value, set] = properties.state;
 
+    // preview a value the person points at, until they leave or the control goes
+    const preview = useSettingPreview();
+    onCleanup(() => preview.show(setting, undefined));
+
     return (
         <ValueInput
             mixed={false}
@@ -258,6 +264,7 @@ export function SettingControl(properties: {
             choices={setting.choices(locale())}
             value={schema.json().parse(value())}
             onValueChange={(next) => void set(next)}
+            onValuePreview={(next) => preview.show(setting, next)}
             aria-label={locale().render(setting.definition.title)}
             disabled={false}
             required
