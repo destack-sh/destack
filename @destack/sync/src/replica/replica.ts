@@ -443,16 +443,52 @@ export class Replica {
             return;
         }
 
-        // replace a recorded replica's rows by a row per table and living scope
+        // collect stored living scopes no longer desired
         const key = { name: this.name, scope: this.scope };
-        const rows = Object.entries(living).flatMap(([table, scopes]) =>
-            scopes.map((scope) => ({ ...key, table, living: scope })),
-        );
-        if (Object.keys(stored).length > 0) {
-            await transaction.delete(replicaScope).where(this.#match(replicaScope));
+        const removed: { readonly table: string; readonly living: string }[] = [];
+        for (const [table, scopes] of Object.entries(stored)) {
+            const desired = new Set(living[table] ?? []);
+            for (const scope of scopes) {
+                if (!desired.has(scope)) {
+                    removed.push({ table, living: scope });
+                }
+            }
         }
-        if (rows.length > 0) {
-            await transaction.insert(replicaScope).values(rows).onConflictDoNothing();
+
+        // collect desired living scopes not yet stored
+        const added: {
+            readonly name: string;
+            readonly scope: string;
+            readonly table: string;
+            readonly living: string;
+        }[] = [];
+        for (const [table, scopes] of Object.entries(living)) {
+            const existing = new Set(stored[table] ?? []);
+            for (const scope of scopes) {
+                if (!existing.has(scope)) {
+                    added.push({ ...key, table, living: scope });
+                }
+            }
+        }
+
+        // delete removed rows and insert added rows
+        const [firstRemoved, ...otherRemoved] = removed.map((entry) =>
+            and(eq(replicaScope.table, entry.table), eq(replicaScope.living, entry.living)),
+        );
+        if (firstRemoved !== undefined) {
+            await transaction
+                .delete(replicaScope)
+                .where(
+                    and(
+                        this.#match(replicaScope),
+                        otherRemoved.length === 0
+                            ? firstRemoved
+                            : or(firstRemoved, ...otherRemoved),
+                    ),
+                );
+        }
+        if (added.length > 0) {
+            await transaction.insert(replicaScope).values(added).onConflictDoNothing();
         }
     }
 
@@ -1166,19 +1202,8 @@ export class Replica {
                         ? []
                         : (await options.prediction.inspect(database)).pending;
                 const resumed: Resumption = pending.length === 0 ? from : { ...from, pending };
-                const known = new Set(pending);
                 const pages = source(resumed, streaming, subscription);
-                const { settle } = options;
-                const boundSettle =
-                    settle === undefined ? undefined : () => settle(known, streaming);
-                const opened: ApplyOptions<Subscription> =
-                    subscription === undefined
-                        ? boundSettle === undefined
-                            ? options
-                            : { ...options, settle: boundSettle }
-                        : boundSettle === undefined
-                          ? { ...options, subscription }
-                          : { ...options, subscription, settle: boundSettle };
+                const opened = subscription === undefined ? options : { ...options, subscription };
                 silence();
                 try {
                     for await (const page of this.apply(database, pages, opened)) {
@@ -1373,11 +1398,6 @@ export class Replica {
         record: ReplicaRecord | undefined,
         options: ApplyOptions,
     ): Promise<{ readonly position: ReplicaPosition; readonly record: ReplicaRecord }> {
-        // wait for pushes started after the stream opened before rebasing a snapshot
-        if (run.isSnapshot && options.settle !== undefined) {
-            await options.settle(new Set(), new AbortController().signal);
-        }
-
         // apply after the database's earlier serialized work
         const completed = await database.state.serialize(() =>
             database.transaction(
@@ -2645,8 +2665,6 @@ export type ApplyOptions<Followed extends SubscriptionRecord = SubscriptionRecor
         readonly confirmed?: (origins: ReadonlyMap<string, readonly string[]>) => void;
         /** Open the machine-bound values a fenced source sealed to this replica. */
         readonly open?: (table: Table, row: Row) => Promise<Row>;
-        /** Wait for pushes started after the stream opened before applying a snapshot. */
-        readonly settle?: (known: ReadonlySet<string>, signal: AbortSignal) => Promise<void>;
     };
 
 /** The inspection of a replica. */
