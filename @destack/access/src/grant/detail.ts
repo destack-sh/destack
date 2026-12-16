@@ -4,7 +4,7 @@ import { canonicalize, Instant, schema } from "@destack/schema";
 import { AccessName } from "@destack/sync";
 import { AuthenticationAssurance } from "../context/elevation.ts";
 import { WILDCARD } from "../declare/grant.ts";
-import { PERMISSION_MODES } from "../declare/permission.ts";
+import { DESCRIBE, PERMISSION_MODES } from "../declare/permission.ts";
 import type { GrantPermission } from "./permission.ts";
 
 /** What narrows the actions of a detail. */
@@ -43,6 +43,16 @@ const authorizationDetail = schema.union([
             actions: schema.tuple([schema.literal(WILDCARD)]),
         })
         .strict(),
+    narrowing
+        .extend({
+            /** Every package. */
+            type: schema.literal(WILDCARD),
+            /** The actions on every type. */
+            actions: schema
+                .array(schema.tuple([schema.literal(WILDCARD), schema.literal(DESCRIBE)]))
+                .min(1),
+        })
+        .strict(),
 ]);
 /** A token's grant permissions of one package that share what narrows them (RFC 9396 2). */
 export type AuthorizationDetail = schema.Infer<typeof authorizationDetail>;
@@ -66,6 +76,18 @@ export const AuthorizationDetail = Object.assign(authorizationDetail, {
             if (permission === WILDCARD) {
                 const key = canonicalize({ ...narrowed, type: WILDCARD });
                 details.set(key, { ...narrowed, type: WILDCARD, actions: [WILDCARD] });
+            }
+            // add DESCRIBE to the every-type detail with the same narrowing
+            else if (permission === DESCRIBE) {
+                const key = canonicalize({ ...narrowed, type: WILDCARD, every: true });
+                const known = details.get(key);
+                const actions: [typeof WILDCARD, typeof DESCRIBE][] =
+                    known === undefined || !isEvery(known) ? [] : known.actions;
+                details.set(key, {
+                    ...narrowed,
+                    type: WILDCARD,
+                    actions: [...actions, [WILDCARD, DESCRIBE]],
+                });
             }
             // add the permission to its package's detail of the same narrowing
             else {
@@ -99,13 +121,24 @@ export const AuthorizationDetail = Object.assign(authorizationDetail, {
             ...(identifier === undefined ? {} : { objectId: identifier }),
         };
 
-        // give every permission under the wildcard, else each of the package's
-        return isWildcard(detail)
-            ? [{ ...narrowed, permission: WILDCARD }]
-            : detail.actions.map(([type, name]): GrantPermission => ({
-                  ...narrowed,
-                  permission: { packageId: detail.type, type, name },
-              }));
+        // give every permission under the wildcard
+        if (isWildcard(detail)) {
+            return [{ ...narrowed, permission: WILDCARD }];
+        }
+        // give each action on every type
+        else if (isEvery(detail)) {
+            return detail.actions.map(([, name]): GrantPermission => ({
+                ...narrowed,
+                permission: name,
+            }));
+        }
+        // give each of the package's permissions
+        else {
+            return detail.actions.map(([type, name]): GrantPermission => ({
+                ...narrowed,
+                permission: { packageId: detail.type, type, name },
+            }));
+        }
     },
 });
 
@@ -113,5 +146,15 @@ export const AuthorizationDetail = Object.assign(authorizationDetail, {
 function isWildcard(
     detail: AuthorizationDetail,
 ): detail is Extract<AuthorizationDetail, { readonly actions: [typeof WILDCARD] }> {
-    return detail.type === WILDCARD;
+    return detail.actions[0] === WILDCARD;
+}
+
+/** Report whether a detail gives actions on every type. */
+function isEvery(
+    detail: AuthorizationDetail,
+): detail is Extract<
+    AuthorizationDetail,
+    { readonly actions: [typeof WILDCARD, typeof DESCRIBE][] }
+> {
+    return detail.type === WILDCARD && detail.actions[0] !== WILDCARD;
 }

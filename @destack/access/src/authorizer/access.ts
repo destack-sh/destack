@@ -9,7 +9,7 @@ import {
 } from "@destack/db";
 import type { Snapshot } from "@destack/db/database";
 import { AccessError } from "../error/index.ts";
-import { PermissionReference } from "../declare/permission.ts";
+import { DESCRIBE, PermissionReference } from "../declare/permission.ts";
 import type { SubjectType } from "../declare/subject.ts";
 import { CONTAINED } from "../declare/expression.ts";
 import { WILDCARD } from "../declare/grant.ts";
@@ -740,8 +740,8 @@ export class Access {
             if (entry.scope === undefined) {
                 return true;
             }
-            // give a wildcard in one of the access's scopes
-            else if (entry.permission === WILDCARD) {
+            // give the wildcard or DESCRIBE in one of the access's scopes
+            else if (entry.permission === WILDCARD || entry.permission === DESCRIBE) {
                 return this.scopes.some((scope) => scope.id === entry.scope);
             }
             // give a permission in a scope along its type's path

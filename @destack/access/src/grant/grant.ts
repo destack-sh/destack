@@ -7,6 +7,7 @@ import type { Snapshot } from "@destack/db/database";
 import { Identifier, Instant, nth, schema } from "@destack/schema";
 import { ObjectReference, Subject } from "@destack/sync";
 import { AccessError } from "../error/index.ts";
+import { DESCRIBE } from "../declare/permission.ts";
 import { GrantPermission } from "./permission.ts";
 import { AccessSchema } from "../authorizer/schema.ts";
 import { accessGrant, DELEGATIONS } from "./table.ts";
@@ -300,10 +301,23 @@ async function write(
         );
     }
 
-    // refuse an undeclared attribute
+    // validate each condition
     for (const { permission, where } of input.permissions) {
         if (permission !== WILDCARD && where !== undefined) {
-            AccessSchema.validateGrant(where, authorization.authorizer.schema.policy(permission));
+            // refuse a condition on DESCRIBE
+            if (permission === DESCRIBE) {
+                throw AccessError.of(
+                    "PERMISSION_INVALID",
+                    `permission '${DESCRIBE}' is invalid: it takes no condition`,
+                );
+            }
+            // validate a condition against its type's policy
+            else {
+                AccessSchema.validateGrant(
+                    where,
+                    authorization.authorizer.schema.policy(permission),
+                );
+            }
         }
     }
 
