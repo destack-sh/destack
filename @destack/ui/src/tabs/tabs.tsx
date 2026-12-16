@@ -281,11 +281,10 @@ const styles = style.create({
         display: "inline-grid",
         placeItems: "center",
     },
-    // show the cross under the pointer or the focus, and in the selected tab
+    // show the cross under the pointer or the focus
     cross: {
         opacity: {
             default: 0,
-            [style.when.ancestor(":is([data-active])", itemMarker)]: 1,
             [style.when.ancestor(":has(:focus-visible)", itemMarker)]: 1,
             [style.when.ancestor(":hover", itemMarker)]: { default: null, [media.hover]: 1 },
         },
