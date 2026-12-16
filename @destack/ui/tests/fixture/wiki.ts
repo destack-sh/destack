@@ -12,7 +12,7 @@ import {
     term,
 } from "@destack/object";
 import { schema } from "@destack/schema";
-import { defineView } from "@destack/view/declare";
+import { defineScreen, defineView } from "@destack/view/declare";
 
 /** A note of a space, which can be a term of the space's dictionary. */
 export const note = defineObject(
@@ -44,12 +44,13 @@ export const note = defineObject(
     }),
 );
 
-/** A wiki of notes and their terms, whose scenarios render one part at a time. */
+/** A wiki of notes and their terms, whose scenarios render one part at a time or its terms. */
 export const wiki = defineView({
     name: "wiki",
     title: t.context("title")`Wiki`,
     objects: [note, term, template, objectView, property],
-    component: async () => ({ default: () => null }),
+    component: () => import("./root.tsx"),
+    screens: [defineScreen("/terms", { collection: term, component: () => import("./terms.tsx") })],
 });
 
 /** Write two notes, the first a term with an alias. */
