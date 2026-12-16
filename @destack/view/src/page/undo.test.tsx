@@ -121,6 +121,30 @@ test("undo and redo across stacks", async () => {
     await expect.poll(can).toEqual({ undo: true, redo: true });
 });
 
+test("allow undo once a change queues", async () => {
+    // open a client with a card and nothing to undo
+    const { simulation, tab } = testWorld();
+    const client = await openClient(tab);
+    const stopping = new AbortController();
+    onTestFinished(() => stopping.abort());
+    const { id } = await client.card.create({ title: "a" }).predicted;
+    await simulation.jump(tab.clock.now() + 1000);
+    const undo = new PageUndo([client.$undoStack]);
+    undo.listen(stopping.signal);
+    await client.$undoStack.close();
+
+    // retitle the card as an editor calls, and undo it before its prediction
+    const updated = client.$call(card, "update", { id, title: "a1" });
+    await Promise.resolve();
+    const isEnabled = undo.canUndo();
+    const undone = await undo.undo();
+    await updated.predicted;
+    const titles = await client.$database.select({ title: card.table.title }).from(card.table);
+
+    // undo takes back the retitle
+    expect([isEnabled, undone, titles]).toEqual([true, null, [{ title: "a" }]]);
+});
+
 /** Rename a card, as a person does from a button. */
 const rename = defineAction({ name: "rename", title: t`Rename` });
 
