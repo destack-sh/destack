@@ -1391,17 +1391,17 @@ test("queue and rebase offline writes", async () => {
     expect(device.errors).toEqual([]);
 });
 
-test("count the queries the replica pulls", async () => {
+test("report whether the replica pulls a query", async () => {
     const { openDevice, simulation } = await serveNotes();
     const device = await openDevice(users.alice, []);
-    const pending = () => device.client.$sync.value.pull.pending;
+    const pending = () => device.client.$sync.value.pull.isPending;
 
     // pend a query while offline, then until the replica has it whole
     const notebooks = device.client.notebook.findMany({}).subscribe();
     const offline = pending();
     device.online();
     await notebooks.ready;
-    await expect.poll(pending).toBe(0);
+    await expect.poll(pending).toBe(false);
 
     // pend a query closed before the replica has it, until its time to live passes
     await device.offline();
@@ -1410,9 +1410,9 @@ test("count the queries the replica pulls", async () => {
     await notes.close();
     const kept = pending();
     await simulation.sleep(Duration.milliseconds(QUERY_TTL));
-    await expect.poll(pending).toBe(0);
+    await expect.poll(pending).toBe(false);
     await notebooks.close();
-    expect([offline, open, kept]).toEqual([1, 1, 1]);
+    expect([offline, open, kept]).toEqual([true, true, true]);
 });
 
 test("read a narrower query offline through the followed query that contains it", async () => {

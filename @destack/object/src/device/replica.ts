@@ -2092,23 +2092,25 @@ export class DeviceReplica<
                 waiting: [...this.#outbox.waiting.value],
                 refusals: [...this.#outbox.refusals.value],
             },
-            pull: { pending: this.#pending.size },
+            pull: { isPending: this.#pending.size > 0 },
         };
     }
 
     /** Count a followed query as pending until the store has it whole or it closes. */
     #pend(ready: Promise<void>, signal: AbortSignal): void {
-        // add it, publishing the sync
+        // add it, publishing the sync as the first pends
         const settled = Promise.race([ready.catch(() => {}), waitAborted(signal)]);
         this.#pending.add(settled);
-        this.$sync.set(this.#readSync());
+        if (this.#pending.size === 1) {
+            this.$sync.set(this.#readSync());
+        }
 
-        // remove it once settled or closed, publishing the sync while the store's client is open
+        // remove it once settled or closed, publishing the sync as the last settles while the store's client is open
         const owner = this.#base ?? this;
         settled
             .then(() => {
                 this.#pending.delete(settled);
-                if (!owner.#closing.signal.aborted) {
+                if (this.#pending.size === 0 && !owner.#closing.signal.aborted) {
                     this.$sync.set(this.#readSync());
                 }
             })

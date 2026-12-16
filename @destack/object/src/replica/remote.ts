@@ -131,8 +131,8 @@ const objectSync = schema.object({
     }),
     /** The queries the node pulls from their homes. */
     pull: schema.object({
-        /** How many followed queries the node does not yet have whole. */
-        pending: schema.number().int().nonnegative(),
+        /** Whether the node does not yet have a followed query whole. */
+        isPending: schema.boolean(),
     }),
 });
 /** A node's sync: its connection, the changes it pushes and the queries it pulls. */
@@ -144,7 +144,7 @@ export const ObjectSync = Object.assign(objectSync, {
     connecting: {
         connection: CONNECTING,
         push: { waiting: [], refusals: [] },
-        pull: { pending: 0 },
+        pull: { isPending: false },
     } satisfies ObjectSync,
 });
 
