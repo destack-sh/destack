@@ -10,6 +10,7 @@ import { users, userContext } from "../../tests/fixture/user.ts";
 import { expect, onTestFinished, refusal, test } from "@destack/test";
 import { principal, relation, union } from "@destack/access";
 import { defineDatabase, eq } from "@destack/db";
+import { connectWasmSqlite, WasmClient } from "@destack/db/browser";
 import type { DatabaseConnection } from "@destack/db/database";
 import { TestDatabase } from "@destack/db/test";
 import { PackageVersion } from "@destack/package";
@@ -125,19 +126,39 @@ async function serveDocuments(world: Environment) {
 }
 
 /** Open a user's client of the space on a new local database, following every document. */
-async function openClient(world: Environment, name: Identifier<"user">, remote: ObjectConnection) {
+async function openClient(
+    world: Environment,
+    name: Identifier<"user">,
+    remote: ObjectConnection,
+    options: { readonly log?: "persistent" | "session" } = {},
+) {
     // create the local database and follow the documents
     const tables = DeviceReplica.tables({ document });
-    const storage = await TestDatabase.create(tables, {
-        environment: world,
-        dialect: "sqlite",
-        storage: "file",
-    });
-    onTestFinished(() => storage.close());
-    await DeviceReplica.migrate(storage.database, spaceId, { document });
+    let database: DatabaseConnection;
+    // open a session-logged WASM SQLite database as browser workers do
+    if (options.log === "session") {
+        const opened = connectWasmSqlite(await WasmClient.memory(world), tables, {
+            name: `session-${name}`,
+            log: "session",
+            environment: world,
+        });
+        onTestFinished(() => opened.close());
+        database = opened;
+    }
+    // open a file-backed SQLite database
+    else {
+        const storage = await TestDatabase.create(tables, {
+            environment: world,
+            dialect: "sqlite",
+            storage: "file",
+        });
+        onTestFinished(() => storage.close());
+        database = storage.database;
+    }
+    await DeviceReplica.migrate(database, spaceId, { document });
     const client = await DeviceReplica.open({
         environment: world,
-        database: storage.database,
+        database,
         objects: { document },
         scope: spaceId,
         caller: principal.user.reference("universe", name),
@@ -552,6 +573,42 @@ test("type twice into an empty body before the first edit settles", async () => 
     await Promise.all([first, second]);
 
     // converge on both words, failing nowhere
+    await expect.poll(() => body(alice.live)).toEqual(["hello world"]);
+    expect({ text: text.rope.read().text(), errors: alice.errors }).toEqual({
+        text: "hello world",
+        errors: [],
+    });
+});
+
+test("type twice into an empty body and watch live queries on a session-logged replica", async () => {
+    // run in a world of its own with a session-logged WASM replica
+    const world = testSimulation().environment("test");
+    const { connection } = await serveDocuments(world);
+    const alice = await openClient(world, users.alice, connection(users.alice), {
+        log: "session",
+    });
+
+    // watch live document updates through the session log on create
+    const created = alice.client.document.create({ title: "Plan" });
+    const { id } = await created.predicted;
+    await expect
+        .poll(async () => (await alice.live.read()).map((row) => row.title))
+        .toEqual(["Plan"]);
+    await created;
+
+    // type twice into the empty body before the first edit settles
+    const text = alice.client.$text(document, id, "body");
+    onTestFinished(() => text.close());
+    await text.ready;
+    const first = text.edit((transaction) =>
+        transaction.change({ from: 0, to: 0, insert: "hello" }),
+    );
+    const second = text.edit((transaction) =>
+        transaction.change({ from: 5, to: 5, insert: " world" }),
+    );
+    await Promise.all([first, second]);
+
+    // converge on both words with live query updates and no failures
     await expect.poll(() => body(alice.live)).toEqual(["hello world"]);
     expect({ text: text.rope.read().text(), errors: alice.errors }).toEqual({
         text: "hello world",
