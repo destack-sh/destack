@@ -1,7 +1,8 @@
 import { canonicalize, type JsonValue, nth, present } from "@destack/schema";
 import type { TextAnchor } from "./anchor.ts";
 import { NODE_CHARACTER, type TextElement, type TextRun, TextNode } from "./element.ts";
-import { type TextEdit, TextChange } from "./edit.ts";
+import { isPairHalf, type TextEdit, TextChange } from "./edit.ts";
+import { ObjectError } from "../error/error.ts";
 import { TextBlock, type TextLine } from "./block.ts";
 import type { TextMark, TextSpan } from "./mark.ts";
 import type { TextMarkType, TextSchema } from "./schema.ts";
@@ -637,6 +638,84 @@ export class TextSequence {
         };
 
         return [...deleted, inserted];
+    }
+
+    /** Build the edits that turn the visible text into spans, writing new elements into one run. */
+    replace(spans: readonly TextSpan[], schema: TextSchema, run: string): TextEdit[] {
+        // keep the elements both texts start and end with
+        const current = elementsOf(this.spans(schema));
+        const target = elementsOf(spans);
+        const shortest = Math.min(current.length, target.length);
+        let prefix = 0;
+        while (prefix < shortest && isSameElement(current[prefix], target[prefix])) {
+            prefix += 1;
+        }
+        let suffix = 0;
+        while (
+            suffix < shortest - prefix &&
+            isSameElement(current[current.length - 1 - suffix], target[target.length - 1 - suffix])
+        ) {
+            suffix += 1;
+        }
+
+        // keep each surrogate pair whole inside the change
+        if (prefix > 0 && isPairHalf(current[prefix - 1]?.value, "high")) {
+            prefix -= 1;
+        }
+        if (suffix > 0 && isPairHalf(current[current.length - suffix]?.value, "low")) {
+            suffix -= 1;
+        }
+
+        // delete the current middle, and insert the target's stretches in order into the run
+        const [first = "", ...rest] = insertsOf(target.slice(prefix, target.length - suffix));
+        const content = this.change(
+            { from: prefix, to: current.length - suffix, insert: first },
+            { run, offset: 0 },
+        );
+        let start = TextChange.inserted({ insert: first });
+        for (const insert of rest) {
+            content.push({ insert, run, start, after: { run, offset: start - 1 } });
+            start += TextChange.inserted({ insert });
+        }
+
+        // mark each stretch whose marks differ from the target's, null clearing a type
+        const next = content.reduce((text: TextSequence, edit) => text.apply(edit), this);
+        const now = elementsOf(next.spans(schema));
+        const types = new Set([...now, ...target].flatMap((element) => Object.keys(element.marks)));
+        const marks: TextEdit[] = [];
+        for (const type of types) {
+            // refuse a mark type the schema does not allow
+            const declared = schema.marks.get(type);
+            if (declared === undefined) {
+                throw ObjectError.of(
+                    "TEXT_EDIT_INVALID",
+                    `mark ${type} is invalid: disallowed in the field`,
+                );
+            }
+
+            // close a stretch where the difference ends or its value changes, and open one at a difference
+            let opened: { readonly from: number; readonly value: JsonValue } | undefined;
+            for (let index = 0; index <= target.length; index++) {
+                const wanted = target[index]?.marks[type] ?? null;
+                const had = now[index]?.marks[type] ?? null;
+                const isDifferent =
+                    index < target.length && canonicalize(wanted) !== canonicalize(had);
+                if (
+                    opened !== undefined &&
+                    (!isDifferent || canonicalize(wanted) !== canonicalize(opened.value))
+                ) {
+                    const range = next.range(opened.from, index, declared);
+                    const id = `${run}.${marks.length + 1}`;
+                    marks.push({ mark: { id, type, value: opened.value, ...range, order: null } });
+                    opened = undefined;
+                }
+                if (isDifferent && opened === undefined) {
+                    opened = { from: index, value: wanted };
+                }
+            }
+        }
+
+        return [...content, ...marks];
     }
 
     /** Decide whether an insertion names elements its run already has here. */
@@ -1558,4 +1637,46 @@ export class TextSequence {
 /** Report no anchor past a whole text. */
 function isNever(): boolean {
     return false;
+}
+
+/** A visible element of spans: one character or one node, with the marks over it. */
+interface SpanElement {
+    /** The character or the node. */
+    readonly value: string | TextNode;
+    /** The values of the marks over it, by type. */
+    readonly marks: Readonly<Record<string, JsonValue>>;
+}
+
+/** Split spans into their visible elements, in order. */
+function elementsOf(spans: readonly TextSpan[]): SpanElement[] {
+    return spans.flatMap((span): SpanElement[] =>
+        "text" in span
+            ? span.text.split("").map((value) => ({ value, marks: span.marks ?? {} }))
+            : [{ value: span.node, marks: {} }],
+    );
+}
+
+/** Tell whether two elements are the same character or node, whatever their marks. */
+function isSameElement(left: SpanElement | undefined, right: SpanElement | undefined): boolean {
+    return (
+        left !== undefined &&
+        right !== undefined &&
+        canonicalize(left.value) === canonicalize(right.value)
+    );
+}
+
+/** Join elements into what an insertion writes: each stretch of characters, and each node. */
+function insertsOf(elements: readonly SpanElement[]): (string | TextNode)[] {
+    const inserts: (string | TextNode)[] = [];
+    for (const { value } of elements) {
+        const last = inserts.at(-1);
+        // extend a stretch of characters, else start a stretch or write a node
+        if (typeof value === "string" && typeof last === "string") {
+            inserts[inserts.length - 1] = last + value;
+        } else {
+            inserts.push(value);
+        }
+    }
+
+    return inserts;
 }
