@@ -43,6 +43,11 @@ export const ObjectPolicy = {
         // collect the declared permissions, the traits' policies and the permissions they derive
         const permissions = ObjectPermissions.expressions(definition.permissions ?? []);
         const names = Object.keys(permissions);
+
+        // reserve DESCRIBE
+        ObjectPolicy.reserve(type, definition, permissions);
+
+        // build the traits' policies
         const object = ObjectPolicy.traitObject(type, (definition.represents?.package ?? owner).id);
         const policies = type.traits.flatMap(({ trait, options }) =>
             trait.policy === undefined ? [] : [trait.policy(options, object, names)],
@@ -68,6 +73,58 @@ export const ObjectPolicy = {
         });
 
         return { permissions: Object.keys(policy.definition.permissions), policy };
+    },
+
+    /** Refuse DESCRIBE in declared permissions, derivations and methods. */
+    reserve(
+        type: ObjectType,
+        definition: ObjectDefinition,
+        permissions: Readonly<Record<string, AccessExpression>>,
+    ): void {
+        // refuse DESCRIBE as a declared permission
+        const { DESCRIBE } = access;
+        if (Object.hasOwn(permissions, DESCRIBE)) {
+            throw new TypeError(
+                `object '${definition.name}' cannot declare permission '${DESCRIBE}': only reading derives it`,
+            );
+        }
+
+        // refuse a permission that derives from DESCRIBE
+        const deriving = Object.entries(permissions).find(([, expression]) =>
+            ObjectPolicy.derives(expression, DESCRIBE),
+        );
+        if (deriving !== undefined) {
+            throw new TypeError(
+                `permission '${definition.name}.${deriving[0]}' cannot derive from '${DESCRIBE}': it gives nothing beyond it`,
+            );
+        }
+
+        // refuse a method bound to DESCRIBE
+        const binding = Object.entries(type.methods).find(
+            ([, method]) => method.permission === DESCRIBE,
+        );
+        if (binding !== undefined) {
+            throw new TypeError(
+                `method '${definition.name}.${binding[0]}' cannot take permission '${DESCRIBE}': it binds no method`,
+            );
+        }
+    },
+
+    /** Report whether an expression derives from a permission, here or through a relation. */
+    derives(expression: AccessExpression, name: string): boolean {
+        // derive from the permission itself, else from an operand
+        if (expression.kind === "permission" || expression.kind === "through") {
+            const source =
+                expression.kind === "permission" ? expression.name : expression.permission;
+
+            return source === name;
+        } else if (expression.kind === "union" || expression.kind === "intersection") {
+            return expression.expressions.some((each) => ObjectPolicy.derives(each, name));
+        } else if (expression.kind === "exclusion") {
+            return ObjectPolicy.derives(expression.include, name);
+        } else {
+            return false;
+        }
     },
 
     /** Map a type's rows for access: its table, relations and attributes. */
