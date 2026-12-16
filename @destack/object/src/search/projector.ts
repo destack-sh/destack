@@ -1,5 +1,5 @@
-import { type RecordImage, type Row, TABLE, Table } from "@destack/db";
-import type { DatabaseConnection, LogCursor, RowChange } from "@destack/db/database";
+import { type ChangePage, inArray, type RecordImage, type Row, TABLE, Table } from "@destack/db";
+import type { DatabaseConnection, LogCursor } from "@destack/db/database";
 import type { Clock } from "@destack/environment";
 import { JsonValue } from "@destack/schema";
 import type { ObjectType } from "../object/object.ts";
@@ -29,6 +29,8 @@ interface SearchTarget {
     readonly scope: string;
     /** The object's identifier. */
     readonly id: string;
+    /** Latest row image from the log page, null for delete, or absent to load. */
+    readonly row?: Row | null;
 }
 
 /** Projects presentable and searchable objects from the commit log into `search_document`. */
@@ -181,13 +183,25 @@ export class SearchProjector {
             throw signal.reason;
         }
 
-        // project each batch of new log pages
+        // project each batch of new log pages directly without re-reading the log
         for await (const page of this.#database.log.follow(
             { after: this.#sequence, tables: this.#watched, limit: BATCH_LIMIT },
             signal,
         )) {
-            if (page.sequence > this.#sequence) {
+            if (page.sequence <= this.#sequence) {
+                continue;
+            }
+            // drain pending declarations first if any, otherwise apply the page directly
+            if (this.#isPending || this.#inflight !== undefined) {
                 await this.catchUp();
+            } else {
+                const pass = this.#projectPage(page).finally(() => {
+                    if (this.#inflight === pass) {
+                        this.#inflight = undefined;
+                    }
+                });
+                this.#inflight = pass;
+                await pass;
             }
         }
     }
@@ -205,16 +219,16 @@ export class SearchProjector {
             });
             after = rows.length < BATCH_LIMIT ? undefined : rows.at(-1);
 
-            // materialize and commit the page's documents
+            // materialize and commit the page's changed documents
             const targets = new Map<string, SearchTarget>();
             for (const row of rows) {
-                this.#collect(object.table[TABLE].sqlName, row, targets);
+                this.#collect(object.table[TABLE].sqlName, "update", row, targets);
             }
-            const changes = await this.#materialize([...targets.values()]);
-            if (changes.length > 0) {
-                await this.#database.commit(async (transaction) => {
-                    await transaction.write(...changes);
-                });
+            const { upserts, deleted } = await this.#materialize([...targets.values()], true);
+            if (upserts.length > 0 || deleted.length > 0) {
+                await this.#database.transaction((transaction) =>
+                    SearchProjector.#write(transaction, upserts, deleted),
+                );
             }
         } while (after !== undefined);
     }
@@ -232,15 +246,11 @@ export class SearchProjector {
             isLast = documents.length < BATCH_LIMIT;
 
             // delete the page
-            const changes: RowChange[] = documents.map((before) => ({
-                table: searchDocumentTable,
-                before,
-                after: null,
-            }));
-            if (changes.length > 0) {
-                await this.#database.commit(async (transaction) => {
-                    await transaction.write(...changes);
-                });
+            const deleted = documents.map((document) => document.id);
+            if (deleted.length > 0) {
+                await this.#database.transaction((transaction) =>
+                    SearchProjector.#write(transaction, [], deleted),
+                );
             }
         }
     }
@@ -281,34 +291,14 @@ export class SearchProjector {
                 tables: this.#watched,
                 limit: BATCH_LIMIT,
             });
-            const targets = new Map<string, SearchTarget>();
-            for (const change of page.changes) {
-                const row = change.operation === "delete" ? change.before : change.after;
-                this.#collect(change.table[TABLE].sqlName, row, targets);
-            }
             const nextCursor =
                 page.sequence <= cursor
                     ? head.sequence
                     : page.isLast
                       ? Math.max(page.sequence, head.sequence)
                       : page.sequence;
-
-            // materialize and commit this bounded batch, then advance the durable checkpoint
-            if (targets.size > 0) {
-                const changes = await this.#materialize([...targets.values()]);
-                if (changes.length > 0) {
-                    await this.#database.commit(async (transaction) => {
-                        await transaction.write(...changes);
-                    });
-                }
-            }
+            await this.#projectPage(page, nextCursor);
             cursor = nextCursor;
-            this.#sequence = cursor;
-            await this.#database.log.advance(
-                this.#cursor,
-                cursor,
-                this.#clock.now() + CHECKPOINT_RETENTION_MILLISECONDS,
-            );
             if (page.isLast || page.sequence <= cursor - page.changes.length) {
                 if (cursor >= head.sequence) {
                     break;
@@ -317,9 +307,56 @@ export class SearchProjector {
         }
     }
 
+    /** Project one log page into `search_document` and advance its checkpoint in one pass. */
+    async #projectPage(page: ChangePage, through = page.sequence): Promise<void> {
+        // collect the touched objects, retaining each object row image from the page
+        const targets = new Map<string, SearchTarget>();
+        for (const change of page.changes) {
+            const row = change.operation === "delete" ? change.before : change.after;
+            this.#collect(change.table[TABLE].sqlName, change.operation, row, targets);
+        }
+
+        // build upserts and deletes without re-reading unchanged tables or search_document
+        const { upserts, deleted } =
+            targets.size === 0
+                ? { upserts: [], deleted: [] }
+                : await this.#materialize([...targets.values()], false);
+
+        // commit document writes and checkpoint advance together in one transaction
+        const expiresAt = this.#clock.now() + CHECKPOINT_RETENTION_MILLISECONDS;
+        if (upserts.length > 0 || deleted.length > 0) {
+            await this.#database.transaction(async (transaction) => {
+                await SearchProjector.#write(transaction, upserts, deleted);
+                await transaction.log.advance(this.#cursor, through, expiresAt);
+            });
+        }
+        // advance the checkpoint alone when no document changed
+        else {
+            await this.#database.log.advance(this.#cursor, through, expiresAt);
+        }
+        this.#sequence = through;
+    }
+
+    /** Apply upserts and deletes to `search_document` inside an open transaction. */
+    static async #write(
+        transaction: DatabaseConnection,
+        upserts: readonly SearchDocument[],
+        deleted: readonly string[],
+    ): Promise<void> {
+        if (upserts.length > 0) {
+            await transaction.upsert(searchDocumentTable, upserts);
+        }
+        if (deleted.length > 0) {
+            await transaction
+                .delete(searchDocumentTable)
+                .where(inArray(searchDocumentTable.id, deleted));
+        }
+    }
+
     /** Collect the touched object identity from one logged row change. */
     #collect(
         tableName: string,
+        operation: "insert" | "update" | "delete",
         row: Row | null | undefined,
         targets: Map<string, SearchTarget>,
     ): void {
@@ -343,13 +380,16 @@ export class SearchProjector {
             }
             const object = this.#byKey.get(`${packageId}/${type}`);
             if (object !== undefined) {
-                targets.set(searchDocumentId(packageId, type, id), { object, scope, id });
+                const documentId = searchDocumentId(packageId, type, id);
+                if (!targets.has(documentId)) {
+                    targets.set(documentId, { object, scope, id });
+                }
             }
 
             return;
         }
 
-        // map an object table change directly to its object
+        // map an object table change directly to its object, carrying the latest row image
         const object = this.#byTable.get(tableName);
         if (object === undefined) {
             return;
@@ -362,62 +402,96 @@ export class SearchProjector {
                 object,
                 scope,
                 id,
+                row: operation === "delete" ? null : row,
             });
         }
     }
 
-    /** Build the `search_document` upserts and deletes for a deduplicated batch of objects. */
-    async #materialize(targets: readonly SearchTarget[]): Promise<RowChange[]> {
-        // read existing search documents for the batch in one query
+    /** Build `search_document` upserts and deletes using log row images when present. */
+    async #materialize(
+        targets: readonly SearchTarget[],
+        isDiffed: boolean,
+    ): Promise<{ readonly upserts: SearchDocument[]; readonly deleted: string[] }> {
+        // read existing search documents only when diffing a backfill to skip unchanged rows
         const snapshot = this.#database.snapshot();
-        const documentIds = targets.map(({ object, id }) =>
-            searchDocumentId(object.policy.definition.packageId, object.name, id),
-        );
-        const existingRows = await snapshot
-            .read(searchDocumentTable)
-            .findMany({ where: { id: { in: documentIds } } });
-        const existingById = new Map(existingRows.map((row) => [row.id, row]));
+        const existingById = isDiffed
+            ? new Map(
+                  (
+                      await snapshot.read(searchDocumentTable).findMany({
+                          where: {
+                              id: {
+                                  in: targets.map(({ object, id }) =>
+                                      searchDocumentId(
+                                          object.policy.definition.packageId,
+                                          object.name,
+                                          id,
+                                      ),
+                                  ),
+                              },
+                          },
+                      })
+                  ).map((row) => [row.id, row]),
+              )
+            : undefined;
 
-        // group targets by (object type, scope) to eliminate N+1 object and text_chunk reads
+        // group targets by (object type, scope) to batch any missing object or text_chunk loads
         const groups = new Map<
             string,
-            { readonly object: ObjectType; readonly scope: string; readonly ids: string[] }
+            { readonly object: ObjectType; readonly scope: string; readonly items: SearchTarget[] }
         >();
         for (const target of targets) {
             const key = `${target.object.policy.definition.packageId}/${target.object.name}/${target.scope}`;
             const existing = groups.get(key);
             if (existing !== undefined) {
-                existing.ids.push(target.id);
+                existing.items.push(target);
             } else {
-                groups.set(key, { object: target.object, scope: target.scope, ids: [target.id] });
+                groups.set(key, { object: target.object, scope: target.scope, items: [target] });
             }
         }
 
-        // batch-load current rows and text chunks per group, then build row changes
-        const changes: RowChange[] = [];
-        for (const { object, scope, ids } of groups.values()) {
+        // build documents directly from log rows, querying only for text-chunk-only targets or chunks
+        const upserts: SearchDocument[] = [];
+        const deleted: string[] = [];
+        for (const { object, scope, items } of groups.values()) {
             const packageId = object.policy.definition.packageId;
-            const rows = await snapshot.ordered(object.table, {
-                where: { scope, id: { in: ids } },
-                orderBy: { id: "asc" },
-                limit: ids.length,
-            });
-            const rowById = new Map<string, Row>();
-            for (const row of rows) {
-                const rowId = row["id"];
-                if (typeof rowId === "string") {
-                    rowById.set(rowId, row);
+            const rowById = new Map<string, Row | null>();
+            const missingIds: string[] = [];
+            for (const item of items) {
+                if (item.row !== undefined) {
+                    rowById.set(item.id, item.row);
+                } else {
+                    missingIds.push(item.id);
+                }
+            }
+            if (missingIds.length > 0) {
+                const rows = await snapshot.ordered(object.table, {
+                    where: { scope, id: { in: missingIds } },
+                    orderBy: { id: "asc" },
+                    limit: missingIds.length,
+                });
+                for (const row of rows) {
+                    const rowId = row["id"];
+                    if (typeof rowId === "string") {
+                        rowById.set(rowId, row);
+                    }
                 }
             }
 
-            // load all text chunks for present text-bearing objects in one query
+            // load text chunks only for present text-bearing objects
+            const presentIds = items
+                .filter((item) => {
+                    const row = rowById.get(item.id);
+
+                    return row !== undefined && row !== null;
+                })
+                .map((item) => item.id);
             const chunksByParent = new Map<string, RecordImage<typeof textChunkTable>[]>();
-            if (object.text.length > 0 && rowById.size > 0) {
+            if (object.text.length > 0 && presentIds.length > 0) {
                 const chunks = await snapshot.read(textChunkTable).findMany({
                     where: {
                         scope,
                         parent: {
-                            in: [...rowById.keys()].map((id) => ({
+                            in: presentIds.map((id) => ({
                                 packageId,
                                 type: object.name,
                                 scope,
@@ -434,31 +508,31 @@ export class SearchProjector {
                 }
             }
 
-            // compute upserts and deletes for every target in this group
-            for (const id of ids) {
-                const documentId = searchDocumentId(packageId, object.name, id);
-                const before = existingById.get(documentId) ?? null;
-                const current = rowById.get(id);
-                if (current === undefined) {
-                    if (before !== null) {
-                        changes.push({ table: searchDocumentTable, before, after: null });
+            // emit upserts for present rows and deletes for removed rows
+            for (const item of items) {
+                const documentId = searchDocumentId(packageId, object.name, item.id);
+                const before = existingById?.get(documentId) ?? null;
+                const current = rowById.get(item.id);
+                if (current === undefined || current === null) {
+                    if (!isDiffed || before !== null) {
+                        deleted.push(documentId);
                     }
-                    continue;
-                }
-                const after = buildDocument(
-                    object,
-                    scope,
-                    id,
-                    current,
-                    chunksByParent.get(id) ?? [],
-                );
-                if (before === null || !sameDocument(before, after)) {
-                    changes.push({ table: searchDocumentTable, before, after });
+                } else {
+                    const after = buildDocument(
+                        object,
+                        scope,
+                        item.id,
+                        current,
+                        chunksByParent.get(item.id) ?? [],
+                    );
+                    if (!isDiffed || before === null || !sameDocument(before, after)) {
+                        upserts.push(after);
+                    }
                 }
             }
         }
 
-        return changes;
+        return { upserts, deleted };
     }
 }
 
