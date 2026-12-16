@@ -23,6 +23,7 @@ import {
     PermissionScope,
     PermissionSet,
     principal,
+    DESCRIBE,
 } from "@destack/access";
 import {
     approval,
@@ -361,7 +362,9 @@ function askedOf(
         PermissionScope.options.flatMap((scope) => {
             const listed = set[scope] ?? [];
             const found = (listed === WILDCARD ? [] : listed).find(
-                (each) => PermissionReference.key(PermissionSet.permission(each)) === key,
+                (each) =>
+                    each !== DESCRIBE &&
+                    PermissionReference.key(PermissionSet.permission(each)) === key,
             );
 
             return found === undefined ? [] : [[scope, [found]]];
@@ -408,7 +411,7 @@ async function requested(
         [...context.objects, ...options.known],
     );
 
-    // refuse a permission placed where its type is never read through
+    // refuse a permission in a scope its type never reads through, except the wildcard and DESCRIBE
     const kinds = new Map<string, ObjectTypeReference>([
         [target.scope, principal.space.typeReference],
         [homed.id, principal.space.typeReference],
@@ -418,7 +421,7 @@ async function requested(
     const scoped = permissions.flatMap(({ entry, within }) => {
         const { permission, scope } = entry;
 
-        return permission === WILDCARD || scope === undefined
+        return permission === WILDCARD || permission === DESCRIBE || scope === undefined
             ? []
             : [{ permission, scope, within }];
     });

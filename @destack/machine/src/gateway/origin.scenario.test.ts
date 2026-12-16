@@ -245,7 +245,9 @@ test("ask for consent at Home", async () => {
         asked: [asked.status, new URL(header(asked, "location")).pathname],
         authorizing: [authorizing.status, new URL(header(authorizing, "location")).pathname],
         permissions: merged.permissions.map(({ entry }) =>
-            entry.permission === "*" ? "*" : entry.permission.name,
+            entry.permission === "*" || entry.permission === "describe"
+                ? entry.permission
+                : entry.permission.name,
         ),
         returned: new URL(header(returned, "location"), frame.origin).pathname,
     }).toEqual({
