@@ -134,7 +134,7 @@ test("capitalize a nested message that starts the sentence", () => {
     const objects = { ...task, values: { count: 1 } };
     const amount = { ...t.withModule(MAIL)`${argument("type")}`, values: { type: objects } };
 
-    // capitalize the nested message alone, and a person's text never
+    // capitalize the nested message alone, a person's text never, and isolate a phrase only among text
     expect([
         english.render(created, { objects }),
         english.render(create, { objects }),
@@ -142,13 +142,15 @@ test("capitalize a nested message that starts the sentence", () => {
         english.render(created, { objects: amount }),
         french.render(create, { objects }),
         english.render(created, { objects: "ada's list" }),
+        english.render(t.withModule(MAIL)`${argument("type")}`, { type: objects }),
     ]).toEqual([
         `${OPEN}Task${CLOSE} created`,
         `Create ${OPEN}task${CLOSE}`,
-        `Create ${OPEN}${OPEN}task${CLOSE}${CLOSE}`,
-        `${OPEN}${OPEN}Task${CLOSE}${CLOSE} created`,
+        `Create ${OPEN}task${CLOSE}`,
+        `${OPEN}Task${CLOSE} created`,
         `${OPEN}Tâche${CLOSE} à créer`,
         `${OPEN}ada's list${CLOSE} created`,
+        "Task",
     ]);
 });
 

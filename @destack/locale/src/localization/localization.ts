@@ -287,15 +287,21 @@ function format(
 
     // find the phrase the text starts with, its formatter reading phrases as unknown values
     const isPhrased = Object.values(values).some((value) => value instanceof Phrase);
-    const [start] = isPhrased
+    const parts = isPhrased
         ? compiled.formatToParts(values, collect).filter((part) => part.type !== "bidiIsolation")
         : [];
+    const [start] = parts;
     const phrase =
         start?.type === "unknown" && start.value instanceof Phrase ? start.value : undefined;
-    const text = compiled.format(
-        phrase === undefined ? values : { ...values, [phrase.name]: lead(phrase.text) },
-        collect,
-    );
+
+    // write a phrase that is the whole text alone, as no text around it needs isolating from it
+    const text =
+        phrase !== undefined && parts.length === 1
+            ? lead(phrase.text)
+            : compiled.format(
+                  phrase === undefined ? values : { ...values, [phrase.name]: lead(phrase.text) },
+                  collect,
+              );
     const [first] = errors;
     if (first !== undefined) {
         throw new TypeError(
