@@ -56,12 +56,12 @@ const REGIONS = ["start", "end"] as const satisfies readonly PanelRegion[];
 
 /** The styles of a frame's parts. */
 const styles = style.create({
-    // fill a panel's own frame with its content, on the regions' surface
+    // fill the shell's region it mounts in, else its own frame's viewport
     panel: {
         display: "flex",
         flexDirection: "column",
         flexGrow: 1,
-        blockSize: "100dvh",
+        blockSize: "100cqh",
         overflow: "hidden",
         backgroundColor: color.sidebar,
         color: color.foreground,
