@@ -22,12 +22,14 @@ import {
     useSetting,
     useView,
     LocationState,
+    ViewBoundary,
 } from "@destack/view";
 import { HOST_PARAMETER } from "@destack/view/declare";
 import {
     Frame,
     FrameElement,
     FrameNavigation,
+    INSPECTOR,
     useHost,
     type FrameEntry,
 } from "@destack/view/frame";
@@ -35,7 +37,7 @@ import type { NavigationChange } from "@destack/environment/browser";
 import type { ObjectReference } from "@destack/sync";
 import { color } from "@destack/theme/tokens.stylex";
 import type { View } from "@destack/view/declare";
-import type { PanelRegion } from "@destack/package/manifest";
+import type { PanelRegion, ViewPanel } from "@destack/package/manifest";
 import { present } from "@destack/schema";
 import { usePalette } from "@destack/view/palette";
 import { shell } from "@destack/view/setting";
@@ -91,6 +93,10 @@ const styles = style.create({
         inlineSize: "100%",
         borderStyle: "none",
     },
+    // fold a panel that shows nothing in the page's entry, its frame still running
+    folded: {
+        display: "none",
+    },
 });
 
 /** The view a frame shows, absent outside a frame. */
@@ -114,8 +120,14 @@ export function FrameRoot(properties: FrameRootProperties): JSX.Element {
     const host = useHost();
     const panel = host?.panel ?? null;
 
-    // read whether the view draws a panel itself, else the frame draws its own of the name
-    const isDeclared = (name: string) => properties.view.panels.some((each) => each.name === name);
+    // read the region of the shell's panel, the inspector's at the end
+    const regionOf = (name: string | null) =>
+        name === INSPECTOR.name
+            ? INSPECTOR.region
+            : properties.view.panels.find((each) => each.name === name)?.region;
+
+    // draw the view's own inspector, else the frame's
+    const Inspector = properties.view.inspector;
 
     // link objects to their pages: the view's own screen, else Home's at the shell, none without either
     const link = useLink(properties.view);
@@ -129,18 +141,17 @@ export function FrameRoot(properties: FrameRootProperties): JSX.Element {
             <ObjectLinkContext value={linkObject}>
                 <Toaster>
                     <Switch>
-                        {/* The panel the shell opens: the view's, else the frame's own */}
+                        {/* The panel the shell opens: a declared one, else the inspector */}
                         <Match when={panel !== null}>
                             <div
                                 {...style.attrs(
                                     text.sm,
                                     styles.panel,
-                                    properties.view.panels.find((each) => each.name === panel)
-                                        ?.region !== "start" && styles.card,
+                                    regionOf(panel) !== "start" && styles.card,
                                 )}
                             >
                                 <Show
-                                    when={panel === Frame.inspector && !isDeclared(Frame.inspector)}
+                                    when={panel === INSPECTOR.name}
                                     fallback={
                                         <PanelOutlet
                                             view={properties.view}
@@ -148,7 +159,13 @@ export function FrameRoot(properties: FrameRootProperties): JSX.Element {
                                         />
                                     }
                                 >
-                                    <InspectorPanel view={properties.view} />
+                                    <ViewBoundary view={properties.view}>
+                                        {Inspector === null ? (
+                                            <InspectorPanel view={properties.view} />
+                                        ) : (
+                                            <Inspector />
+                                        )}
+                                    </ViewBoundary>
                                 </Show>
                             </div>
                         </Match>
@@ -249,7 +266,7 @@ function FrameWindow(properties: { readonly view: View }): JSX.Element {
     const actions = useActions();
     const palette = usePalette();
     const link = useLink(properties.view);
-    const panels = Frame.panels(properties.view.panels);
+    const panels = [...properties.view.panels, INSPECTOR];
     const frames = new Map(
         panels.map((panel) => [
             panel.name,
@@ -293,6 +310,8 @@ function FrameWindow(properties: { readonly view: View }): JSX.Element {
     // frame the panels at the document's own address, read as each launches
     const locale = useLocale();
     const placed = (region: PanelRegion) => panels.filter((panel) => panel.region === region);
+    const isShown = (panel: ViewPanel) =>
+        panel !== INSPECTOR || LocationState.inspected(entry().state).length > 0;
     const framed = (region: PanelRegion) => (
         <For each={placed(region)}>
             {(panel) => (
@@ -303,7 +322,7 @@ function FrameWindow(properties: { readonly view: View }): JSX.Element {
                     trust="untrusted"
                     frame={present(frames.get(panel.name), `the frame of panel '${panel.name}'`)}
                     title={locale().render(panel.title)}
-                    xstyle={styles.region}
+                    xstyle={[styles.region, !isShown(panel) && styles.folded]}
                 />
             )}
         </For>
@@ -327,7 +346,11 @@ function FrameWindow(properties: { readonly view: View }): JSX.Element {
                 {(region) => {
                     const Region = regions[region];
 
-                    return <Region>{framed(region)}</Region>;
+                    return (
+                        <Region xstyle={!placed(region).some(isShown) && styles.folded}>
+                            {framed(region)}
+                        </Region>
+                    );
                 }}
             </For>
         </Shell>
