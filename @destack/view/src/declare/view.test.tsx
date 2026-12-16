@@ -12,9 +12,16 @@ import { PackageVersion, PackageId } from "@destack/package";
 import { account, space } from "@destack/account/object";
 import { describeView } from "../inspect/index.ts";
 import { Package } from "@destack/object";
-import { defineScreen, defineView, type View } from "./view.ts";
+import {
+    defineScreen,
+    defineView,
+    type ScreenDefinition,
+    type ScreenParameters,
+    type View,
+    ViewQuery,
+} from "./view.ts";
 import { Failure } from "@destack/error";
-import { argument, plural, t } from "@destack/locale";
+import { argument, Localization, plural, SOURCE_LOCALE, t } from "@destack/locale";
 import { schema } from "@destack/schema";
 
 /** The declaring package. */
@@ -166,6 +173,68 @@ test("refuse two panels of one name", async () => {
         "BAD_REQUEST",
         "PANEL_INVALID",
         "panel 'outline' is invalid: view 'notes' declares it twice",
+    ]);
+});
+
+test("read and write the state every view keeps in its query", () => {
+    // read the list's view, leaving the query's other keys, and leave out what is absent on writing
+    expect([ViewQuery.read({ view: "board", sort: "title" }), ViewQuery.read({})]).toEqual([
+        { view: "board" },
+        {},
+    ]);
+    expect([ViewQuery.write({ view: "board" }), ViewQuery.write({})]).toEqual([
+        { view: "board" },
+        {},
+    ]);
+});
+
+test("refuse own state under a key every view keeps", async () => {
+    // declare a view whose own state takes the list's view
+    const refused = await refusal(() =>
+        defineView({
+            name: "notes",
+            title: t`Notes`,
+            state: schema.object({ view: schema.string() }),
+            component: unloaded,
+        }),
+    );
+
+    expect(refused).toEqual([
+        "BAD_REQUEST",
+        "VIEW_INVALID",
+        "view 'notes' is invalid: declares state 'view', which every view keeps",
+    ]);
+});
+
+test("title a screen by its listed type, else by its own title", () => {
+    // read the heading of a list of notes and of an archive in English
+    const localization = Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" });
+    const listing = defineScreen("/notes", {
+        collection: note,
+        component: async () => ({ default: () => null }),
+    });
+    const archive = defineScreen("/archive", {
+        title: t`Archive`,
+        component: async () => ({ default: () => null }),
+    });
+
+    expect([listing.title(localization), archive.title(localization)]).toEqual([
+        "Notes",
+        "Archive",
+    ]);
+});
+
+test("refuse a screen with no object, list or title", async () => {
+    // declare a screen without a title through parameters too wide for the type to require one
+    const definition: ScreenDefinition<"/archive", ScreenParameters> = {
+        component: async () => ({ default: () => null }),
+    };
+    const refused = await refusal(() => defineScreen("/archive", definition));
+
+    expect(refused).toEqual([
+        "BAD_REQUEST",
+        "SCREEN_INVALID",
+        "screen '/archive' is invalid: shows no object and lists no type, so it needs a title",
     ]);
 });
 

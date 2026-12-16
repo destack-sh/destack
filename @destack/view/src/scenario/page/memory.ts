@@ -59,7 +59,7 @@ import {
 } from "@destack/sync";
 import { DeviceRole } from "../../browser/request.ts";
 import { CONTEXT_SCOPES, SCENARIO_ADDRESS, ViewContext } from "../../declare/context.ts";
-import type { View, ViewProperties } from "../../declare/view.ts";
+import { type View, type ViewProperties, ViewQuery } from "../../declare/view.ts";
 import { type Component, type JSX, createComponent } from "../../solid/component.ts";
 import { Loading } from "../../solid/loading.ts";
 import {
@@ -129,12 +129,13 @@ export function MemoryView(properties: MemoryViewProperties): JSX.Element {
     const { view } = properties;
     const location = view.properties.parse({
         path: "/",
+        query: {},
         state: {},
         ...untrack(() => ({ ...properties.location })),
     });
     const host = useEnvironment();
     const state = view.writeState(view.state.parse(location.state));
-    const query = new URLSearchParams(state).toString();
+    const query = new URLSearchParams({ ...ViewQuery.write(location.query), ...state }).toString();
 
     // open a static view at its path below the origin, as it reads its location, else below its name
     const path = view.render.mode === "static" ? location.path : `/${view.name}${location.path}`;

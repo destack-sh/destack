@@ -147,6 +147,48 @@ test("keep the host's parameters in the addresses a page moves to", () => {
     );
 });
 
+test("open at the first list, and keep the list's view in the query", () => {
+    // declare tasks, listed at their plural without a root of their own
+    const task = defineObject({
+        name: "task",
+        plural: "tasks",
+        title: t`Tasks`,
+        scope: space,
+        fields: { title: field.string() },
+        access: { permissions: { read: none() } },
+    });
+    const tasks = defineScreen("/tasks", {
+        collection: task,
+        component: async () => ({ default: () => <p /> }),
+    });
+    const main = defineView({
+        name: "main",
+        title: t`Main`,
+        categories: ["main"],
+        objects: [task],
+        screens: [tasks],
+        component: async () => ({ default: () => <p /> }),
+    });
+
+    // show the list's path, its view, and the address of its board view
+    const Location = () => {
+        const [location, navigate] = useLocation(main);
+
+        return (
+            <p>
+                {location().screen.path} {location().query.view ?? "first"}{" "}
+                {navigate.href({ query: { view: "board" } })}
+            </p>
+        );
+    };
+
+    // read the root as the list, and the list's view from the query
+    expect([
+        show(main, "/", Location).textContent,
+        show(main, "/tasks?view=board", Location).textContent,
+    ]).toEqual(["/tasks first /tasks?view=board", "/tasks board /tasks?view=board"]);
+});
+
 test("read the address while its screen's object loads", async () => {
     // declare notes by slug
     const note = defineObject({

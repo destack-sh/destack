@@ -10,9 +10,10 @@ import {
     createMemo,
     onCleanup,
     untrack,
+    createContext,
     useContext,
 } from "solid-js";
-import type { View } from "../declare/view.ts";
+import type { Screen, View } from "../declare/view.ts";
 import { ViewBoundary } from "../page/mount.ts";
 import { onBrowser } from "../solid/browser.ts";
 import { useActions } from "../page/action.ts";
@@ -24,6 +25,19 @@ import { useLocale } from "../page/locale.ts";
 import { useObject } from "../scope/lookup.ts";
 import { useActionContext } from "../scope/query.ts";
 import { LocationState, type Navigate, useLocation, type ViewLocation } from "./location.ts";
+
+/** The location of the nearest outlet's screen and its navigation, null outside one. */
+const OutletContext = createContext<
+    readonly [Accessor<ViewLocation<schema.Object>>, Navigate<schema.Object>] | null
+>(null);
+
+/** Read the location of the nearest outlet's screen and its navigation, as useLocation does. */
+export function useOutlet(): readonly [
+    Accessor<ViewLocation<schema.Object>>,
+    Navigate<schema.Object>,
+] {
+    return present(useContext(OutletContext), "an outlet around");
+}
 
 /** The properties of an outlet. */
 export interface OutletProperties<State extends schema.Object> {
@@ -59,12 +73,6 @@ export function Outlet<State extends schema.Object>(
         }),
     );
 
-    // show the screen's component, anew for each screen
-    const screen = createMemo(() => location().screen);
-    const shown = createMemo(() =>
-        createComponent(screenComponent(screen().component), { parameters: parameters() }),
-    );
-
     // reset focus once each move to another path settles, as the Navigation API's focusReset does
     onBrowser(() => {
         const path = createMemo(() => location().path);
@@ -94,15 +102,26 @@ export function Outlet<State extends schema.Object>(
     const shell = useShell();
     onBrowser(() => {
         if (shell !== null) {
-            followShell(properties.view, objects, navigate, shell);
+            followShell(properties.view, () => location().screen, objects, navigate, shell);
         }
     });
 
     // show a screen's failure and wait inside the outlet, so the frame around it stays
-    return createComponent(ViewBoundary, {
-        view: properties.view,
+    return createComponent(OutletContext, {
+        value: [location, navigate] as const,
         get children() {
-            return shown();
+            // show the screen's component, anew for each screen, below the outlet's location
+            const screen = createMemo(() => location().screen);
+            const shown = createMemo(() =>
+                createComponent(screenComponent(screen().component), { parameters: parameters() }),
+            );
+
+            return createComponent(ViewBoundary, {
+                view: properties.view,
+                get children() {
+                    return shown();
+                },
+            });
         },
     });
 }
@@ -141,7 +160,7 @@ function useParameters<State extends schema.Object>(
             // read the parameters once every object is known
             const { path, screen, texts, objects } = location();
             const read = (found: Readonly<Record<string, ObjectReference>>) =>
-                present(screen.read(path, found), `the parameters of '${path}'`);
+                present(screen.read(texts, found), `the parameters of '${path}'`);
             const missing = Object.entries(screen.parameters).flatMap(([name, parameter]) =>
                 parameter instanceof ObjectType && objects[name] === undefined
                     ? [[name, parameter] as const]

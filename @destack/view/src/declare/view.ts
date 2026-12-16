@@ -322,17 +322,11 @@ export class Screen<Declared extends ScreenParameters = ScreenParameters> {
         return { path: this.path, objects: Object.fromEntries(objects), priority: this.priority };
     }
 
-    /** Read the parameters of a path below the view, null when the screen misses it. */
+    /** Read the parameters from a path's texts, null for an object of another type. */
     read(
-        path: string,
+        texts: Readonly<Record<string, string>>,
         objects: Readonly<Record<string, ObjectReference>>,
     ): Readonly<Record<string, unknown>> | null {
-        // match the pattern
-        const texts = ViewScreen.match(this, path);
-        if (texts === null) {
-            return null;
-        }
-
         // take each object parameter's reference of its type, missing the path without one
         const values: Record<string, unknown> = {};
         for (const [name, parameter] of Object.entries(this.parameters)) {
@@ -376,6 +370,11 @@ export class Screen<Declared extends ScreenParameters = ScreenParameters> {
                 }
             }),
         );
+    }
+
+    /** Write its path below its view at the arguments, for a link from another view. */
+    write(values: ScreenArguments<Declared>): string {
+        return ViewScreen.write(this, this.texts(values));
     }
 
     /** Reference the objects among the arguments, by parameter. */
@@ -473,10 +472,12 @@ export class View<State extends schema.Object = schema.Object> {
     readonly render: ViewRender;
     /** Where a host puts the view: across the whole page, as a page is. */
     readonly layout: ScenarioLayout = "fullscreen";
-    /** The schema of where it opens: a path below it and its state, which its scenarios set. */
+    /** The schema of where it opens: a path below it, its query and its state, as scenarios set. */
     readonly properties: schema.Object<{
         /** The path below the view, such as `/projects/launch`. */
         path: schema.Schema<string>;
+        /** The query every view keeps, such as the list view a screen shows. */
+        query: typeof viewQuery;
         /** Some of the view's own state, its defaults for the rest. */
         state: ReturnType<State["partial"]>;
     }>;
@@ -513,9 +514,10 @@ export class View<State extends schema.Object = schema.Object> {
             );
         }
 
-        // read where its scenarios open it: a path below it and some of its state
+        // read where its scenarios open it: a path below it, its query and some of its state
         const properties = schema.object({
             path: schema.string().regex(/^\//u),
+            query: viewQuery,
             state: state.partial(),
         });
         // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- the partial of a generic State is that State's own partial
@@ -595,9 +597,12 @@ export class View<State extends schema.Object = schema.Object> {
         );
     }
 
-    /** Find the screen at the view's root, absent where none is. */
+    /** Find the screen the view opens at: its root's, else its first list's, absent for neither. */
     start(): Screen | undefined {
-        return this.screens.find((screen) => screen.path === "/");
+        return (
+            this.screens.find((screen) => screen.path === "/") ??
+            this.screens.find((screen) => screen.collection !== null)
+        );
     }
 
     /** Find the screen listing a type's objects, absent where none does. */
@@ -683,6 +688,15 @@ export function defineView<State extends schema.Object = schema.Object<{}>>(
     // take the schema of the view's state, the empty object's for a view without one
     // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- a view declaring no state takes the empty object schema as its State
     const state = definition.state ?? (schema.object({}) as unknown as State);
+
+    // refuse own state under a key every view keeps
+    const taken = Object.keys(ViewQuery.shape).find((key) => Object.hasOwn(state.shape, key));
+    if (taken !== undefined) {
+        throw ViewError.of(
+            "VIEW_INVALID",
+            `view '${definition.name}' is invalid: declares state '${taken}', which every view keeps`,
+        );
+    }
 
     // require the types of each scope to relate whatever their rollups count, as the page's clients relate them
     const view = new View(owner, definition, state);

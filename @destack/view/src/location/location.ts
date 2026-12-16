@@ -5,7 +5,13 @@ import { present, schema } from "@destack/schema";
 import { ObjectReference } from "@destack/sync";
 import { type Accessor, createMemo, createSignal, onCleanup, untrack } from "solid-js";
 import { ViewScreen } from "@destack/package/manifest";
-import type { Screen, ScreenArguments, ScreenParameters, View } from "../declare/view.ts";
+import {
+    ViewQuery,
+    type Screen,
+    type ScreenArguments,
+    type ScreenParameters,
+    type View,
+} from "../declare/view.ts";
 import { ViewError } from "../error/error.ts";
 import { useEnvironment, useMount, ViewHost } from "../page/context.ts";
 
@@ -53,12 +59,16 @@ export interface ViewLocation<State extends schema.Object> {
     readonly objects: Readonly<Record<string, ObjectReference>>;
     /** The view's own state. */
     readonly state: schema.Output<State>;
+    /** The state every view keeps, such as the view of the screen's list. */
+    readonly query: ViewQuery;
 }
 
 /** Where to go: another screen and its parameters, other state, or both. */
 export type ViewDestination<State extends schema.Object, Declared extends ScreenParameters> = {
     /** The state to change, over the current state on the same screen, else over its defaults. */
     readonly state?: Partial<schema.Output<State>>;
+    /** The state every view keeps to change, over the current one on the same screen. */
+    readonly query?: ViewQuery;
 } & (
     | {
           /** The screen, the current one when absent. */
@@ -125,11 +135,13 @@ export function useLocation<State extends schema.Object>(
         }
     };
     const read = (entry: NavigationEntry): ViewLocation<State> => {
-        // show the first screen whose pattern reads the path
+        // show the first screen whose pattern reads the path, and the view's start at its root
         const address = new URL(entry.url);
         const path = below(address.pathname);
-        const state = view.readState(Object.fromEntries(address.searchParams));
-        const screen = view.screens.find((each) => ViewScreen.match(each, path) !== null);
+        const queryTexts = Object.fromEntries(address.searchParams);
+        const state = view.readState(queryTexts);
+        const matched = view.screens.find((each) => ViewScreen.match(each, path) !== null);
+        const screen = matched ?? (path === "/" ? view.start() : undefined);
         if (screen === undefined) {
             throw ViewError.of(
                 "SCREEN_NOT_FOUND",
@@ -137,10 +149,17 @@ export function useLocation<State extends schema.Object>(
             );
         }
 
-        // take the texts and the entry's objects
-        const texts = present(ViewScreen.match(screen, path), `the texts of '${path}'`);
+        // take the texts and the entry's objects, none for a start read at the root
+        const texts = ViewScreen.match(screen, path) ?? {};
 
-        return { path, screen, texts, objects: LocationState.read(entry).objects, state };
+        return {
+            path,
+            screen,
+            texts,
+            objects: LocationState.read(entry).objects,
+            state,
+            query: ViewQuery.read(queryTexts),
+        };
     };
 
     // follow each history entry in the browser, and the requested one on the server
@@ -169,9 +188,7 @@ export function useLocation<State extends schema.Object>(
         const screen: Screen = destination.screen ?? current.screen;
         const isSameScreen = screen === current.screen;
         const given = destination.parameters ?? {};
-        const kept = isSameScreen
-            ? present(ViewScreen.match(screen, current.path), "the path")
-            : {};
+        const kept = isSameScreen ? (ViewScreen.match(screen, current.path) ?? {}) : {};
         const texts = { ...kept, ...screen.texts(given) };
         const objects = { ...(isSameScreen ? current.objects : {}), ...screen.objects(given) };
 
@@ -179,8 +196,17 @@ export function useLocation<State extends schema.Object>(
         const base = isSameScreen ? current.state : view.state.parse({});
         const state = view.writeState({ ...base, ...destination.state });
 
+        // take its query over the current one on the same screen, as parameters are
+        const query = ViewQuery.write({
+            ...(isSameScreen ? current.query : {}),
+            ...destination.query,
+        });
+
         return {
-            href: write(ViewScreen.write(screen, texts), Object.entries(state)),
+            href: write(ViewScreen.write(screen, texts), [
+                ...Object.entries(state),
+                ...Object.entries(query),
+            ]),
             objects: Object.fromEntries(
                 objectTexts(screen, texts).flatMap(({ name }) => {
                     const object = objects[name];
