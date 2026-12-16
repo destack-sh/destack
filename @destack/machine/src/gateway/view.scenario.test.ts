@@ -369,10 +369,74 @@ test("open a view of Home's space in a frame for its person", async () => {
             { permission: { packageId: tasks.id, type: "task", name: "manage" }, scope: spaceId },
         ],
         // post the failure to Home only
-        same: [404, `frame-ancestors 'self' ${home.origin}`, refusalPage(home.origin)],
+        same: [
+            404,
+            `frame-ancestors 'self' ${home.origin}`,
+            refusalPage(home.origin, {
+                code: "NOT_FOUND",
+                reason: "SCREEN_NOT_FOUND",
+                domain: "@destack/machine",
+                message: "screen of '/nothing' not found",
+            }),
+        ],
         foreign: [404, "frame-ancestors 'self'", ""],
     });
 });
+test("return Home's refusal to a frame's sign-in", async () => {
+    // install the board, consent to it, and sign in at Home
+    const opened = await openHome();
+    const { computer } = opened;
+    const listener = computer.computer;
+    await installTasks(opened);
+    const login = await computer.device.session(opened.login);
+    const address = ViewAddress.of({
+        space: opened.address,
+        installation: "tasks",
+        view: "board",
+        path: "/",
+    });
+    await launch(computer.device, login, address);
+    const home = await TestHome.signIn(opened, await computer.world.universe.signIn(OWNER_EMAIL));
+
+    // frame the board, asking Home for a permission its package does not declare
+    const tasksOrigin = await originOf(opened, "tasks");
+    const framing = `${tasksOrigin}/board?host=${encodeURIComponent(home.origin)}`;
+    const asked = await listener.fetch(new Request(framing, { headers: FRAME }));
+    const authorizing = new URL(header(asked, "location"));
+    authorizing.searchParams.set("package", tasks.id);
+    authorizing.searchParams.set("type", "task");
+    authorizing.searchParams.set("name", "nothing");
+    const silent = await listener.fetch(
+        new Request(authorizing.href, { headers: { cookie: home.cookie, ...FRAME } }),
+    );
+
+    // follow the answer to the board's callback
+    const callback = new URL(header(silent, "location"));
+    const refused = await listener.fetch(
+        new Request(callback.href, { headers: { cookie: firstCookie(asked), ...FRAME } }),
+    );
+
+    expect({
+        silent: [silent.status, callback.pathname, callback.searchParams.get("error")],
+        reason: callback.searchParams.get("error_description"),
+        refused: [refused.status, await refused.text()],
+    }).toEqual({
+        // return the refusal's reason alone to the board's callback
+        silent: [303, OriginPath.callback, "access_denied"],
+        reason: "PERMISSION_DENIED",
+        // refuse the frame's sign-in, posting the refusal to Home
+        refused: [
+            403,
+            refusalPage(home.origin, {
+                code: "FORBIDDEN",
+                reason: "SIGN_IN_DENIED",
+                domain: "@destack/machine",
+                message: "sign-in is forbidden: Home refused 'PERMISSION_DENIED'",
+            }),
+        ],
+    });
+});
+
 test("serve a mounting page the view's context and module", async () => {
     // install and trust notes, then exchange Home's session for it
     const opened = await openHome();
@@ -731,14 +795,8 @@ test("serve development scenario pages", async () => {
     });
 });
 
-/** Write the page that posts a missing screen to its host. */
-function refusalPage(host: string): string {
-    const failure = {
-        code: "NOT_FOUND",
-        reason: "SCREEN_NOT_FOUND",
-        domain: "@destack/machine",
-        message: "screen of '/nothing' not found",
-    };
+/** Write the page that posts a failure to its host. */
+function refusalPage(host: string, failure: Failure): string {
     const message = JSON.stringify({ destack: "frame.fail", failure });
 
     return `<!doctype html><script>parent.postMessage(${message}, ${JSON.stringify(host)});</script>`;

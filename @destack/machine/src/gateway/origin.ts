@@ -1,3 +1,4 @@
+import { Failure } from "@destack/error";
 import { Catalog, Locale, SOURCE_LOCALE } from "@destack/locale";
 import * as accountObject from "@destack/account/object";
 import { OriginPath, PackageId, PackageModule, Sandbox } from "@destack/package";
@@ -25,6 +26,7 @@ import {
 } from "@destack/installation/object";
 import type { Gateway } from "./gateway.ts";
 import type { SpacePartition } from "../space/partition.ts";
+import { TelemetryScope } from "@destack/telemetry";
 import { OTLP_EXPORT_BYTES, OtlpSignal } from "@destack/telemetry/otlp";
 import {
     ANONYMOUS,
@@ -553,10 +555,21 @@ export class Origin {
 
             return answer({ code });
         } catch (error) {
+            // return a refusal's reason to the app's callback (RFC 6749 4.1.2.1)
             const grant = ConsentRequest.grant(error);
-            if (grant === undefined) {
-                throw error;
-            } else if (prompt === "none") {
+            const failure = Failure.of(error);
+            if (grant === undefined && failure.code === "FORBIDDEN") {
+                return answer({ error: "access_denied", error_description: failure.reason });
+            }
+            // record any other failure, and return it without its reason
+            else if (grant === undefined) {
+                const { telemetry } = this.#space.machine.environment;
+                TelemetryScope.of(import.meta.destack.package, telemetry).captureException(error);
+
+                return answer({ error: "server_error" });
+            }
+            // return a missing grant to a silent sign-in, else ask for it
+            else if (prompt === "none") {
                 return answer({ error: "consent_required" });
             }
 
@@ -801,6 +814,18 @@ export class Origin {
                 "FRAME_UNAUTHENTICATED",
                 "authentication required: the frame's person is signed out of its space's Home",
             );
+        }
+        // refuse a sign-in Home refused
+        else if (refused === "access_denied") {
+            const reason = present(url.searchParams.get("error_description"), "Home's refusal");
+            throw MachineError.of(
+                "SIGN_IN_DENIED",
+                `sign-in is forbidden: Home refused '${reason}'`,
+            );
+        }
+        // fail a sign-in Home could not answer
+        else if (refused === "server_error") {
+            throw MachineError.of("SIGN_IN_UNREACHABLE", "could not sign in at Home: it failed");
         }
         // refuse any other refusal, and a return without its code
         else if (refused !== null || code === null) {
