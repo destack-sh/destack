@@ -39,11 +39,11 @@ export const objectViewStatusNoneNarrowed = defineScenario({
     then: [
         { count: { text: "No terms" }, is: 1 },
         { count: { role: "button", name: "Make a term" }, is: 1 },
-        { count: { role: "button", name: "Dictionary" }, is: 0 },
+        { count: { role: "button", name: "All terms" }, is: 0 },
     ],
 });
 
-/** A view whose condition takes none of the terms, offering the dictionary. */
+/** A view whose condition takes none of the terms, offering all terms. */
 export const objectViewStatusNarrowed = defineScenario({
     of: wiki,
     interaction: viewInteraction,
@@ -54,19 +54,19 @@ export const objectViewStatusNarrowed = defineScenario({
     when: WIKI_CALLS,
     then: [
         { count: { text: "Nothing in Proposed" }, is: 1 },
-        { count: { role: "button", name: "Dictionary" }, is: 1 },
+        { count: { role: "button", name: "All terms" }, is: 1 },
     ],
 });
 
-/** Show the dictionary from a view that takes none of the terms. */
+/** Show all terms from a view that takes none of the terms. */
 export const objectViewStatusShowAll = defineScenario({
     of: wiki,
     interaction: viewInteraction,
     name: "showAll",
-    description: t`Show the dictionary from a view that takes none of the terms.`,
+    description: t`Show all terms from a view that takes none of the terms.`,
     from: objectViewStatusNarrowed,
     parameters: {},
-    when: [{ click: { role: "button", name: "Dictionary" } }],
+    when: [{ click: { role: "button", name: "All terms" } }],
     then: [
         { count: { text: "Incident · accepted" }, is: 1 },
         { count: { text: "Nothing in Proposed" }, is: 0 },
