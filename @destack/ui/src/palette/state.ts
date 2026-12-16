@@ -232,13 +232,14 @@ export class PaletteState {
             throw new TypeError(`palette entry '${item.id}' is invalid: missing actions`);
         }
 
-        // remember the use, then close and run
+        // remember the use, start the action, then close, so a framed palette asks its shell first
         this.#remember(item.id);
         this.#setActing(undefined);
+        const running = action.run();
         if (action.isStayingOpen !== true) {
             this.#close();
         }
-        await action.run();
+        await running;
     }
 
     /** Rank the shown page's entries for the search: the recent first on an empty root search. */

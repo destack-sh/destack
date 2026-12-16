@@ -25,6 +25,8 @@ import {
     type JSX,
     merge,
     omit,
+    onCleanup,
+    onSettled,
     type Setter,
     Show,
     useContext,
@@ -175,6 +177,13 @@ const styles = style.create({
         // keep each option on one line
         whiteSpace: "nowrap",
     },
+    // set the title and its description on one baseline, shrinking before the row's end
+    itemLabel: {
+        display: "flex",
+        alignItems: "baseline",
+        gap: space[2],
+        minWidth: 0,
+    },
     meta: {
         display: "flex",
         flexShrink: 0,
@@ -300,8 +309,9 @@ const dialogStyles = style.create({
 
 /** The styles of a command filling a window. */
 const windowStyles = style.create({
+    // fill the window's height, so the list takes the room above the footer
     command: {
-        height: "100%",
+        height: "100dvh",
         borderRadius: 0,
     },
     list: {
@@ -676,6 +686,13 @@ export const CommandItem = defineComponent({
     },
 });
 
+/** Render an option's title and description on one baseline. */
+export function CommandItemLabel(
+    properties: CommandElementProperties<JSX.HTMLAttributes<HTMLSpanElement>>,
+): JSX.Element {
+    return renderElement("span", "command-item-label", properties, styles.itemLabel);
+}
+
 /** Render an option's icon, below the search's in a dialog. */
 export function CommandItemIcon(
     properties: CommandElementProperties<JSX.HTMLAttributes<HTMLSpanElement>>,
@@ -825,9 +842,31 @@ export function CommandWindow(
         }
     };
 
+    // focus its own search, unless an element in the window has the focus
+    let element: HTMLElement | undefined;
+    const focusSearch = () => {
+        const active = document.activeElement;
+        if (active === null || active === document.body) {
+            element?.querySelector<HTMLElement>('[data-slot="command-input"]')?.focus();
+        }
+    };
+
+    // take the window's focus into the search whenever nothing in the window has it
+    onSettled(() => {
+        if (document.hasFocus()) {
+            focusSearch();
+        }
+    });
+    window.addEventListener("focus", focusSearch);
+    onCleanup(() => window.removeEventListener("focus", focusSearch));
+
     return (
         <CommandPlacementContext value="window">
-            <Command {...rest} onKeyDown={close} />
+            <Command
+                {...rest}
+                ref={(created: HTMLElement) => void (element = created)}
+                onKeyDown={close}
+            />
         </CommandPlacementContext>
     );
 }

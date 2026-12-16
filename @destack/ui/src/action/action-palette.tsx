@@ -215,6 +215,7 @@ export function ActionPalette(properties: ActionPaletteProperties): JSX.Element 
             onUsesChange={(uses) => properties.onUsesChange(uses)}
             open={isOpen()}
             onOpenChange={(next) => void setOpen(next)}
+            search={text()}
             onSearchChange={(typed) => void setText(typed)}
             root={root}
         />

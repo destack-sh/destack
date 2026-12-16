@@ -4,7 +4,6 @@ import { t } from "@destack/locale";
 import * as style from "@destack/style";
 import { color, radius, shadow, space, stroke, swatch, width } from "@destack/theme/tokens.stylex";
 import {
-    createEffect,
     createMemo,
     For,
     type JSX,
@@ -22,12 +21,12 @@ import {
     CommandDialog,
     CommandEmpty,
     CommandFooter,
-    CommandFooterLocation,
     CommandGroup,
     CommandHint,
     CommandInput,
     CommandItem,
     CommandItemDescription,
+    CommandItemLabel,
     CommandItemMeta,
     CommandList,
     CommandShortcut,
@@ -89,6 +88,8 @@ export interface CommandPaletteProperties {
     readonly open: boolean;
     /** Handle it opening or closing. */
     readonly onOpenChange: (open: boolean) => void;
+    /** The typed text, which an owner that searches itself controls. */
+    readonly search?: string;
     /** Handle a person typing, as an owner that searches itself does. */
     readonly onSearchChange?: (text: string) => void;
 }
@@ -107,6 +108,7 @@ export function CommandPalette(properties: CommandPaletteProperties): JSX.Elemen
                 onUsesChange={(uses) => properties.onUsesChange(uses)}
                 root={properties.root}
                 close={() => properties.onOpenChange(false)}
+                search={properties.search}
                 onSearchChange={(text) => properties.onSearchChange?.(text)}
             />
         </CommandDialog>
@@ -123,6 +125,8 @@ export function CommandPaletteContent(properties: {
     readonly root: PalettePage;
     /** Close the palette. */
     readonly close: () => void;
+    /** The typed text, which an owner that searches itself controls. */
+    readonly search?: string | undefined;
     /** Handle a person typing. */
     readonly onSearchChange?: (text: string) => void;
 }): JSX.Element {
@@ -139,7 +143,6 @@ export function CommandPaletteContent(properties: {
         onUsesChange: (uses) => properties.onUsesChange(uses),
         close: properties.close,
     });
-    createEffect(command.search.value, (text) => properties.onSearchChange?.(text));
 
     // rank the shown page's entries while open, and leave the last ones as it closes
     const isOpen = useContext(OpenContext);
@@ -192,6 +195,8 @@ export function CommandPaletteContent(properties: {
                 placeholder={
                     state.page().placeholder ?? locale().render(t`Search or run a command`)
                 }
+                value={properties.search}
+                onValueChange={(text) => properties.onSearchChange?.(text)}
                 onKeyDown={keys}
             />
             <CommandBody>
@@ -239,7 +244,6 @@ export function CommandPaletteContent(properties: {
                 </Show>
             </CommandBody>
             <CommandFooter>
-                <CommandFooterLocation>{state.page().title}</CommandFooterLocation>
                 <Show when={highlighted()}>
                     {(item) => (
                         <>
@@ -302,14 +306,16 @@ function PaletteEntry(properties: {
             }}
         >
             <CommandItemIcon>{iconOf(properties.item.icon)}</CommandItemIcon>
-            <Highlight text={properties.item.title} search={search()} />
-            <Show when={properties.item.subtitle}>
-                {(subtitle) => (
-                    <CommandItemDescription>
-                        <Highlight text={subtitle()} search={search()} />
-                    </CommandItemDescription>
-                )}
-            </Show>
+            <CommandItemLabel>
+                <Highlight text={properties.item.title} search={search()} />
+                <Show when={properties.item.subtitle}>
+                    {(subtitle) => (
+                        <CommandItemDescription>
+                            <Highlight text={subtitle()} search={search()} />
+                        </CommandItemDescription>
+                    )}
+                </Show>
+            </CommandItemLabel>
             <CommandItemMeta>
                 <For each={properties.item.accessories ?? []}>
                     {(accessory) => (

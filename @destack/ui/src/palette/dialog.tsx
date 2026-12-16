@@ -5,19 +5,21 @@ import {
     type JSX,
     LocationState,
     onCleanup,
+    onSettled,
     Show,
     untrack,
     useActions,
+    useContext,
     useEnvironment,
     useLocale,
     useView,
 } from "@destack/view";
-import { ObjectPath } from "@destack/view/declare";
 import { Frame } from "@destack/view/frame";
 import { FramePane } from "../frame/index.ts";
 import { type PaletteOpening, usePalette } from "@destack/view/palette";
 import { CommandDialogContent, commandFrame } from "../command/index.ts";
 import { Dialog } from "../dialog/index.ts";
+import { ObjectNavigationContext } from "../object-chip/index.ts";
 import { useToast } from "../toast/index.ts";
 
 /** Show the space's command palette over the page in a command dialog, opened by its action. */
@@ -55,6 +57,7 @@ function PaletteWindow(properties: {
     const palette = usePalette();
     const actions = useActions();
     const toaster = useToast();
+    const navigation = useContext(ObjectNavigationContext);
     const environment = useEnvironment();
     const view = useView();
     const { focus, address } = untrack(() => ({
@@ -84,9 +87,9 @@ function PaletteWindow(properties: {
                 state,
             }),
         traverse: (delta) => history.go(delta),
-        open: (object) => {
+        open: (object, placement) => {
             palette.close();
-            environment.navigation.navigate(ObjectPath.of(object));
+            present(navigation, "the page's object navigation").open(object, placement);
         },
         run: (keybinding) => {
             const nearest = actions.nearest(focus);
@@ -101,6 +104,9 @@ function PaletteWindow(properties: {
         dismiss: (id) => toaster.dismiss(id),
         close: () => palette.close(),
     });
+
+    // take the focus into the palette as it opens, to its search
+    onSettled(() => frame.focus("first"));
 
     return (
         <FramePane
