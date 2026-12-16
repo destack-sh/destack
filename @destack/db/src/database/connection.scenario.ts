@@ -4,17 +4,17 @@ import { databaseInteraction } from "../scenario/interaction.ts";
 import { DatabaseConnection } from "./connection.ts";
 
 /** Insert, read and update notes among a thousand, and insert them in log transactions. */
-export const insertUpdateAndTransact = defineScenario({
+export const query = defineScenario({
     of: DatabaseConnection,
     interaction: databaseInteraction,
-    name: "insertUpdateAndTransact",
+    name: "query",
     description: t`Insert, read and update notes among a thousand, and insert them in log transactions.`,
     parameters: { notes: 1000, times: 100, warmup: 10 },
     when: [
         { insert: { rows: "{notes}" } },
         {
             insert: { rows: 1 },
-            operation: "note.insert",
+            operation: "row.insert",
             times: "{times}",
             warmup: "{warmup}",
             then: [
@@ -24,21 +24,21 @@ export const insertUpdateAndTransact = defineScenario({
         },
         {
             read: {},
-            operation: "note.read",
+            operation: "row.get",
             times: "{times}",
             warmup: "{warmup}",
             then: [{ metric: { name: "db.client.operation.duration" }, atMost: 1 }],
         },
         {
             read: { limit: 50 },
-            operation: "note.list",
+            operation: "row.list",
             times: "{times}",
             warmup: "{warmup}",
             then: [{ metric: { name: "db.client.operation.duration" }, atMost: 1 }],
         },
         {
             update: {},
-            operation: "note.update",
+            operation: "row.update",
             times: "{times}",
             warmup: "{warmup}",
             then: [
@@ -48,7 +48,7 @@ export const insertUpdateAndTransact = defineScenario({
         },
         {
             transact: {},
-            operation: "note.transact",
+            operation: "row.transact",
             times: "{times}",
             warmup: "{warmup}",
             then: [

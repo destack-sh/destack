@@ -4,10 +4,10 @@ import { databaseInteraction } from "../scenario/interaction.ts";
 import { Log } from "./log.ts";
 
 /** Read the watched log head, a log page, and a point-in-time snapshot over a populated table. */
-export const readLogAndSnapshot = defineScenario({
+export const read = defineScenario({
     of: Log,
     interaction: databaseInteraction,
-    name: "readLogAndSnapshot",
+    name: "read",
     description: t`Read the watched log head, a log page and a point-in-time snapshot over a populated table.`,
     parameters: { seed: 200, calls: 50, warmup: 10 },
     when: [
