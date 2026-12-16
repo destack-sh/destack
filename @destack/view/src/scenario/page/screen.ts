@@ -546,7 +546,9 @@ export class Screen {
         } else if ("frame" in locator) {
             matched = elements.filter(
                 (element) =>
-                    element instanceof HTMLIFrameElement && element.title === locator.frame,
+                    element instanceof HTMLIFrameElement &&
+                    element.title === locator.frame &&
+                    isRendered(element),
             );
         } else {
             matched = elements.filter((element) => element.matches(locator.css));
@@ -562,11 +564,15 @@ export class Screen {
     }
 }
 
-/** Read the accessible name of the focused element. */
+/** Read the accessible name of the focused element, inside any frame the page reaches. */
 function focusedName(): string | null {
-    const element = document.activeElement;
+    // step into each focused frame whose document the page reaches
+    let element = document.activeElement;
+    while (element instanceof HTMLIFrameElement && element.contentDocument?.activeElement) {
+        element = element.contentDocument.activeElement;
+    }
 
-    return element === null || element === document.body ? null : readName(element);
+    return element === null || element === element.ownerDocument.body ? null : readName(element);
 }
 
 /** Read an element's accessible name as a person sees it, without bidirectional marks. */
