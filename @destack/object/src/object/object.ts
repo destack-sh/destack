@@ -4304,6 +4304,11 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         );
     }
 
+    /** Whether the objects' own table searches their text, as a searchable type's does. */
+    get isTextSearched(): boolean {
+        return this.table[TABLE].fullText !== undefined;
+    }
+
     /** Whether the objects can be suspended. */
     get isSuspendable(): boolean {
         return this.traits.some((applied) => applied.trait === suspendable);
