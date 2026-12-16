@@ -91,14 +91,14 @@ function ObjectTextMentions(properties: {
     /** The identifier of the object whose text it is, which it never offers. */
     readonly id: string;
 }): JSX.Element {
-    // search every other searchable object for the text after the @
+    // search every searchable object of the space for the text after the @, one more for its own
     const locale = useLocale();
     const [search, setSearch] = createSignal<string | undefined>(undefined, { ownedWrite: true });
-    const found = useSearch(search, {
-        types: "any",
-        limit: MENTIONS,
-        where: () => ({ NOT: { id: properties.id } }),
-    });
+    const found = useSearch(search, { types: "any", limit: MENTIONS + 1 });
+    const choices = () =>
+        (found.choices() ?? [])
+            .filter((choice) => Subject.parse(choice.value).id !== properties.id)
+            .slice(0, MENTIONS);
 
     return (
         <TextEditorMenu
@@ -106,7 +106,7 @@ function ObjectTextMentions(properties: {
             aria-label={locale().render(t.context("title")`Mentions`)}
             onSearch={setSearch}
         >
-            <For each={found.choices() ?? []}>
+            <For each={choices()}>
                 {(choice) => (
                     <TextEditorMenuItem
                         node={Mention.node(Subject.parse(choice.value))}
