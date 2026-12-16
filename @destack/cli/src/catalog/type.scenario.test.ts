@@ -290,9 +290,9 @@ Usage: destack card <command>
   <id> download       Download a file
   <id> update         Edit
   <id> pin            Pin
-  <id> relationships  Call card.relationships
-  <id> grant          Call card.grant
-  <id> revoke         Call card.revoke
+  <id> relationships  Show access
+  <id> grant          Share
+  <id> revoke         Remove access
   <id> explain        Explain
   <id> detach         Detach
   <id> attach         Attach
