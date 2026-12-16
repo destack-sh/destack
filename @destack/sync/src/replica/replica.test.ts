@@ -14,12 +14,14 @@ import {
     type Relation,
     type Table,
     defineDatabase,
+    DatabaseError,
     type LogPosition,
 } from "@destack/db";
 import type { DatabaseConnection, Snapshot } from "@destack/db/database";
 import { TestDatabase } from "@destack/db/test";
 import { Feed } from "../feed/feed.ts";
 import { canonicalize, nth, schema } from "@destack/schema";
+import { Failure } from "@destack/error";
 import { Replica } from "./replica.ts";
 import { Prediction } from "../prediction/prediction.ts";
 import { predictionTables } from "../prediction/table.ts";
@@ -2240,6 +2242,79 @@ test("end silent streams", async () => {
     });
 });
 
+test("fail a wait on a failed replica until it follows again", async () => {
+    const simulation = testSimulation({ seed: 1, start: 1000 });
+    const local = await openReplica({ simulation });
+    const notes = new Replica({ name: "notes", scope: "inbox", tables: [note] });
+    const options = { network: simulation.network.of("replica"), synced: () => {}, lag: 30_000 };
+    const epoch = "01996ab0-0000-7000-8000-000000000001";
+    const position = (sequence: number) => ({ log: LOG, epoch, sequence });
+    const page = (sequence: number): Page => ({
+        reset: true,
+        complete: true,
+        changes: [],
+        position: position(sequence),
+    });
+    const waited = () =>
+        new ReplicaSet(local).wait("inbox", position(4), new AbortController().signal).then(
+            () => undefined,
+            (error: unknown) => {
+                const failure = Failure.of(error);
+                const cause = error instanceof Error ? Failure.of(error.cause).message : undefined;
+
+                return [failure.reason, failure.message, cause];
+            },
+        );
+
+    // follow a page at sequence 2, then fail on the source's refusal
+    const failing = notes
+        .follow(
+            local,
+            async function* () {
+                yield page(2);
+                throw DatabaseError.of(
+                    "QUERY_INVALID",
+                    "relation 'id' is invalid: undeclared by 'scope'",
+                );
+            },
+            new AbortController().signal,
+            options,
+        )
+        .catch(() => undefined);
+    await simulation.wait(failing);
+
+    // wait for sequence 4, failing at once
+    const started = simulation.clock.now();
+    const refused = await simulation.wait(waited());
+    const elapsed = simulation.clock.now() - started;
+
+    // follow again, bringing sequence 4, and wait for it
+    const controller = new AbortController();
+    const following = notes.follow(
+        local,
+        async function* (_from, signal) {
+            yield page(4);
+            await waitAborted(signal);
+        },
+        controller.signal,
+        options,
+    );
+    const passed = await simulation.wait(waited());
+    controller.abort();
+    await simulation.wait(following);
+
+    // expect the follow failure on the replica until the next follow
+    expect({ refused, elapsed, passed }).toEqual({
+        refused: [
+            "REPLICA_UNAVAILABLE",
+            "replica 'notes' of 'inbox' is unavailable: its follow failed",
+            "relation 'id' is invalid: undeclared by 'scope'",
+        ],
+        elapsed: 0,
+        passed: undefined,
+    });
+});
+
 /** Follow one page, then stop or fail, reading the outcome and the timers left. */
 async function waitsLeftAfter(end: "stop" | "failure") {
     // follow one page, then stop or fail, and count the timers still keeping the process alive
@@ -2322,9 +2397,15 @@ test("keep live across follows", async () => {
             controller.signal,
             { network: simulation.network.of("replica"), synced: () => {}, lag: 30_000 },
         );
-        await simulation.waitUntil(
-            () => new ReplicaSet(local).marked("notes", "inbox")?.position.sequence === sequence,
-        );
+        await simulation.waitUntil(() => {
+            const marked = new ReplicaSet(local).marked("notes", "inbox");
+
+            return (
+                marked !== undefined &&
+                "position" in marked &&
+                marked.position.sequence === sequence
+            );
+        });
         controller.abort();
         await simulation.wait(following);
     };
