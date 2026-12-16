@@ -95,10 +95,12 @@ function stored(occurred: Banner["notice"]): Notice {
         },
         packageId: PACKAGE,
         name: "mention",
-        key: null,
+        revisionId: schema
+            .identifier("revision")
+            .parse("revision-019f5530-8000-7000-8000-000000000011"),
         thread: occurred.id,
         reason: "mention",
-        payload: {},
+        change: { title: occurred.content.title, text: occurred.content.body },
         count: 1,
         firstOccurredAt: OCCURRED_AT,
         occurredAt: OCCURRED_AT,

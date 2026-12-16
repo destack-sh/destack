@@ -138,14 +138,13 @@ export class Banner {
             if (shown.has(banner.id) || banner.isDelivered) {
                 return [];
             }
-            const { title, subtitle, body } = banner.notice.content;
+            const { title, body } = banner.notice.content;
 
             return [
                 {
                     action: "banner.show",
                     id: banner.id,
                     title,
-                    ...(subtitle === undefined ? {} : { subtitle }),
                     body,
                     interruption: banner.notice.interruption,
                     actions: capabilities.isActionable
