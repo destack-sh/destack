@@ -794,14 +794,19 @@ export class StackPlan {
         for (const declaration of this.stack.ordered.toReversed()) {
             const desired = found(resolved, declaration);
             const mode = blocking === undefined ? "apply" : "plan";
-            const retired = await this.#retire(declaration, desired, mode);
+            const records = await this.#records(declaration);
+            const retired = await this.#retire(declaration, desired, records, mode);
             steps.push(...retired);
 
             // defer a retirement behind deletions in flight, or find the deletions this type waits on
             if (blocking !== undefined && retired.length > 0) {
                 deferred = blocking;
             } else if (blocking === undefined) {
-                const deleting = await this.#deleting(declaration);
+                const after =
+                    retired.length > 0 && mode === "apply" && declaration.object.isControlled
+                        ? await this.#records(declaration)
+                        : records;
+                const deleting = StackPlan.#deleting(declaration, after);
                 if (deleting.length > 0) {
                     blocking = `${declaration.object.collection} ${deleting.join(", ")} finish deleting first`;
                     this.#waiting = {
@@ -819,15 +824,16 @@ export class StackPlan {
     }
 
     /** List a controlled type's records whose deletion its controller has yet to finish. */
-    async #deleting(declaration: TypeDeclaration): Promise<string[]> {
+    static #deleting(
+        declaration: TypeDeclaration,
+        records: ReadonlyMap<string, Select<ManagedTable>>,
+    ): string[] {
         // leave a type whose deletion is done once requested
         if (!declaration.object.isControlled) {
             return [];
         }
 
         // list the records with a requested deletion
-        const records = await this.#records(declaration);
-
         return [...records]
             .filter(([, row]) => {
                 const values: Row = row;
@@ -1256,11 +1262,12 @@ export class StackPlan {
     async #retire(
         declaration: TypeDeclaration,
         desired: ReadonlyMap<string, unknown>,
+        records: ReadonlyMap<string, Select<ManagedTable>>,
         mode: "apply" | "plan",
     ): Promise<Step[]> {
         // retire each undeclared record, or plan its retirement alone
         const steps: Step[] = [];
-        for (const [name, row] of await this.#records(declaration)) {
+        for (const [name, row] of records) {
             if (Manager.isManaged(row) && !desired.has(name)) {
                 steps.push(...(await this.#retireRecord(declaration, name, row, mode)));
             }
