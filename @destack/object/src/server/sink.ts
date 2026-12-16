@@ -784,8 +784,6 @@ export class ObjectSink {
                         : {
                               confirmed: (origins: ReadonlyMap<string, readonly string[]>) =>
                                   outbox.confirm(origins),
-                              settle: (known: ReadonlySet<string>, waitSignal: AbortSignal) =>
-                                  outbox.waitPushing(known, waitSignal),
                           }),
                 },
             );

@@ -2,7 +2,7 @@ import { Observable } from "../client/observable.ts";
 import { type Table, TABLE } from "@destack/db";
 import type { DatabaseConnection, RowChange } from "@destack/db/database";
 import { Failure } from "@destack/error";
-import { Backoff, Notify, RetryPolicy, TaskGroup, waitAborted } from "@destack/environment";
+import { Backoff, RetryPolicy, TaskGroup } from "@destack/environment";
 import type { Subject } from "@destack/sync";
 import { canonicalize, found, type JsonValue, nth, present, schema, Uuid } from "@destack/schema";
 import * as sync from "@destack/sync";
@@ -99,8 +99,6 @@ export class Outbox {
     readonly #waiting = new Map<string, OutcomeWaiter[]>();
     /** The mutations currently in flight in #push, whose outcomes #record has not recorded yet. */
     readonly #pushing = new Set<string>();
-    /** Wakes snapshot waiters once an active push clears #pushing. */
-    readonly #pushingChanged = new Notify();
     /** The mutations a queueing receiver took, whose outcomes arrive on its pages. */
     readonly #queuedAt = new Set<string>();
     /** The parties that listened here and did not close yet, by origin. */
@@ -519,27 +517,7 @@ export class Outbox {
                 for (const entry of mutations) {
                     this.#pushing.delete(entry.id);
                 }
-                this.#pushingChanged.notify();
             }
-        }
-        signal.throwIfAborted();
-    }
-
-    /** Wait for any active push outside a stream's initial pending set to finish recording. */
-    async waitPushing(known: ReadonlySet<string>, signal: AbortSignal): Promise<void> {
-        while (!signal.aborted) {
-            // return once no in-flight mutation was started after the stream opened
-            let hasUnknown = false;
-            for (const id of this.#pushing) {
-                if (!known.has(id)) {
-                    hasUnknown = true;
-                    break;
-                }
-            }
-            if (!hasUnknown) {
-                return;
-            }
-            await waitAborted(AbortSignal.any([signal, this.#pushingChanged.signal]));
         }
         signal.throwIfAborted();
     }
