@@ -1341,9 +1341,16 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
         return this.source.builder === "duration" ? this.source.arguments[0] : undefined;
     }
 
-    /** The media types and sizes a file field takes, absent for another field. */
+    /** The media types and sizes of the file the field stores, absent for a field without one. */
     get limits(): ObjectFileLimits | undefined {
-        return this.source.builder === "file" ? this.source.arguments[0] : undefined;
+        // read a file field's limits, else those of a structured field's file
+        const { source } = this;
+
+        return source.builder === "file"
+            ? source.arguments[0]
+            : source.builder === "json"
+              ? source.arguments[1]?.limits
+              : undefined;
     }
 
     /** Find the file in a value of the field, with the limits it keeps to. */
