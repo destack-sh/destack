@@ -178,6 +178,49 @@ test("take a replacement's texts as Markdown flags", () => {
     ]);
 });
 
+test("take a cover and an icon image from files beside their other values", () => {
+    // present a board with an icon and a cover, each an image within limits
+    const board = defineObject(
+        {
+            name: "board",
+            plural: "boards",
+            title: t`${plural(argument("count"), { one: "board", other: "boards" })}`,
+            scope: space,
+            fields: { title: field.string() },
+            access: { permissions: { read: relation("owner"), write: relation("owner") } },
+            traits: [
+                presentable({
+                    icon: { accept: ["image/*"], size: 1024 },
+                    cover: { accept: ["image/*"], size: 2048 },
+                }),
+            ],
+        },
+        (method) => ({ create: method.create(), update: method.update() }),
+    );
+    const flags = FlagSet.input(board, "update");
+    const sent = new Map(
+        flags
+            .files({ cover: "cover.png", icon: "null" })
+            .map(({ flag, path }) => [flag, path === undefined ? null : { name: path }]),
+    );
+
+    // read each image at its place in the field, and clear a whole field for none
+    expect([
+        Object.entries(flags.options()).map(([name, option]) => [name, option.description]),
+        flags.input({ "cover-focus": "0.25" }, {}, {}, sent),
+    ]).toEqual([
+        [
+            ["revision", "Refuse the change if the object moved past this revision"],
+            ["title", "The title"],
+            ["icon", "The icon, from a file, null for none"],
+            ["icon-emoji", "The icon emoji"],
+            ["cover", "The cover, from a file, null for none"],
+            ["cover-focus", "The cover focus"],
+        ],
+        { cover: { focus: 0.25, file: { name: "cover.png" } }, icon: null },
+    ]);
+});
+
 test("filter lists by flags", () => {
     const flags = FlagSet.rows(task);
     const filter = flags.filter("user-1", NOW, "UTC");

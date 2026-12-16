@@ -9,15 +9,7 @@ import {
 } from "@destack/object";
 import { principal } from "@destack/access";
 import { ObjectTypeReference, Scope, type Subject } from "@destack/sync";
-import {
-    type JsonObject,
-    JsonValue,
-    nth,
-    present,
-    schema,
-    type TimeScale,
-    Uuid,
-} from "@destack/schema";
+import { type JsonObject, JsonValue, present, schema, type TimeScale, Uuid } from "@destack/schema";
 import {
     type Command,
     type CommandBody,
@@ -1097,10 +1089,9 @@ async function methodInput(
     );
 
     // send the files the flags give paths of, over the input
-    const sent: Record<string, JsonValue> = {};
+    const sent = new Map<FileFlag, JsonValue>();
     for (const { flag, path } of flags.files(options)) {
-        sent[nth(flag.path, 0)] =
-            path === undefined ? null : await sendFile(noun, flag, path, context);
+        sent.set(flag, path === undefined ? null : await sendFile(noun, flag, path, context));
     }
 
     // refuse a key of a listed type without keys, leaving the server to resolve the others
@@ -1118,7 +1109,7 @@ async function methodInput(
     const scope = present(remote.scope, `the scope '${noun.name}' acts in`);
     const objects = flags.refer(checked, scope);
 
-    return { ...flags.input(checked, given, filter), ...people, ...texts, ...objects, ...sent };
+    return { ...flags.input(checked, given, filter, sent), ...people, ...texts, ...objects };
 }
 
 /** Send a file at a path to a type's store, refusing a path without one. */

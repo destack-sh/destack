@@ -132,6 +132,7 @@ const ValueSchema = schema.looseObject({
     enum: schema.array(schema.json()).exactOptional(),
     const: schema.json().exactOptional(),
     pattern: schema.string().exactOptional(),
+    description: schema.string().exactOptional(),
     anyOf: schema.array(schema.json()).exactOptional(),
     oneOf: schema.array(schema.json()).exactOptional(),
     properties: schema.jsonObject().exactOptional(),
@@ -858,11 +859,16 @@ export class FlagSet {
         return conditions.length <= 1 ? only : { AND: conditions };
     }
 
-    /** Build the input the given flags set, over a JSON input. */
-    input(options: CommandCall["options"], base: JsonObject, filter: FilterOptions): JsonObject {
+    /** Build the input the given flags and the sent files set, over a JSON input. */
+    input(
+        options: CommandCall["options"],
+        base: JsonObject,
+        filter: FilterOptions,
+        sent: ReadonlyMap<FileFlag, JsonValue> = new Map(),
+    ): JsonObject {
+        // set each given flag at its path, files and people read apart
         let input: JsonObject = base;
         for (const flag of this.flags) {
-            // read each given flag as its path's value, files and people read apart
             const given = options[flag.name];
             const isApart =
                 flag instanceof FileFlag ||
@@ -879,6 +885,12 @@ export class FlagSet {
                           );
                 input = FlagSet.#assign(input, flag.path, value);
             }
+        }
+
+        // set each sent file at its path, clearing the whole field for none
+        for (const [flag, file] of sent) {
+            const path = file === null ? [nth(flag.path, 0)] : flag.path;
+            input = FlagSet.#assign(input, path, file);
         }
 
         return input;
@@ -968,17 +980,19 @@ export class FlagSet {
                 return [];
             }
 
-            // read the label of a top field, else of its input
+            // read the label of a top field, else of its input, else its schema's description
             const label =
                 prefix.length === 0
-                    ? (Flag.labelOf(type.fields[property]) ?? labels[property])
+                    ? (Flag.labelOf(type.fields[property]) ??
+                      labels[property] ??
+                      FlagSet.#description(alternatives))
                     : undefined;
             const labeled = label === undefined ? {} : { label };
 
             // take a file from a path, and a time or date as a date or a day
             const field = isNested && prefix.length === 0 ? type.fields[property] : undefined;
             if (field?.limits !== undefined) {
-                return [new FileFlag(name, path, field.limits, label)];
+                return FlagSet.#filed(type, field, name, path, alternatives, label);
             } else if (prefix.length === 0 && type.fields[property]?.type === "time") {
                 return [new DayFlag(name, path, label, "integer")];
             } else if (prefix.length === 0 && type.fields[property]?.type === "date") {
@@ -1015,6 +1029,39 @@ export class FlagSet {
                 return [];
             }
         });
+    }
+
+    /** Read a field holding a file as its file's flag, beside the flags of its other values. */
+    static #filed(
+        type: ObjectType,
+        field: Field,
+        name: string,
+        path: readonly string[],
+        alternatives: readonly JsonValue[],
+        label: string | undefined,
+    ): Flag[] {
+        // take the file from a path, at its place in the field's value
+        const limits = present(field.limits, `the limits of '${name}'`);
+        const filePath = present(field.filePath, `the file path of '${name}'`);
+        const file = new FileFlag(name, [...path, ...filePath], limits, label);
+        const properties = FlagSet.#properties(alternatives) ?? {};
+
+        // take the other values of a structured field, such as a cover's focus or an emoji
+        const others = Object.fromEntries(
+            Object.entries(properties).filter(([property]) => property !== filePath[0]),
+        );
+
+        return [file, ...FlagSet.#collect(type, others, [], path, true)];
+    }
+
+    /** Read the description every alternative of a value gives, absent unless they agree. */
+    static #description(values: readonly JsonValue[]): string | undefined {
+        const descriptions = new Set(
+            FlagSet.#alternatives(values).map((entry) => entry.description),
+        );
+        const [description, ...others] = descriptions;
+
+        return others.length === 0 ? description : undefined;
     }
 
     /** List a value's alternatives: its schema, or each of a union's, without null. */
