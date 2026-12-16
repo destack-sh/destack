@@ -12,7 +12,7 @@ const task = defineObject(
     {
         name: "task",
         plural: "tasks",
-        title: t`${plural(argument("count"), { one: "Task", other: "Tasks" })}`,
+        title: t`${plural(argument("count"), { one: "task", other: "tasks" })}`,
         scope: space,
         fields: {
             title: field.string(schema.string().min(1)),
@@ -40,7 +40,7 @@ const card = defineObject(
     {
         name: "card",
         plural: "cards",
-        title: t`${plural(argument("count"), { one: "Card", other: "Cards" })}`,
+        title: t`${plural(argument("count"), { one: "card", other: "cards" })}`,
         scope: space,
         fields: { title: field.string(), owner: field.subject().optional() },
         access: { permissions: { read: relation("owner"), write: relation("owner") } },
@@ -53,7 +53,7 @@ const step = defineObject(
     {
         name: "step",
         plural: "steps",
-        title: t`${plural(argument("count"), { one: "Step", other: "Steps" })}`,
+        title: t`${plural(argument("count"), { one: "step", other: "steps" })}`,
         scope: space,
         fields: { title: field.string().labeled(t.context("label")`Name`) },
         traits: [nested({ in: "self", optional: true, add: "write" })],
@@ -67,7 +67,7 @@ const shape = defineObject(
     {
         name: "shape",
         plural: "shapes",
-        title: t`${plural(argument("count"), { one: "Shape", other: "Shapes" })}`,
+        title: t`${plural(argument("count"), { one: "shape", other: "shapes" })}`,
         scope: space,
         fields: {
             position: field.struct({ x: field.number(), y: field.number() }),

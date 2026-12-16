@@ -17,7 +17,7 @@ import { Frame } from "./frame.ts";
 const card = defineObject({
     name: "card",
     plural: "cards",
-    title: t`${plural(argument("count"), { one: "Card", other: "Cards" })}`,
+    title: t`${plural(argument("count"), { one: "card", other: "cards" })}`,
     scope: space,
     fields: {
         /** The card's headline. */
@@ -38,7 +38,7 @@ test("order a type's fields", () => {
 const issue = defineObject({
     name: "issue",
     plural: "issues",
-    title: t`${plural(argument("count"), { one: "Issue", other: "Issues" })}`,
+    title: t`${plural(argument("count"), { one: "issue", other: "issues" })}`,
     scope: space,
     fields: {
         /** The issue's title. */
@@ -175,7 +175,7 @@ test("draw states", () => {
 const step = defineObject({
     name: "step",
     plural: "steps",
-    title: t`${plural(argument("count"), { one: "Step", other: "Steps" })}`,
+    title: t`${plural(argument("count"), { one: "step", other: "steps" })}`,
     scope: space,
     fields: {
         name: field.string(),
@@ -267,7 +267,7 @@ test("draw a waterfall", () => {
 const record = defineObject({
     name: "record",
     plural: "records",
-    title: t`${plural(argument("count"), { one: "Record", other: "Records" })}`,
+    title: t`${plural(argument("count"), { one: "record", other: "records" })}`,
     scope: space,
     storage: {
         kind: "events",
@@ -464,7 +464,7 @@ test("draw groups inside groups", () => {
     const ticket = defineObject({
         name: "ticket",
         plural: "tickets",
-        title: t`${plural(argument("count"), { one: "Ticket", other: "Tickets" })}`,
+        title: t`${plural(argument("count"), { one: "ticket", other: "tickets" })}`,
         scope: space,
         fields: {
             title: field.string(),

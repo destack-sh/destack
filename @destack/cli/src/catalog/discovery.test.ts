@@ -16,7 +16,7 @@ function declared(name: string, identity = name) {
     return defineObject({
         name,
         plural: `${name}s`,
-        title: t`${plural(argument("count"), { one: "Record", other: "Records" })}`,
+        title: t`${plural(argument("count"), { one: "record", other: "records" })}`,
         identity,
         scope: space,
         fields: {},

@@ -10,7 +10,7 @@ export const greeting = defineObject(
     {
         name: "greeting",
         plural: "greetings",
-        title: t`${plural(argument("count"), { one: "Greeting", other: "Greetings" })}`,
+        title: t`${plural(argument("count"), { one: "greeting", other: "greetings" })}`,
         scope: space,
         fields: {
             /** The principal who created the greeting. */
