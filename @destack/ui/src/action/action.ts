@@ -9,6 +9,7 @@ export const items = defineVariable({ name: "items", value: schema.array(schema.
 export const selectAll = defineAction({
     name: "item.selectAll",
     title: t.context("action")`Select all`,
+    icon: "list-checks",
     category: t.context("title")`Edit`,
     keybinding: "mod+a",
 });
@@ -17,6 +18,7 @@ export const selectAll = defineAction({
 export const clearSelection = defineAction({
     name: "item.clearSelection",
     title: t.context("action")`Clear selection`,
+    icon: "x",
     category: t.context("title")`Edit`,
     keybinding: "escape",
 });
@@ -25,6 +27,7 @@ export const clearSelection = defineAction({
 export const toggleSelection = defineAction({
     name: "item.toggleSelection",
     title: t.context("action")`Select`,
+    icon: "square-check",
     category: t.context("title")`Edit`,
     keybinding: "x",
 });
@@ -33,6 +36,7 @@ export const toggleSelection = defineAction({
 export const openItem = defineAction({
     name: "item.open",
     title: t.context("action")`Open`,
+    icon: "arrow-up-right",
     category: t.context("title")`Edit`,
     keybinding: "enter",
     input: { items },
@@ -42,6 +46,7 @@ export const openItem = defineAction({
 export const closeItem = defineAction({
     name: "item.close",
     title: t.context("action")`Close`,
+    icon: "x",
     category: t.context("title")`Navigation`,
     keybinding: "escape",
 });
@@ -50,6 +55,7 @@ export const closeItem = defineAction({
 export const nextItem = defineAction({
     name: "item.next",
     title: t.context("action")`Next`,
+    icon: "chevron-down",
     category: t.context("title")`Navigation`,
     keybinding: "j",
 });
@@ -58,6 +64,7 @@ export const nextItem = defineAction({
 export const previousItem = defineAction({
     name: "item.previous",
     title: t.context("action")`Previous`,
+    icon: "chevron-up",
     category: t.context("title")`Navigation`,
     keybinding: "k",
 });
@@ -66,6 +73,7 @@ export const previousItem = defineAction({
 export const moveItemsTo = defineAction({
     name: "item.moveTo",
     title: t.context("action")`Move to…`,
+    icon: "folder-input",
     category: t.context("title")`Edit`,
     input: { items, section: schema.string() },
 });
@@ -84,6 +92,7 @@ export const DIRECTIONS = field
 export const moveItems = defineAction({
     name: "item.move",
     title: t.context("action")`Move`,
+    icon: "move",
     summary: t.context("action")`Move ${argument("direction")}`,
     category: t.context("title")`Edit`,
     keybinding: [
@@ -99,6 +108,7 @@ export const moveItems = defineAction({
 export const downloadItem = defineAction({
     name: "item.download",
     title: t.context("action")`Download`,
+    icon: "download",
     category: t.context("title")`File`,
     input: { items: items.exactOptional() },
 });
@@ -107,6 +117,7 @@ export const downloadItem = defineAction({
 export const retryItem = defineAction({
     name: "item.retry",
     title: t.context("action")`Try again`,
+    icon: "rotate-ccw",
     category: t.context("title")`File`,
     input: { items },
 });
@@ -115,6 +126,7 @@ export const retryItem = defineAction({
 export const attachFiles = defineAction({
     name: "file.attach",
     title: t.context("action")`Add files`,
+    icon: "paperclip",
     category: t.context("title")`File`,
 });
 
@@ -122,6 +134,7 @@ export const attachFiles = defineAction({
 export const zoomIn = defineAction({
     name: "view.zoomIn",
     title: t.context("action")`Zoom in`,
+    icon: "zoom-in",
     category: t.context("title")`View`,
     keybinding: ["plus", "="],
 });
@@ -130,6 +143,7 @@ export const zoomIn = defineAction({
 export const zoomOut = defineAction({
     name: "view.zoomOut",
     title: t.context("action")`Zoom out`,
+    icon: "zoom-out",
     category: t.context("title")`View`,
     keybinding: "-",
 });
@@ -138,6 +152,7 @@ export const zoomOut = defineAction({
 export const toggleZoom = defineAction({
     name: "view.toggleZoom",
     title: t.context("action")`Zoom`,
+    icon: "zoom-in-area",
     category: t.context("title")`View`,
     keybinding: "z",
 });
@@ -146,6 +161,7 @@ export const toggleZoom = defineAction({
 export const resetZoom = defineAction({
     name: "view.resetZoom",
     title: t.context("action")`Zoom to 100%`,
+    icon: "zoom-reset",
     category: t.context("title")`View`,
 });
 
@@ -153,6 +169,7 @@ export const resetZoom = defineAction({
 export const zoomToFit = defineAction({
     name: "view.zoomToFit",
     title: t`Zoom to fit`,
+    icon: "scan",
     category: t.context("title")`View`,
     keybinding: "0",
 });
@@ -161,6 +178,7 @@ export const zoomToFit = defineAction({
 export const zoomToSelection = defineAction({
     name: "view.zoomToSelection",
     title: t.context("action")`Zoom to selection`,
+    icon: "scan-search",
     category: t.context("title")`View`,
 });
 
@@ -168,6 +186,7 @@ export const zoomToSelection = defineAction({
 export const createItem = defineAction({
     name: "item.create",
     title: t.context("action")`Add`,
+    icon: "plus",
     category: t.context("title")`Edit`,
     keybinding: "c",
 });
@@ -176,6 +195,7 @@ export const createItem = defineAction({
 export const duplicateItems = defineAction({
     name: "item.duplicate",
     title: t.context("action")`Duplicate`,
+    icon: "copy",
     category: t.context("title")`Edit`,
     keybinding: METHOD_KEYBINDINGS.copy,
     input: { items },
@@ -185,6 +205,7 @@ export const duplicateItems = defineAction({
 export const removeItems = defineAction({
     name: "item.remove",
     title: t.context("action")`Delete`,
+    icon: "trash",
     category: t.context("title")`Edit`,
     keybinding: METHOD_KEYBINDINGS.delete,
     isDestructive: true,
@@ -195,6 +216,7 @@ export const removeItems = defineAction({
 export const openMenu = defineAction({
     name: "item.openMenu",
     title: t.context("action")`Open menu`,
+    icon: "ellipsis",
     category: t.context("title")`Edit`,
     keybinding: "shift+f10",
 });
@@ -203,6 +225,7 @@ export const openMenu = defineAction({
 export const hideColumn = defineAction({
     name: "column.hide",
     title: t.context("action")`Hide`,
+    icon: "eye-off",
     category: t.context("title")`View`,
 });
 
@@ -210,6 +233,7 @@ export const hideColumn = defineAction({
 export const showShortcuts = defineAction({
     name: "shortcuts.show",
     title: t.context("action")`Keyboard shortcuts`,
+    icon: "keyboard",
     category: t.context("title")`Help`,
     keybinding: "mod+/",
     focus: "any",

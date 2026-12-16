@@ -16,12 +16,13 @@ import { ActionPalette, selectAll } from "./index.ts";
 const bold = defineAction({
     name: "bold",
     title: t`Bold`,
+    icon: "circle",
     category: t`Format`,
     keybinding: "mod+b",
 });
 
 /** Write a note. */
-const write = defineAction({ name: "write", title: t`Write` });
+const write = defineAction({ name: "write", title: t`Write`, icon: "circle" });
 
 /** A board with cards. */
 const board = defineObject({

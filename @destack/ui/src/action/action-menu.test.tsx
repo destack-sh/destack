@@ -18,6 +18,7 @@ import {
 const paint = defineAction({
     name: "paint",
     title: t`Paint`,
+    icon: "circle",
     input: { items, color: field.enum(["red", "blue"]).labeled(t`color`) },
 });
 
@@ -25,11 +26,12 @@ const paint = defineAction({
 const schedule = defineAction({
     name: "schedule",
     title: t`Schedule`,
+    icon: "circle",
     input: { items, due: field.date().labeled(t`due`) },
 });
 
 /** Add a note, on nothing. */
-const add = defineAction({ name: "add", title: t`Add note` });
+const add = defineAction({ name: "add", title: t`Add note`, icon: "circle" });
 
 /** Draw two notes with a page menu, recording what runs. */
 function drawNotes() {

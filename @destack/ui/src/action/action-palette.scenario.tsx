@@ -9,6 +9,7 @@ import { ActionPalette } from "./action-palette.tsx";
 const bump = defineAction({
     name: "bump",
     title: t.context("action")`Bump`,
+    icon: "circle",
     keybinding: "mod+j",
     focus: "any",
 });

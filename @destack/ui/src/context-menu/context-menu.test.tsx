@@ -7,7 +7,7 @@ import { MenuAction } from "../menu/index.ts";
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "./index.ts";
 
 /** Open what the person is on. */
-const open = defineAction({ name: "open", title: t`Open` });
+const open = defineAction({ name: "open", title: t`Open`, icon: "circle" });
 
 test("act on the menu's element", () => {
     // right-click the second of two rows, and its text

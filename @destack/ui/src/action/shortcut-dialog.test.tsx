@@ -9,6 +9,7 @@ import { ShortcutDialog, ShortcutHint, showShortcuts } from "./index.ts";
 const inbox = defineAction({
     name: "inbox",
     title: t`Go to inbox`,
+    icon: "circle",
     category: t`Navigation`,
     keybinding: "g i",
 });
@@ -17,12 +18,13 @@ const inbox = defineAction({
 const drafts = defineAction({
     name: "drafts",
     title: t`Go to drafts`,
+    icon: "circle",
     category: t`Navigation`,
     keybinding: "g d",
 });
 
 /** Write a note. */
-const write = defineAction({ name: "write", title: t`Write`, keybinding: "c" });
+const write = defineAction({ name: "write", title: t`Write`, icon: "circle", keybinding: "c" });
 
 /** Draw a page of actions with what shows their keys. */
 function drawPage() {

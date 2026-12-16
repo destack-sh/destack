@@ -5,6 +5,7 @@ import { defineAction } from "@destack/object";
 export const showNext = defineAction({
     name: "calendar.next",
     title: t.context("action")`Next`,
+    icon: "chevron-right",
     category: t.context("title")`Calendar`,
     keybinding: "j",
 });
@@ -13,6 +14,7 @@ export const showNext = defineAction({
 export const showPrevious = defineAction({
     name: "calendar.previous",
     title: t.context("action")`Previous`,
+    icon: "chevron-left",
     category: t.context("title")`Calendar`,
     keybinding: "k",
 });
@@ -21,6 +23,7 @@ export const showPrevious = defineAction({
 export const showToday = defineAction({
     name: "calendar.today",
     title: t.context("action")`Today`,
+    icon: "calendar-check",
     category: t.context("title")`Calendar`,
     keybinding: "t",
 });
@@ -29,6 +32,7 @@ export const showToday = defineAction({
 export const showDay = defineAction({
     name: "calendar.day",
     title: t.context("action")`Show day`,
+    icon: "calendar-days",
     category: t.context("title")`Calendar`,
     keybinding: "d",
 });
@@ -37,6 +41,7 @@ export const showDay = defineAction({
 export const showDays = defineAction({
     name: "calendar.days",
     title: t.context("action")`Show days`,
+    icon: "calendar-range",
     category: t.context("title")`Calendar`,
     keybinding: "x",
 });
@@ -45,6 +50,7 @@ export const showDays = defineAction({
 export const showWeek = defineAction({
     name: "calendar.week",
     title: t.context("action")`Show week`,
+    icon: "calendar-range",
     category: t.context("title")`Calendar`,
     keybinding: "w",
 });
@@ -53,6 +59,7 @@ export const showWeek = defineAction({
 export const showMonth = defineAction({
     name: "calendar.month",
     title: t.context("action")`Show month`,
+    icon: "calendar",
     category: t.context("title")`Calendar`,
     keybinding: "m",
 });
@@ -61,6 +68,7 @@ export const showMonth = defineAction({
 export const showYear = defineAction({
     name: "calendar.year",
     title: t.context("action")`Show year`,
+    icon: "calendar-fold",
     category: t.context("title")`Calendar`,
     keybinding: "y",
 });
@@ -69,6 +77,7 @@ export const showYear = defineAction({
 export const showAgenda = defineAction({
     name: "calendar.agenda",
     title: t.context("action")`Show agenda`,
+    icon: "list",
     category: t.context("title")`Calendar`,
     keybinding: "a",
 });
@@ -77,6 +86,7 @@ export const showAgenda = defineAction({
 export const copyAvailability = defineAction({
     name: "availability.copy",
     title: t.context("action")`Copy availability`,
+    icon: "copy",
     category: t.context("title")`Calendar`,
     keybinding: "mod+shift+c",
 });
@@ -85,6 +95,7 @@ export const copyAvailability = defineAction({
 export const clearAvailability = defineAction({
     name: "availability.clear",
     title: t.context("action")`Clear availability`,
+    icon: "eraser",
     category: t.context("title")`Calendar`,
 });
 

@@ -5,6 +5,7 @@ import { defineAction, field, property } from "@destack/object";
 export const addProperty = defineAction({
     name: "property.add",
     title: t.context("action")`Add property`,
+    icon: "plus",
     category: t.context("title")`Properties`,
     input: {
         name: property.fields.name,

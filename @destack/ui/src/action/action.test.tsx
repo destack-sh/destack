@@ -21,12 +21,18 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "../dropd
 import { ActionButton, ActionDialog, ActionSelect, MenuAction } from "./index.ts";
 
 /** Archive the note. */
-const archive = defineAction({ name: "archive", title: t`Archive`, keybinding: "mod+e" });
+const archive = defineAction({
+    name: "archive",
+    title: t`Archive`,
+    icon: "circle",
+    keybinding: "mod+e",
+});
 
 /** Share the note with a person. */
 const share = defineAction({
     name: "share",
     title: t`Share`,
+    icon: "circle",
     input: { person: field.string(schema.string()).labeled(t`person`) },
 });
 
@@ -34,6 +40,7 @@ const share = defineAction({
 const rename = defineAction({
     name: "rename",
     title: t`Rename`,
+    icon: "circle",
     input: {
         title: field.string(schema.string()).labeled(t`title`),
         color: field.enum(["red", "blue"]).labeled(t`color`),
@@ -238,6 +245,7 @@ test("label a form's object by its field", async () => {
     const file = defineAction({
         name: "file",
         title: t`File`,
+        icon: "circle",
         input: {
             title: field.string(schema.string()).labeled(t`title`),
             project: field.reference(project, { delete: "keep" }).labeled(t`project`),
@@ -331,12 +339,13 @@ test("run nothing after cancel", async () => {
 });
 
 /** Pin the note. */
-const pin = defineAction({ name: "note.pin", title: t`Pin` });
+const pin = defineAction({ name: "note.pin", title: t`Pin`, icon: "circle" });
 
 /** Set the note's color. */
 const paint = defineAction({
     name: "note.paint",
     title: t`Color`,
+    icon: "circle",
     input: {
         color: field.enum({
             red: { title: t`Red`, color: "red" },
@@ -349,6 +358,7 @@ const paint = defineAction({
 const postpone = defineAction({
     name: "note.postpone",
     title: t`Postpone`,
+    icon: "circle",
     summary: t`Postpone by ${plural(argument("days"), { one: "# day", other: "# days" })}`,
     input: { days: field.integer() },
 });
@@ -541,6 +551,7 @@ test("style a button under its tooltip", () => {
 const changeStatus = defineAction({
     name: "changeStatus",
     title: t`Change status`,
+    icon: "circle",
     input: { status: schema.string() },
 });
 

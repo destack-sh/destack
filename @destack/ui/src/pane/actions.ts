@@ -10,6 +10,7 @@ export const currentPane = defineVariable({ name: "pane", value: schema.string()
 export const splitRight = defineAction({
     name: "pane.splitRight",
     title: t.context("action")`Split right`,
+    icon: "columns-2-plus-right",
     category: t.context("title")`Panes`,
     keybinding: "mod+\\",
     input: { items: items.exactOptional() },
@@ -19,6 +20,7 @@ export const splitRight = defineAction({
 export const splitDown = defineAction({
     name: "pane.splitDown",
     title: t.context("action")`Split down`,
+    icon: "rows-2-plus-bottom",
     category: t.context("title")`Panes`,
     keybinding: "mod+|",
     input: { items: items.exactOptional() },
@@ -28,6 +30,7 @@ export const splitDown = defineAction({
 export const moveTabTo = defineAction({
     name: "pane.moveTabTo",
     title: t.context("action")`Move to…`,
+    icon: "tab-arrow-right",
     category: t.context("title")`Panes`,
     input: { items: items.exactOptional(), place: schema.string() },
 });
@@ -36,6 +39,7 @@ export const moveTabTo = defineAction({
 export const floatTab = defineAction({
     name: "pane.floatTab",
     title: t.context("action")`Float`,
+    icon: "picture-in-picture-2",
     category: t.context("title")`Panes`,
     input: { items: items.exactOptional() },
 });
@@ -44,6 +48,7 @@ export const floatTab = defineAction({
 export const openWindow = defineAction({
     name: "pane.openWindow",
     title: t`Move to a new window`,
+    icon: "app-window",
     category: t.context("title")`Panes`,
     input: { items: items.exactOptional() },
 });
@@ -52,6 +57,7 @@ export const openWindow = defineAction({
 export const dockPane = defineAction({
     name: "pane.dockPane",
     title: t.context("action")`Dock`,
+    icon: "panel-bottom",
     category: t.context("title")`Panes`,
     input: { pane: currentPane.exactOptional() },
 });
@@ -60,6 +66,7 @@ export const dockPane = defineAction({
 export const focusPaneLeft = defineAction({
     name: "pane.focusLeft",
     title: t`Go to the pane on the left`,
+    icon: "arrow-left",
     category: t.context("title")`Panes`,
     keybinding: "mod+alt+shift+left",
 });
@@ -68,6 +75,7 @@ export const focusPaneLeft = defineAction({
 export const focusPaneRight = defineAction({
     name: "pane.focusRight",
     title: t`Go to the pane on the right`,
+    icon: "arrow-right",
     category: t.context("title")`Panes`,
     keybinding: "mod+alt+shift+right",
 });
@@ -76,6 +84,7 @@ export const focusPaneRight = defineAction({
 export const focusPaneUp = defineAction({
     name: "pane.focusUp",
     title: t`Go to the pane above`,
+    icon: "arrow-up",
     category: t.context("title")`Panes`,
     keybinding: "mod+alt+shift+up",
 });
@@ -84,6 +93,7 @@ export const focusPaneUp = defineAction({
 export const focusPaneDown = defineAction({
     name: "pane.focusDown",
     title: t`Go to the pane below`,
+    icon: "arrow-down",
     category: t.context("title")`Panes`,
     keybinding: "mod+alt+shift+down",
 });
@@ -92,6 +102,7 @@ export const focusPaneDown = defineAction({
 export const maximizePane = defineAction({
     name: "pane.maximize",
     title: t`Maximize the pane`,
+    icon: "maximize-2",
     category: t.context("title")`Panes`,
     keybinding: "mod+shift+enter",
     input: { pane: currentPane.exactOptional() },
@@ -101,6 +112,7 @@ export const maximizePane = defineAction({
 export const closePane = defineAction({
     name: "pane.close",
     title: t`Close the pane`,
+    icon: "x",
     category: t.context("title")`Panes`,
     input: { pane: currentPane.exactOptional() },
 });
@@ -109,6 +121,7 @@ export const closePane = defineAction({
 export const keepEmptyPanes = defineAction({
     name: "pane.keepEmpty",
     title: t`Keep empty panes`,
+    icon: "square-dashed",
     category: t.context("title")`Panes`,
     input: { pane: currentPane.exactOptional() },
 });
@@ -117,6 +130,7 @@ export const keepEmptyPanes = defineAction({
 export const evenPanes = defineAction({
     name: "pane.even",
     title: t`Even out the panes`,
+    icon: "columns-2",
     category: t.context("title")`Panes`,
     input: { pane: currentPane.exactOptional() },
 });

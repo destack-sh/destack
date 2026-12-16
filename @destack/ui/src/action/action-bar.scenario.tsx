@@ -33,6 +33,7 @@ const NOTES = ["Launch plan", "Price list", "Press note"] as const;
 const archive = defineAction({
     name: "notes.archive",
     title: t.context("action")`Archive`,
+    icon: "circle",
     input: { items },
 });
 
@@ -40,6 +41,7 @@ const archive = defineAction({
 const rename = defineAction({
     name: "notes.rename",
     title: t.context("action")`Rename`,
+    icon: "circle",
     input: { items },
 });
 

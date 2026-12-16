@@ -69,6 +69,7 @@ const NOTES: readonly Note[] = ["Lisbon", "Order form", "Margins", "Newsletter"]
 const putOn = defineAction({
     name: "note.putOn",
     title: t`Put on shelf`,
+    icon: "circle",
     category: t.context("title")`Note`,
     keybinding: "s",
     input: { items, shelf: field.enum(["Desk", "Archive", "Press"]) },
@@ -78,6 +79,7 @@ const putOn = defineAction({
 const archive = defineAction({
     name: "note.archive",
     title: t.context("action")`Archive`,
+    icon: "circle",
     category: t.context("title")`Note`,
     keybinding: "g a",
     input: { items },
@@ -87,6 +89,7 @@ const archive = defineAction({
 const take = defineAction({
     name: "note.take",
     title: t`Put on desk`,
+    icon: "circle",
     category: t.context("title")`Note`,
     keybinding: "g d",
     input: { items },

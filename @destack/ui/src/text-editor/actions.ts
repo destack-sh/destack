@@ -8,6 +8,7 @@ import { TEXT_EDITOR_BLOCKS } from "./block.tsx";
 export const boldText = defineAction({
     name: "text.bold",
     title: t.context("action")`Bold`,
+    icon: "letter-b",
     category: t.context("title")`Format`,
     keybinding: "mod+b",
     focus: "any",
@@ -17,6 +18,7 @@ export const boldText = defineAction({
 export const italicText = defineAction({
     name: "text.italic",
     title: t.context("action")`Italic`,
+    icon: "italic",
     category: t.context("title")`Format`,
     keybinding: "mod+i",
     focus: "any",
@@ -26,6 +28,7 @@ export const italicText = defineAction({
 export const underlineText = defineAction({
     name: "text.underline",
     title: t.context("action")`Underline`,
+    icon: "underline",
     category: t.context("title")`Format`,
     keybinding: "mod+u",
     focus: "any",
@@ -35,6 +38,7 @@ export const underlineText = defineAction({
 export const strikeText = defineAction({
     name: "text.strike",
     title: t.context("action")`Strikethrough`,
+    icon: "strikethrough",
     category: t.context("title")`Format`,
     keybinding: "mod+shift+s",
     focus: "any",
@@ -44,6 +48,7 @@ export const strikeText = defineAction({
 export const codeText = defineAction({
     name: "text.code",
     title: t.context("action")`Code`,
+    icon: "code",
     category: t.context("title")`Format`,
     keybinding: "mod+e",
     focus: "any",
@@ -53,6 +58,7 @@ export const codeText = defineAction({
 export const linkText = defineAction({
     name: "text.link",
     title: t.context("action")`Link`,
+    icon: "link",
     category: t.context("title")`Format`,
     keybinding: "mod+k",
     focus: "any",
@@ -62,6 +68,7 @@ export const linkText = defineAction({
 export const commentText = defineAction({
     name: "text.comment",
     title: t.context("action")`Comment`,
+    icon: "message-square",
     category: t.context("title")`Format`,
     keybinding: "mod+shift+m",
     focus: "any",
@@ -88,6 +95,7 @@ const COLORS = field
 export const colorText = defineAction({
     name: "text.color",
     title: t.context("action")`Text color`,
+    icon: "baseline",
     category: t.context("title")`Format`,
     input: { items: items.exactOptional(), color: COLORS },
     focus: "any",
@@ -97,6 +105,7 @@ export const colorText = defineAction({
 export const colorBackground = defineAction({
     name: "text.background",
     title: t.context("action")`Background`,
+    icon: "highlighter",
     category: t.context("title")`Format`,
     input: { items: items.exactOptional(), color: COLORS },
     focus: "any",
@@ -106,6 +115,7 @@ export const colorBackground = defineAction({
 export const acceptSuggestion = defineAction({
     name: "text.acceptSuggestion",
     title: t.context("action")`Accept suggestion`,
+    icon: "check",
     category: t.context("title")`Review`,
     keybinding: "mod+alt+enter",
     focus: "any",
@@ -115,6 +125,7 @@ export const acceptSuggestion = defineAction({
 export const rejectSuggestion = defineAction({
     name: "text.rejectSuggestion",
     title: t.context("action")`Reject suggestion`,
+    icon: "x",
     category: t.context("title")`Review`,
     keybinding: "mod+alt+backspace",
     focus: "any",
@@ -124,6 +135,7 @@ export const rejectSuggestion = defineAction({
 export const turnBlock = defineAction({
     name: "text.turnInto",
     title: t.context("action")`Turn into`,
+    icon: "replace",
     summary: t.context("action")`Turn into ${argument("kind")}`,
     category: t.context("title")`Blocks`,
     keybinding: [
@@ -145,6 +157,7 @@ export const turnBlock = defineAction({
 export const insertBlock = defineAction({
     name: "text.insert",
     title: t.context("action")`Insert`,
+    icon: "plus",
     summary: t.context("action")`Insert ${argument("kind")}`,
     category: t.context("title")`Blocks`,
     input: { kind: KINDS },
@@ -155,6 +168,7 @@ export const insertBlock = defineAction({
 export const indentLine = defineAction({
     name: "text.indent",
     title: t.context("action")`Indent`,
+    icon: "list-indent-increase",
     category: t.context("title")`Blocks`,
     keybinding: "tab",
     focus: "any",
@@ -164,6 +178,7 @@ export const indentLine = defineAction({
 export const outdentLine = defineAction({
     name: "text.outdent",
     title: t.context("action")`Outdent`,
+    icon: "list-indent-decrease",
     category: t.context("title")`Blocks`,
     keybinding: "shift+tab",
     focus: "any",
@@ -173,6 +188,7 @@ export const outdentLine = defineAction({
 export const duplicateBlock = defineAction({
     name: "text.duplicate",
     title: t.context("action")`Duplicate`,
+    icon: "copy",
     category: t.context("title")`Blocks`,
     keybinding: "mod+d",
     input: { items: items.exactOptional() },
@@ -183,6 +199,7 @@ export const duplicateBlock = defineAction({
 export const removeBlock = defineAction({
     name: "text.remove",
     title: t.context("action")`Delete`,
+    icon: "trash",
     category: t.context("title")`Blocks`,
     input: { items: items.exactOptional() },
     focus: "any",
@@ -193,6 +210,7 @@ export const removeBlock = defineAction({
 export const moveBlock = defineAction({
     name: "text.move",
     title: t.context("action")`Move`,
+    icon: "grip-vertical",
     summary: t.context("action")`Move ${argument("direction")}`,
     category: t.context("title")`Blocks`,
     keybinding: [
@@ -207,6 +225,7 @@ export const moveBlock = defineAction({
 export const addRowAbove = defineAction({
     name: "text.addRowAbove",
     title: t.context("action")`Insert row above`,
+    icon: "between-horizontal-end",
     category: t.context("title")`Table`,
     input: { items: items.exactOptional() },
     focus: "any",
@@ -216,6 +235,7 @@ export const addRowAbove = defineAction({
 export const addRowBelow = defineAction({
     name: "text.addRowBelow",
     title: t.context("action")`Insert row below`,
+    icon: "between-horizontal-start",
     category: t.context("title")`Table`,
     keybinding: "mod+enter",
     input: { items: items.exactOptional() },
@@ -226,6 +246,7 @@ export const addRowBelow = defineAction({
 export const addColumnBefore = defineAction({
     name: "text.addColumnBefore",
     title: t.context("action")`Insert column before`,
+    icon: "between-vertical-end",
     category: t.context("title")`Table`,
     input: { items: items.exactOptional() },
     focus: "any",
@@ -235,6 +256,7 @@ export const addColumnBefore = defineAction({
 export const addColumnAfter = defineAction({
     name: "text.addColumnAfter",
     title: t.context("action")`Insert column after`,
+    icon: "between-vertical-start",
     category: t.context("title")`Table`,
     input: { items: items.exactOptional() },
     focus: "any",
@@ -244,6 +266,7 @@ export const addColumnAfter = defineAction({
 export const removeRows = defineAction({
     name: "text.removeRows",
     title: t.context("action")`Delete row`,
+    icon: "trash",
     category: t.context("title")`Table`,
     input: { items: items.exactOptional() },
     focus: "any",
@@ -254,6 +277,7 @@ export const removeRows = defineAction({
 export const removeColumns = defineAction({
     name: "text.removeColumns",
     title: t.context("action")`Delete column`,
+    icon: "trash",
     category: t.context("title")`Table`,
     input: { items: items.exactOptional() },
     focus: "any",
@@ -264,6 +288,7 @@ export const removeColumns = defineAction({
 export const toggleHeaderRow = defineAction({
     name: "text.toggleHeaderRow",
     title: t.context("action")`Header row`,
+    icon: "panel-top",
     category: t.context("title")`Table`,
     input: { items: items.exactOptional() },
     focus: "any",
@@ -273,6 +298,7 @@ export const toggleHeaderRow = defineAction({
 export const toggleHeaderColumn = defineAction({
     name: "text.toggleHeaderColumn",
     title: t.context("action")`Header column`,
+    icon: "panel-left",
     category: t.context("title")`Table`,
     input: { items: items.exactOptional() },
     focus: "any",

@@ -175,6 +175,7 @@ const VIEW: ObjectView = {
 const createNote = defineAction({
     name: "note.create",
     title: t.context("action")`New note`,
+    icon: "circle",
 });
 
 /** Render notes in a stand-in for a frame, which shows the title of the note last opened. */

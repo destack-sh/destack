@@ -6,6 +6,7 @@ import { schema } from "@destack/schema";
 export const togglePlay = defineAction({
     name: "player.togglePlay",
     title: t.context("action")`Play`,
+    icon: "play",
     category: t.context("title")`Player`,
     keybinding: ["space", "k"],
 });
@@ -14,6 +15,7 @@ export const togglePlay = defineAction({
 export const skipBack = defineAction({
     name: "player.skipBack",
     title: t`Back 10 seconds`,
+    icon: "rotate-ccw",
     category: t.context("title")`Player`,
     keybinding: ["j", "left"],
 });
@@ -22,6 +24,7 @@ export const skipBack = defineAction({
 export const skipForward = defineAction({
     name: "player.skipForward",
     title: t`Forward 10 seconds`,
+    icon: "rotate-cw",
     category: t.context("title")`Player`,
     keybinding: ["l", "right"],
 });
@@ -30,6 +33,7 @@ export const skipForward = defineAction({
 export const seekTo = defineAction({
     name: "player.seekTo",
     title: t`Go to time`,
+    icon: "clock",
     category: t.context("title")`Player`,
     input: { time: schema.number().nonnegative() },
 });
@@ -38,6 +42,7 @@ export const seekTo = defineAction({
 export const toggleMute = defineAction({
     name: "player.toggleMute",
     title: t.context("action")`Mute`,
+    icon: "volume-x",
     category: t.context("title")`Player`,
     keybinding: "m",
 });
@@ -46,6 +51,7 @@ export const toggleMute = defineAction({
 export const volumeUp = defineAction({
     name: "player.volumeUp",
     title: t.context("action")`Volume up`,
+    icon: "volume-2",
     category: t.context("title")`Player`,
     keybinding: "up",
 });
@@ -54,6 +60,7 @@ export const volumeUp = defineAction({
 export const volumeDown = defineAction({
     name: "player.volumeDown",
     title: t.context("action")`Volume down`,
+    icon: "volume-1",
     category: t.context("title")`Player`,
     keybinding: "down",
 });
@@ -62,6 +69,7 @@ export const volumeDown = defineAction({
 export const toggleCaptions = defineAction({
     name: "player.toggleCaptions",
     title: t.context("action")`Captions`,
+    icon: "captions",
     category: t.context("title")`Player`,
     keybinding: "c",
 });
@@ -70,6 +78,7 @@ export const toggleCaptions = defineAction({
 export const toggleFullscreen = defineAction({
     name: "player.toggleFullscreen",
     title: t.context("action")`Full screen`,
+    icon: "maximize",
     category: t.context("title")`Player`,
     keybinding: "f",
 });
@@ -78,6 +87,7 @@ export const toggleFullscreen = defineAction({
 export const togglePictureInPicture = defineAction({
     name: "player.togglePictureInPicture",
     title: t`Picture in picture`,
+    icon: "picture-in-picture-2",
     category: t.context("title")`Player`,
     keybinding: "p",
 });
@@ -86,6 +96,7 @@ export const togglePictureInPicture = defineAction({
 export const previousTrack = defineAction({
     name: "player.previous",
     title: t.context("action")`Previous`,
+    icon: "skip-back",
     category: t.context("title")`Player`,
     keybinding: "shift+p",
 });
@@ -94,6 +105,7 @@ export const previousTrack = defineAction({
 export const nextTrack = defineAction({
     name: "player.next",
     title: t.context("action")`Next`,
+    icon: "skip-forward",
     category: t.context("title")`Player`,
     keybinding: "shift+n",
 });

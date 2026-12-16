@@ -5,6 +5,7 @@ import { defineAction } from "@destack/object";
 export const addFilter = defineAction({
     name: "filter.add",
     title: t.context("action")`Filter`,
+    icon: "list-filter",
     category: t.context("title")`Filter`,
     keybinding: "f",
 });
@@ -13,6 +14,7 @@ export const addFilter = defineAction({
 export const clearFilter = defineAction({
     name: "filter.clear",
     title: t.context("action")`Clear filters`,
+    icon: "list-x",
     category: t.context("title")`Filter`,
     keybinding: "shift+f",
 });

@@ -7,6 +7,7 @@ import { items } from "../action/action.ts";
 export const closeTab = defineAction({
     name: "tab.close",
     title: t.context("action")`Close`,
+    icon: "tab-x",
     category: t.context("title")`Tabs`,
     keybinding: "mod+w",
     input: { items: items.exactOptional() },
@@ -16,6 +17,7 @@ export const closeTab = defineAction({
 export const closeOtherTabs = defineAction({
     name: "tab.closeOthers",
     title: t.context("action")`Close others`,
+    icon: "tabs-minus",
     category: t.context("title")`Tabs`,
     input: { items: items.exactOptional() },
 });
@@ -24,6 +26,7 @@ export const closeOtherTabs = defineAction({
 export const closeTabsAfter = defineAction({
     name: "tab.closeAfter",
     title: t`Close those after`,
+    icon: "tabs-arrow-right",
     category: t.context("title")`Tabs`,
     input: { items: items.exactOptional() },
 });
@@ -32,6 +35,7 @@ export const closeTabsAfter = defineAction({
 export const closeAllTabs = defineAction({
     name: "tab.closeAll",
     title: t.context("action")`Close all`,
+    icon: "tabs-x",
     category: t.context("title")`Tabs`,
     input: { items: items.exactOptional() },
 });
@@ -40,6 +44,7 @@ export const closeAllTabs = defineAction({
 export const reopenTab = defineAction({
     name: "tab.reopen",
     title: t`Reopen closed tab`,
+    icon: "tab-rotate-ccw",
     category: t.context("title")`Tabs`,
     keybinding: "mod+shift+t",
 });
@@ -48,6 +53,7 @@ export const reopenTab = defineAction({
 export const nextTab = defineAction({
     name: "tab.next",
     title: t.context("action")`Next tab`,
+    icon: "chevron-right",
     category: t.context("title")`Tabs`,
     keybinding: "mod+alt+right",
 });
@@ -56,6 +62,7 @@ export const nextTab = defineAction({
 export const previousTab = defineAction({
     name: "tab.previous",
     title: t.context("action")`Previous tab`,
+    icon: "chevron-left",
     category: t.context("title")`Tabs`,
     keybinding: "mod+alt+left",
 });
@@ -64,6 +71,7 @@ export const previousTab = defineAction({
 export const goToTab = defineAction({
     name: "tab.goTo",
     title: t`Go to tab…`,
+    icon: "tab-search",
     category: t.context("title")`Tabs`,
     input: { tab: schema.string() },
 });

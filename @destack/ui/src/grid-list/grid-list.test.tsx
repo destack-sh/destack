@@ -358,7 +358,12 @@ function drawLetters(order: "manual" | "sorted" = "manual") {
     const moves: GridListMove[] = [];
     const peeked: string[] = [];
     const [isEmpty, setEmpty] = createSignal(false);
-    const peek = defineAction({ name: "peek", title: t`Peek`, keybinding: "space" });
+    const peek = defineAction({
+        name: "peek",
+        title: t`Peek`,
+        icon: "panel-right-open",
+        keybinding: "space",
+    });
     const { container } = render(() => {
         const grid = new GridListState<string>({
             sections: () => [

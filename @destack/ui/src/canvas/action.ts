@@ -40,6 +40,7 @@ export const ORDERS = field
 export const useTool = defineAction({
     name: "canvas.tool",
     title: t.context("action")`Use tool`,
+    icon: "mouse-pointer",
     summary: t.context("action")`Use ${argument("tool")}`,
     category: t.context("title")`Canvas`,
     keybinding: [
@@ -62,6 +63,7 @@ export const useTool = defineAction({
 export const nudgeShapes = defineAction({
     name: "canvas.nudge",
     title: t.context("action")`Nudge`,
+    icon: "move",
     summary: t.context("action")`Nudge ${argument("direction")}`,
     category: t.context("title")`Canvas`,
     keybinding: [
@@ -81,6 +83,7 @@ export const nudgeShapes = defineAction({
 export const arrangeShapes = defineAction({
     name: "canvas.arrange",
     title: t.context("action")`Arrange`,
+    icon: "layers",
     summary: t.context("action")`Move ${argument("order")}`,
     category: t.context("title")`Canvas`,
     keybinding: [
@@ -96,6 +99,7 @@ export const arrangeShapes = defineAction({
 export const editShape = defineAction({
     name: "canvas.edit",
     title: t.context("action")`Edit text`,
+    icon: "type",
     category: t.context("title")`Canvas`,
     keybinding: "enter",
 });

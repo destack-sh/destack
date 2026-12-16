@@ -36,6 +36,7 @@ const STATUSES = [
 const changeStatus = defineAction({
     name: "change-status",
     title: t.context("action")`Change status`,
+    icon: "circle",
     keybinding: "s",
     input: {
         status: field
@@ -48,6 +49,7 @@ const changeStatus = defineAction({
 const assign = defineAction({
     name: "assign",
     title: t.context("action")`Assign`,
+    icon: "circle",
     keybinding: "a",
     input: { person: field.string(schema.string()).labeled(t.context("label")`person`) },
 });
@@ -56,6 +58,7 @@ const assign = defineAction({
 const plan = defineAction({
     name: "plan",
     title: t.context("action")`Plan`,
+    icon: "circle",
     keybinding: "p",
     input: {
         title: field.string(schema.string()).labeled(t.context("label")`title`),
@@ -70,6 +73,7 @@ const plan = defineAction({
 const star = defineAction({
     name: "task.star",
     title: t.context("action")`Star`,
+    icon: "circle",
     keybinding: "b",
 });
 
@@ -77,17 +81,23 @@ const star = defineAction({
 const postpone = defineAction({
     name: "task.postpone",
     title: t.context("action")`Postpone`,
+    icon: "circle",
     summary: t`Postpone by ${plural(argument("days"), { one: "# day", other: "# days" })}`,
     input: { days: field.integer().labeled(t.context("label")`days`) },
 });
 
 /** Publish the task, which its space refuses. */
-const publish = defineAction({ name: "publish", title: t.context("action")`Publish` });
+const publish = defineAction({
+    name: "publish",
+    title: t.context("action")`Publish`,
+    icon: "circle",
+});
 
 /** Remove the task. */
 const remove = defineAction({
     name: "remove",
     title: t.context("action")`Delete`,
+    icon: "circle",
     keybinding: "delete",
     isDestructive: true,
 });
