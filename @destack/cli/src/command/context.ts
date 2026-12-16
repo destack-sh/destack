@@ -20,7 +20,7 @@ import { Contact, principal, type StepUp } from "@destack/access";
 import { type Identifier, schema, Version } from "@destack/schema";
 
 import type { Discovery } from "../catalog/discovery.ts";
-import { Terminal } from "../terminal/index.ts";
+import { Terminal, TERMINAL_SOURCE } from "../terminal/index.ts";
 import type { ConsentDecision, GrantDetail } from "@destack/account/authentication";
 import { type ObjectReference, Scope } from "@destack/sync";
 import { CliError } from "../error/index.ts";
@@ -459,10 +459,9 @@ export class CommandContext implements AsyncDisposable {
     /** Ask the person at the terminal whether to grant what a delegate asks. */
     async #decide(detail: GrantDetail): Promise<ConsentDecision> {
         // name the package, its address if any, its space and each permission as its package describes it
-        const { SOURCE_LOCALIZATION } = await this.module(() => import("@destack/locale"));
         const named = detail.installation === undefined ? "" : ` (${detail.installation})`;
         const permissions = detail.permissions.map(
-            (permission) => `  - ${SOURCE_LOCALIZATION.render(permission.description)}`,
+            (permission) => `  - ${TERMINAL_SOURCE.render(permission.description)}`,
         );
         const question = [
             `${detail.package}${named} in ${detail.space} asks to:`,

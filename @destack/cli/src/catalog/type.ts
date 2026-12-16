@@ -28,7 +28,7 @@ import {
     type ObjectFile,
     type PackageImplementationDescription,
 } from "@destack/object";
-import { SOURCE_LOCALIZATION } from "@destack/locale";
+import { TERMINAL_SOURCE } from "../terminal/terminal.ts";
 import {
     type Action,
     type ActionCall,
@@ -811,7 +811,7 @@ function methodCommand(noun: DiscoveryType, method: string, id: string | undefin
             : `Call ${noun.name}.${method}`;
 
     return {
-        description: title === undefined ? fallback : SOURCE_LOCALIZATION.render(title),
+        description: title === undefined ? fallback : TERMINAL_SOURCE.render(title),
         isJson: true,
         get options() {
             return {
@@ -880,7 +880,7 @@ function actionCommand(noun: DiscoveryType, action: Action, id: string | undefin
     const flags = () => FlagSet.action(noun.type, call.inputs, call.target);
 
     return {
-        description: SOURCE_LOCALIZATION.render(action.title),
+        description: TERMINAL_SOURCE.render(action.title),
         isJson: true,
         get options() {
             return {
@@ -1074,7 +1074,7 @@ async function renderResult(
     const word =
         entered === undefined
             ? RESULT_WORDS[noun.type.method(method).kind]
-            : `Moved to ${typeof entered === "string" ? entered : SOURCE_LOCALIZATION.render(entered)}`;
+            : `Moved to ${typeof entered === "string" ? entered : TERMINAL_SOURCE.render(entered)}`;
 
     // show what a method without a changed object returned
     const row = schema.jsonObject().safeParse(result);

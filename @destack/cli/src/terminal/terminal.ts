@@ -1,6 +1,6 @@
 import { styleText } from "node:util";
 import type { Environment } from "@destack/environment";
-import { Localization, LocaleTag } from "@destack/locale";
+import { Localization, LocaleTag, SOURCE_LOCALE } from "@destack/locale";
 import { DEFAULT_HUES, type SwatchName } from "@destack/style";
 import type { KeyPress } from "@destack/locale";
 import { Prompt } from "./prompt.ts";
@@ -16,6 +16,12 @@ export type TerminalProcess = Environment<"process">["process"];
 
 /** Leave text unformatted. */
 const plain: Style = (_, text) => text;
+
+/** The source messages as a terminal writes them: without isolates, which it prints as text. */
+export const TERMINAL_SOURCE: Localization = Localization.of(SOURCE_LOCALE, [], {
+    timeZone: "UTC",
+    bidiIsolation: "none",
+});
 
 /** The colours of a terminal's tones: the brand's orange, and the green and red swatches. */
 const TONES = {
@@ -116,6 +122,7 @@ export class Terminal implements AsyncDisposable {
         this.locale = environment.locale;
         this.localization = Localization.of(LocaleTag.parse(environment.locale), [], {
             timeZone: environment.timeZone,
+            bidiIsolation: "none",
         });
         const isColored = this.isTerminal && running.variables["NO_COLOR"] === undefined;
         this.style = isColored
