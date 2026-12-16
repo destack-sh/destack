@@ -457,6 +457,8 @@ test("connect a mounted app to its frame over a port, focus staying in its eleme
     await frame.navigate(TASK);
     shell.open(NOTE, BESIDE);
     await isOpened.promise;
+    shell.showContent();
+    await expect.poll(() => frame.isShown()).toBe(true);
     frame.focus("first");
     await expect.poll(() => document.activeElement).toBe(inside);
 

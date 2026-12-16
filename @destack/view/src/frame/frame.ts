@@ -108,6 +108,8 @@ export class Frame {
     #channel = Promise.withResolvers<FrameChannel<"shell">>();
     /** Whether the app opened a channel since it last loaded. */
     #isOpen = false;
+    /** The edge the focus enters the app at once it shows, none while nothing waits. */
+    #entering: FrameEdge | null = null;
 
     /** Create the frame of an app that opened no channel yet. */
     constructor(shell: FrameShell) {
@@ -184,6 +186,13 @@ export class Frame {
                 // show the app, and log it
                 this.#set.isShown(true);
                 log.info("destack.frame.shown", this.#attributes());
+
+                // enter the app at the edge the focus waits at
+                const edge = this.#entering;
+                this.#entering = null;
+                if (edge !== null) {
+                    this.#enter(edge);
+                }
             },
             "action.prompt": (question: FrameQuestion) => this.#shell.prompt(question),
             "actions.read": async () => await this.#shell.actions(),
@@ -289,18 +298,24 @@ export class Frame {
         return channel.request("action.prompt", question);
     }
 
-    /** Move focus into the app, to its first or last element, else onto its frame. */
+    /** Move focus into the app's first or last element, once the app shows. */
     focus(edge: FrameEdge): void {
-        // focus the frame itself before the app opened a channel
-        if (!this.#isOpen) {
-            this.#element?.focus();
+        // enter a shown app at once
+        if (this.isShown()) {
+            this.#enter(edge);
         }
-        // else the app's element at the edge
+        // else wait for it to show
         else {
-            this.#channel.promise
-                .then((channel) => channel.notify("focus.enter", { edge }))
-                .catch(reportError);
+            this.#entering = edge;
         }
+    }
+
+    /** Move focus onto the frame and into the app's element at an edge. */
+    #enter(edge: FrameEdge): void {
+        this.#element?.focus();
+        this.#channel.promise
+            .then((channel) => channel.notify("focus.enter", { edge }))
+            .catch(reportError);
     }
 
     /** Forward the shell's keybindings to the app after it opens a channel. */

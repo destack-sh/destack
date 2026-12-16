@@ -27,6 +27,7 @@ import { framedMount } from "../test/frame.ts";
 import {
     FRAME_FORMAT,
     type FrameDirection,
+    type FrameEdge,
     FrameRefusal,
     type FrameLifecycle,
     type FramePlacement,
@@ -149,7 +150,8 @@ function connect(
     const navigated: ObjectReference[] = [];
     const dismissed: string[] = [];
     const prompted: FrameQuestion[] = [];
-    const called = { keys, lifecycles, entries, navigated, dismissed, prompted };
+    const entered: FrameEdge[] = [];
+    const called = { keys, lifecycles, entries, navigated, dismissed, prompted, entered };
     const channel = new FrameChannel<"frame">(
         port1,
         {
@@ -163,7 +165,7 @@ function connect(
                 return null;
             },
             "action.run": () => null,
-            "focus.enter": () => undefined,
+            "focus.enter": ({ edge }) => void called.entered.push(edge),
             "lifecycle.set": ({ state }) => void called.lifecycles.push(state),
             "sync.dismiss": ({ id }) => {
                 called.dismissed.push(id);
@@ -272,6 +274,7 @@ test("follow what a frame's own app says, and do what it asks of the shell", asy
                 navigated: [],
                 dismissed: [REFUSED],
                 prompted: [],
+                entered: [],
             },
         });
 });
@@ -493,7 +496,26 @@ test("move the app and set its lifecycle once it opens a channel", async () => {
             navigated: [TASK],
             dismissed: [],
             prompted: [],
+            entered: [],
         });
+});
+
+test("enter the app at once when shown, else once it shows", async () => {
+    // ask for the focus before the app connects, then connect it and show it
+    const { element, frame, closing } = frameApp();
+    frame.focus("first");
+    const app = connect(element.contentWindow, APP_ORIGIN, closing.signal);
+    await frame.navigate(TASK);
+    const waited = [...app.called.entered];
+    app.channel.notify("content.show", {});
+    await expect.poll(() => app.called.entered).toEqual(["first"]);
+
+    // ask again while it shows
+    frame.focus("last");
+    await expect.poll(() => app.called.entered).toEqual(["first", "last"]);
+
+    // enter nothing before the app shows, then each edge in turn
+    expect({ waited, focused: document.activeElement }).toEqual({ waited: [], focused: element });
 });
 
 test("list a view's frames until they go", () => {
