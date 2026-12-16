@@ -14,12 +14,6 @@
             "locations": ["src/object/object.ts"],
             "translation": "Alterar {$type}"
         },
-        "11mtm5sifuflc": {
-            "source": "Duplicated by",
-            "context": "option",
-            "locations": ["src/link/link.ts"],
-            "translation": "Duplicado por"
-        },
         "12uv65jbnzmgm": {
             "source": [".input {$count :number}", ".match $count", "one {{proof}}", "* {{proofs}}"],
             "locations": ["src/access/proof.ts"],
@@ -233,11 +227,23 @@
             "locations": ["src/dictionary/term.ts"],
             "translation": "definição"
         },
+        "1kfpi8aoh91r": {
+            "source": "Mentions",
+            "context": "option",
+            "locations": ["src/link/link.ts"],
+            "translation": "Menciona"
+        },
         "1khrxl9l5aqok": {
             "source": "position",
             "context": "label",
             "locations": ["src/trait/orderable.ts"],
             "translation": "posição"
+        },
+        "1kydabnz5742e": {
+            "source": "Embeds",
+            "context": "option",
+            "locations": ["src/link/link.ts"],
+            "translation": "Incorpora"
         },
         "1lnnpfvhgesfz": {
             "source": "cleared {$field}",
@@ -255,12 +261,6 @@
             "context": "option",
             "locations": ["src/filter/comparison.ts"],
             "translation": "tem"
-        },
-        "1n1079ph3ir69": {
-            "source": "Has part",
-            "context": "option",
-            "locations": ["src/link/link.ts"],
-            "translation": "Inclui"
         },
         "1n4m1i2794fwu": {
             "source": "set {$field} to {$after}",
@@ -289,6 +289,12 @@
             "context": "action",
             "locations": ["src/object/object.ts"],
             "translation": "Alterar {$field}"
+        },
+        "1p6aw6te340w5": {
+            "source": "Embedded in",
+            "context": "option",
+            "locations": ["src/link/link.ts"],
+            "translation": "Incorporado em"
         },
         "1pawgnjspccs4": {
             "source": [
@@ -438,12 +444,6 @@
             "context": "action",
             "locations": ["src/access/relationship.ts"],
             "translation": "Atualizar"
-        },
-        "20rpj9gpp2dhq": {
-            "source": "Part of",
-            "context": "option",
-            "locations": ["src/link/link.ts"],
-            "translation": "Parte de"
         },
         "20sxc1rjfpp0e": {
             "source": "{$objects} reverted",
@@ -603,12 +603,6 @@
             "source": "Access to {$objects} granted",
             "locations": ["src/method/message.ts"],
             "translation": "Acesso concedido: {$objects}"
-        },
-        "2ejebsy7k1f2q": {
-            "source": "Blocks",
-            "context": "option",
-            "locations": ["src/link/link.ts"],
-            "translation": "Bloqueia"
         },
         "2eld37waqf0ll": {
             "source": "Edit",
@@ -783,12 +777,6 @@
             "locations": ["src/text/object.ts"],
             "translation": ".input {$count :number} .match $count one {{nó de texto}} * {{nós de texto}}"
         },
-        "2qry1q82hq7dt": {
-            "source": "Blocked by",
-            "context": "option",
-            "locations": ["src/link/link.ts"],
-            "translation": "Bloqueado por"
-        },
         "2r64cqq75a4vu": {
             "source": "Create {$objects}?",
             "locations": ["src/method/message.ts"],
@@ -837,12 +825,6 @@
             "context": "label",
             "locations": ["src/link/link.ts"],
             "translation": "destino"
-        },
-        "2zx9rv6twyfad": {
-            "source": "Replaces",
-            "context": "option",
-            "locations": ["src/link/link.ts"],
-            "translation": "Substitui"
         },
         "308xavl0yzilg": {
             "source": [
@@ -929,12 +911,6 @@
             "source": "Duplicate {$objects}?",
             "locations": ["src/method/message.ts"],
             "translation": "Duplicar {$objects}?"
-        },
-        "389xjohxj5tct": {
-            "source": "Replaced by",
-            "context": "option",
-            "locations": ["src/link/link.ts"],
-            "translation": "Substituído por"
         },
         "38pbh9swjxgp2": {
             "source": "Show access",
@@ -1085,6 +1061,12 @@
             "context": "option",
             "locations": ["src/filter/comparison.ts"],
             "translation": "corresponde a"
+        },
+        "3lwfb9i73czha": {
+            "source": "Mentioned in",
+            "context": "option",
+            "locations": ["src/link/link.ts"],
+            "translation": "Mencionado em"
         },
         "3m1wq1i3irgyq": {
             "source": "owner",
@@ -1365,12 +1347,6 @@
             "context": "label",
             "locations": ["src/trait/numbered.ts"],
             "translation": "ID"
-        },
-        "p8eovlqfj5h6": {
-            "source": "Duplicates",
-            "context": "option",
-            "locations": ["src/link/link.ts"],
-            "translation": "Duplica"
         },
         "q8ugn4bpyr7": {
             "source": "verified until",

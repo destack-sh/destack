@@ -37,6 +37,8 @@ export type NestedDefinition<
     readonly with?: readonly Attachment[];
     /** The trait of the hosts these attachments go on. */
     readonly on?: AttachmentOn;
+    /** Trait tags whose deletion cascades to this attachment even without explicit attachment. */
+    readonly cascade?: readonly string[];
 };
 
 /** The hosts an attachment goes on, by trait. */
@@ -139,16 +141,20 @@ const nestedTrait: TraitBehavior<NestedDefinition> = {
         if (options.in === "self") {
             return { tree: { id: "id", scope: "scope", parent: "parentId" } };
         }
-        // depend on every host with the trait
-        else if (options.on !== undefined) {
+        // depend on every host with the trait or cascade tags
+        else if (options.on !== undefined || (options.cascade?.length ?? 0) > 0) {
             if (options.delete === "trash") {
                 throw new TypeError(
-                    `attachments on '${options.on.trait}' cannot move to the trash`,
+                    `attachments on '${options.on?.trait ?? options.cascade?.[0]}' cannot move to the trash`,
                 );
             }
             const onDelete = options.delete ?? "cascade";
+            const tags = [
+                ...(options.on === undefined ? [] : [options.on.trait]),
+                ...(options.cascade ?? []),
+            ];
 
-            return { parents: [{ tag: options.on.trait, key: "parentId", onDelete }] };
+            return { parents: tags.map((tag) => ({ tag, key: "parentId", onDelete })) };
         }
         // depend on nothing else
         else {

@@ -11,7 +11,15 @@ import {
 import { expect, onTestFinished, refusal, test } from "@destack/test";
 import type { Environment } from "@destack/environment";
 import { testCallKey } from "@destack/object/test";
-import { permission, principal, relation } from "@destack/access";
+import {
+    DESCRIBE,
+    intersection,
+    permission,
+    principal,
+    relation,
+    through,
+    union,
+} from "@destack/access";
 import { defineDatabase, TABLE } from "@destack/db";
 import { TestDatabase } from "@destack/db/test";
 import { schema } from "@destack/schema";
@@ -252,6 +260,56 @@ test("refuse DESCRIBE in permissions, derivations and methods", () => {
             })).permissions,
     ).toThrow(
         new TypeError("method 'card.get' cannot take permission 'describe': it binds no method"),
+    );
+
+    // allow DESCRIBE to narrow an intersection, while refusing unions and DESCRIBE-only intersections
+    const edge = {
+        ...definition,
+        fields: {
+            ...definition.fields,
+            left: field.reference(),
+            right: field.reference(),
+        },
+    };
+    expect(
+        defineObject({
+            ...edge,
+            access: {
+                permissions: {
+                    read: intersection(through("left", "read"), through("right", DESCRIBE)),
+                },
+            },
+        }).policy.definition.permissions["read"],
+    ).toEqual(intersection(through("left", "read"), through("right", DESCRIBE)));
+    expect(
+        () =>
+            defineObject({
+                ...edge,
+                access: {
+                    permissions: {
+                        read: intersection(through("left", DESCRIBE), through("right", DESCRIBE)),
+                    },
+                },
+            }).permissions,
+    ).toThrow(
+        new TypeError(
+            "permission 'card.read' cannot derive from 'describe': it gives nothing beyond it",
+        ),
+    );
+    expect(
+        () =>
+            defineObject({
+                ...edge,
+                access: {
+                    permissions: {
+                        read: union(through("left", "read"), through("right", DESCRIBE)),
+                    },
+                },
+            }).permissions,
+    ).toThrow(
+        new TypeError(
+            "permission 'card.read' cannot derive from 'describe': it gives nothing beyond it",
+        ),
     );
 });
 

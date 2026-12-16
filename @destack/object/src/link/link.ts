@@ -1,5 +1,7 @@
-import { principal, through } from "@destack/access";
+import { DESCRIBE, intersection, principal, through, union } from "@destack/access";
 import { argument, type Message, plural, t } from "@destack/locale";
+import type { JsonObject } from "@destack/schema";
+import { refuseInput } from "../error/error.ts";
 import { field } from "../field/field.ts";
 import { defineObject } from "../object/object.ts";
 import { nested, presentable } from "../trait/index.ts";
@@ -7,16 +9,39 @@ import { nested, presentable } from "../trait/index.ts";
 /** The kinds of link, each titled from the object that links and from the object it links to. */
 export const linkKinds = {
     related: { title: t.context("option")`Related to`, inverse: t.context("option")`Related to` },
-    blocks: { title: t.context("option")`Blocks`, inverse: t.context("option")`Blocked by` },
-    duplicates: {
-        title: t.context("option")`Duplicates`,
-        inverse: t.context("option")`Duplicated by`,
+    mentions: {
+        title: t.context("option")`Mentions`,
+        inverse: t.context("option")`Mentioned in`,
+        isDerived: true,
     },
-    broader: { title: t.context("option")`Part of`, inverse: t.context("option")`Has part` },
-    replaces: { title: t.context("option")`Replaces`, inverse: t.context("option")`Replaced by` },
-} as const satisfies Record<string, { readonly title: Message; readonly inverse: Message }>;
+    embeds: {
+        title: t.context("option")`Embeds`,
+        inverse: t.context("option")`Embedded in`,
+        isDerived: true,
+    },
+} as const satisfies Record<
+    string,
+    { readonly title: Message; readonly inverse: Message; readonly isDerived?: boolean }
+>;
 
-/** A link from an object of any type to another, such as a task that blocks another task. */
+/** The link kinds derived from text rather than authored directly. */
+const DERIVED_KINDS: ReadonlySet<string> = new Set(
+    Object.entries(linkKinds).flatMap(([name, kind]) =>
+        "isDerived" in kind && kind.isDerived ? [name] : [],
+    ),
+);
+
+/** Refuse an authored create or unlink call targeting a derived link kind. */
+function requireAuthored(input: JsonObject): void {
+    const kind = input["kind"];
+    if (typeof kind === "string" && DERIVED_KINDS.has(kind)) {
+        throw refuseInput(input, [
+            { path: ["kind"], message: `an authored link kind, not derived '${kind}'` },
+        ]);
+    }
+}
+
+/** A link from an object of any type to another, authored or derived from text. */
 export const link = defineObject(
     {
         name: "link",
@@ -28,10 +53,8 @@ export const link = defineObject(
             kind: field
                 .enum({
                     related: { title: linkKinds.related.title },
-                    blocks: { title: linkKinds.blocks.title },
-                    duplicates: { title: linkKinds.duplicates.title },
-                    broader: { title: linkKinds.broader.title },
-                    replaces: { title: linkKinds.replaces.title },
+                    mentions: { title: linkKinds.mentions.title },
+                    embeds: { title: linkKinds.embeds.title },
                 })
                 .labeled(t.context("label")`kind`),
             /** The object it links to, which reads the links to it as its backlinks. */
@@ -47,9 +70,21 @@ export const link = defineObject(
             },
         },
         access: {
-            permissions: { read: through("parent", "read"), write: through("parent", "link") },
+            permissions: {
+                read: union(
+                    intersection(
+                        through("parent", "read"),
+                        union(through("target", "read"), through("target", DESCRIBE)),
+                    ),
+                    intersection(through("parent", DESCRIBE), through("target", "read")),
+                ),
+                write: through("parent", "link"),
+            },
         },
-        traits: [nested({ in: "any", add: "link" }), presentable({ title: "target" })],
+        traits: [
+            nested({ in: "any", add: "link", cascade: ["text"] }),
+            presentable({ title: "target" }),
+        ],
     },
     (method) => ({
         // link an object to another once, and remove the link by both objects and its kind
@@ -62,4 +97,21 @@ export const link = defineObject(
             title: t.context("action")`Remove link`,
         }),
     }),
-);
+).implement({
+    methods: {
+        create: {
+            handle: (call, next) => {
+                requireAuthored(call.input);
+
+                return next(call);
+            },
+        },
+        unlink: {
+            handle: (call, next) => {
+                requireAuthored({ kind: call.target.kind });
+
+                return next(call);
+            },
+        },
+    },
+});

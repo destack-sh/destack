@@ -1,3 +1,4 @@
+import { principal } from "@destack/access";
 import { type ObjectReference, Subject } from "@destack/sync";
 import { ObjectError } from "../error/error.ts";
 import { type RecordImage, type SelectRecord, Table } from "@destack/db";
@@ -18,6 +19,7 @@ import {
     type TextElement,
     type TextSchema,
     TextSpan,
+    TextValue,
 } from "../sequence/index.ts";
 import { counter } from "../trait/numbered.ts";
 import { textChunkRuns, textChunkTable, textNodeTable } from "./table.ts";
@@ -35,6 +37,12 @@ type ChunkWriter = Chunk["writers"][string];
 
 /** One node a text field holds, with how many times it holds it. */
 type TextNodeRow = RecordImage<typeof textNodeTable>;
+
+/** The stored columns of a link row read when syncing derived text links. */
+const STORED_LINK = schema.looseObject({
+    kind: schema.string(),
+    target: Subject,
+});
 
 /** The input of an edit: the text field and its edits in order. */
 const EDIT_INPUT = schema.looseObject({
@@ -300,14 +308,16 @@ export const Chunk = {
         const allowed = textSchema(owner, field);
         const { sequence, inverse } = applyEdits(touched, ordered, field, allowed);
 
-        // cut the text back into chunks, and count the field's nodes again by the chunks it changed
+        // cut the text back into chunks, count the field's nodes again, and sync derived links
         const chunks = await recut(context, parent, touched, sequence, writers, nextAfter);
         const nodes = await recount(context, parent, chunks, allowed);
+        const links = await syncLinks(context, parent, nodes);
 
-        // write the changed chunks and node counts
+        // write the changed chunks, node counts and derived links
         await context.write(
             ...chunks.map(({ before, after }) => ({ table: textChunkTable, before, after })),
             ...nodes.map(({ before, after }) => ({ table: textNodeTable, before, after })),
+            ...links,
         );
 
         return inverse;
@@ -904,6 +914,146 @@ async function recount(
 
         return { before, after };
     });
+}
+
+/** Map a referencing text node to its derived link kind and object target. */
+function linkTarget(
+    type: string,
+    value: JsonValue,
+): { readonly kind: "mentions" | "embeds"; readonly target: ObjectReference } | undefined {
+    // map object mentions to mentions links, leaving principal mentions in text_node only
+    if (type === "mention") {
+        const parsed = Subject.safeParse(value);
+        if (!parsed.success) {
+            return undefined;
+        }
+        const subject = parsed.data;
+        const isPrincipal = Object.values(principal).some((kind) => kind.is(subject));
+        if (
+            isPrincipal ||
+            subject.relation !== undefined ||
+            subject.scope === "*" ||
+            subject.id === "*"
+        ) {
+            return undefined;
+        }
+
+        return { kind: "mentions", target: Subject.object(subject) };
+    }
+    // map embeds to embeds links targeting the embedded object
+    else if (type === "embed") {
+        const parsed = TextValue.embed.safeParse(value);
+
+        return parsed.success ? { kind: "embeds", target: parsed.data.object } : undefined;
+    }
+    // ignore non-link referencing node types
+    else {
+        return undefined;
+    }
+}
+
+/** Maintain derived mention and embed link rows when a parent's total count crosses zero. */
+async function syncLinks(
+    context: MethodCall,
+    parent: Parent,
+    nodes: readonly { readonly before: TextNodeRow | null; readonly after: TextNodeRow | null }[],
+): Promise<RowChange[]> {
+    // skip predictions, edits without referencing node changes, and stores not serving link
+    if (context.isPredicted || nodes.length === 0) {
+        return [];
+    }
+    const linkType = context.type({ packageId: import.meta.destack.package.id, type: "link" });
+    if (linkType === undefined) {
+        return [];
+    }
+    const linkTable = linkType.table;
+
+    // collect the affected (kind, target) pairs from the changed text_node rows
+    const affected = new Map<
+        string,
+        {
+            readonly kind: "mentions" | "embeds";
+            readonly target: ObjectReference;
+            readonly delta: number;
+        }
+    >();
+    for (const { before, after } of nodes) {
+        const row = after ?? before;
+        if (row === null) {
+            continue;
+        }
+        const linked = linkTarget(row.type, row.value);
+        if (linked === undefined) {
+            continue;
+        }
+        const targetKey = `${linked.kind}\n${canonicalize(linked.target)}`;
+        const delta = (after?.count ?? 0) - (before?.count ?? 0);
+        const existing = affected.get(targetKey);
+        affected.set(targetKey, {
+            kind: linked.kind,
+            target: linked.target,
+            delta: (existing?.delta ?? 0) + delta,
+        });
+    }
+    if (affected.size === 0) {
+        return [];
+    }
+
+    // read the parent's stored text_node rows and existing derived links across all fields and views
+    const [storedNodes, storedLinks] = await Promise.all([
+        context.read(textNodeTable).findMany({
+            where: { parent: parent.parent },
+        }),
+        context.read(linkTable).findMany({
+            where: { parent: parent.parent },
+        }),
+    ]);
+
+    // sum the parent's current total for each affected (kind, target) across all fields and views
+    const totals = new Map<string, number>();
+    for (const row of storedNodes) {
+        const linked = linkTarget(row.type, row.value);
+        if (linked === undefined) {
+            continue;
+        }
+        const targetKey = `${linked.kind}\n${canonicalize(linked.target)}`;
+        if (affected.has(targetKey)) {
+            totals.set(targetKey, (totals.get(targetKey) ?? 0) + row.count);
+        }
+    }
+
+    // index existing links by (kind, target) for constant-time lookup
+    const existingLinks = new Map<string, (typeof storedLinks)[number]>();
+    for (const row of storedLinks) {
+        const parsed = STORED_LINK.parse(row);
+        existingLinks.set(`${parsed.kind}\n${canonicalize(parsed.target)}`, row);
+    }
+
+    // insert a link when the total rises above zero, and delete it when the total drops to zero
+    const changes: RowChange[] = [];
+    for (const [targetKey, { kind, target, delta }] of affected) {
+        const nextTotal = (totals.get(targetKey) ?? 0) + delta;
+        const current = existingLinks.get(targetKey) ?? null;
+        // create the derived link once the total becomes positive
+        if (nextTotal > 0 && current === null) {
+            const after = Table.complete(linkTable, {
+                id: Identifier.create("link", context.environment),
+                scope: parent.scope,
+                parent: parent.parent,
+                kind,
+                target: Subject.object(target),
+                createdAt: context.now,
+                updatedAt: context.now,
+            });
+            changes.push({ table: linkTable, before: null, after });
+        }
+        // delete the derived link once the total reaches zero
+        else if (nextTotal <= 0 && current !== null) {
+            changes.push({ table: linkTable, before: current, after: null });
+        }
+    }
+
+    return changes;
 }
 
 /** Assemble a text's sequence from its chunks in position order, with their marks. */

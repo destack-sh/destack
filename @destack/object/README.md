@@ -1569,7 +1569,7 @@ export async function block(
     await client.link.create({
         scope,
         parent: task.reference(scope, release),
-        kind: "blocks",
+        kind: "related",
         target: task.reference(scope, launch),
     });
 

@@ -118,11 +118,24 @@ export const ObjectPolicy = {
                 expression.kind === "permission" ? expression.name : expression.permission;
 
             return source === name;
-        } else if (expression.kind === "union" || expression.kind === "intersection") {
+        }
+        // derive from a union when any branch does
+        else if (expression.kind === "union") {
             return expression.expressions.some((each) => ObjectPolicy.derives(each, name));
-        } else if (expression.kind === "exclusion") {
+        }
+        // derive from an intersection only when every branch does, so a permission may narrow another
+        else if (expression.kind === "intersection") {
+            return (
+                expression.expressions.length > 0 &&
+                expression.expressions.every((each) => ObjectPolicy.derives(each, name))
+            );
+        }
+        // derive from an exclusion when its included branch does
+        else if (expression.kind === "exclusion") {
             return ObjectPolicy.derives(expression.include, name);
-        } else {
+        }
+        // other expressions derive from no permission
+        else {
             return false;
         }
     },
