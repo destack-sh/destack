@@ -1,8 +1,6 @@
 import { Failure } from "@destack/error";
 import { argument, t } from "@destack/locale";
 import { creating, type ObjectRow, Place } from "@destack/object";
-import * as style from "@destack/style";
-import { motion, space } from "@destack/theme/tokens.stylex";
 import {
     Boundary,
     type JSX,
@@ -27,31 +25,7 @@ import {
     EmptyTitle,
 } from "../empty/index.ts";
 import { Icon } from "../icon/index.ts";
-import { Spinner } from "../spinner/index.ts";
-
-/** The wait before a loading indicator shows: a response within 100 ms reads as instant. */
-const LOADING_DELAY = "100ms";
-
-/** The loading indicator as it appears, from nothing. */
-const appear = style.keyframes({
-    from: { opacity: 0 },
-    to: { opacity: 1 },
-});
-
-/** The styles of a query's status: its indicator, shown only once loading takes a while. */
-const styles = style.create({
-    loading: {
-        display: "grid",
-        placeItems: "center",
-        padding: space[6],
-        opacity: 0,
-        animationName: appear,
-        animationDuration: motion.durationShort,
-        animationTimingFunction: motion.easingStandard,
-        animationDelay: LOADING_DELAY,
-        animationFillMode: "forwards",
-    },
-});
+import { Loader } from "../loader/index.ts";
 
 /** The properties of a query's status. */
 export interface ObjectViewStatusProperties<Row extends ObjectRow> {
@@ -70,14 +44,14 @@ export function ObjectViewStatus<Row extends ObjectRow>(
 
     return (
         <Boundary fallback={ObjectViewErrored}>
-            <Loading fallback={<ObjectViewLoading />}>
+            <Loading fallback={<Loader />}>
                 <Switch>
                     {/* Rows, or the empty groups the view keeps */}
                     <Match when={!query().isEmpty()}>{properties.children}</Match>
 
                     {/* Waiting for the server, which may still send rows */}
                     <Match when={query().groups.status() === "pending"}>
-                        <ObjectViewLoading />
+                        <Loader />
                     </Match>
 
                     {/* Offline before the server answered */}
@@ -92,15 +66,6 @@ export function ObjectViewStatus<Row extends ObjectRow>(
                 </Switch>
             </Loading>
         </Boundary>
-    );
-}
-
-/** Render the indicator of a query still loading, once it takes longer than reads as instant. */
-export function ObjectViewLoading(): JSX.Element {
-    return (
-        <div {...style.attrs(styles.loading)}>
-            <Spinner />
-        </div>
     );
 }
 

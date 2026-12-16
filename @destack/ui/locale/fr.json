@@ -7996,6 +7996,11 @@
             "locations": ["src/canvas/canvas.tsx", "src/value-field/stroke.tsx"],
             "translation": "Style"
         },
+        "3o6kqm3foqeqg": {
+            "source": "A pane still loading its content, with the indicator fading in after a moment.",
+            "locations": ["src/loader/loader.scenario.tsx"],
+            "translation": "Un panneau qui charge encore son contenu, avec l'indicateur qui apparaît après un instant."
+        },
         "3o6opcl2f78rr": {
             "source": "Not copied",
             "context": "option",
