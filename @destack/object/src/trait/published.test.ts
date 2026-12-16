@@ -41,7 +41,7 @@ const note = defineObject(
     {
         name: "note",
         plural: "notes",
-        title: t`${plural(argument("count"), { one: "Note", other: "Notes" })}`,
+        title: t`${plural(argument("count"), { one: "note", other: "notes" })}`,
         scope: space,
         fields: {
             owner: field.reference(principal.user).caller(),
@@ -70,7 +70,7 @@ const note = defineObject(
 const scribble = defineObject({
     name: "scribble",
     plural: "scribbles",
-    title: t`${plural(argument("count"), { one: "Scribble", other: "Scribbles" })}`,
+    title: t`${plural(argument("count"), { one: "scribble", other: "scribbles" })}`,
     scope: space,
     fields: { title: field.string() },
     access: {
@@ -84,7 +84,7 @@ const excerpt = defineObject(
     {
         name: "excerpt",
         plural: "excerpts",
-        title: t`${plural(argument("count"), { one: "Excerpt", other: "Excerpts" })}`,
+        title: t`${plural(argument("count"), { one: "excerpt", other: "excerpts" })}`,
         scope: space,
         fields: {
             owner: field.reference(principal.user).caller(),
@@ -110,7 +110,7 @@ const listing = defineObject(
     {
         name: "listing",
         plural: "listings",
-        title: t`${plural(argument("count"), { one: "Listing", other: "Listings" })}`,
+        title: t`${plural(argument("count"), { one: "listing", other: "listings" })}`,
         scope: space,
         owner: "publisher",
         fields: {
@@ -146,7 +146,7 @@ const star = defineObject(
     {
         name: "star",
         plural: "stars",
-        title: t`${plural(argument("count"), { one: "Star", other: "Stars" })}`,
+        title: t`${plural(argument("count"), { one: "star", other: "stars" })}`,
         scope: space,
         fields: {
             owner: field.reference(principal.user).caller(),
@@ -441,7 +441,7 @@ test("refuse publishing guarded fields or reads resting on relationships", () =>
     const memo = defineObject({
         name: "memo",
         plural: "memos",
-        title: t`${plural(argument("count"), { one: "Memo", other: "Memos" })}`,
+        title: t`${plural(argument("count"), { one: "memo", other: "memos" })}`,
         scope: space,
         fields: {
             owner: field.reference(principal.user).caller(),
@@ -456,7 +456,7 @@ test("refuse publishing guarded fields or reads resting on relationships", () =>
         {
             name: "sketch",
             plural: "sketches",
-            title: t`${plural(argument("count"), { one: "Sketch", other: "Sketches" })}`,
+            title: t`${plural(argument("count"), { one: "sketch", other: "sketches" })}`,
             scope: space,
             fields: { title: field.string() },
             access: {

@@ -19,7 +19,7 @@ export const invitation = defineObject(
     {
         name: "invitation",
         plural: "invitations",
-        title: t`${plural(argument("count"), { one: "Invitation", other: "Invitations" })}`,
+        title: t`${plural(argument("count"), { one: "invitation", other: "invitations" })}`,
         mapping: ObjectPolicy.readMapping(accessInvitation),
         access: {
             represents: access.invitation,

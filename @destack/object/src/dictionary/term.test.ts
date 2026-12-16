@@ -27,7 +27,7 @@ const page = defineObject(
     {
         name: "page",
         plural: "pages",
-        title: t`${plural(argument("count"), { one: "Page", other: "Pages" })}`,
+        title: t`${plural(argument("count"), { one: "page", other: "pages" })}`,
         scope: [principal.space],
         fields: { title: field.string(schema.string().min(1)) },
         attachments: [term.extend({ by: "write" }), link.attach({ by: "write" })],

@@ -36,7 +36,7 @@ export type ActivityTable = ObjectTable<
 export const activity = defineObject({
     name: "activity",
     plural: "activities",
-    title: t`${plural(argument("count"), { one: "Activity", other: "Activities" })}`,
+    title: t`${plural(argument("count"), { one: "activity", other: "activities" })}`,
     fields: activityFields,
     constraints: {
         session: {

@@ -32,7 +32,7 @@ const tick = defineObject(
     {
         name: "tick",
         plural: "ticks",
-        title: t`${plural(argument("count"), { one: "Tick", other: "Ticks" })}`,
+        title: t`${plural(argument("count"), { one: "tick", other: "ticks" })}`,
         scope: space,
         storage: {
             kind: "events",

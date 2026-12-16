@@ -46,13 +46,13 @@ test("route by scope type", () => {
     const listed = defineObject({
         name: "listed",
         plural: "listeds",
-        title: t`${plural(argument("count"), { one: "Listed", other: "Listeds" })}`,
+        title: t`${plural(argument("count"), { one: "listed", other: "listeds" })}`,
         scope: [principal.space],
     });
     const single = defineObject({
         name: "single",
         plural: "singles",
-        title: t`${plural(argument("count"), { one: "Single", other: "Singles" })}`,
+        title: t`${plural(argument("count"), { one: "single", other: "singles" })}`,
         scope: principal.space,
     });
 
@@ -80,7 +80,7 @@ test("type list conditions", () => {
         {
             name: "card",
             plural: "cards",
-            title: t`${plural(argument("count"), { one: "Card", other: "Cards" })}`,
+            title: t`${plural(argument("count"), { one: "card", other: "cards" })}`,
             scope: principal.space,
             fields: { owner: field.reference(principal.user).optional() },
             access: { permissions: { read: relation("owner") } },
@@ -99,7 +99,7 @@ const card = defineObject(
     {
         name: "card",
         plural: "cards",
-        title: t`${plural(argument("count"), { one: "Card", other: "Cards" })}`,
+        title: t`${plural(argument("count"), { one: "card", other: "cards" })}`,
         scope: space,
         convert: { 2: { name: Expression.column("title") } },
         fields: {

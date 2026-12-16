@@ -23,7 +23,7 @@ const task = defineObject(
     {
         name: "task",
         plural: "tasks",
-        title: t`${plural(argument("count"), { one: "Task", other: "Tasks" })}`,
+        title: t`${plural(argument("count"), { one: "task", other: "tasks" })}`,
         scope: [principal.space],
         fields: { title: field.string(schema.string().min(1)) },
         attachments: [tagging.attach({ by: "write", label: t.context("label")`Tags` })],
@@ -37,7 +37,7 @@ const note = defineObject(
     {
         name: "note",
         plural: "notes",
-        title: t`${plural(argument("count"), { one: "Note", other: "Notes" })}`,
+        title: t`${plural(argument("count"), { one: "note", other: "notes" })}`,
         scope: [principal.space],
         fields: { title: field.string(schema.string().min(1)) },
         attachments: [tagging.attach({ by: "write", label: t.context("label")`Tags` })],
@@ -234,7 +234,7 @@ test("build the action adding tags", () => {
         {
             name: "issue",
             plural: "issues",
-            title: t`${plural(argument("count"), { one: "Issue", other: "Issues" })}`,
+            title: t`${plural(argument("count"), { one: "issue", other: "issues" })}`,
             scope: [principal.space],
             fields: { title: field.string(schema.string().min(1)) },
             access: {

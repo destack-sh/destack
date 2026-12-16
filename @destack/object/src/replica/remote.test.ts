@@ -210,7 +210,7 @@ const shelf = defineObject(
     {
         name: "shelf",
         plural: "shelves",
-        title: t`${plural(argument("count"), { one: "Shelf", other: "Shelves" })}`,
+        title: t`${plural(argument("count"), { one: "shelf", other: "shelves" })}`,
         scope: space,
         fields: {
             /** The shelf's name. */
@@ -228,7 +228,7 @@ const shelf = defineObject(
 const label = defineObject({
     name: "label",
     plural: "labels",
-    title: t`${plural(argument("count"), { one: "Label", other: "Labels" })}`,
+    title: t`${plural(argument("count"), { one: "label", other: "labels" })}`,
     scope: space,
     fields: {
         /** The label's text. */
@@ -244,7 +244,7 @@ const bookmark = defineObject(
     {
         name: "bookmark",
         plural: "bookmarks",
-        title: t`${plural(argument("count"), { one: "Bookmark", other: "Bookmarks" })}`,
+        title: t`${plural(argument("count"), { one: "bookmark", other: "bookmarks" })}`,
         scope: shelf,
         fields: {
             /** The bookmarked address. */

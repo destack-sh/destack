@@ -32,7 +32,7 @@ const note = defineObject(
     {
         name: "note",
         plural: "notes",
-        title: t`${plural(argument("count"), { one: "Note", other: "Notes" })}`,
+        title: t`${plural(argument("count"), { one: "note", other: "notes" })}`,
         scope: [principal.space],
         fields: { title: field.string(schema.string().min(1)) },
         access: {
@@ -47,7 +47,7 @@ const page = defineObject(
     {
         name: "page",
         plural: "pages",
-        title: t`${plural(argument("count"), { one: "Page", other: "Pages" })}`,
+        title: t`${plural(argument("count"), { one: "page", other: "pages" })}`,
         scope: [principal.space],
         fields: { body: field.text(RICH_TEXT) },
         access: {
@@ -65,7 +65,7 @@ const ticket = defineObject(
     {
         name: "ticket",
         plural: "tickets",
-        title: t`${plural(argument("count"), { one: "Ticket", other: "Tickets" })}`,
+        title: t`${plural(argument("count"), { one: "ticket", other: "tickets" })}`,
         scope: [principal.space],
         fields: { title: field.string(schema.string().min(1)) },
         access: {
@@ -81,7 +81,7 @@ const space = defineObject(
     {
         name: "space",
         plural: "spaces",
-        title: t`${plural(argument("count"), { one: "Space", other: "Spaces" })}`,
+        title: t`${plural(argument("count"), { one: "space", other: "spaces" })}`,
         scope: "universe",
         fields: {},
         container: "scope",

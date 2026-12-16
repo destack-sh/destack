@@ -30,7 +30,7 @@ const note = defineObject(
     {
         name: "note",
         plural: "notes",
-        title: t`${plural(argument("count"), { one: "Note", other: "Notes" })}`,
+        title: t`${plural(argument("count"), { one: "note", other: "notes" })}`,
         scope: space,
         fields: {
             owner: field.reference(principal.user).caller(),
@@ -119,7 +119,7 @@ const document = defineObject(
     {
         name: "document",
         plural: "documents",
-        title: t`${plural(argument("count"), { one: "Document", other: "Documents" })}`,
+        title: t`${plural(argument("count"), { one: "document", other: "documents" })}`,
         scope: space,
         fields: {
             owner: field.reference(principal.user).caller(),

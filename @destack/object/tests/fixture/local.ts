@@ -8,7 +8,7 @@ import { argument, plural, t } from "@destack/locale";
 export const user = defineObject({
     name: "user",
     plural: "users",
-    title: t`${plural(argument("count"), { one: "User", other: "Users" })}`,
+    title: t`${plural(argument("count"), { one: "user", other: "users" })}`,
     scope: "universe",
     fields: {},
     access: {
@@ -22,7 +22,7 @@ export const draft = defineObject(
     {
         name: "draft",
         plural: "drafts",
-        title: t`${plural(argument("count"), { one: "Draft", other: "Drafts" })}`,
+        title: t`${plural(argument("count"), { one: "draft", other: "drafts" })}`,
         scope: user,
         storage: "local",
         fields: { text: field.string(schema.string().max(1000)) },
@@ -41,7 +41,7 @@ export const panel = defineObject(
     {
         name: "panel",
         plural: "panels",
-        title: t`${plural(argument("count"), { one: "Panel", other: "Panels" })}`,
+        title: t`${plural(argument("count"), { one: "panel", other: "panels" })}`,
         scope: device,
         storage: "local",
         fields: { width: field.number() },
@@ -60,7 +60,7 @@ export const sticky = defineObject(
     {
         name: "sticky",
         plural: "stickies",
-        title: t`${plural(argument("count"), { one: "Sticky", other: "Stickies" })}`,
+        title: t`${plural(argument("count"), { one: "sticky", other: "stickies" })}`,
         scope: device,
         storage: "local",
         fields: { text: field.string(schema.string().max(1000)) },
@@ -79,7 +79,7 @@ export const memo = defineObject(
     {
         name: "memo",
         plural: "memos",
-        title: t`${plural(argument("count"), { one: "Memo", other: "Memos" })}`,
+        title: t`${plural(argument("count"), { one: "memo", other: "memos" })}`,
         scope: user,
         fields: { text: field.string(schema.string().max(1000)) },
         access: {

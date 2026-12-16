@@ -102,7 +102,7 @@ const LOCAL = schema.object({ local: schema.array(sync.ObjectTypeReference) }).l
 const account = defineObject({
     name: "account",
     plural: "accounts",
-    title: t`${plural(argument("count"), { one: "Account", other: "Accounts" })}`,
+    title: t`${plural(argument("count"), { one: "account", other: "accounts" })}`,
     scope: "universe",
     fields: {},
     container: "scope",
@@ -119,7 +119,7 @@ const account = defineObject({
 const accountSpace = defineObject({
     name: "space",
     plural: "spaces",
-    title: t`${plural(argument("count"), { one: "Space", other: "Spaces" })}`,
+    title: t`${plural(argument("count"), { one: "space", other: "spaces" })}`,
     scope: account,
     fields: {},
     container: "partition",
@@ -136,7 +136,7 @@ const accountSpace = defineObject({
 const comment = defineObject({
     name: "comment",
     plural: "comments",
-    title: t`${plural(argument("count"), { one: "Comment", other: "Comments" })}`,
+    title: t`${plural(argument("count"), { one: "comment", other: "comments" })}`,
     scope: accountSpace,
     fields: { body: field.string() },
     access: {
@@ -148,7 +148,7 @@ const comment = defineObject({
 const annotation = defineObject({
     name: "annotation",
     plural: "annotations",
-    title: t`${plural(argument("count"), { one: "Annotation", other: "Annotations" })}`,
+    title: t`${plural(argument("count"), { one: "annotation", other: "annotations" })}`,
     scope: accountSpace,
     fields: { account: field.reference(account).relate("account"), body: field.string() },
     access: {
@@ -161,7 +161,7 @@ const document = defineObject(
     {
         name: "document",
         plural: "documents",
-        title: t`${plural(argument("count"), { one: "Document", other: "Documents" })}`,
+        title: t`${plural(argument("count"), { one: "document", other: "documents" })}`,
         scope: accountSpace,
         fields: { title: field.string(schema.string().min(1)) },
         access: {
@@ -2508,7 +2508,7 @@ test("require via for in-process followers", async () => {
     const region = defineObject({
         name: "region",
         plural: "regions",
-        title: t`${plural(argument("count"), { one: "Region", other: "Regions" })}`,
+        title: t`${plural(argument("count"), { one: "region", other: "regions" })}`,
         scope: "universe",
         fields: {},
         container: "scope",
@@ -2519,7 +2519,7 @@ test("require via for in-process followers", async () => {
     const machine = defineObject({
         name: "machine",
         plural: "machines",
-        title: t`${plural(argument("count"), { one: "Machine", other: "Machines" })}`,
+        title: t`${plural(argument("count"), { one: "machine", other: "machines" })}`,
         scope: region,
         fields: {},
         access: {
@@ -2674,7 +2674,7 @@ const card = defineObject(
     {
         name: "card",
         plural: "cards",
-        title: t`${plural(argument("count"), { one: "Card", other: "Cards" })}`,
+        title: t`${plural(argument("count"), { one: "card", other: "cards" })}`,
         scope: space,
         fields: { owner: field.reference(principal.user).caller() },
         access: {
@@ -2688,7 +2688,7 @@ const card = defineObject(
 const room = defineObject({
     name: "room",
     plural: "rooms",
-    title: t`${plural(argument("count"), { one: "Room", other: "Rooms" })}`,
+    title: t`${plural(argument("count"), { one: "room", other: "rooms" })}`,
     scope: space,
     fields: {},
     container: "partition",
@@ -2860,7 +2860,7 @@ test("list decided types", async () => {
     const marker = defineObject({
         name: "marker",
         plural: "markers",
-        title: t`${plural(argument("count"), { one: "Marker", other: "Markers" })}`,
+        title: t`${plural(argument("count"), { one: "marker", other: "markers" })}`,
         scope: space,
         fields: { owner: field.reference(principal.user).caller() },
         access: {
@@ -2935,7 +2935,7 @@ test("derive shared partition roles", () => {
     const shared = defineObject({
         name: "room",
         plural: "rooms",
-        title: t`${plural(argument("count"), { one: "Room", other: "Rooms" })}`,
+        title: t`${plural(argument("count"), { one: "room", other: "rooms" })}`,
         scope: space,
         fields: {},
         container: "partition",
@@ -2963,7 +2963,7 @@ test("derive shared partition roles", () => {
                 {
                     name: "room",
                     plural: "rooms",
-                    title: t`${plural(argument("count"), { one: "Room", other: "Rooms" })}`,
+                    title: t`${plural(argument("count"), { one: "room", other: "rooms" })}`,
                     scope: space,
                     fields: {},
                     container: "partition",

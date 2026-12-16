@@ -31,7 +31,7 @@ export const relationship = defineObject(
     {
         name: "relationship",
         plural: "relationships",
-        title: t`${plural(argument("count"), { one: "Relationship", other: "Relationships" })}`,
+        title: t`${plural(argument("count"), { one: "relationship", other: "relationships" })}`,
         mapping: ObjectPolicy.readMapping(accessRelationship),
         access: {
             represents: access.relationship,

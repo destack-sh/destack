@@ -13,7 +13,7 @@ const project = defineObject(
     {
         name: "project",
         plural: "projects",
-        title: t`${plural(argument("count"), { one: "Project", other: "Projects" })}`,
+        title: t`${plural(argument("count"), { one: "project", other: "projects" })}`,
         scope: space,
         fields: {
             name: field.string(schema.string().min(1)),
@@ -34,7 +34,7 @@ const task = defineObject(
     {
         name: "task",
         plural: "tasks",
-        title: t`${plural(argument("count"), { one: "Task", other: "Tasks" })}`,
+        title: t`${plural(argument("count"), { one: "task", other: "tasks" })}`,
         scope: space,
         fields: { title: field.string(schema.string().min(1)) },
         traits: [nested({ in: project, delete: "cascade", add: "manage" }), shareable({})],

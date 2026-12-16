@@ -16,7 +16,7 @@ export const discovery = defineObject(
     {
         name: "discovery",
         plural: "discoveries",
-        title: t`${plural(argument("count"), { one: "Discovery", other: "Discoveries" })}`,
+        title: t`${plural(argument("count"), { one: "discovery", other: "discoveries" })}`,
         scope: device,
         storage: "local",
         fields: {

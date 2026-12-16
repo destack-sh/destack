@@ -30,7 +30,7 @@ const person = defineObject(
     {
         name: "person",
         plural: "people",
-        title: t`${plural(argument("count"), { one: "Person", other: "People" })}`,
+        title: t`${plural(argument("count"), { one: "person", other: "people" })}`,
         scope: "universe",
         fields: { name: field.string() },
         container: "scope",
@@ -60,7 +60,7 @@ const greeted = person.implement({
 const label = defineObject({
     name: "label",
     plural: "labels",
-    title: t`${plural(argument("count"), { one: "Label", other: "Labels" })}`,
+    title: t`${plural(argument("count"), { one: "label", other: "labels" })}`,
     scope: "universe",
     fields: { text: field.string() },
     access: {

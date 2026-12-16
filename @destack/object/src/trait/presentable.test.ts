@@ -29,7 +29,7 @@ const board = defineObject(
     {
         name: "board",
         plural: "boards",
-        title: t`${plural(argument("count"), { one: "Board", other: "Boards" })}`,
+        title: t`${plural(argument("count"), { one: "board", other: "boards" })}`,
         scope: space,
         fields: {
             owner: field.reference(principal.user).caller(),
@@ -130,7 +130,7 @@ function declare(definition: Record<string, unknown>) {
             defineObject({
                 name: "card",
                 plural: "cards",
-                title: t`${plural(argument("count"), { one: "Card", other: "Cards" })}`,
+                title: t`${plural(argument("count"), { one: "card", other: "cards" })}`,
                 scope: space,
                 fields: { body: field.json(schema.json()) },
                 ...definition,
@@ -158,7 +158,7 @@ test("title an object by the object it refers to", () => {
     const pin = defineObject({
         name: "pin",
         plural: "pins",
-        title: t`${plural(argument("count"), { one: "Pin", other: "Pins" })}`,
+        title: t`${plural(argument("count"), { one: "pin", other: "pins" })}`,
         scope: space,
         fields: { object: field.reference() },
         traits: [presentable({ title: "object" })],
@@ -166,7 +166,7 @@ test("title an object by the object it refers to", () => {
     const note = defineObject({
         name: "note",
         plural: "notes",
-        title: t`${plural(argument("count"), { one: "Note", other: "Notes" })}`,
+        title: t`${plural(argument("count"), { one: "note", other: "notes" })}`,
         scope: space,
         fields: { title: field.string() },
         traits: [presentable()],

@@ -38,7 +38,7 @@ const page = defineObject(
     {
         name: "page",
         plural: "pages",
-        title: t`${plural(argument("count"), { one: "Page", other: "Pages" })}`,
+        title: t`${plural(argument("count"), { one: "page", other: "pages" })}`,
         scope: space,
         fields: {
             owner: field.reference(principal.user).caller(),
@@ -67,7 +67,7 @@ const document = defineObject(
     {
         name: "document",
         plural: "documents",
-        title: t`${plural(argument("count"), { one: "Document", other: "Documents" })}`,
+        title: t`${plural(argument("count"), { one: "document", other: "documents" })}`,
         scope: space,
         fields: {
             owner: field.reference(principal.user).caller(),
@@ -220,7 +220,7 @@ test("refuse untracked history", async () => {
     const folder = defineObject({
         name: "folder",
         plural: "folders",
-        title: t`${plural(argument("count"), { one: "Folder", other: "Folders" })}`,
+        title: t`${plural(argument("count"), { one: "folder", other: "folders" })}`,
         scope: space,
         fields: { owner: field.reference(principal.user).caller() },
         access: {
@@ -230,7 +230,7 @@ test("refuse untracked history", async () => {
     const sheet = defineObject({
         name: "sheet",
         plural: "sheets",
-        title: t`${plural(argument("count"), { one: "Sheet", other: "Sheets" })}`,
+        title: t`${plural(argument("count"), { one: "sheet", other: "sheets" })}`,
         scope: space,
         fields: { title: field.string() },
         access: {
@@ -307,7 +307,7 @@ test("refuse unserved activity types", async () => {
     const memo = defineObject({
         name: "memo",
         plural: "memos",
-        title: t`${plural(argument("count"), { one: "Memo", other: "Memos" })}`,
+        title: t`${plural(argument("count"), { one: "memo", other: "memos" })}`,
         scope: space,
         fields: { owner: field.reference(principal.user).caller() },
         access: {
@@ -362,7 +362,7 @@ test("serve relationship-decided history", async () => {
     const shelf = defineObject({
         name: "shelf",
         plural: "shelves",
-        title: t`${plural(argument("count"), { one: "Shelf", other: "Shelves" })}`,
+        title: t`${plural(argument("count"), { one: "shelf", other: "shelves" })}`,
         scope: space,
         fields: { title: field.string() },
         access: {
@@ -373,7 +373,7 @@ test("serve relationship-decided history", async () => {
     const sheet = defineObject({
         name: "sheet",
         plural: "sheets",
-        title: t`${plural(argument("count"), { one: "Sheet", other: "Sheets" })}`,
+        title: t`${plural(argument("count"), { one: "sheet", other: "sheets" })}`,
         scope: space,
         fields: { title: field.string() },
         access: {

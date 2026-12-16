@@ -34,7 +34,7 @@ const visit = defineObject(
     {
         name: "visit",
         plural: "visits",
-        title: t`${plural(argument("count"), { one: "Visit", other: "Visits" })}`,
+        title: t`${plural(argument("count"), { one: "visit", other: "visits" })}`,
         scope: space,
         storage: {
             kind: "events",
@@ -76,7 +76,7 @@ const hit = defineObject(
     {
         name: "hit",
         plural: "hits",
-        title: t`${plural(argument("count"), { one: "Hit", other: "Hits" })}`,
+        title: t`${plural(argument("count"), { one: "hit", other: "hits" })}`,
         scope: space,
         storage: {
             kind: "events",
@@ -104,7 +104,7 @@ const page = defineObject(
     {
         name: "page",
         plural: "pages",
-        title: t`${plural(argument("count"), { one: "Page", other: "Pages" })}`,
+        title: t`${plural(argument("count"), { one: "page", other: "pages" })}`,
         scope: space,
         fields: { title: field.string() },
         access: {

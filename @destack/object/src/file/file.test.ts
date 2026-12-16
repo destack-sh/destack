@@ -48,7 +48,7 @@ const photo = defineObject(
     {
         name: "photo",
         plural: "photos",
-        title: t`${plural(argument("count"), { one: "Photo", other: "Photos" })}`,
+        title: t`${plural(argument("count"), { one: "photo", other: "photos" })}`,
         scope: space,
         fields: {
             owner: field.reference(principal.user).caller(),

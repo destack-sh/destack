@@ -40,7 +40,7 @@ const alert = defineObject(
     {
         name: "alert",
         plural: "alerts",
-        title: t`${plural(argument("count"), { one: "Alert", other: "Alerts" })}`,
+        title: t`${plural(argument("count"), { one: "alert", other: "alerts" })}`,
         scope: space,
         fields: {
             owner: field.reference(principal.user).caller(),
@@ -215,7 +215,7 @@ test("derive deletion for expiry", () => {
     const universal = defineObject({
         name: "token",
         plural: "tokens",
-        title: t`${plural(argument("count"), { one: "Token", other: "Tokens" })}`,
+        title: t`${plural(argument("count"), { one: "token", other: "tokens" })}`,
         scope: Scope.universe.id,
         fields: { expiresAt: field.time() },
         access: {
@@ -236,7 +236,7 @@ test("expire across scopes", async () => {
     const person = defineObject({
         name: "person",
         plural: "people",
-        title: t`${plural(argument("count"), { one: "Person", other: "People" })}`,
+        title: t`${plural(argument("count"), { one: "person", other: "people" })}`,
         scope: Scope.universe.id,
         fields: {},
         container: "scope",
@@ -247,7 +247,7 @@ test("expire across scopes", async () => {
     const reminder = defineObject({
         name: "reminder",
         plural: "reminders",
-        title: t`${plural(argument("count"), { one: "Reminder", other: "Reminders" })}`,
+        title: t`${plural(argument("count"), { one: "reminder", other: "reminders" })}`,
         scope: person,
         fields: { expiresAt: field.time() },
         access: {

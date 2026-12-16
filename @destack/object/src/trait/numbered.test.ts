@@ -33,7 +33,7 @@ const team = defineObject(
     {
         name: "team",
         plural: "teams",
-        title: t`${plural(argument("count"), { one: "Team", other: "Teams" })}`,
+        title: t`${plural(argument("count"), { one: "team", other: "teams" })}`,
         scope: space,
         key: { on: "key", renamed: "former" },
         fields: { key: field.string(schema.string().min(1)) },
@@ -50,7 +50,7 @@ const project = defineObject(
     {
         name: "project",
         plural: "projects",
-        title: t`${plural(argument("count"), { one: "Project", other: "Projects" })}`,
+        title: t`${plural(argument("count"), { one: "project", other: "projects" })}`,
         scope: space,
         key: { on: "key", renamed: "former" },
         fields: { key: field.string(schema.string().min(1)).optional() },
@@ -70,7 +70,7 @@ const issue = defineObject(
     {
         name: "issue",
         plural: "issues",
-        title: t`${plural(argument("count"), { one: "Issue", other: "Issues" })}`,
+        title: t`${plural(argument("count"), { one: "issue", other: "issues" })}`,
         scope: space,
         fields: {
             project: field.reference(project, { delete: "restrict" }).optional(),
@@ -94,7 +94,7 @@ const order = defineObject(
     {
         name: "order",
         plural: "orders",
-        title: t`${plural(argument("count"), { one: "Order", other: "Orders" })}`,
+        title: t`${plural(argument("count"), { one: "order", other: "orders" })}`,
         scope: space,
         fields: { total: field.integer() },
         traits: [numbered({ start: 1001, identifier: "live", prefix: "#" }), shareable({})],
@@ -107,7 +107,7 @@ const ticket = defineObject(
     {
         name: "ticket",
         plural: "tickets",
-        title: t`${plural(argument("count"), { one: "Ticket", other: "Tickets" })}`,
+        title: t`${plural(argument("count"), { one: "ticket", other: "tickets" })}`,
         scope: space,
         fields: { code: field.string(schema.string().min(1)), title: field.string() },
         constraints: { code: { kind: "index", on: ["scope", "code"], unique: true } },
@@ -126,7 +126,7 @@ const invoice = defineObject(
     {
         name: "invoice",
         plural: "invoices",
-        title: t`${plural(argument("count"), { one: "Invoice", other: "Invoices" })}`,
+        title: t`${plural(argument("count"), { one: "invoice", other: "invoices" })}`,
         scope: space,
         fields: {
             team: field.reference(team, { delete: "restrict" }),
@@ -514,7 +514,7 @@ function declareTicket(within: { optional: boolean }, methods: "update" | "updat
         {
             name: "ticket",
             plural: "tickets",
-            title: t`${plural(argument("count"), { one: "Ticket", other: "Tickets" })}`,
+            title: t`${plural(argument("count"), { one: "ticket", other: "tickets" })}`,
             scope: space,
             fields: {
                 team: within.optional

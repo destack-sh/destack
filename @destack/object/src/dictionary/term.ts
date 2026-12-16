@@ -13,7 +13,7 @@ export const term = defineObject(
     {
         name: "term",
         plural: "terms",
-        title: t`${plural(argument("count"), { one: "Term", other: "Terms" })}`,
+        title: t`${plural(argument("count"), { one: "term", other: "terms" })}`,
         scope: [principal.space],
         fields: {
             /** The word itself, as the dictionary lists it. */

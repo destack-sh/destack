@@ -10,7 +10,7 @@ test("derive edit from the update", () => {
         {
             name: "note",
             plural: "notes",
-            title: t`${plural(argument("count"), { one: "Note", other: "Notes" })}`,
+            title: t`${plural(argument("count"), { one: "note", other: "notes" })}`,
             scope: space,
             fields: { owner: field.reference(principal.user).caller(), body: field.text() },
             access: { permissions: { read: relation("owner"), write: relation("owner") } },

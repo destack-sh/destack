@@ -14,7 +14,7 @@ export const profile = defineObject(
     {
         name: "profile",
         plural: "profiles",
-        title: t`${plural(argument("count"), { one: "Profile", other: "Profiles" })}`,
+        title: t`${plural(argument("count"), { one: "profile", other: "profiles" })}`,
         scope: space,
         fields: {
             owner: field.reference(principal.user).caller(),

@@ -39,7 +39,7 @@ const item = defineObject(
     {
         name: "item",
         plural: "items",
-        title: t`${plural(argument("count"), { one: "Item", other: "Items" })}`,
+        title: t`${plural(argument("count"), { one: "item", other: "items" })}`,
         scope: space,
         fields: {
             owner: field.reference(principal.user).caller(),
@@ -61,7 +61,7 @@ const entry = defineObject(
     {
         name: "entry",
         plural: "entries",
-        title: t`${plural(argument("count"), { one: "Entry", other: "Entries" })}`,
+        title: t`${plural(argument("count"), { one: "entry", other: "entries" })}`,
         scope: space,
         fields: {
             owner: field.reference(principal.user).caller(),
@@ -83,7 +83,7 @@ const card = defineObject(
     {
         name: "card",
         plural: "cards",
-        title: t`${plural(argument("count"), { one: "Card", other: "Cards" })}`,
+        title: t`${plural(argument("count"), { one: "card", other: "cards" })}`,
         scope: space,
         fields: {
             owner: field.reference(principal.user).caller(),
@@ -106,7 +106,7 @@ const ticket = defineObject(
     {
         name: "ticket",
         plural: "tickets",
-        title: t`${plural(argument("count"), { one: "Ticket", other: "Tickets" })}`,
+        title: t`${plural(argument("count"), { one: "ticket", other: "tickets" })}`,
         scope: space,
         fields: {
             owner: field.reference(principal.user).caller(),
@@ -680,7 +680,7 @@ test("order within a field and the nesting's parent", () => {
     const shape = defineObject({
         name: "shape",
         plural: "shapes",
-        title: t`${plural(argument("count"), { one: "Shape", other: "Shapes" })}`,
+        title: t`${plural(argument("count"), { one: "shape", other: "shapes" })}`,
         scope: space,
         fields: { board: field.string() },
         access: { permissions: ["write"] },
@@ -698,7 +698,7 @@ test("refuse conflicting moves", () => {
         defineObject({
             name: "leaf",
             plural: "leaves",
-            title: t`${plural(argument("count"), { one: "Leaf", other: "Leaves" })}`,
+            title: t`${plural(argument("count"), { one: "leaf", other: "leaves" })}`,
             scope: space,
             access: { permissions: ["write"] },
             traits: [

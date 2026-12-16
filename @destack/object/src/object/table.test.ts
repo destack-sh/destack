@@ -46,7 +46,7 @@ const tier = defineObject(
     {
         name: "tier",
         plural: "tiers",
-        title: t`${plural(argument("count"), { one: "Tier", other: "Tiers" })}`,
+        title: t`${plural(argument("count"), { one: "tier", other: "tiers" })}`,
         scope: space,
         fields: { name: field.string() },
         predefined: [
@@ -134,7 +134,7 @@ test("predefine the owner role", () => {
         defineObject({
             name: "role",
             plural: "roles",
-            title: t`${plural(argument("count"), { one: "Role", other: "Roles" })}`,
+            title: t`${plural(argument("count"), { one: "role", other: "roles" })}`,
             mapping,
             predefined: [],
         }),

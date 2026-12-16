@@ -55,7 +55,7 @@ export const property = defineObject(
     {
         name: "property",
         plural: "properties",
-        title: t`${plural(argument("count"), { one: "Property", other: "Properties" })}`,
+        title: t`${plural(argument("count"), { one: "property", other: "properties" })}`,
         scope: [principal.space],
         fields: {
             /** The type whose objects hold the property. */

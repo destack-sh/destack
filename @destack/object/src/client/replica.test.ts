@@ -79,7 +79,7 @@ const CONFIRM_MILLISECONDS = 2000;
 const person = defineObject({
     name: "person",
     plural: "people",
-    title: t`${plural(argument("count"), { one: "Person", other: "People" })}`,
+    title: t`${plural(argument("count"), { one: "person", other: "people" })}`,
     scope: "universe",
     fields: {},
     container: "partition",
@@ -93,7 +93,7 @@ const person = defineObject({
 const room = defineObject({
     name: "room",
     plural: "rooms",
-    title: t`${plural(argument("count"), { one: "Room", other: "Rooms" })}`,
+    title: t`${plural(argument("count"), { one: "room", other: "rooms" })}`,
     scope: person,
     fields: {},
     container: "scope",
@@ -107,7 +107,7 @@ const preference = defineObject(
     {
         name: "preference",
         plural: "preferences",
-        title: t`${plural(argument("count"), { one: "Preference", other: "Preferences" })}`,
+        title: t`${plural(argument("count"), { one: "preference", other: "preferences" })}`,
         scope: [person, room],
         fields: { name: field.string(), value: field.string() },
         access: {
@@ -911,7 +911,7 @@ const marker = defineObject(
     {
         name: "marker",
         plural: "markers",
-        title: t`${plural(argument("count"), { one: "Marker", other: "Markers" })}`,
+        title: t`${plural(argument("count"), { one: "marker", other: "markers" })}`,
         scope: space,
         fields: { label: field.string() },
         access: { moving: ["write"] },

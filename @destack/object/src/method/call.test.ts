@@ -26,7 +26,7 @@ const book = defineObject(
     {
         name: "book",
         plural: "books",
-        title: t`${plural(argument("count"), { one: "Book", other: "Books" })}`,
+        title: t`${plural(argument("count"), { one: "book", other: "books" })}`,
         scope: space,
         fields: {
             owner: field.reference(principal.user).caller(),
@@ -49,7 +49,7 @@ const slip = defineObject(
     {
         name: "slip",
         plural: "slips",
-        title: t`${plural(argument("count"), { one: "Slip", other: "Slips" })}`,
+        title: t`${plural(argument("count"), { one: "slip", other: "slips" })}`,
         scope: space,
         fields: {
             borrower: field.reference(principal.user).caller(),
@@ -71,7 +71,7 @@ const shelf = defineObject(
     {
         name: "shelf",
         plural: "shelves",
-        title: t`${plural(argument("count"), { one: "Shelf", other: "Shelves" })}`,
+        title: t`${plural(argument("count"), { one: "shelf", other: "shelves" })}`,
         scope: space,
         fields: { owner: field.reference(principal.user).caller(), name: field.string() },
         access: {

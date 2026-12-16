@@ -28,7 +28,7 @@ const entry = defineObject(
     {
         name: "entry",
         plural: "entries",
-        title: t`${plural(argument("count"), { one: "Entry", other: "Entries" })}`,
+        title: t`${plural(argument("count"), { one: "entry", other: "entries" })}`,
         scope: space,
         fields: { amount: field.number() },
         traits: [shareable({})],
@@ -42,7 +42,7 @@ const audit = defineObject(
     {
         name: "audit",
         plural: "audits",
-        title: t`${plural(argument("count"), { one: "Audit", other: "Audits" })}`,
+        title: t`${plural(argument("count"), { one: "audit", other: "audits" })}`,
         scope: space,
         fields: { note: field.string(schema.string()) },
         traits: [shareable({})],

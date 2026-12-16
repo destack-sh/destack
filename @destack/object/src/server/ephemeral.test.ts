@@ -43,7 +43,7 @@ const presence = defineObject(
     {
         name: "presence",
         plural: "presences",
-        title: t`${plural(argument("count"), { one: "Presence", other: "Presences" })}`,
+        title: t`${plural(argument("count"), { one: "presence", other: "presences" })}`,
         scope: space,
         storage: "ephemeral",
         fields: {
@@ -76,7 +76,7 @@ const board = defineObject(
     {
         name: "board",
         plural: "boards",
-        title: t`${plural(argument("count"), { one: "Board", other: "Boards" })}`,
+        title: t`${plural(argument("count"), { one: "board", other: "boards" })}`,
         scope: space,
         fields: { owner: field.reference(principal.user).caller() },
         attachments: [presence.attach({ by: "read" })],
@@ -97,7 +97,7 @@ const profile = defineObject(
     {
         name: "profile",
         plural: "profiles",
-        title: t`${plural(argument("count"), { one: "Profile", other: "Profiles" })}`,
+        title: t`${plural(argument("count"), { one: "profile", other: "profiles" })}`,
         scope: space,
         fields: { name: field.string() },
         access: {
@@ -121,7 +121,7 @@ test("refuse ephemeral creator relations", () => {
                 {
                     name: "marker",
                     plural: "markers",
-                    title: t`${plural(argument("count"), { one: "Marker", other: "Markers" })}`,
+                    title: t`${plural(argument("count"), { one: "marker", other: "markers" })}`,
                     scope: space,
                     storage: "ephemeral",
                     fields: { note: field.string() },

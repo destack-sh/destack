@@ -89,7 +89,7 @@ function noteOf(id: string, name: string) {
         {
             name: "note",
             plural: "notes",
-            title: t`${plural(argument("count"), { one: "Note", other: "Notes" })}`,
+            title: t`${plural(argument("count"), { one: "note", other: "notes" })}`,
             container: "scope",
             fields: { title: field.string() },
         },
@@ -876,7 +876,7 @@ test("refuse foreign local objects", async () => {
                     ...local,
                     name: "shared",
                     plural: "shared",
-                    title: t`${plural(argument("count"), { one: "Shared", other: "Shared" })}`,
+                    title: t`${plural(argument("count"), { one: "shared", other: "shared" })}`,
                     scope: "universe",
                 }),
             ),
@@ -887,7 +887,7 @@ test("refuse foreign local objects", async () => {
                     ...local,
                     name: "spread",
                     plural: "spreads",
-                    title: t`${plural(argument("count"), { one: "Spread", other: "Spreads" })}`,
+                    title: t`${plural(argument("count"), { one: "spread", other: "spreads" })}`,
                     scope: [user, notebook],
                 }),
             ),
@@ -898,7 +898,7 @@ test("refuse foreign local objects", async () => {
                     ...local,
                     name: "sticky",
                     plural: "stickies",
-                    title: t`${plural(argument("count"), { one: "Sticky", other: "Stickies" })}`,
+                    title: t`${plural(argument("count"), { one: "sticky", other: "stickies" })}`,
                     traits: [propagated({})],
                 }),
             ),
@@ -910,7 +910,7 @@ test("refuse foreign local objects", async () => {
                         ...local,
                         name: "remote",
                         plural: "remotes",
-                        title: t`${plural(argument("count"), { one: "Remote", other: "Remotes" })}`,
+                        title: t`${plural(argument("count"), { one: "remote", other: "remotes" })}`,
                         fields: { text: field.string() },
                         access: {
                             permissions: ["write"],
@@ -1196,7 +1196,7 @@ const pick = defineObject(
     {
         name: "pick",
         plural: "picks",
-        title: t`${plural(argument("count"), { one: "Pick", other: "Picks" })}`,
+        title: t`${plural(argument("count"), { one: "pick", other: "picks" })}`,
         scope: device,
         storage: "local",
         fields: {
@@ -1220,7 +1220,7 @@ const card = defineObject(
     {
         name: "card",
         plural: "cards",
-        title: t`${plural(argument("count"), { one: "Card", other: "Cards" })}`,
+        title: t`${plural(argument("count"), { one: "card", other: "cards" })}`,
         scope: space,
         fields: { title: field.string() },
         access: {
@@ -1239,7 +1239,7 @@ const sheet = defineObject(
     {
         name: "sheet",
         plural: "sheets",
-        title: t`${plural(argument("count"), { one: "Sheet", other: "Sheets" })}`,
+        title: t`${plural(argument("count"), { one: "sheet", other: "sheets" })}`,
         scope: space,
         fields: { body: field.text() },
         access: {
@@ -1254,7 +1254,7 @@ const shelf = defineObject(
     {
         name: "shelf",
         plural: "shelves",
-        title: t`${plural(argument("count"), { one: "Shelf", other: "Shelves" })}`,
+        title: t`${plural(argument("count"), { one: "shelf", other: "shelves" })}`,
         scope: space,
         fields: {},
         access: { permissions: { read: through("scope", "read") } },
@@ -1480,7 +1480,7 @@ const label = defineObject(
     {
         name: "label",
         plural: "labels",
-        title: t`${plural(argument("count"), { one: "Label", other: "Labels" })}`,
+        title: t`${plural(argument("count"), { one: "label", other: "labels" })}`,
         scope: space,
         fields: {
             owner: field.reference(principal.user).caller(),
@@ -1914,7 +1914,7 @@ const job = defineObject(
     {
         name: "job",
         plural: "jobs",
-        title: t`${plural(argument("count"), { one: "Job", other: "Jobs" })}`,
+        title: t`${plural(argument("count"), { one: "job", other: "jobs" })}`,
         scope: space,
         fields: {
             name: field.string(schema.string()),

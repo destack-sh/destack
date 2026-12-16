@@ -30,7 +30,7 @@ const list = defineObject(
     {
         name: "list",
         plural: "lists",
-        title: t`${plural(argument("count"), { one: "List", other: "Lists" })}`,
+        title: t`${plural(argument("count"), { one: "list", other: "lists" })}`,
         scope: device,
         storage: "local",
         fields: { name: field.string() },
@@ -45,7 +45,7 @@ const task = defineObject(
     {
         name: "task",
         plural: "tasks",
-        title: t`${plural(argument("count"), { one: "Task", other: "Tasks" })}`,
+        title: t`${plural(argument("count"), { one: "task", other: "tasks" })}`,
         scope: device,
         storage: "local",
         fields: {

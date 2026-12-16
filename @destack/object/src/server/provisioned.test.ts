@@ -57,7 +57,7 @@ const WireKind = defineKind({ name: "wire", provisioned: { spec: schema.object({
 const box = defineObject({
     name: "box",
     plural: "boxes",
-    title: t`${plural(argument("count"), { one: "Box", other: "Boxes" })}`,
+    title: t`${plural(argument("count"), { one: "box", other: "boxes" })}`,
     scope: space,
     fields: {},
     traits: [provisioned({ kind: BoxKind })],
@@ -73,7 +73,7 @@ const SocketKind = defineKind({
 const socket = defineObject({
     name: "socket",
     plural: "sockets",
-    title: t`${plural(argument("count"), { one: "Socket", other: "Sockets" })}`,
+    title: t`${plural(argument("count"), { one: "socket", other: "sockets" })}`,
     scope: space,
     fields: {},
     traits: [provisioned({ kind: SocketKind })],
@@ -83,7 +83,7 @@ const socket = defineObject({
 const wire = defineObject({
     name: "wire",
     plural: "wires",
-    title: t`${plural(argument("count"), { one: "Wire", other: "Wires" })}`,
+    title: t`${plural(argument("count"), { one: "wire", other: "wires" })}`,
     scope: space,
     fields: {},
     traits: [provisioned({ kind: WireKind })],
@@ -728,7 +728,7 @@ test("refuse declared controlled traits", () => {
         defineObject({
             name: "socket",
             plural: "sockets",
-            title: t`${plural(argument("count"), { one: "Socket", other: "Sockets" })}`,
+            title: t`${plural(argument("count"), { one: "socket", other: "sockets" })}`,
             scope: space,
             fields: {},
             traits: [provisioned({ kind: SocketKind }), controlled()],

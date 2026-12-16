@@ -17,7 +17,7 @@ const project = defineObject(
     {
         name: "project",
         plural: "projects",
-        title: t`${plural(argument("count"), { one: "Project", other: "Projects" })}`,
+        title: t`${plural(argument("count"), { one: "project", other: "projects" })}`,
         scope: [principal.space],
         fields: { name: field.string(schema.string().min(1)) },
         access,
@@ -30,7 +30,7 @@ const milestone = defineObject(
     {
         name: "milestone",
         plural: "milestones",
-        title: t`${plural(argument("count"), { one: "Milestone", other: "Milestones" })}`,
+        title: t`${plural(argument("count"), { one: "milestone", other: "milestones" })}`,
         scope: [principal.space],
         fields: {
             name: field.string(schema.string().min(1)),
@@ -46,7 +46,7 @@ const task = defineObject(
     {
         name: "task",
         plural: "tasks",
-        title: t`${plural(argument("count"), { one: "Task", other: "Tasks" })}`,
+        title: t`${plural(argument("count"), { one: "task", other: "tasks" })}`,
         scope: [principal.space],
         fields: {
             title: field.string(schema.string().min(1)),
@@ -127,7 +127,7 @@ test("refuse a milestone held within a field its target lacks", () => {
         {
             name: "issue",
             plural: "issues",
-            title: t`${plural(argument("count"), { one: "Issue", other: "Issues" })}`,
+            title: t`${plural(argument("count"), { one: "issue", other: "issues" })}`,
             scope: [principal.space],
             fields: {
                 project: field.reference(project, { delete: "keep" }).local().optional(),

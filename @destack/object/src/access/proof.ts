@@ -12,7 +12,7 @@ export const proof = defineObject(
     {
         name: "proof",
         plural: "proofs",
-        title: t`${plural(argument("count"), { one: "Proof", other: "Proofs" })}`,
+        title: t`${plural(argument("count"), { one: "proof", other: "proofs" })}`,
         key: "digest",
         fields: {
             /** The digest of the proof's key thumbprint and identifier, which a reuse repeats. */

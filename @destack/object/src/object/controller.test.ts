@@ -32,7 +32,7 @@ const reminder = defineObject(
     {
         name: "reminder",
         plural: "reminders",
-        title: t`${plural(argument("count"), { one: "Reminder", other: "Reminders" })}`,
+        title: t`${plural(argument("count"), { one: "reminder", other: "reminders" })}`,
         scope: space,
         fields: {
             owner: field.reference(principal.user).caller(),
@@ -78,7 +78,7 @@ const gate = defineObject(
     {
         name: "gate",
         plural: "gates",
-        title: t`${plural(argument("count"), { one: "Gate", other: "Gates" })}`,
+        title: t`${plural(argument("count"), { one: "gate", other: "gates" })}`,
         scope: space,
         fields: {
             owner: field.reference(principal.user).caller(),
@@ -134,7 +134,7 @@ const latch = defineObject(
     {
         name: "latch",
         plural: "latches",
-        title: t`${plural(argument("count"), { one: "Latch", other: "Latches" })}`,
+        title: t`${plural(argument("count"), { one: "latch", other: "latches" })}`,
         scope: space,
         fields: {
             owner: field.reference(principal.user).caller(),
@@ -175,7 +175,7 @@ const toggle = defineObject(
     {
         name: "toggle",
         plural: "toggles",
-        title: t`${plural(argument("count"), { one: "Toggle", other: "Toggles" })}`,
+        title: t`${plural(argument("count"), { one: "toggle", other: "toggles" })}`,
         scope: space,
         fields: { owner: field.reference(principal.user).caller() },
         access: {
@@ -191,7 +191,7 @@ const lever = defineObject(
     {
         name: "lever",
         plural: "levers",
-        title: t`${plural(argument("count"), { one: "Lever", other: "Levers" })}`,
+        title: t`${plural(argument("count"), { one: "lever", other: "levers" })}`,
         scope: space,
         fields: {
             owner: field.reference(principal.user).caller(),

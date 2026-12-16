@@ -35,7 +35,7 @@ export const grantRequest = defineObject(
     {
         name: GRANT_REQUEST,
         plural: "grant-requests",
-        title: t`${plural(argument("count"), { one: "Grant request", other: "Grant requests" })}`,
+        title: t`${plural(argument("count"), { one: "grant request", other: "grant requests" })}`,
         scope: [principal.space, principal.user],
         fields: {
             /** The principal asking. */

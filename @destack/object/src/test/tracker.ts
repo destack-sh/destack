@@ -26,7 +26,7 @@ export const team = defineObject(
     {
         name: "team",
         plural: "teams",
-        title: t`${plural(argument("count"), { one: "Team", other: "Teams" })}`,
+        title: t`${plural(argument("count"), { one: "team", other: "teams" })}`,
         scope: space,
         key: { on: "key", renamed: "former" },
         fields: {
@@ -47,7 +47,7 @@ export const milestone = defineObject(
     {
         name: "milestone",
         plural: "milestones",
-        title: t`${plural(argument("count"), { one: "Milestone", other: "Milestones" })}`,
+        title: t`${plural(argument("count"), { one: "milestone", other: "milestones" })}`,
         scope: space,
         fields: {
             team: field.reference(team, { delete: "restrict" }).local(),
@@ -68,7 +68,7 @@ export const cycle = defineObject(
     {
         name: "cycle",
         plural: "cycles",
-        title: t`${plural(argument("count"), { one: "Cycle", other: "Cycles" })}`,
+        title: t`${plural(argument("count"), { one: "cycle", other: "cycles" })}`,
         scope: space,
         fields: {
             name: field.string(schema.string().min(1)),
@@ -88,7 +88,7 @@ export const issue = defineObject(
     {
         name: "issue",
         plural: "issues",
-        title: t`${plural(argument("count"), { one: "Issue", other: "Issues" })}`,
+        title: t`${plural(argument("count"), { one: "issue", other: "issues" })}`,
         scope: space,
         fields: {
             team: field.reference(team, { delete: "restrict" }).local().inverse("issues"),
@@ -122,7 +122,7 @@ export const page = defineObject(
     {
         name: "page",
         plural: "pages",
-        title: t`${plural(argument("count"), { one: "Page", other: "Pages" })}`,
+        title: t`${plural(argument("count"), { one: "page", other: "pages" })}`,
         scope: space,
         fields: { title: field.string(), body: field.text() },
         traits: [shareable({})],

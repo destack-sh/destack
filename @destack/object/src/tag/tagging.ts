@@ -10,7 +10,7 @@ export const tagging = defineObject(
     {
         name: "tagging",
         plural: "taggings",
-        title: t`${plural(argument("count"), { one: "Tagging", other: "Taggings" })}`,
+        title: t`${plural(argument("count"), { one: "tagging", other: "taggings" })}`,
         scope: [principal.space],
         fields: {
             /** The tag. */

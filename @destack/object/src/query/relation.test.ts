@@ -29,7 +29,7 @@ const task = defineObject(
     {
         name: "task",
         plural: "tasks",
-        title: t`${plural(argument("count"), { one: "Task", other: "Tasks" })}`,
+        title: t`${plural(argument("count"), { one: "task", other: "tasks" })}`,
         scope: device,
         storage: "local",
         fields: { title: field.string() },
@@ -43,7 +43,7 @@ const label = defineObject(
     {
         name: "label",
         plural: "labels",
-        title: t`${plural(argument("count"), { one: "Label", other: "Labels" })}`,
+        title: t`${plural(argument("count"), { one: "label", other: "labels" })}`,
         scope: device,
         storage: "local",
         fields: { name: field.string() },
@@ -57,7 +57,7 @@ const taskLabel = defineObject(
     {
         name: "task-label",
         plural: "taskLabels",
-        title: t`${plural(argument("count"), { one: "Task label", other: "Task labels" })}`,
+        title: t`${plural(argument("count"), { one: "task label", other: "task labels" })}`,
         scope: device,
         storage: "local",
         isJunction: true,
@@ -312,7 +312,7 @@ test("refuse invalid junctions", () => {
         defineObject({
             name: "task-owner",
             plural: "taskOwners",
-            title: t`${plural(argument("count"), { one: "Task owner", other: "Task owners" })}`,
+            title: t`${plural(argument("count"), { one: "task owner", other: "task owners" })}`,
             scope: device,
             storage: "local",
             isJunction: true,

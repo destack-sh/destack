@@ -35,7 +35,7 @@ export const approval = defineObject(
     {
         name: "approval",
         plural: "approvals",
-        title: t`${plural(argument("count"), { one: "Approval", other: "Approvals" })}`,
+        title: t`${plural(argument("count"), { one: "approval", other: "approvals" })}`,
         scope: [principal.space, principal.user],
         fields: {
             /** The principal or subject set asked to decide, as GitHub asks a person or a team. */

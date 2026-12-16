@@ -28,7 +28,7 @@ const task = defineObject(
     {
         name: "task",
         plural: "tasks",
-        title: t`${plural(argument("count"), { one: "Task", other: "Tasks" })}`,
+        title: t`${plural(argument("count"), { one: "task", other: "tasks" })}`,
         scope: [principal.space],
         fields: {
             title: field.string(schema.string().min(1)),
@@ -276,7 +276,7 @@ function declareChecklist(isTemplated: boolean) {
         {
             name: "checklist",
             plural: "checklists",
-            title: t`${plural(argument("count"), { one: "Checklist", other: "Checklists" })}`,
+            title: t`${plural(argument("count"), { one: "checklist", other: "checklists" })}`,
             scope: [principal.space],
             fields: { title: field.string() },
             access: { permissions: ["create", "write"] },

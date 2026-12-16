@@ -46,7 +46,7 @@ const credential = defineObject(
     {
         name: "credential",
         plural: "credentials",
-        title: t`${plural(argument("count"), { one: "Credential", other: "Credentials" })}`,
+        title: t`${plural(argument("count"), { one: "credential", other: "credentials" })}`,
         scope: space,
         fields: {
             owner: field.reference(principal.user).caller(),
@@ -234,7 +234,7 @@ const drawer = defineObject(
     {
         name: "drawer",
         plural: "drawers",
-        title: t`${plural(argument("count"), { one: "Drawer", other: "Drawers" })}`,
+        title: t`${plural(argument("count"), { one: "drawer", other: "drawers" })}`,
         scope: space,
         fields: { owner: field.reference(principal.user).caller() },
         access: {
@@ -253,7 +253,7 @@ const letter = defineObject(
     {
         name: "letter",
         plural: "letters",
-        title: t`${plural(argument("count"), { one: "Letter", other: "Letters" })}`,
+        title: t`${plural(argument("count"), { one: "letter", other: "letters" })}`,
         scope: space,
         fields: { text: field.string().optional() },
         access: {
@@ -347,7 +347,7 @@ const folder = defineObject(
     {
         name: "folder",
         plural: "folders",
-        title: t`${plural(argument("count"), { one: "Folder", other: "Folders" })}`,
+        title: t`${plural(argument("count"), { one: "folder", other: "folders" })}`,
         scope: space,
         fields: { name: field.string(schema.string().min(1)) },
         traits: [trashable({ within: { days: 30 }, by: "manage", purge: "manage" }), shareable({})],
@@ -360,7 +360,7 @@ const page = defineObject(
     {
         name: "page",
         plural: "pages",
-        title: t`${plural(argument("count"), { one: "Page", other: "Pages" })}`,
+        title: t`${plural(argument("count"), { one: "page", other: "pages" })}`,
         scope: space,
         fields: { title: field.string(schema.string().min(1)) },
         traits: [
@@ -541,7 +541,7 @@ function declareNote(trash: { within: { days: number }; by: "manage" } | undefin
     return defineObject({
         name: "note",
         plural: "notes",
-        title: t`${plural(argument("count"), { one: "Note", other: "Notes" })}`,
+        title: t`${plural(argument("count"), { one: "note", other: "notes" })}`,
         scope: space,
         fields: {},
         traits: [

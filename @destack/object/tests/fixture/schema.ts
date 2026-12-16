@@ -13,7 +13,7 @@ import { argument, plural, t } from "@destack/locale";
 export const user = defineObject({
     name: "user",
     plural: "users",
-    title: t`${plural(argument("count"), { one: "User", other: "Users" })}`,
+    title: t`${plural(argument("count"), { one: "user", other: "users" })}`,
     scope: "universe",
     fields: { name: field.string(schema.string().min(1)) },
     access: {
@@ -27,7 +27,7 @@ export const note = defineObject(
     {
         name: "note",
         plural: "notes",
-        title: t`${plural(argument("count"), { one: "Note", other: "Notes" })}`,
+        title: t`${plural(argument("count"), { one: "note", other: "notes" })}`,
         scope: space,
         fields: { title: field.string() },
         access: {
@@ -47,7 +47,7 @@ export const label = defineObject(
     {
         name: "label",
         plural: "labels",
-        title: t`${plural(argument("count"), { one: "Label", other: "Labels" })}`,
+        title: t`${plural(argument("count"), { one: "label", other: "labels" })}`,
         scope: space,
         fields: { note: field.reference(note, { delete: "restrict" }), text: field.string() },
         access: {
@@ -66,7 +66,7 @@ export const label = defineObject(
 export const team = defineObject({
     name: "team",
     plural: "teams",
-    title: t`${plural(argument("count"), { one: "Team", other: "Teams" })}`,
+    title: t`${plural(argument("count"), { one: "team", other: "teams" })}`,
     scope: space,
     fields: { owner: field.reference(principal.user).caller() },
     access: {
@@ -81,7 +81,7 @@ export const task = defineObject(
     {
         name: "task",
         plural: "tasks",
-        title: t`${plural(argument("count"), { one: "Task", other: "Tasks" })}`,
+        title: t`${plural(argument("count"), { one: "task", other: "tasks" })}`,
         scope: space,
         fields: {
             owner: field.reference(principal.user).caller(),
@@ -148,7 +148,7 @@ export const task = defineObject(
 export const comment = defineObject({
     name: "comment",
     plural: "comments",
-    title: t`${plural(argument("count"), { one: "Comment", other: "Comments" })}`,
+    title: t`${plural(argument("count"), { one: "comment", other: "comments" })}`,
     scope: space,
     fields: { text: field.string(schema.string().min(1)) },
     access: {
@@ -162,7 +162,7 @@ export const taskVersion = defineObject(
     {
         name: "task-version",
         plural: "taskVersions",
-        title: t`${plural(argument("count"), { one: "Task version", other: "Task versions" })}`,
+        title: t`${plural(argument("count"), { one: "task version", other: "task versions" })}`,
         scope: space,
         fields: { title: field.string(schema.string().min(1)) },
         access: {
@@ -181,7 +181,7 @@ export const taskCopy = defineObject(
     {
         name: "task-copy",
         plural: "taskCopies",
-        title: t`${plural(argument("count"), { one: "Task copy", other: "Task copies" })}`,
+        title: t`${plural(argument("count"), { one: "task copy", other: "task copies" })}`,
         scope: space,
         fields: { title: field.string(schema.string().min(1)) },
         access: {
@@ -199,7 +199,7 @@ export const folder = defineObject(
     {
         name: "folder",
         plural: "folders",
-        title: t`${plural(argument("count"), { one: "Folder", other: "Folders" })}`,
+        title: t`${plural(argument("count"), { one: "folder", other: "folders" })}`,
         scope: space,
         fields: { name: field.string(schema.string().min(1)) },
         access: {

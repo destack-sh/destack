@@ -260,7 +260,7 @@ const locker = defineObject(
     {
         name: "locker",
         plural: "lockers",
-        title: t`${plural(argument("count"), { one: "Locker", other: "Lockers" })}`,
+        title: t`${plural(argument("count"), { one: "locker", other: "lockers" })}`,
         scope: space,
         fields: { owner: field.reference(principal.user).caller(), version: field.integer() },
         access: {

@@ -22,7 +22,7 @@ export const draft = defineObject(
     {
         name: "draft",
         plural: "drafts",
-        title: t`${plural(argument("count"), { one: "Draft", other: "Drafts" })}`,
+        title: t`${plural(argument("count"), { one: "draft", other: "drafts" })}`,
         scope: [principal.user],
         fields: {
             /** The installation whose view edits it. */

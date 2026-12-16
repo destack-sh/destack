@@ -52,7 +52,7 @@ const unindexed = defineObject(
     {
         name: "profile",
         plural: "profiles",
-        title: t`${plural(argument("count"), { one: "Profile", other: "Profiles" })}`,
+        title: t`${plural(argument("count"), { one: "profile", other: "profiles" })}`,
         scope: space,
         fields: {
             owner: field.reference(principal.user).caller(),
@@ -676,7 +676,7 @@ test("key indexes by enclosing scope", async () => {
     const account = defineObject({
         name: "account",
         plural: "accounts",
-        title: t`${plural(argument("count"), { one: "Account", other: "Accounts" })}`,
+        title: t`${plural(argument("count"), { one: "account", other: "accounts" })}`,
         scope: "universe",
         fields: {},
         container: "scope",
@@ -687,7 +687,7 @@ test("key indexes by enclosing scope", async () => {
     const folder = defineObject({
         name: "folder",
         plural: "folders",
-        title: t`${plural(argument("count"), { one: "Folder", other: "Folders" })}`,
+        title: t`${plural(argument("count"), { one: "folder", other: "folders" })}`,
         scope: account,
         fields: {},
         container: "scope",
@@ -698,7 +698,7 @@ test("key indexes by enclosing scope", async () => {
     const route = defineObject({
         name: "route",
         plural: "routes",
-        title: t`${plural(argument("count"), { one: "Route", other: "Routes" })}`,
+        title: t`${plural(argument("count"), { one: "route", other: "routes" })}`,
         scope: folder,
         fields: { path: field.string() },
         indexes: { path: { on: ["path"], across: () => account } },
@@ -785,7 +785,7 @@ test("keep trashed names until purge", async () => {
     const tag = defineObject({
         name: "tag",
         plural: "tags",
-        title: t`${plural(argument("count"), { one: "Tag", other: "Tags" })}`,
+        title: t`${plural(argument("count"), { one: "tag", other: "tags" })}`,
         scope: space,
         fields: { name: field.string() },
         indexes: { name: { on: ["name"], across: () => universe } },
@@ -841,7 +841,7 @@ test("redirect renamed names", async () => {
     const tag = defineObject({
         name: "tag",
         plural: "tags",
-        title: t`${plural(argument("count"), { one: "Tag", other: "Tags" })}`,
+        title: t`${plural(argument("count"), { one: "tag", other: "tags" })}`,
         scope: space,
         fields: { name: field.string() },
         indexes: { name: { on: ["name"], across: () => universe, renamed: "former" } },

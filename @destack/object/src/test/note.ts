@@ -30,7 +30,7 @@ export const notebook = defineObject(
     {
         name: "notebook",
         plural: "notebooks",
-        title: t`${plural(argument("count"), { one: "Notebook", other: "Notebooks" })}`,
+        title: t`${plural(argument("count"), { one: "notebook", other: "notebooks" })}`,
         scope: space,
         fields: {
             name: field.string(schema.string().min(1).max(200)),
@@ -51,7 +51,7 @@ export const note = defineObject(
     {
         name: "note",
         plural: "notes",
-        title: t`${plural(argument("count"), { one: "Note", other: "Notes" })}`,
+        title: t`${plural(argument("count"), { one: "note", other: "notes" })}`,
         scope: space,
         fields: {
             title: field.string(schema.string().max(500)).default(""),
@@ -80,7 +80,7 @@ export const edit = defineObject(
     {
         name: "edit",
         plural: "edits",
-        title: t`${plural(argument("count"), { one: "Edit", other: "Edits" })}`,
+        title: t`${plural(argument("count"), { one: "edit", other: "edits" })}`,
         scope: space,
         storage: {
             kind: "events",

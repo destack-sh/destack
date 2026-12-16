@@ -21,7 +21,7 @@ const card = (
         {
             name: "card",
             plural: "cards",
-            title: t`${plural(argument("count"), { one: "Card", other: "Cards" })}`,
+            title: t`${plural(argument("count"), { one: "card", other: "cards" })}`,
             scope: space,
             convert,
             fields: {
@@ -180,7 +180,7 @@ test("describe callable methods", () => {
         {
             name: "gauge",
             plural: "gauges",
-            title: t`${plural(argument("count"), { one: "Gauge", other: "Gauges" })}`,
+            title: t`${plural(argument("count"), { one: "gauge", other: "gauges" })}`,
             scope: "universe",
             fields: { level: field.number() },
             access: {

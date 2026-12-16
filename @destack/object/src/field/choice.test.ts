@@ -18,7 +18,7 @@ const SOURCE = Localization.of(SOURCE_LOCALE, [], { timeZone: "UTC" });
 const status = defineObject({
     name: "status",
     plural: "statuses",
-    title: t`${plural(argument("count"), { one: "Status", other: "Statuses" })}`,
+    title: t`${plural(argument("count"), { one: "status", other: "statuses" })}`,
     scope: space,
     traits: [orderable()],
     fields: {
@@ -31,7 +31,7 @@ const status = defineObject({
 const task = defineObject({
     name: "task",
     plural: "tasks",
-    title: t`${plural(argument("count"), { one: "Task", other: "Tasks" })}`,
+    title: t`${plural(argument("count"), { one: "task", other: "tasks" })}`,
     scope: space,
     traits: [orderable({ within: "status", move: "write" })],
     fields: {

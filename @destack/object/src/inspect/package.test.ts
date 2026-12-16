@@ -427,7 +427,7 @@ const named = (name: string, pluralName: string) =>
         {
             name,
             plural: pluralName,
-            title: t`${plural(argument("count"), { one: "Record", other: "Records" })}`,
+            title: t`${plural(argument("count"), { one: "record", other: "records" })}`,
             scope: space,
             fields: { title: field.string(schema.string().min(1)) },
             traits: [shareable({})],

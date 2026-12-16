@@ -25,7 +25,7 @@ const note = defineObject(
     {
         name: "note",
         plural: "notes",
-        title: t`${plural(argument("count"), { one: "Note", other: "Notes" })}`,
+        title: t`${plural(argument("count"), { one: "note", other: "notes" })}`,
         scope: [principal.space],
         fields: { title: field.string(schema.string().min(1)) },
         traits: [shareable({})],
@@ -38,7 +38,7 @@ const shape = defineObject(
     {
         name: "shape",
         plural: "shapes",
-        title: t`${plural(argument("count"), { one: "Shape", other: "Shapes" })}`,
+        title: t`${plural(argument("count"), { one: "shape", other: "shapes" })}`,
         scope: [principal.space],
         fields: {
             position: point,

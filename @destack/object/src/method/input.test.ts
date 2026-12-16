@@ -25,7 +25,7 @@ const holder = defineObject(
     {
         name: "holder",
         plural: "holders",
-        title: t`${plural(argument("count"), { one: "Holder", other: "Holders" })}`,
+        title: t`${plural(argument("count"), { one: "holder", other: "holders" })}`,
         scope: space,
         fields: { label: field.string(), token: field.string().sensitive().optional() },
         access: {

@@ -21,7 +21,7 @@ export const branch = defineObject(
     {
         name: "branch",
         plural: "branches",
-        title: t`${plural(argument("count"), { one: "Branch", other: "Branches" })}`,
+        title: t`${plural(argument("count"), { one: "branch", other: "branches" })}`,
         scope: [principal.space],
         fields: {
             /** The branch's title. */
@@ -200,7 +200,7 @@ export const branchEntry = defineObject(
     {
         name: "branch-entry",
         plural: "branchEntries",
-        title: t`${plural(argument("count"), { one: "Branch entry", other: "Branch entries" })}`,
+        title: t`${plural(argument("count"), { one: "branch entry", other: "branch entries" })}`,
         scope: [principal.space],
         fields: {
             /** The call's place on the branch. */
@@ -251,7 +251,7 @@ export const branchChange = defineObject(
     {
         name: "branch-change",
         plural: "branchChanges",
-        title: t`${plural(argument("count"), { one: "Branch change", other: "Branch changes" })}`,
+        title: t`${plural(argument("count"), { one: "branch change", other: "branch changes" })}`,
         scope: [principal.space],
         fields: {
             /** The SQL name of the row's table. */
