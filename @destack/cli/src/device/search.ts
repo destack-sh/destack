@@ -1,5 +1,5 @@
 import type { SearchRequest, SearchResult } from "@destack/object/client";
-import { canonicalize } from "@destack/schema";
+import { canonicalize, present } from "@destack/schema";
 import type { Clock } from "@destack/environment";
 import type { CommandBody } from "../command/command.ts";
 import type { Terminal } from "../terminal/index.ts";
@@ -50,7 +50,7 @@ export const searchCommand: CommandBody = {
             type: "boolean",
         },
     },
-    async run({ arguments: words, options, isJson: json }, context) {
+    async run({ arguments: { query: text }, options, isJson: json }, context) {
         // connect to the active space's object store
         const location = await context.locate();
         const session = await context.session();
@@ -83,7 +83,7 @@ export const searchCommand: CommandBody = {
         // build the search query from CLI arguments and flags
         const query: SearchRequest = {
             scope: location.placement.space,
-            text: words[0] ?? "",
+            text: present(text, "the query, which defaults to empty"),
             limit,
             typos: "correct",
             ...(types === undefined ? {} : { types }),
