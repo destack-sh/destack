@@ -5,6 +5,7 @@ import {
     index,
     integer,
     json,
+    TABLE,
     text,
     unique,
 } from "@destack/db";
@@ -73,9 +74,21 @@ export const textChunkTable = defineTable(
                 columns.field,
                 columns.position,
             ),
+            // find the chunks holding a run without scanning every chunk of the text
+            index("text_chunk_run").on(
+                columns.scope,
+                columns.parentPackageId,
+                columns.parentType,
+                columns.parentId,
+                columns.field,
+                columns.runs.element("run", "text"),
+            ),
         ],
     },
 );
+
+/** The entry table indexing each text chunk's runs by parent, field and run identifier. */
+export const textChunkRuns = textChunkTable[TABLE].entryTable("text_chunk_run");
 
 /** The nodes of owners' texts, one row per field and node, such as a mention. */
 export const textNodeTable = defineTable(

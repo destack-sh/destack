@@ -20,7 +20,7 @@ import {
     type TextSpan,
 } from "../sequence/index.ts";
 import { counter } from "../trait/numbered.ts";
-import { textChunkTable, textNodeTable } from "./table.ts";
+import { textChunkRuns, textChunkTable, textNodeTable } from "./table.ts";
 
 export { TEXT_READ } from "./policy.ts";
 
@@ -55,6 +55,9 @@ function isEditInput(
         Array.isArray(value.edits)
     );
 }
+
+/** The identifier of a text chunk row. */
+const CHUNK_ID = schema.identifier("chunk");
 
 /** The columns of an included chunk that assemble its owner's text. */
 const INCLUDED_CHUNK = schema.looseObject({
@@ -156,6 +159,41 @@ export const Chunk = {
         return INCLUDED_CHUNKS.parse(value ?? []);
     },
 
+    /** Assemble an owner's texts from the chunks a creation wrote in its transaction. */
+    fromChanges(
+        owner: ObjectType,
+        scope: string,
+        id: string,
+        changes: readonly RowChange[],
+    ): Record<string, TextSpan[]> {
+        // take the latest chunk image for each chunk written for this owner
+        const packageId = owner.policy.definition.packageId;
+        const byId = new Map<string, Chunk>();
+        for (const change of changes) {
+            if (change.table !== textChunkTable) {
+                continue;
+            }
+            const row = change.after ?? change.before;
+            if (
+                row === null ||
+                row["scope"] !== scope ||
+                row["parentPackageId"] !== packageId ||
+                row["parentType"] !== owner.name ||
+                row["parentId"] !== id
+            ) {
+                continue;
+            }
+            const chunkId = CHUNK_ID.parse(row["id"]);
+            if (change.after === null) {
+                byId.delete(chunkId);
+            } else {
+                byId.set(chunkId, Table.record(textChunkTable, change.after));
+            }
+        }
+
+        return Chunk.text(owner, [...byId.values()]);
+    },
+
     /** Assemble an owner's texts from its chunks as spans, by field. */
     text(
         owner: ObjectType,
@@ -220,8 +258,9 @@ export const Chunk = {
         id: string,
         field: string,
         edits: readonly TextEdit[],
+        options?: { readonly isEmpty?: boolean },
     ): Promise<TextEdit[]> {
-        // read the field's chunks and mark order counter together
+        // read the touched chunks and mark order counter together
         const owner = context.object;
         const parent: Parent = {
             scope: context.scope,
@@ -229,14 +268,13 @@ export const Chunk = {
             field,
         };
         const marked = edits.filter((edit) => "mark" in edit).length;
-        const [allChunks, first] = await Promise.all([
-            readChunks(context, parent),
+        const [{ chunks: loaded, touched, nextAfter }, first] = await Promise.all([
+            loadTouched(context, parent, edits, field, options?.isEmpty === true),
             !context.isPredicted && marked > 0 ? issueOrders(context, parent, marked) : undefined,
         ]);
 
-        // resolve run writers from loaded chunks and select the contiguous touched slice
-        const writers = resolveWriters(context, allChunks, edits);
-        const { touched, nextAfter } = selectTouched(allChunks, edits, field);
+        // resolve run writers from loaded chunks
+        const writers = resolveWriters(context, loaded, edits);
 
         // order the marks at the home, a prediction leaving them last until it does
         let issued = 0;
@@ -255,7 +293,7 @@ export const Chunk = {
         const { sequence, inverse } = applyEdits(touched, ordered, field, allowed);
 
         // cut the text back into chunks, and count the field's nodes again by the chunks it changed
-        const chunks = recut(context, parent, touched, sequence, writers, nextAfter);
+        const chunks = await recut(context, parent, touched, sequence, writers, nextAfter);
         const nodes = await recount(context, parent, chunks, allowed);
 
         // write the changed chunks and node counts
@@ -277,7 +315,7 @@ export const Chunk = {
         const run = Uuid.v7(context.environment);
         const edits = startingEdits(spans, textSchema(context.object, field), run);
         if (edits.length > 0) {
-            await Chunk.apply(context, id, field, edits);
+            await Chunk.apply(context, id, field, edits, { isEmpty: true });
         }
     },
 
@@ -481,6 +519,105 @@ interface ChunkChange {
     readonly before: Chunk | null;
     /** The written chunk, null for a chunk the text no longer needs. */
     readonly after: Chunk | null;
+}
+
+/** Read the chunks an edit touches via the run index when no chunk writes are pending. */
+async function loadTouched(
+    context: MethodCall,
+    parent: Parent,
+    edits: readonly TextEdit[],
+    field: string,
+    isEmpty: boolean,
+): Promise<{
+    readonly chunks: Chunk[];
+    readonly touched: Chunk[];
+    readonly nextAfter: () => Promise<string | undefined>;
+}> {
+    // skip reading for a brand new text field
+    if (isEmpty) {
+        return { chunks: [], touched: [], nextAfter: async () => undefined };
+    }
+
+    // fall back to scanning every chunk when earlier calls in this transaction wrote text chunks
+    if (context.transaction.changes.writes([textChunkTable]) > 0) {
+        const allChunks = await readChunks(context, parent);
+        const { touched, nextAfter } = selectTouched(allChunks, edits, field);
+
+        return { chunks: allChunks, touched, nextAfter: async () => nextAfter };
+    }
+
+    // locate only the chunks mentioning runs named or inserted by these edits
+    const { named, inserted, isAtStart } = editedElements(edits);
+    const runIds = [...new Set([...named.map((element) => element.run), ...inserted.keys()])];
+    const [entries, firstChunk] = await Promise.all([
+        runIds.length === 0
+            ? []
+            : context.read(textChunkRuns).findMany({
+                  where: {
+                      scope: parent.scope,
+                      parentPackageId: parent.parent.packageId,
+                      parentType: parent.parent.type,
+                      parentId: parent.parent.id,
+                      field: parent.field,
+                      run: { in: runIds },
+                  },
+              }),
+        isAtStart
+            ? context
+                  .read(textChunkTable)
+                  .findFirst({ where: { ...parent }, orderBy: { position: "asc" } })
+            : undefined,
+    ]);
+    const chunkIds = [...new Set(entries.map((entry) => CHUNK_ID.parse(entry.row)))];
+    const missingIds =
+        firstChunk === undefined ? chunkIds : chunkIds.filter((rowId) => rowId !== firstChunk.id);
+    const fetched =
+        missingIds.length === 0
+            ? []
+            : await context.read(textChunkTable).findMany({ where: { id: { in: missingIds } } });
+    const matched = orderChunks(firstChunk === undefined ? fetched : [firstChunk, ...fetched]);
+    const { touched } = selectTouched(matched, edits, field);
+
+    // load any intermediate chunks when edits span more than one chunk
+    let contiguous = touched;
+    let loaded = matched;
+    if (touched.length > 1) {
+        const first = present(touched[0], "the first touched chunk");
+        const last = present(touched.at(-1), "the last touched chunk");
+        const between = await context.read(textChunkTable).findMany({
+            where: {
+                ...parent,
+                position: { gt: first.position, lt: last.position },
+            },
+        });
+        if (between.length > 0) {
+            const byId = new Map<string, Chunk>();
+            for (const chunk of touched) {
+                byId.set(chunk.id, chunk);
+            }
+            for (const chunk of between) {
+                byId.set(chunk.id, chunk);
+            }
+            contiguous = orderChunks([...byId.values()]);
+            loaded = [...matched, ...between];
+        }
+    }
+
+    // defer reading the chunk immediately after the touched slice until recut splits a chunk
+    const lastTouched = contiguous.at(-1);
+    const nextAfter = async (): Promise<string | undefined> => {
+        const after = await context.read(textChunkTable).findFirst({
+            where:
+                lastTouched === undefined
+                    ? { ...parent }
+                    : { ...parent, position: { gt: lastTouched.position } },
+            orderBy: { position: "asc" },
+        });
+
+        return after?.position;
+    };
+
+    return { chunks: loaded, touched: contiguous, nextAfter };
 }
 
 /** Read a text field's chunks in position order. */
@@ -814,14 +951,14 @@ function textSchema(owner: ObjectType, field: string): TextSchema {
 }
 
 /** Cut an edited text back into chunk rows. */
-function recut(
+async function recut(
     context: MethodCall,
     parent: Parent,
     rows: readonly Chunk[],
     edited: TextSequence,
     writers: ReadonlyMap<string, ChunkWriter>,
-    nextAfter: string | undefined,
-): ChunkChange[] {
+    nextAfter: () => Promise<string | undefined>,
+): Promise<ChunkChange[]> {
     // lay the edited text out in the rows' sections
     const sections = TextRope.layout(
         edited,
@@ -841,17 +978,19 @@ function recut(
 
         // place new chunks between this one and the next
         const groups = current === undefined ? [first, ...rest] : rest;
-        let before = current?.position;
-        const after = index + 1 >= rows.length ? nextAfter : rows[index + 1]?.position;
-        for (const group of groups) {
-            before = FractionalIndex.between(before, after);
-            const created = Table.complete(textChunkTable, {
-                ...parent,
-                id: Identifier.create("chunk", context.environment),
-                position: before,
-                ...chunkColumns(group, writers),
-            });
-            laid.push({ before: null, after: created });
+        if (groups.length > 0) {
+            let before = current?.position;
+            const after = index + 1 >= rows.length ? await nextAfter() : rows[index + 1]?.position;
+            for (const group of groups) {
+                before = FractionalIndex.between(before, after);
+                const created = Table.complete(textChunkTable, {
+                    ...parent,
+                    id: Identifier.create("chunk", context.environment),
+                    position: before,
+                    ...chunkColumns(group, writers),
+                });
+                laid.push({ before: null, after: created });
+            }
         }
     }
 

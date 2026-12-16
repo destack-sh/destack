@@ -5722,18 +5722,31 @@ export class ObjectStore {
                 }
             }
             const id = requireIdentifier(row["id"]);
-            // skip reading text_chunk when no text chunks exist for this object
+            // assemble a new object's text directly from its written chunks, skipping a text_chunk read
+            const isFreshCreate = method.kind === "create" && method.onConflict === undefined;
             const hasNoTextChunks =
                 object.text.length > 0 &&
                 authorization.transaction.changes.writes([textChunkTable]) === 0 &&
-                ((method.kind === "create" && method.onConflict === undefined) ||
+                (isFreshCreate ||
                     (await this.isTableEmpty(textChunkTable, authorization.transaction)));
             const texts =
                 object.text.length === 0
                     ? undefined
                     : hasNoTextChunks
                       ? new Map([[id, Object.fromEntries(object.text.map((field) => [field, []]))]])
-                      : await Chunk.texts(view, object, scope, [id]);
+                      : isFreshCreate
+                        ? new Map([
+                              [
+                                  id,
+                                  Chunk.fromChanges(
+                                      object,
+                                      scope,
+                                      id,
+                                      authorization.transaction.changes.changes,
+                                  ),
+                              ],
+                          ])
+                        : await Chunk.texts(view, object, scope, [id]);
             const formatted = table[TABLE].encodeRecord(row);
             if (texts !== undefined) {
                 Object.assign(formatted, texts.get(id));

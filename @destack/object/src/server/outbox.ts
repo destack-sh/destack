@@ -304,19 +304,23 @@ export class Outbox {
 
     /** Follow the waiting and refused mutations in one pass per change until aborted. */
     async #observe(signal: AbortSignal): Promise<void> {
-        // reread after writes to mutations or replica positions
+        // reread after writes to mutations, and replica positions while executed mutations exist
         const { database } = this.#store;
-        const watched = [sync.mutation, sync.replicaPosition];
-        const names = watched.map((table) => table[TABLE].sqlName);
-        const isWritten = async (tables: ReadonlySet<string>) =>
-            names.some((table) => tables.has(table));
+        const mutationName = sync.mutation[TABLE].sqlName;
+        const replicaName = sync.replicaPosition[TABLE].sqlName;
+        const mutationTables = [sync.mutation];
+        const allTables = [sync.mutation, sync.replicaPosition];
 
         // read the waiting mutations, and the refused ones only while some exist
         let listedWaiting: string | undefined;
         let listedRefusals: string | undefined;
         while (!signal.aborted) {
             const { generation } = database.state.commits;
-            const { pending: waiting, rejected } = await this.prediction.inspect(database);
+            const {
+                pending: waiting,
+                executed,
+                rejected,
+            } = await this.prediction.inspect(database);
             const waitingIds = waiting.join(" ");
             if (waitingIds !== listedWaiting) {
                 listedWaiting = waitingIds;
@@ -335,8 +339,14 @@ export class Outbox {
                 this.refusals.set(refusals);
             }
 
-            // wait for the next such commit
-            await database.log.waitUntil(isWritten, signal, { generation, tables: watched });
+            // wait for the next commit that can change pending or refused mutations
+            const tables = executed > 0 ? allTables : mutationTables;
+            await database.log.waitUntil(
+                async (written) =>
+                    written.has(mutationName) || (executed > 0 && written.has(replicaName)),
+                signal,
+                { generation, tables },
+            );
         }
         signal.throwIfAborted();
     }

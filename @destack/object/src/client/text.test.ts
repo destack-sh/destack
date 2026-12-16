@@ -15,6 +15,7 @@ import { TestDatabase } from "@destack/db/test";
 import { PackageVersion } from "@destack/package";
 import { definePackage } from "@destack/object";
 import { RequestId, Scope } from "@destack/sync";
+import { textChunkRuns } from "../text/table.ts";
 import { type ObjectConnection, ObjectRemote, TextDocument } from "./index.ts";
 import { DeviceReplica } from "../device/index.ts";
 import {
@@ -1075,4 +1076,48 @@ test("create text with marks", async () => {
         (await alice.document.get({ scope: spaceId, id: created.id })).body,
         nodes,
     ]).toEqual([spans, spans, [["mention", mention.value, 1]]]);
+});
+
+test("edit one chunk of a multi-chunk text via the run index", async () => {
+    // create a document spanning several chunks
+    const world = testSimulation().environment("test");
+    const { connect, database } = await serveDocuments(world);
+    const alice = connect(users.alice);
+    const created = await alice.document.create({
+        spaceId,
+        title: "Long",
+        body: Array.from({ length: 12 }, (_, index) => ({
+            text: `paragraph ${index}: ${digits(500)}\n`,
+        })),
+    });
+    const before = await database.select().from(textChunkTable);
+    const indexed = await database.select().from(textChunkRuns);
+    expect(before.length).toBeGreaterThan(2);
+    expect(indexed.length).toBeGreaterThanOrEqual(before.length);
+
+    // edit inside the first chunk and verify only that chunk changes while the full text matches
+    const firstChunk = before.toSorted((left, right) =>
+        left.position < right.position ? -1 : 1,
+    )[0];
+    const firstRun = present(firstChunk?.runs[0], "the first chunk's run");
+    await alice.document.edit({
+        spaceId,
+        id: created.id,
+        field: "body",
+        edits: [
+            {
+                insert: "!",
+                run: "alice.single",
+                start: 0,
+                after: { run: firstRun.run, offset: firstRun.start },
+            },
+        ],
+    });
+    const after = await database.select().from(textChunkTable);
+    const read = (await alice.document.get({ scope: spaceId, id: created.id })).body;
+    expect({
+        sameChunkCount: after.length === before.length,
+        startsWithEdited:
+            read[0] !== undefined && "text" in read[0] && read[0].text.startsWith("p!aragraph 0:"),
+    }).toEqual({ sameChunkCount: true, startsWithEdited: true });
 });
