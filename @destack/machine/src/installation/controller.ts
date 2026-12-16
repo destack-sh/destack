@@ -1871,11 +1871,12 @@ export class InstallationController {
         inputs: InstallationInputs,
         presentation: InstallationPresentation | null,
     ): Promise<void> {
-        // fail while its checkout fails, else decide it true once it runs its version, else wait for its plan
+        // fail with its checkout, wait for an unpublished release, else decide whether it runs its version
         const reader: Pick<Snapshot, "read"> = { read: (table) => call.read(table) };
         const target = new InstallationTarget(this.#target, this.#options.space);
         const decision: Decision =
             target.failed ??
+            target.unpublished?.decision ??
             ((await target.isCurrent(reader))
                 ? { status: "true", reason: SYNCED, message: "" }
                 : {

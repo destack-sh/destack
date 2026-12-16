@@ -129,6 +129,30 @@ export class InstallationTarget {
         return this.row.version === null && !this.isDistribution;
     }
 
+    /** The wait of a pinned or followed release while its source names none published. */
+    get unpublished(): Report | undefined {
+        // read the pinned release or the followed channel of a pending source
+        if (!this.isPending) {
+            return undefined;
+        }
+        const { source } = this.row;
+        const pinned = InstallationSource.pinned(source);
+        const followed = InstallationSource.channel(source);
+
+        // wait for the pinned release
+        if (pinned !== undefined) {
+            return Installation.waitingForRelease(pinned);
+        }
+        // wait for the followed channel's first release
+        else if (followed !== undefined) {
+            return Installation.waitingForChannel(followed);
+        }
+        // leave a build or checkout source to its own waits
+        else {
+            return undefined;
+        }
+    }
+
     /** The span attributes of a reconcile step: the space and the installation. */
     get attributes() {
         return { "destack.space.id": this.row.scope, "destack.id": this.row.id };
