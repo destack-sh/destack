@@ -139,7 +139,7 @@ const styles = style.create({
         minBlockSize: 0,
         containerType: "size",
     },
-    // draw the line between the region and the content, in a wider band the pointer grabs
+    // draw the line between the region and the content under the pointer, in a band it grabs
     handle: {
         position: "absolute",
         zIndex: 1,
@@ -175,14 +175,24 @@ const handles = style.create({
         insetBlock: 0,
         insetInlineEnd: 0,
         cursor: "col-resize",
-        "::before": { insetBlock: 0, insetInlineEnd: 0, width: stroke.border },
+        "::before": {
+            insetBlock: 0,
+            insetInlineEnd: 0,
+            width: stroke.border,
+            opacity: { default: 0, ":is(:hover, :focus-visible, [data-moving])": 1 },
+        },
         "::after": { insetBlock: 0, insetInline: REACH },
     },
     end: {
         insetBlock: 0,
         insetInlineStart: 0,
         cursor: "col-resize",
-        "::before": { insetBlock: 0, insetInlineStart: 0, width: stroke.border },
+        "::before": {
+            insetBlock: 0,
+            insetInlineStart: 0,
+            width: stroke.border,
+            opacity: { default: 0, ":is(:hover, :focus-visible, [data-moving])": 1 },
+        },
         "::after": { insetBlock: 0, insetInline: REACH },
     },
 });
