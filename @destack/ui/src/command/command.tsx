@@ -132,9 +132,11 @@ const styles = style.create({
         borderBottomColor: color.border,
         color: color.mutedForeground,
     },
+    // write at the options' size, at least 16px for a touch to keep its page unzoomed
     input: {
         flex: 1,
         height: "100%",
+        fontSize: { default: "inherit", [media.pointerCoarse]: "max(16px, 1em)" },
         outlineStyle: "none",
         color: color.foreground,
         "::placeholder": { color: color.mutedForeground },
@@ -258,7 +260,10 @@ const dialogStyles = style.create({
         paddingInline: DIALOG_INSET,
     },
     input: {
-        fontSize: text.baseFontSize,
+        fontSize: {
+            default: text.baseFontSize,
+            [media.pointerCoarse]: `max(16px, ${text.baseFontSize})`,
+        },
     },
     list: {
         maxHeight: DIALOG_LIST_HEIGHT,
