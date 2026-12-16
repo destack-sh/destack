@@ -1613,6 +1613,11 @@
             "locations": ["src/player/player.tsx"],
             "translation": "No se pudo reproducir."
         },
+        "1knohhuccr0gm": {
+            "source": "A narrow tree whose long title stays on one line, cut with an ellipsis.",
+            "locations": ["src/tree/tree.scenario.tsx"],
+            "translation": "Un árbol estrecho cuyo título largo queda en una línea, cortado con puntos suspensivos."
+        },
         "1kpjxf0r8sq6h": {
             "source": "The plans stacked below a wider threshold.",
             "locations": ["src/switcher/switcher.scenario.tsx"],

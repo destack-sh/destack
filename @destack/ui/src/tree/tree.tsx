@@ -101,11 +101,13 @@ const styles = style.create({
             [style.when.ancestor(":hover", rowMarker)]: { default: 0, [media.hover]: 1 },
         },
     },
+    // keep the title on one line, cut with an ellipsis
     title: {
-        display: "flex",
-        alignItems: "center",
-        gap: space[1],
+        flexGrow: 1,
         minWidth: 0,
+        overflow: "hidden",
+        whiteSpace: "nowrap",
+        textOverflow: "ellipsis",
     },
     // show while the row is pointed at, or while focus is in it
     actions: {

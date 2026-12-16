@@ -33,6 +33,26 @@ export const treeNotebooks = defineScenario({
     },
 });
 
+/** A narrow tree whose long title stays on one line, cut with an ellipsis. */
+export const treeLongTitle = defineScenario({
+    of: Tree,
+    name: "longTitle",
+    description: t`A narrow tree whose long title stays on one line, cut with an ellipsis.`,
+    layout: "padded",
+    render: () => (
+        <div style={{ width: "160px" }}>
+            <Tree aria-label="Handbook">
+                <TreeItem value="accounts">
+                    <TreeItemLabel>Accounts and access for new contractors</TreeItemLabel>
+                </TreeItem>
+                <TreeItem value="holidays">
+                    <TreeItemLabel>Holidays</TreeItemLabel>
+                </TreeItem>
+            </Tree>
+        </div>
+    ),
+});
+
 /** Notebooks as a tree with trips collapsed and work expanded. */
 export const treeWorkExpanded = defineScenario({
     of: Tree,
