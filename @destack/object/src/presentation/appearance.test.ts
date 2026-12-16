@@ -108,7 +108,7 @@ test("read appearance and card", () => {
         appearance: ObjectAppearance.of(task, TASK, CONTEXT, SOURCE),
         projectAppearance: ObjectAppearance.of(project, PROJECT, CONTEXT, SOURCE),
         cards: [task.card, project.card],
-        shown: [task.shown, project.shown],
+        properties: [task.properties, project.properties],
     }).toEqual({
         appearance: {
             title: "Write docs",
@@ -125,7 +125,7 @@ test("read appearance and card", () => {
             card: {},
         },
         cards: [["state", "dueAt"], ["lead"]],
-        shown: [["state", "project", "dueAt"], ["lead"]],
+        properties: [["state", "project", "dueAt"], ["lead"]],
     });
 });
 
@@ -250,7 +250,7 @@ test("title every type", () => {
     });
 
     // show the fields beside a numbered title, as the title reads the number
-    expect([counted.shown, cycled.shown]).toEqual([["at"], ["at"]]);
+    expect([counted.properties, cycled.properties]).toEqual([["at"], ["at"]]);
 });
 
 test("read columns outside fields", () => {

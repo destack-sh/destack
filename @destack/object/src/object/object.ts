@@ -226,7 +226,7 @@ import {
     Presentable,
     type PresentableDefinition,
     type PresentationFieldsOf,
-    type Presentation,
+    Presentation,
     presentableTrait,
 } from "../trait/presentable.ts";
 import {
@@ -1711,46 +1711,30 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return this.#lifecycle;
     }
 
-    /** The fields a card shows beside the title: those declared, else the first shown ones. */
+    /** The fields a card shows beside the title: those declared, else the first properties. */
     get card(): readonly string[] {
-        return this.presentation.card ?? this.shown.slice(0, CARD_FIELDS);
+        return this.presentation.card ?? this.properties.slice(0, CARD_FIELDS);
     }
 
-    /** The fields people inspect and set on one object: those declared, else the shown ones. */
+    /** The fields people inspect and set on one object: those declared, else the visible ones. */
     get properties(): readonly string[] {
-        return this.presentation.properties ?? this.shown;
-    }
-
-    /** The fields shown beside the title and identifier, except hidden and empty read-only ones. */
-    get shown(): readonly string[] {
-        // leave out the presentation's own fields, and the numbering its identifier reads
+        // take the declared properties
         const { presentation, numbering } = this;
+        if (presentation.properties !== undefined) {
+            return presentation.properties;
+        }
+
+        // leave out the heading: the presentation's own fields and the numbering
         const numbers =
             numbering === undefined
                 ? []
                 : ["number", ...(numbering.identifier === undefined ? [] : ["identifier"])];
-        const presented = new Set([
-            ...[
-                presentation.title,
-                presentation.icon,
-                presentation.color,
-                presentation.cover,
-            ].flatMap((piece) =>
-                piece === undefined
-                    ? []
-                    : typeof piece === "string"
-                      ? [piece]
-                      : "field" in piece
-                        ? [piece.field]
-                        : [],
-            ),
-            ...numbers,
-        ]);
+        const heading = new Set([...Presentation.fields(presentation), ...numbers]);
 
         return Object.entries(this.fields)
             .filter(
                 ([name, field]) =>
-                    !presented.has(name) &&
+                    !heading.has(name) &&
                     !field.isHidden &&
                     !(field.isReadOnly && field.fill === undefined) &&
                     !UNSHOWN_TYPES.has(field.type),
@@ -1795,12 +1779,12 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
 
     /** The layouts a list of the objects offers, derived from its fields and traits. */
     get layouts(): readonly ObjectLayout[] {
-        // derive from the fields the type shows
-        const shown = new Set(this.shown);
+        // derive from the type's properties
+        const properties = new Set(this.properties);
 
         return ObjectLayout.list({
             fields: Object.fromEntries(
-                Object.entries(this.fields).filter(([name]) => shown.has(name)),
+                Object.entries(this.fields).filter(([name]) => properties.has(name)),
             ),
             tree: this.nesting,
             hasCover: this.presentation.cover !== undefined,
@@ -2974,7 +2958,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
 
         // take the fields the presentation stores an icon or a cover in, which people set too
         const { icon, cover } = this.presentation;
-        const presented = new Set([
+        const images = new Set([
             cover?.field,
             icon !== undefined && "field" in icon ? icon.field : undefined,
         ]);
@@ -2986,7 +2970,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                 const field = this.#fieldOf(name);
                 const isSet =
                     field !== undefined &&
-                    (SET_TYPES.has(field.type) || field.isNamed || presented.has(name));
+                    (SET_TYPES.has(field.type) || field.isNamed || images.has(name));
                 if (isSet && !settable.has(name)) {
                     settable.set(name, method);
                 }

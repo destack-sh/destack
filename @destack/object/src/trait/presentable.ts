@@ -199,6 +199,21 @@ export const Presentation = Object.assign(PresentationSchema, {
         return typeof title === "string" && title !== "" ? title : undefined;
     },
 
+    /** Read the fields a presentation draws: its title, icon, color and cover. */
+    fields(presentation: Presentation): readonly string[] {
+        const { title, icon, color, cover } = presentation;
+
+        return [title, icon, color, cover].flatMap((piece) =>
+            piece === undefined
+                ? []
+                : typeof piece === "string"
+                  ? [piece]
+                  : "field" in piece
+                    ? [piece.field]
+                    : [],
+        );
+    },
+
     /** Project a row onto its presentation: id, title, subtitle, icon, color, cover. */
     describe(
         presentation: Presentation,
