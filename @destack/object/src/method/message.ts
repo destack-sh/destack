@@ -119,6 +119,20 @@ export const KIND_ALIASES: Readonly<Partial<Record<MessageKind, MessageKind>>> =
     deleteMany: "delete",
 };
 
+/** The kinds whose messages hold under any title: each makes, removes or shares the objects. */
+export const OUTCOME_KINDS: ReadonlySet<MessageKind> = new Set<MessageKind>([
+    "create",
+    "copy",
+    "delete",
+    "trash",
+    "restore",
+    "purge",
+    "archive",
+    "unarchive",
+    "grant",
+    "revoke",
+]);
+
 /** The messages of any other change, around its title as `action`, as it may change no objects. */
 export const TITLE_MESSAGES: Readonly<Record<ChangeMessage, Message>> = {
     question: t`${argument("action")}?`,

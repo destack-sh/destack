@@ -121,6 +121,7 @@ import { MethodBuilder } from "../method/builder.ts";
 import {
     KIND_ALIASES,
     KIND_MESSAGES,
+    OUTCOME_KINDS,
     type MethodMessage,
     TITLE_MESSAGES,
 } from "../method/message.ts";
@@ -2889,10 +2890,11 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                 ? "trash"
                 : method.kind;
 
-        // read the kind's message for a method titled by its kind, else the message around its title
+        // read the kind's message when untitled or of an outcome kind, else around the title
+        const read = KIND_ALIASES[kind] ?? kind;
         const known =
-            method.title === undefined
-                ? KIND_MESSAGES[KIND_ALIASES[kind] ?? kind]?.[which]
+            method.title === undefined || OUTCOME_KINDS.has(read)
+                ? KIND_MESSAGES[read]?.[which]
                 : undefined;
         const message = method[which] ?? known ?? TITLE_MESSAGES[which];
 
