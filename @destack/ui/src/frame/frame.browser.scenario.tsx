@@ -27,7 +27,10 @@ function Lists() {
 }
 
 /** The notes' screen. */
-const groceries = defineScreen("/", { component: async () => ({ default: Groceries }) });
+const groceries = defineScreen("/", {
+    title: t.context("title")`Groceries`,
+    component: async () => ({ default: Groceries }),
+});
 
 /** The notes' start panel. */
 const lists = {
