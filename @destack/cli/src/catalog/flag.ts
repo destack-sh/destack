@@ -39,7 +39,7 @@ import {
     type CommandOptionValue,
 } from "../command/command.ts";
 
-import { SOURCE_LOCALIZATION } from "@destack/locale";
+import { TERMINAL_SOURCE } from "../terminal/terminal.ts";
 import { CliError } from "../error/index.ts";
 
 /** A typed mention: an at sign and a key, handle or identifier, such as @TASK-1. */
@@ -193,7 +193,7 @@ export class Flag {
 
         return label === undefined || typeof label === "string"
             ? label
-            : SOURCE_LOCALIZATION.render(label);
+            : TERMINAL_SOURCE.render(label);
     }
 
     /** Describe the flag's command-line option: its words, its choices and the value it takes. */
