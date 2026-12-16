@@ -948,16 +948,14 @@ export class Origin {
     async #resolve(found: Installation, page: Page, asked: string): Promise<ViewAddressParts> {
         // read the path's view
         const url = new URL(asked, PATH_BASE);
-        const views = ViewDescription.list(page.reader.manifest);
-        const [, segment = ""] = url.pathname.split("/");
-        const isNamed = Object.hasOwn(views, segment);
-        const rest = isNamed ? url.pathname.slice(segment.length + 1) : url.pathname;
+        const views = Object.keys(ViewDescription.list(page.reader.manifest));
+        const { view, path } = ViewAddress.read(found.name, views, url.pathname);
 
         return {
             space: await this.#address(),
             installation: found.name,
-            ...(isNamed ? { view: segment } : {}),
-            path: ViewPath.parse(`${rest === "" ? "/" : rest}${url.search}`),
+            ...(view === undefined ? {} : { view }),
+            path: ViewPath.parse(`${path}${url.search}`),
         };
     }
 
@@ -1751,14 +1749,13 @@ export class Origin {
             });
         }
 
-        // find the routed view, else the path's view, else the main view
-        const [, segment = ""] = pathname.split("/");
+        // find the routed view, else the path's view, else the root view
         const views = ViewDescription.list(reader.manifest);
-        const isNamed = routed !== undefined || Object.hasOwn(views, segment);
-        const main = ViewDescription.main(views);
-        const shown = main === undefined ? undefined : views[main];
-        const isMain = shown !== undefined && ViewDescription.shows(shown, pathname);
-        const name = routed ?? (isNamed ? segment : isMain ? main : undefined);
+        const read = ViewAddress.read(found.name, Object.keys(views), pathname);
+        const root = ViewDescription.root(views);
+        const shown = root === undefined ? undefined : views[root];
+        const isRoot = shown !== undefined && ViewDescription.shows(shown, pathname);
+        const name = routed ?? read.view ?? (isRoot ? root : undefined);
         const view = name === undefined ? undefined : views[name];
         const missing = site?.missing;
         const isMounted = view?.render.mode === "client";
@@ -1833,14 +1830,16 @@ export class Origin {
             );
         }
 
-        // show the path below the view's name, the whole path for a main view without it
-        const below = isNamed ? pathname.slice(`/${segment}`.length) : pathname;
+        // show the path below a routed view's name, else below the path's view, else the whole path
+        const [, segment = ""] = pathname.split("/");
+        const routedPath = pathname.slice(`/${segment}`.length) || "/";
+        const path = routed === undefined ? read.path : routedPath;
 
         return this.#document(opened, {
             name,
             ...view,
             module: view.render.mode === "client" ? view.render.module : null,
-            path: below === "" ? "/" : below,
+            path,
         });
     }
 
@@ -1869,6 +1868,7 @@ export class Origin {
         const { base } = page.mount;
         const { name } = shown;
         const view = shown;
+        const root = ViewDescription.root(ViewDescription.list(reader.manifest));
 
         // send a person's page load of an app to its address in Home
         const navigation = ViewState.navigation(request);
@@ -1933,6 +1933,7 @@ export class Origin {
             view: name,
             build: page.image,
             base,
+            root: name === root ? base : `${base}${ViewAddress.root(found.name, name)}`,
             universe: this.#space.universe.origin,
             catalogs,
             locale: language.locale,

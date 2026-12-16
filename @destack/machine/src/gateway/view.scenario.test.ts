@@ -197,6 +197,7 @@ test("launch a view", async () => {
             view: "home",
             build: image,
             base: "",
+            root: "",
             universe: computer.world.universe.origin,
             catalogs: [],
             locale: "en-GB",

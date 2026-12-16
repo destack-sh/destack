@@ -842,12 +842,8 @@ export class ComputerDevice<
         const home = { ...view, installation: HOME_INSTALLATION };
         const origin = await ComputerDevice.#origin(session, home, place);
 
-        // write Home's own view at its origin, and another installation's below its name
-        const url = new URL(
-            view.installation === HOME_INSTALLATION
-                ? ViewAddress.url(view, origin)
-                : `${origin}${ViewAddress.path(view)}`,
-        );
+        // write the view below its installation's name at Home's origin, Home's own included
+        const url = new URL(`${origin}${ViewAddress.path(view)}`);
 
         // sign the page in to Home with a launch token
         const signed = await this.#token(session, home, place, [], {});
