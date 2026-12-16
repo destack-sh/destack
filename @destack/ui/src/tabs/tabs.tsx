@@ -376,7 +376,9 @@ const contents = style.create({
     line: {
         gap: space[1],
     },
+    // run as tall as the strip, so the selected tab reaches the panel below
     card: {
+        alignSelf: "stretch",
         gap: space[1],
     },
     subtle: {
@@ -391,8 +393,12 @@ const looks = style.create({
         borderRadius: radius[2],
     },
     line: {},
-    // filled under the pointer
+    // stand on the strip's floor, rounded atop, so the selected one runs on into its panel
     card: {
+        alignSelf: "stretch",
+        marginBlockStart: space[1],
+        borderEndStartRadius: 0,
+        borderEndEndRadius: 0,
         backgroundColor: {
             default: null,
             ":hover": { default: null, [media.hover]: color.hover },

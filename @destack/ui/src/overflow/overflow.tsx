@@ -70,9 +70,11 @@ const styles = style.create({
         gridTemplateRows: "minmax(0, 1fr)",
         height: "100%",
     },
+    // fill the overflow's height, its entries aligned as the overflow aligns them
     content: {
         position: "relative",
         display: "flex",
+        alignSelf: "stretch",
         alignItems: "inherit",
         justifyContent: "inherit",
         gap: "inherit",
