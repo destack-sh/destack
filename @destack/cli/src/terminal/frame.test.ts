@@ -5,11 +5,13 @@ import {
     defineObject,
     field,
     presentable,
+    RICH_TEXT,
     type ObjectLayout,
     type ObjectView,
 } from "@destack/object";
 import { schema } from "@destack/schema";
 import { expect, test } from "@destack/test";
+import { Mention } from "@destack/object/markdown";
 import { TestCli } from "../test/cli.ts";
 import { Frame } from "./frame.ts";
 
@@ -110,6 +112,54 @@ test("show one object", () => {
     }).toEqual({
         person: ["  Launch  card-1", "", "  Author  ada", "  Body    Write the post"].join("\n"),
         program: "id\tcard-1\nheadline\tLaunch\nauthor\tada\nbody\tWrite the post\ncolor\t-",
+    });
+});
+
+test("show rich text whole below the fields", () => {
+    // write a note with a heading and a list in its body, mentioning a card
+    const launch = card.reference("space-1", "card-1");
+    const note = defineObject({
+        name: "note",
+        plural: "notes",
+        title: t`${plural(argument("count"), { one: "note", other: "notes" })}`,
+        scope: space,
+        fields: { title: field.string(), body: field.text(RICH_TEXT) },
+        traits: [presentable({ title: "title" })],
+    });
+    const row = {
+        id: "note-1",
+        title: "Garden",
+        body: [
+            { node: { type: "heading", value: { level: 2, isToggle: false }, depth: 0 } },
+            { text: "Seeds" },
+            { node: { type: "list", value: { style: "bullet" }, depth: 0 } },
+            { text: "tomato for " },
+            { node: { type: "mention", value: launch } },
+        ],
+    };
+    const references = new Map([
+        ["body", new Map([[launch.id, { type: card, row: cards[0] ?? {}, address: undefined }]])],
+    ]);
+    const person = new Frame(TestCli.terminal(TerminalSize.VT100), CONTEXT, references);
+    const program = new Frame(TestCli.terminal(), CONTEXT, new Map());
+
+    // print the body on its own lines to a person, the mention by its title,
+    //  on one line to a program, the mention by its id, and an empty body not at all
+    expect({
+        person: person.record(row, note),
+        program: program.record(row, note),
+        empty: person.record({ id: "note-2", title: "Empty", body: [] }, note),
+    }).toEqual({
+        person: [
+            "  Garden  note-1",
+            "",
+            "  Body",
+            "  ## Seeds",
+            "",
+            `  - tomato for ${Mention.markdown(launch, "Launch")}`,
+        ].join("\n"),
+        program: `id\tnote-1\ntitle\tGarden\nbody\t## Seeds  - tomato for ${Mention.markdown(launch, "card-1")}`,
+        empty: "  Empty  note-2\n",
     });
 });
 

@@ -8,13 +8,15 @@ import {
     type ObjectType,
     ObjectView,
     ObjectTableLayout,
+    TextSpan,
 } from "@destack/object";
 import { TABLE } from "@destack/db";
 import { account, space, user } from "@destack/account/object";
 import { t } from "@destack/locale";
 import { installation } from "@destack/installation/object";
 import { type JsonObject, type JsonValue, present, schema, type TimeScale } from "@destack/schema";
-import { ObjectReference } from "@destack/sync";
+import { ObjectReference, Subject } from "@destack/sync";
+import { Mention } from "@destack/object/markdown";
 import type { CommandContext } from "../command/context.ts";
 import type { Terminal } from "./index.ts";
 import type { DiscoveryType } from "../catalog/type.ts";
@@ -204,6 +206,13 @@ export class Frame {
         return new Frame(terminal, acting, references);
     }
 
+    /** Label a mention in a field by its object's label, else by its id. */
+    #mention(field: string, subject: Subject): string {
+        const referenced = this.references.get(field)?.get(subject.id);
+
+        return referenced === undefined ? subject.id : this.label(referenced);
+    }
+
     /** Read the identifier a reference field's value refers to, none for no value. */
     static #identifier(
         type: ObjectType,
@@ -219,29 +228,41 @@ export class Frame {
 
     /** List the objects rows refer to by field and type, each reference read from its value. */
     static #references(type: ObjectType, rows: readonly JsonObject[]): Reference[] {
-        // collect the references of each reference field, each one value with its type and scope
-        const found = new Map<string, Reference>();
+        // read each row's reference fields, and the mentions in its rich text
         const { fields = {} } = type.declared.source;
-        for (const [column, field] of Object.entries(fields)) {
-            if (!field.isObjectReference) {
-                continue;
-            }
-            for (const row of rows) {
-                // add the id to its field's and type's reference, with its object's scope
+        const referred = Object.entries(fields).flatMap(([column, field]) => {
+            const valueType = type.fields[column]?.valueType;
+
+            return rows.flatMap((row) => {
                 const value = row[column];
-                if (value !== null && value !== undefined) {
-                    const { packageId, type: referred, scope, id } = ObjectReference.parse(value);
-                    const key = JSON.stringify([column, packageId, referred]);
-                    const reference = found.get(key) ?? {
-                        column,
-                        packageId,
-                        type: referred,
-                        ids: new Map(),
-                    };
-                    reference.ids.set(id, scope);
-                    found.set(key, reference);
+                if (value === null || value === undefined) {
+                    return [];
+                } else if (field.isObjectReference) {
+                    return [{ column, reference: ObjectReference.parse(value) }];
+                } else if (valueType?.kind === "text" && valueType.form === "spans") {
+                    return schema
+                        .array(TextSpan)
+                        .parse(value)
+                        .flatMap((span) => ("node" in span ? [Mention.of(span.node)] : []))
+                        .flatMap((subject) =>
+                            subject === undefined
+                                ? []
+                                : [{ column, reference: Subject.object(subject) }],
+                        );
                 }
-            }
+
+                return [];
+            });
+        });
+
+        // group the ids by field and type, each with its object's scope
+        const found = new Map<string, Reference>();
+        for (const { column, reference } of referred) {
+            const { packageId, type: name, scope, id } = reference;
+            const key = JSON.stringify([column, packageId, name]);
+            const grouped = found.get(key) ?? { column, packageId, type: name, ids: new Map() };
+            grouped.ids.set(id, scope);
+            found.set(key, grouped);
         }
 
         return [...found.values()];
@@ -371,9 +392,31 @@ export class Frame {
         const shown = new Set(type.shown);
 
         // show a person the shown fields under the heading, and a program every column
-        const fields = terminal.isTerminal
+        const listed = terminal.isTerminal
             ? Object.keys(row).filter((field) => shown.has(field) && (!headed || field !== title))
             : Object.keys(row);
+
+        // show a person each rich text whole below the fields, as Markdown
+        const texts = terminal.isTerminal
+            ? Object.keys(row).flatMap((field) => {
+                  // draw the type's unhidden rich text, and leave an empty or absent one out
+                  const valueType = type.fields[field]?.valueType;
+                  const value = row[field];
+                  const markdown =
+                      type.fields[field]?.isHidden === false &&
+                      valueType?.kind === "text" &&
+                      valueType.form === "spans" &&
+                      value !== null &&
+                      value !== undefined
+                          ? Cell.markdown(valueType, value, (subject) =>
+                                this.#mention(field, subject),
+                            )
+                          : "";
+
+                  return markdown === "" ? [] : [{ field, markdown }];
+              })
+            : [];
+        const fields = listed.filter((field) => !texts.some((text) => text.field === field));
         const width = Math.max(...fields.map((field) => Cell.width(this.heading(type, field))));
         const head = headed
             ? [
@@ -393,6 +436,11 @@ export class Frame {
                     ? `${MARGIN}${terminal.style("dim", this.heading(type, field).padEnd(width))}  ${cell.paint(cell.text)}`
                     : `${field}\t${cell.text}`;
             }),
+            ...texts.flatMap(({ field, markdown }, index) => [
+                ...(index === 0 && fields.length === 0 ? [] : [""]),
+                `${MARGIN}${terminal.style("dim", this.heading(type, field))}`,
+                ...markdown.split("\n").map((line) => (line === "" ? "" : `${MARGIN}${line}`)),
+            ]),
         ].join("\n");
     }
 

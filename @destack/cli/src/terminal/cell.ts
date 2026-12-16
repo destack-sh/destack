@@ -2,12 +2,14 @@ import {
     ActionInput,
     Choice,
     type StateStage,
+    TextSpan,
     ValueType,
     type ValueStructure,
 } from "@destack/object";
+import { Markdown } from "@destack/object/markdown";
 import type { Localization } from "@destack/locale";
 import { type JsonValue, PlainDate, schema, TimeZone } from "@destack/schema";
-import { ObjectReference } from "@destack/sync";
+import { ObjectReference, type Subject } from "@destack/sync";
 import type { Terminal } from "./index.ts";
 
 /** The nearest a time lies to now and still reads relative, a week in milliseconds. */
@@ -57,6 +59,15 @@ export interface Cell {
 
 /** One value as a terminal draws it. */
 export const Cell = {
+    /** Write rich text as the Markdown a text flag reads, each mention by a label. */
+    markdown(
+        type: Extract<ValueType, { readonly kind: "text"; readonly form: "spans" }>,
+        value: JsonValue,
+        label: (subject: Subject) => string,
+    ): string {
+        return Markdown.stringify(type.schema.nest(schema.array(TextSpan).parse(value)), label);
+    },
+
     /** Write plain text as a cell. */
     plain(text: string): Cell {
         return { text: flatten(text), align: "start", paint: (fitted) => fitted };
@@ -112,7 +123,7 @@ export const Cell = {
         }
         // write text as it reads, a list of texts as a list, and other structure as JSON, dim
         else if (type.kind === "text" || type.kind === "message") {
-            return Cell.plain(ValueType.text(type, value, surface.localization));
+            return Cell.plain(textOf(type, value, surface.localization));
         } else if (ActionInput.item(type)?.kind === "text") {
             return Cell.plain(schema.array(schema.string()).parse(value).join(", "));
         }
@@ -194,12 +205,23 @@ function program(
     } else if (type.kind === "object" || type.kind === "person") {
         return ObjectReference.parse(value).id;
     } else if (type.kind === "text" || type.kind === "message") {
-        return ValueType.text(type, value, localization);
+        return textOf(type, value, localization);
     } else if (typeof value === "object") {
         return JSON.stringify(value);
     }
 
     return String(value);
+}
+
+/** Write rich text as Markdown, and other text as it reads. */
+function textOf(
+    type: Extract<ValueType, { readonly kind: "text" | "message" }>,
+    value: JsonValue,
+    localization: Localization,
+): string {
+    return type.kind === "text" && type.form === "spans"
+        ? Cell.markdown(type, value, (subject) => subject.id)
+        : ValueType.text(type, value, localization);
 }
 
 /** Write a choice by its title in its hue, and a state by its stage's mark and tone. */

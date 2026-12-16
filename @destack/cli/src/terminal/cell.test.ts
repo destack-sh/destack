@@ -1,7 +1,8 @@
 import { Localization, SOURCE_LOCALE } from "@destack/locale";
 import { expect, test } from "@destack/test";
-import { field } from "@destack/object";
-import { ObjectReference } from "@destack/sync";
+import { field, RICH_TEXT } from "@destack/object";
+import { Mention } from "@destack/object/markdown";
+import { ObjectReference, Subject } from "@destack/sync";
 import { Cell } from "./cell.ts";
 
 /** A referenced task. */
@@ -59,4 +60,25 @@ test("write a variant's kind before its members", () => {
         Cell.of(FORM.valueType, { kind: "group" }, surfaceOf(true), 0).text,
         Cell.of(FORM.valueType, box, surfaceOf(false), 0).text,
     ]).toEqual(["Box · Ellipse, 0, 2.5", "Group", JSON.stringify(box)]);
+});
+
+test("write rich text as the Markdown a text flag reads", () => {
+    // write a heading and a paragraph with bold text and a mention on one line, for a person and a program
+    const body = field.text(RICH_TEXT).valueType;
+    const subject = Subject.object(TASK);
+    const spans = [
+        { node: { type: "heading", value: { level: 2, isToggle: false }, depth: 0 } },
+        { text: "Seeds" },
+        { node: { type: "paragraph", value: null, depth: 0 } },
+        { text: "Ask " },
+        { text: "soon", marks: { bold: true } },
+        { text: " " },
+        { node: { type: "mention", value: subject } },
+    ];
+    const markdown = `## Seeds  Ask **soon** ${Mention.markdown(subject, TASK.id)}`;
+
+    expect([
+        Cell.of(body, spans, surfaceOf(true), 0).text,
+        Cell.of(body, spans, surfaceOf(false), 0).text,
+    ]).toEqual([markdown, markdown]);
 });
