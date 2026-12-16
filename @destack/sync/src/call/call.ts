@@ -1,3 +1,4 @@
+import { Watermark } from "@destack/db";
 import { Failure } from "@destack/error";
 import { Edition, schema, Version } from "@destack/schema";
 import { ObjectTypeReference } from "../scope/reference.ts";
@@ -51,6 +52,8 @@ export const MutationOutcome = schema.object({
         schema.object({
             /** The results of the calls in order. */
             value: schema.json(),
+            /** The home's log position with this mutation's changes, when executed. */
+            watermark: Watermark.exactOptional(),
         }),
         schema.object({
             /** The final failure. */
