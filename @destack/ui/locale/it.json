@@ -9129,6 +9129,11 @@
             "locations": ["src/emoji-picker/emoji-picker.tsx"],
             "translation": "Bandiere"
         },
+        "b71wtffizwhs": {
+            "source": "A guide nobody verified yet, offering to verify it.",
+            "locations": ["src/object-verification/object-verification.scenario.tsx"],
+            "translation": "Una guida che nessuno ha ancora verificato, che offre di verificarla."
+        },
         "b9bjf9nrk1x2": {
             "source": "color",
             "context": "label",
@@ -11198,12 +11203,6 @@
             "context": "title",
             "locations": ["src/text-editor/actions.ts"],
             "translation": "Revisione"
-        },
-        "2krip0a0sgw2k": {
-            "source": "Unverified",
-            "context": "label",
-            "locations": ["src/object-verification/object-verification.tsx"],
-            "translation": "Non verificato"
         }
     }
 }
