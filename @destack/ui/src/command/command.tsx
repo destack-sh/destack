@@ -39,6 +39,7 @@ import {
     type AutocompleteProperties,
     type AutocompleteValueProperties,
 } from "../autocomplete/index.ts";
+import { dialogs } from "../dialog/dialog.stylex.ts";
 import {
     Dialog,
     DialogContent,
@@ -71,9 +72,6 @@ import {
     type RenderProperties,
 } from "@destack/view/declare";
 
-/** The distance of a command dialog from the viewport's top. */
-const DIALOG_OFFSET = "12vh";
-
 /** The widest a command dialog grows, 720px. */
 const DIALOG_WIDTH = width.palette;
 
@@ -87,7 +85,7 @@ const DIALOG_SMALL_WIDTH = `calc(2 / 3 * ${width.palette})`;
 const DIALOG_DETAIL_WIDTH = `calc(4 / 3 * ${width.palette})`;
 
 /** The viewport height a command dialog's search, footer and offsets take. */
-const DIALOG_CHROME = `(2 * ${DIALOG_OFFSET} + 2 * ${size[4]})`;
+const DIALOG_CHROME = `(2 * ${dialogs.top} + 2 * ${size[4]})`;
 
 /** The tallest a command dialog's options grow, and their fixed height in a body. */
 const DIALOG_LIST_HEIGHT = `min(calc(10 * ${size[3]}), 100dvh - ${DIALOG_CHROME})`;
@@ -105,8 +103,6 @@ const styles = style.create({
             default: `min(100% - 2 * ${space[4]}, ${DIALOG_WIDTH})`,
             ':has([data-slot="command-detail"])': `min(100% - 2 * ${space[4]}, ${DIALOG_DETAIL_WIDTH})`,
         },
-        marginBlockStart: DIALOG_OFFSET,
-        marginBlockEnd: "auto",
         padding: 0,
         gap: 0,
         overflow: "hidden",

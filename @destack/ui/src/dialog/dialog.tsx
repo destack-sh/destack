@@ -41,6 +41,7 @@ import {
 } from "@destack/view/declare";
 import { field } from "@destack/object";
 import { icons } from "../icon/icons.stylex.ts";
+import { dialogs } from "./dialog.stylex.ts";
 
 /** The widest a dialog grows. */
 const DIALOG_WIDTH = width.dialog;
@@ -60,7 +61,9 @@ const styles = style.create({
         gap: space[4],
         width: `min(100% - 2 * ${space[4]}, ${DIALOG_WIDTH})`,
         maxWidth: "none",
-        margin: "auto",
+        maxHeight: `calc(100dvh - ${dialogs.top} - ${space[4]})`,
+        marginInline: "auto",
+        marginBlock: `${dialogs.top} auto`,
         padding: space.sheetInset,
         borderRadius: radius[5],
         // take the focus without a ring where nothing inside takes it
