@@ -444,12 +444,10 @@ export class Outbox {
             (failures) => RetryPolicy.draw(`${seed} ${failures}`),
         );
         while (!signal.aborted) {
-            // read pending mutations first, sleeping on prediction.wait only when none are ready
-            const pending = await this.prediction.send(database, { limit: this.#mutations });
-            if (pending.length === 0) {
-                await this.prediction.wait(database, signal);
-                continue;
-            }
+            // claim the next pending mutations, sleeping until one commits
+            const pending = await this.prediction.next(database, signal, {
+                limit: this.#mutations,
+            });
 
             // push the leading mutations of one home, a branch's edits as one push to the branch
             const { home, mutations } = this.#leading(pending.map((entry) => this.#pushed(entry)));
