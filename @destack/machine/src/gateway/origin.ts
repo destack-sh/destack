@@ -91,7 +91,7 @@ const KEEPALIVE_MILLISECONDS = 15_000;
 /** The cache policy of a file named by its content: a year, never revalidated (RFC 8246). */
 const IMMUTABLE = "public, max-age=31536000, immutable";
 
-/** The cookie remembering a sign-in an origin started at the issuer, until it returns. */
+/** The cookie prefix remembering each sign-in an origin started at the issuer, by its state. */
 const SIGN_IN_COOKIE = "destack-sign-in";
 
 /** How long a sign-in waits for the person: ten minutes, the issuer's request lifetime. */
@@ -751,7 +751,7 @@ export class Origin {
             requested: [...requested],
             exp: Math.floor(environment.clock.now() / 1000) + SIGN_IN_SECONDS,
         });
-        const cookie = new OriginCookie(SIGN_IN_COOKIE, new URL(origin));
+        const cookie = new OriginCookie(`${SIGN_IN_COOKIE}-${state}`, new URL(origin));
 
         return new Response(null, {
             status: 302,
@@ -770,16 +770,18 @@ export class Origin {
         found: Installation,
         mount: ViewMount | undefined,
     ): Promise<Response> {
-        // read the sign-in attempt from its cookie
-        const cookie = new OriginCookie(SIGN_IN_COOKIE, url);
-        const remembered = cookie.read(request);
+        // read the sign-in attempt from the cookie of the state it returns with
+        const state = url.searchParams.get("state") ?? undefined;
+        const cookie =
+            state === undefined ? undefined : new OriginCookie(`${SIGN_IN_COOKIE}-${state}`, url);
+        const remembered = cookie?.read(request);
         const attempt =
             remembered === undefined
                 ? undefined
                 : await this.#sessions.read(SignInAttempt, remembered);
         const refused = url.searchParams.get("error");
         const code = url.searchParams.get("code");
-        if (attempt === undefined || attempt.state !== url.searchParams.get("state")) {
+        if (cookie === undefined || attempt === undefined || attempt.state !== state) {
             throw MachineError.of(
                 "SIGN_IN_UNAUTHENTICATED",
                 "authentication required: the sign-in returned without the attempt this origin started",
