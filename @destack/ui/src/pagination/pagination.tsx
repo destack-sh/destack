@@ -3,7 +3,8 @@ import { Icon } from "@destack/ui/icon";
 import { t } from "@destack/locale";
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
-import { color, size, space } from "@destack/theme/tokens.stylex";
+import { color, icon, size, space } from "@destack/theme/tokens.stylex";
+import { icons } from "../icon/icons.stylex.ts";
 import { createControllableSignal, For, type JSX, omit, useLocale, untrack } from "@destack/view";
 import { type ElementProperties, type Render, renderElement } from "../render/index.ts";
 import { Button } from "../button/index.ts";
@@ -44,7 +45,9 @@ const styles = style.create({
         color: { default: color.foreground, [media.forcedColors]: "HighlightText" },
         forcedColorAdjust: { default: null, [media.forcedColors]: "none" },
     },
+    // set the icon at a button's size, beside the page links
     ellipsis: {
+        [icons.size]: icon.base,
         display: "inline-flex",
         alignItems: "center",
         justifyContent: "center",
