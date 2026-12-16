@@ -7,7 +7,9 @@ import {
     isAccepted,
     Method,
     type ObjectType,
+    type TextSchema,
 } from "@destack/object";
+import { Markdown } from "@destack/object/markdown";
 import { principal } from "@destack/access";
 import {
     type Comparable,
@@ -364,6 +366,36 @@ export class SubjectFlag extends Flag {
     }
 }
 
+/** A flag of a text field, taking Markdown with mentions written as `[@Title](destack:…)`. */
+export class TextFlag extends Flag {
+    /** The marks and nodes the field allows, which the Markdown's text keeps. */
+    readonly schema: TextSchema;
+
+    /** Refer to a text field by its flag's name, its property and its schema. */
+    constructor(name: string, property: string, label: string | undefined, textSchema: TextSchema) {
+        super(name, [property], {
+            type: "string",
+            isKeyed: false,
+            ...(label === undefined ? {} : { label }),
+        });
+        this.schema = textSchema;
+    }
+
+    /** Read Markdown as the field's spans, dropping what the field does not allow. */
+    override value(text: string): JsonValue {
+        return JsonValue.of(this.schema.flatten(Markdown.parse(text)));
+    }
+
+    /** Describe the flag's command-line option: the Markdown it takes. */
+    override option(): CommandOption {
+        return {
+            type: "string",
+            description: `${this.title()}: Markdown, mentions as [@Title](destack:…)`,
+            argument: "markdown",
+        };
+    }
+}
+
 /** The flags of a type's fields: a list's restrictions or a method's input. */
 export class FlagSet {
     /** The object type whose fields the flags refer to. */
@@ -404,14 +436,30 @@ export class FlagSet {
                     new SubjectFlag(Casing.kebab(property), property, Flag.labelOf(field)),
             );
         const subjectFields = new Set(subjects.map((flag) => flag.property));
+
+        // take each text field the input has as one flag of Markdown
+        const texts = Object.entries(type.fields).flatMap(([property, field]) => {
+            const textSchema = field.textSchema;
+
+            return textSchema !== undefined && property in properties
+                ? [new TextFlag(Casing.kebab(property), property, Flag.labelOf(field), textSchema)]
+                : [];
+        });
+        const textFields = new Set(texts.map((flag) => nth(flag.path, 0)));
         const rest = Object.fromEntries(
-            Object.entries(properties).filter(([property]) => !subjectFields.has(property)),
+            Object.entries(properties).filter(
+                ([property]) => !subjectFields.has(property) && !textFields.has(property),
+            ),
         );
 
         // collect a flag per other path, structured fields included
         const routed = [type.route.field, "id"].filter((field) => field !== undefined);
 
-        return new FlagSet(type, [...FlagSet.#collect(type, rest, routed, [], true), ...subjects]);
+        return new FlagSet(type, [
+            ...FlagSet.#collect(type, rest, routed, [], true),
+            ...subjects,
+            ...texts,
+        ]);
     }
 
     /** Read an action's flags, one per input given beside its object, and the object's revision. */

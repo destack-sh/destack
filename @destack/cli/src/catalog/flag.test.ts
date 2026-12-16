@@ -2,7 +2,8 @@ import { space } from "@destack/account/object";
 import { expect, test, refusal } from "@destack/test";
 import { principal, relation, union } from "@destack/access";
 import { Filter } from "@destack/db";
-import { defineObject, field, nested } from "@destack/object";
+import { defineObject, field, nested, RICH_TEXT } from "@destack/object";
+import { Mention } from "@destack/object/markdown";
 import { schema } from "@destack/schema";
 import { FlagSet } from "./flag.ts";
 import { argument, plural, t } from "@destack/locale";
@@ -43,6 +44,19 @@ const card = defineObject(
         title: t`${plural(argument("count"), { one: "card", other: "cards" })}`,
         scope: space,
         fields: { title: field.string(), owner: field.subject().optional() },
+        access: { permissions: { read: relation("owner"), write: relation("owner") } },
+    },
+    (method) => ({ create: method.create() }),
+);
+
+/** A note with rich text, which a flag takes as Markdown. */
+const note = defineObject(
+    {
+        name: "note",
+        plural: "notes",
+        title: t`${plural(argument("count"), { one: "note", other: "notes" })}`,
+        scope: space,
+        fields: { title: field.string(), body: field.text(RICH_TEXT) },
         access: { permissions: { read: relation("owner"), write: relation("owner") } },
     },
     (method) => ({ create: method.create() }),
@@ -229,6 +243,31 @@ test("take a subject flag", async () => {
         input: { title: "Ship" },
         addressed: { owner: ben },
         cleared: { owner: null },
+    });
+});
+
+test("take a text flag as Markdown with mentions", () => {
+    const flags = FlagSet.input(note, "create");
+    const filter = flags.filter("user-1", NOW, "UTC");
+
+    // read the body as the spans of a paragraph holding text, bold text and a mention
+    const ben = principal.user.reference("universe", "user-2");
+    const body = `Ask **soon** ${Mention.markdown(ben, "Ben")}`;
+    expect({
+        argument: flags.options()["body"]?.argument,
+        input: flags.input({ title: "Seeds", body }, {}, filter),
+    }).toEqual({
+        argument: "markdown",
+        input: {
+            title: "Seeds",
+            body: [
+                { node: { type: "paragraph", value: null, depth: 0 } },
+                { text: "Ask " },
+                { text: "soon", marks: { bold: true } },
+                { text: " " },
+                { node: { type: "mention", value: ben } },
+            ],
+        },
     });
 });
 
