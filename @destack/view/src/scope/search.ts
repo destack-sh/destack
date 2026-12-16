@@ -107,26 +107,23 @@ export function useSearch(
             return undefined;
         }
 
-        // search each scope for the types it has
+        // search each scope for every indexed type of it, else for the given types it has
         const { typed, replicas, where: condition } = search;
-        const searches = replicas.map((replica) => {
-            const held =
-                types === "any" || types === undefined
-                    ? actions.searchable("any", replica)
-                    : types.filter((type) =>
-                          replica.$objects.value.some((each) => each.same(type)),
-                      );
-
-            return {
-                replica,
-                live: replica.$search(typed, {
-                    typos: "correct",
-                    ...rest,
-                    types: held,
-                    ...(condition === undefined ? {} : { where: condition }),
-                }),
-            };
-        });
+        const searches = replicas.map((replica) => ({
+            replica,
+            live: replica.$search(typed, {
+                typos: "correct",
+                ...rest,
+                ...(types === "any"
+                    ? {}
+                    : {
+                          types: types.filter((type) =>
+                              replica.$objects.value.some((each) => each.same(type)),
+                          ),
+                      }),
+                ...(condition === undefined ? {} : { where: condition }),
+            }),
+        }));
 
         // follow them together until the text or the scopes change
         const stopping = new AbortController();

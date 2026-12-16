@@ -1027,15 +1027,15 @@ export class ActionRegistry {
         localization: Localization,
     ): Promise<Choice[]> {
         // search the types' objects in the scope, else in the page's space, any type it has for any
-        const { types, where = {} } = objects;
+        const { types, where } = objects;
         const client = this.#clientOf(types === "any" ? undefined : types[0], scope);
         if (client === undefined) {
             return [];
         }
         await client.$declare(types === "any" ? [] : types);
         const live = client.$search(text, {
-            types: this.searchable(objects.types, client),
-            where,
+            ...(types === "any" ? {} : { types: this.searchable(types, client) }),
+            ...(where === undefined ? {} : { where }),
             limit: CHOICES,
         });
         const { hits } = await this.#read(live, client.$source.connection);
