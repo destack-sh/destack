@@ -122,6 +122,7 @@ export class Screen {
             waterfalls: false,
             holds: false,
             longHolds: false,
+            wastedRecompute: false,
         });
 
         // record each node's re-runs
