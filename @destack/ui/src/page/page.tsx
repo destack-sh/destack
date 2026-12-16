@@ -1,6 +1,6 @@
 import * as style from "@destack/style";
 import { text } from "@destack/theme/text";
-import { color, radius, space, stroke, width } from "@destack/theme/tokens.stylex";
+import { color, radius, size, space, stroke, width } from "@destack/theme/tokens.stylex";
 import { createSignal, type JSX, omit } from "@destack/view";
 import {
     type ComponentProperties,
@@ -12,6 +12,7 @@ import { t } from "@destack/locale";
 import { type ElementProperties, renderElement } from "../render/index.ts";
 import { ScrollerContext } from "../scroll-area/scroller.ts";
 import { bleed } from "./bleed.stylex.ts";
+import { icons } from "../icon/icons.stylex.ts";
 
 /** The widths of a page's column. */
 const PAGE_WIDTHS = {
@@ -109,8 +110,9 @@ const styles = style.create({
     focus: (focus: number) => ({
         objectPosition: `center ${String(focus * 100)}%`,
     }),
-    // keep the icon at its own size, as a grid would stretch it
+    // keep the icon at its own size, as a grid would stretch it, its icons at a page icon's size
     icon: {
+        [icons.size]: size[3],
         display: "flex",
         justifySelf: "start",
     },

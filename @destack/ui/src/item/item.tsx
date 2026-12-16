@@ -278,7 +278,9 @@ const medias = style.create({
         backgroundColor: color.muted,
         [icons.size]: icon.lg,
     },
+    // fill the frame with an image, or with an icon drawn as one
     image: {
+        [icons.size]: size[3],
         overflow: "hidden",
         width: size[3],
         height: size[3],
