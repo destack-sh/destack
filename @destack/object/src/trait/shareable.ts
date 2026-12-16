@@ -14,7 +14,7 @@ import {
 import { AccessName, Subject } from "@destack/sync";
 import type * as sync from "@destack/sync";
 import { Digest, Instant, schema } from "@destack/schema";
-import { t } from "@destack/locale";
+import { type Message, t } from "@destack/locale";
 import { CallError } from "../error/call.ts";
 import { ObjectError } from "../error/error.ts";
 import { field } from "../field/field.ts";
@@ -392,6 +392,7 @@ export const Shareable = {
         return {
             relationships: Shareable.sharingMethod(
                 "relationships",
+                t.context("action")`Show access`,
                 { permission: read, mutates: false },
                 { method: "GET", path: "/{id}/relationships" },
                 (schemas) => schemas.target.extend(PageFields),
@@ -415,6 +416,7 @@ export const Shareable = {
             ),
             grant: Shareable.sharingMethod(
                 "grant",
+                t.context("action")`Share`,
                 { permission: grant, mutates: true },
                 { method: "POST", path: "/{id}/relationships" },
                 (schemas) => schemas.target.extend({ ...schemas.replay, ...GrantFields }),
@@ -449,6 +451,7 @@ export const Shareable = {
             ),
             revoke: Shareable.sharingMethod(
                 "revoke",
+                t.context("action")`Remove access`,
                 { permission: grant, mutates: true },
                 { method: "DELETE", path: "/{id}/relationships/{relationshipId}" },
                 (schemas) => schemas.target.extend({ ...schemas.replay, ...RelationshipFields }),
@@ -488,6 +491,7 @@ export const Shareable = {
     /** Declare a sharing method: a listing loads its target, a change defers to its relation. */
     sharingMethod(
         kind: MethodKind,
+        title: Message,
         access: { readonly permission: string; readonly mutates: boolean },
         route: Route,
         input: (schema: ObjectSchema) => InputObject,
@@ -496,6 +500,7 @@ export const Shareable = {
         inverse?: (step: Step) => readonly sync.Call[] | undefined,
     ): Method {
         return defineMethod<SharingConfiguration>({
+            title,
             kind,
             permission: access.permission,
             mutates: access.mutates,

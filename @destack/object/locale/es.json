@@ -675,6 +675,12 @@
             "locations": ["src/template/template.ts", "src/trait/templated.ts"],
             "translation": "título"
         },
+        "2igy7zzrm6hb4": {
+            "source": "Share",
+            "context": "action",
+            "locations": ["src/trait/shareable.ts"],
+            "translation": "Compartir"
+        },
         "2iiii13pk1lzj": {
             "source": "Merge",
             "context": "action",
@@ -932,6 +938,12 @@
             "locations": ["src/method/message.ts"],
             "translation": "Vinculado: {$objects}"
         },
+        "3387rlvrdfip9": {
+            "source": "Remove access",
+            "context": "action",
+            "locations": ["src/trait/shareable.ts"],
+            "translation": "Quitar acceso"
+        },
         "339onr1wri8rj": {
             "source": "is not empty",
             "locations": ["src/filter/comparison.ts"],
@@ -963,6 +975,12 @@
             "context": "option",
             "locations": ["src/link/link.ts"],
             "translation": "Sustituido por"
+        },
+        "38pbh9swjxgp2": {
+            "source": "Show access",
+            "context": "action",
+            "locations": ["src/trait/shareable.ts"],
+            "translation": "Ver acceso"
         },
         "38u0l58mhsshd": {
             "source": "Link",
