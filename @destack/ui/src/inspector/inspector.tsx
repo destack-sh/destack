@@ -199,10 +199,16 @@ export function InspectorPanel(properties: { readonly view: View }): JSX.Element
         <>
             <InspectorHeader references={inspected().flat()} />
             <Inspector>
-                <For each={inspected()}>
+                {/* One group per type, kept across changes of its objects */}
+                <For
+                    each={inspected()}
+                    keyed={(references) =>
+                        ObjectTypeReference.key(present(references[0], "an inspected object"))
+                    }
+                >
                     {(references) => (
-                        <InspectorObject references={references}>
-                            <InspectorProperties references={references} />
+                        <InspectorObject references={references()}>
+                            <InspectorProperties references={references()} />
                         </InspectorObject>
                     )}
                 </For>
