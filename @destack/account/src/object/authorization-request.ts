@@ -16,7 +16,7 @@ export const authorizationRequest = defineObject(
     {
         name: "authorization-request",
         plural: "authorizationRequests",
-        title: t`${plural(argument("count"), { one: "Authorization request", other: "Authorization requests" })}`,
+        title: t`${plural(argument("count"), { one: "authorization request", other: "authorization requests" })}`,
         scope: "universe",
         fields: {
             /** The client asking: an application's public client identifier or a device's. */

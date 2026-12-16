@@ -39,7 +39,7 @@ export const place = defineObject({
     name: "place",
     identity: "space",
     plural: "places",
-    title: t`${plural(argument("count"), { one: "Place", other: "Places" })}`,
+    title: t`${plural(argument("count"), { one: "place", other: "places" })}`,
     scope: account,
     fields: { name: field.string() },
     indexes: {

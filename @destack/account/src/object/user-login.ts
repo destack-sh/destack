@@ -8,7 +8,7 @@ export const userLogin = defineObject(
     {
         name: "user-login",
         plural: "userLogins",
-        title: t`${plural(argument("count"), { one: "User login", other: "User logins" })}`,
+        title: t`${plural(argument("count"), { one: "user login", other: "user logins" })}`,
         scope: user,
         fields: {
             /** The authenticated Destack user. */

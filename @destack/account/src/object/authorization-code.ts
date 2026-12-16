@@ -22,7 +22,7 @@ export const authorizationCode = defineObject(
     {
         name: "authorization-code",
         plural: "authorizationCodes",
-        title: t`${plural(argument("count"), { one: "Authorization code", other: "Authorization codes" })}`,
+        title: t`${plural(argument("count"), { one: "authorization code", other: "authorization codes" })}`,
         scope: user,
         fields: {
             /** The SHA-256 digest of the code. */

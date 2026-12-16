@@ -50,7 +50,7 @@ export const account = defineObject(
     {
         name: "account",
         plural: "accounts",
-        title: t`${plural(argument("count"), { one: "Account", other: "Accounts" })}`,
+        title: t`${plural(argument("count"), { one: "account", other: "accounts" })}`,
         scope: [user, organization],
         fields: {
             /** The globally unique handle scoping the account's package names. */

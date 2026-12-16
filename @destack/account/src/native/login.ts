@@ -16,7 +16,7 @@ export const login = defineObject(
     {
         name: "login",
         plural: "logins",
-        title: t`${plural(argument("count"), { one: "Login", other: "Logins" })}`,
+        title: t`${plural(argument("count"), { one: "login", other: "logins" })}`,
         scope: device,
         storage: "local",
         fields: {

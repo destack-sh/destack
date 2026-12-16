@@ -8,7 +8,7 @@ export const stage = defineObject(
     {
         name: "stage",
         plural: "stages",
-        title: t`${plural(argument("count"), { one: "Stage", other: "Stages" })}`,
+        title: t`${plural(argument("count"), { one: "stage", other: "stages" })}`,
         scope: account,
         fields: {
             /** The account-local stage name. */

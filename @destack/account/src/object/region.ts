@@ -25,7 +25,7 @@ export const region = defineObject(
     {
         name: "region",
         plural: "regions",
-        title: t`${plural(argument("count"), { one: "Region", other: "Regions" })}`,
+        title: t`${plural(argument("count"), { one: "region", other: "regions" })}`,
         scope: "universe",
         key: "code",
         fields: {

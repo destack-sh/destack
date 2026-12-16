@@ -12,7 +12,7 @@ export const endpoint = defineObject(
     {
         name: "endpoint",
         plural: "endpoints",
-        title: t`${plural(argument("count"), { one: "Endpoint", other: "Endpoints" })}`,
+        title: t`${plural(argument("count"), { one: "endpoint", other: "endpoints" })}`,
         scope: [account, "universe"],
         fields: {
             /** The URL the machine's packages answer at. */

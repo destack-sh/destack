@@ -28,7 +28,7 @@ export const identity = defineObject(
     {
         name: "identity",
         plural: "identities",
-        title: t`${plural(argument("count"), { one: "Identity", other: "Identities" })}`,
+        title: t`${plural(argument("count"), { one: "identity", other: "identities" })}`,
         scope: "universe",
         key: "subject",
         fields: {
@@ -65,7 +65,7 @@ export const operation = defineObject(
         name: "operation",
         identity: "identity-operation",
         plural: "operations",
-        title: t`${plural(argument("count"), { one: "Operation", other: "Operations" })}`,
+        title: t`${plural(argument("count"), { one: "operation", other: "operations" })}`,
         scope: "universe",
         fields: {
             /** The position in the identity's log, from zero. */

@@ -10,7 +10,7 @@ export const claim = defineObject(
     {
         name: "claim",
         plural: "claims",
-        title: t`${plural(argument("count"), { one: "Claim", other: "Claims" })}`,
+        title: t`${plural(argument("count"), { one: "claim", other: "claims" })}`,
         mapping: {
             table: claimTable,
             id: "id",

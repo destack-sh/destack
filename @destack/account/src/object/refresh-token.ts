@@ -23,7 +23,7 @@ export const refreshToken = defineObject(
     {
         name: "refresh-token",
         plural: "refreshTokens",
-        title: t`${plural(argument("count"), { one: "Refresh token", other: "Refresh tokens" })}`,
+        title: t`${plural(argument("count"), { one: "refresh token", other: "refresh tokens" })}`,
         scope: user,
         fields: {
             /** The SHA-256 digest of the token. */

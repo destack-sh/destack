@@ -67,7 +67,7 @@ export const domain = defineObject(
     {
         name: "domain",
         plural: "domains",
-        title: t`${plural(argument("count"), { one: "Domain", other: "Domains" })}`,
+        title: t`${plural(argument("count"), { one: "domain", other: "domains" })}`,
         scope: [account, organization],
         fields: {
             /** The canonical lowercase domain, such as example.com. */

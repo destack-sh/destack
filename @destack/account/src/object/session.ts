@@ -37,7 +37,7 @@ export const session = defineObject(
     {
         name: "session",
         plural: "sessions",
-        title: t`${plural(argument("count"), { one: "Session", other: "Sessions" })}`,
+        title: t`${plural(argument("count"), { one: "session", other: "sessions" })}`,
         scope: user,
         fields: {
             /** The authenticated user. */

@@ -48,7 +48,7 @@ export const client = defineObject(
     {
         name: "client",
         plural: "clients",
-        title: t`${plural(argument("count"), { one: "Client", other: "Clients" })}`,
+        title: t`${plural(argument("count"), { one: "client", other: "clients" })}`,
         scope: [user, account],
         attachments: [key.attach({ by: "rotate" })],
         fields: {

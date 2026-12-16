@@ -10,7 +10,7 @@ export const hostname = defineObject(
     {
         name: "hostname",
         plural: "hostnames",
-        title: t`${plural(argument("count"), { one: "Hostname", other: "Hostnames" })}`,
+        title: t`${plural(argument("count"), { one: "hostname", other: "hostnames" })}`,
         scope: account,
         fields: {
             /** The canonical lowercase hostname, such as notes.example.com. */

@@ -11,7 +11,7 @@ export const FACTOR_STATUSES = ["pending", "verified"] as const;
 export const factor = defineObject({
     name: "factor",
     plural: "factors",
-    title: t`${plural(argument("count"), { one: "Factor", other: "Factors" })}`,
+    title: t`${plural(argument("count"), { one: "factor", other: "factors" })}`,
     scope: user,
     fields: {
         /** The user the factor belongs to. */

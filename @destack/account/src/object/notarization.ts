@@ -8,7 +8,7 @@ export const notarization = defineObject(
     {
         name: "notarization",
         plural: "notarizations",
-        title: t`${plural(argument("count"), { one: "Notarization", other: "Notarizations" })}`,
+        title: t`${plural(argument("count"), { one: "notarization", other: "notarizations" })}`,
         scope: "universe",
         fields: {
             /** The notarized release. */
