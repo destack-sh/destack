@@ -6,13 +6,14 @@ import { testSimulation } from "@destack/test/world";
 const START = Date.UTC(2026, 9, 24);
 
 test("move through session history", async () => {
-    // store a value, remove another, and navigate, replace and traverse while listening
+    // store a value in each area, remove one, and navigate, replace and traverse while listening
     const simulation = testSimulation({ seed: 1, start: START });
     const browsers = new BrowserSimulation(simulation, { url: "https://notes.test/" });
     const { storage, navigation } = browsers.environment("tab");
-    storage.setItem("theme", "dark");
-    storage.setItem("draft", "words");
-    storage.removeItem("draft");
+    storage.local.setItem("theme", "dark");
+    storage.session.setItem("draft", "words");
+    storage.session.setItem("scroll", "120");
+    storage.session.removeItem("draft");
     const moves: string[] = [];
     using _subscription = navigation.on(({ entry }) => moves.push(entry.url));
     navigation.navigate("/inbox");
@@ -25,12 +26,14 @@ test("move through session history", async () => {
     navigation.assign("/blog/");
 
     expect({
-        stored: [storage.getItem("theme"), storage.getItem("draft"), storage.getItem("missing")],
+        local: [storage.local.getItem("theme"), storage.local.getItem("scroll")],
+        session: [storage.session.getItem("scroll"), storage.session.getItem("draft")],
         current: navigation.currentEntry,
         moves,
         loads: navigation.loads,
     }).toEqual({
-        stored: ["dark", null, null],
+        local: ["dark", null],
+        session: ["120", null],
         current: { url: "https://notes.test/blog/", key: "4", index: 3, state: undefined },
         moves: [
             "https://notes.test/inbox",

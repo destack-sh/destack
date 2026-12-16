@@ -9,7 +9,7 @@ import type { Display } from "./display/display.ts";
 import { MemoryNavigation } from "./navigation/navigation.ts";
 import type { Broadcast, BroadcastPort } from "./broadcast/broadcast.ts";
 import type { HeldLock, LockMode, LockOptions, LockManager } from "./lock/lock.ts";
-import type { Storage } from "./storage/storage.ts";
+import { MemoryStorageArea, type Storage } from "./storage/storage.ts";
 import type { Environment } from "../environment/environment.ts";
 import type { SimulatedClock } from "../clock/simulated.ts";
 import type { SimulatedScheduler } from "../scheduler/simulated.ts";
@@ -24,8 +24,10 @@ const FRAMES_PER_SECOND = 60;
 
 /** A node's storage, kept in memory. */
 export class SimulatedStorage implements Storage {
-    /** The stored values by key. */
-    readonly #values = new Map<string, string>();
+    /** The origin's area. */
+    readonly local = new MemoryStorageArea();
+    /** The browser tab's own area. */
+    readonly session = new MemoryStorageArea();
     /** The state of the persistent-storage permission, which a prompt leaves to the person. */
     readonly #permission: PermissionState;
     /** The person's answer to the persistence prompt, which a prompted request waits for. */
@@ -36,21 +38,6 @@ export class SimulatedStorage implements Storage {
     /** Make a node's storage under a persistent-storage permission. */
     constructor(permission: PermissionState = "granted") {
         this.#permission = permission;
-    }
-
-    /** Read a key's value, null without one. */
-    getItem(key: string): string | null {
-        return this.#values.get(key) ?? null;
-    }
-
-    /** Write a key's value. */
-    setItem(key: string, value: string): void {
-        this.#values.set(key, value);
-    }
-
-    /** Remove a key and its value. */
-    removeItem(key: string): void {
-        this.#values.delete(key);
     }
 
     /** Persist the storage, at once or once the person answers the browser's prompt. */
