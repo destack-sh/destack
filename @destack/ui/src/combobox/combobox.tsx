@@ -484,136 +484,20 @@ function ComboboxTrigger(properties: { readonly disabled: boolean }): JSX.Elemen
     );
 }
 
-/** A render function for one data-driven combobox item. */
-type ComboboxItemRenderer<Item> = (item: Item, index: Accessor<number>) => JSX.Element;
-
-/** The properties of a combobox's list content, supporting static children or data-driven items. */
-export type ComboboxContentProperties<Item = never> = ComboboxElementProperties<
-    Omit<JSX.HTMLAttributes<HTMLDivElement>, "ref" | "onKeyDown" | "onFocusOut" | "children">
-> &
-    (
-        | {
-              /** The static option elements. */
-              readonly children?: JSX.Element;
-              readonly items?: undefined;
-              readonly itemValue?: undefined;
-              readonly itemText?: undefined;
-              readonly itemKeywords?: undefined;
-              readonly limit?: undefined;
-          }
-        | {
-              /** Plain items to filter before mounting, kept unmounted while closed. */
-              readonly items: readonly Item[];
-              /** Read the value an item stands for. */
-              readonly itemValue: (item: Item) => string;
-              /** Read the text an item shows and matches, its value by default. */
-              readonly itemText?: ((item: Item) => string) | undefined;
-              /** Read further words a search matches for an item. */
-              readonly itemKeywords?: ((item: Item) => readonly string[]) | undefined;
-              /** Maximum number of matching items to mount at once, all matches by default. */
-              readonly limit?: number | undefined;
-              /** Render a matching item, optionally beside parts such as `ComboboxEmpty`. */
-              readonly children:
-                  | ComboboxItemRenderer<Item>
-                  | readonly (JSX.Element | ComboboxItemRenderer<Item>)[];
-          }
-    );
+/** The properties of a combobox's list content. */
+export type ComboboxContentProperties = ComboboxElementProperties<
+    Omit<JSX.HTMLAttributes<HTMLDivElement>, "ref" | "onKeyDown" | "onFocusOut">
+>;
 
 /** Render the list box of options below the input. */
-export function ComboboxContent<Item = never>(
-    properties: ComboboxContentProperties<Item>,
-): JSX.Element {
+export function ComboboxContent(properties: ComboboxContentProperties): JSX.Element {
     // show and hide the list as the combobox opens and closes
     const combobox = useCombobox();
     const { scheduler } = useEnvironment();
     createEffect(combobox.isOpen, (isOpen) => untrack(() => combobox.sync(isOpen)));
 
-    // register a plain-array lookup when data-driven items are provided so labels work while closed
-    const hasItems = untrack(() => properties.items !== undefined);
-    if (hasItems) {
-        combobox.registerSource({
-            labelOf: (target) => {
-                // locate the matching item by value and format its label
-                const items = properties.items;
-                const getValue = properties.itemValue;
-                if (items === undefined || getValue === undefined) {
-                    return undefined;
-                }
-                const found = items.find((item) => getValue(item) === target);
-                if (found === undefined) {
-                    return undefined;
-                }
-
-                return properties.itemText === undefined
-                    ? getValue(found)
-                    : properties.itemText(found);
-            },
-            hasLowered: (lowered) => {
-                // check whether any plain item matches ignoring case
-                const items = properties.items;
-                const getValue = properties.itemValue;
-                if (items === undefined || getValue === undefined) {
-                    return false;
-                }
-
-                return items.some((item) => getValue(item).toLowerCase() === lowered);
-            },
-        });
-    }
-
-    // filter plain items in one memo only while the combobox is open
-    const shown = createMemo<readonly Item[]>(() => {
-        // return no items while closed or when no data-driven items are provided
-        const items = properties.items;
-        if (items === undefined || !combobox.isOpen()) {
-            return [];
-        }
-        const getValue = properties.itemValue;
-        let matched: readonly Item[];
-        if (getValue !== undefined && combobox.autocomplete.isFiltering()) {
-            const getLabel = properties.itemText;
-            const getKeywords = properties.itemKeywords;
-            matched = items.filter((item) => {
-                // extract plain value, label and keywords without per-item signals
-                const value = getValue(item);
-                const label = getLabel === undefined ? value : getLabel(item);
-                const words = getKeywords === undefined ? [label] : [label, ...getKeywords(item)];
-
-                return combobox.autocomplete.matches(
-                    () => value,
-                    () => words,
-                );
-            });
-        } else {
-            matched = items;
-        }
-
-        // cap mounted items when a limit is requested
-        const limit = properties.limit;
-
-        return limit !== undefined && matched.length > limit ? matched.slice(0, limit) : matched;
-    });
-
-    // omit data-driven props before forwarding attributes to ListBox
-    const rest = omit(
-        properties,
-        "items",
-        "itemValue",
-        "itemText",
-        "itemKeywords",
-        "limit",
-        "children",
-    );
-
-    // render one child part, expanding item renderer functions over the filtered plain items
-    const renderPart = (part: JSX.Element | ComboboxItemRenderer<Item>): JSX.Element =>
-        typeof part === "function" ? (
-            <ListBoxFilteredContext value={true}>
-                <For each={shown()}>{(item, index) => part(item, index)}</For>
-            </ListBoxFilteredContext>
-        ) : (
-            part
-        );
+    // forward the attributes to the list box
+    const rest = omit(properties, "children");
 
     return (
         <Overlay>
@@ -636,17 +520,74 @@ export function ComboboxContent<Item = never>(
                     properties.xstyle,
                 ]}
             >
-                {hasItems ? (
-                    <Show when={combobox.isOpen()}>
-                        {Array.isArray(properties.children)
-                            ? properties.children.map((part) => renderPart(part))
-                            : renderPart(properties.children)}
-                    </Show>
-                ) : typeof properties.children === "function" ? null : (
-                    properties.children
-                )}
+                {properties.children}
             </ListBox>
         </Overlay>
+    );
+}
+
+/** The properties of a combobox's plain items, which mount only while they match an open list. */
+export interface ComboboxItemsProperties<Item> {
+    /** The plain items, filtered before they mount. */
+    readonly items: readonly Item[];
+    /** Read the value an item stands for. */
+    readonly itemValue: (item: Item) => string;
+    /** Read the text an item shows and matches, its value by default. */
+    readonly itemText?: ((item: Item) => string) | undefined;
+    /** Read further words a search matches for an item. */
+    readonly itemKeywords?: ((item: Item) => readonly string[]) | undefined;
+    /** The most matching items to mount at once, all matches by default. */
+    readonly limit?: number | undefined;
+    /** Render one matching item. */
+    readonly children: (item: Item, index: Accessor<number>) => JSX.Element;
+}
+
+/** Render each plain item of a combobox that matches the search, none while the list is closed. */
+export function ComboboxItems<Item>(properties: ComboboxItemsProperties<Item>): JSX.Element {
+    // write an item's label, its value by default
+    const combobox = useCombobox();
+    const labelOf = (item: Item) => properties.itemText?.(item) ?? properties.itemValue(item);
+
+    // look items up by value, so the chosen label shows while the list is closed
+    combobox.registerSource({
+        labelOf: (target) => {
+            const found = properties.items.find((item) => properties.itemValue(item) === target);
+
+            return found === undefined ? undefined : labelOf(found);
+        },
+        hasLowered: (lowered) =>
+            properties.items.some((item) => properties.itemValue(item).toLowerCase() === lowered),
+    });
+
+    // filter the items in one memo, none while the list is closed
+    const shown = createMemo<readonly Item[]>(() => {
+        // match each item's value, label and keywords without per-item signals
+        const items = properties.items;
+        if (!combobox.isOpen()) {
+            return [];
+        }
+        const matched = combobox.autocomplete.isFiltering()
+            ? items.filter((item) => {
+                  const value = properties.itemValue(item);
+                  const words = [labelOf(item), ...(properties.itemKeywords?.(item) ?? [])];
+
+                  return combobox.autocomplete.matches(
+                      () => value,
+                      () => words,
+                  );
+              })
+            : items;
+
+        // cap mounted items when a limit is requested
+        const limit = properties.limit;
+
+        return limit !== undefined && matched.length > limit ? matched.slice(0, limit) : matched;
+    });
+
+    return (
+        <ListBoxFilteredContext value={true}>
+            <For each={shown()}>{properties.children}</For>
+        </ListBoxFilteredContext>
     );
 }
 

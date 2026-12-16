@@ -9,6 +9,7 @@ import {
     ComboboxContent,
     ComboboxInput,
     ComboboxItem,
+    ComboboxItems,
     ComboboxItemIndicator,
 } from "./index.ts";
 
@@ -182,16 +183,18 @@ test("filter data-driven items without mounting them while closed", () => {
     const { container } = render(() => (
         <Combobox defaultValue="zone-300" onValueChange={(value) => void chosen.push(value)}>
             <ComboboxInput aria-label="Time zone" />
-            <ComboboxContent
-                items={zones}
-                itemValue={(zone) => zone.id}
-                itemText={(zone) => zone.label}
-            >
-                {(zone) => (
-                    <ComboboxItem value={zone.id} textValue={zone.label}>
-                        {zone.label}
-                    </ComboboxItem>
-                )}
+            <ComboboxContent>
+                <ComboboxItems
+                    items={zones}
+                    itemValue={(zone) => zone.id}
+                    itemText={(zone) => zone.label}
+                >
+                    {(zone) => (
+                        <ComboboxItem value={zone.id} textValue={zone.label}>
+                            {zone.label}
+                        </ComboboxItem>
+                    )}
+                </ComboboxItems>
             </ComboboxContent>
         </Combobox>
     ));
