@@ -1,5 +1,6 @@
 import { expect, onTestFinished, testOn, vi } from "@destack/test";
 import init from "@sqlite.org/sqlite-wasm";
+import { SpanPath } from "@destack/environment";
 import { asc, eq, sql, TABLE } from "../index.ts";
 import { DatabaseConnection } from "../database/connection.ts";
 import { WasmClient } from "./client.ts";
@@ -206,4 +207,48 @@ onSqlite("throw a failed step without a console warning", async () => {
         resultCode: 1555,
     });
     expect(warn.mock.calls).toEqual([]);
+});
+
+onSqlite("open a file-backed browser database with coalesced WAL storage", async () => {
+    // open a file-backed WASM SQLite database and migrate its tables
+    const world = testSimulation().environment("test");
+    const client = await WasmClient.file("client-test-file.db", world);
+    const database = connectWasmSqlite(client, changeTables, {
+        name: "file",
+        environment: world,
+    });
+    await database.migrate(changeTables, { scope: TEST_SCOPE });
+
+    // write one row and close inside a span so coalesced WAL writes flush to storage
+    let title: string | undefined;
+    const entered = SpanPath.enter(world.telemetry.context.active(), "write");
+    await world.telemetry.context.with(entered, async () => {
+        try {
+            await database.transaction((transaction) =>
+                transaction
+                    .insert(note)
+                    .values({
+                        id: "a",
+                        title: "File",
+                        scope: "inbox",
+                        subtitle: null,
+                        views: 1n,
+                        labels: [],
+                        editedAt: 1790244000123,
+                        attachment: new Uint8Array(),
+                    })
+                    .execute(),
+            );
+            const [row] = await database.select({ title: note.title }).from(note);
+            title = row?.title;
+        } finally {
+            await database.close();
+        }
+    });
+    const totals = SpanPath.totals(entered);
+    expect({
+        title,
+        isWritten: Number(totals["destack.storage.write.count"] ?? 0) > 0,
+        isSized: Number(totals["destack.storage.write.bytes"] ?? 0) > 0,
+    }).toEqual({ title: "File", isWritten: true, isSized: true });
 });

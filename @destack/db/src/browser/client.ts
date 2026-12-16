@@ -23,6 +23,9 @@ import { TelemetryScope } from "@destack/telemetry";
 /** The most log pages before a commit checkpoints itself, 4 MB, which a reopen replays in 0.3 s. */
 const WAL_PAGES = 1000;
 
+/** Write-ahead pragmas shared by disk-backed WASM SQLite databases (OPFS and file). */
+const WAL_PRAGMAS = `PRAGMA foreign_keys = ON; PRAGMA locking_mode = EXCLUSIVE; PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA wal_autocheckpoint = ${WAL_PAGES};`;
+
 /** How long commits rest before the log moves into the file, past the gaps between keystrokes. */
 const CHECKPOINT_REST_MILLISECONDS = 250;
 
@@ -223,6 +226,17 @@ export class WasmClient extends WasmQuery implements SqliteImageClient {
         return new WasmClient(database, environment);
     }
 
+    /** Open a named file through the coalescing VFS with the same write-ahead pragmas as OPFS. */
+    static async file(name: string, environment: DatabaseEnvironment): Promise<WasmClient> {
+        // load the runtime and open the file through the coalescing VFS over unix
+        const sqlite = await WasmClient.#sqlite(environment);
+        const coalescing = new CoalescingVfs(sqlite, "unix", environment.telemetry);
+        const database = new sqlite.oo1.DB({ filename: `/${name}`, vfs: coalescing.name });
+        database.exec(WAL_PRAGMAS);
+
+        return new WasmClient(database, environment);
+    }
+
     /** Open a file of the origin's private file system, which one worker holds at a time. */
     static async opfs(name: string, environment: DatabaseEnvironment): Promise<WasmClient> {
         // load the runtime, then take the database's pool of access handles, each step in its span
@@ -241,9 +255,7 @@ export class WasmClient extends WasmQuery implements SqliteImageClient {
             const database = new sqlite.oo1.DB({ filename: `/${name}`, vfs: coalescing.name });
 
             // write ahead without shared memory, syncing at checkpoint
-            database.exec(
-                `PRAGMA foreign_keys = ON; PRAGMA locking_mode = EXCLUSIVE; PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA wal_autocheckpoint = ${WAL_PAGES};`,
-            );
+            database.exec(WAL_PRAGMAS);
 
             return new WasmClient(database, environment);
         });
