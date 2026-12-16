@@ -308,6 +308,7 @@ test("generate a view's mount", async () => {
         package: declaring,
         name,
         title: { package: declaring.id, id: name, source: name, values: {} },
+        icon: "zap",
         ...(keybinding === undefined
             ? {}
             : {
