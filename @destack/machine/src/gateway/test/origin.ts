@@ -80,7 +80,7 @@ export const note = defineObject(
     {
         name: "note",
         plural: "notes",
-        title: t`${plural(argument("count"), { one: "Note", other: "Notes" })}`,
+        title: t`${plural(argument("count"), { one: "note", other: "notes" })}`,
         scope: space,
         key: "slug",
         fields: {
@@ -177,7 +177,7 @@ export const task = defineObject(
     {
         name: "task",
         plural: "tasks",
-        title: t`${plural(argument("count"), { one: "Task", other: "Tasks" })}`,
+        title: t`${plural(argument("count"), { one: "task", other: "tasks" })}`,
         scope: space,
         fields: {
             /** The person who created the task. */
@@ -438,7 +438,7 @@ export const article = defineObject(
     {
         name: "article",
         plural: "articles",
-        title: t`${plural(argument("count"), { one: "Article", other: "Articles" })}`,
+        title: t`${plural(argument("count"), { one: "article", other: "articles" })}`,
         scope: space,
         fields: {
             /** The title. */

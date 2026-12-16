@@ -24,7 +24,7 @@ export const card = defineObject(
     {
         name: "card",
         plural: "cards",
-        title: t`${plural(argument("count"), { one: "Card", other: "Cards" })}`,
+        title: t`${plural(argument("count"), { one: "card", other: "cards" })}`,
         scope: space,
         fields: {
             /** The principal who created the card. */

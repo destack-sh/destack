@@ -18,7 +18,7 @@ export const gauge = defineObject(
     {
         name: "gauge",
         plural: "gauges",
-        title: t`${plural(argument("count"), { one: "Gauge", other: "Gauges" })}`,
+        title: t`${plural(argument("count"), { one: "gauge", other: "gauges" })}`,
         scope: space,
         fields: {},
         permissions: ["write"],
@@ -58,7 +58,7 @@ export const meter = defineObject(
     {
         name: "meter",
         plural: "meters",
-        title: t`${plural(argument("count"), { one: "Meter", other: "Meters" })}`,
+        title: t`${plural(argument("count"), { one: "meter", other: "meters" })}`,
         scope: space,
         fields: {},
         permissions: ["write"],
@@ -79,7 +79,7 @@ export const note = defineObject(
     {
         name: "note",
         plural: "notes",
-        title: t`${plural(argument("count"), { one: "Note", other: "Notes" })}`,
+        title: t`${plural(argument("count"), { one: "note", other: "notes" })}`,
         scope: space,
         fields: {
             author: field.reference(principal.user).caller(),
@@ -99,7 +99,7 @@ export const note = defineObject(
 export const sharedNote = defineObject({
     name: "shared-note",
     plural: "sharedNotes",
-    title: t`${plural(argument("count"), { one: "Shared note", other: "Shared notes" })}`,
+    title: t`${plural(argument("count"), { one: "shared note", other: "shared notes" })}`,
     scope: space,
     fields: { body: field.string() },
     access: {

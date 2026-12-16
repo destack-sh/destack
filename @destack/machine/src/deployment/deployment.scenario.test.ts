@@ -152,7 +152,7 @@ function noteType(
     const note = defineObject({
         name: "note",
         plural: "notes",
-        title: t`${plural(argument("count"), { one: "Note", other: "Notes" })}`,
+        title: t`${plural(argument("count"), { one: "note", other: "notes" })}`,
         scope: space,
         fields,
         traits: [shareable({})],
@@ -179,7 +179,7 @@ async function dependencyBuild(owner: PackageVersion, crypto: Crypto): Promise<B
     const entry = defineObject({
         name: "entry",
         plural: "entries",
-        title: t`${plural(argument("count"), { one: "Entry", other: "Entries" })}`,
+        title: t`${plural(argument("count"), { one: "entry", other: "entries" })}`,
         scope: space,
         fields: {},
     });

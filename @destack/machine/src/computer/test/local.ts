@@ -16,7 +16,7 @@ export const bookmark = defineObject(
     {
         name: "bookmark",
         plural: "bookmarks",
-        title: t`${plural(argument("count"), { one: "Bookmark", other: "Bookmarks" })}`,
+        title: t`${plural(argument("count"), { one: "bookmark", other: "bookmarks" })}`,
         scope: device,
         storage: "local",
         fields: {

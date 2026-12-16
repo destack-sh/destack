@@ -8,7 +8,7 @@ import { schema } from "@destack/schema";
 export const binder = defineObject({
     name: "binder",
     plural: "binders",
-    title: t`${plural(argument("count"), { one: "Binder", other: "Binders" })}`,
+    title: t`${plural(argument("count"), { one: "binder", other: "binders" })}`,
     scope: space,
     fields: {
         /** The person owning the binder. */
@@ -23,7 +23,7 @@ export const binder = defineObject({
 export const sheet = defineObject({
     name: "sheet",
     plural: "sheets",
-    title: t`${plural(argument("count"), { one: "Sheet", other: "Sheets" })}`,
+    title: t`${plural(argument("count"), { one: "sheet", other: "sheets" })}`,
     scope: space,
     fields: {
         /** The sheet's text. */

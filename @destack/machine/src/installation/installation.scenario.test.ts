@@ -73,7 +73,7 @@ const card = defineObject(
     {
         name: "card",
         plural: "cards",
-        title: t`${plural(argument("count"), { one: "Card", other: "Cards" })}`,
+        title: t`${plural(argument("count"), { one: "card", other: "cards" })}`,
         scope: space,
         fields: { title: field.string(schema.string().min(1)) },
         access: { permissions: ["read"] },
@@ -87,7 +87,7 @@ const pin = defineObject(
     {
         name: "pin",
         plural: "pins",
-        title: t`${plural(argument("count"), { one: "Pin", other: "Pins" })}`,
+        title: t`${plural(argument("count"), { one: "pin", other: "pins" })}`,
         scope: space,
         fields: { card: field.reference(card) },
         access: { permissions: ["read"] },

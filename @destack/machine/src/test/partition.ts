@@ -22,7 +22,7 @@ export const card = defineObject(
     {
         name: "card",
         plural: "cards",
-        title: t`${plural(argument("count"), { one: "Card", other: "Cards" })}`,
+        title: t`${plural(argument("count"), { one: "card", other: "cards" })}`,
         scope: [space, account],
         fields: { title: field.string() },
         access: {
@@ -38,7 +38,7 @@ export const memo = defineObject(
     {
         name: "memo",
         plural: "memos",
-        title: t`${plural(argument("count"), { one: "Memo", other: "Memos" })}`,
+        title: t`${plural(argument("count"), { one: "memo", other: "memos" })}`,
         scope: [space, account],
         fields: { title: field.string() },
         access: {

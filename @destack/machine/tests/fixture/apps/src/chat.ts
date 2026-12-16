@@ -13,7 +13,7 @@ export const presence = defineObject(
     {
         name: "presence",
         plural: "presences",
-        title: t`${plural(argument("count"), { one: "Presence", other: "Presences" })}`,
+        title: t`${plural(argument("count"), { one: "presence", other: "presences" })}`,
         scope: space,
         storage: "ephemeral",
         fields: {
@@ -47,7 +47,7 @@ export const channel = defineObject(
     {
         name: "channel",
         plural: "channels",
-        title: t`${plural(argument("count"), { one: "Channel", other: "Channels" })}`,
+        title: t`${plural(argument("count"), { one: "channel", other: "channels" })}`,
         scope: space,
         fields: {
             /** The principal who created the channel. */
@@ -74,7 +74,7 @@ export const message = defineObject(
     {
         name: "message",
         plural: "messages",
-        title: t`${plural(argument("count"), { one: "Message", other: "Messages" })}`,
+        title: t`${plural(argument("count"), { one: "message", other: "messages" })}`,
         scope: space,
         fields: {
             /** The principal who posted the message. */

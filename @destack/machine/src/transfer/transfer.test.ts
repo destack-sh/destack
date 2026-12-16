@@ -46,7 +46,7 @@ const ids = {
 const space = defineObject({
     name: "space",
     plural: "spaces",
-    title: t`${plural(argument("count"), { one: "Space", other: "Spaces" })}`,
+    title: t`${plural(argument("count"), { one: "space", other: "spaces" })}`,
     scope: "universe",
     fields: {},
     container: "scope",
@@ -70,7 +70,7 @@ const key = defineObject(
     {
         name: "key",
         plural: "keys",
-        title: t`${plural(argument("count"), { one: "Key", other: "Keys" })}`,
+        title: t`${plural(argument("count"), { one: "key", other: "keys" })}`,
         scope: space,
         fields: {
             owner: field.reference(principal.user).caller(),
