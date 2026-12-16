@@ -428,7 +428,11 @@ function ActionChoices(properties: ActionChoicesProperties): JSX.Element {
 
         return (
             <ObjectPicker
-                types={actions.searchable(type.types, client)}
+                types={
+                    type.types === "any"
+                        ? client.$objects.value.filter((each) => each.isSearchableIn(client.$scope))
+                        : type.types.map((each) => client.$type(each))
+                }
                 where={where}
                 scope={() => client.$scope}
             >
