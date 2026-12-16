@@ -3,7 +3,13 @@ import { PackageError } from "@destack/package";
 import { isContractProcedure } from "@orpc/contract";
 import type { ProcedureRouter } from "../procedure/index.ts";
 import { Address, Plan, type Comparator, type Step } from "@destack/resource";
-import { type GrantDeclaration, PermissionScope, PermissionSet, WILDCARD } from "@destack/access";
+import {
+    type GrantDeclaration,
+    PermissionScope,
+    PermissionSet,
+    WILDCARD,
+    DESCRIBE,
+} from "@destack/access";
 import { Version } from "@destack/schema";
 import { PackageDescription } from "../declare/description.ts";
 import type { ObjectDeclaration } from "../declare/package.ts";
@@ -157,8 +163,18 @@ function compareAccess(approved: GrantDeclaration, approving: GrantDeclaration):
                 : later
                       .filter((each) => !asked.has(PermissionSet.key(each)))
                       .map((each) => {
-                          const permission = PermissionSet.permission(each);
-                          const { packageId, type, name } = permission;
+                          // request DESCRIBE
+                          if (each === DESCRIBE) {
+                              return {
+                                  action: "grant",
+                                  target: target(WILDCARD, DESCRIBE),
+                                  risk: "privileged",
+                                  detail: `request ${DESCRIBE} on every type${reach}`,
+                              };
+                          }
+
+                          // request one type's permission
+                          const { packageId, type, name } = PermissionSet.permission(each);
 
                           return {
                               action: "grant",
