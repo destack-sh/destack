@@ -43,6 +43,7 @@ export const panelNotebooks = defineScenario({
                                 <PanelMenuSub>
                                     <PanelMenuSubItem>
                                         <PanelMenuSubButton href="/trips/lisbon" active>
+                                            <Icon icon="map-pin" />
                                             Lisbon
                                         </PanelMenuSubButton>
                                     </PanelMenuSubItem>
@@ -55,7 +56,16 @@ export const panelNotebooks = defineScenario({
             <PanelFooter>Settings</PanelFooter>
         </>
     ),
-    then: [{ count: { role: "link", name: "Lisbon" }, is: 1 }],
+    then: [
+        { count: { role: "link", name: "Lisbon" }, is: 1 },
+        // start a child's icon under its parent's title
+        {
+            starts: {
+                css: ":is([data-slot=panel-menu-button], [data-slot=panel-menu-sub-button]) > [data-slot=icon]",
+            },
+            is: [20, 44],
+        },
+    ],
 });
 
 /** A notebook's nested section entry, set on its own. */
