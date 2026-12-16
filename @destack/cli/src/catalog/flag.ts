@@ -533,6 +533,12 @@ export class FlagSet {
                 `method '${method}' is invalid: unknown to '${Casing.kebab(type.plural)}'`,
             );
         }
+        // take a replacement's text fields as one flag of Markdown each
+        if (declared.kind === "replace") {
+            return new FlagSet(type, FlagSet.#texts(type));
+        }
+
+        // read the input's properties, refusing a method without an object input
         const input = JsonValue.object(toJsonSchema(type.input(method)));
         const properties = FlagSet.#properties([input]);
         if (properties === undefined) {
@@ -552,13 +558,7 @@ export class FlagSet {
         const subjectFields = new Set(subjects.map((flag) => flag.property));
 
         // take each text field the input has as one flag of Markdown
-        const texts = Object.entries(type.fields).flatMap(([property, field]) => {
-            const textSchema = field.textSchema;
-
-            return textSchema !== undefined && property in properties
-                ? [new TextFlag(Casing.kebab(property), property, Flag.labelOf(field), textSchema)]
-                : [];
-        });
+        const texts = FlagSet.#texts(type).filter((flag) => nth(flag.path, 0) in properties);
         const textFields = new Set(texts.map((flag) => nth(flag.path, 0)));
 
         // label each input as its action does, and take an input of one type's objects by identifier
@@ -1031,6 +1031,17 @@ export class FlagSet {
             }
 
             return parsed.data.type === "null" ? [] : [parsed.data];
+        });
+    }
+
+    /** Read a type's text fields as one flag of Markdown each. */
+    static #texts(type: ObjectType): TextFlag[] {
+        return Object.entries(type.fields).flatMap(([property, field]) => {
+            const textSchema = field.textSchema;
+
+            return textSchema === undefined
+                ? []
+                : [new TextFlag(Casing.kebab(property), property, Flag.labelOf(field), textSchema)];
         });
     }
 

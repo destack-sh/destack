@@ -9,7 +9,15 @@ import {
 } from "@destack/object";
 import { principal } from "@destack/access";
 import { ObjectTypeReference, Scope, type Subject } from "@destack/sync";
-import { type JsonObject, JsonValue, nth, present, schema, type TimeScale } from "@destack/schema";
+import {
+    type JsonObject,
+    JsonValue,
+    nth,
+    present,
+    schema,
+    type TimeScale,
+    Uuid,
+} from "@destack/schema";
 import {
     type Command,
     type CommandBody,
@@ -85,7 +93,7 @@ const YES_OPTION = {
 /** The method kinds the singular noun's commands run: getting one object and listing them. */
 const NOUN_KINDS = new Set(["get", "list"]);
 
-/** The method kinds editors call with edit operations, whose text people write through update. */
+/** The method kinds editors call with edit operations, whose text people write through replace. */
 const EDITOR_KINDS = new Set(["edit", "contains"]);
 
 /** The most identifiers completion offers for a noun, one terminal screen of candidates. */
@@ -886,6 +894,20 @@ function methodCommand(noun: DiscoveryType, method: string, id: string | undefin
             const remote = await noun.client(context);
             const written = await methodInput(noun, flags, options, remote, context);
             const input = id === undefined ? written : { ...written, id };
+
+            // replace each given text in its own call, each new text in a run of its own
+            if (noun.type.method(method).kind === "replace") {
+                for (const [field, text] of Object.entries(written)) {
+                    const run = Uuid.v7(context.environment);
+                    await remote.run(noun.type, method, { id, field, text, run });
+                    const subject = `${Casing.kebab(field)} of ${noun.name}`;
+                    await context.terminal.print(
+                        context.terminal.event("Replaced", "done", subject, id),
+                    );
+                }
+
+                return;
+            }
 
             // call the method and show its result
             const result = await remote.run(noun.type, method, input);

@@ -153,6 +153,31 @@ test("describe a choice flag by the titles that read unlike its values", () => {
     ]);
 });
 
+test("take a replacement's texts as Markdown flags", () => {
+    // write a journal's body and summary whole, one call each
+    const journal = defineObject(
+        {
+            name: "journal",
+            plural: "journals",
+            title: t`${plural(argument("count"), { one: "journal", other: "journals" })}`,
+            scope: space,
+            fields: {
+                title: field.string(),
+                body: field.text(RICH_TEXT).labeled(t`Body`),
+                summary: field.text().labeled(t`Summary`),
+            },
+            access: { permissions: { read: relation("owner"), write: relation("owner") } },
+        },
+        (method) => ({ create: method.create(), update: method.update() }),
+    );
+    const options = FlagSet.input(journal, "replace").options();
+
+    expect(Object.entries(options).map(([name, option]) => [name, option.description])).toEqual([
+        ["body", "Body: Markdown, mentions as @TASK-1, @handle or an identifier"],
+        ["summary", "Summary: Markdown, mentions as @TASK-1, @handle or an identifier"],
+    ]);
+});
+
 test("filter lists by flags", () => {
     const flags = FlagSet.rows(task);
     const filter = flags.filter("user-1", NOW, "UTC");
