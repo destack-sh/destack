@@ -1,5 +1,5 @@
 import { Condition, TABLE } from "@destack/db";
-import { type ObjectConnection } from "@destack/object/client";
+import { type Backlinks, type ObjectConnection } from "@destack/object/client";
 import {
     ObjectCalendarLayout,
     ObjectType,
@@ -791,14 +791,53 @@ function getCommand(noun: DiscoveryType, id: string): Command {
                 }
                 interrupted.require();
             }
-            // read it once through the noun's get method
+            // read it once through the noun's get method, then what links to it for a person
             else {
                 noun.requireFindable(id);
-                const row = await remote.run(noun.type, noun.method("get"), { id });
-                await context.terminal.print(await show(schema.jsonObject().parse(row)));
+                const row = schema
+                    .jsonObject()
+                    .parse(await remote.run(noun.type, noun.method("get"), { id }));
+
+                // write a program the record alone, and a person its backlinks below it too
+                if (json || !context.terminal.isTerminal) {
+                    await context.terminal.print(await show(row));
+                } else {
+                    const frame = await Frame.of(context, noun, [row], acting);
+                    const answer = await backlinksOf(
+                        noun,
+                        remote,
+                        schema.string().parse(row["id"]),
+                    );
+                    const written = frame.backlinks(answer);
+                    const record = frame.record(row, noun.type);
+                    await context.terminal.print(
+                        written === "" ? record : `${record}\n\n${written}`,
+                    );
+                }
             }
         },
     };
+}
+
+/** Read what links to or mentions an object at its home, declaring each source's type. */
+async function backlinksOf(
+    noun: DiscoveryType,
+    remote: ObjectConnection,
+    id: string,
+): Promise<Backlinks> {
+    // ask the home, which decides what the caller sees of each source
+    const scope = scopeOf(remote);
+    const encoded = await remote.backlinksStore(scope, noun.type.reference(scope, id));
+
+    // read each source with its type, as the store describes it
+    const backlinks = await Promise.all(
+        encoded.backlinks.map(async ({ source, via }) => ({
+            source: { type: await noun.entry.type(source.reference), ...source },
+            via,
+        })),
+    );
+
+    return { ...encoded, backlinks };
 }
 
 /** Build the command that calls one method, on an object or on the collection. */
