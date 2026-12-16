@@ -8894,7 +8894,7 @@
         "8bp7pal78em": {
             "source": "Change icon",
             "context": "action",
-            "locations": ["src/glyph-picker/glyph-picker.tsx", "src/text/quote.tsx"],
+            "locations": ["src/glyph-picker/glyph-picker.tsx"],
             "translation": "Cambiar icono"
         },
         "8ep4u833z0yy": {

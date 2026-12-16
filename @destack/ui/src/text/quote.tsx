@@ -1,12 +1,17 @@
 import { TextValue } from "@destack/object";
-import { t } from "@destack/locale";
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
 import { swatches } from "@destack/theme/swatch";
 import { color, radius, space } from "@destack/theme/tokens.stylex";
-import { type JSX, Show, useContext, useLocale } from "@destack/view";
-import { EmojiPicker, EmojiPickerContent, EmojiPickerSearch } from "../emoji-picker/index.ts";
-import { Popover, PopoverContent, PopoverTrigger } from "../popover/index.ts";
+import { type JSX, Show, useContext } from "@destack/view";
+import { Glyph } from "../glyph/index.ts";
+import {
+    GlyphPicker,
+    GlyphPickerContent,
+    GlyphPickerTabs,
+    GlyphPickerTrigger,
+} from "../glyph-picker/index.ts";
+import { Popover } from "../popover/index.ts";
 import { type TextBlockProperties, TextContext } from "./context.ts";
 import { TextFlow, TextLine, textStyles } from "./flow.tsx";
 
@@ -24,7 +29,7 @@ const styles = style.create({
         flexShrink: 0,
         userSelect: "none",
     },
-    // the icon button that opens the emoji picker
+    // the icon button that opens the icon picker
     calloutButton: {
         padding: 0,
         border: "none",
@@ -58,7 +63,6 @@ export function TextQuoteBlock(properties: TextBlockProperties): JSX.Element {
 export function TextCalloutBlock(properties: TextBlockProperties): JSX.Element {
     // read the icon and color
     const { onValueChange } = useContext(TextContext);
-    const locale = useLocale();
     const callout = () => TextValue.callout.parse(properties.block.value);
     const tint = () => {
         const hue = callout().color;
@@ -68,41 +72,42 @@ export function TextCalloutBlock(properties: TextBlockProperties): JSX.Element {
 
     return (
         <div data-framed="" {...style.attrs(styles.callout, tint())}>
-            {/* Icon picker, if the owner handles changes */}
-            <Show when={callout().icon}>
-                {(icon) => (
+            {/* Icon picker if the owner handles changes, else the icon */}
+            <Show
+                when={onValueChange()}
+                fallback={
+                    <Show when={callout().icon}>
+                        {(icon) => (
+                            <span
+                                data-decoration=""
+                                contenteditable="false"
+                                {...style.attrs(styles.calloutIcon)}
+                            >
+                                <Glyph glyph={icon()} />
+                            </span>
+                        )}
+                    </Show>
+                }
+            >
+                {(handler) => (
                     <span
                         data-decoration=""
                         contenteditable="false"
                         {...style.attrs(styles.calloutIcon)}
                     >
-                        <Show when={onValueChange()} fallback={icon()}>
-                            {(handler) => (
-                                <Popover>
-                                    <PopoverTrigger
-                                        aria-label={locale().render(
-                                            t.context("action")`Change icon`,
-                                        )}
-                                        xstyle={styles.calloutButton}
-                                    >
-                                        {icon()}
-                                    </PopoverTrigger>
-                                    <PopoverContent align="start">
-                                        <EmojiPicker
-                                            onEmojiSelect={(entry) =>
-                                                handler()(properties.block, {
-                                                    ...callout(),
-                                                    icon: entry.emoji,
-                                                })
-                                            }
-                                        >
-                                            <EmojiPickerSearch />
-                                            <EmojiPickerContent />
-                                        </EmojiPicker>
-                                    </PopoverContent>
-                                </Popover>
-                            )}
-                        </Show>
+                        <GlyphPicker
+                            glyph={callout().icon ?? undefined}
+                            onGlyphChange={(icon) =>
+                                handler()(properties.block, { ...callout(), icon: icon ?? null })
+                            }
+                        >
+                            <Popover>
+                                <GlyphPickerTrigger xstyle={styles.calloutButton} />
+                                <GlyphPickerContent>
+                                    <GlyphPickerTabs />
+                                </GlyphPickerContent>
+                            </Popover>
+                        </GlyphPicker>
                     </span>
                 )}
             </Show>

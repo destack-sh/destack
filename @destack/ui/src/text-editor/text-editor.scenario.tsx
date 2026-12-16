@@ -110,7 +110,7 @@ const DOCUMENT: readonly (readonly TextSpan[])[] = [
         { text: "the brief", marks: { link: { href: "https://destack.sh/brief" } } },
         { text: "." },
     ]),
-    line("callout", { icon: "💡", color: "blue" }, 0, [
+    line("callout", { icon: { icon: "lightbulb" }, color: "blue" }, 0, [
         { text: "Teams get a week of support before the launch." },
     ]),
     line("embed", { object: BRIEF, view: null }, 0, []),

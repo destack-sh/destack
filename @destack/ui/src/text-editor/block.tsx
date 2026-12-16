@@ -1,5 +1,6 @@
 import { type Message, t } from "@destack/locale";
 import type { ChosenIcon, TextBlockNode, TextSpan } from "@destack/object";
+import { CALLOUTS } from "@destack/object/markdown";
 
 /** The column identifiers of a new table. */
 const COLUMNS = ["a", "b", "c"] as const;
@@ -149,7 +150,7 @@ function blocksOf(): readonly TextEditorBlock[] {
             title: t.context("option")`Callout`,
             keywords: ["note", "tip", "warning", "info"],
             icon: { icon: "lightbulb" },
-            spans: [nodeOf("callout", { icon: "💡", color: "gray" })],
+            spans: [nodeOf("callout", { ...CALLOUTS.NOTE })],
         },
         {
             id: "code",
