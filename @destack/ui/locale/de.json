@@ -1582,6 +1582,11 @@
             "locations": ["src/value-field/design.scenario.tsx"],
             "translation": "Schatten"
         },
+        "1lax5371um448": {
+            "source": "End the last group where the bar's content ends.",
+            "locations": ["src/status-bar/status-bar.browser.scenario.tsx"],
+            "translation": "Die letzte Gruppe dort enden lassen, wo der Inhalt der Leiste endet."
+        },
         "1le46y4rslt8q": {
             "source": "Search, drill into a page and back, open an entry's actions and close them, then run an entry.",
             "locations": ["src/palette/palette.scenario.tsx"],
