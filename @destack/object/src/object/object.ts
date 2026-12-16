@@ -318,6 +318,9 @@ interface ObjectCache<Self extends ObjectType = ObjectType> {
     withinFields?: ReadonlyMap<string, string>;
 }
 
+/** A type's count-1 title, capitalized when it stands alone. */
+const TITLE = t`${argument("title")}`;
+
 /** How far back each window of finished objects goes, a month as 30 days. */
 const COMPLETED_WINDOWS: Readonly<Record<Exclude<ObjectCompleted, "all">, Duration | undefined>> = {
     day: { days: 1 },
@@ -2442,7 +2445,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
 
     /** The title of one object of the type, as inputs of its objects read. */
     get title(): Message {
-        return { ...this.declared.title, values: { count: 1 } };
+        return { ...TITLE, values: { title: { ...this.declared.title, values: { count: 1 } } } };
     }
 
     /** Whether an identifier identifies one of the type's objects. */
