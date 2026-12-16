@@ -895,21 +895,24 @@ export class AccessSchema {
             return relation.subjects;
         }
 
-        // add each mapped type deciding the permission, which a row of an open relation may name
+        // keep only contributed subjects and mapped types deciding the permission on an open relation
+        const contributed = relation.subjects.filter((subject) =>
+            this.declares({ ...subject, name: permission }),
+        );
         const mapped = [...this.tableMappings.values()]
             .map((mapping) => mapping.policy.definition)
             .filter((definition) => Object.hasOwn(definition.permissions, permission))
             .map((definition) => ({ packageId: definition.packageId, type: definition.name }))
             .filter(
                 (target) =>
-                    !relation.subjects.some(
+                    !contributed.some(
                         (subject) =>
                             subject.packageId === target.packageId && subject.type === target.type,
                     ),
             );
 
-        // keep the subjects first, then the mapped types
-        const targets = [...relation.subjects, ...mapped];
+        // keep the contributed subjects first, then the mapped types
+        const targets = [...contributed, ...mapped];
         this.#targets.set(key, targets);
 
         return targets;
@@ -1542,6 +1545,18 @@ export class AccessSchema {
                     type: subject.type,
                     name: expression.permission,
                 });
+            }
+
+            // skip contributed subjects on an open relation that do not declare this permission
+            if (
+                relation.open === true &&
+                !this.declares({
+                    packageId: subject.packageId,
+                    type: subject.type,
+                    name: expression.permission,
+                })
+            ) {
+                continue;
             }
 
             // resolve the referenced permission on the related type
