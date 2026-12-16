@@ -392,9 +392,23 @@ export class DatabaseConnection<
             this,
             "UPDATE_CONFLICT",
             async () => {
-                // run the attempt from the log's current position and commit it
+                // run the attempt from the log's current position
                 const transaction = await Transaction.open(this);
-                const value = await attempt(transaction);
+                const value = await attempt(transaction).catch(async (error: unknown) => {
+                    // rethrow an aborted attempt's failure
+                    if (signal?.aborted === true) {
+                        throw error;
+                    }
+
+                    // refuse a failure on stale reads as UPDATE_CONFLICT, else rethrow it
+                    const checked = await transaction.requireCurrent().then(
+                        () => undefined,
+                        (failure: unknown) => failure,
+                    );
+                    throw DatabaseError.is(checked, "UPDATE_CONFLICT") ? checked : error;
+                });
+
+                // commit it
                 await transaction.commit();
 
                 return value;
