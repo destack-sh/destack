@@ -8,6 +8,7 @@ import {
     type Match,
     type Row,
     type Change,
+    type LogReplay,
 } from "@destack/db";
 import { type Audience, Invalidation, type Watch } from "../audience.ts";
 
@@ -23,6 +24,8 @@ export class ConditionAudience implements Audience {
     readonly #matches = new Map<Condition, Match>();
     /** Whether rows are decided only in memory. */
     readonly #isInMemory: boolean;
+    /** The caller key the follower's own requests are recorded under, absent for none. */
+    readonly #caller: string | undefined;
     /** The columns hidden on a table's rows meeting a condition. */
     readonly #concealed: ReadonlyMap<
         Table,
@@ -36,12 +39,13 @@ export class ConditionAudience implements Audience {
             Table,
             { readonly when: Condition; readonly columns: readonly string[] }
         > = new Map(),
-        options: { readonly isInMemory?: boolean } = {},
+        options: { readonly isInMemory?: boolean; readonly caller?: string } = {},
     ) {
         // store the conditions and their key
         this.#visible = visible;
         this.#concealed = concealed;
         this.#isInMemory = options.isInMemory ?? false;
+        this.#caller = options.caller;
         this.key = JSON.stringify([
             this.#isInMemory,
             [...visible].map(([table, condition]) => [table[TABLE].sqlName, condition]),
@@ -69,6 +73,11 @@ export class ConditionAudience implements Audience {
     /** Decide which rows of a table are visible. */
     async visible(table: Table, rows: readonly Row[]): Promise<ReadonlySet<number>> {
         return new Set(rows.flatMap((row, index) => (this.isVisible(table, row) ? [index] : [])));
+    }
+
+    /** Read the follower's own request key, the request as recorded. */
+    mutation(request: Pick<LogReplay, "caller" | "request">): string | undefined {
+        return request.caller === this.#caller ? request.request : undefined;
     }
 
     /** List the columns hidden on some rows of a table. */

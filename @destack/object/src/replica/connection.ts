@@ -63,7 +63,7 @@ import type { EncodedSearchResult } from "../client/search.ts";
 import type { EncodedBacklinks, EncodedDisclosure } from "../client/disclosure.ts";
 
 /** The format of a store's connection, offered and selected as a WebSocket subprotocol. */
-export const STORE_FORMAT = new Format("@destack/object", "store", { current: 5, oldest: 5 });
+export const STORE_FORMAT = new Format("@destack/object", "store", { current: 6, oldest: 6 });
 
 /** The text frame a client probes its socket's liveness with, which the server's host answers. */
 export const CONNECTION_PING = "ping";

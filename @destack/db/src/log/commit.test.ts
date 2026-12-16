@@ -1852,13 +1852,13 @@ test("record each transaction's watermarks", async () => {
 
     // read each watermark once, and one actor
     const after = await database.log.after([first, second]);
-    const watermarks = await database.log.watermarks([first, second]);
+    const begins = await database.log.begins([first, second]);
     const actors = await database.log.actors([first, second]);
-    expect({ after, watermarks: [...watermarks], actors: [...actors.keys()] }).toEqual({
+    expect({ after, begins: [...begins], actors: [...actors.keys()] }).toEqual({
         after: [shared, other],
-        watermarks: [
-            [first, [shared]],
-            [second, [shared, other]],
+        begins: [
+            [first, { actor: { subject: "ada" }, after: [shared], request: undefined }],
+            [second, { actor: null, after: [shared, other], request: undefined }],
         ],
         actors: [first],
     });
@@ -1874,18 +1874,26 @@ test("record and replay a request's results", async () => {
         await transaction.insert(member).values({ id: "ada", scope: "s", role: "owner" }).execute();
         transaction.log.record({ caller: "ada", request: "first", results: [{ id: "ada" }] });
     });
+    const recorded = await lastTransaction(database);
     const written = (await database.log.position()).sequence;
     await database.transaction(async (transaction) => {
         transaction.log.record({ caller: "ada", request: "second", results: [] });
     });
 
-    // read each request's results
+    // read each request's results, and the first one's request on its begin entry
     expect({
         isCommitted: (await database.log.position()).sequence > written,
         first: await database.log.replay("ada", "first"),
         second: await database.log.replay("ada", "second"),
         other: await database.log.replay("bob", "first"),
-    }).toEqual({ isCommitted: true, first: [{ id: "ada" }], second: [], other: undefined });
+        begin: (await database.log.begins([recorded])).get(recorded)?.request,
+    }).toEqual({
+        isCommitted: true,
+        first: [{ id: "ada" }],
+        second: [],
+        other: undefined,
+        begin: { caller: "ada", request: "first" },
+    });
 });
 
 test("refuse a request recorded twice", async () => {

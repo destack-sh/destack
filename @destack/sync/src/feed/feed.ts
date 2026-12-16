@@ -11,7 +11,7 @@ import {
     describeLog,
     Change,
     LogPosition,
-    type Watermark,
+    type LogBegin,
 } from "@destack/db";
 import type { DatabaseConnection } from "@destack/db/database";
 import { SyncError } from "../error/error.ts";
@@ -128,8 +128,8 @@ export class Feed implements Cache {
     readonly row: Memo<Promise<Row | null>>;
     /** The shared encodings by sequence and key. */
     readonly encodings: Memo<Encoding>;
-    /** The watermarks each transaction follows, read once while the feed stores its changes. */
-    readonly #watermarks = new Map<string, Promise<readonly Watermark[]>>();
+    /** The begin entry of each transaction, read once while the feed stores its changes. */
+    readonly #begins = new Map<string, Promise<LogBegin>>();
 
     /** Serve a database's logged tables within the limits. */
     constructor(
@@ -680,32 +680,28 @@ export class Feed implements Cache {
         }
     }
 
-    /** Read the watermarks some transactions follow, each transaction's once while stored. */
-    async after(transactions: readonly string[]): Promise<Watermark[]> {
+    /** Read some transactions' begin entries in order, each once while stored. */
+    async begins(transactions: readonly string[]): Promise<LogBegin[]> {
         // read the transactions not read before in one statement, forgetting a failed read
-        const missing = [...new Set(transactions)].filter((each) => !this.#watermarks.has(each));
+        const missing = [...new Set(transactions)].filter((each) => !this.#begins.has(each));
         if (missing.length > 0) {
-            const read = this.database.log.watermarks(missing);
+            const read = this.database.log.begins(missing);
             for (const transaction of missing) {
-                this.#watermarks.set(
+                this.#begins.set(
                     transaction,
-                    read.then((watermarks) => found(watermarks, transaction)),
+                    read.then((begins) => found(begins, transaction)),
                 );
             }
             read.catch(() => {
                 for (const transaction of missing) {
-                    this.#watermarks.delete(transaction);
+                    this.#begins.delete(transaction);
                 }
             });
         }
 
-        // merge the transactions' watermarks, each once
-        const lists = await Promise.all(
-            transactions.map((transaction) => found(this.#watermarks, transaction)),
+        return await Promise.all(
+            transactions.map((transaction) => found(this.#begins, transaction)),
         );
-        const watermarks = lists.flat();
-
-        return [...new Map(watermarks.map((each) => [JSON.stringify(each), each])).values()];
     }
 
     /** Read a table's row images before their first change between two sequences, by key. */
@@ -1093,7 +1089,7 @@ export class Feed implements Cache {
             this.windows.clear();
             this.row.clear();
             this.encodings.clear();
-            this.#watermarks.clear();
+            this.#begins.clear();
             for (const evaluation of this.#evaluations.values()) {
                 evaluation.disarm();
             }
@@ -1140,12 +1136,10 @@ export class Feed implements Cache {
             this.#changes.push(...page.changes);
             this.#sequence = page.sequence;
 
-            // seed watermarks read inline with the page
-            if (page.watermarks !== undefined) {
-                for (const [transaction, watermarks] of page.watermarks) {
-                    if (!this.#watermarks.has(transaction)) {
-                        this.#watermarks.set(transaction, Promise.resolve(watermarks));
-                    }
+            // seed the begin entries read inline with the page
+            for (const [transaction, begin] of page.begins ?? []) {
+                if (!this.#begins.has(transaction)) {
+                    this.#begins.set(transaction, Promise.resolve(begin));
                 }
             }
 
@@ -1156,10 +1150,10 @@ export class Feed implements Cache {
                 const dropped = this.#changes.splice(0, this.#changes.length - this.#memory);
                 this.#start = nth(dropped, -1).sequence;
 
-                // forget the watermarks of the dropped transactions
-                for (const transaction of this.#watermarks.keys()) {
+                // forget the begin entries of the dropped transactions
+                for (const transaction of this.#begins.keys()) {
                     if (Number(transaction) <= this.#start) {
-                        this.#watermarks.delete(transaction);
+                        this.#begins.delete(transaction);
                     }
                 }
 

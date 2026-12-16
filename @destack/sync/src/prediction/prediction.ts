@@ -1049,6 +1049,20 @@ export class Prediction {
         }
     }
 
+    /** Record where a sent mutation's home executed it, as a page shows before its push answers. */
+    async locate(
+        transaction: DatabaseConnection,
+        id: string,
+        position: LogPosition,
+    ): Promise<void> {
+        // record the position and the rows, so the stack leaves the mutation out once reflected
+        const rows = await this.#rows(transaction, id);
+        await transaction
+            .update(mutation)
+            .set({ log: position.log, epoch: position.epoch, sequence: position.sequence, rows })
+            .where(eq(mutation.id, id));
+    }
+
     /** Record an executed mutation's home position, settling it once every replica reflects it. */
     async acknowledge(
         transaction: DatabaseConnection,
@@ -1056,17 +1070,7 @@ export class Prediction {
         position: LogPosition,
     ): Promise<void> {
         // record the position and the rows the prediction wrote, for a replica's later page to settle
-        const [predicted] = await transaction
-            .select({ changes: layer.changes })
-            .from(layer)
-            .where(eq(layer.key, id));
-        const rows = (predicted === undefined ? [] : this.#decode(predicted.changes)).map(
-            ({ table, before, after }) => ({
-                table: table[TABLE].sqlName,
-                key: Key.name(table, present(after ?? before, "a predicted row's image")),
-                isRemoved: after === null,
-            }),
-        );
+        const rows = await this.#rows(transaction, id);
         await transaction
             .update(mutation)
             .set({
@@ -1099,6 +1103,22 @@ export class Prediction {
         if (isReflected) {
             await this.#settle(transaction);
         }
+    }
+
+    /** Read the rows a mutation's prediction wrote, by table and key. */
+    async #rows(transaction: DatabaseConnection, id: string): Promise<MutationRow[]> {
+        const [predicted] = await transaction
+            .select({ changes: layer.changes })
+            .from(layer)
+            .where(eq(layer.key, id));
+
+        return (predicted === undefined ? [] : this.#decode(predicted.changes)).map(
+            ({ table, before, after }) => ({
+                table: table[TABLE].sqlName,
+                key: Key.name(table, present(after ?? before, "a predicted row's image")),
+                isRemoved: after === null,
+            }),
+        );
     }
 
     /** Drop the executed mutations every replica of their tables reflects, and log them. */

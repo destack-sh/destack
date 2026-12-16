@@ -22,6 +22,7 @@ import {
     START,
 } from "../test/fixture.ts";
 import { Follower } from "./test/replica.ts";
+import { ConditionAudience } from "./test/audience.ts";
 import {
     AUDIENCE,
     FILTERS,
@@ -627,6 +628,61 @@ test("read commits at once", async () => {
     expect(read.map((item) => item.row["title"])).toEqual(["Apples"]);
 });
 
+test("list a follower's own recorded requests on the pages completing them", async () => {
+    const simulation = testSimulation({ seed: 1, start: START });
+    const database = await open({ simulation });
+    const feed = new Feed(database, [note]);
+    const queries = { notes: { table: note, scopes: ["inbox"] } satisfies Query };
+    const device = new ConditionAudience(new Map(), new Map(), { caller: "device-a" });
+
+    // follow live as the device and as everyone, from a snapshot
+    const live = feed.subscribe(queries, undefined, AbortSignal.timeout(5000), {
+        audience: device,
+    });
+    const everyone = feed.subscribe(queries, undefined, AbortSignal.timeout(5000));
+    await until(live, (page) => page.complete);
+    await until(everyone, (page) => page.complete);
+    const before = await database.log.position();
+
+    // write the device's recorded note, another device's, and an unrecorded one
+    const write = async (id: string, caller?: string) =>
+        await database.transaction(async (transaction) => {
+            await transaction.insert(note).values({ ...first, id, title: id });
+            if (caller !== undefined) {
+                transaction.log.record({ caller, request: `key-${id}`, results: [] });
+            }
+        });
+    await write("a", "device-a");
+    await write("b", "device-b");
+    await write("c");
+
+    // read the live pages and a resumed follow catching up from before the writes
+    const resumed = feed.subscribe(queries, before, AbortSignal.timeout(5000), {
+        audience: device,
+    });
+    const pages = {
+        live: await completedOf(live, 3),
+        resumed: await completedOf(resumed, 3),
+        everyone: await completedOf(everyone, 3),
+    };
+    await Promise.all([
+        live.return(undefined),
+        resumed.return(undefined),
+        everyone.return(undefined),
+    ]);
+
+    // expect the device's own request only, and only on complete pages
+    expect({
+        live: listedOf(pages.live),
+        resumed: listedOf(pages.resumed),
+        everyone: listedOf(pages.everyone),
+    }).toEqual({
+        live: { mutations: ["key-a"], isOnComplete: true },
+        resumed: { mutations: ["key-a"], isOnComplete: true },
+        everyone: { mutations: [], isOnComplete: true },
+    });
+});
+
 test("decide a watch again at a beat", async () => {
     const simulation = testSimulation({ seed: 1, start: START });
     const database = await open({ simulation });
@@ -924,6 +980,24 @@ function taskOf(id: string, projectId: string, rank: number) {
 /** Read the included tasks of a project item. */
 function tasksOf(item: Item): readonly Item[] {
     return item.with["tasks"] ?? [];
+}
+
+/** Read complete runs of pages until they carry a number of changes. */
+async function completedOf(pages: AsyncGenerator<Page>, changes: number): Promise<Page[]> {
+    const read: Page[] = [];
+    while (read.flatMap((page) => page.changes).length < changes) {
+        read.push(...(await until(pages, (page) => page.complete)));
+    }
+
+    return read;
+}
+
+/** List the follower's requests some pages complete, and whether only complete pages list them. */
+function listedOf(pages: readonly Page[]) {
+    return {
+        mutations: pages.flatMap((page) => page.mutations ?? []),
+        isOnComplete: pages.every((page) => page.mutations === undefined || page.complete),
+    };
 }
 
 /** Read a subscriber's pages to its end: its failure, if any, and the changes read. */

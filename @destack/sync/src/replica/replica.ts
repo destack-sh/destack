@@ -46,6 +46,7 @@ import {
     type Resumption,
 } from "./publication.ts";
 import { Subject } from "../call/subject.ts";
+import { RequestId } from "../call/request.ts";
 import type { AggregateGroup } from "../query/aggregate.ts";
 import { Node } from "../query/node.ts";
 import type { Prediction } from "../prediction/prediction.ts";
@@ -1344,6 +1345,20 @@ export class Replica {
         return await database.state.serialize(() =>
             database.transaction(
                 async (transaction) => {
+                    // locate the follower's own mutations the page completes, their outcomes still to come
+                    const completed = new Set(page.mutations ?? []);
+                    if (options.prediction !== undefined && completed.size > 0) {
+                        for (const pending of await options.prediction.pending(transaction)) {
+                            if (completed.has(RequestId.key(pending.id))) {
+                                await options.prediction.locate(
+                                    transaction,
+                                    pending.id,
+                                    page.origin ?? page.position,
+                                );
+                            }
+                        }
+                    }
+
                     // rebase onto pages that touch a prediction
                     const rebased = await Replica.#rebased(
                         transaction,

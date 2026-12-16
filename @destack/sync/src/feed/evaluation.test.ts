@@ -1,5 +1,5 @@
 import { expect, test } from "@destack/test";
-import { eq, type Row, type Table, type Change } from "@destack/db";
+import { eq, type Row, type Table, type Change, type LogReplay } from "@destack/db";
 import { first, note, open, project, START } from "../test/fixture.ts";
 import { type Audience, Invalidation, Watch } from "./audience.ts";
 import { Evaluation } from "./evaluation.ts";
@@ -47,6 +47,11 @@ class SwitchingAudience implements Audience {
     /** Show the rows the current conditions allow. */
     visible(table: Table, rows: readonly Row[]) {
         return this.#current.visible(table, rows);
+    }
+
+    /** Read the follower's own request key under the current conditions. */
+    mutation(request: Pick<LogReplay, "caller" | "request">) {
+        return this.#current.mutation(request);
     }
 
     /** List the columns either conditions may hide. */
@@ -119,6 +124,11 @@ class TimedAudience implements Audience {
     /** Show the rows visible now. */
     visible(table: Table, rows: readonly Row[]) {
         return this.#current.visible(table, rows);
+    }
+
+    /** Read no request as the follower's own. */
+    mutation() {
+        return undefined;
     }
 
     /** List no concealed columns. */

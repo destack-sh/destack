@@ -1427,6 +1427,7 @@ export class ObjectSource {
             arrivals.push(...broadcasts);
             arrived.resolve();
         });
+        // NOTE #Incomplete: a relay pushes under its own caller, so its pages list no `mutations` for the device
         const stopOutcomes =
             origin === undefined
                 ? undefined

@@ -325,6 +325,60 @@ test("predict an executed increment no more once a replica of its table reflects
     });
 });
 
+test("settle an increment its page completes before the push answers", async () => {
+    const simulation = testSimulation({ seed: 1, start: START });
+    const client = await open({
+        simulation,
+        tables: [note, ...replicaTables, ...predictionTables],
+    });
+    let replays = 0;
+    const prediction = predicting([note], async (transaction, predicted) => {
+        replays += 1;
+        await increment(transaction, predicted);
+    });
+    const notes = new Replica({ name: "notes", scope: "inbox", tables: [note] });
+    const title = async () =>
+        (await client.select().from(note).where(eq(note.id, "a"))).map((row) => row.title);
+    await replicate(
+        notes,
+        client,
+        [page(1, [{ id: "a", title: "0" }], { reset: true })],
+        prediction,
+    );
+
+    // increment the note
+    const call = { ...noteCall("a"), method: "increment" };
+    await prediction.add(client, IDS[0], "tab-1", async (transaction) => {
+        await increment(transaction, { id: IDS[0], calls: [call] });
+
+        return { kind: "add", calls: [call], result: undefined };
+    });
+    const predicted = await title();
+    replays = 0;
+
+    // receive the page listing the increment, then the push's answer
+    const completing = { ...page(2, [{ id: "a", title: "0+" }]), mutations: [IDS[0]] };
+    await replicate(notes, client, [completing], prediction);
+    const paged = await title();
+    const located = found(await prediction.outcomes(client, [IDS[0]]), IDS[0]).kind;
+    await acknowledge(client, prediction, IDS[0], 2);
+
+    // expect one increment at every step, never predicted again, ended by the answer
+    expect({
+        predicted,
+        paged,
+        answered: await title(),
+        replays,
+        states: [located, found(await prediction.outcomes(client, [IDS[0]]), IDS[0]).kind],
+    }).toEqual({
+        predicted: ["0+"],
+        paged: ["0+"],
+        answered: ["0+"],
+        replays: 0,
+        states: ["queued", "settled"],
+    });
+});
+
 test("predict an increment until every replica including its row reflects it", async () => {
     const simulation = testSimulation({ seed: 1, start: START });
     const client = await open({

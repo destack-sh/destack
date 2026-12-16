@@ -387,11 +387,27 @@ export class Evaluation {
             const position = { ...after, sequence: isLast ? Math.max(last, read.sequence) : last };
             await this.#feed.scheduler.yield();
 
-            // read the watermarks the run follows
+            // read the watermarks the run follows, and the follower's own requests it completes
             const transactions = changes.flatMap((change) => change.transaction ?? []);
-            const written = await this.#feed.after(transactions);
-            const dependent = (page: Page): Page =>
-                written.length === 0 ? page : { ...page, after: written };
+            const begins = await this.#feed.begins(transactions);
+            const watermarks = begins.flatMap((begin) => begin.after);
+            const written = [
+                ...new Map(watermarks.map((each) => [JSON.stringify(each), each])).values(),
+            ];
+            const mutations = [
+                ...new Set(
+                    begins.flatMap((begin) =>
+                        begin.request === undefined
+                            ? []
+                            : (this.#audience.mutation(begin.request) ?? []),
+                    ),
+                ),
+            ];
+            const dependent = (page: Page): Page => ({
+                ...page,
+                ...(written.length === 0 ? {} : { after: written }),
+                ...(mutations.length === 0 ? {} : { mutations }),
+            });
 
             // read what the run's changes invalidate, from the run's start
             const previous = { ...after, sequence: from };

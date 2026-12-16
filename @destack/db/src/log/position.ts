@@ -48,6 +48,15 @@ export const LogColumn = {
         return value === null ? null : LogColumn.text(value);
     },
 
+    /** Read JSON from SQLite's text or PostgreSQL's value, null for SQL NULL or no column. */
+    nullableJson(value: unknown): unknown {
+        return value === null || value === undefined
+            ? null
+            : typeof value === "string"
+              ? JSON.parse(value)
+              : value;
+    },
+
     /** Read a JSON array: SQLite's text, which it parses, or PostgreSQL's parsed value. */
     array(value: unknown, dialect: Dialect): readonly unknown[] {
         const parsed = parseJson(value, dialect);
@@ -148,6 +157,36 @@ export interface LogReplay {
     /** The results in call order. */
     readonly results: readonly JsonValue[];
 }
+
+/** A logged transaction's begin entry: its writer, the watermarks it follows, and its request. */
+export interface LogBegin {
+    /** The writer the transaction was attributed to, null for an unattributed one. */
+    readonly actor: JsonValue | null;
+    /** The watermarks the transaction follows, none for an unattributed one. */
+    readonly after: readonly Watermark[];
+    /** The request whose results the transaction recorded, absent for none. */
+    readonly request: Pick<LogReplay, "caller" | "request"> | undefined;
+}
+
+/** Read the begin entries of the log. */
+export const LogBegin = {
+    /** Read a begin entry's columns, nothing for absent ones. */
+    read(row: Readonly<Record<string, unknown>>): LogBegin {
+        // read the JSON columns
+        const { caller, request } = row;
+        const actor = LogColumn.nullableJson(row["actor"]);
+        const after = LogColumn.nullableJson(row["after"]);
+
+        return {
+            actor: actor === null ? null : schema.json().parse(actor),
+            after: after === null ? [] : schema.array(Watermark).parse(after),
+            request:
+                typeof caller === "string" && typeof request === "string"
+                    ? { caller, request }
+                    : undefined,
+        };
+    },
+};
 
 /** The log's head as selection fields: log, epoch, latest sequence and log start. */
 export function headFields(dialect: Dialect): {

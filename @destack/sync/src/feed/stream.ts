@@ -464,17 +464,22 @@ export class Stream {
         pending: Page,
         signal: AbortSignal,
     ): AsyncGenerator<Page, number> {
-        // replay the changes except the last page
+        // replay the changes except the last page, moving the follower's requests to the completing page
         const target = (await this.#feed.database.log.position()).sequence;
         let sequence = position.sequence;
         let last = pending;
+        const mutations = new Set<string>();
         while (sequence < target && !signal.aborted) {
             const pages = await this.#evaluation.advance({ ...position, sequence }, false, signal);
             let next = await pages.next();
             while (next.done !== true) {
                 // send the pending page unless empty
-                if (last.reset || last.changes.length > 0 || (last.results?.length ?? 0) > 0) {
-                    yield last;
+                const { mutations: completed = [], ...page } = last;
+                for (const mutation of completed) {
+                    mutations.add(mutation);
+                }
+                if (page.reset || page.changes.length > 0 || (page.results?.length ?? 0) > 0) {
+                    yield page;
                 }
                 last = next.value;
                 next = await pages.next();
@@ -490,9 +495,17 @@ export class Stream {
             return sequence;
         }
 
-        // complete the last page at the target
+        // complete the last page at the target, with every request the run completed
         const final = Math.max(sequence, target);
-        yield { ...last, complete: true, position: { ...position, sequence: final } };
+        for (const mutation of last.mutations ?? []) {
+            mutations.add(mutation);
+        }
+        yield {
+            ...last,
+            complete: true,
+            position: { ...position, sequence: final },
+            ...(mutations.size === 0 ? {} : { mutations: [...mutations] }),
+        };
 
         return final;
     }

@@ -19,6 +19,7 @@ import {
     LogColumn,
     selectHead,
     type LogPosition,
+    LogBegin,
     type LogReplay,
     Watermark,
 } from "./position.ts";
@@ -567,7 +568,7 @@ export class Log {
             changes,
             sequence,
             isLast: changes.length < limit,
-            watermarks: watermarksOf(entries),
+            begins: beginsOf(entries),
         };
     }
 
@@ -652,63 +653,50 @@ export class Log {
 
     /** Read the watermarks some transactions follow, each once. */
     async after(transactions: readonly string[]): Promise<Watermark[]> {
-        const watermarks = [...(await this.watermarks(transactions)).values()].flat();
+        const watermarks = [...(await this.begins(transactions)).values()].flatMap(
+            (begin) => begin.after,
+        );
 
         return [...new Map(watermarks.map((each) => [JSON.stringify(each), each])).values()];
     }
 
-    /** Read the watermarks each of some transactions follows, none for an unattributed one. */
-    async watermarks(transactions: readonly string[]): Promise<Map<string, Watermark[]>> {
-        // start every transaction with none
-        const watermarks = new Map<string, Watermark[]>(
-            transactions.map((transaction) => [transaction, []]),
-        );
-
-        // parse each attributed commit's watermarks from its begin entry
-        for (const row of await this.#begins(transactions)) {
-            const after = row["after"];
-            if (after !== null) {
-                const value: unknown = typeof after === "string" ? JSON.parse(after) : after;
-                const transaction = schema.string().parse(row["transaction"]);
-                watermarks.set(transaction, schema.array(Watermark).parse(value));
-            }
-        }
-
-        return watermarks;
-    }
-
     /** Read the actors of some logged transactions, by transaction, absent for one without. */
     async actors(transactions: readonly string[]): Promise<Map<string, JsonValue>> {
-        // read the begin entries with an actor
-        const rows = (await this.#begins(transactions)).filter((row) => row["actor"] !== null);
+        const begins = await this.begins(transactions);
 
         return new Map(
-            rows.map((row): [string, JsonValue] => {
-                // read SQLite's text and PostgreSQL's JSON alike
-                const actor = row["actor"];
-                const value: unknown = typeof actor === "string" ? JSON.parse(actor) : actor;
-
-                return [schema.string().parse(row["transaction"]), schema.json().parse(value)];
-            }),
+            [...begins].flatMap(([transaction, begin]): [string, JsonValue][] =>
+                begin.actor === null ? [] : [[transaction, begin.actor]],
+            ),
         );
     }
 
-    /** Read the begin entries of some transactions by id. */
-    async #begins(transactions: readonly string[]): Promise<Record<string, unknown>[]> {
+    /** Read the begin entries of some transactions by id, one each. */
+    async begins(transactions: readonly string[]): Promise<Map<string, LogBegin>> {
         // read nothing for no transactions
         const unique = [...new Set(transactions)];
         if (unique.length === 0) {
-            return [];
+            return new Map();
         }
 
         // look each one up on the log's key
-        return await this.database.all(sql`
-            SELECT "transaction", actor, after FROM ${sql.relation(LOG)}
+        const rows = await this.database.all(sql`
+            SELECT "transaction", actor, after, caller, request FROM ${sql.relation(LOG)}
             WHERE kind = 'begin' AND sequence IN (${sql.join(
                 unique.map((id) => sql`${Number(id)}`),
                 sql.raw(", "),
             )})
         `);
+
+        // start every transaction with nothing, then read each begin entry
+        const begins = new Map<string, LogBegin>(
+            unique.map((transaction) => [transaction, LogBegin.read({})]),
+        );
+        for (const row of rows) {
+            begins.set(schema.string().parse(row["transaction"]), LogBegin.read(row));
+        }
+
+        return begins;
     }
 
     /** Read the open transaction's own changes after a log id, in write order. */
@@ -912,7 +900,7 @@ export class Log {
             changes,
             sequence: page.sequence,
             isLast: page.isLast,
-            watermarks: watermarksOf(page.entries),
+            begins: beginsOf(page.entries),
         };
     }
 
@@ -1658,15 +1646,13 @@ function entryRead(shape: EntryShape): Statement {
                 ${shape.part === "rest" ? sql`` : sql`LIMIT ${value("limit")}`}
             )
             SELECT bounds.logged, bounds."logStart", bounds.compacted, entries.*,
-                (
-                    SELECT begin.after FROM ${log} AS begin
-                    WHERE begin.sequence = ${dialectSQL({
-                        sqlite: sql`CAST(entries."transaction" AS INTEGER)`,
-                        postgresql: sql`CAST(entries."transaction" AS BIGINT)`,
-                    })} AND begin.kind = 'begin'
-                ) AS after
+                begin.actor, begin.after, begin.caller, begin.request
             FROM bounds
             LEFT JOIN entries ON 1 = 1
+            LEFT JOIN ${log} AS begin ON begin.sequence = ${dialectSQL({
+                sqlite: sql`CAST(entries."transaction" AS INTEGER)`,
+                postgresql: sql`CAST(entries."transaction" AS BIGINT)`,
+            })} AND begin.kind = 'begin'
             ORDER BY entries.sequence
         `,
     );
@@ -1810,51 +1796,39 @@ function presentEntries(
     rows: readonly Record<string, unknown>[],
     dialect: Dialect,
 ): SequencedEntry[] {
-    // parse each transaction's watermarks once across its entries in the page
-    const parsed = new Map<string, readonly Watermark[]>();
+    // read each transaction's begin entry once across its entries in the page
+    const parsed = new Map<string, LogBegin>();
 
     return rows
         .filter((row) => row["sequence"] !== null)
         .map((row) => {
-            // decode the entry and attach its transaction's watermarks
+            // decode the entry and attach its transaction's begin entry
             const entry = LogEntry.read(row, dialect);
             const { transaction } = entry;
-            let after: readonly Watermark[] = [];
-            if (transaction !== null) {
-                const known = parsed.get(transaction);
-                // reuse the transaction's watermarks once parsed
-                if (known !== undefined) {
-                    after = known;
-                }
-                // parse the begin row's watermark array once per transaction
-                else {
-                    const raw = row["after"];
-                    if (raw !== null && raw !== undefined) {
-                        const value: unknown = typeof raw === "string" ? JSON.parse(raw) : raw;
-                        after = schema.array(Watermark).parse(value);
-                    }
-                    parsed.set(transaction, after);
-                }
+            const begin =
+                transaction === null ? undefined : (parsed.get(transaction) ?? LogBegin.read(row));
+            if (transaction !== null && begin !== undefined) {
+                parsed.set(transaction, begin);
             }
 
             return {
                 ...entry,
                 sequence: LogColumn.integer(row["sequence"]),
-                after,
+                ...(begin === undefined ? {} : { begin }),
             };
         });
 }
 
-/** Collect each transaction's watermarks from a page's entries. */
-function watermarksOf(entries: readonly SequencedEntry[]): Map<string, readonly Watermark[]> {
-    const watermarks = new Map<string, readonly Watermark[]>();
+/** Collect each transaction's begin entry from a page's entries. */
+function beginsOf(entries: readonly SequencedEntry[]): Map<string, LogBegin> {
+    const begins = new Map<string, LogBegin>();
     for (const entry of entries) {
-        if (entry.transaction !== null && !watermarks.has(entry.transaction)) {
-            watermarks.set(entry.transaction, entry.after ?? []);
+        if (entry.transaction !== null && entry.begin !== undefined) {
+            begins.set(entry.transaction, entry.begin);
         }
     }
 
-    return watermarks;
+    return begins;
 }
 
 /** Find the table an entry changed, failing for a table the selection does not read. */

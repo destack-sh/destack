@@ -10,6 +10,7 @@ import {
     type Row,
     Change,
     type LogPosition,
+    type LogReplay,
 } from "@destack/db";
 import type { Snapshot } from "@destack/db/database";
 import type { Query } from "../query/query.ts";
@@ -24,6 +25,7 @@ export const EVERYONE: Audience = {
     visible: async (_table, rows) => new Set(rows.keys()),
     concealable: () => [],
     conceals: async (_table, rows) => rows.map(() => []),
+    mutation: () => undefined,
     invalidates: async () => Invalidation.none,
     until: async () => undefined,
     refresh: async () => {},
@@ -70,6 +72,8 @@ export interface Audience {
     readonly readable: (table: Table, where?: Condition) => Promise<SQL>;
     /** The name of what the audience decides by, alike for audiences deciding alike. */
     readonly key: string;
+    /** Read the follower's own request key a transaction recorded, absent for another caller's. */
+    readonly mutation: (request: Pick<LogReplay, "caller" | "request">) => string | undefined;
     /** Decide which rows the subscriber may have by index, under a query's permission too. */
     readonly visible: (
         table: Table,
