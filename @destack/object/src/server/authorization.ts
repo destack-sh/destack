@@ -31,7 +31,7 @@ import type { MethodKind } from "../method/kind.ts";
 import { SCOPE_LIST, SCOPE_READ, ObjectType } from "../object/object.ts";
 import { ObjectPolicy } from "../object/access.ts";
 import { Presentation } from "../trait/presentable.ts";
-import type { Disclosure } from "../client/search.ts";
+import type { Disclosure } from "../client/disclosure.ts";
 
 /** What a caller may see of a row: the whole row, or its presentation alone. */
 type RowDisclosure = Pick<Disclosure, "access" | "row">;

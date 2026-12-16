@@ -8,7 +8,8 @@ import type { ActionContext } from "../declare/template.ts";
 import type { ActionInputs } from "../declare/variable.ts";
 import type { ObjectType, PermissionOf } from "../object/object.ts";
 import { type MutationContext, Submission } from "./submission.ts";
-import type { Disclosure, SearchOptions, SearchResult } from "./search.ts";
+import type { SearchOptions, SearchResult } from "./search.ts";
+import type { Backlinks, Disclosure } from "./disclosure.ts";
 import type { ObjectCollection, ObjectSource } from "./collection.ts";
 import type { Subscription } from "./query.ts";
 import type { TextDocument } from "./text.ts";
@@ -61,6 +62,8 @@ export interface ObjectReplica<
     readonly $search: (text: string, options: SearchOptions) => Subscription<SearchResult>;
     /** Disclose objects at their home: whole where the caller reads them, else presented. */
     readonly $disclose: (references: readonly ObjectReference[]) => Promise<readonly Disclosure[]>;
+    /** Follow the objects that link to or mention an object at its home, newest first. */
+    readonly $backlinks: (target: ObjectReference) => Subscription<Backlinks>;
     /** Follow one text field of an object as an editor edits it. */
     readonly $text: (object: ObjectType, id: string, field: string) => TextDocument;
     /** Read a scope and the scopes above it, nearest first, from the replica's access rows. */

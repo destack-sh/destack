@@ -8,7 +8,7 @@ import { CLIENT_HEAD_HEADER, ROUTE_HEADER } from "../workload/start.ts";
 import type { BlobStorage } from "@destack/resource";
 import { ObjectError, refuseInput } from "../error/error.ts";
 import { CallError } from "../error/call.ts";
-import { type graph, type Kind, PackageVersion, type PackageId } from "@destack/package";
+import { type graph, type Kind, PackageVersion, PackageId } from "@destack/package";
 import {
     type BuildReader,
     BuildManifest,
@@ -147,9 +147,17 @@ import { ACCESS_KINDS, type ObjectStorage, ObjectType } from "../object/object.t
 import { ObjectTypePool, ObjectDescription, type KnownDeclaration } from "../object/description.ts";
 import { ObjectController } from "../object/controller.ts";
 import { Chunk } from "../text/chunk.ts";
-import type { Disclosure, SearchOptions, SearchResult } from "../client/search.ts";
+import type { SearchOptions, SearchResult } from "../client/search.ts";
+import {
+    BACKLINK_LIMIT,
+    type Backlink,
+    type BacklinkVia,
+    type Backlinks,
+    type Disclosure,
+} from "../client/disclosure.ts";
+import { link } from "../link/link.ts";
 import { SearchIndex } from "../search/index.ts";
-import { CHUNKS, textChunkTable } from "../text/table.ts";
+import { CHUNKS, textChunkTable, textNodeTable } from "../text/table.ts";
 import { Authorization } from "./authorization.ts";
 import { Reservation } from "../claim/reservation.ts";
 import type { UniverseDirectory } from "./directory.ts";
@@ -189,6 +197,9 @@ const POSITION_PREFIX = "control:";
 
 /** The recent pages sharing grant readers: 64 readers of a few KiB, well under a megabyte. */
 const SHARED_READERS = 64;
+
+/** The most edges a backlinks read scans per kind: 10,000 index rows of about 300 bytes, 3 MB. */
+const BACKLINK_SCAN = 10_000;
 
 /** A row read by its identifier alone. */
 const Identified = schema.looseObject({ id: schema.string() });
@@ -2564,6 +2575,25 @@ export class ObjectStore {
 
                 return disclosed.map(({ reference, row, access }) => ({ reference, row, access }));
             }),
+            backlinks: store.backlinks.handler(async ({ input, context }) => {
+                // enter the scope, refusing a target outside the caller's protocol
+                await this.enter(context, input.scope, false);
+                this.requireProtocolType(context, input.target);
+                const { backlinks, total, isComplete } = await this.backlinks(
+                    context.access(input.scope),
+                    input.scope,
+                    input.target,
+                );
+
+                return {
+                    backlinks: backlinks.map(({ source: { reference, row, access }, via }) => ({
+                        source: { reference, row, access },
+                        via,
+                    })),
+                    total,
+                    isComplete,
+                };
+            }),
             broadcast: store.broadcast.handler(async ({ input, context }) => {
                 // send as the request's caller, in the scope it entered, refusing a type outside its protocol
                 this.requireProtocolType(context, input.object);
@@ -3661,7 +3691,7 @@ export class ObjectStore {
         const reached =
             target === Scope.universe.id
                 ? chain.length
-                : chain.findIndex((link) => link.object.id === target);
+                : chain.findIndex((each) => each.object.id === target);
         if (!this.isOwn(target) || reached === -1) {
             throw ObjectError.of(
                 "SCOPE_OUTSIDE_CHAIN_INVALID",
@@ -3671,7 +3701,7 @@ export class ObjectStore {
 
         // refuse a publisher other than a scope of the chain below the target
         const below = chain.slice(0, reached);
-        if (!below.some((link) => link.object.id === caller.subject.id)) {
+        if (!below.some((each) => each.object.id === caller.subject.id)) {
             throw ObjectError.of(
                 "PUBLISHER_OUTSIDE_SCOPE_DENIED",
                 `publisher '${caller.subject.id}' is forbidden: a scope outside the chain of '${scope}' below '${target}' cannot publish its rows`,
@@ -3989,7 +4019,7 @@ export class ObjectStore {
         // find the scope in the store's chain
         const chain = await Scope.chain(view, this.scope);
 
-        return scope !== this.scope && chain.some((link) => link.object.id === scope);
+        return scope !== this.scope && chain.some((each) => each.object.id === scope);
     }
 
     /** Find a mutation's one home and the remote reaching it, absent for rows stored here. */
@@ -4408,7 +4438,7 @@ export class ObjectStore {
     /** Wait up to a lag for a scope chain's access replicas to go live, then refuse a stale one. */
     async waitAccess(scope: string, subject: Subject, signal?: AbortSignal): Promise<void> {
         const links = await Scope.chain(this.database.snapshot(), scope);
-        const chain = [scope, ...links.map((link) => link.object.id)];
+        const chain = [scope, ...links.map((each) => each.object.id)];
         await this.authorizer.waitLive(this.database, chain, subject, signal);
     }
 
@@ -4485,6 +4515,153 @@ export class ObjectStore {
         );
 
         return disclosures.flat();
+    }
+
+    /** Read the objects linking to or mentioning an object the caller sees, latest change first. */
+    async backlinks(
+        caller: AccessContext,
+        scope: string,
+        target: ObjectReference,
+        bounds: { readonly limit?: number; readonly scan?: number } = {},
+    ): Promise<Backlinks> {
+        // take the bounds, and refuse a target outside the scope, or of a type this store does not serve
+        const { limit = BACKLINK_LIMIT, scan = BACKLINK_SCAN } = bounds;
+        const targetType = this.objects.find((object) => object.isTypeOf(target));
+        if (target.scope !== scope || targetType === undefined) {
+            throw ObjectError.of(
+                "REFERENCE_INVALID",
+                `reference '${target.id}' is invalid: outside scope '${scope}' or its types`,
+            );
+        }
+
+        // answer none for a target the caller cannot see, the same as for one without backlinks
+        const snapshot = this.database.snapshot();
+        const authorization = await this.authorize(
+            Transaction.reading(this.database),
+            scope,
+            caller,
+        );
+        const targets = await snapshot.ordered(targetType.table, {
+            where: { scope, id: target.id },
+            orderBy: { id: "asc" },
+            limit: 1,
+        });
+        const kept = targets.filter((row) => !targetType.isDeleted(row));
+        const seen = await authorization.discloseAt(targetType, kept, snapshot, scope);
+        if (seen.size === 0) {
+            return { backlinks: [], total: 0, isComplete: true };
+        }
+
+        // read the mentions and links into the target by their indexes
+        const key = canonicalize({
+            packageId: target.packageId,
+            type: target.type,
+            scope: target.scope,
+            id: target.id,
+        });
+        const mentions = await snapshot.ordered(textNodeTable, {
+            where: { scope, type: "mention", key },
+            orderBy: { id: "asc" },
+            limit: scan,
+        });
+        const isLinked = this.objects.some((object) => object.same(link));
+        const links = !isLinked
+            ? []
+            : await snapshot.ordered(link.table, {
+                  where: {
+                      scope,
+                      targetPackageId: target.packageId,
+                      targetType: target.type,
+                      targetId: target.id,
+                  },
+                  orderBy: { id: "asc" },
+                  limit: scan,
+              });
+
+        // list each edge by its source and how it refers
+        const edges: { readonly source: ObjectReference; readonly via: BacklinkVia }[] = [
+            ...mentions.map((row) => ({
+                source: {
+                    packageId: row.parentPackageId,
+                    type: row.parentType,
+                    scope,
+                    id: row.parentId,
+                },
+                via: { kind: "mention" as const, field: row.field },
+            })),
+            ...links.map((row) => ({
+                source: {
+                    packageId: PackageId.parse(row.parentPackageId),
+                    type: row.parentType,
+                    scope,
+                    id: row.parentId,
+                },
+                via: { kind: "link" as const, link: row.kind },
+            })),
+        ];
+
+        // disclose each source type's rows outside the trash, ordered by when they changed
+        const disclosed = await Promise.all(
+            this.objects.map(async (object) => {
+                // take the type's sources, none for most types
+                const ids = [
+                    ...new Set(
+                        edges
+                            .filter(({ source }) => object.isTypeOf(source))
+                            .map(({ source }) => source.id),
+                    ),
+                ];
+                if (ids.length === 0) {
+                    return [];
+                }
+                const rows = await snapshot.ordered(object.table, {
+                    where: { scope, id: { in: ids } },
+                    orderBy: { id: "asc" },
+                    limit: ids.length,
+                });
+                const live = rows.filter((row) => !object.isDeleted(row));
+                const shown = await authorization.discloseAt(object, live, snapshot, scope);
+
+                return [...shown].map(([stored, { row, access }]) => ({
+                    updatedAt: schema.number().parse(stored["updatedAt"]),
+                    disclosure: {
+                        type: object,
+                        reference: object.reference(scope, schema.string().parse(stored["id"])),
+                        row: JsonValue.object(row),
+                        access,
+                    } satisfies Disclosure,
+                }));
+            }),
+        );
+        const sources = new Map(
+            disclosed.flat().map((each) => [Subject.key(each.disclosure.reference), each]),
+        );
+
+        // pair each edge with its disclosed source, the latest change and then the newest source first
+        const backlinks = edges
+            .flatMap(({ source, via }) => {
+                const shown = sources.get(Subject.key(source));
+
+                return shown === undefined ? [] : [{ shown, via }];
+            })
+            .toSorted(
+                (left, right) =>
+                    right.shown.updatedAt - left.shown.updatedAt ||
+                    Number(
+                        right.shown.disclosure.reference.id > left.shown.disclosure.reference.id,
+                    ) -
+                        Number(
+                            right.shown.disclosure.reference.id <
+                                left.shown.disclosure.reference.id,
+                        ),
+            )
+            .map(({ shown, via }): Backlink => ({ source: shown.disclosure, via }));
+
+        return {
+            backlinks: backlinks.slice(0, limit),
+            total: backlinks.length,
+            isComplete: mentions.length < scan && links.length < scan,
+        };
     }
 
     /** Authorize a caller for work this store serves: an unmoved scope, in its partition. */
@@ -4595,7 +4772,7 @@ export class ObjectStore {
     async #chainIds(scope: string): Promise<Set<string>> {
         const chain = await Scope.chain(this.database.snapshot(), scope);
 
-        return new Set([scope, ...chain.map((link) => link.object.id)]);
+        return new Set([scope, ...chain.map((each) => each.object.id)]);
     }
 
     /** Wait until the log or the replicas have each watermark. */
@@ -4679,7 +4856,7 @@ export class ObjectStore {
             }
         }
         const chain = await Scope.chain(this.database.snapshot(), scope);
-        const scopes = chain.map((link) => link.object.id);
+        const scopes = chain.map((each) => each.object.id);
 
         return { scope, ...(await this.database.log.latest(this.feed.tables, scopes)) };
     }

@@ -1,5 +1,6 @@
 export * from "./inspection.ts";
 export * from "./search.ts";
+export * from "./disclosure.ts";
 export * from "./submission.ts";
 export * from "./union.ts";
 export * from "./collection.ts";

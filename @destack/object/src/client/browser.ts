@@ -6,7 +6,8 @@ import type {} from "@destack/environment/browser";
 import { type ObjectReference, ObjectTypeReference, RequestId, type Subject } from "@destack/sync";
 import { ObjectError } from "../error/index.ts";
 import { type MutationContext, Submission } from "./submission.ts";
-import type { Disclosure, SearchOptions, SearchResult } from "./search.ts";
+import type { SearchOptions, SearchResult } from "./search.ts";
+import type { Backlinks, Disclosure } from "./disclosure.ts";
 import { ObjectCollection, type ObjectClient, ObjectSource } from "./collection.ts";
 import { ObjectReplica } from "./replica.ts";
 import type { Subscription } from "./query.ts";
@@ -179,6 +180,15 @@ export class ChannelReplica<
             this.$scope,
             (described, held) => this.#hold(described, held),
             references,
+        );
+    }
+
+    /** Follow an object's backlinks at its home through the device, holding their types here. */
+    $backlinks(target: ObjectReference): Subscription<Backlinks> {
+        return this.#remote.backlinks(
+            this.$scope,
+            (described, held) => this.#hold(described, held),
+            target,
         );
     }
 

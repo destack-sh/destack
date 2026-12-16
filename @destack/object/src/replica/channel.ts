@@ -16,12 +16,13 @@ import { type Attributes, TelemetryScope } from "@destack/telemetry";
 import { ObjectError } from "../error/error.ts";
 import { traceCalls } from "../procedure/telemetry.ts";
 import { type MutationContext, Submission, type Writer } from "../client/submission.ts";
+import type { SearchOptions, SearchResult } from "../client/search.ts";
 import {
+    type Backlinks,
     type Disclosure,
+    EncodedBacklinks,
     EncodedDisclosure,
-    type SearchOptions,
-    type SearchResult,
-} from "../client/search.ts";
+} from "../client/disclosure.ts";
 import { undoEntry } from "../client/undo.ts";
 import { Method } from "../method/method.ts";
 import type { ObjectReplica } from "../client/replica.ts";
@@ -62,6 +63,11 @@ const SEARCH_RESULT = schema.object({
 const DISCLOSURES = schema.object({
     types: schema.array(schema.lazy(() => ObjectDescription)),
     disclosures: schema.array(EncodedDisclosure),
+});
+
+/** An object's backlinks as the channel sends them, beside their sources' types. */
+const BACKLINKS = EncodedBacklinks.extend({
+    types: schema.array(schema.lazy(() => ObjectDescription)),
 });
 
 /** A call of an object type's method as the channel sends it. */
@@ -141,6 +147,11 @@ const Send = schema.discriminatedUnion("verb", [
         verb: schema.literal("disclose"),
         scope: schema.string(),
         references: schema.array(sync.ObjectReference),
+    }),
+    schema.object({
+        verb: schema.literal("backlinks"),
+        scope: schema.string(),
+        target: sync.ObjectReference,
     }),
     schema.object({
         verb: schema.literal("mutate"),
@@ -1010,6 +1021,49 @@ export class ObjectChannel implements ObjectRemote {
         }));
     }
 
+    /** Follow an object's backlinks at the node, holding their sources' types here. */
+    backlinks(
+        scope: string,
+        hold: (
+            described: readonly ObjectDescription[],
+            references: readonly sync.ObjectTypeReference[],
+        ) => readonly ObjectType[],
+        target: sync.ObjectReference,
+    ): Subscription<Backlinks> {
+        return this.#live({ verb: "backlinks", scope, target }, (value) => {
+            // hold the sources' types as the node describes them
+            const { types, backlinks, ...rest } = BACKLINKS.parse(value);
+            const objects = hold(
+                types,
+                backlinks.map(
+                    ({
+                        source: {
+                            reference: { packageId, type },
+                        },
+                    }) => ({
+                        packageId,
+                        type,
+                    }),
+                ),
+            );
+
+            // read each source with its type
+            return {
+                ...rest,
+                backlinks: backlinks.map(({ source, via }) => ({
+                    source: {
+                        type: present(
+                            objects.find((object) => object.isTypeOf(source.reference)),
+                            `the type ${source.reference.type} of a backlink`,
+                        ),
+                        ...source,
+                    },
+                    via,
+                })),
+            };
+        });
+    }
+
     /** Describe a read of one object type at the node. */
     static #read(
         verb: "rows" | "results",
@@ -1326,7 +1380,12 @@ export class ObjectChannel implements ObjectRemote {
                 channel.notify({ kind: "answer", to, id, value: described });
             }
             // stream a read's values from the scope's node until abandoned
-            else if (send.verb === "rows" || send.verb === "results" || send.verb === "search") {
+            else if (
+                send.verb === "rows" ||
+                send.verb === "results" ||
+                send.verb === "search" ||
+                send.verb === "backlinks"
+            ) {
                 const party = follows.get(to) ?? new Set();
                 follows.set(to, party);
                 const replica = await replicas(send.scope);
@@ -1809,9 +1868,27 @@ export class ObjectChannel implements ObjectRemote {
 
     /** Follow a read on a node, its values as the channel sends them. */
     static #followed(
-        send: Extract<Send, { readonly verb: "results" | "search" }>,
+        send: Extract<Send, { readonly verb: "results" | "search" | "backlinks" }>,
         replica: DeviceReplica,
     ): Subscription<unknown> {
+        // follow an object's backlinks, sending each source's type by its description
+        if (send.verb === "backlinks") {
+            return Subscription.map(replica.$backlinks(send.target), ({ backlinks, ...rest }) =>
+                BACKLINKS.parse({
+                    ...rest,
+                    types: replica.$store.types(
+                        [...new Set(backlinks.map(({ source }) => source.type))].map(
+                            (type) => type.typeReference,
+                        ),
+                    ),
+                    backlinks: backlinks.map(({ source: { reference, row, access }, via }) => ({
+                        source: { reference, row, access },
+                        via,
+                    })),
+                }),
+            );
+        }
+
         // search the named types, sending each hit's type by reference
         if (send.verb === "search") {
             const { scope: _scope, verb: _verb, text, types, ...options } = send;

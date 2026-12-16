@@ -109,9 +109,30 @@ import type { ClientInspection } from "../client/inspection.ts";
 import type { MemberItem, UnionEntry, UnionOptions } from "../client/union.ts";
 import type { MutationContext, Writer } from "../client/submission.ts";
 import { SearchProjector } from "../search/projector.ts";
-import type { Disclosure, Hit, SearchOptions, SearchResult } from "../client/search.ts";
+import type { Hit, SearchOptions, SearchResult } from "../client/search.ts";
+import { type Backlink, type Backlinks, type Disclosure } from "../client/disclosure.ts";
 import { Submission } from "../client/submission.ts";
 import { ObjectSource, ObjectCollection, type ObjectClient } from "../client/collection.ts";
+
+/** An answer of the home at the device's position, or the failure asking for it. */
+type Answer<Value> =
+    | { readonly value: Value; readonly position: LogPosition }
+    | { readonly error: unknown };
+
+/** The verbs of answers. */
+const Answer = {
+    /** Read an answer's value and position, throwing its failure. */
+    value<Value>(answer: Answer<Value>): {
+        readonly value: Value;
+        readonly position: LogPosition;
+    } {
+        if ("error" in answer) {
+            throw answer.error;
+        }
+
+        return answer;
+    },
+};
 
 /** The hexadecimal digest digits identifying a query: 64 bits, safe among a client's queries. */
 const QUERY_NAME_LENGTH = 16;
@@ -1618,10 +1639,9 @@ export class DeviceReplica<
                 }
 
                 // read its held objects by id once
-                const where = { id: { in: ids } };
-                const live = this.$collection(type).findMany({ where }).subscribe();
-                const rows = await live.read();
-                await live.close();
+                const rows = await this.#readHere(
+                    this.$collection(type).findMany({ where: { id: { in: ids } } }),
+                );
 
                 return rows.map((row): Disclosure => ({
                     type,
@@ -1633,6 +1653,142 @@ export class DeviceReplica<
         );
 
         return disclosed.flat();
+    }
+
+    /**
+     * Follow the objects that link to or mention an object at its home, newest first.
+     *
+     * The answer is live while the replica streams its scope, as any followed query keeps it.
+     */
+    $backlinks(target: ObjectReference): Subscription<Backlinks> {
+        return this.#answers(() => this.#backlinks(target));
+    }
+
+    /** Read the objects that link to or mention an object at its home. */
+    async #backlinks(target: ObjectReference): Promise<Backlinks> {
+        // require a home, which alone reads every source and decides what the caller sees
+        const remote = this.#remote;
+        if (remote.backlinksStore === undefined) {
+            throw ObjectError.of(
+                "SERVER_UNAVAILABLE",
+                `home of the backlinks of '${target.id}' is unavailable: the replica has none`,
+            );
+        }
+
+        // ask the home, holding the sources' types as disclosing does
+        const encoded = await remote.backlinksStore(this.$scope, target);
+        await this.$declare(
+            encoded.backlinks.map(
+                ({
+                    source: {
+                        reference: { packageId, type },
+                    },
+                }) => ({
+                    packageId,
+                    type,
+                }),
+            ),
+        );
+
+        return {
+            backlinks: encoded.backlinks.map(({ source, via }): Backlink => ({
+                source: {
+                    type: present(
+                        this.$objects.value.find((type) => type.isTypeOf(source.reference)),
+                        `the type ${source.reference.type} of a backlink`,
+                    ),
+                    ...source,
+                },
+                via,
+            })),
+            total: encoded.total,
+            isComplete: encoded.isComplete,
+        };
+    }
+
+    /** Follow the answers of the home to a question, asking again on each mark of the scope. */
+    #answers<Value>(ask: () => Promise<Value>): Subscription<Value> {
+        // hold the latest answer or failure, none before the first
+        const answers = new Observable<Answer<Value> | undefined>(undefined);
+        const closing = new AbortController();
+        let isDirty = false;
+        let asking: Promise<void> | undefined;
+
+        // ask now and after each mark, once more after an ask a mark interrupted
+        const refresh = () => {
+            if (asking !== undefined) {
+                isDirty = true;
+
+                return;
+            }
+            asking = (async () => {
+                do {
+                    // stamp the answer with the position before the ask, which the home was past
+                    isDirty = false;
+                    const position = await this.$database.log.position();
+                    const value = await ask();
+                    answers.set({ value, position });
+                } while (isDirty && !closing.signal.aborted);
+            })()
+                .catch((error: unknown) => answers.set({ error }))
+                .finally(() => {
+                    asking = undefined;
+                });
+        };
+
+        // NOTE #Robustness: marks arrive only while some query streams the scope
+        const stop = new sync.ReplicaSet(this.$database).watchMarked(
+            { name: this.$replica.name, scope: this.$scope },
+            refresh,
+        );
+        refresh();
+
+        // read the answers, failing a reader with the latest failure
+        const settled = async (signal: AbortSignal) => {
+            const answer = await answers.until((each) => each !== undefined, signal);
+
+            return Answer.value(present(answer, "a settled answer"));
+        };
+        const ready = settled(closing.signal).then(
+            () => undefined,
+            () => undefined,
+        );
+
+        return {
+            ready,
+            read: async () => (await settled(closing.signal)).value,
+            latest: () => {
+                const answer = answers.value;
+
+                return answer === undefined || "error" in answer ? undefined : answer;
+            },
+            async *watch(signal) {
+                for await (const answer of answers.watch(
+                    AbortSignal.any([signal, closing.signal]),
+                )) {
+                    if (answer !== undefined) {
+                        yield Answer.value(answer);
+                    }
+                }
+            },
+            close: async () => {
+                // stop asking, then wait for an ask under way
+                closing.abort();
+                stop();
+                answers.close();
+                await asking;
+            },
+        };
+    }
+
+    /** Read a query's rows once, closing it after. */
+    async #readHere<Value>(query: { subscribe: () => Subscription<Value> }): Promise<Value> {
+        // subscribe, read the first value and close
+        const live = query.subscribe();
+        const value = await live.read();
+        await live.close();
+
+        return value;
     }
 
     /** Search the objects of some types live, the best and newest first, all for an empty text. */

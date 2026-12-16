@@ -59,10 +59,11 @@ import {
 } from "./replica.ts";
 import type { graph, Kind } from "@destack/package";
 import { ObjectFileClient } from "../file/client.ts";
-import type { EncodedDisclosure, EncodedSearchResult } from "../client/search.ts";
+import type { EncodedSearchResult } from "../client/search.ts";
+import type { EncodedBacklinks, EncodedDisclosure } from "../client/disclosure.ts";
 
 /** The format of a store's connection, offered and selected as a WebSocket subprotocol. */
-export const STORE_FORMAT = new Format("@destack/object", "store", { current: 3, oldest: 3 });
+export const STORE_FORMAT = new Format("@destack/object", "store", { current: 4, oldest: 4 });
 
 /** The text frame a client probes its socket's liveness with, which the server's host answers. */
 export const CONNECTION_PING = "ping";
@@ -396,6 +397,17 @@ export class ObjectConnection implements ObjectRemote {
                 { scope, references: [...references] },
                 signal === undefined ? {} : { signal },
             ),
+        );
+    }
+
+    /** Read the objects that link to or mention an object of a scope, at the store. */
+    async backlinksStore(
+        scope: string,
+        target: sync.ObjectReference,
+        signal?: AbortSignal,
+    ): Promise<EncodedBacklinks> {
+        return this.#call((store) =>
+            store.backlinks({ scope, target }, signal === undefined ? {} : { signal }),
         );
     }
 
