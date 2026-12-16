@@ -107,7 +107,7 @@ test("ask for the requested level", async () => {
 
     // meet the code's level, refuse a factor's she never enrolled, and refuse an unknown value
     expect([await authorize("aal1"), await authorize("aal2"), await authorize("gold")]).toEqual([
-        [`${ORIGIN}/consent`, null],
+        [`${ORIGIN}/home/consent`, null],
         [redirect, "unmet_authentication_requirements"],
         [redirect, "invalid_request"],
     ]);
@@ -166,8 +166,8 @@ test("approve a client at the issuer", async () => {
             callback.searchParams.has("code"),
         ],
     }).toEqual({
-        signIn: [`${ORIGIN}/sign-in`, client.clientId],
-        consent: `${ORIGIN}/consent`,
+        signIn: [`${ORIGIN}/home/sign-in`, client.clientId],
+        consent: `${ORIGIN}/home/consent`,
         read: {
             client: { id: client.clientId, name: "Notes" },
             scopes: ["openid", "email"],
@@ -226,7 +226,7 @@ test("approve a device", async () => {
         credential: TestJwt.claims(tokens.access_token).caller.credential.kind,
         reused: await answered(await redeem()),
     }).toEqual({
-        verification: `${ORIGIN}/verification`,
+        verification: `${ORIGIN}/home/verification`,
         signedOut: [
             401,
             "SIGN_IN_UNAUTHENTICATED",
@@ -266,7 +266,7 @@ test("show early refusals at sign-in", async () => {
         answeredRequest.status,
         `${location.origin}${location.pathname}`,
         location.searchParams.get("error"),
-    ]).toEqual([302, `${ORIGIN}/sign-in`, "invalid_request"]);
+    ]).toEqual([302, `${ORIGIN}/home/sign-in`, "invalid_request"]);
 });
 
 test("sign in by mailed link", async () => {
@@ -291,7 +291,7 @@ test("sign in by mailed link", async () => {
         signedIn: signedIn.status,
         isSignedIn: browser.cookies.has("better-auth.session_token"),
     }).toEqual({
-        page: `${ORIGIN}/sign-in`,
+        page: `${ORIGIN}/home/sign-in`,
         query: { email: "ada@example.com", code: await fixture.code() },
         signedIn: 200,
         isSignedIn: true,
@@ -493,11 +493,11 @@ test("grant signed installation requests", async () => {
         again: [`${again.origin}${again.pathname}`, decidedAgain.status],
     }).toEqual({
         unsigned: [
-            "/sign-in",
+            "/home/sign-in",
             "invalid_request",
             "request is invalid: push a signed request to the pushed authorization endpoint",
         ],
-        consent: `${ORIGIN}/consent`,
+        consent: `${ORIGIN}/home/consent`,
         read: {
             client: { id: origin, name: "notes" },
             scopes: ["openid", "profile"],
@@ -514,7 +514,7 @@ test("grant signed installation requests", async () => {
         },
         callback: [`${origin}/.destack/callback`, "state-1", true],
         granted: [[asked], true],
-        again: [`${ORIGIN}/consent`, 200],
+        again: [`${ORIGIN}/home/consent`, 200],
     });
 });
 
@@ -672,7 +672,7 @@ test("ask at Home for another installation's grant", async () => {
     const { consent } = await askGrant(fixture, { at: HOME_INSTALLATION, named: "tasks" });
 
     // send the owner to consent
-    expect([consent.pathname, consent.searchParams.get("error")]).toEqual(["/consent", null]);
+    expect([consent.pathname, consent.searchParams.get("error")]).toEqual(["/home/consent", null]);
 });
 
 test("refuse a grant to another delegate", async () => {
@@ -980,7 +980,12 @@ test("sign up and out by code", async () => {
         mailed.email,
         `${link.origin}${link.pathname}`,
         Object.fromEntries(link.searchParams),
-    ]).toEqual([[200, { success: true }], EMAIL, `${ORIGIN}/sign-up`, { email: EMAIL, code: otp }]);
+    ]).toEqual([
+        [200, { success: true }],
+        EMAIL,
+        `${ORIGIN}/home/sign-up`,
+        { email: EMAIL, code: otp },
+    ]);
 
     // store the SHA-256 digest of the code in base64url beside its attempts alone
     const digest = await fixture.environment.crypto.digest(

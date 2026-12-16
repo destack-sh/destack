@@ -323,7 +323,7 @@ test("sign in by device code", async () => {
         rows: await logins.login.findMany(),
         clients: await nativeClients(accounts, owner),
     }).toEqual({
-        page: `${ORIGIN}/verification`,
+        page: `${ORIGIN}/home/verification`,
         pending: 5000,
         rows: [{ ...loginRow(second, owner), revision: 2, id: first.id }],
         clients: [

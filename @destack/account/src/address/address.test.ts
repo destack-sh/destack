@@ -49,13 +49,13 @@ test("write name URLs", () => {
             local.serves("http://destack.localhost:4100/@ada/home.git"),
             local.serves("http://destack.localhost:4100/.npm/universe-1/@ada%2fapp"),
             local.serves("http://destack.localhost:4100/schemas/destack.json"),
-            local.serves("http://destack.localhost:4100/sign-in"),
+            local.serves("http://destack.localhost:4100/home/sign-in"),
             local.serves("http://ada.space.localhost:4100/oauth"),
         ],
         json: UniverseOrigin.of(UniverseOrigin.schema.parse(local.toJSON())),
     }).toEqual({
         issuer: ["https://destack.app/oauth", "http://destack.localhost:4100/oauth"],
-        page: ["https://destack.app/sign-in", "http://destack.localhost:4100/sign-in"],
+        page: ["https://destack.app/home/sign-in", "http://destack.localhost:4100/home/sign-in"],
         machine: [
             "https://machine-01a0f4c2-c400-7425-abe7-d5f2cb80c824.destack.computer",
             "http://machine-01a0f4c2-c400-7425-abe7-d5f2cb80c824.computer.localhost:4100",
