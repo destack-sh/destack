@@ -2,7 +2,7 @@ import { TaskGroup } from "@destack/environment";
 import type { Scenario, SetStep } from "@destack/scenario";
 import type { Simulation } from "@destack/environment/simulation";
 import type { DatabaseConnection } from "@destack/db/database";
-import { connectWasmSqlite, WasmClient } from "@destack/db/browser";
+import { connectWasmSqlite, WasmClient } from "@destack/db/wasm";
 import { TestDatabase } from "@destack/db/test";
 import { Identifier, type JsonValue, present, schema, Uuid } from "@destack/schema";
 import type { Driver } from "@destack/test/scenario";
