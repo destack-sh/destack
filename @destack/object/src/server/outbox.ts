@@ -470,9 +470,18 @@ export class Outbox {
 
             return changes;
         } catch (error) {
-            if (Replay.failure(error) === undefined) {
+            // fail loudly on anything but a refusal the replay foresees
+            const failure = Replay.failure(error);
+            if (failure === undefined) {
                 throw error;
             }
+
+            // log the refusal, and predict nothing in its place
+            this.#instruments.log.warn("destack.outbox.refused", {
+                "destack.mutation.id": pending.id,
+                "destack.error.reason": failure.error.reason,
+                "destack.error.message": failure.error.message,
+            });
 
             return [];
         }
