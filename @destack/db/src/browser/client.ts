@@ -369,18 +369,31 @@ export class WasmTurn extends WasmQuery implements SqliteTurn {
         locking: SqliteLocking,
         operation: (client: SqliteQueryClient) => Promise<Value>,
     ): Promise<Value> {
-        // commit or roll back by the work's outcome
-        this.database.exec(`BEGIN ${locking.toUpperCase()}`);
+        // commit or roll back by the work's outcome, reusing prepared transaction statements
+        this.#step(`BEGIN ${locking.toUpperCase()}`);
         try {
             const value = await operation(this);
-            this.database.exec("COMMIT");
+            this.#step("COMMIT");
             this.client.checkpointAtRest();
 
             return value;
         } catch (error) {
-            this.database.exec("ROLLBACK");
+            this.#step("ROLLBACK");
             throw error;
         }
+    }
+
+    /** Step one parameterless SQL statement through the prepared statement cache. */
+    #step(sql: string): void {
+        this.statements.run(sql, ({ statement }) => {
+            try {
+                while (statement.step()) {
+                    // drain any returned rows
+                }
+            } finally {
+                statement.reset(true);
+            }
+        });
     }
 }
 
