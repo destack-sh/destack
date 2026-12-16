@@ -290,6 +290,13 @@ export class TextSchema {
         }
     }
 
+    /** Nest spans as blocks, each keyed by its line's place: the inverse of `flatten`. */
+    nest(spans: readonly TextSpan[]): TextBlock[] {
+        return TextBlock.nested(
+            this.split(spans).map((line, index) => ({ ...line, key: String(index) })),
+        );
+    }
+
     /**
      * Flatten external blocks, such as pasted Markdown, into allowed spans.
      *

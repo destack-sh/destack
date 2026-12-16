@@ -53,6 +53,27 @@ test("flatten blocks to allowed spans", () => {
     ]);
 });
 
+test("nest spans as blocks and flatten them back", () => {
+    // flatten a quote around a paragraph, then nest its spans and flatten them again
+    const spans = SCHEMA.flatten([
+        block("quote", null, "Small", [block("paragraph", null, "early")]),
+        block("list", { style: "bullet" }, "one"),
+    ]);
+    const blocks = SCHEMA.nest(spans);
+
+    // keep the nesting, and the same spans back
+    expect({
+        shape: blocks.map(({ type, blocks: inner }) => [type, inner.map(({ type: each }) => each)]),
+        spans: SCHEMA.flatten(blocks),
+    }).toEqual({
+        shape: [
+            ["quote", ["paragraph"]],
+            ["list", []],
+        ],
+        spans,
+    });
+});
+
 test("repair misplaced lines", () => {
     // skip a level, put a cell outside a row, nest under a divider, and use an unknown type
     const cell = { column: "a", background: null };
