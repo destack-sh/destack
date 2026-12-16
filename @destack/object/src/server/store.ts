@@ -4590,7 +4590,9 @@ export class ObjectStore {
         const silence =
             marked === undefined
                 ? "no page since this process started"
-                : `its last page ${this.clock.now() - marked.receivedAt} ms ago`;
+                : "failure" in marked
+                  ? `its follow failed: ${marked.failure.message}`
+                  : `its last page ${this.clock.now() - marked.at} ms ago`;
 
         return `replica '${late.name}' of '${scope}' is unavailable: at sequence ${late.home.sequence}, ${silence}, and the call needs sequence ${sequence}`;
     }
