@@ -1242,14 +1242,15 @@ test("refuse manifests outside the schema", async () => {
 
         return { digest, written: await upload(empty.store, "POST", "write", stream, PUSHING) };
     };
-    const shaped = await write(JSON.stringify({ ...parsed, format: "destack.package.manifest/2" }));
+    const future = `${MANIFEST_FORMAT.stem}/${MANIFEST_FORMAT.current + 1}`;
+    const shaped = await write(JSON.stringify({ ...parsed, format: future }));
     const garbled = await write("{");
 
     // refuse both as invalid manifests, each by its digest
     expect([shaped.written, garbled.written]).toEqual([
         invalidManifest(
             shaped.digest,
-            `'format: format 'destack.package.manifest/2' is not supported: this reads '${MANIFEST_FORMAT.stem}/${MANIFEST_FORMAT.oldest}' to '${MANIFEST_FORMAT.tag}''`,
+            `'format: format '${future}' is not supported: this reads '${MANIFEST_FORMAT.stem}/${MANIFEST_FORMAT.oldest}' to '${MANIFEST_FORMAT.tag}''`,
         ),
         invalidManifest(garbled.digest, "not JSON"),
     ]);
