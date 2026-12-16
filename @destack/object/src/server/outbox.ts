@@ -97,6 +97,8 @@ export class Outbox {
     readonly #closing = new AbortController();
     /** The waiters for each queued mutation's outcome, by its identifier. */
     readonly #waiting = new Map<string, OutcomeWaiter[]>();
+    /** The mutations currently in flight in #push, whose outcomes #record has not recorded yet. */
+    readonly #pushing = new Set<string>();
     /** The mutations a queueing receiver took, whose outcomes arrive on its pages. */
     readonly #queuedAt = new Set<string>();
     /** The parties that listened here and did not close yet, by origin. */
@@ -451,6 +453,9 @@ export class Outbox {
                 pending.flatMap((entry) => (entry.branch === undefined ? [] : [entry.id])),
             );
             const origins = new Map(pending.map((entry) => [entry.id, entry.origin]));
+            for (const entry of mutations) {
+                this.#pushing.add(entry.id);
+            }
             try {
                 const { remote, chain } = present(
                     await this.#store.remoteOf(nth(nth(mutations, 0).calls, 0)),
@@ -498,6 +503,10 @@ export class Outbox {
                 backoff.fail();
                 seed = present(mutations[0], "the leading mutation").id;
                 await backoff.wait(signal);
+            } finally {
+                for (const entry of mutations) {
+                    this.#pushing.delete(entry.id);
+                }
             }
         }
         signal.throwIfAborted();
@@ -678,16 +687,20 @@ export class Outbox {
         const batch = await database.transaction(
             async (transaction) => {
                 // acknowledge followed mutations at the watermark, settling unfollowed ones directly
+                const unfollowed: string[] = [];
                 const settled: string[] = [];
                 const failures: { readonly id: string; readonly error: Failure }[] = [];
                 const acknowledgeOrSettle = async (id: string) => {
                     const tables = found(pushed.written, id);
                     // acknowledge when a replica will confirm the mutation
                     if (tables.some((table) => followed.has(table))) {
-                        await this.prediction.acknowledge(transaction, id, watermark);
+                        if (await this.prediction.acknowledge(transaction, id, watermark)) {
+                            settled.push(id);
+                        }
                     }
                     // settle immediately when no replica follows the written tables
                     else {
+                        unfollowed.push(id);
                         settled.push(id);
                     }
                 };
@@ -723,8 +736,8 @@ export class Outbox {
                     );
                 }
                 // rebase remaining predictions and drop unfollowed settled mutations in one pass
-                if (settled.length > 0 || failures.length > 0) {
-                    const rebaseOptions = settled.length === 0 ? {} : { drop: settled };
+                if (unfollowed.length > 0 || failures.length > 0) {
+                    const rebaseOptions = unfollowed.length === 0 ? {} : { drop: unfollowed };
                     await this.prediction.rebase(transaction, async () => {}, rebaseOptions);
                 }
 
@@ -742,6 +755,14 @@ export class Outbox {
             this.#deliver(origin, ended);
         }
 
+        // release in-flight tracking now that results and acknowledgements are committed
+        for (const { id } of outcomes) {
+            this.#pushing.delete(id);
+        }
+        for (const id of queued) {
+            this.#pushing.delete(id);
+        }
+
         // end local waiters settled or rejected in this push
         for (const id of batch.settled) {
             if (this.#waiting.has(id) && !this.#queuedAt.has(id)) {
@@ -751,6 +772,19 @@ export class Outbox {
         for (const { id, error } of batch.failures) {
             if (this.#waiting.has(id) && !this.#queuedAt.has(id)) {
                 this.#end(id, { kind: "rejected", error });
+            }
+        }
+
+        // end any local waiter whose replica confirmation committed while this push was in flight
+        const remaining = outcomes
+            .map((each) => each.id)
+            .filter((id) => this.#waiting.has(id) && !this.#queuedAt.has(id));
+        if (remaining.length > 0) {
+            const states = await this.prediction.outcomes(database, remaining);
+            for (const [id, outcome] of states) {
+                if (outcome.kind === "settled" || outcome.kind === "rejected") {
+                    this.#end(id, outcome);
+                }
             }
         }
     }
@@ -800,9 +834,9 @@ export class Outbox {
                         ...this.#waiting.keys(),
                     ]);
                     for (const [id, outcome] of outcomes) {
-                        // leave queued mutations to their pages
+                        // leave in-flight pushes to #record and queued mutations to their pages
                         const isEnded = outcome.kind === "settled" || outcome.kind === "rejected";
-                        if (isEnded && !this.#queuedAt.has(id)) {
+                        if (isEnded && !this.#queuedAt.has(id) && !this.#pushing.has(id)) {
                             this.#end(id, outcome);
                         }
                     }
