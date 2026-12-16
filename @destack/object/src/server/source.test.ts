@@ -750,6 +750,90 @@ test("end streams on newly served types", async () => {
     expect([first.done === false && first.value.complete, rest]).toEqual([true, []]);
 });
 
+test("keep a stream through a newly served type", async () => {
+    // store a space's mentions and memos, serving them, with jots stored nowhere yet
+    const simulation = testSimulation({ start: Date.UTC(2026, 9, 1) });
+    const world = simulation.environment("test");
+    const readable = { permissions: { read: through("scope", "read"), write: none() } };
+    const memo = defineObject({
+        name: "memo",
+        plural: "memos",
+        title: t`${plural(argument("count"), { one: "memo", other: "memos" })}`,
+        scope: space,
+        fields: { text: field.string() },
+        access: readable,
+    });
+    const jot = defineObject({
+        name: "jot",
+        plural: "jots",
+        title: t`${plural(argument("count"), { one: "jot", other: "jots" })}`,
+        scope: space,
+        fields: { text: field.string() },
+        access: readable,
+    });
+    const storage = await TestDatabase.create(
+        tablesOf({
+            packages: [objectPackage, { objects: { mention, memo }, tables: [] }],
+            follows: [],
+            tables: [...replicaTables],
+        }).tables,
+        { environment: world, isMigrated: true },
+    );
+    onTestFinished(() => storage.close());
+    const { database } = storage;
+    await openSpace(database, world, spaceId);
+    const store = new ObjectStore({
+        chain: async () => undefined,
+        environment: world,
+        principal: spacePrincipal(spaceId),
+        servers: serversOf([mention, memo]),
+        callKey: testCallKey,
+        events: await testEvents(database, world),
+        origin: { package: mention.package },
+    });
+    const write = async (id: string) =>
+        await database.transaction(
+            async (transaction) =>
+                await transaction.insert(memo.table).values(
+                    Table.completeRow(
+                        memo.table,
+                        Table.values(memo.table, {
+                            id,
+                            scope: spaceId,
+                            text: id,
+                            createdAt: world.clock.now(),
+                            updatedAt: world.clock.now(),
+                        }),
+                    ),
+                ),
+        );
+
+    // follow the space's memos as alice
+    const alice = principal.user.reference("universe", users.alice);
+    const following = new AbortController();
+    onTestFinished(() => following.abort());
+    const pages = store.source.relayed(
+        {
+            name: QUERIES_PUBLICATION,
+            publication: store.source.queriesPublication.name,
+            scope: spaceId,
+            target: spaceId,
+            parameters: schema.jsonObject().parse({ queries: { memos: memo.query({}) } }),
+            revision: FOLLOWER_REVISION,
+        },
+        subjectContext(alice, spaceId, { signal: following.signal, environment: world }),
+    );
+    await pages.next();
+
+    // serve the jots beside, then write a memo and read it on the stream
+    store.apply(serversOf([mention, memo, jot]), []);
+    await write("memo-01996ab0-0000-7000-8000-000000000001");
+    const next = await pages.next();
+
+    // keep the stream, sending the new memo
+    expect(next.done === false && next.value.changes.length).toEqual(1);
+});
+
 test("refuse replicated calls without a home", async () => {
     // store a realm's row as a replica of a home it has no route to
     const world = testSimulation().environment("test");
