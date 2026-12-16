@@ -10,7 +10,7 @@ const shape = defineObject(
     {
         name: "shape",
         plural: "shapes",
-        title: t`${plural(argument("count"), { one: "Shape", other: "Shapes" })}`,
+        title: t`${plural(argument("count"), { one: "shape", other: "shapes" })}`,
         scope: Scope.universe.id,
         fields: {
             name: field.string(),

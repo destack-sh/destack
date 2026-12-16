@@ -20,7 +20,7 @@ export const note = defineObject(
         name: "note",
         plural: "notes",
         icon: "sticky-note",
-        title: t`${plural(argument("count"), { one: "Note", other: "Notes" })}`,
+        title: t`${plural(argument("count"), { one: "note", other: "notes" })}`,
         scope: [principal.space],
         fields: {
             /** What the note is about. */

@@ -1067,6 +1067,11 @@
             "locations": ["src/content/content.scenario.tsx"],
             "translation": "Ein Versionshinweis, aus seinem Baum gerendert, seine hervorgehobenen Wörter durch Abzeichen ersetzt."
         },
+        "1ebncgt66w3iq": {
+            "source": [".input {$count :number}", ".match $count", "one {{guide}}", "* {{guides}}"],
+            "locations": ["src/object-verification/object-verification.scenario.tsx"],
+            "translation": ".input {$count :number} .match $count one {{Leitfaden}} * {{Leitfäden}}"
+        },
         "1edd7waxe7byh": {
             "source": "Notes whose actions show in a menu by right click, a bar, a palette, a list of keys and a hint.",
             "locations": ["src/action/action-menu.scenario.tsx"],
@@ -2419,6 +2424,23 @@
             "locations": ["src/pane/drag.ts"],
             "translation": "den Bereich"
         },
+        "1tvd1nkhgts2q": {
+            "source": [".input {$count :number}", ".match $count", "one {{note}}", "* {{notes}}"],
+            "locations": [
+                "src/filter/facet.scenario.tsx",
+                "src/object-display/object-display.scenario.tsx",
+                "src/object-group/object-group.scenario.tsx",
+                "src/object-list/object-list.scenario.tsx",
+                "src/object-properties/object-properties.scenario.tsx",
+                "src/object-table/object-table.scenario.tsx"
+            ],
+            "translation": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{Notiz}}",
+                "* {{Notizen}}"
+            ]
+        },
         "1tvxps6wjve9j": {
             "source": "Recent",
             "context": "option",
@@ -2623,11 +2645,6 @@
             "source": "Tap the text with a finger and write lines with a phone keyboard that composes each word.",
             "locations": ["src/text-editor/text-editor.browser.scenario.tsx"],
             "translation": "Mit dem Finger auf den Text tippen und Zeilen mit einer Handytastatur schreiben, die jedes Wort zusammensetzt."
-        },
-        "1wp183s4u3sr6": {
-            "source": [".input {$count :number}", ".match $count", "one {{Guide}}", "* {{Guides}}"],
-            "locations": ["src/object-verification/object-verification.scenario.tsx"],
-            "translation": ".input {$count :number} .match $count one {{Leitfaden}} * {{Leitfäden}}"
         },
         "1wr7vvhr1bwt7": {
             "source": "Whiteness",
@@ -4739,6 +4756,21 @@
             "source": "Before {$p0}",
             "locations": ["src/timeline/drag.ts"],
             "translation": "Vor {$p0}"
+        },
+        "2kdsyq619kn38": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{notebook}}",
+                "* {{notebooks}}"
+            ],
+            "locations": ["src/object-list/object-list.scenario.tsx"],
+            "translation": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{Notizbuch}}",
+                "* {{Notizbücher}}"
+            ]
         },
         "2khwuoz9apxoe": {
             "source": "A note's options, ordering by title set on its own.",
@@ -8258,19 +8290,6 @@
             "locations": ["src/relative-time/relative-time.tsx"],
             "translation": "Die kleinste geschriebene Einheit, darunter heißt es jetzt."
         },
-        "3sxcx2d9je172": {
-            "source": [
-                ".input {$count :number}",
-                ".match $count",
-                "one {{Project}}",
-                "* {{Projects}}"
-            ],
-            "locations": [
-                "src/object-header/object-header.scenario.tsx",
-                "src/object-picker/object-picker.scenario.tsx"
-            ],
-            "translation": ".input {$count :number} .match $count one {{Projekt}} * {{Projekte}}"
-        },
         "3t05or9terlts": {
             "source": "A toggle in a toolbar, framed so its edge shows while it is off.",
             "locations": ["src/toggle/toggle.tsx"],
@@ -9887,21 +9906,6 @@
             "locations": ["src/event-calendar/actions.ts"],
             "translation": "Woche anzeigen"
         },
-        "lmbdkrhu1ag4": {
-            "source": [
-                ".input {$count :number}",
-                ".match $count",
-                "one {{Notebook}}",
-                "* {{Notebooks}}"
-            ],
-            "locations": ["src/object-list/object-list.scenario.tsx"],
-            "translation": [
-                ".input {$count :number}",
-                ".match $count",
-                "one {{Notizbuch}}",
-                "* {{Notizbücher}}"
-            ]
-        },
         "lnkeazv5773l": {
             "source": "A film that fails to play.",
             "locations": ["src/player/player.scenario.tsx"],
@@ -10104,23 +10108,6 @@
             "context": "option",
             "locations": ["src/date-segment/format.ts"],
             "translation": "12 Stunden"
-        },
-        "o5du2wnohlya": {
-            "source": [".input {$count :number}", ".match $count", "one {{Note}}", "* {{Notes}}"],
-            "locations": [
-                "src/filter/facet.scenario.tsx",
-                "src/object-display/object-display.scenario.tsx",
-                "src/object-group/object-group.scenario.tsx",
-                "src/object-list/object-list.scenario.tsx",
-                "src/object-properties/object-properties.scenario.tsx",
-                "src/object-table/object-table.scenario.tsx"
-            ],
-            "translation": [
-                ".input {$count :number}",
-                ".match $count",
-                "one {{Notiz}}",
-                "* {{Notizen}}"
-            ]
         },
         "o5rcyr70mp35": {
             "source": "Ada's picture, her initials standing in while it loads.",
@@ -10838,6 +10825,19 @@
             "source": "A note's actions, duplicating it unavailable.",
             "locations": ["src/dropdown-menu/dropdown-menu.scenario.tsx"],
             "translation": "Die Aktionen einer Notiz, Duplizieren nicht verfügbar."
+        },
+        "wcwc4xouarpq": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{project}}",
+                "* {{projects}}"
+            ],
+            "locations": [
+                "src/object-header/object-header.scenario.tsx",
+                "src/object-picker/object-picker.scenario.tsx"
+            ],
+            "translation": ".input {$count :number} .match $count one {{Projekt}} * {{Projekte}}"
         },
         "wfdlm5jwcvn8": {
             "source": "A narrow header whose long title is cut short before its actions.",

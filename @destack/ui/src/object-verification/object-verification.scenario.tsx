@@ -19,7 +19,7 @@ const guide = defineObject(
     {
         name: "guide",
         plural: "guides",
-        title: t`${plural(argument("count"), { one: "Guide", other: "Guides" })}`,
+        title: t`${plural(argument("count"), { one: "guide", other: "guides" })}`,
         scope: Scope.universe.id,
         fields: {
             /** What the guide is called. */

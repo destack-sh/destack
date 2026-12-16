@@ -11,7 +11,7 @@ import { Filter } from "./filter.tsx";
 const note = defineObject({
     name: "note",
     plural: "notes",
-    title: t`${plural(argument("count"), { one: "Note", other: "Notes" })}`,
+    title: t`${plural(argument("count"), { one: "note", other: "notes" })}`,
     fields: {
         /** How far the note is. */
         stage: field

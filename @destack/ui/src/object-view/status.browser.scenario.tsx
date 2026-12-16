@@ -23,7 +23,7 @@ export const objectViewStatusNone = defineScenario({
     parameters: {},
     render: () => <Terms view="all" />,
     then: [
-        { count: { text: "No Terms" }, is: 1 },
+        { count: { text: "No terms" }, is: 1 },
         { count: { role: "button", name: "Make a term" }, is: 1 },
     ],
 });
@@ -37,7 +37,7 @@ export const objectViewStatusNoneNarrowed = defineScenario({
     parameters: {},
     render: () => <Terms view="proposed" />,
     then: [
-        { count: { text: "No Terms" }, is: 1 },
+        { count: { text: "No terms" }, is: 1 },
         { count: { role: "button", name: "Make a term" }, is: 1 },
         { count: { role: "button", name: "Dictionary" }, is: 0 },
     ],

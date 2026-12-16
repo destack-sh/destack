@@ -21,7 +21,7 @@ const project = defineObject(
     {
         name: "project",
         plural: "projects",
-        title: t`${plural(argument("count"), { one: "Project", other: "Projects" })}`,
+        title: t`${plural(argument("count"), { one: "project", other: "projects" })}`,
         scope: Scope.universe.id,
         fields: {
             /** What the project is called. */

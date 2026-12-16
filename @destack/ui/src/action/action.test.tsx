@@ -142,7 +142,7 @@ test("ask several inputs by form", async () => {
 const project = defineObject({
     name: "project",
     plural: "projects",
-    title: t`${plural(argument("count"), { one: "Project", other: "Projects" })}`,
+    title: t`${plural(argument("count"), { one: "project", other: "projects" })}`,
     scope: Scope.universe.id,
     fields: { name: field.string(schema.string()).labeled(t`Name`) },
 });
@@ -152,7 +152,7 @@ const note = defineObject(
     {
         name: "note",
         plural: "notes",
-        title: t`${plural(argument("count"), { one: "Note", other: "Notes" })}`,
+        title: t`${plural(argument("count"), { one: "note", other: "notes" })}`,
         scope: Scope.universe.id,
         fields: {
             title: field.string(schema.string()).labeled(t`Title`),
