@@ -326,9 +326,7 @@ export class FilterText {
 
     /** Build the rule searching free text as the type searches, none without either. */
     #search(text: string): FilterRule | undefined {
-        const filter = this.state
-            .filters()
-            .find((each) => each.comparisons.includes(Comparison.search));
+        const filter = this.state.textFilter();
 
         return filter === undefined || text === ""
             ? undefined

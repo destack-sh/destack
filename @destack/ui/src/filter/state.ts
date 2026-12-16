@@ -3,7 +3,7 @@ import { type Localization, t } from "@destack/locale";
 import {
     type ActionType,
     Choice,
-    type Comparison,
+    Comparison,
     type ObjectFilter,
     TIME_SPANS,
 } from "@destack/object";
@@ -165,6 +165,11 @@ export class FilterState {
     /** Read a filter by its name, undefined for one a person does not filter by. */
     filter(name: string): ObjectFilter | undefined {
         return this.#options.filters.find((each) => each.input.name === name);
+    }
+
+    /** Read the filter that searches the objects' text, undefined for a type without one. */
+    textFilter(): ObjectFilter | undefined {
+        return this.#options.filters.find((each) => each.comparisons.includes(Comparison.search));
     }
 
     /** List how a filter compares. */
