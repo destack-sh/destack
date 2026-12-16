@@ -370,6 +370,8 @@ export type FieldColumn<
 
 /** A field's signature: its value and its flags. */
 export interface FieldConfiguration {
+    /** The field's meaning, as its builder declares it. */
+    readonly type: FieldType;
     /** The value the field stores in its column, none for a struct or variant. */
     readonly value: ColumnValue;
     /** Whether every object must have a value. */
@@ -452,6 +454,7 @@ const WRITTEN = {
 type FieldConfigurationOf<
     Options extends Partial<FieldConfiguration> & { readonly value: ColumnValue },
 > = {
+    readonly type: Options extends { readonly type: infer Type } ? Type : FieldType;
     readonly value: Options["value"];
     readonly required: Options extends { readonly required: infer Flag } ? Flag : true;
     readonly default: Options extends { readonly default: infer Flag } ? Flag : false;
@@ -639,6 +642,7 @@ type Override<
 
 /** A field's signature with its value and relation, its flags the types of the stored values. */
 type FlagConfiguration<Configuration extends FieldConfiguration, Flags extends FieldFlags> = {
+    readonly type: Configuration["type"];
     readonly value: Configuration["value"];
     readonly relation: Configuration["relation"];
     readonly inverse: Configuration["inverse"];
@@ -1007,6 +1011,17 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
     /** The field's meaning, as its builder declares it. */
     get type(): FieldType {
         return BUILDER_TYPES[this.source.builder];
+    }
+
+    /** The expression a rollup computes on each read, none for another field. */
+    get expression(): Expression | undefined {
+        // measure the relation's objects of a rollup
+        if (this.source.builder !== "rollup") {
+            return undefined;
+        }
+        const [measure, via, options] = this.source.arguments;
+
+        return Expression.rollup(measure, via, options?.column, options?.where);
     }
 
     /** The referenced object type, for references to objects. */
@@ -2540,61 +2555,28 @@ export class StateField<Machine extends StateMachine = StateMachine> extends Fie
 }
 
 /** A text field stored in chunks, written at creation and by edits after. */
-export class TextField extends Field<
-    FieldConfigurationOf<{ value: readonly TextSpan[]; default: true; written: "create" }>
-> {
-    /** Declare a text field with the mark and node types it allows. */
-    constructor(types: readonly (TextMarkType | TextNodeType)[]) {
-        super({
-            source: { builder: "text", arguments: types.length === 0 ? [] : [types] },
-            initial: { value: [] },
-            build: () => {
-                throw new TypeError(
-                    "a text field stores its characters in chunks and has no column",
-                );
-            },
-            ...WRITTEN,
-            isDefault: true,
-            written: "create",
-        });
-    }
+/** The configuration of a text stored in chunks and changed by edits. */
+type TextConfiguration = FieldConfigurationOf<{
+    type: "text";
+    value: readonly TextSpan[];
+    default: true;
+    written: "create";
+}>;
 
-    /** The field's meaning: a text stored in chunks. */
-    override get type(): "text" {
-        return "text";
-    }
-}
+/** A text stored in chunks and changed by edits. */
+export type TextField = Field<TextConfiguration>;
+
+/** The configuration of a field computed on each read from related objects. */
+type RollupConfiguration<Required extends boolean> = FieldConfigurationOf<{
+    type: "rollup";
+    value: number;
+    required: Required;
+    default: true;
+    written: false;
+}>;
 
 /** A field computed on each read from related objects, stored nowhere. */
-export class RollupField<Required extends boolean = boolean> extends Field<
-    FieldConfigurationOf<{ value: number; required: Required; default: true; written: false }>
-> {
-    /** The expression computing the value. */
-    readonly expression: Expression;
-
-    /** Declare a rollup of a relation's objects, required when it always has a value. */
-    constructor(source: Extract<FieldSource, { readonly builder: "rollup" }>, required: Required) {
-        super({
-            source,
-            build: () => {
-                throw new TypeError("a rollup field is computed on each read and has no column");
-            },
-            ...WRITTEN,
-            required,
-            isDefault: true,
-            written: false,
-        });
-
-        // compute the measure of the relation's objects
-        const [measure, via, options] = source.arguments;
-        this.expression = Expression.rollup(measure, via, options?.column, options?.where);
-    }
-
-    /** The field's meaning: a measure of related objects. */
-    override get type(): "rollup" {
-        return "rollup";
-    }
-}
+export type RollupField<Required extends boolean = boolean> = Field<RollupConfiguration<Required>>;
 
 /** What a rollup measures of its related objects: a field, and which objects. */
 export type RollupOptions = {
@@ -2615,13 +2597,19 @@ function rollup<const Measure extends Rollup>(
     via: string,
     ...[options]: RollupOptionsOf<Measure>
 ): RollupField<(typeof ROLLUP_REQUIRED)[Measure]> {
-    return new RollupField(
-        {
+    return new Field<RollupConfiguration<(typeof ROLLUP_REQUIRED)[Measure]>>({
+        source: {
             builder: "rollup",
             arguments: options === undefined ? [measure, via] : [measure, via, options],
         },
-        ROLLUP_REQUIRED[measure],
-    );
+        build: () => {
+            throw new TypeError("a rollup field is computed on each read and has no column");
+        },
+        ...WRITTEN,
+        required: ROLLUP_REQUIRED[measure],
+        isDefault: true,
+        written: false,
+    });
 }
 
 /** Declare the fields of objects. */
@@ -2830,7 +2818,18 @@ export const field = {
 
     /** A text stored in chunks and changed by edits, allowing some marks and nodes. */
     text(types: readonly (TextMarkType | TextNodeType)[] = []): TextField {
-        return new TextField(types);
+        return new Field<TextConfiguration>({
+            source: { builder: "text", arguments: types.length === 0 ? [] : [types] },
+            initial: { value: [] },
+            build: () => {
+                throw new TypeError(
+                    "a text field stores its characters in chunks and has no column",
+                );
+            },
+            ...WRITTEN,
+            isDefault: true,
+            written: "create",
+        });
     },
 
     /** A value of several members, each stored in a column, which an update merge patches. */
