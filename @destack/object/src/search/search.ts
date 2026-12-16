@@ -1,13 +1,12 @@
-import { type AccessContext, DESCRIBE } from "@destack/access";
+import type { AccessContext } from "@destack/access";
 import { type Condition, Expression, type Row, Search, TABLE, Table } from "@destack/db";
 import type { DatabaseConnection } from "@destack/db/database";
 import type { Clock } from "@destack/environment";
-import { JsonValue } from "@destack/schema";
+import { type JsonObject, JsonValue } from "@destack/schema";
 import { type Hit, type SearchFacets, SearchOptions, type SearchResult } from "../client/search.ts";
 import type { ObjectType } from "../object/object.ts";
 import type { Authorization } from "../server/authorization.ts";
 import { SearchProjector, type SearchDocument } from "./projector.ts";
-import { Presentation } from "../trait/presentable.ts";
 import { searchDocumentTable } from "./table.ts";
 
 /** Maximum candidate windows scanned when ACL post-filtering underfills. */
@@ -27,7 +26,7 @@ interface PermittedCandidate {
     /** The candidate's object type. */
     readonly type: ObjectType;
     /** The candidate's live row when loaded for hit rendering, absent for facet-only tallies. */
-    readonly row: Row | undefined;
+    readonly row: JsonObject | undefined;
     /** What the caller may see of it: the whole object, or its presentation alone. */
     readonly access: "read" | "describe";
 }
@@ -411,7 +410,7 @@ export class SearchIndex {
                 if (authorization.access.hasEverywhere(permission)) {
                     // only load live rows for the documents needed to fill the page
                     const displayDocuments = neededRows > 0 ? documents.slice(0, neededRows) : [];
-                    const loadedById = new Map<string, Row>();
+                    const loadedById = new Map<string, JsonObject>();
                     if (displayDocuments.length > 0) {
                         const displayIds = displayDocuments.map((document) => document.objectId);
                         const rows = await snapshot.ordered(object.table, {
@@ -422,7 +421,7 @@ export class SearchIndex {
                         for (const row of rows) {
                             const id = row["id"];
                             if (typeof id === "string") {
-                                loadedById.set(id, row);
+                                loadedById.set(id, object.table[TABLE].encodeRecord(row));
                             }
                         }
                     }
@@ -444,44 +443,14 @@ export class SearchIndex {
                     orderBy: { id: "asc" },
                     limit: ids.length,
                 });
-                if (rows.length === 0) {
-                    return;
-                }
-                const allowed = await authorization.filterAt(rows, permission, snapshot, scope);
-                const allowedById = new Map<string, Row>();
-                for (const row of allowed) {
-                    const id = row["id"];
-                    if (typeof id === "string") {
-                        allowedById.set(id, row);
-                    }
-                }
-                for (const document of documents) {
-                    const row = allowedById.get(document.objectId);
-                    if (row !== undefined) {
-                        permitted.set(document.id, { type: object, row, access: "read" });
-                    }
-                }
 
-                // describe the rows it may not read, by their presentation alone
-                const unread = rows.filter((row) => !allowed.includes(row));
-                if (unread.length === 0 || !object.permissions.includes(DESCRIBE)) {
-                    return;
-                }
-                const described = await authorization.filterAt(
-                    unread,
-                    object.permission(DESCRIBE),
-                    snapshot,
-                    scope,
-                );
-                const describedById = new Map(described.map((row) => [row["id"], row]));
+                // disclose each row whole where the caller reads it, else its presentation
+                const disclosed = await authorization.discloseAt(object, rows, snapshot, scope);
+                const byId = new Map([...disclosed].map(([row, each]) => [row["id"], each]));
                 for (const document of documents) {
-                    const row = describedById.get(document.objectId);
-                    if (row !== undefined) {
-                        permitted.set(document.id, {
-                            type: object,
-                            row: Presentation.describe(object.presentation, JsonValue.object(row)),
-                            access: "describe",
-                        });
+                    const disclosure = byId.get(document.objectId);
+                    if (disclosure !== undefined) {
+                        permitted.set(document.id, { type: object, ...disclosure });
                     }
                 }
             }),

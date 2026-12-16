@@ -147,7 +147,7 @@ import { ACCESS_KINDS, type ObjectStorage, ObjectType } from "../object/object.t
 import { ObjectTypePool, ObjectDescription, type KnownDeclaration } from "../object/description.ts";
 import { ObjectController } from "../object/controller.ts";
 import { Chunk } from "../text/chunk.ts";
-import type { SearchOptions, SearchResult } from "../client/search.ts";
+import type { Disclosure, SearchOptions, SearchResult } from "../client/search.ts";
 import { SearchIndex } from "../search/index.ts";
 import { CHUNKS, textChunkTable } from "../text/table.ts";
 import { Authorization } from "./authorization.ts";
@@ -2550,6 +2550,20 @@ export class ObjectStore {
                     ...(result.facets === undefined ? {} : { facets: result.facets }),
                 };
             }),
+            disclose: store.disclose.handler(async ({ input, context }) => {
+                // enter the scope, refusing a type outside the caller's protocol
+                await this.enter(context, input.scope, false);
+                for (const reference of input.references) {
+                    this.requireProtocolType(context, reference);
+                }
+                const disclosed = await this.disclose(
+                    context.access(input.scope),
+                    input.scope,
+                    input.references,
+                );
+
+                return disclosed.map(({ reference, row, access }) => ({ reference, row, access }));
+            }),
             broadcast: store.broadcast.handler(async ({ input, context }) => {
                 // send as the request's caller, in the scope it entered, refusing a type outside its protocol
                 this.requireProtocolType(context, input.object);
@@ -4418,6 +4432,59 @@ export class ObjectStore {
         options: SearchOptions,
     ): Promise<SearchResult> {
         return this.searchIndex.search(caller, scope, text, options);
+    }
+
+    /** Disclose objects of a scope by reference: whole where read, else their presentation. */
+    async disclose(
+        caller: AccessContext,
+        scope: string,
+        references: readonly ObjectReference[],
+    ): Promise<Disclosure[]> {
+        // refuse a reference outside the scope
+        const outside = references.find((reference) => reference.scope !== scope);
+        if (outside !== undefined) {
+            throw ObjectError.of(
+                "REFERENCE_INVALID",
+                `reference '${outside.id}' is invalid: outside scope '${scope}'`,
+            );
+        }
+
+        // read each type's rows once, disclosing each as the caller may see it
+        const snapshot = this.database.snapshot();
+        const authorization = await this.authorize(
+            Transaction.reading(this.database),
+            scope,
+            caller,
+        );
+        const disclosures = await Promise.all(
+            this.objects.map(async (object) => {
+                // take the type's references, none for most types
+                const ids = references
+                    .filter((reference) => object.isTypeOf(reference))
+                    .map(({ id }) => id);
+                if (ids.length === 0) {
+                    return [];
+                }
+                const rows = await snapshot.ordered(object.table, {
+                    where: { scope, id: { in: ids } },
+                    orderBy: { id: "asc" },
+                    limit: ids.length,
+                });
+
+                // disclose its rows outside the trash as the caller may see them, a deleted one as missing
+                const kept = rows.filter((row) => !object.isDeleted(row));
+                const disclosed = await authorization.discloseAt(object, kept, snapshot, scope);
+
+                return [...disclosed].map(([stored, { row, access }]): Disclosure => ({
+                    type: object,
+                    reference: object.reference(scope, schema.string().parse(stored["id"])),
+                    row: JsonValue.object(row),
+                    access,
+                }));
+            }),
+        );
+
+        return disclosures.flat();
     }
 
     /** Authorize a caller for work this store serves: an unmoved scope, in its partition. */

@@ -13,7 +13,7 @@ import { Failure } from "@destack/error";
 import { Refusal, SyncError } from "@destack/sync";
 import { waitAborted, TaskGroup } from "@destack/environment";
 import type { ApplyResult, PushResult, StoreDescription } from "./replica.ts";
-import type { EncodedSearchResult } from "../client/search.ts";
+import type { EncodedDisclosure, EncodedSearchResult } from "../client/search.ts";
 import type { ObjectDescription } from "../object/description.ts";
 import type { Digest } from "@destack/schema";
 import type { graph, Kind } from "@destack/package";
@@ -221,6 +221,12 @@ export interface ObjectRemote extends sync.Publisher {
         },
         signal?: AbortSignal,
     ) => Promise<EncodedSearchResult>;
+    /** Disclose objects of a scope at the store: whole where read, else their presentation. */
+    readonly discloseStore?: (
+        scope: string,
+        references: readonly sync.ObjectReference[],
+        signal?: AbortSignal,
+    ) => Promise<readonly EncodedDisclosure[]>;
     /** Send an unstored event to an object's readers, as a signing principal or the caller. */
     readonly broadcast: (
         scope: string,

@@ -109,7 +109,7 @@ import type { ClientInspection } from "../client/inspection.ts";
 import type { MemberItem, UnionEntry, UnionOptions } from "../client/union.ts";
 import type { MutationContext, Writer } from "../client/submission.ts";
 import { SearchProjector } from "../search/projector.ts";
-import type { Hit, SearchOptions, SearchResult } from "../client/search.ts";
+import type { Disclosure, Hit, SearchOptions, SearchResult } from "../client/search.ts";
 import { Submission } from "../client/submission.ts";
 import { ObjectSource, ObjectCollection, type ObjectClient } from "../client/collection.ts";
 
@@ -1578,6 +1578,61 @@ export class DeviceReplica<
             query,
             isDurable ? this.$prediction : undefined,
         );
+    }
+
+    /** Disclose objects at the home: whole where the caller reads them, else their presentation. */
+    async $disclose(references: readonly ObjectReference[]): Promise<readonly Disclosure[]> {
+        // disclose what the replica holds, whole, where it is its own home
+        const remote = this.#remote;
+        if (remote.discloseStore === undefined) {
+            return this.#discloseHere(references);
+        }
+
+        // ask the home otherwise, which alone decides what the caller sees
+        const encoded = await remote.discloseStore(this.$scope, references);
+
+        // hold the disclosed types, as another app's types are held once a view reads them
+        await this.$declare(
+            encoded.map(({ reference: { packageId, type } }) => ({ packageId, type })),
+        );
+
+        return encoded.map((disclosure): Disclosure => ({
+            type: present(
+                this.$objects.value.find((type) => type.isTypeOf(disclosure.reference)),
+                `the type ${disclosure.reference.type} of a disclosure`,
+            ),
+            ...disclosure,
+        }));
+    }
+
+    /** Disclose the objects the replica holds of the references, whole, as their own home. */
+    async #discloseHere(references: readonly ObjectReference[]): Promise<readonly Disclosure[]> {
+        const disclosed = await Promise.all(
+            this.$objects.value.map(async (type) => {
+                // take the type's ids, none for most types
+                const ids = references
+                    .filter((reference) => type.isTypeOf(reference))
+                    .map(({ id }) => id);
+                if (ids.length === 0) {
+                    return [];
+                }
+
+                // read its held objects by id once
+                const where = { id: { in: ids } };
+                const live = this.$collection(type).findMany({ where }).subscribe();
+                const rows = await live.read();
+                await live.close();
+
+                return rows.map((row): Disclosure => ({
+                    type,
+                    reference: type.reference(this.$scope, schema.string().parse(row["id"])),
+                    row,
+                    access: "read",
+                }));
+            }),
+        );
+
+        return disclosed.flat();
     }
 
     /** Search the objects of some types live, the best and newest first, all for an empty text. */

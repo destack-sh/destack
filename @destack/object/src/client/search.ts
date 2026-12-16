@@ -85,6 +85,34 @@ export interface Hit {
     readonly excerpt?: string;
 }
 
+/** What disclosing shows: the object whole where the caller reads it, else its presentation. */
+export interface Disclosure {
+    /** The object's type. */
+    readonly type: ObjectType;
+    /** The object. */
+    readonly reference: ObjectReference;
+    /**
+     * The record as the caller may see it, or its presentation alone.
+     *
+     * A whole record holds its columns without text chunks or rollups, unlike what `get` returns.
+     */
+    readonly row: JsonObject;
+    /** Whether the caller reads the object or only describes it. */
+    readonly access: "read" | "describe";
+}
+
+/** One disclosure as sent over the store wire protocol. */
+export const EncodedDisclosure = schema.object({
+    /** The object's reference. */
+    reference: ObjectReference,
+    /** The object's row, or its presentation's fields. */
+    row: schema.jsonObject(),
+    /** Whether the caller reads the object or only describes it. */
+    access: schema.enum(["read", "describe"]),
+});
+/** One disclosure as sent over the store wire protocol. */
+export type EncodedDisclosure = schema.Infer<typeof EncodedDisclosure>;
+
 /** One search hit as sent over the store wire protocol. */
 export const EncodedHit = schema.object({
     /** The matched object's reference. */

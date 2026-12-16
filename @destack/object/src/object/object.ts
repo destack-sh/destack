@@ -166,6 +166,7 @@ import { nested, type NestedDefinition } from "../trait/nested.ts";
 import { movable, type MoveMethodMap } from "../trait/move.ts";
 import { transitions, type TransitionMethodMap } from "../trait/transition.ts";
 import {
+    type DeletionColumns,
     trashable,
     type TrashableDefinition,
     type TrashableMethodMap,
@@ -4281,6 +4282,13 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
     /** Whether the objects hold the properties people define for the type in their space. */
     get isCustomizable(): boolean {
         return this.traits.some((applied) => applied.trait === customizable);
+    }
+
+    /** Report whether a row is in the type's trash, never for a type without one. */
+    isDeleted(row: Row): boolean {
+        const column: keyof DeletionColumns = "deletedAt";
+
+        return this.lifecycle.trashable !== undefined && typeof row[column] === "number";
     }
 
     /** Whether the objects can be suspended. */

@@ -16,7 +16,12 @@ import { type Attributes, TelemetryScope } from "@destack/telemetry";
 import { ObjectError } from "../error/error.ts";
 import { traceCalls } from "../procedure/telemetry.ts";
 import { type MutationContext, Submission, type Writer } from "../client/submission.ts";
-import { type SearchOptions, type SearchResult } from "../client/search.ts";
+import {
+    type Disclosure,
+    EncodedDisclosure,
+    type SearchOptions,
+    type SearchResult,
+} from "../client/search.ts";
 import { undoEntry } from "../client/undo.ts";
 import { Method } from "../method/method.ts";
 import type { ObjectReplica } from "../client/replica.ts";
@@ -34,7 +39,6 @@ import { OtlpSignal } from "@destack/telemetry/otlp";
 /** The fields of a read a party sends the serving node, once or to follow. */
 const READ = { scope: schema.string(), query: ObjectQueryInput };
 
-/** The fields of a call of an object type's method. */
 /** An object type as the channel refers to it. */
 const TYPE = schema.object({ package: schema.string(), object: schema.string() });
 
@@ -52,6 +56,12 @@ const SEARCH_RESULT = schema.object({
             excerpt: schema.string().exactOptional(),
         }),
     ),
+});
+
+/** A disclosure's objects as the channel sends them, beside their types. */
+const DISCLOSURES = schema.object({
+    types: schema.array(schema.lazy(() => ObjectDescription)),
+    disclosures: schema.array(EncodedDisclosure),
 });
 
 /** A call of an object type's method as the channel sends it. */
@@ -126,6 +136,11 @@ const Send = schema.discriminatedUnion("verb", [
         typos: schema.enum(["correct", "keep"]).exactOptional(),
         includeArchived: schema.boolean().exactOptional(),
         includeDeleted: schema.boolean().exactOptional(),
+    }),
+    schema.object({
+        verb: schema.literal("disclose"),
+        scope: schema.string(),
+        references: schema.array(sync.ObjectReference),
     }),
     schema.object({
         verb: schema.literal("mutate"),
@@ -968,6 +983,33 @@ export class ObjectChannel implements ObjectRemote {
         });
     }
 
+    /** Disclose objects of one scope at the node, holding their types here. */
+    async disclose(
+        scope: string,
+        hold: (
+            described: readonly ObjectDescription[],
+            references: readonly sync.ObjectTypeReference[],
+        ) => readonly ObjectType[],
+        references: readonly sync.ObjectReference[],
+    ): Promise<readonly Disclosure[]> {
+        // hold the objects' types as the node describes them
+        const answer = await this.#send({ verb: "disclose", scope, references: [...references] });
+        const { types, disclosures } = DISCLOSURES.parse(answer);
+        const objects = hold(
+            types,
+            disclosures.map(({ reference: { packageId, type } }) => ({ packageId, type })),
+        );
+
+        // read each object with its type
+        return disclosures.map((disclosure) => ({
+            type: present(
+                objects.find((object) => object.isTypeOf(disclosure.reference)),
+                `the type ${disclosure.reference.type} of a disclosure`,
+            ),
+            ...disclosure,
+        }));
+    }
+
     /** Describe a read of one object type at the node. */
     static #read(
         verb: "rows" | "results",
@@ -1350,6 +1392,21 @@ export class ObjectChannel implements ObjectRemote {
                     id,
                     value: schema.json().parse(answered ?? null),
                 });
+            }
+            // answer the disclosed objects beside their types
+            else if (send.verb === "disclose") {
+                const replica = await replicas(send.scope);
+                const disclosed = await replica.$disclose(send.references);
+                const types = [...new Set(disclosed.map(({ type }) => type))];
+                const value = DISCLOSURES.parse({
+                    types: replica.$store.types(types.map((type) => type.typeReference)),
+                    disclosures: disclosed.map(({ reference, row, access }) => ({
+                        reference,
+                        row,
+                        access,
+                    })),
+                });
+                channel.notify({ kind: "answer", to, id, value });
             }
             // answer a read method's value
             else if (send.verb === "ask") {

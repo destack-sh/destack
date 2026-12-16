@@ -1,14 +1,14 @@
 import { Moment } from "@destack/db";
 import type { Environment } from "@destack/environment";
 import { type JsonObject, JsonValue, present } from "@destack/schema";
-import type { ObjectTypeReference, Subject } from "@destack/sync";
+import type { ObjectReference, ObjectTypeReference, Subject } from "@destack/sync";
 import type { Action } from "../declare/action.ts";
 import type { ActionArguments } from "../declare/call.ts";
 import type { ActionContext } from "../declare/template.ts";
 import type { ActionInputs } from "../declare/variable.ts";
 import type { ObjectType, PermissionOf } from "../object/object.ts";
 import { type MutationContext, Submission } from "./submission.ts";
-import { type SearchOptions, type SearchResult } from "./search.ts";
+import type { Disclosure, SearchOptions, SearchResult } from "./search.ts";
 import type { ObjectCollection, ObjectSource } from "./collection.ts";
 import type { Subscription } from "./query.ts";
 import type { TextDocument } from "./text.ts";
@@ -59,6 +59,8 @@ export interface ObjectReplica<
     readonly $context: () => ActionContext;
     /** Search the objects of some types live, the best and newest first. */
     readonly $search: (text: string, options: SearchOptions) => Subscription<SearchResult>;
+    /** Disclose objects at their home: whole where the caller reads them, else presented. */
+    readonly $disclose: (references: readonly ObjectReference[]) => Promise<readonly Disclosure[]>;
     /** Follow one text field of an object as an editor edits it. */
     readonly $text: (object: ObjectType, id: string, field: string) => TextDocument;
     /** Read a scope and the scopes above it, nearest first, from the replica's access rows. */

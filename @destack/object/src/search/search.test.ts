@@ -1,13 +1,21 @@
 import { testSimulation, testEvents, serversOf } from "../test/index.ts";
 import { principal, relation } from "@destack/access";
 import { TestAccess } from "@destack/access/test";
-import { defineDatabase } from "@destack/db";
+import { defineDatabase, TABLE } from "@destack/db";
 import { TestDatabase } from "@destack/db/test";
-import { schema } from "@destack/schema";
+import { present, schema } from "@destack/schema";
 import { RequestId, Scope } from "@destack/sync";
 import { testCallKey } from "@destack/object/test";
 import { expect, onTestFinished, test } from "@destack/test";
-import { defineObject, field, tablesOf, presentable, searchable, TextSequence } from "../index.ts";
+import {
+    defineObject,
+    field,
+    tablesOf,
+    presentable,
+    searchable,
+    TextSequence,
+    trashable,
+} from "../index.ts";
 import type { SearchOptions } from "../client/search.ts";
 import { openSpace, space, spacePrincipal } from "../test/space.ts";
 import { userContext, users } from "../../tests/fixture/user.ts";
@@ -36,12 +44,14 @@ const page = defineObject(
         access: {
             permissions: { read: relation("owner"), write: relation("owner") },
         },
-        traits: [presentable({ title: "title", subtitle: "summary" })],
+        traits: [
+            presentable({ title: "title", subtitle: "summary" }),
+            trashable({ within: { days: 30 }, by: "write" }),
+        ],
     },
     (method) => ({
         create: method.create(),
         update: method.update(),
-        delete: method.delete(),
         list: method.list(),
     }),
 );
@@ -271,7 +281,7 @@ test("search across presentable types with access control, text edits, typo corr
     expect(afterDelete.hits.map((hit) => hit.row["title"])).toEqual(["Verify deployment"]);
 });
 
-test("find described objects by their presentation alone, through no other filter", async () => {
+test("find and disclose described objects by their presentation alone", async () => {
     // serve pages, and write one for Alice with a body word missing from its title and subtitle
     const world = testSimulation().environment("test");
     const storage = await TestDatabase.create(
@@ -356,6 +366,32 @@ test("find described objects by their presentation alone, through no other filte
         [{ row: { facets: {} }, excerpt: null }],
         [{ row: { facets: {} }, excerpt: null }],
     ]);
+
+    // disclose the page by reference: its presentation to the app, the whole page to Alice
+    const reference = page.reference(spaceId, written.id);
+    const disclosed = async (caller: typeof alice) =>
+        (await store.disclose(caller, spaceId, [reference])).map(({ row, access }) => ({
+            title: row["title"],
+            fields: Object.keys(row).toSorted(),
+            access,
+        }));
+    const [row] = await storage.database.snapshot().ordered(page.table, {
+        where: { scope: spaceId, id: written.id },
+        orderBy: { id: "asc" },
+        limit: 1,
+    });
+    const stored = page.table[TABLE].encodeRecord(present(row, "the stored page"));
+    expect([await disclosed(described), await disclosed(alice)]).toEqual([
+        [{ title: "Garden notes", fields: ["id", "summary", "title"], access: "describe" }],
+        [{ title: "Garden notes", fields: Object.keys(stored).toSorted(), access: "read" }],
+    ]);
+
+    // disclose nothing of the page once deleted, to the app or to Alice
+    await store.mutate(alice, {
+        id: RequestId.create(world),
+        calls: [page.call("delete", { spaceId, id: written.id })],
+    });
+    expect([await disclosed(described), await disclosed(alice)]).toEqual([[], []]);
 });
 
 test("rank exact title above prefix, subtitle, and body while tallying full facets past limit", async () => {

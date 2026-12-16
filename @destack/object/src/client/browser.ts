@@ -3,10 +3,10 @@ import { type JsonObject, present, schema } from "@destack/schema";
 import { broadcastChannel } from "@destack/db/channel";
 import { type Environment, waitAborted } from "@destack/environment";
 import type {} from "@destack/environment/browser";
-import { ObjectTypeReference, RequestId, type Subject } from "@destack/sync";
+import { type ObjectReference, ObjectTypeReference, RequestId, type Subject } from "@destack/sync";
 import { ObjectError } from "../error/index.ts";
 import { type MutationContext, Submission } from "./submission.ts";
-import type { SearchOptions, SearchResult } from "./search.ts";
+import type { Disclosure, SearchOptions, SearchResult } from "./search.ts";
 import { ObjectCollection, type ObjectClient, ObjectSource } from "./collection.ts";
 import { ObjectReplica } from "./replica.ts";
 import type { Subscription } from "./query.ts";
@@ -170,6 +170,15 @@ export class ChannelReplica<
             (described, references) => this.#hold(described, references),
             text,
             options,
+        );
+    }
+
+    /** Disclose objects at their home through the device, holding their types in the tab. */
+    $disclose(references: readonly ObjectReference[]): Promise<readonly Disclosure[]> {
+        return this.#remote.disclose(
+            this.$scope,
+            (described, held) => this.#hold(described, held),
+            references,
         );
     }
 

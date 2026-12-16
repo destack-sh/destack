@@ -30,6 +30,11 @@ import { EventLog } from "../query/event.ts";
 import type { MethodKind } from "../method/kind.ts";
 import { SCOPE_LIST, SCOPE_READ, ObjectType } from "../object/object.ts";
 import { ObjectPolicy } from "../object/access.ts";
+import { Presentation } from "../trait/presentable.ts";
+import type { Disclosure } from "../client/search.ts";
+
+/** What a caller may see of a row: the whole row, or its presentation alone. */
+type RowDisclosure = Pick<Disclosure, "access" | "row">;
 
 /** How a decision treats replicas of other scopes: passed as included, or checked as local rows. */
 type ReplicaDecision = "included" | "checked";
@@ -985,6 +990,43 @@ export class Authorization extends access.Authorization {
         const { permitted } = await this.authorizer.checkRows(snapshot, permission, then, rows);
 
         return rows.filter((_, position) => permitted.has(position));
+    }
+
+    /** Disclose each row the caller reads whole, else its presentation where it describes it. */
+    async discloseAt(
+        object: ObjectType,
+        rows: readonly Row[],
+        snapshot: Snapshot,
+        scope: string,
+    ): Promise<Map<Row, RowDisclosure>> {
+        // read the rows the caller reads whole
+        const disclosed = new Map<Row, RowDisclosure>();
+        const reading = object.reading;
+        if (reading === undefined || rows.length === 0) {
+            return disclosed;
+        }
+        for (const row of await this.filterAt(rows, reading, snapshot, scope)) {
+            disclosed.set(row, { row: object.table[TABLE].encodeRecord(row), access: "read" });
+        }
+
+        // describe the rest by their presentation, where the type is presented
+        const unread = rows.filter((row) => !disclosed.has(row));
+        if (unread.length === 0 || !object.permissions.includes(access.DESCRIBE)) {
+            return disclosed;
+        }
+        const described = await this.filterAt(
+            unread,
+            object.permission(access.DESCRIBE),
+            snapshot,
+            scope,
+        );
+        for (const row of described) {
+            const encoded = object.table[TABLE].encodeRecord(row);
+            const presented = Presentation.describe(object.presentation, encoded);
+            disclosed.set(row, { row: presented, access: "describe" });
+        }
+
+        return disclosed;
     }
 
     /** List each row's guarded fields the caller may not read, and until when. */

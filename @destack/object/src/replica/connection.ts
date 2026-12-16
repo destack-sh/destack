@@ -59,10 +59,10 @@ import {
 } from "./replica.ts";
 import type { graph, Kind } from "@destack/package";
 import { ObjectFileClient } from "../file/client.ts";
-import type { EncodedSearchResult } from "../client/search.ts";
+import type { EncodedDisclosure, EncodedSearchResult } from "../client/search.ts";
 
 /** The format of a store's connection, offered and selected as a WebSocket subprotocol. */
-export const STORE_FORMAT = new Format("@destack/object", "store", { current: 2, oldest: 2 });
+export const STORE_FORMAT = new Format("@destack/object", "store", { current: 3, oldest: 3 });
 
 /** The text frame a client probes its socket's liveness with, which the server's host answers. */
 export const CONNECTION_PING = "ping";
@@ -380,6 +380,20 @@ export class ObjectConnection implements ObjectRemote {
                         : { includeDeleted: input.includeDeleted }),
                     ...(input.facets === undefined ? {} : { facets: input.facets }),
                 },
+                signal === undefined ? {} : { signal },
+            ),
+        );
+    }
+
+    /** Disclose objects of a scope at the store: whole where read, else their presentation. */
+    async discloseStore(
+        scope: string,
+        references: readonly sync.ObjectReference[],
+        signal?: AbortSignal,
+    ): Promise<readonly EncodedDisclosure[]> {
+        return this.#call((store) =>
+            store.disclose(
+                { scope, references: [...references] },
                 signal === undefined ? {} : { signal },
             ),
         );

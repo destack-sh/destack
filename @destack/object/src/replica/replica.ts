@@ -2,7 +2,7 @@ import { canonicalize, Digest, schema } from "@destack/schema";
 import { DeclarationName, graph, PackageVersion, PackageId } from "@destack/package";
 import { InstallationName } from "../installation/name.ts";
 import { Location, ViewPage } from "../address/address.ts";
-import { EncodedSearchResult } from "../client/search.ts";
+import { EncodedDisclosure, EncodedSearchResult } from "../client/search.ts";
 import { Expression, Condition, OrderBy, Scalar, FindOptions, LogPosition } from "@destack/db";
 import { eventIterator, Procedure } from "../procedure/index.ts";
 import {
@@ -554,6 +554,21 @@ export const objectStoreProcedures = {
             }),
         )
         .output(EncodedSearchResult),
+    disclose: Procedure.of({
+        package: DEFINING_PACKAGE,
+        authentication: "public",
+        permission: "rows",
+        audit: false,
+    })
+        .input(
+            schema.object({
+                /** The space holding the objects. */
+                scope: schema.string().min(1),
+                /** The objects to disclose, at most a page of chips. */
+                references: schema.array(ObjectReference).min(1).max(200),
+            }),
+        )
+        .output(schema.array(EncodedDisclosure)),
 };
 
 /** The procedures a client replica or a database replicating the served one uses. */

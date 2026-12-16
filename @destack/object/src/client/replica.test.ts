@@ -1753,6 +1753,27 @@ test("share a device between tabs", async () => {
     ]).toEqual([false, [["notebook", "Travel"]], true]);
     await edits.$close();
 
+    // disclose the notebook through a fresh tab holding only edits, whole since Alice reads it
+    const discloses = ChannelReplica.open({
+        environment,
+        name: "notes",
+        objects: { edit },
+        scope: spaceId,
+        caller,
+        election: openElection(worker, environment),
+    });
+    await discloses.$ready;
+    const isDisclosedHeld = () =>
+        discloses.$objects.value.some((type) => type.isTypeOf(notebook.typeReference));
+    const wasDisclosedHeld = isDisclosedHeld();
+    const disclosed = await discloses.$disclose([notebook.reference(spaceId, id)]);
+    expect([
+        wasDisclosedHeld,
+        disclosed.map((each) => [each.type.name, each.access, each.row["name"]]),
+        isDisclosedHeld(),
+    ]).toEqual([false, [["notebook", "read", "Travel"]], true]);
+    await discloses.$close();
+
     // hand the device over once the leading tab closes, and go on writing through the second
     await first.$close();
     const packing = second.note.create({ parent: { id: id }, title: "Packing" });
