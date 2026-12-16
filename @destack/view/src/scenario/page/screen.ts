@@ -85,6 +85,9 @@ interface ScreenDiagnostic {
     readonly place: string;
 }
 
+/** The count and window of a rate diagnostic, as Solid reports them. */
+type RateData = Readonly<Record<string, unknown>> | undefined;
+
 /** A page's document as steps find their targets on it and observations read it. */
 export class Screen {
     /** The element the locators search in. */
@@ -95,8 +98,8 @@ export class Screen {
     readonly #clock: Pick<Clock, "sleep">;
     /** The diagnostics Solid reported about the page's graph, each with the code of its node. */
     readonly #diagnostics: ScreenDiagnostic[] = [];
-    /** The fanouts Solid reported, each waiting for the run that raised it. */
-    readonly #fanouts: ScreenDiagnostic[] = [];
+    /** The fanouts Solid reported with their counts, each waiting for the run that raised it. */
+    readonly #fanouts: { readonly diagnostic: ScreenDiagnostic; readonly share: RateData }[] = [];
     /** The compute functions of the latest runs, by their sequence number. */
     readonly #runs = new Map<number, { readonly toString: () => string } | undefined>();
     /** The writes that caused each node's latest re-run, by node. */
@@ -140,10 +143,17 @@ export class Screen {
 
             // place the fanouts its run raised at its code and writes
             if (this.#fanouts.length > 0) {
+                // keep those whose scope ran its share of runs within the window on the real clock
                 const source = typeof compute === "function" ? compute.toString() : undefined;
-                const fanouts = this.#fanouts.splice(0);
+                const fanouts = this.#fanouts
+                    .splice(0)
+                    .filter((fanout) => this.#isInWindow(fanout.share, node));
                 this.#diagnostics.push(
-                    ...fanouts.map((fanout) => ({ ...fanout, source, writes: this.#writes(node) })),
+                    ...fanouts.map(({ diagnostic }) => ({
+                        ...diagnostic,
+                        source,
+                        writes: this.#writes(node),
+                    })),
                 );
             }
         });
@@ -180,7 +190,7 @@ export class Screen {
 
             // hold a fanout for the run that raised it, which Solid tells next
             if (event.code === FANOUT) {
-                this.#fanouts.push(diagnostic);
+                this.#fanouts.push({ diagnostic, share: share(event.data) });
             }
             // store any other once its node's run ends, as Solid tells the causes of a run after its diagnostics
             else {
@@ -222,10 +232,7 @@ export class Screen {
     }
 
     /** Report whether a diagnostic has no rate, or its events fall in its window of real time. */
-    #isInWindow(
-        data: Readonly<Record<string, unknown>> | undefined,
-        subject: object | undefined,
-    ): boolean {
+    #isInWindow(data: RateData, subject: object | undefined): boolean {
         // take the count and window of a rate diagnostic about a node
         const runs = data?.["runs"];
         const abandoned = data?.["abandoned"];
@@ -344,7 +351,10 @@ export class Screen {
         });
 
         // tell each diagnostic of Solid's by the code of its node, as its names may not say which
-        const found = [...this.#diagnostics, ...this.#fanouts].map(
+        const found = [
+            ...this.#diagnostics,
+            ...this.#fanouts.map(({ diagnostic }) => diagnostic),
+        ].map(
             ({ code, message, source, writes, place }) =>
                 `${code} (${message}) in ${source?.slice(0, SOURCE_LENGTH) ?? "an unnamed node"}, written by ${writes.join(", ")}, at ${place}`,
         );
@@ -744,4 +754,15 @@ function now(): number {
 /** Walk a change down to the writes that caused it. */
 function rootsOf(change: ChangeRecord): ChangeRecord[] {
     return change.causes === undefined ? [change] : change.causes.flatMap(rootsOf);
+}
+
+/** Read a fanout's runs as one scope's share of them, in the same window. */
+function share(data: RateData): RateData {
+    // divide the runs among the scopes that went hot
+    const runs = data?.["runs"];
+    const scopes = data?.["scopes"];
+
+    return typeof runs === "number" && typeof scopes === "number"
+        ? { runs: Math.ceil(runs / scopes), windowMs: data?.["windowMs"] }
+        : data;
 }
