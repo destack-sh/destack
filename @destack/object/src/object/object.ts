@@ -3120,16 +3120,34 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
 
     /** Read the title of the state a transition enters, or its stored name. */
     entered(name: string): Message | string | undefined {
+        const found = this.#transition(name);
+
+        return found === undefined ? undefined : found.title(found.transition.to);
+    }
+
+    /** Read the titles of the states a transition leaves, none for another method. */
+    left(name: string): readonly (Message | string)[] {
+        const found = this.#transition(name);
+
+        return found === undefined ? [] : found.transition.from.map(found.title);
+    }
+
+    /** Find a transition and title its machine's states, absent for another method. */
+    #transition(name: string):
+        | {
+              readonly transition: StateMachine["transitions"][string];
+              readonly title: (state: string) => Message | string;
+          }
+        | undefined {
         // find the state machine of the transition
         const machine = Object.values(this.fields).find(
             (field) => field.machine?.transitions[name] !== undefined,
         )?.machine;
         const transition = machine?.transitions[name];
-        if (transition === undefined) {
-            return undefined;
-        }
 
-        return machine?.states?.[transition.to]?.title ?? transition.to;
+        return machine === undefined || transition === undefined
+            ? undefined
+            : { transition, title: (state) => machine.states?.[state]?.title ?? state };
     }
 
     /** Report whether a name is one of the object's declared permissions. */
