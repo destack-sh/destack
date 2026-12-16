@@ -338,8 +338,8 @@ export class Frame {
         const words = Casing.kebab(name).replaceAll("-", " ");
 
         return label === undefined
-            ? `${words.charAt(0).toUpperCase()}${words.slice(1)}`
-            : this.terminal.localization.render(label);
+            ? this.terminal.localization.capitalize(words)
+            : this.terminal.localization.capitalize(this.terminal.localization.render(label));
     }
 
     /** Draw rows as a table: a header, one row a line and their count, else tab-separated rows. */

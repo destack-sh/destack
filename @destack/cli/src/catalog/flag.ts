@@ -182,9 +182,9 @@ export class Flag {
     static labelOf(field: Field | undefined): string | undefined {
         const label = field?.label;
 
-        return label === undefined || typeof label === "string"
+        return label === undefined
             ? label
-            : TERMINAL_SOURCE.render(label);
+            : TERMINAL_SOURCE.capitalize(TERMINAL_SOURCE.render(label));
     }
 
     /** Describe the flag's command-line option: its words, its choices and the value it takes. */
