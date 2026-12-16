@@ -1819,7 +1819,7 @@ export class MethodCall<
         // copy a template the call gives, predicting a plain object
         const given = this.input["template"];
         if (given !== undefined && !this.isPredicted) {
-            return await this.#createFrom(ObjectReference.parse(given).id);
+            return await this.#createFrom(ObjectReference.parse(given));
         }
 
         // write the row, record a number its caller assigned, then record its access
@@ -1846,7 +1846,16 @@ export class MethodCall<
     }
 
     /** Create the object as a live copy of a template's root, the given fields over the copy. */
-    async #createFrom(this: MethodCall, templateId: string): Promise<Select<Table>> {
+    async #createFrom(this: MethodCall, reference: ObjectReference): Promise<Select<Table>> {
+        // refuse a template outside the call's scope, which copies stay in
+        const templateId = reference.id;
+        if (reference.scope !== this.scope || !template.isTypeOf(reference)) {
+            throw ObjectError.of(
+                "TEMPLATE_INVALID",
+                `template '${templateId}' is invalid: it must be a template in scope '${this.scope}'`,
+            );
+        }
+
         // read the template as the caller reads it, refusing one of another type
         const get = this.with({ object: template, name: "get", method: template.method("get") });
         const saved = await get.authorization.read(get, templateId);
