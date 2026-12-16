@@ -62,21 +62,8 @@ test("derive filters from fields", () => {
             comparisons.map((comparison) => comparison.name),
         ]);
 
+    // lead with the type's properties in their order, the other fields after
     expect(filters).toEqual([
-        [
-            "title",
-            "text",
-            [
-                "contains",
-                "contains-not",
-                "is",
-                "is-not",
-                "starts",
-                "ends",
-                "is-empty",
-                "is-present",
-            ],
-        ],
         ["priority", "choice", ["is", "is-not", "is-empty", "is-present"]],
         [
             "dueAt",
@@ -99,6 +86,20 @@ test("derive filters from fields", () => {
             ],
         ],
         ["list", "object", ["is", "is-not", "is-empty", "is-present"]],
+        [
+            "title",
+            "text",
+            [
+                "contains",
+                "contains-not",
+                "is",
+                "is-not",
+                "starts",
+                "ends",
+                "is-empty",
+                "is-present",
+            ],
+        ],
         ["taggings", "object", ["has"]],
     ]);
 });

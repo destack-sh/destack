@@ -2380,11 +2380,19 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
     /** List the fields people filter the objects by, named by the columns conditions compare. */
     filters(this: ObjectType, properties: Readonly<Record<string, Field>> = {}): ObjectFilter[] {
         // take each labeled field and property, leaving text in chunks to search
-        const fields = Object.entries({ ...this.fields, ...properties }).flatMap(([name, field]) =>
+        const filters = Object.entries({ ...this.fields, ...properties }).flatMap(([name, field]) =>
             field.label === undefined || field.type === "text"
                 ? []
                 : [new ObjectFilter(field.actionInput(name, "optional"))],
         );
+
+        // lead with the type's properties in their order, the rest after as declared
+        const rank = (filter: ObjectFilter) => {
+            const place = this.properties.indexOf(filter.input.name);
+
+            return place === -1 ? this.properties.length : place;
+        };
+        const fields = filters.toSorted((one, other) => rank(one) - rank(other));
 
         // take each labeled attachment pointing to one other type, compared through that reference
         const attached = this.attachments.flatMap(({ object, label }) => {
