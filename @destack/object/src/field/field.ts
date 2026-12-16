@@ -1341,16 +1341,19 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
         return this.source.builder === "duration" ? this.source.arguments[0] : undefined;
     }
 
-    /** The media types and sizes a file field takes, absent for another field. */
+    /** The media types and sizes of the file the field stores, absent for a field without one. */
     get limits(): ObjectFileLimits | undefined {
-        return this.source.builder === "file" ? this.source.arguments[0] : undefined;
+        return this.#stored?.limits;
     }
 
-    /** Find the file in a value of the field, with the limits it keeps to. */
-    file(
-        value: unknown,
-    ): { readonly file: ObjectFile; readonly limits: ObjectFileLimits } | undefined {
-        // read a file field's value, else the file whose parts a structured value's path leads to
+    /** The steps from a value of the field to its file, absent for a field without one. */
+    get filePath(): readonly string[] | undefined {
+        return this.#stored?.path;
+    }
+
+    /** Read where a file field, or a structured field holding a file, keeps it and its limits. */
+    get #stored(): { readonly path: string[]; readonly limits: ObjectFileLimits } | undefined {
+        // read a file field's own parts, else the parts a structured value's options lead to
         const { source } = this;
         const options =
             source.builder === "file"
@@ -1358,15 +1361,26 @@ export class Field<Configuration extends FieldConfiguration = FieldConfiguration
                 : source.builder === "json"
                   ? source.arguments[1]
                   : undefined;
-        const steps = options?.blobs.split(".").slice(0, -1) ?? [];
-        const found = steps.reduce<unknown>(
+
+        return options === undefined
+            ? undefined
+            : { path: options.blobs.split(".").slice(0, -1), limits: options.limits };
+    }
+
+    /** Find the file in a value of the field, with the limits it keeps to. */
+    file(
+        value: unknown,
+    ): { readonly file: ObjectFile; readonly limits: ObjectFileLimits } | undefined {
+        // follow the field's file path through the value
+        const stored = this.#stored;
+        const found = stored?.path.reduce<unknown>(
             (each, name) => STRUCTURE.safeParse(each).data?.[name],
             value,
         );
 
-        return options === undefined || found === undefined || found === null
+        return stored === undefined || found === undefined || found === null
             ? undefined
-            : { file: ObjectFile.parse(found), limits: options.limits };
+            : { file: ObjectFile.parse(found), limits: stored.limits };
     }
 
     /** Create the column storing the field, its definition following the field's flags. */
