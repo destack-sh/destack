@@ -575,28 +575,3 @@ test("join a framed app's sync with its view's once, and dismiss its refusal in 
     await joined.dismiss(REFUSED);
     expect([app.called.dismissed, panelApp.called.dismissed]).toEqual([[REFUSED], [REFUSED]]);
 });
-
-test("fill each region a view leaves empty with the frame's own panel", () => {
-    // declare a start panel, then an end one too
-    const navigation = { name: "navigation", title: t`Navigation`, region: "start" as const };
-    const details = { name: "details", title: t`Details`, region: "end" as const };
-    const placed = (declared: readonly (typeof navigation | typeof details)[]) =>
-        Frame.panels(declared).map(({ name, region }) => [name, region]);
-
-    // add the inspector at the end only while the view declares no end panel
-    expect({
-        none: placed([]),
-        start: placed([navigation]),
-        both: placed([navigation, details]),
-    }).toEqual({
-        none: [["inspector", "end"]],
-        start: [
-            ["navigation", "start"],
-            ["inspector", "end"],
-        ],
-        both: [
-            ["navigation", "start"],
-            ["details", "end"],
-        ],
-    });
-});

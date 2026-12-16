@@ -26,13 +26,12 @@ import type {
     FrameQuestion,
 } from "./method.ts";
 
-/** The name of the inspector each frame draws where its view declares no end panel. */
-const INSPECTOR = "inspector";
-
-/** The panels each frame draws in a region its view leaves empty. */
-const FRAME_PANELS: readonly ViewPanel[] = [
-    { name: INSPECTOR, title: t.context("title")`Inspector`, region: "end" },
-];
+/** The inspector every app's frame draws at the end, shown while its tab inspects objects. */
+export const INSPECTOR: ViewPanel = {
+    name: "inspector",
+    title: t.context("title")`Inspector`,
+    region: "end",
+};
 
 /** What a shell does for a framed app: move its entries, open objects, handle keys and focus. */
 export interface FrameShell {
@@ -62,19 +61,6 @@ export interface FrameShell {
 
 /** A framed app as its shell sees it: what it shows and runs, and its status. */
 export class Frame {
-    /** The name of the frame's own inspector. */
-    static readonly inspector = INSPECTOR;
-
-    /** List a view's panels, with each frame's own in the regions the view leaves empty. */
-    static panels(declared: readonly ViewPanel[]): readonly ViewPanel[] {
-        // add each frame panel whose region the view declares none in
-        const own = FRAME_PANELS.filter((panel) =>
-            declared.every(({ region }) => region !== panel.region),
-        );
-
-        return [...declared, ...own];
-    }
-
     /** What the app shows, null until it says. */
     readonly document: Accessor<FrameDocument | null>;
     /** The actions the app runs where the person is. */
@@ -114,8 +100,6 @@ export class Frame {
     #channel = Promise.withResolvers<FrameChannel<"shell">>();
     /** Whether the app opened a channel since it last loaded. */
     #isOpen = false;
-    /** When the app last opened a channel, in milliseconds of the page's clock. */
-    #openedAt = 0;
 
     /** Create the frame of an app that opened no channel yet. */
     constructor(shell: FrameShell) {
@@ -184,13 +168,9 @@ export class Frame {
                 this.statuses.hide(status),
             "sync.set": (sync: FrameSync) => this.#set.sync(sync),
             "content.show": () => {
-                // show the app, and log how long it showed nothing
+                // show the app, and log it
                 this.#set.isShown(true);
-                const blank = (performance.now() - this.#openedAt) / 1000;
-                log.info("destack.frame.shown", {
-                    ...this.#attributes(),
-                    "destack.frame.duration": blank,
-                });
+                log.info("destack.frame.shown", this.#attributes());
             },
             "action.prompt": (question: FrameQuestion) => this.#shell.prompt(question),
             "actions.read": async () => await this.#shell.actions(),
@@ -212,43 +192,22 @@ export class Frame {
         log.info("destack.frame.failed", { ...this.#attributes(), ...Failure.attributes(failure) });
     }
 
-    /** Read the attributes of the frame's records: its element's kind and title, once attached. */
+    /** Read the attributes of the frame's records: its element's title, if it has an element. */
     #attributes(): Record<string, string> {
-        // read nothing before it attaches
+        // name an iframe by its title, a mounted region by its label
         const element = this.#element;
-        if (element === undefined) {
-            return {};
-        }
-        // read an iframe's title
-        else if (element instanceof HTMLIFrameElement) {
-            return { "destack.frame.kind": "frame", "destack.frame.title": element.title };
-        }
-        // read a mounted region's label
-        else {
-            return {
-                "destack.frame.kind": "mount",
-                "destack.frame.title": element.ariaLabel ?? "",
-            };
-        }
+        const title =
+            element instanceof HTMLIFrameElement
+                ? element.title
+                : (element?.ariaLabel ?? undefined);
+
+        return title === undefined ? {} : { "destack.frame.title": title };
     }
 
     /** Switch to an app's new channel. */
     #open(channel: FrameChannel<"shell">, log: Log): void {
-        // log the channel, and its close with how long it stayed open
-        const openedAt = performance.now();
-        this.#openedAt = openedAt;
+        // log the channel
         log.info("destack.frame.opened", this.#attributes());
-        channel.signal.addEventListener(
-            "abort",
-            () => {
-                const open = (performance.now() - openedAt) / 1000;
-                log.info("destack.frame.closed", {
-                    ...this.#attributes(),
-                    "destack.frame.duration": open,
-                });
-            },
-            { once: true },
-        );
 
         // forget what the app said before, and forward the shell's keybindings and lifecycle
         this.#set.failure(null);
