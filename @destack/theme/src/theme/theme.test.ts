@@ -48,8 +48,8 @@ function withoutSwatches(style: ThemeStyle): Readonly<Record<string, string>> {
 /** The spacing steps of tokens.json. */
 const SPACE = [4, 8, 12, 16, 24, 32, 40, 48, 64];
 
-/** The control heights of tokens.json. */
-const SIZE = [24, 32, 40, 48];
+/** The control and row heights of tokens.json, by their custom property's name. */
+const SIZE = { "1": 24, "2": 32, "3": 40, "4": 48, row: 28 };
 
 /** The icon sizes of tokens.json, by their custom property's name. */
 const ICON = { base: 16, lg: 20 };
@@ -93,6 +93,7 @@ const LARGEST_TEXT = {
     "--destack-text-heading1-font-size": "34.5px",
     "--destack-text-heading2-font-size": "28.75px",
     "--destack-text-heading3-font-size": "25.875px",
+    "--destack-text-chrome-font-size": "18.688px",
     "--destack-text-2xl-letter-spacing": "-0.69px",
     "--destack-text-3xl-letter-spacing": "-0.862px",
     "--destack-text-4xl-letter-spacing": "-1.035px",
@@ -663,6 +664,12 @@ test("emit custom properties", () => {
         "--destack-text-heading3-font-weight": "600",
         "--destack-text-heading3-letter-spacing": "0px",
         "--destack-text-heading3-line-height": "1.5556",
+        "--destack-text-chrome-font-family": "var(--destack-font-text)",
+        "--destack-text-chrome-font-size": "13px",
+        "--destack-text-chrome-font-size-adjust": "var(--destack-font-text-adjust, none)",
+        "--destack-text-chrome-font-weight": "400",
+        "--destack-text-chrome-letter-spacing": "0px",
+        "--destack-text-chrome-line-height": "1.3846",
         "--destack-text-base-font-family": "var(--destack-font-text)",
         "--destack-text-base-font-size": "16px",
         "--destack-text-base-font-size-adjust": "var(--destack-font-text-adjust, none)",
@@ -735,6 +742,7 @@ test("emit custom properties", () => {
         "--destack-size-2": "32px",
         "--destack-size-3": "40px",
         "--destack-size-4": "48px",
+        "--destack-size-row": "28px",
         "--destack-icon-base": "16px",
         "--destack-icon-lg": "20px",
         "--destack-icon-dot": "var(--destack-space-2)",
@@ -819,7 +827,7 @@ test("apply personal overrides", () => {
         ...LARGEST_TEXT,
         // spacing, control heights and icons grow with density and the text, widths with density alone
         ...Object.fromEntries(scaled("space", SPACE, 1.125 * TEXT_SCALES.xxxLarge)),
-        ...Object.fromEntries(scaled("size", SIZE, 1.125 * TEXT_SCALES.xxxLarge)),
+        ...Object.fromEntries(keyed("size", SIZE, 1.125 * TEXT_SCALES.xxxLarge)),
         ...Object.fromEntries(keyed("icon", ICON, 1.125 * TEXT_SCALES.xxxLarge)),
         ...Object.fromEntries(keyed("width", WIDTH, 1.125)),
         "--destack-motion-scale": "0",
@@ -859,7 +867,7 @@ test("apply radius scale and fonts", () => {
         "--destack-font-code": TYPEFACES.plexMono,
         ...Object.fromEntries(text),
         ...Object.fromEntries(scaled("space", SPACE, 0.9)),
-        ...Object.fromEntries(scaled("size", SIZE, 0.9)),
+        ...Object.fromEntries(keyed("size", SIZE, 0.9)),
         ...Object.fromEntries(keyed("icon", ICON, 0.9)),
         ...Object.fromEntries(keyed("width", WIDTH, 0.9)),
         ...Object.fromEntries(scaled("radius", [3, 4, 6, 8, 12, 16], 1.35)),

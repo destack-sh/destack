@@ -290,29 +290,29 @@ export const font = defineConsts({
 
 /** Text styles after Tailwind's type scale, scaled by the person's text size. */
 export const text = defineConsts({
-    /** Extra small text, such as badges, shortcuts and labels. */
+    /** Meta text, such as badges, shortcuts, counts and group labels. */
     xsFontFamily: "var(--destack-text-xs-font-family)",
-    /** Extra small text, such as badges, shortcuts and labels. */
+    /** Meta text, such as badges, shortcuts, counts and group labels. */
     xsFontSize: "var(--destack-text-xs-font-size)",
-    /** Extra small text, such as badges, shortcuts and labels. */
+    /** Meta text, such as badges, shortcuts, counts and group labels. */
     xsFontWeight: "var(--destack-text-xs-font-weight)",
-    /** Extra small text, such as badges, shortcuts and labels. */
+    /** Meta text, such as badges, shortcuts, counts and group labels. */
     xsLineHeight: "var(--destack-text-xs-line-height)",
-    /** Extra small text, such as badges, shortcuts and labels. */
+    /** Meta text, such as badges, shortcuts, counts and group labels. */
     xsLetterSpacing: "var(--destack-text-xs-letter-spacing)",
-    /** Extra small text, such as badges, shortcuts and labels. */
+    /** Meta text, such as badges, shortcuts, counts and group labels. */
     xsFontSizeAdjust: "var(--destack-text-xs-font-size-adjust)",
-    /** Small text, the default in controls and lists. */
+    /** Content text, the default in controls, lists and fields. */
     smFontFamily: "var(--destack-text-sm-font-family)",
-    /** Small text, the default in controls and lists. */
+    /** Content text, the default in controls, lists and fields. */
     smFontSize: "var(--destack-text-sm-font-size)",
-    /** Small text, the default in controls and lists. */
+    /** Content text, the default in controls, lists and fields. */
     smFontWeight: "var(--destack-text-sm-font-weight)",
-    /** Small text, the default in controls and lists. */
+    /** Content text, the default in controls, lists and fields. */
     smLineHeight: "var(--destack-text-sm-line-height)",
-    /** Small text, the default in controls and lists. */
+    /** Content text, the default in controls, lists and fields. */
     smLetterSpacing: "var(--destack-text-sm-letter-spacing)",
-    /** Small text, the default in controls and lists. */
+    /** Content text, the default in controls, lists and fields. */
     smFontSizeAdjust: "var(--destack-text-sm-font-size-adjust)",
     /** Base text, for reading. */
     baseFontFamily: "var(--destack-text-base-font-family)",
@@ -494,6 +494,18 @@ export const text = defineConsts({
     heading3LetterSpacing: "var(--destack-text-heading3-letter-spacing)",
     /** A document's third heading level. */
     heading3FontSizeAdjust: "var(--destack-text-heading3-font-size-adjust)",
+    /** Chrome text, such as tabs, navigation rows, breadcrumbs and the status bar. */
+    chromeFontFamily: "var(--destack-text-chrome-font-family)",
+    /** Chrome text, such as tabs, navigation rows, breadcrumbs and the status bar. */
+    chromeFontSize: "var(--destack-text-chrome-font-size)",
+    /** Chrome text, such as tabs, navigation rows, breadcrumbs and the status bar. */
+    chromeFontWeight: "var(--destack-text-chrome-font-weight)",
+    /** Chrome text, such as tabs, navigation rows, breadcrumbs and the status bar. */
+    chromeLineHeight: "var(--destack-text-chrome-line-height)",
+    /** Chrome text, such as tabs, navigation rows, breadcrumbs and the status bar. */
+    chromeLetterSpacing: "var(--destack-text-chrome-letter-spacing)",
+    /** Chrome text, such as tabs, navigation rows, breadcrumbs and the status bar. */
+    chromeFontSizeAdjust: "var(--destack-text-chrome-font-size-adjust)",
 });
 
 /** Font weights after the CSS font-weight keywords and their common names. */
@@ -558,13 +570,15 @@ export const size = defineConsts({
     "3": "var(--destack-size-3)",
     /** Control height 4. */
     "4": "var(--destack-size-4)",
+    /** A chrome row, such as a rail item, a navigation row, a tab or a menu row. */
+    row: "var(--destack-size-row)",
 });
 
 /** Icon sizes beside text, scaled like the control heights. */
 export const icon = defineConsts({
     /** Icons in rows, tabs, menus and buttons, beside 13 to 14 pixel text. */
     base: "var(--destack-icon-base)",
-    /** Icons that stand alone as a place, such as a rail's. */
+    /** Icons set on a plate as an item's media. */
     lg: "var(--destack-icon-lg)",
     /** Dots beside text, such as a status's, a swatch's or an event's. */
     dot: "var(--destack-icon-dot)",

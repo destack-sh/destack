@@ -4,7 +4,7 @@ import * as style from "@destack/style";
 
 /** Text styles after Tailwind's type scale, scaled by the person's text size. */
 export const text = style.create({
-    /** Extra small text, such as badges, shortcuts and labels. */
+    /** Meta text, such as badges, shortcuts, counts and group labels. */
     xs: {
         fontFamily: "var(--destack-text-xs-font-family)",
         fontSize: "var(--destack-text-xs-font-size)",
@@ -13,7 +13,7 @@ export const text = style.create({
         letterSpacing: "var(--destack-text-xs-letter-spacing)",
         fontSizeAdjust: "var(--destack-text-xs-font-size-adjust)",
     },
-    /** Small text, the default in controls and lists. */
+    /** Content text, the default in controls, lists and fields. */
     sm: {
         fontFamily: "var(--destack-text-sm-font-family)",
         fontSize: "var(--destack-text-sm-font-size)",
@@ -156,5 +156,14 @@ export const text = style.create({
         lineHeight: "var(--destack-text-heading3-line-height)",
         letterSpacing: "var(--destack-text-heading3-letter-spacing)",
         fontSizeAdjust: "var(--destack-text-heading3-font-size-adjust)",
+    },
+    /** Chrome text, such as tabs, navigation rows, breadcrumbs and the status bar. */
+    chrome: {
+        fontFamily: "var(--destack-text-chrome-font-family)",
+        fontSize: "var(--destack-text-chrome-font-size)",
+        fontWeight: "var(--destack-text-chrome-font-weight)",
+        lineHeight: "var(--destack-text-chrome-line-height)",
+        letterSpacing: "var(--destack-text-chrome-letter-spacing)",
+        fontSizeAdjust: "var(--destack-text-chrome-font-size-adjust)",
     },
 });
