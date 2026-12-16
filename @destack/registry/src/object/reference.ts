@@ -12,7 +12,7 @@ export const reference = defineObject(
     {
         name: "reference",
         plural: "references",
-        title: t`${plural(argument("count"), { one: "Reference", other: "References" })}`,
+        title: t`${plural(argument("count"), { one: "reference", other: "references" })}`,
         scope: space,
         fields: {
             /** The complete name, such as refs/heads/main or refs/checkouts/<machine>/<id>. */

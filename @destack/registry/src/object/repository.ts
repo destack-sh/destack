@@ -150,7 +150,7 @@ export const repository = defineObject(
     {
         name: "repository",
         plural: "repositories",
-        title: t`${plural(argument("count"), { one: "Repository", other: "Repositories" })}`,
+        title: t`${plural(argument("count"), { one: "repository", other: "repositories" })}`,
         scope: space,
         owner: "account",
         fields: {

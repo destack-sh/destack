@@ -23,7 +23,7 @@ export const release = defineObject(
     {
         name: "release",
         plural: "releases",
-        title: t`${plural(argument("count"), { one: "Release", other: "Releases" })}`,
+        title: t`${plural(argument("count"), { one: "release", other: "releases" })}`,
         scope: space,
         fields: {
             /** The immutable calendar version. */

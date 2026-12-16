@@ -73,7 +73,7 @@ export const packageObject = defineObject(
     {
         name: "package",
         plural: "packages",
-        title: t`${plural(argument("count"), { one: "Package", other: "Packages" })}`,
+        title: t`${plural(argument("count"), { one: "package", other: "packages" })}`,
         scope: space,
         owner: "account",
         fields: {
