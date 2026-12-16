@@ -1,10 +1,10 @@
 import { through } from "@destack/access";
 import { space } from "@destack/account/object";
 import { argument, plural, t } from "@destack/locale";
-import { activity, defineObject, field, tracked } from "@destack/object";
+import { revision, defineObject, field, tracked } from "@destack/object";
 import { schema } from "@destack/schema";
 
-/** Journal entries a space's members read and write, their changes kept as activities. */
+/** Journal entries a space's members read and write, their changes kept as revisions. */
 export const entry = defineObject({
     name: "entry",
     plural: "entries",
@@ -17,5 +17,5 @@ export const entry = defineObject({
         /** The entry's text. */
         text: field.string(schema.string().min(1)),
     },
-    traits: [tracked({ by: "write", activity })],
+    traits: [tracked({ by: "write", revision })],
 });
