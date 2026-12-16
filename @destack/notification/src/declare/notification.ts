@@ -1,36 +1,33 @@
+import type { ObjectType } from "@destack/object";
 import { ModuleMetadata } from "@destack/package";
-import { schema } from "@destack/schema";
-import {
-    NotificationActionDescription,
-    type NotificationActionDefinition,
-} from "../notification/content.ts";
+import { NotificationActionDescription } from "../notification/content.ts";
 import {
     NotificationMetadata,
+    NotificationRule,
     NotificationType,
     type NotificationDefinition,
 } from "../notification/notification.ts";
 
 /** Declare a notification. */
-export function defineNotification<Payload extends schema.Schema>(
-    definition: NotificationDefinition<Payload>,
+export function defineNotification<Object extends ObjectType>(
+    definition: NotificationDefinition<Object>,
     module?: ModuleMetadata,
-): NotificationType<Payload> {
+): NotificationType {
     // stamp the declaring package
     const owner = ModuleMetadata.require(module, "defineNotification").package;
 
-    // validate the metadata
-    const { actions = [], ...declared } = definition;
+    // validate the metadata and describe the rule
+    const { actions = [], on, collapse, ...declared } = definition;
     const { name, title, description, interruption } = declared;
     NotificationMetadata.parse({ name, title, description, interruption });
+    const rule = NotificationRule.describe(name, on, owner);
 
     // describe each action's button and call, requiring a mutating method of the declaring package
-    const described = actions.map((given: NotificationActionDefinition<schema.Infer<Payload>>) => {
-        // read the action and its call
-        const { action, target, text } = given;
+    const described = actions.map(({ action, text }) => {
         const { call } = action;
         // refuse an action the open view handles, which calls nothing
         if (call === undefined) {
-            throw new TypeError(`action '${action.name}' of '${name}' calls no method`);
+            throw new TypeError(`action '${action.name}' of '${name}' does not call a method`);
         }
         // refuse another package's type
         else if (call.object.package.id !== owner.id) {
@@ -51,9 +48,14 @@ export function defineNotification<Payload extends schema.Schema>(
             ...(action.isDestructive ? { isDestructive: true } : {}),
             ...(text === undefined ? {} : { text }),
             call: call.describe(),
-            ...(target === undefined ? {} : { target }),
         });
     });
 
-    return new NotificationType(owner, declared, described);
+    return new NotificationType({
+        ...declared,
+        package: owner,
+        actions: described,
+        ...(collapse === undefined ? {} : { collapse }),
+        on: rule,
+    });
 }

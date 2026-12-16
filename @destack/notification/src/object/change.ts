@@ -1,20 +1,13 @@
 import { argument, plural, t } from "@destack/locale";
-import { schema } from "@destack/schema";
 import { defineNotification } from "../declare/notification.ts";
 
-/** What a change notice shows: the changed object's title. */
-export const Change = schema.object({
-    /** The changed object's title. */
-    title: schema.string(),
-});
-
-/** Someone changes an object the recipient subscribes to, once per session of changes. */
+/** Someone changes an object the recipient follows with all activity. */
 export const changed = defineNotification({
     name: "changed",
     title: t.context("title")`Changes`,
-    description: t`Changes to things you subscribe to.`,
-    payload: Change,
+    description: t`Changes to things you follow.`,
     interruption: "passive",
-    content: { title: t.context("option")`Changed`, body: t`${argument("title")}` },
+    content: { title: t`${argument("title")}` },
     summary: t`${plural(argument("count"), { one: "# change", other: "# changes" })}`,
+    on: { object: "any", when: "update", audience: { kind: "subscribers", level: "all", via: [] } },
 });

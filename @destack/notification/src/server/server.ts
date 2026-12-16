@@ -1,4 +1,12 @@
-import { type MethodCall, relationship, type RowShape, Shape } from "@destack/object";
+import {
+    type MethodCall,
+    type ObjectType,
+    relationship,
+    type RowShape,
+    Shape,
+} from "@destack/object";
+import { changed } from "../object/change.ts";
+import { mentioned } from "../object/mention.ts";
 import type { TableCondition } from "@destack/db";
 import type { Snapshot } from "@destack/db/database";
 import { principal } from "@destack/access";
@@ -8,7 +16,7 @@ import type { ImplementationInput } from "@destack/object/server";
 import type { PackageId } from "@destack/package";
 import { NotificationError } from "../error/error.ts";
 import { Localization } from "@destack/locale";
-import { type Duration, fromJsonSchema, type Identifier, schema } from "@destack/schema";
+import { type Duration, type Identifier, schema } from "@destack/schema";
 import {
     NOTIFICATION_KIND,
     NotificationType,
@@ -18,7 +26,6 @@ import { Recipient } from "../message/recipient.ts";
 import { type ObjectReference, Scope, type Subject } from "@destack/sync";
 import type notificationPackage from "../package.ts";
 import { implementNotice } from "./notice.ts";
-import { implementAnnouncement } from "./announcement.ts";
 import { implementNotification } from "./notification.ts";
 import { implementSummary } from "./summary.ts";
 import type { NotificationOptions } from "./options.ts";
@@ -28,7 +35,7 @@ import { receipt } from "../object/receipt.ts";
 /** How long a push service stores a message for an offline browser by default: one day. */
 const PUSH_TTL: Duration = { days: 1 };
 
-/** The recipients of one announcement batch by default, as many as one notify call lists. */
+/** The people of one page of an audience by default, as one transaction of notices. */
 const BATCH = 100;
 
 /** The keys reconciled at once by default. */
@@ -44,7 +51,7 @@ interface Home {
 
 /** The notification package's server in a store: its tuning. */
 export class NotificationServer {
-    /** The recipients of one announcement batch. */
+    /** The people of one page of an audience. */
     readonly batch: number;
     /** The keys each controller reconciles at once. */
     readonly concurrency: number;
@@ -75,28 +82,41 @@ export class NotificationServer {
             );
         }
 
-        // rebuild its payload schema
-        const { package: declaring, payload, actions, ...definition } = declared.description;
-
-        return new NotificationType(
-            declaring,
-            { ...definition, payload: fromJsonSchema(payload) },
-            actions,
-        );
+        return new NotificationType(declared.description);
     }
 
-    /** Notify a notice's recipients of an occurrence, rendered in each person's locale. */
+    /** Read the rules on an object type, the ones naming people first. */
+    async rules(
+        context: Pick<MethodCall, "declarations">,
+        type: ObjectType,
+    ): Promise<NotificationType[]> {
+        // read the package's declarations, then add the engine's rules
+        const declared = await context.declarations(NOTIFICATION_KIND, type.package.id);
+        const rules = [
+            ...declared.map((each) => new NotificationType(each.description)),
+            changed,
+            mentioned,
+        ];
+
+        // list the type's rules, those naming people first
+
+        return rules
+            .filter(({ description: { on } }) => on.object === "any" || type.isTypeOf(on.object))
+            .toSorted((left, right) => Number(right.isNamed) - Number(left.isNamed));
+    }
+
+    /** Notify recipients of a rule, rendered in each person's locale. */
     async notify(
         context: MethodCall,
+        rule: NotificationType,
         input: NotifyInput,
         at: { readonly occurredAt: number; readonly actor: Subject },
     ): Promise<void> {
         // render with the declaring release's catalogs in each recipient's locale
-        const { packageId, name } = input;
-        const declared = await this.notification(context, packageId, name);
+        const { packageId } = rule.reference;
         const localize = async (person: Subject) =>
             this.localization(context, packageId, await Recipient.profile(context, person));
-        await declared.notify(localize, context, input, at);
+        await rule.notify(localize, context, input, at);
     }
 
     /** Localize for a person in the catalogs of the space's release. */
@@ -115,7 +135,6 @@ export class NotificationServer {
         return {
             objects: [
                 implementNotice(this),
-                implementAnnouncement(this),
                 implementSubscription(),
                 receipt,
                 implementNotification(this),

@@ -2,6 +2,7 @@ import { space } from "@destack/account/object";
 import { intersection, relation, through, permission } from "@destack/access";
 import { type SelectRecord } from "@destack/db";
 import { defineObject, field } from "@destack/object";
+import { schema } from "@destack/schema";
 import { ObjectReference, Subject } from "@destack/sync";
 import { nested } from "@destack/object";
 import { argument, plural, t } from "@destack/locale";
@@ -12,8 +13,11 @@ export const REASONS = ["author", "mention", "assigned", "participating", "subsc
 /** Why a principal hears about an object. */
 export type Reason = (typeof REASONS)[number];
 
-/** Whether a principal hears about an object, where ignored blocks automatic subscriptions. */
-export const SUBSCRIPTION_STATES = ["subscribed", "ignored"] as const;
+/** How much of an object a subscriber hears. */
+export const SUBSCRIPTION_LEVELS = ["all", "participating", "custom", "ignored"] as const;
+
+/** How much of an object a subscriber hears. */
+export type SubscriptionLevel = (typeof SUBSCRIPTION_LEVELS)[number];
 
 /** A principal's subscription to an object's notifications. */
 export const subscription = defineObject(
@@ -27,8 +31,14 @@ export const subscription = defineObject(
             owner: field.subject().caller(),
             /** Why the principal is subscribed. */
             reason: field.enum(REASONS).default("subscribed" satisfies Reason),
-            /** Whether the principal hears about the object. */
-            state: field.enum(SUBSCRIPTION_STATES).default("subscribed"),
+            /** How much of the object and what it holds the principal hears. */
+            level: field
+                .enum(SUBSCRIPTION_LEVELS)
+                .default("participating" satisfies SubscriptionLevel),
+            /** The notifications a custom level hears, by name. */
+            notifications: field.json(schema.array(schema.string().min(1))).default([]),
+            /** When a mute ends, absent while not muted. */
+            mutedUntil: field.time().optional(),
         },
         constraints: {
             owner: { kind: "unique", on: ["parent", "owner"] },
@@ -40,13 +50,16 @@ export const subscription = defineObject(
                 subscribe: through("parent", "read"),
             },
         },
-        traits: [nested({ in: "any", add: "subscribe" })],
+        traits: [nested({ in: "any", add: "subscribe", on: { trait: "tracked", by: "read" } })],
     },
     (method) => ({
-        /** Subscribe the caller to the parent, or ignore it, once. */
-        create: method.create({ fields: ["state"] }),
-        /** Move the caller's subscription to another state. */
-        update: method.update({ visibility: "package", fields: ["state"] }),
+        /** Set the caller's subscription to the parent, creating it once. */
+        create: method.create({ fields: ["level", "notifications", "mutedUntil"] }),
+        /** Change the caller's subscription. */
+        update: method.update({
+            visibility: "package",
+            fields: ["level", "notifications", "mutedUntil"],
+        }),
         /** Find a principal's subscription to the parent, or subscribe it. */
         findOrCreate: method.create({ permission: "subscribe", visibility: "installation" }),
         list: method.list(),
@@ -59,6 +72,40 @@ export type Subscription = SelectRecord<typeof subscription.table>;
 
 /** The subscriptions of principals to objects. */
 export const Subscription = {
+    /** Check whether a subscription reaches a source. */
+    reaches(entry: Subscription, declared: readonly ObjectReference[]): boolean {
+        const parent = ObjectReference.key(entry.parent);
+
+        return (
+            entry.level !== "participating" ||
+            declared.some((each) => ObjectReference.key(each) === parent)
+        );
+    },
+
+    /** Check whether a subscription hears a notification. */
+    hears(
+        entry: Pick<Subscription, "level" | "notifications" | "mutedUntil">,
+        occurred: { readonly name: string; readonly occurredAt: number },
+        level: "participating" | "all",
+    ): boolean {
+        // skip a subscription muted when it occurred
+        if (entry.mutedUntil !== null && entry.mutedUntil > occurred.occurredAt) {
+            return false;
+        }
+
+        // hear by the subscription's level
+        switch (entry.level) {
+            case "all":
+                return true;
+            case "participating":
+                return level === "participating";
+            case "custom":
+                return entry.notifications.includes(occurred.name);
+            case "ignored":
+                return false;
+        }
+    },
+
     /** Build the call subscribing a principal to an object for a reason, once. */
     subscribe(host: ObjectReference, owner: Subject, reason: Reason) {
         return subscription.call("findOrCreate", {

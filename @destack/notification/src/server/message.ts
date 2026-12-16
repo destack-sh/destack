@@ -70,9 +70,7 @@ export function compose(
     }
     // email the content
     else if (to.channel === "email") {
-        const text = [content.subtitle, content.body].filter((line) => line !== undefined);
-
-        return { channel: "email", subject: content.title, text: text.join("\n\n") };
+        return { channel: "email", subject: content.title, text: content.body };
     }
 
     // push a summary, or one notification with its notice and actions

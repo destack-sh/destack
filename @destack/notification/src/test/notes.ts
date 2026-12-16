@@ -1,8 +1,8 @@
-import { space, user } from "@destack/account/object";
-import { principal, relation, union } from "@destack/access";
+import { space } from "@destack/account/object";
+import { principal, relation, through, union } from "@destack/access";
 import { argument, type Catalog, plural, t } from "@destack/locale";
 import {
-    revision,
+    RICH_TEXT,
     defineAction,
     defineObject,
     definePackage,
@@ -15,29 +15,23 @@ import { testBuild, testIdentity } from "@destack/object/test";
 import type { Crypto } from "@destack/environment";
 import { PackageVersion } from "@destack/package";
 import type { BuildReader } from "@destack/package/manifest";
-import { present, schema } from "@destack/schema";
+import { type Identifier, schema } from "@destack/schema";
 import { Subject } from "@destack/sync";
 import { defineNotification } from "../declare/index.ts";
-import { notice, announcement, subscription } from "../object/index.ts";
 import notificationPackage from "../package.ts";
 import { shareable } from "@destack/object";
 
-/** The documents application, whose calls notify the people sharing its documents. */
+/** The documents application, whose changes notify the people sharing its documents. */
 export const NOTES = PackageVersion.parse({
     id: "package-019f5530-8000-7000-8000-000000000002",
     name: "@alice/notes",
     version: "2026.9.0",
 });
 
-/** A remark on a document: its text and the principals it mentions. */
-const Remark = schema.object({
-    /** The text. */
-    text: schema.string().min(1),
-    /** The principals mentioned. */
-    mentions: schema.array(Subject),
-});
+/** The states of publishing a document. */
+const PUBLISHING_STATES = ["publishing", "published", "failed"] as const;
 
-/** Documents their owner shares with editors and viewers, taking notices. */
+/** Documents their owner shares with editors and viewers, whose changes notify. */
 export const document = defineObject(
     {
         name: "document",
@@ -49,14 +43,17 @@ export const document = defineObject(
             owner: field.subject().caller(),
             /** The title. */
             title: field.string(schema.string().min(1)),
+            /** The text, with its mentions. */
+            body: field.text(RICH_TEXT),
+            /** The person asked to approve it, absent until requested. */
+            reviewer: field.subject().optional(),
+            /** Where publishing it stands, absent before it is published. */
+            state: field.enum(PUBLISHING_STATES).optional(),
             /** The principal who approved it, absent until approved. */
             approvedBy: field.subject().optional(),
+            /** The latest reply to it, absent before any. */
+            reply: field.string().optional(),
         },
-        attachments: [
-            notice.attach({ by: "read" }),
-            announcement.attach({ by: "read" }),
-            subscription.attach({ by: "read" }),
-        ],
         access: {
             relations: {
                 editor: { subjects: [principal.user] },
@@ -68,39 +65,19 @@ export const document = defineObject(
                 manage: relation("owner"),
             },
         },
-        traits: [shareable({ by: "manage" })],
+        traits: [shareable({ by: "manage" }), tracked({ by: "read" })],
     },
     (method) => ({
-        create: method.create({ permission: "manage", fields: ["title"] }),
-        remark: method.mutation({ title: t`Remark`, permission: "read", input: Remark }),
-        reply: method.mutation({
-            title: t`Reply`,
-            permission: "read",
-            input: schema.object({ text: schema.string().min(1) }),
-        }),
-        publish: method.mutation({
-            title: t`Publish`,
+        create: method.create({ permission: "manage", fields: ["title", "body"] }),
+        update: method.update({
             permission: "write",
-            input: schema.object({ state: schema.enum(["publishing", "published", "failed"]) }),
-        }),
-        request: method.mutation({
-            title: t`Request`,
-            permission: "write",
-            input: schema.object({ reviewer: Subject }),
+            fields: ["title", "reviewer", "state"],
         }),
         approve: method.mutation({ title: t`Approve`, permission: "write" }),
-        edit: method.mutation({
-            title: t`Edit`,
-            permission: "write",
-            input: schema.object({ summary: schema.string() }),
-        }),
-        broadcast: method.mutation({
-            title: t`Broadcast`,
-            permission: "manage",
-            input: schema.object({
-                audience: schema.enum(["subscribers", "members", "editors"]),
-                excluded: schema.array(Subject).exactOptional(),
-            }),
+        answer: method.mutation({
+            title: t`Answer`,
+            permission: "read",
+            input: schema.object({ text: schema.string().min(1) }),
         }),
     }),
     { package: NOTES },
@@ -119,12 +96,40 @@ export const journal = defineObject(
             /** The title. */
             title: field.string(schema.string().min(1)),
         },
-        access: { permissions: { manage: relation("owner") } },
-        traits: [tracked({ by: "manage", revision, session: { minutes: 1 } })],
+        access: { permissions: { read: relation("owner"), manage: relation("owner") } },
+        traits: [tracked({ by: "manage", session: { minutes: 1 } })],
     },
     (method) => ({
         create: method.create({ permission: "manage", fields: ["title"] }),
         update: method.update({ permission: "manage", fields: ["title"] }),
+    }),
+    { package: NOTES },
+);
+
+/** Folders holding drafts, which people follow to hear of the drafts in them. */
+export const folder = defineObject(
+    {
+        name: "folder",
+        plural: "folders",
+        title: t`${plural(argument("count"), { one: "folder", other: "folders" })}`,
+        scope: space,
+        fields: {
+            /** The principal who created the folder. */
+            owner: field.subject().caller(),
+            /** The title. */
+            title: field.string(schema.string().min(1)),
+        },
+        access: {
+            relations: { editor: { subjects: [principal.user] } },
+            permissions: {
+                read: union(relation("owner"), relation("editor")),
+                manage: relation("owner"),
+            },
+        },
+        traits: [shareable({ by: "manage" }), tracked({ by: "read" })],
+    },
+    (method) => ({
+        create: method.create({ permission: "manage", fields: ["title"] }),
     }),
     { package: NOTES },
 );
@@ -141,131 +146,35 @@ export const draft = defineObject(
             owner: field.subject().caller(),
             /** The title. */
             title: field.string(schema.string().min(1)),
+            /** The person working on the draft, absent while nobody is. */
+            assignee: field.subject().optional(),
+            /** Whether the draft is open or done. */
+            status: field.enum(["open", "done"]).default("open"),
+            /** The folder holding the draft, absent outside one. */
+            folder: field.reference(folder).optional(),
         },
-        attachments: [
-            notice.attach({ by: "read" }),
-            announcement.attach({ by: "read" }),
-            subscription.attach({ by: "read" }),
-        ],
         access: {
             relations: { editor: { subjects: [principal.user] } },
             permissions: {
-                read: union(relation("owner"), relation("editor")),
+                read: union(relation("owner"), relation("editor"), through("folder", "read")),
                 write: union(relation("owner"), relation("editor")),
                 manage: relation("owner"),
             },
         },
-        traits: [
-            shareable({ by: "manage" }),
-            tracked({ by: "write", revision, session: { minutes: 1 } }),
-        ],
+        traits: [shareable({ by: "manage" }), tracked({ by: "write", session: { minutes: 1 } })],
     },
     (method) => ({
-        create: method.create({ permission: "manage", fields: ["title"] }),
-        update: method.update({ fields: ["title"] }),
+        create: method.create({ permission: "manage", fields: ["title", "folder"] }),
+        update: method.update({ fields: ["title", "assignee", "status"] }),
     }),
     { package: NOTES },
 );
 
-/** The documents' calls, which notify the people sharing a document. */
+/** The documents' calls: approving and answering one. */
 export const documentHandlers = document.implement({
     methods: {
-        remark: async (call) => {
-            // notify the principals a remark mentions, as its author's profile names them
-            const { text, mentions } = call.input;
-            const author = call.caller.subject;
-            const profile = await call
-                .read(user)
-                .findFirst({ where: { id: user.identifier(author.id) } });
-            await call.mutate(call.caller, [
-                mention.call({
-                    source: call.reference(),
-                    recipients: mentions,
-                    reason: "mention",
-                    payload: {
-                        author: present(profile, `the profile of ${author.id}`).name,
-                        excerpt: text,
-                    },
-                }),
-            ]);
-
-            return call.target;
-        },
-        reply: async (call) => {
-            // remark with the reply's text, mentioning no one
-            await call.mutate(call.caller, [
-                document.call("remark", {
-                    id: call.target.id,
-                    text: call.input.text,
-                    mentions: [],
-                }),
-            ]);
-
-            return call.target;
-        },
-        publish: async (call) => {
-            // tell the owner the latest publishing state
-            const { state } = call.input;
-            await call.mutate(call.caller, [
-                status.call({
-                    source: call.reference(),
-                    recipients: [call.target.owner],
-                    reason: "author",
-                    payload: { state },
-                    key: "publishing",
-                }),
-            ]);
-
-            return call.target;
-        },
-        request: async (call) => {
-            // ask a reviewer for approval
-            const { reviewer } = call.input;
-            await call.mutate(call.caller, [
-                review.call({
-                    source: call.reference(),
-                    recipients: [reviewer],
-                    reason: "assigned",
-                    payload: { title: call.target.title },
-                    key: "review",
-                }),
-            ]);
-
-            return call.target;
-        },
         approve: async (call) => call.update({ approvedBy: Subject.object(call.caller.subject) }),
-        edit: async (call) => {
-            // tell the document's subscribers about the change
-            const { summary } = call.input;
-            await call.mutate(call.caller, [
-                change.call({
-                    source: call.reference(),
-                    audience: { kind: "subscribers" },
-                    payload: { summary },
-                }),
-            ]);
-
-            return call.target;
-        },
-        broadcast: async (call) => {
-            // announce the document to its subscribers, the space's members or its editors
-            const { audience, excluded } = call.input;
-            await call.mutate(call.caller, [
-                change.call({
-                    source: call.reference(),
-                    audience:
-                        audience === "editors"
-                            ? { kind: "permission", permission: "write", reason: "mention" }
-                            : audience === "members"
-                              ? { kind: "members", reason: "mention" }
-                              : { kind: "subscribers" },
-                    payload: { summary: `${call.target.title} is out` },
-                    ...(excluded === undefined ? {} : { excluded }),
-                }),
-            ]);
-
-            return call.target;
-        },
+        answer: async (call) => call.update({ reply: call.input.text }),
     },
 });
 
@@ -285,7 +194,7 @@ export const reply = defineAction(
         title: t`Reply`,
         icon: "reply",
         input: { documents: selected(document), text: schema.string().min(1) },
-        call: ({ documents, text }) => documents.prepare("reply", { text }),
+        call: ({ documents, text }) => documents.prepare("answer", { text }),
     },
     { package: NOTES },
 );
@@ -302,69 +211,146 @@ export const approve = defineAction(
     { package: NOTES },
 );
 
-/** Someone mentions the recipient in a remark to answer from the notice. */
-export const mention = defineNotification(
-    {
-        name: "mention",
-        title: t`Mentions`,
-        description: t`Someone mentions you in a remark.`,
-        payload: schema.object({ author: schema.string(), excerpt: schema.string().max(280) }),
-        interruption: "active",
-        content: {
-            title: write`${argument("author")} mentioned you`,
-            body: write`${argument("excerpt")}`,
-        },
-        summary: write`${plural(argument("count"), { one: "# mention", other: "# mentions" })}`,
-        actions: [{ action: reply, text: { placeholder: "Reply", button: "Send" } }],
-    },
-    { package: NOTES },
-);
-
-/** A document waits for the recipient's approval through a focus. */
+/** A document waits for the recipient's approval, answered from the notice. */
 export const review = defineNotification(
     {
         name: "review",
         title: t`Review requests`,
         description: t`A document waits for your approval.`,
-        payload: schema.object({ title: schema.string() }),
         interruption: "timeSensitive",
-        content: { title: write`Approval requested`, body: write`${argument("title")}` },
+        content: { title: write`Approval requested: ${argument("title")}` },
         summary: write`${plural(argument("count"), { one: "# approval requested", other: "# approvals requested" })}`,
-        actions: [{ action: approve }],
+        actions: [
+            { action: approve },
+            { action: reply, text: { placeholder: "Reply", button: "Send" } },
+        ],
+        on: {
+            object: document,
+            when: { field: "reviewer" },
+            audience: { kind: "field", field: "reviewer", reason: "assigned" },
+        },
     },
     { package: NOTES },
 );
 
-/** A document changed, sent to recipients in a summary or at once. */
+/** A document's title changed, sent to its participants in a summary or at once. */
 export const change = defineNotification(
     {
         name: "change",
         title: t`Changes`,
         description: t`A document you follow changed.`,
-        payload: schema.object({ summary: schema.string() }),
         interruption: "active",
-        content: { title: changed, body: write`${argument("summary")}` },
+        content: { title: changed },
         summary: changes,
+        on: {
+            object: document,
+            when: { field: "title" },
+            audience: { kind: "subscribers", level: "participating", via: [] },
+        },
     },
     { package: NOTES },
 );
 
-/** A document's publishing status, replaced by each later status. */
+/** A document's publishing state, for its owner. */
 export const status = defineNotification(
     {
         name: "status",
         title: t`Publishing status`,
-        description: t`Where publishing a document stands.`,
-        payload: schema.object({ state: schema.enum(["publishing", "published", "failed"]) }),
+        description: t`Where publishing your document stands.`,
         interruption: "passive",
-        content: { title: write`Publishing`, body: write`${argument("state")}` },
+        content: { title: write`Publishing ${argument("title")}` },
         summary: write`${plural(argument("count"), { one: "# publishing update", other: "# publishing updates" })}`,
+        on: {
+            object: document,
+            when: { field: "state" },
+            audience: { kind: "field", field: "owner", reason: "author" },
+        },
+    },
+    { package: NOTES },
+);
+
+/** A document published, to everyone who reads it. */
+export const release = defineNotification(
+    {
+        name: "release",
+        title: t`Releases`,
+        description: t`A document you read is published.`,
+        interruption: "active",
+        content: { title: write`Published: ${argument("title")}` },
+        summary: write`${plural(argument("count"), { one: "# release", other: "# releases" })}`,
+        on: {
+            object: document,
+            when: { field: "state", is: "published" },
+            audience: { kind: "readers" },
+        },
+    },
+    { package: NOTES },
+);
+
+/** A draft assigned to the recipient. */
+export const draftAssigned = defineNotification(
+    {
+        name: "draftAssigned",
+        title: t`Assignments`,
+        description: t`Someone assigns you a draft.`,
+        interruption: "active",
+        content: { title: write`Assigned to you: ${argument("title")}` },
+        summary: write`${plural(argument("count"), { one: "# assignment", other: "# assignments" })}`,
+        on: {
+            object: draft,
+            when: { field: "assignee" },
+            audience: { kind: "field", field: "assignee", reason: "assigned" },
+        },
+    },
+    { package: NOTES },
+);
+
+/** A draft done, to its participants and those following its folder. */
+export const draftDone = defineNotification(
+    {
+        name: "draftDone",
+        title: t`Done drafts`,
+        description: t`A draft you take part in is done.`,
+        interruption: "passive",
+        content: { title: write`Done: ${argument("title")}` },
+        summary: write`${plural(argument("count"), { one: "# done draft", other: "# done drafts" })}`,
+        on: {
+            object: draft,
+            when: { field: "status", is: "done" },
+            audience: { kind: "subscribers", level: "participating", via: ["folder"] },
+        },
+    },
+    { package: NOTES },
+);
+
+/** A draft created in a folder the recipient follows. */
+export const draftCreated = defineNotification(
+    {
+        name: "draftCreated",
+        title: t`New drafts`,
+        description: t`Someone creates a draft in a folder you follow.`,
+        interruption: "passive",
+        content: { title: write`New draft: ${argument("title")}` },
+        summary: write`${plural(argument("count"), { one: "# new draft", other: "# new drafts" })}`,
+        on: {
+            object: draft,
+            when: "create",
+            audience: { kind: "subscribers", level: "all", via: ["folder"] },
+        },
     },
     { package: NOTES },
 );
 
 /** Every notification the documents application declares. */
-export const notifications = [mention, review, change, status];
+export const notifications = [
+    review,
+    change,
+    status,
+    release,
+    draftAssigned,
+    draftDone,
+    draftCreated,
+];
 
 /** The documents' package's German catalog, which its build ships. */
 const NOTES_CATALOG: Catalog = {
@@ -379,7 +365,7 @@ const NOTES_CATALOG: Catalog = {
 
 /** The documents package's handle. */
 export const notesPackage = definePackage(
-    { ...testIdentity, objects: [document, draft, journal] },
+    { ...testIdentity, objects: [document, folder, draft, journal] },
     { package: NOTES },
 );
 
@@ -399,6 +385,27 @@ export function openNotesBuild(crypto: Crypto, notification: BuildReader): Promi
         files: new Map([
             ["locale/de.json", new TextEncoder().encode(JSON.stringify(NOTES_CATALOG))],
         ]),
+    });
+}
+
+/** Build the call replacing a document's text with mentions of people, then a text. */
+export function remark(
+    scope: { readonly spaceId: Identifier<"space"> },
+    id: Identifier<"document">,
+    text: string,
+    mentions: readonly Subject[],
+) {
+    const nodes = mentions.flatMap((value, index) => [
+        ...(index === 0 ? [] : [{ text: " " }]),
+        { node: { type: "mention" as const, value } },
+    ]);
+
+    return document.call("replace", {
+        ...scope,
+        id,
+        field: "body",
+        text: [...nodes, { text }],
+        run: `remark ${text}`,
     });
 }
 

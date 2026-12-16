@@ -5,7 +5,6 @@ import { argument, plural, t } from "@destack/locale";
 import { defineObject, expiring, field, nested } from "@destack/object";
 import { DeclarationName, PackageId } from "@destack/package";
 import { schema } from "@destack/schema";
-import { ObjectReference, Subject } from "@destack/sync";
 import { NotificationAction, NotificationContent } from "../notification/content.ts";
 import { REASONS } from "./subscription.ts";
 
@@ -15,9 +14,6 @@ export const INTERRUPTION_LEVELS = ["passive", "active", "timeSensitive", "criti
 /** How strongly a notification interrupts. */
 export type InterruptionLevel = (typeof INTERRUPTION_LEVELS)[number];
 
-/** The most recipients one notify call lists: 100 inserts of about 0.3 ms. */
-export const NOTIFY_RECIPIENTS = 100;
-
 /** The longest key or thread. */
 const KEY_LENGTH = 200;
 
@@ -26,6 +22,28 @@ export const NotificationName = schema.string().regex(/^[a-z][a-zA-Z0-9]*$/u);
 
 /** A notification key or thread. */
 export const NotificationKey = schema.string().min(1).max(KEY_LENGTH);
+
+/** A notice's change: the object's title and its new text. */
+export const Change = schema.object({
+    /** The object's title. */
+    title: schema.string(),
+    /** The passage a mention or a new text shows, empty for a change of fields. */
+    text: schema.string(),
+});
+/** A notice's change. */
+export type Change = schema.Infer<typeof Change>;
+
+/** Where notifying a revision stopped: a rule, and the position in its audience. */
+export const Position = schema.object({
+    /** The package declaring the rule. */
+    packageId: PackageId,
+    /** The rule's name in its package. */
+    name: NotificationName,
+    /** The audience position the next page starts after. */
+    after: schema.string().min(1),
+});
+/** Where notifying a revision stopped. */
+export type Position = schema.Infer<typeof Position>;
 
 /** What happened to an object, for one person. */
 export const notice = defineObject(
@@ -37,22 +55,22 @@ export const notice = defineObject(
         fields: {
             /** The person it is for. */
             recipient: field.subject().personal(),
-            /** The principal who caused it: the notifying caller, or an announcement's author. */
+            /** The principal whose revision caused it. */
             actor: field.subject().personal(),
 
             /** The package declaring the notification. */
             packageId: field.string(PackageId),
             /** The notification's name in its package. */
             name: field.string(NotificationName),
-            /** The identity a later notice with the same key replaces. */
-            key: field.string(NotificationKey).optional(),
-            /** The thread it groups in. */
+            /** The revision it last told of. */
+            revisionId: field.string(schema.identifier("revision")),
+            /** The object whose subscription reached the recipient, its revisions' thread. */
             thread: field.string(NotificationKey),
 
             /** Why the recipient hears of it. */
             reason: field.enum(REASONS),
-            /** The values its content renders. */
-            payload: field.json(schema.json()),
+            /** The change. */
+            change: field.json(Change),
             /** The occurrences collapsed into it. */
             count: field.integer().default(1),
             /** When the first occurrence collapsed into it occurred. */
@@ -70,10 +88,7 @@ export const notice = defineObject(
             interruption: field.enum(INTERRUPTION_LEVELS),
         },
         constraints: {
-            key: {
-                kind: "unique",
-                on: ["scope", "recipient", "packageId", "name", "parent", "key"],
-            },
+            revisionId: { kind: "index", on: ["scope", "parent", "revisionId"] },
             thread: { kind: "index", on: ["scope", "recipient", "thread", "packageId", "name"] },
             count: { kind: "check", condition: { count: { gte: 1 } } },
         },
@@ -85,38 +100,30 @@ export const notice = defineObject(
             },
         },
         traits: [
-            nested({ in: "any", add: "notify" }),
+            nested({ in: "any", add: "notify", on: { trait: "tracked", by: "read" } }),
             expiring([{ after: { days: 180 }, from: "occurredAt" }]),
         ],
     },
     (method) => ({
+        post: method.create({ visibility: "package" }),
+        occur: method.update({ permission: "create", visibility: "package" }),
+        withdraw: method.delete({ permission: "create", visibility: "package" }),
         notify: method.mutation({
             title: t.context("action")`Notify`,
             permission: "create",
             target: "scope",
-            visibility: "installation",
+            visibility: "package",
             input: schema.object({
-                /** The object it is about. */
-                parent: ObjectReference,
-                /** The package declaring the notification. */
-                packageId: PackageId,
-                /** The notification's name in its package. */
-                name: NotificationName,
-                /** The principals it notifies. */
-                recipients: schema.array(Subject).max(NOTIFY_RECIPIENTS),
-                /** Why they receive it. */
-                reason: schema.enum(REASONS),
-                /** The values its content renders. */
-                payload: schema.json(),
-                /** The identity a later notice with the same key replaces. */
-                key: NotificationKey.exactOptional(),
-                /** The thread, the source's identifier by default. */
-                thread: NotificationKey.exactOptional(),
+                /** The revision. */
+                revisionId: schema.identifier("revision"),
+                /** The position to go on from, absent for the first page. */
+                after: Position.exactOptional(),
             }),
-            output: schema.object({}),
+            output: schema.object({
+                /** The position of the next page, absent once done. */
+                after: Position.exactOptional(),
+            }),
         }),
-        post: method.create({ visibility: "package" }),
-        occur: method.update({ permission: "create", visibility: "package" }),
         act: method.mutation({
             title: t.context("action")`Act`,
             permission: "read",

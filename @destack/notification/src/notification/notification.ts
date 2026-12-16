@@ -1,27 +1,37 @@
+import { principal } from "@destack/access";
 import { type Localization, Message } from "@destack/locale";
-import { ActionCall, MethodCall, type MethodCallOf, type ResultOf } from "@destack/object";
-import { defineKind, PackageVersion } from "@destack/package";
+import {
+    ActionCall,
+    type InstanceOf,
+    MethodCall,
+    type MethodCallOf,
+    type ObjectType,
+    type ResultOf,
+    type Revision,
+    textNode,
+} from "@destack/object";
+import { defineKind, PackageId, PackageVersion } from "@destack/package";
 import { DeclarationReference } from "@destack/package/declare";
-import { Duration, JsonValue, schema, toJsonSchema, zip } from "@destack/schema";
+import { canonicalize, Duration, JsonValue, schema, zip } from "@destack/schema";
 import { NotificationError } from "../error/error.ts";
 import { ObjectReference, ObjectTypeReference, Subject } from "@destack/sync";
 import {
     INTERRUPTION_LEVELS,
     type InterruptionLevel,
+    type Change,
     Notice,
     notice,
     NotificationName,
 } from "../object/notice.ts";
-import { announcement, type Announcement } from "../object/announcement.ts";
 import {
     NotificationActionDescription,
     type NotificationActionDefinition,
     NotificationContentDefinition,
 } from "./content.ts";
-import type { Post } from "./post.ts";
+import { REASONS, type Reason, Subscription, subscription } from "../object/subscription.ts";
 
-/** The largest payload as JSON, in bytes. */
-const PAYLOAD_BYTES = 2048;
+/** The principal kinds a mention notifies. */
+const PRINCIPALS = [principal.user, principal.machine, principal.installation];
 
 /** The default collapse window: a quarter hour, the default email delay. */
 const COLLAPSE: Duration = { minutes: 15 };
@@ -38,13 +48,144 @@ export const NotificationMetadata = schema.object({
     interruption: schema.enum(INTERRUPTION_LEVELS),
 });
 
+/** The change a rule reacts to. */
+export const NotificationChange = schema.union([
+    schema.enum(["create", "update", "change"]),
+    schema.object({
+        /** The field. */
+        field: schema.string().min(1),
+        /** The value the field changes to, any value when absent. */
+        is: schema.json().exactOptional(),
+    }),
+]);
+/** The change a rule reacts to. */
+export type NotificationChange = schema.Infer<typeof NotificationChange>;
+
+/** The people a rule notifies. */
+export const Audience = schema.discriminatedUnion("kind", [
+    schema.object({
+        /** The subscribers of the source and its holders. */
+        kind: schema.literal("subscribers"),
+        /** The lowest level that hears it. */
+        level: schema.enum(["participating", "all"]),
+        /** The fields naming the holders whose subscribers hear it. */
+        via: schema.array(schema.string().min(1)),
+    }),
+    schema.object({
+        /** The person a subject field of the source names. */
+        kind: schema.literal("field"),
+        /** The subject field naming the person. */
+        field: schema.string().min(1),
+        /** Why the person hears of it. */
+        reason: schema.enum(REASONS),
+    }),
+    schema.object({
+        /** Every user who reads the source. */
+        kind: schema.literal("readers"),
+    }),
+    schema.object({
+        /** The people the revision's texts start to mention. */
+        kind: schema.literal("mentioned"),
+    }),
+]);
+/** The people a rule notifies. */
+export type Audience = schema.Infer<typeof Audience>;
+
+/** A rule as a notification declares it. */
+export interface NotificationRuleDefinition<Object extends ObjectType = ObjectType> {
+    /** The object type, or any tracked type. */
+    readonly object: Object | "any";
+    /** The changes it follows. */
+    readonly when:
+        | "create"
+        | "update"
+        | "change"
+        | { readonly field: keyof InstanceOf<Object> & string; readonly is?: JsonValue };
+    /** Who it notifies. */
+    readonly audience:
+        | {
+              readonly kind: "subscribers";
+              readonly level: "participating" | "all";
+              readonly via: readonly ((keyof InstanceOf<Object> & string) | "parent")[];
+          }
+        | {
+              readonly kind: "field";
+              readonly field: keyof InstanceOf<Object> & string;
+              readonly reason: Reason;
+          }
+        | { readonly kind: "readers" }
+        | { readonly kind: "mentioned" };
+}
+
+/** A rule sending a notification from revisions. */
+export const NotificationRule = Object.assign(
+    schema.object({
+        /** The object type, or any tracked type. */
+        object: schema.union([schema.literal("any"), ObjectTypeReference]),
+        /** The changes it follows. */
+        when: NotificationChange,
+        /** Who it notifies. */
+        audience: Audience,
+    }),
+    {
+        /** Describe a rule of a package for manifests. */
+        describe(
+            name: string,
+            rule: NotificationRuleDefinition,
+            owner: PackageVersion,
+        ): NotificationRule {
+            // list the fields the rule names
+            const { object, when, audience } = rule;
+            const fields = [
+                ...(typeof when === "string" ? [] : [when.field]),
+                ...(audience.kind === "field" ? [audience.field] : []),
+                ...(audience.kind === "subscribers"
+                    ? audience.via.filter((each) => each !== "parent")
+                    : []),
+            ];
+            const missing =
+                object === "any"
+                    ? undefined
+                    : fields.find((each) => object.fields[each] === undefined);
+
+            // refuse another package's type
+            if (object !== "any" && object.package.id !== owner.id) {
+                throw new TypeError(
+                    `rule of '${name}' follows '${object.name}' of another package`,
+                );
+            }
+            // refuse an untracked type
+            else if (object !== "any" && object.definition.tracked === undefined) {
+                throw new TypeError(
+                    `rule of '${name}' follows '${object.name}', which is not tracked`,
+                );
+            }
+            // refuse a field the type lacks
+            else if (object !== "any" && missing !== undefined) {
+                throw new TypeError(
+                    `rule of '${name}' names field '${missing}', which '${object.name}' lacks`,
+                );
+            }
+
+            return {
+                object: object === "any" ? "any" : object.typeReference,
+                when,
+                audience:
+                    audience.kind === "subscribers"
+                        ? { ...audience, via: [...audience.via] }
+                        : audience,
+            };
+        },
+    },
+);
+/** A rule sending a notification from revisions. */
+export type NotificationRule = schema.Infer<typeof NotificationRule>;
+
 /** A notification as manifests describe it. */
 export const NotificationDescription = NotificationMetadata.extend({
     /** The declaring package. */
     package: PackageVersion,
-    /** The payload's JSON Schema. */
-    payload: schema.jsonObject(),
-    /** The content every channel shows, its arguments the payload's fields. */
+    /** The content every channel shows. */
     content: NotificationContentDefinition,
     /** The line summarizing a thread's notifications, its argument the count. */
     summary: Message,
@@ -52,6 +193,8 @@ export const NotificationDescription = NotificationMetadata.extend({
     actions: schema.array(NotificationActionDescription),
     /** How long after its first occurrence a notification collapses later ones of its thread. */
     collapse: Duration.exactOptional(),
+    /** The rule sending it from revisions. */
+    on: NotificationRule,
 });
 /** A declared notification as manifests describe it. */
 export type NotificationDescription = schema.Infer<typeof NotificationDescription>;
@@ -62,55 +205,45 @@ export const NOTIFICATION_KIND = defineKind({
     description: NotificationDescription,
 });
 
-/** The payload fields a notification's messages take as arguments. */
-export type PayloadField<Payload extends schema.Schema> = keyof schema.Infer<Payload> & string;
-
 /** A notification's declaration: typed data its build describes. */
-export interface NotificationDefinition<Payload extends schema.Schema = schema.Schema> {
+export interface NotificationDefinition<Object extends ObjectType = ObjectType> {
     /** The name, in camel case. */
     readonly name: string;
     /** The label settings show, such as "Mentions". */
     readonly title: Message;
     /** The description settings show, such as "Someone mentions you". */
     readonly description: Message;
-    /** The schema of the values the content renders, at most 2 KiB as JSON. */
-    readonly payload: Payload;
     /** How the notification alerts. */
     readonly interruption: InterruptionLevel;
-    /** The content every channel shows, its arguments the payload's fields. */
-    readonly content: NotificationContentDefinition<PayloadField<Payload>>;
+    /** The content every channel shows. */
+    readonly content: NotificationContentDefinition;
     /** The line summarizing a thread's notifications, its argument the count. */
     readonly summary: Message<"count">;
     /** The actions beside it, the first the default. */
-    readonly actions?: readonly NotificationActionDefinition<schema.Infer<Payload>>[];
+    readonly actions?: readonly NotificationActionDefinition[];
     /** How long after its first occurrence a notification collapses later ones of its thread. */
     readonly collapse?: Duration;
+    /** The rule sending it from revisions. */
+    readonly on: NotificationRuleDefinition<Object>;
 }
 
 /** A declared notification. */
-export class NotificationType<Payload extends schema.Schema = schema.Schema> {
+export class NotificationType {
     /** The declaring package's release. */
     readonly package: PackageVersion;
     /** The name. */
     readonly name: string;
-    /** The declaration beside its actions. */
-    readonly definition: Omit<NotificationDefinition<Payload>, "actions">;
-    /** The actions, the first the default. */
-    readonly actions: readonly NotificationActionDescription[];
+    /** The declaration as manifests describe it. */
+    readonly description: NotificationDescription;
     /** The declaration's reference, as its rows store it. */
     readonly reference: DeclarationReference;
 
-    /** Create a declared type and derive its reference. */
-    constructor(
-        owner: PackageVersion,
-        definition: Omit<NotificationDefinition<Payload>, "actions">,
-        actions: readonly NotificationActionDescription[],
-    ) {
-        // store the declaration and derive its reference
-        this.package = owner;
-        this.name = definition.name;
-        this.definition = definition;
-        this.actions = actions;
+    /** Create a declared type from its description. */
+    constructor(description: NotificationDescription) {
+        // store the description
+        this.package = description.package;
+        this.name = description.name;
+        this.description = description;
         this.reference = DeclarationReference.of(this);
     }
 
@@ -124,182 +257,130 @@ export class NotificationType<Payload extends schema.Schema = schema.Schema> {
         return row.packageId === this.reference.packageId && row.name === this.name;
     }
 
-    /** Build the call notifying a post's named recipients or its audience. */
-    call(post: Post<schema.Infer<Payload>>) {
-        // call in the source's scope, with the source as the parent, the declaration and the payload
-        const { source, key, thread } = post;
-        const fields = {
-            parent: source,
-            packageId: this.reference.packageId,
-            name: this.name,
-            payload: this.payload(post.payload),
-            ...(key === undefined ? {} : { key }),
-            ...(thread === undefined ? {} : { thread }),
-        };
-
-        // record a notice for each named recipient
-        if ("recipients" in post) {
-            const { recipients, reason } = post;
-
-            return notice.call("notify", {
-                ...notice.in(source.scope),
-                ...fields,
-                recipients: [...recipients],
-                reason,
-            });
-        }
-        // announce to an audience
-        else {
-            const { audience, excluded } = post;
-
-            return announcement.call("announce", {
-                ...announcement.in(source.scope),
-                ...fields,
-                audience,
-                ...(excluded === undefined ? {} : { excluded: [...excluded] }),
-            });
-        }
-    }
-
     /** Describe the notification for manifests. */
     describe(): NotificationDescription {
-        const { definition, actions } = this;
-        const { name, title, description, interruption, content, summary } = definition;
-
-        return {
-            name,
-            title,
-            description,
-            interruption,
-            package: this.package,
-            payload: JsonValue.object(toJsonSchema(definition.payload)),
-            content,
-            summary,
-            actions: [...actions],
-            ...(definition.collapse === undefined ? {} : { collapse: definition.collapse }),
-        };
+        return this.description;
     }
 
-    /** List the notification's term: its name, with its payload's shape. */
+    /** List the notification's term. */
     vocabulary(): Record<string, JsonValue> {
-        const { name, payload } = this.definition;
+        return { [this.name]: { on: this.description.on } };
+    }
 
-        return { [name]: { payload: JsonValue.object(toJsonSchema(payload)) } };
+    /** Check whether the rule holds for a revision. */
+    holds(revision: Pick<Revision, "kind">, fields: Revision["fields"]): boolean {
+        // match the kind or the changed field
+        const { when } = this.description.on;
+        if (typeof when === "string") {
+            return when === "change" || when === revision.kind;
+        }
+        const field = fields[when.field];
+        const after = field?.after ?? null;
+        const isChanged = field !== undefined || revision.kind === "create";
+
+        // match the value
+        return (
+            isChanged &&
+            (when.is === undefined ? after !== null : canonicalize(after) === canonicalize(when.is))
+        );
+    }
+
+    /** Check whether the rule names its people. */
+    get isNamed(): boolean {
+        const { kind } = this.description.on.audience;
+
+        return kind === "field" || kind === "mentioned";
+    }
+
+    /** Read a page of the people the rule notifies. */
+    async audience(
+        context: MethodCall,
+        source: ObjectReference,
+        row: Readonly<Record<string, unknown>>,
+        revision: Revision,
+        page: Page,
+    ): Promise<Batch> {
+        // read the subscribers
+        const { audience } = this.description.on;
+        if (audience.kind === "subscribers") {
+            return this.#subscribers(context, source, audience, revision, page);
+        }
+        // read every user who reads the source
+        else if (audience.kind === "readers") {
+            return this.#readers(context, source, page);
+        }
+        // read the person the field names
+        else if (audience.kind === "field") {
+            const named = row[audience.field];
+            const owners = named === null || named === undefined ? [] : [Subject.parse(named)];
+
+            return this.#named(context, source, owners, audience.reason);
+        }
+        // read the mentioned people
+        else {
+            const mentioned = await this.#mentioned(context, source, revision);
+
+            return this.#named(context, source, mentioned, "mention");
+        }
     }
 
     /** Render a notice's fields in its recipient's locale, counting its occurrences. */
-    render(payload: JsonValue, count: number, locale: Localization) {
-        // fill the messages' arguments from the payload, and the summary's from the count
-        const { definition } = this;
-        const values = schema.record(schema.string(), schema.json()).parse(payload);
-        const { summary } = definition;
+    render(change: Change, body: string, count: number, locale: Localization) {
+        // fill the headline and the summary
+        const { content, summary, actions, interruption } = this.description;
 
         return {
-            content: NotificationContentDefinition.render(definition.content, values, locale),
+            content: { title: locale.render(content.title, { title: change.title }), body },
             summary: locale.render(summary, { count }),
-            actions: this.actions.map(({ name, title, isDestructive, text }) => ({
+            actions: actions.map(({ name, title, isDestructive, text }) => ({
                 name,
                 title: locale.render(title),
                 ...(isDestructive === undefined ? {} : { isDestructive }),
                 ...(text === undefined ? {} : { text }),
             })),
-            interruption: definition.interruption,
+            interruption,
         };
     }
 
-    /** Parse a payload and require its size within the limit. */
-    payload(value: unknown): JsonValue {
-        // parse and measure the payload
-        const payload = schema.json().parse(this.definition.payload.parse(value));
-        const bytes = new TextEncoder().encode(JSON.stringify(payload)).length;
-        if (bytes > PAYLOAD_BYTES) {
-            throw NotificationError.of(
-                "PAYLOAD_INVALID",
-                `notification '${this.name}' is invalid: exceeds ${PAYLOAD_BYTES} bytes`,
-            );
-        }
-
-        return payload;
-    }
-
-    /** Record a notice for each named recipient, replacing or joining their existing one. */
+    /** Record a notice for each recipient. */
     async notify(
         localize: (recipient: Subject) => Promise<Localization>,
         context: MethodCall,
-        post: NotifyInput,
+        input: NotifyInput,
         at: { readonly occurredAt: number; readonly actor: Subject },
-    ): Promise<ResultOf<typeof notice, "notify">> {
-        // require a small payload and recipients other than the caller, each listed once
-        const payload = this.payload(post.payload);
-        const recipients = NotificationType.#recipients(context, post.recipients);
-        if (recipients.length === 0) {
-            return {};
-        }
-
+    ): Promise<void> {
         // read the existing notices and each recipient's localization
-        const { occurredAt, actor } = at;
-        const thread = post.thread ?? post.parent.id;
-        const existing = await this.#existing(context, post, recipients, { thread, occurredAt });
+        const { recipients } = input;
+        const existing = await this.#existing(context, input, at.occurredAt);
         const locales = await Promise.all(recipients.map((recipient) => localize(recipient)));
 
-        // replace or join each existing notice, and post the others in one mutation
-        const calls = zip(recipients, locales).map(([recipient, locale]) => {
+        // post, update or skip each recipient's notice
+        const calls = zip(recipients, locales).flatMap(([recipient, locale]) => {
+            // read the recipient's notice and occurrence
             const known = existing.get(Subject.key(recipient));
+            const occurrence = {
+                ...at,
+                locale,
+                change: input.change(locale),
+                body: input.body(locale),
+            };
 
-            const occurrence = { payload, locale, thread, occurredAt, actor };
-
-            return known === undefined
-                ? this.#post(post, recipient, occurrence)
-                : this.#occur(post, known, occurrence);
+            // post a first notice
+            if (known === undefined) {
+                return [this.#post(input, recipient, occurrence)];
+            }
+            // skip a current notice
+            else if (this.#isCurrent(known, input, occurrence)) {
+                return [];
+            }
+            // update an older notice
+            else {
+                return [this.#occur(input, known, occurrence)];
+            }
         });
-        await context.mutate(context.caller, calls);
-
-        return {};
-    }
-
-    /** Post or replace the announcement of a post to an audience. */
-    async announce(
-        context: MethodCallOf<typeof announcement, "announce">,
-    ): Promise<ResultOf<typeof announcement, "announce">> {
-        // require a small payload
-        const { parent: source, audience, key } = context.input;
-        const payload = this.payload(context.input.payload);
-
-        // read the announcement a keyed one replaces
-        const { subject } = context.caller;
-        const excluded = (context.input.excluded ?? []).map((each) => Subject.key(each));
-        const values = {
-            author: Subject.object(subject),
-            audience,
-            excluded: [...new Set(excluded)],
-            thread: context.input.thread ?? source.id,
-            payload,
-            postedAt: context.now,
-            cursor: null,
-            expandedAt: null,
-        };
-        const known = key === undefined ? undefined : await this.#announced(context, source, key);
-
-        // replace it
-        if (known !== undefined) {
-            await context.mutate(context.caller, [
-                announcement.call("replace", { id: known.id, ...values }),
-            ]);
+        if (calls.length > 0) {
+            await context.mutate(context.caller, calls);
         }
-        // post one otherwise
-        else {
-            await context.mutate(context.caller, [
-                announcement.call("post", {
-                    ...values,
-                    parent: source,
-                    packageId: this.reference.packageId,
-                    name: this.name,
-                    ...(key === undefined ? {} : { key }),
-                }),
-            ]);
-        }
-
-        return {};
     }
 
     /** Answer a notice with an action, sending its call for the recipient after the commit. */
@@ -309,7 +390,7 @@ export class NotificationType<Payload extends schema.Schema = schema.Schema> {
         context: MethodCallOf<typeof notice, "act">,
     ): Promise<ResultOf<typeof notice, "act">> {
         // require a declared action
-        const declared = this.actions.find((action) => action.name === name);
+        const declared = this.description.actions.find((action) => action.name === name);
         if (declared === undefined) {
             throw NotificationError.of(
                 "ACTION_INVALID",
@@ -336,13 +417,12 @@ export class NotificationType<Payload extends schema.Schema = schema.Schema> {
             );
         }
 
-        // read the action's call and its target
+        // read the action's call on the source
         const action = { name, call: ActionCall.from(name, called, call) };
-        const id = NotificationType.#target(row, declared);
         const values = {
             ...(call.target === undefined
                 ? {}
-                : { [call.target]: { ...called.typeReference, scope: row.scope, id } }),
+                : { [call.target]: { ...row.parent, scope: row.scope } }),
             ...(text === undefined ? {} : { text }),
         };
 
@@ -352,146 +432,318 @@ export class NotificationType<Payload extends schema.Schema = schema.Schema> {
         return row;
     }
 
-    /** Read the identifier of an action's target: a payload field, else the notice's source. */
-    static #target(row: Notice, action: NotificationActionDescription): string {
-        // read the target the payload identifies
-        if (action.target !== undefined) {
-            const payload = schema.jsonObject().parse(row.payload);
+    /** Read a page of the subscribers who hear a revision. */
+    async #subscribers(
+        context: MethodCall,
+        source: ObjectReference,
+        audience: Extract<Audience, { kind: "subscribers" }>,
+        revision: Revision,
+        page: Page,
+    ): Promise<Batch> {
+        // read a page of subscriptions
+        const { declared, ancestors } = await this.holders(context, source);
+        const reached = [source, ...declared];
+        const holders = [...reached, ...ancestors];
+        const keys = holders.map((holder) => ObjectReference.key(holder));
+        const where = { parent: { in: holders } };
+        const after =
+            page.after === undefined
+                ? {}
+                : { id: { gt: schema.identifier("subscription").parse(page.after) } };
+        const rows = await context.read(subscription).findMany({
+            where: { ...where, ...after },
+            orderBy: { id: "asc" },
+            limit: page.limit,
+        });
 
-            return schema.string().parse(payload[action.target]);
+        // read each person's subscriptions
+        const owners = rows.map((entry) => entry.owner);
+        const theirs = await context.read(subscription).findMany({
+            where: { ...where, owner: { in: owners } },
+        });
+
+        // pick each person's closest subscription
+        const depth = (entry: Subscription) => keys.indexOf(ObjectReference.key(entry.parent));
+        const closest = new Map<string, Subscription>();
+        for (const entry of theirs.filter((each) => Subscription.reaches(each, reached))) {
+            const known = closest.get(Subject.key(entry.owner));
+            if (known === undefined || depth(entry) < depth(known)) {
+                closest.set(Subject.key(entry.owner), entry);
+            }
         }
-        // require the source to be of the type the action calls
-        else if (
-            row.parent.packageId !== action.call.packageId ||
-            row.parent.type !== action.call.type
-        ) {
-            throw new TypeError(
-                `action '${action.name}' calls ${action.call.type}, not the source ${row.parent.type}`,
-            );
-        }
 
-        return row.parent.id;
-    }
-
-    /** List each recipient once, leaving out the caller. */
-    static #recipients(context: MethodCall, recipients: readonly Subject[]): Subject[] {
-        const { subject } = context.caller;
-        const others = recipients.filter(
-            (recipient) => subject === undefined || !Subject.same(recipient, subject),
+        // address each person who hears the rule
+        const occurred = { name: this.name, occurredAt: revision.endedAt };
+        const addressees = rows.flatMap((entry): Addressee[] =>
+            closest.get(Subject.key(entry.owner))?.id === entry.id &&
+            Subscription.hears(entry, occurred, audience.level)
+                ? [{ owner: entry.owner, reason: entry.reason, thread: entry.parent.id }]
+                : [],
         );
 
-        return [
-            ...new Map(others.map((recipient) => [Subject.key(recipient), recipient])).values(),
-        ];
+        return { addressees, after: rows.length < page.limit ? undefined : rows.at(-1)?.id };
     }
 
-    /** Read the notices a post replaces by its key, or joins in its thread, by recipient. */
+    /** Read a page of the users who read the source. */
+    async #readers(context: MethodCall, source: ObjectReference, page: Page): Promise<Batch> {
+        // list the user principals with the read permission
+        const subjects = await context.lookup(
+            { packageId: PackageId.parse(source.packageId), type: source.type, name: "read" },
+            source,
+            {
+                type: { packageId: principal.user.definition.packageId, type: principal.user.name },
+                page,
+            },
+        );
+        const addressees = subjects.map((owner) => ({
+            owner,
+            reason: "subscribed" as const,
+            thread: source.id,
+        }));
+        const last = subjects.at(-1);
+
+        return {
+            addressees,
+            after:
+                subjects.length < page.limit || last === undefined ? undefined : Subject.key(last),
+        };
+    }
+
+    /** Read the people a rule names directly. */
+    async #named(
+        context: MethodCall,
+        source: ObjectReference,
+        owners: readonly Subject[],
+        reason: Reason,
+    ): Promise<Batch> {
+        // skip a person ignoring the source
+        const ignoring = await context.read(subscription).findMany({
+            where: { parent: source, owner: { in: owners }, level: "ignored" },
+        });
+        const ignored = new Set(ignoring.map((entry) => Subject.key(entry.owner)));
+        const addressees = owners
+            .filter((owner) => !ignored.has(Subject.key(owner)))
+            .map((owner) => ({ owner, reason, thread: source.id }));
+
+        return { addressees, after: undefined };
+    }
+
+    /** Read the principals the texts newly mention. */
+    async #mentioned(
+        context: MethodCall,
+        source: ObjectReference,
+        revision: Revision,
+    ): Promise<Subject[]> {
+        // read the principals the texts mention
+        const { packageId, type, id } = source;
+        const nodes = await context.read(textNode).findMany({
+            where: { parent: { packageId, type, id }, type: "mention" },
+        });
+        const found = nodes
+            .map(({ value }) => Subject.parse(value))
+            .filter((subject) => PRINCIPALS.some((kind) => kind.is(subject)));
+
+        // leave out people notified before
+        const earlier = await context.read(notice).findMany({
+            where: {
+                parent: source,
+                packageId: this.reference.packageId,
+                name: this.name,
+                revisionId: { ne: revision.id },
+            },
+        });
+        const known = new Set(earlier.map((each) => Subject.key(each.recipient)));
+        const unique = new Map(found.map((subject) => [Subject.key(subject), subject]));
+
+        return [...unique.values()].filter((subject) => !known.has(Subject.key(subject)));
+    }
+
+    /** Read a source's holders and ancestors, nearest first. */
+    async holders(
+        context: MethodCall,
+        source: ObjectReference,
+    ): Promise<{ readonly declared: ObjectReference[]; readonly ancestors: ObjectReference[] }> {
+        // read the declared holders
+        const { audience } = this.description.on;
+        const via = audience.kind === "subscribers" ? audience.via : [];
+        const row = await this.#row(context, source);
+        const seen = new Set([ObjectReference.key(source)]);
+        const declared = this.#unseen(
+            via.map((field) => row?.[field]),
+            seen,
+        );
+
+        // walk up the parents
+        const ancestors: ObjectReference[] = [];
+        const pending = [source, ...declared];
+        for (let next = pending.shift(); next !== undefined; next = pending.shift()) {
+            const parents = this.#unseen([(await this.#row(context, next))?.["parent"]], seen);
+            ancestors.push(...parents);
+            pending.push(...parents);
+        }
+
+        return { declared, ancestors };
+    }
+
+    /** Read an object's row, absent when missing. */
+    async #row(
+        context: MethodCall,
+        reference: ObjectReference,
+    ): Promise<Readonly<Record<string, unknown>> | undefined> {
+        const type = context.objects.find((object) => object.policy.is(reference));
+
+        return type === undefined
+            ? undefined
+            : await context.read(type.table).findFirst({ where: { id: reference.id } });
+    }
+
+    /** Read the unseen references among some values. */
+    #unseen(values: readonly unknown[], seen: Set<string>): ObjectReference[] {
+        return values.flatMap((value) => {
+            // skip an absent value and a seen object
+            const holder =
+                value === null || value === undefined ? undefined : ObjectReference.parse(value);
+            if (holder === undefined || seen.has(ObjectReference.key(holder))) {
+                return [];
+            }
+            seen.add(ObjectReference.key(holder));
+
+            return [holder];
+        });
+    }
+
+    /** Check whether a notice is current. */
+    #isCurrent(known: Notice, input: NotifyInput, occurrence: Occurrence): boolean {
+        // compare the same revision by fields, another by time
+        const isSame = known.revisionId === input.revisionId;
+
+        return isSame
+            ? known.occurredAt === occurrence.occurredAt &&
+                  known.reason === input.reason &&
+                  canonicalize(known.change) === canonicalize(occurrence.change)
+            : known.occurredAt >= occurrence.occurredAt;
+    }
+
+    /** Read each recipient's notice of the revision or its thread. */
     async #existing(
         context: MethodCall,
-        post: NotifyInput,
-        recipients: readonly Subject[],
-        occurrence: { readonly thread: string; readonly occurredAt: number },
+        input: NotifyInput,
+        occurredAt: number,
     ): Promise<ReadonlyMap<string, Notice>> {
-        // match the source's keyed notice, or the thread's bursts started within the window
-        const { parent, key } = post;
-        const { thread, occurredAt } = occurrence;
-        const since = occurredAt - Duration.milliseconds(this.definition.collapse ?? COLLAPSE);
-        const matched =
-            key === undefined
-                ? { thread, key: { isNull: true } as const, firstOccurredAt: { gte: since } }
-                : {
-                      parent: { packageId: parent.packageId, type: parent.type, id: parent.id },
-                      key,
-                  };
-
-        // read them
+        // read the recipients' notices
+        const since = occurredAt - Duration.milliseconds(this.description.collapse ?? COLLAPSE);
         const current = await context.read(notice).findMany({
             where: {
                 scope: schema.identifier("space").parse(context.scope),
-                recipient: { id: { in: recipients.map((recipient) => recipient.id) } },
+                recipient: { id: { in: input.recipients.map((recipient) => recipient.id) } },
                 packageId: this.reference.packageId,
                 name: this.name,
-                ...matched,
+                thread: input.thread,
+                firstOccurredAt: { gte: since },
             },
         });
 
-        // sort by creation so the latest of each recipient wins
-        const ordered = current.toSorted((left, right) => left.createdAt - right.createdAt);
+        // prefer the revision's own notice
+        const ordered = current.toSorted(
+            (left, right) =>
+                Number(left.revisionId === input.revisionId) -
+                    Number(right.revisionId === input.revisionId) ||
+                left.createdAt - right.createdAt,
+        );
 
         return new Map(ordered.map((row) => [Subject.key(row.recipient), row]));
     }
 
-    /** Build the call posting a recipient's first notice of a post, by its actor. */
-    #post(post: NotifyInput, recipient: Subject, occurrence: Occurrence) {
-        const { parent, key, reason } = post;
-
+    /** Build the call posting a recipient's first notice, by its actor. */
+    #post(input: NotifyInput, recipient: Subject, occurrence: Occurrence) {
         return notice.call("post", {
-            parent,
+            parent: input.parent,
             recipient: Subject.object(recipient),
             actor: Subject.object(occurrence.actor),
             packageId: this.reference.packageId,
             name: this.name,
-            ...(key === undefined ? {} : { key }),
-            thread: occurrence.thread,
-            reason,
-            payload: occurrence.payload,
+            revisionId: input.revisionId,
+            thread: input.thread,
+            reason: input.reason,
+            change: occurrence.change,
             firstOccurredAt: occurrence.occurredAt,
             occurredAt: occurrence.occurredAt,
-            ...this.render(occurrence.payload, 1, occurrence.locale),
+            ...this.render(occurrence.change, occurrence.body, 1, occurrence.locale),
         });
     }
 
-    /** Build the call replacing or joining an existing notice, counting the occurrence. */
-    #occur(post: NotifyInput, known: Notice, occurrence: Occurrence) {
-        // replace a keyed notice as a fresh occurrence, or join the thread's burst
-        const isReplaced = post.key !== undefined;
-        const count = isReplaced ? 1 : known.count + 1;
+    /** Build the call updating a notice. */
+    #occur(input: NotifyInput, known: Notice, occurrence: Occurrence) {
+        // count a new revision of the burst
+        const count = known.revisionId === input.revisionId ? known.count : known.count + 1;
 
         return notice.call("occur", {
             id: known.id,
             actor: Subject.object(occurrence.actor),
-            reason: post.reason,
-            payload: occurrence.payload,
-            thread: occurrence.thread,
+            revisionId: input.revisionId,
+            reason: input.reason,
+            change: occurrence.change,
             count,
-            firstOccurredAt: isReplaced ? occurrence.occurredAt : known.firstOccurredAt,
             occurredAt: occurrence.occurredAt,
-            ...this.render(occurrence.payload, count, occurrence.locale),
+            ...this.render(occurrence.change, occurrence.body, count, occurrence.locale),
         });
-    }
-
-    /** Read the announcement of a source under a key, absent before one. */
-    async #announced(
-        context: MethodCall,
-        source: ObjectReference,
-        key: string,
-    ): Promise<Announcement | undefined> {
-        const [known] = await context.read(announcement).findMany({
-            where: {
-                packageId: this.reference.packageId,
-                name: this.name,
-                parent: { packageId: source.packageId, type: source.type, id: source.id },
-                key,
-            },
-        });
-
-        return known;
     }
 }
 
-/** One occurrence of a post for one recipient. */
+/** A person a rule notifies. */
+export interface Addressee {
+    /** The person. */
+    readonly owner: Subject;
+    /** Why the person is notified. */
+    readonly reason: Reason;
+    /** The object their notices collapse under. */
+    readonly thread: string;
+}
+
+/** A page of an audience: after a position, up to a count. */
+export interface Page {
+    /** The position the page starts after, absent for the first. */
+    readonly after?: string;
+    /** The most entries the page reads. */
+    readonly limit: number;
+}
+
+/** One page of an audience. */
+export interface Batch {
+    /** The people to notify. */
+    readonly addressees: readonly Addressee[];
+    /** The position the next page starts after, absent once the audience is read. */
+    readonly after: string | undefined;
+}
+
+/** One occurrence for one recipient. */
 interface Occurrence {
-    /** The parsed payload. */
-    readonly payload: JsonValue;
     /** The recipient's localization. */
     readonly locale: Localization;
-    /** The thread it groups in. */
-    readonly thread: string;
+    /** The change in the recipient's locale. */
+    readonly change: Change;
+    /** The body in the recipient's locale. */
+    readonly body: string;
     /** When it occurred. */
     readonly occurredAt: number;
     /** Who caused it. */
     readonly actor: Subject;
 }
 
-/** The notify method's input: a post's source, recipients, reason and payload. */
-export type NotifyInput = MethodCallOf<typeof notice, "notify">["input"];
+/** What notifying writes for its recipients. */
+export interface NotifyInput {
+    /** The object it is about. */
+    readonly parent: ObjectReference;
+    /** The principals it notifies. */
+    readonly recipients: readonly Subject[];
+    /** Why they receive it. */
+    readonly reason: Reason;
+    /** Render its change in a recipient's locale. */
+    readonly change: (locale: Localization) => Change;
+    /** The revision it is about. */
+    readonly revisionId: string;
+    /** The thread it collapses in. */
+    readonly thread: string;
+    /** Render the body in a recipient's locale. */
+    readonly body: (locale: Localization) => string;
+}

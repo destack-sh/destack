@@ -1,7 +1,7 @@
 import { nth, present, schema, found } from "@destack/schema";
 import { expect, test, refusal } from "@destack/test";
 import { notification, subscription, notice, Notification, receipt } from "../object/index.ts";
-import { document, documentParent, review, change, mention } from "../test/notes.ts";
+import { document, documentParent, release, remark, review, change } from "../test/notes.ts";
 import { TestNotification, type Person } from "../test/notification.ts";
 import { eq, Table } from "@destack/db";
 import { message, SEND_CONDITION } from "@destack/message/object";
@@ -19,7 +19,7 @@ test("coalesce notifications", async () => {
     await using fixture = await TestNotification.open();
     const plan = await fixture.call(
         "alice",
-        document.call("create", { ...fixture.scope, title: "Launch plan" }),
+        document.call("create", { ...fixture.scope, title: "Launch plan", body: [] }),
     );
     await fixture.call(
         "alice",
@@ -47,7 +47,7 @@ test("coalesce notifications", async () => {
     // publish as bob, and replace the owner's notification by its key once she read it
     await fixture.call(
         "bob",
-        document.call("publish", { ...fixture.scope, id: plan.id, state: "publishing" }),
+        document.call("update", { ...fixture.scope, id: plan.id, state: "publishing" }),
     );
     await fixture.simulation.idle();
     const status = nth((await fixture.inbox("alice")).entries, 0);
@@ -58,7 +58,7 @@ test("coalesce notifications", async () => {
     await fixture.wait(1);
     await fixture.call(
         "bob",
-        document.call("publish", { ...fixture.scope, id: plan.id, state: "published" }),
+        document.call("update", { ...fixture.scope, id: plan.id, state: "failed" }),
     );
     await fixture.simulation.idle();
 
@@ -67,7 +67,7 @@ test("coalesce notifications", async () => {
     expect([
         replaced.notification.id === status.notification.id,
         [
-            replaced.notice.payload,
+            replaced.notice.change,
             replaced.notice.count,
             replaced.isUnread,
             replaced.notice.occurredAt === fixture.clock.now(),
@@ -77,44 +77,62 @@ test("coalesce notifications", async () => {
             row.status,
             row.reason,
         ]),
-    ]).toEqual([true, [{ state: "published" }, 1, true, true], []]);
+    ]).toEqual([true, [{ title: "Launch plan", text: "" }, 1, true, true], []]);
 
-    // collapse three changes within the burst window into one by its last editor, and start another after it
+    // collapse a burst into one notice
     await fixture.call(
         "bob",
-        document.call("edit", { ...fixture.scope, id: plan.id, summary: "First" }),
+        document.call("update", { ...fixture.scope, id: plan.id, title: "First" }),
     );
+    await fixture.simulation.idle();
     await fixture.wait(5);
     await fixture.call(
         "bob",
-        document.call("edit", { ...fixture.scope, id: plan.id, summary: "Second" }),
+        document.call("update", { ...fixture.scope, id: plan.id, title: "Second" }),
     );
+    await fixture.simulation.idle();
     await fixture.wait(5);
     await fixture.call(
         "carol",
-        document.call("edit", { ...fixture.scope, id: plan.id, summary: "Third" }),
+        document.call("update", { ...fixture.scope, id: plan.id, title: "Third" }),
     );
+    await fixture.simulation.idle();
     await fixture.wait(6);
     await fixture.call(
         "bob",
-        document.call("edit", { ...fixture.scope, id: plan.id, summary: "Fourth" }),
+        document.call("update", { ...fixture.scope, id: plan.id, title: "Fourth" }),
     );
     await fixture.simulation.idle();
     expect([
         (await fixture.inbox("alice")).unread(),
         (await fixture.notices()).map((row) => [
             row.name,
-            row.payload,
+            row.change,
             row.count,
             row.reason,
             row.actor.id,
         ]),
     ]).toEqual([
-        3,
+        2,
         [
-            ["status", { state: "published" }, 1, "author", fixture.subject("bob").id],
-            ["change", { summary: "Third" }, 3, "subscribed", fixture.subject("carol").id],
-            ["change", { summary: "Fourth" }, 1, "subscribed", fixture.subject("bob").id],
+            // notify alice of each editor's change
+            ["status", { title: "Second", text: "" }, 1, "author", fixture.subject("bob").id],
+            ["change", { title: "Fourth", text: "" }, 2, "author", fixture.subject("bob").id],
+            // notify bob and carol of each other's edits
+            [
+                "change",
+                { title: "Fourth", text: "" },
+                1,
+                "participating",
+                fixture.subject("carol").id,
+            ],
+            [
+                "change",
+                { title: "Fourth", text: "" },
+                1,
+                "participating",
+                fixture.subject("bob").id,
+            ],
         ],
     ]);
 });
@@ -125,7 +143,7 @@ test("plan notifications", async () => {
     const { space: home } = await fixture.home("bob");
     const plan = await fixture.call(
         "alice",
-        document.call("create", { ...fixture.scope, title: "Launch plan" }),
+        document.call("create", { ...fixture.scope, title: "Launch plan", body: [] }),
     );
     await fixture.call(
         "alice",
@@ -136,15 +154,7 @@ test("plan notifications", async () => {
             subject: fixture.subject("bob"),
         }),
     );
-    await fixture.call(
-        "alice",
-        document.call("remark", {
-            ...fixture.scope,
-            id: plan.id,
-            text: "@bob, look",
-            mentions: [fixture.subject("bob")],
-        }),
-    );
+    await fixture.call("alice", remark(fixture.scope, plan.id, ", look", [fixture.subject("bob")]));
     await fixture.simulation.idle();
     const [mentioned] = await home.database.select().from(notice.table);
     const { id, occurredAt } = present(mentioned, "bob's notice");
@@ -181,32 +191,14 @@ test("plan notifications", async () => {
     });
 });
 
-test("expand announcements", async () => {
+test("notify readers a page at a time", async () => {
     await using fixture = await TestNotification.open({ batch: 2 });
     const { scope } = fixture;
-    const states = async () =>
-        byRecipient(
-            (await fixture.notices()).map((row) => [
-                Subject.key(row.recipient),
-                row.reason,
-                row.count,
-            ]),
-        );
-    const owner = Subject.key(fixture.space.owner.subject);
-    const state = (person: Person, reason: string, count: number) => [
-        Subject.key(fixture.subject(person)),
-        reason,
-        count,
-    ];
 
-    // subscribe the author and four viewers to a document
+    // share a document with four viewers
     const plan = await fixture.call(
         "alice",
-        document.call("create", { ...scope, title: "Launch plan" }),
-    );
-    await fixture.call(
-        "alice",
-        subscription.call("create", { ...scope, ...documentParent(plan.id) }),
+        document.call("create", { ...scope, title: "Launch plan", body: [] }),
     );
     for (const viewer of ["bob", "carol", "dave", "erin"] as const) {
         await fixture.call(
@@ -218,82 +210,37 @@ test("expand announcements", async () => {
                 subject: fixture.subject(viewer),
             }),
         );
-        await fixture.call(
-            viewer,
-            subscription.call("create", { ...scope, ...documentParent(plan.id) }),
-        );
     }
 
-    // announce the document to its subscribers as one announcement, expanded two at a time
+    // publish it and notify every reader but its author
     await fixture.call(
         "alice",
-        document.call("broadcast", { ...scope, id: plan.id, audience: "subscribers" }),
+        document.call("update", { ...scope, id: plan.id, state: "published" }),
     );
     await fixture.simulation.idle();
-    const subscribed = await states();
-
-    // announce it to the space's members, its account's owner among them, collapsing into their unread notifications
-    for (const member of ["alice", "bob", "carol"] as const) {
-        await fixture.join(member);
-    }
-    await fixture.call(
-        "alice",
-        document.call("broadcast", { ...scope, id: plan.id, audience: "members" }),
+    const released = (await fixture.notices()).filter((row) => release.is(row));
+    expect(
+        byRecipient(released.map((row) => [Subject.key(row.recipient), row.reason, row.count])),
+    ).toEqual(
+        byRecipient([
+            [Subject.key(fixture.space.owner.subject), "subscribed", 1],
+            ...(["bob", "carol", "dave", "erin"] as const).map((person) => [
+                Subject.key(fixture.subject(person)),
+                "subscribed",
+                1,
+            ]),
+        ]),
     );
-    await fixture.simulation.idle();
-    const members = await states();
-
-    // announce it to the users with edit, found through their grants, in batches of two
-    for (const editor of ["dave", "erin"] as const) {
-        await fixture.call(
-            "alice",
-            document.call("grant", {
-                ...scope,
-                id: plan.id,
-                relation: "editor",
-                subject: fixture.subject(editor),
-            }),
-        );
-    }
-    await fixture.call(
-        "alice",
-        document.call("broadcast", { ...scope, id: plan.id, audience: "editors" }),
-    );
-    await fixture.simulation.idle();
-    const editors = await states();
-
-    expect([subscribed, members, editors]).toEqual([
-        byRecipient([
-            state("bob", "subscribed", 1),
-            state("carol", "subscribed", 1),
-            state("dave", "subscribed", 1),
-            state("erin", "subscribed", 1),
-        ]),
-        byRecipient([
-            [owner, "mention", 1],
-            state("bob", "mention", 2),
-            state("carol", "mention", 2),
-            state("dave", "subscribed", 1),
-            state("erin", "subscribed", 1),
-        ]),
-        byRecipient([
-            [owner, "mention", 2],
-            state("bob", "mention", 2),
-            state("carol", "mention", 2),
-            state("dave", "mention", 2),
-            state("erin", "mention", 2),
-        ]),
-    ]);
 });
 
 test("notify by subscription reason", async () => {
     await using fixture = await TestNotification.open();
     const { scope } = fixture;
 
-    // subscribe bob by a mention, carol and dave by hand
+    // subscribe bob, carol and dave
     const plan = await fixture.call(
         "alice",
-        document.call("create", { ...scope, title: "Launch plan" }),
+        document.call("create", { ...scope, title: "Launch plan", body: [] }),
     );
     for (const viewer of ["bob", "carol", "dave"] as const) {
         await fixture.call(
@@ -306,35 +253,24 @@ test("notify by subscription reason", async () => {
             }),
         );
     }
+    await fixture.call("alice", remark(scope, plan.id, ", a look?", [fixture.subject("bob")]));
     await fixture.call(
-        "alice",
-        document.call("remark", {
-            ...scope,
-            id: plan.id,
-            text: "@bob, a look?",
-            mentions: [fixture.subject("bob")],
-        }),
+        "carol",
+        subscription.call("create", { ...scope, ...documentParent(plan.id) }),
     );
-    for (const viewer of ["carol", "dave"] as const) {
-        await fixture.call(
-            viewer,
-            subscription.call("create", { ...scope, ...documentParent(plan.id) }),
-        );
-    }
+    await fixture.call(
+        "dave",
+        subscription.call("create", { ...scope, ...documentParent(plan.id), level: "ignored" }),
+    );
 
-    // announce to the subscribers but dave, as a call that told dave already
+    // rename the document and notify its participants
     await fixture.call(
         "alice",
-        document.call("broadcast", {
-            ...scope,
-            id: plan.id,
-            audience: "subscribers",
-            excluded: [fixture.subject("dave")],
-        }),
+        document.call("update", { ...scope, id: plan.id, title: "Launch" }),
     );
     await fixture.simulation.idle();
-    const announced = (await fixture.notices()).filter((row) => row.name === "change");
-    expect(byRecipient(announced.map((row) => [Subject.key(row.recipient), row.reason]))).toEqual(
+    const renamed = (await fixture.notices()).filter((row) => change.is(row));
+    expect(byRecipient(renamed.map((row) => [Subject.key(row.recipient), row.reason]))).toEqual(
         byRecipient([
             [Subject.key(fixture.subject("bob")), "mention"],
             [Subject.key(fixture.subject("carol")), "subscribed"],
@@ -350,15 +286,14 @@ function byRecipient(rows: readonly (readonly unknown[])[]): readonly (readonly 
 test("leave out notifications turned off", async () => {
     await using fixture = await TestNotification.open();
 
-    // turn off the notes package for bob, mentions for carol, and nothing for dave
-    const packageId = mention.reference.packageId;
-    await fixture.set("bob", allowed, false, { package: packageId });
-    await fixture.set("carol", off, [mention.reference]);
+    // turn off notes per person
+    await fixture.set("bob", allowed, false, { package: document.package.id });
+    await fixture.set("carol", off, [change.reference]);
 
-    // mention all three in a document they can read
+    // let all three follow a document they read, then rename it
     const plan = await fixture.call(
         "alice",
-        document.call("create", { ...fixture.scope, title: "Launch plan" }),
+        document.call("create", { ...fixture.scope, title: "Launch plan", body: [] }),
     );
     const people = ["bob", "carol", "dave"] as const;
     for (const person of people) {
@@ -371,19 +306,18 @@ test("leave out notifications turned off", async () => {
                 subject: fixture.subject(person),
             }),
         );
+        await fixture.call(
+            person,
+            subscription.call("create", { ...fixture.scope, ...documentParent(plan.id) }),
+        );
     }
     await fixture.call(
         "alice",
-        document.call("remark", {
-            ...fixture.scope,
-            id: plan.id,
-            text: "@bob @carol @dave, a question",
-            mentions: people.map((person) => fixture.subject(person)),
-        }),
+        document.call("update", { ...fixture.scope, id: plan.id, title: "Launch" }),
     );
     await fixture.simulation.idle();
 
-    // expect only dave's inbox to hold the mention
+    // expect only dave's inbox to hold the change
     const counts = await Promise.all(
         people.map(async (person) => (await fixture.inbox(person)).entries.length),
     );
@@ -402,7 +336,7 @@ test("defer through quiet hours", async () => {
     // mention carol, whose delivery waits for the end of her quiet hours at 12:00 UTC
     const plan = await fixture.call(
         "alice",
-        document.call("create", { ...fixture.scope, title: "Launch plan" }),
+        document.call("create", { ...fixture.scope, title: "Launch plan", body: [] }),
     );
     await fixture.call(
         "alice",
@@ -415,12 +349,7 @@ test("defer through quiet hours", async () => {
     );
     await fixture.call(
         "alice",
-        document.call("remark", {
-            ...fixture.scope,
-            id: plan.id,
-            text: "@carol, a question",
-            mentions: [fixture.subject("carol")],
-        }),
+        remark(fixture.scope, plan.id, ", a question", [fixture.subject("carol")]),
     );
     await fixture.simulation.idle();
     const mentioned = nth((await fixture.inbox("carol")).entries, 0).notification;
@@ -480,7 +409,7 @@ test("push to phones", async () => {
     // mention bob on a document he views
     const plan = await fixture.call(
         "alice",
-        document.call("create", { ...fixture.scope, title: "Launch plan" }),
+        document.call("create", { ...fixture.scope, title: "Launch plan", body: [] }),
     );
     await fixture.call(
         "alice",
@@ -493,12 +422,7 @@ test("push to phones", async () => {
     );
     await fixture.call(
         "alice",
-        document.call("remark", {
-            ...fixture.scope,
-            id: plan.id,
-            text: "@bob, a question",
-            mentions: [fixture.subject("bob")],
-        }),
+        remark(fixture.scope, plan.id, ", a question", [fixture.subject("bob")]),
     );
     await fixture.simulation.idle();
 
@@ -530,7 +454,7 @@ test("push review requests", async () => {
     await fixture.set("bob", quietUntil, end);
     const plan = await fixture.call(
         "alice",
-        document.call("create", { ...fixture.scope, title: "Launch plan" }),
+        document.call("create", { ...fixture.scope, title: "Launch plan", body: [] }),
     );
     await fixture.call(
         "alice",
@@ -549,7 +473,7 @@ test("push review requests", async () => {
     // ask bob for approval and change the document, alerting his phone only for the time-sensitive request
     await fixture.call(
         "alice",
-        document.call("request", {
+        document.call("update", {
             ...fixture.scope,
             id: plan.id,
             reviewer: fixture.subject("bob"),
@@ -557,7 +481,7 @@ test("push review requests", async () => {
     );
     await fixture.call(
         "alice",
-        document.call("edit", { ...fixture.scope, id: plan.id, summary: "Rewrote the intro" }),
+        document.call("update", { ...fixture.scope, id: plan.id, title: "Rewrote the intro" }),
     );
     await fixture.simulation.idle();
     const inbox = await fixture.inbox("bob");
@@ -653,7 +577,7 @@ test("follow access changes", async () => {
     // mention carol on a document she views and schedule the alerts for the end of her quiet hours at 12:00 UTC
     const plan = await fixture.call(
         "alice",
-        document.call("create", { ...fixture.scope, title: "Launch plan" }),
+        document.call("create", { ...fixture.scope, title: "Launch plan", body: [] }),
     );
     const { id: relationship } = await fixture.call(
         "alice",
@@ -666,12 +590,7 @@ test("follow access changes", async () => {
     );
     await fixture.call(
         "alice",
-        document.call("remark", {
-            ...fixture.scope,
-            id: plan.id,
-            text: "@carol, a question",
-            mentions: [fixture.subject("carol")],
-        }),
+        remark(fixture.scope, plan.id, ", a question", [fixture.subject("carol")]),
     );
     await fixture.simulation.idle();
     const mentioned = nth((await fixture.inbox("carol")).entries, 0);
@@ -728,33 +647,34 @@ test("follow access changes", async () => {
 const RELAY_TIMEOUT = 5000;
 
 test("record and replicate mentions", async () => {
-    // share a document with bob, who mentions alice and himself, then alice mentions bob and dave, who cannot read it
+    // mention each other in a shared document
     await using fixture = await TestNotification.open();
     const plan = await fixture.call(
         "alice",
-        document.call("create", { ...fixture.scope, title: "Launch plan" }),
+        document.call("create", { ...fixture.scope, title: "Launch plan", body: [] }),
     );
     await fixture.call(
         "alice",
         document.call("grant", {
             ...fixture.scope,
             id: plan.id,
-            relation: "viewer",
+            relation: "editor",
             subject: fixture.subject("bob"),
         }),
     );
-    const remark = (person: Person, text: string, mentioned: readonly Person[]) =>
+    const say = (person: Person, text: string, people: readonly Person[]) =>
         fixture.call(
             person,
-            document.call("remark", {
-                ...fixture.scope,
-                id: plan.id,
+            remark(
+                fixture.scope,
+                plan.id,
                 text,
-                mentions: mentioned.map((name) => fixture.subject(name)),
-            }),
+                people.map((name) => fixture.subject(name)),
+            ),
         );
-    await remark("bob", "@alice, a question", ["alice", "bob"]);
-    await remark("alice", "@bob @dave, a question", ["bob", "dave"]);
+    await say("bob", " a question", ["alice", "bob"]);
+    await say("alice", " a second question", ["alice", "bob", "dave"]);
+    await fixture.simulation.idle();
 
     // read the first page of alice's notices as alice, then as bob
     const first = async (person: Subject) => {
@@ -793,27 +713,27 @@ test("record and replicate mentions", async () => {
             row.actor,
             row.name,
             row.reason,
-            row.payload,
+            row.change,
             row.count,
         ]),
         replicated: [await first(fixture.subject("alice")), await first(fixture.subject("bob"))],
     }).toEqual({
-        // record one notice per mentioned reader, none for the author nor for dave
+        // notify each mentioned reader but the author
         notices: [
             [
                 fixture.subject("alice"),
                 fixture.subject("bob"),
+                "mentioned",
                 "mention",
-                "mention",
-                { author: "bob", excerpt: "@alice, a question" },
+                { title: "Launch plan", text: "@alice @bob @dave a second question" },
                 1,
             ],
             [
                 fixture.subject("bob"),
                 fixture.subject("alice"),
+                "mentioned",
                 "mention",
-                "mention",
-                { author: "alice", excerpt: "@bob @dave, a question" },
+                { title: "Launch plan", text: "@alice @bob @dave a second question" },
                 1,
             ],
         ],
@@ -827,7 +747,7 @@ test("encrypt emailed content", async () => {
     await using fixture = await TestNotification.open();
     const plan = await fixture.call(
         "alice",
-        document.call("create", { ...fixture.scope, title: "Launch plan" }),
+        document.call("create", { ...fixture.scope, title: "Launch plan", body: [] }),
     );
     await fixture.call(
         "alice",
@@ -838,16 +758,8 @@ test("encrypt emailed content", async () => {
             subject: fixture.subject("bob"),
         }),
     );
-    const text = "@alice, the sealed question";
-    await fixture.call(
-        "bob",
-        document.call("remark", {
-            ...fixture.scope,
-            id: plan.id,
-            text,
-            mentions: [fixture.subject("alice")],
-        }),
-    );
+    const text = " the sealed question";
+    await fixture.call("bob", remark(fixture.scope, plan.id, text, [fixture.subject("alice")]));
 
     // email it once the delay passes
     await fixture.simulation.idle();
@@ -866,7 +778,7 @@ test("encrypt emailed content", async () => {
     expect({
         leaking,
         sent: fixture.mails.sent.map((mail) => [mail.to, schema.string().parse(mail.text)]),
-    }).toEqual({ leaking: [], sent: [["alice@example.test", `⁨${text}⁩`]] });
+    }).toEqual({ leaking: [], sent: [["alice@example.test", `@alice${text}`]] });
 });
 
 test("follow owned spaces", async () => {
@@ -957,11 +869,11 @@ test("deliver mentions", async () => {
     const laptop = fixture.client("bob");
     const plan = await fixture.call(
         "alice",
-        document.call("create", { ...fixture.scope, title: "Launch plan" }),
+        document.call("create", { ...fixture.scope, title: "Launch plan", body: [] }),
     );
     const draft = await fixture.call(
         "alice",
-        document.call("create", { ...fixture.scope, title: "Draft" }),
+        document.call("create", { ...fixture.scope, title: "Draft", body: [] }),
     );
     await fixture.call(
         "alice",
@@ -985,12 +897,7 @@ test("deliver mentions", async () => {
     // mention bob while he is away, badging his inbox and alerting his laptop and phone, the email waiting in its run
     await fixture.call(
         "alice",
-        document.call("remark", {
-            ...fixture.scope,
-            id: plan.id,
-            text: "@bob, tighten the intro",
-            mentions: [fixture.subject("bob")],
-        }),
+        remark(fixture.scope, plan.id, ", tighten the intro", [fixture.subject("bob")]),
     );
     await fixture.simulation.idle();
     const first = nth((await fixture.inbox("bob")).entries, 0);
@@ -1017,13 +924,11 @@ test("deliver mentions", async () => {
             notification: first.notification.id,
             scope: home,
             content: {
-                title: "⁨alice⁩ mentioned you",
-                body: "⁨@bob, tighten the intro⁩",
+                title: "Mentioned in ⁨Launch plan⁩",
+                body: "@bob, tighten the intro",
             },
             notice: { scope: fixture.scope.spaceId, id: first.notice.id },
-            actions: [
-                { name: "document.reply", title: "Reply", isDestructive: false, hasText: true },
-            ],
+            actions: [],
         },
         [["normal", 86_400, 32]],
     ]);
@@ -1031,12 +936,7 @@ test("deliver mentions", async () => {
     // mention bob again, alerting his laptop and his phone and holding the email 15 minutes
     await fixture.call(
         "alice",
-        document.call("remark", {
-            ...fixture.scope,
-            id: draft.id,
-            text: "@bob, see the draft",
-            mentions: [fixture.subject("bob")],
-        }),
+        remark(fixture.scope, draft.id, ", see the draft", [fixture.subject("bob")]),
     );
     await fixture.simulation.idle();
     const second = present(
@@ -1079,7 +979,7 @@ test("deliver mentions", async () => {
         )),
     ]).toEqual([
         1,
-        [["bob@example.test", "⁨alice⁩ mentioned you", "⁨@bob, see the draft⁩", "string"]],
+        [["bob@example.test", "Mentioned in ⁨Draft⁩", "@bob, see the draft", "string"]],
         ["desktop", "push"],
         ["desktop", "email", "push"],
     ]);
@@ -1102,11 +1002,11 @@ test("collect summaries", async () => {
     // subscribe erin to two documents bob edits
     const plan = await fixture.call(
         "alice",
-        document.call("create", { ...fixture.scope, title: "Launch plan" }),
+        document.call("create", { ...fixture.scope, title: "Launch plan", body: [] }),
     );
     const draft = await fixture.call(
         "alice",
-        document.call("create", { ...fixture.scope, title: "Draft" }),
+        document.call("create", { ...fixture.scope, title: "Draft", body: [] }),
     );
     for (const edited of [plan, draft]) {
         await fixture.call(
@@ -1136,15 +1036,15 @@ test("collect summaries", async () => {
     // change the plan twice and the draft once and defer each email to the summary at 16:00 UTC
     await fixture.call(
         "bob",
-        document.call("edit", { ...fixture.scope, id: plan.id, summary: "Rewrote the intro" }),
+        document.call("update", { ...fixture.scope, id: plan.id, title: "Rewrote the intro" }),
     );
     await fixture.call(
         "bob",
-        document.call("edit", { ...fixture.scope, id: plan.id, summary: "Added a timeline" }),
+        document.call("update", { ...fixture.scope, id: plan.id, title: "Added a timeline" }),
     );
     await fixture.call(
         "bob",
-        document.call("edit", { ...fixture.scope, id: draft.id, summary: "Fixed a typo" }),
+        document.call("update", { ...fixture.scope, id: draft.id, title: "Fixed a typo" }),
     );
     await fixture.simulation.idle();
     const { entries } = await fixture.inbox("erin");
@@ -1172,11 +1072,13 @@ test("collect summaries", async () => {
     const settled = async (id: string) =>
         (await fixture.messages("erin", id)).map((row) => [row.status, row.reason]);
     expect([
-        fixture.mails.sent.map((mail) => [mail.to, mail.subject, mail.text]),
+        fixture.mails.sent
+            .filter((mail) => mail.to === "erin@example.test")
+            .map((mail) => [mail.to, mail.subject, mail.text]),
         await settled(planned),
         await settled(drafted),
     ]).toEqual([
-        [["erin@example.test", "Scheduled summary", "2 changes"]],
+        [["erin@example.test", "Scheduled summary", "1 change"]],
         [["sent", "Synced"]],
         [],
     ]);
@@ -1190,7 +1092,7 @@ test("translate emails and summaries", async () => {
     await fixture.contact("erin", { locale: "de-AT" });
     const plan = await fixture.call(
         "alice",
-        document.call("create", { ...fixture.scope, title: "Launch plan" }),
+        document.call("create", { ...fixture.scope, title: "Launch plan", body: [] }),
     );
     await fixture.call(
         "alice",
@@ -1218,7 +1120,7 @@ test("translate emails and summaries", async () => {
     // change the plan, emailing erin once the email delay passes
     await fixture.call(
         "bob",
-        document.call("edit", { ...fixture.scope, id: plan.id, summary: "Rewrote the intro" }),
+        document.call("update", { ...fixture.scope, id: plan.id, title: "Rewrote the intro" }),
     );
     await fixture.simulation.idle();
     await fixture.wait(16);
@@ -1227,18 +1129,20 @@ test("translate emails and summaries", async () => {
     await fixture.set("erin", delivery, "summary", { package: change.reference.packageId });
     await fixture.call(
         "bob",
-        document.call("edit", { ...fixture.scope, id: plan.id, summary: "Added a timeline" }),
+        document.call("update", { ...fixture.scope, id: plan.id, title: "Added a timeline" }),
     );
     await fixture.simulation.idle();
     await fixture.wait((Date.UTC(2026, 8, 28, 18, 0) - fixture.clock.now()) / 60_000);
     await fixture.simulation.idle();
     expect([
         (await fixture.inbox("erin")).entries.length,
-        fixture.mails.sent.map((mail) => [mail.subject, mail.text]),
+        fixture.mails.sent
+            .filter((mail) => mail.to === "erin@example.test")
+            .map((mail) => [mail.subject, mail.text]),
     ]).toEqual([
         2,
         [
-            ["Dokument geändert", "\u2068Rewrote the intro\u2069"],
+            ["Dokument geändert", "edited \u2068document\u2069"],
             ["Geplante Zusammenfassung", "1 Änderung"],
         ],
     ]);

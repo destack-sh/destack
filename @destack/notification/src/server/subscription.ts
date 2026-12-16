@@ -1,5 +1,5 @@
 import type { MethodCall } from "@destack/object";
-import { present } from "@destack/schema";
+import { canonicalize, present } from "@destack/schema";
 import { Subject } from "@destack/sync";
 import { NotificationError } from "../error/error.ts";
 import { type Subscription, subscription } from "../object/subscription.ts";
@@ -28,25 +28,36 @@ export function implementSubscription(): typeof subscription {
                 return (await find(call, owner)) ?? next();
             },
             create: async (call, next) => {
-                // read the caller's subscription to the parent and the state asked for
+                // read the caller's subscription
                 const existing = await find(call, call.caller.subject);
-                const state = call.input.state ?? "subscribed";
+                const settings = {
+                    level: call.input.level ?? "participating",
+                    notifications: call.input.notifications ?? [],
+                    mutedUntil: call.input.mutedUntil ?? null,
+                };
 
                 // subscribe the caller
                 if (existing === undefined) {
                     return next();
                 }
-                // answer a subscription in the state already
-                else if (existing.state === state) {
+                // answer a subscription with the settings already
+                else if (
+                    existing.level === settings.level &&
+                    canonicalize(existing.notifications) === canonicalize(settings.notifications) &&
+                    existing.mutedUntil === settings.mutedUntil
+                ) {
                     return existing;
                 }
-                // else move it to the state
+                // else change it to the settings
                 else {
-                    const [moved] = await call.mutate(call.caller, [
-                        subscription.call("update", { ...subscription.target(existing), state }),
+                    const [changed] = await call.mutate(call.caller, [
+                        subscription.call("update", {
+                            ...subscription.target(existing),
+                            ...settings,
+                        }),
                     ]);
 
-                    return moved;
+                    return changed;
                 }
             },
         },

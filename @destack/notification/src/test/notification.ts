@@ -25,6 +25,7 @@ import germanCatalog from "../../locale/de.json" with { type: "json" };
 import { Inbox } from "../notification/inbox.ts";
 import {
     changed,
+    mentioned,
     notice,
     Notification,
     notification,
@@ -197,7 +198,7 @@ export class TestNotification implements AsyncDisposable {
     /** Serve the space with its people's homes, mails answering in turn. */
     static async open(
         options: {
-            /** The recipients of one announcement batch, the server's default when absent. */
+            /** The people of one page of an audience, the server's default when absent. */
             readonly batch?: number;
             /** The answers the mail transport gives in turn, every email sent when absent. */
             readonly mails?: readonly TestMailAnswer[];
@@ -282,12 +283,12 @@ export class TestNotification implements AsyncDisposable {
                     name: declared.name,
                     description: describeSetting(declared),
                 })),
-                {
+                ...[changed, mentioned].map((declared) => ({
                     kind: "notification",
                     kindPackageId: notificationPackage.id,
-                    name: changed.name,
-                    description: changed.describe(),
-                },
+                    name: declared.name,
+                    description: declared.describe(),
+                })),
             ],
             files: new Map([
                 [

@@ -5,7 +5,6 @@ import { build, catalog, declaration } from "@destack/installation/object";
 import { definePackage } from "@destack/object";
 import { NotificationError } from "./error/error.ts";
 import { notice } from "./object/notice.ts";
-import { announcement } from "./object/announcement.ts";
 import { notification } from "./object/notification.ts";
 import { summary } from "./object/summary.ts";
 import { receipt } from "./object/receipt.ts";
@@ -17,7 +16,7 @@ export default definePackage({
     title: t.context("title")`Notifications`,
     description: t`Declare notifications, notify recipients, watch objects and deliver them as messages.`,
     icon: "bell",
-    objects: [notice, announcement, subscription, notification, summary, receipt],
+    objects: [notice, subscription, notification, summary, receipt],
     capabilities: [
         {
             name: "main",
@@ -25,11 +24,10 @@ export default definePackage({
             on: "install",
             grants: {
                 space: {
-                    // plan notifications and summaries, expand announcements and send their messages in the space
+                    // plan and send messages
                     space: [
                         notification.permission("write"),
                         summary.permission("write"),
-                        announcement.permission("write"),
                         message.permission("create"),
                         message.permission("read"),
                         message.permission("control"),

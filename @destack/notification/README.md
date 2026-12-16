@@ -5,96 +5,74 @@ Declare notifications, notify recipients, watch objects and deliver them as mess
 ## Overview
 
 `@destack/notification` is notifications for packages, like Apple's User Notifications with an inbox per person.
-You declare notifications about objects, each person reads an inbox, and settings decide how each package alerts.
+You declare rules over the revisions of your objects, each person reads an inbox, and settings decide how each package alerts.
 
-1. **Notifications**: declare a kind of notification with `defineNotification`, with its content and actions.
-2. **Notices**: send a notice about a source object to recipients or an audience, stored as `notice` and `announcement` rows.
+1. **Notifications**: declare a kind of notification with `defineNotification`, with its rule, content and actions.
+2. **Notices**: the engine notifies each rule's audience of a revision, as one `notice` per person.
 3. **Inboxes**: read a person's `notification`s in an `Inbox`, and mark objects read with `receipt`.
 4. **Settings**: set how notifications alert, per person and per package.
 
-For example, this is how you declare a notification, then notify the people a comment mentions.
+For example, this is how you notify the person a task's assignee field names.
 
 ```ts
+import { relation } from "@destack/access";
 import { argument, plural, t } from "@destack/locale";
 import { defineNotification } from "@destack/notification/declare";
-import type { MethodCall } from "@destack/object";
-import { schema } from "@destack/schema";
-import type { ObjectReference, Subject } from "@destack/sync";
+import { defineObject, field, tracked } from "@destack/object";
 
-// declare the mention notification
-export const mention = defineNotification({
-    name: "mention",
-    title: t`Mentions`,
-    description: t`Someone mentions you in a comment.`,
-    payload: schema.object({ author: schema.string(), excerpt: schema.string().max(280) }),
-    interruption: "active",
-    content: { title: t`${argument("author")} mentioned you`, body: t`${argument("excerpt")}` },
-    summary: t`${plural(argument("count"), { one: "# mention", other: "# mentions" })}`,
+// declare tracked tasks
+const task = defineObject({
+    name: "task",
+    plural: "tasks",
+    title: t`Task`,
+    fields: { owner: field.subject().caller(), assignee: field.subject().optional() },
+    access: { permissions: { read: relation("owner"), edit: relation("owner") } },
+    traits: [tracked({ by: "edit" })],
 });
 
-/** Notify the people a comment mentions, from the method that posts it. */
-export async function notifyMentions(
-    call: MethodCall,
-    comment: ObjectReference,
-    mentioned: readonly Subject[],
-    excerpt: string,
-) {
-    await call.mutate(call.caller, [
-        mention.call({
-            source: comment,
-            recipients: mentioned,
-            reason: "mention",
-            payload: { author: "Ada", excerpt },
-        }),
-    ]);
-}
+// notify the assignee whenever the field names someone new
+export const assigned = defineNotification({
+    name: "assigned",
+    title: t`Assignments`,
+    description: t`Someone assigns you a task.`,
+    interruption: "active",
+    content: { title: t`Assigned to you: ${argument("title")}` },
+    summary: t`${plural(argument("count"), { one: "# assignment", other: "# assignments" })}`,
+    on: {
+        object: task,
+        when: { field: "assignee" },
+        audience: { kind: "field", field: "assignee", reason: "assigned" },
+    },
+});
 ```
 
 ## Reference
 
 ### Notifications
 
-A package declares each kind of notification it sends with `defineNotification`, and the person's settings list each kind by `title`.
-
-```ts
-import { argument, plural, t } from "@destack/locale";
-import { defineNotification } from "@destack/notification/declare";
-import { schema } from "@destack/schema";
-
-// declare the notification of a new comment
-export const comment = defineNotification({
-    name: "comment",
-    title: t`Comments`,
-    description: t`Someone comments on your document.`,
-    payload: schema.object({ author: schema.string(), excerpt: schema.string().max(280) }),
-    interruption: "active",
-    content: { title: t`${argument("author")} commented`, body: t`${argument("excerpt")}` },
-    summary: t`${plural(argument("count"), { one: "# comment", other: "# comments" })}`,
-});
-```
-
+A package declares each kind of notification with `defineNotification`, and the person's settings list each kind by `title`.
 Every channel shows the same `content`, and a thread collapses later notices into the first for `collapse` (15 minutes by default).
 
 ```ts excerpt src/notification/notification.ts
-export interface NotificationDefinition<Payload extends schema.Schema = schema.Schema> {
+export interface NotificationDefinition<Object extends ObjectType = ObjectType> {
     /** The name, in camel case. */
     readonly name: string;
     /** The label settings show, such as "Mentions". */
     readonly title: Message;
     /** The description settings show, such as "Someone mentions you". */
     readonly description: Message;
-    /** The schema of the values the content renders, at most 2 KiB as JSON. */
-    readonly payload: Payload;
     /** How the notification alerts. */
     readonly interruption: InterruptionLevel;
-    /** The content every channel shows, its arguments the payload's fields. */
-    readonly content: NotificationContentDefinition<PayloadField<Payload>>;
+    /** The content every channel shows. */
+    readonly content: NotificationContentDefinition;
     /** The line summarizing a thread's notifications, its argument the count. */
     readonly summary: Message<"count">;
     /** The actions beside it, the first the default. */
-    readonly actions?: readonly NotificationActionDefinition<schema.Infer<Payload>>[];
+    readonly actions?: readonly NotificationActionDefinition[];
     /** How long after its first occurrence a notification collapses later ones of its thread. */
     readonly collapse?: Duration;
+    /** The rule sending it from revisions. */
+    readonly on: NotificationRuleDefinition<Object>;
 }
 ```
 
@@ -107,20 +85,67 @@ export interface NotificationDefinition<Payload extends schema.Schema = schema.S
 | `"timeSensitive"` | at once, also in quiet hours                |
 | `"critical"`      | at once, even when the person turned it off |
 
-An action calls a mutating method of the declaring package, such as a reply with text the person types in the banner.
+#### Rules
+
+A rule names the object type, the change it follows and the people it notifies.
+`defineNotification` throws for a type without the `tracked` trait, or for a field the type lacks.
+
+```ts excerpt src/notification/notification.ts
+export interface NotificationRuleDefinition<Object extends ObjectType = ObjectType> {
+    /** The object type, or any tracked type. */
+    readonly object: Object | "any";
+    /** The changes it follows. */
+    readonly when:
+        | "create"
+        | "update"
+        | "change"
+        | { readonly field: keyof InstanceOf<Object> & string; readonly is?: JsonValue };
+    /** Who it notifies. */
+    readonly audience:
+        | {
+              readonly kind: "subscribers";
+              readonly level: "participating" | "all";
+              readonly via: readonly ((keyof InstanceOf<Object> & string) | "parent")[];
+          }
+        | {
+              readonly kind: "field";
+              readonly field: keyof InstanceOf<Object> & string;
+              readonly reason: Reason;
+          }
+        | { readonly kind: "readers" }
+        | { readonly kind: "mentioned" };
+}
+```
+
+A field rule holds when the field changes to a value, or to the value `is` names.
+
+| Audience      | Who it notifies                                                         |
+| ------------- | ----------------------------------------------------------------------- |
+| `subscribers` | the subscribers of the source, its `via` objects and their parents      |
+| `field`       | the person a subject field names, subscribed for `reason`               |
+| `readers`     | every user who reads the source                                         |
+| `mentioned`   | the people the source's texts start to mention, subscribed as `mention` |
+
+#### Actions
+
+An action calls a mutating method of the source's type, such as a reply with text the person types in the banner.
 
 ```ts
-import { defineAction, defineObject, field, selected } from "@destack/object";
+import { relation } from "@destack/access";
+import { argument, plural, t } from "@destack/locale";
+import { defineNotification } from "@destack/notification/declare";
+import { defineAction, defineObject, field, selected, tracked } from "@destack/object";
+import { schema } from "@destack/schema";
 
-// declare documents people reply to
+// declare documents people review and reply to
 const document = defineObject(
     {
         name: "document",
         plural: "documents",
-        title: t`${plural(argument("count"), { one: "Document", other: "Documents" })}`,
-        container: "scope",
-        fields: { title: field.string() },
-        access: { permissions: ["read"] },
+        title: t`Document`,
+        fields: { owner: field.subject().caller(), reviewer: field.subject().optional() },
+        access: { permissions: { read: relation("owner"), edit: relation("owner") } },
+        traits: [tracked({ by: "edit" })],
     },
     (method) => ({
         reply: method.mutation({
@@ -140,27 +165,29 @@ export const reply = defineAction({
     call: ({ documents, text }) => documents.prepare("reply", { text }),
 });
 
-// ask for a review that breaks through quiet hours, and takes a reply
+// ask the reviewer for a review
 export const review = defineNotification({
     name: "review",
     title: t`Review requests`,
     description: t`A document waits for your review.`,
-    payload: schema.object({ title: schema.string() }),
     interruption: "timeSensitive",
-    content: { title: t`Review requested`, body: t`${argument("title")}` },
+    content: { title: t`Review requested: ${argument("title")}` },
     summary: t`${plural(argument("count"), { one: "# review", other: "# reviews" })}`,
     actions: [{ action: reply, text: { placeholder: "Reply", button: "Send" } }],
+    on: {
+        object: document,
+        when: { field: "reviewer" },
+        audience: { kind: "field", field: "reviewer", reason: "assigned" },
+    },
 });
 ```
 
 `defineNotification` throws for an action without a method, or for a method of another package.
 
 ```ts excerpt src/notification/content.ts
-export interface NotificationActionDefinition<Payload> {
-    /** The declared action, which calls a mutating method of the declaring package. */
+export interface NotificationActionDefinition {
+    /** The declared action, which calls a mutating method of the source's type. */
     readonly action: Action;
-    /** The payload field identifying the object it calls, the source when absent. */
-    readonly target?: StringField<Payload>;
     /** The text field it asks for, given to the method as `text`. */
     readonly text?: schema.Infer<typeof NotificationActionText>;
 }
@@ -168,110 +195,51 @@ export interface NotificationActionDefinition<Payload> {
 
 ### Notices
 
-A method sends a notice with the `call` of a notification: about a `source` object, to `recipients` or an `audience`.
-
-```ts
-import { argument, plural, t } from "@destack/locale";
-import { defineNotification } from "@destack/notification/declare";
-import { Subscription } from "@destack/notification/object";
-import type { MethodCall } from "@destack/object";
-import { schema } from "@destack/schema";
-import type { ObjectReference, Subject } from "@destack/sync";
-
-// declare the change notification, replacing earlier ones per document
-const change = defineNotification({
-    name: "change",
-    title: t`Changes`,
-    description: t`A document you follow changed.`,
-    payload: schema.object({ summary: schema.string() }),
-    interruption: "active",
-    content: { title: t`Document changed`, body: t`${argument("summary")}` },
-    summary: t`${plural(argument("count"), { one: "# change", other: "# changes" })}`,
-});
-
-/** Subscribe an assignee to a document, and announce a change to its subscribers. */
-export async function assignAndAnnounce(
-    call: MethodCall,
-    document: ObjectReference,
-    assignee: Subject,
-) {
-    await call.mutate(call.caller, [
-        Subscription.subscribe(document, assignee, "assigned"),
-        change.call({
-            source: document,
-            audience: { kind: "subscribers" },
-            key: "change",
-            payload: { summary: "Renamed" },
-        }),
-    ]);
-}
-```
-
-Each recipient receives one `notice` row, and an audience one `announcement` row.
-
-```ts excerpt src/notification/post.ts
-export type Post<Payload> = {
-    /** The object it is about. */
-    readonly source: ObjectReference;
-    /** The values the content renders. */
-    readonly payload: Payload;
-    /** The identity a later post with the same key replaces. */
-    readonly key?: string;
-    /** The thread, the source's identifier by default. */
-    readonly thread?: string;
-} & (
-    | {
-          /** The principals it notifies, at most 100. */
-          readonly recipients: readonly Subject[];
-          /** Why they receive it. */
-          readonly reason: Reason;
-      }
-    | {
-          /** The principals it notifies, and why. */
-          readonly audience: Audience;
-          /** The principals it skips besides the caller, such as those it told already. */
-          readonly excluded?: readonly Subject[];
-      }
-);
-```
-
-An `audience` picks who receives an announcement, and `Subscription.subscribe` builds the call that subscribes a person.
-
-| Audience                                     | Who it notifies                                  |
-| -------------------------------------------- | ------------------------------------------------ |
-| `{ kind: "subscribers" }`                    | the source's subscribers, each with their reason |
-| `{ kind: "members", reason }`                | every member of the space                        |
-| `{ kind: "permission", permission, reason }` | the users with a permission on the source        |
-
-A subscription is `subscribed` or `ignored`, and the caller sets their own with `subscription.create({ parent, state })`.
-
-| State        | What it does                                                                     |
-| ------------ | -------------------------------------------------------------------------------- |
-| `subscribed` | the owner hears of the source's announcements                                    |
-| `ignored`    | the owner hears nothing, and authoring or participating does not subscribe again |
-
-`changed` notifies an object's subscribers about each session of changes, and subscribes the editor.
-A type takes `changed` with the `tracked` trait and the notification attachments.
+The engine reads each revision of a tracked type, and notifies the audience of each rule that holds.
+A type takes notices with the `tracked` trait and the notification attachments.
 
 ```ts
 import { relation } from "@destack/access";
-import { defineObject, field, revision, tracked } from "@destack/object";
-import { announcement, notice, subscription } from "@destack/notification/object";
+import { t } from "@destack/locale";
+import { defineObject, field, tracked } from "@destack/object";
 
 export const draft = defineObject({
     name: "draft",
     plural: "drafts",
     title: t`Draft`,
-    fields: { owner: field.subject().caller() },
+    fields: { owner: field.subject().caller(), assignee: field.subject().optional() },
     access: { permissions: { read: relation("owner"), edit: relation("owner") } },
-    attachments: [
-        notice.attach({ by: "read" }),
-        announcement.attach({ by: "read" }),
-        subscription.attach({ by: "read" }),
-    ],
-    traits: [tracked({ by: "edit", revision, session: { minutes: 1 } })],
+    traits: [tracked({ by: "edit", session: { minutes: 1 } })],
 });
 ```
+
+A person gets one notice per revision, from the first rule that reaches them, and only for a source they read.
+Every package also takes the `changed` and `mentioned` rules, after the rules that name people.
+
+| Rule        | Who it notifies                                               |
+| ----------- | ------------------------------------------------------------- |
+| `changed`   | the subscribers at the `all` level, of each update            |
+| `mentioned` | the people a change of a text starts to mention, with a quote |
+
+The author of a revision subscribes to its object, as `author` on a creation and else as `participating`.
+A later revision of the same thread within `collapse` counts up the person's notice.
+
+| Revision                       | Notice                                |
+| ------------------------------ | ------------------------------------- |
+| the first of a thread          | a new notice                          |
+| a later one within `collapse`  | the same notice, its `count` one more |
+| one a rule no longer holds for | the rule's notices withdrawn          |
+
+#### Subscriptions
+
+A subscription sets how much of an object its owner hears, and the caller sets their own with `subscription.create`.
+
+| Level           | What the owner hears                                                         |
+| --------------- | ---------------------------------------------------------------------------- |
+| `all`           | every rule on the object and what it holds                                   |
+| `participating` | the rules for participants, on the object and the objects that name it `via` |
+| `custom`        | the rules its `notifications` lists                                          |
+| `ignored`       | nothing, and taking part does not subscribe again                            |
 
 ### Inboxes
 
@@ -361,21 +329,19 @@ test("start bob with an empty inbox", async () => {
 Notifications follow the copy conventions of [`@destack/locale`](../locale#copy).
 A notification's texts list it in settings, and its content describes what happened.
 
-| Text             | Shape                      | Write                            |
-| ---------------- | -------------------------- | -------------------------------- |
-| title            | the kind, as a plural noun | "Mentions"                       |
-| description      | when it comes              | "Someone mentions you."          |
-| summary          | the count first            | "3 mentions"                     |
-| content title    | what happened              | "Ada mentioned you in Groceries" |
-| content subtitle | where it happened          | "Tasks"                          |
-| content body     | the detail                 | "Can you add oat milk?"          |
+| Text          | Shape                                | Write                    |
+| ------------- | ------------------------------------ | ------------------------ |
+| title         | the kind, as a plural noun           | "Mentions"               |
+| description   | when it comes                        | "Someone mentions you."  |
+| summary       | the count first                      | "3 mentions"             |
+| content title | what happened, the object as `title` | "Mentioned in Groceries" |
 
 ## Comparison
 
 ### Apple's User Notifications
 
 Interruption levels, focus, scheduled summaries, threads and actions follow Apple's User Notifications.
-A notification goes only to people who may read its source, and its actions call methods of the declaring package.
+A notification goes only to people who may read its source, and its actions call methods of the source's type.
 
 | Apple                             | `@destack/notification` | Difference                                |
 | --------------------------------- | ----------------------- | ----------------------------------------- |

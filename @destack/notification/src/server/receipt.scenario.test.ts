@@ -6,7 +6,7 @@ import { TestNotification } from "../test/notification.ts";
 test("read an object's notifications through its receipt", async () => {
     await using fixture = await TestNotification.open();
     const create = (title: string) =>
-        fixture.call("alice", document.call("create", { ...fixture.scope, title }));
+        fixture.call("alice", document.call("create", { ...fixture.scope, title, body: [] }));
     const plan = await create("Launch plan");
     const notes = await create("Notes");
     await fixture.call(
@@ -22,10 +22,10 @@ test("read an object's notifications through its receipt", async () => {
         "alice",
         subscription.call("create", { ...fixture.scope, ...documentParent(plan.id) }),
     );
-    const publish = async (state: "publishing" | "published") => {
+    const publish = async (state: "publishing" | "failed") => {
         await fixture.call(
             "bob",
-            document.call("publish", { ...fixture.scope, id: plan.id, state }),
+            document.call("update", { ...fixture.scope, id: plan.id, state }),
         );
         await fixture.simulation.idle();
     };
@@ -39,7 +39,7 @@ test("read an object's notifications through its receipt", async () => {
         );
     const unread = async () => (await fixture.inbox("alice")).unread();
 
-    // publish the plan as bob, notifying alice, then read the plan from her home
+    // publish the plan as bob
     await publish("publishing");
     const before = await unread();
     const first = fixture.clock.now();
@@ -54,9 +54,9 @@ test("read an object's notifications through its receipt", async () => {
     const third = fixture.clock.now();
     const again = await read(plan.id);
 
-    // count the plan's notification unread once bob publishes again, until alice reads the plan
+    // count the notification unread until alice reads it
     await fixture.wait(1);
-    await publish("published");
+    await publish("failed");
     const recurred = await unread();
     await read(plan.id);
     const reread = await unread();

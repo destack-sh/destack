@@ -2,21 +2,6 @@
     "package": "package-01a0e95b-c8db-7258-a257-e7661dbc93c3",
     "locale": "de",
     "messages": {
-        "18zm09uw5meew": {
-            "source": [
-                ".input {$count :number}",
-                ".match $count",
-                "one {{announcement}}",
-                "* {{announcements}}"
-            ],
-            "locations": ["src/object/announcement.ts"],
-            "translation": [
-                ".input {$count :number}",
-                ".match $count",
-                "one {{Ankündigung}}",
-                "* {{Ankündigungen}}"
-            ]
-        },
         "197arrx0syxww": {
             "source": [
                 ".input {$count :number}",
@@ -84,6 +69,11 @@
             "locations": ["src/setting/setting.ts"],
             "translation": "Zustellung"
         },
+        "1hv951tohuusc": {
+            "source": "Changes to things you follow.",
+            "locations": ["src/object/change.ts"],
+            "translation": "Änderungen an Dingen, denen du folgst."
+        },
         "1jbmp1vpgkgx4": {
             "source": "Unarchive",
             "context": "action",
@@ -119,23 +109,11 @@
             "locations": ["src/object/notice.ts"],
             "translation": "Ausführen"
         },
-        "1t9fvaex8qwc2": {
-            "source": "Announce",
-            "context": "action",
-            "locations": ["src/object/announcement.ts"],
-            "translation": "Ankündigen"
-        },
         "1yu2d2eox3zfs": {
             "source": "Push",
             "context": "option",
             "locations": ["src/setting/setting.ts"],
             "translation": "Push"
-        },
-        "1zk6a1rgkhs21": {
-            "source": "Expand",
-            "context": "action",
-            "locations": ["src/object/announcement.ts"],
-            "translation": "Ausklappen"
         },
         "22wr1f76xzgax": {
             "source": "Show banners",
@@ -154,11 +132,6 @@
             "context": "title",
             "locations": ["src/setting/setting.ts"],
             "translation": "Ruhe bis"
-        },
-        "27vh4jzs5u65k": {
-            "source": "Changes to things you subscribe to.",
-            "locations": ["src/object/change.ts"],
-            "translation": "Änderungen an Dingen, die du abonniert hast."
         },
         "2cm4swco3c572": {
             "source": "Deliver your notifications by email, push and on your desktops",
@@ -180,6 +153,21 @@
             "locations": ["src/setting/setting.ts"],
             "translation": "Wohin Zusammenfassungen außer an dieses Gerät gehen."
         },
+        "2i8xss5u9cf0c": {
+            "source": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{{$count} mention}}",
+                "* {{{$count} mentions}}"
+            ],
+            "locations": ["src/object/mention.ts"],
+            "translation": [
+                ".input {$count :number}",
+                ".match $count",
+                "one {{{$count} Erwähnung}}",
+                "* {{{$count} Erwähnungen}}"
+            ]
+        },
         "2kejesoidwokv": {
             "source": "Email notifications you have not read elsewhere.",
             "locations": ["src/setting/setting.ts"],
@@ -196,6 +184,11 @@
             "context": "title",
             "locations": ["src/server/summary.ts"],
             "translation": "Geplante Zusammenfassung"
+        },
+        "33dh0g5o1j18c": {
+            "source": "{$type} on {$host}",
+            "locations": ["src/server/notice.ts"],
+            "translation": "{$type} zu {$host}"
         },
         "34zp5p7pawyac": {
             "source": "Email",
@@ -234,6 +227,11 @@
             "source": "{$title}",
             "locations": ["src/object/change.ts"],
             "translation": "{$title}"
+        },
+        "3g25s7jqhlou7": {
+            "source": "Someone mentions you.",
+            "locations": ["src/object/mention.ts"],
+            "translation": "Jemand erwähnt dich."
         },
         "3issgvxg15f3o": {
             "source": "Changes",
@@ -326,11 +324,16 @@
             "locations": ["src/setting/setting.ts"],
             "translation": "Dringende Benachrichtigungen"
         },
-        "n35jeeszqwuw": {
-            "source": "Changed",
-            "context": "option",
-            "locations": ["src/object/change.ts"],
-            "translation": "Geändert"
+        "oc5ffhr543k8": {
+            "source": "Mentions",
+            "context": "title",
+            "locations": ["src/object/mention.ts"],
+            "translation": "Erwähnungen"
+        },
+        "sowi8qf24xzl": {
+            "source": "Mentioned in {$title}",
+            "locations": ["src/object/mention.ts"],
+            "translation": "Erwähnt in {$title}"
         },
         "u35anx08nmcf": {
             "source": "Summary delivery",

@@ -2,7 +2,7 @@ import type { Duration } from "@destack/schema";
 
 /** How a store delivers notifications. */
 export interface NotificationOptions {
-    /** The recipients of one announcement batch, 100 by default. */
+    /** The people of one page of an audience, 100 by default. */
     readonly batch?: number;
     /** The keys each controller reconciles at once, 16 by default. */
     readonly concurrency?: number;

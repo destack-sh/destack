@@ -5,48 +5,52 @@ import { defineNotification } from "../declare/index.ts";
 import { describeNotification, notificationVocabulary } from "./index.ts";
 import { type Action, defineAction } from "@destack/object";
 import {
-    type NotificationActionDefinition,
     type NotificationDefinition,
-    type PayloadField,
+    NotificationRule,
+    type NotificationRuleDefinition,
 } from "../notification/index.ts";
-import { approve, document, mention, NOTES, reply } from "../test/notes.ts";
-
-/** A notification description read back from its JSON. */
-const Described = schema.jsonObject();
+import { approve, document, NOTES, reply, review } from "../test/notes.ts";
+import { notice } from "../object/index.ts";
 
 test("describe declared notifications", () => {
-    // describe the notification
-    expect(describeNotification(mention)).toEqual({
-        name: "mention",
-        title: mention.definition.title,
-        description: mention.definition.description,
-        interruption: "active",
+    // describe the review notification
+    const { content, summary } = review.description;
+    expect(describeNotification(review)).toEqual({
+        name: "review",
+        title: review.description.title,
+        description: review.description.description,
+        interruption: "timeSensitive",
         package: NOTES,
-        payload: {
-            $schema: "https://json-schema.org/draft/2020-12/schema",
-            type: "object",
-            properties: { author: { type: "string" }, excerpt: { type: "string", maxLength: 280 } },
-            required: ["author", "excerpt"],
-            additionalProperties: false,
-        },
-        content: {
-            title: {
-                package: NOTES.id,
-                id: "h0a6nydo5bqi",
-                source: "{$author} mentioned you",
-                values: {},
-            },
-            body: mention.definition.content.body,
-        },
-        summary: mention.definition.summary,
+        content,
+        summary,
         actions: [
+            {
+                name: "document.approve",
+                title: approve.title,
+                call: {
+                    ...document.typeReference,
+                    method: "approve",
+                    input: {},
+                    target: "documents",
+                    inputs: [
+                        {
+                            kind: "object",
+                            name: "documents",
+                            label: document.title,
+                            presence: "required",
+                            source: "selected",
+                            types: [document.typeReference],
+                        },
+                    ],
+                },
+            },
             {
                 name: "document.reply",
                 title: reply.title,
                 text: { placeholder: "Reply", button: "Send" },
                 call: {
                     ...document.typeReference,
-                    method: "reply",
+                    method: "answer",
                     input: { text: { placeholder: "text" } },
                     target: "documents",
                     inputs: [
@@ -63,12 +67,16 @@ test("describe declared notifications", () => {
                 },
             },
         ],
+        on: {
+            object: document.typeReference,
+            when: { field: "reviewer" },
+            audience: { kind: "field", field: "reviewer", reason: "assigned" },
+        },
     });
 
-    // fix the notification's name in stored notifications with its payload's shape
-    const described = Described.parse(JSON.parse(JSON.stringify(describeNotification(mention))));
-    expect(notificationVocabulary(mention)).toEqual({
-        mention: { payload: described["payload"] },
+    // fix the notification's name in stored notices with its rule
+    expect(notificationVocabulary(review)).toEqual({
+        review: { on: describeNotification(review).on },
     });
 });
 
@@ -80,35 +88,58 @@ test("refuse invalid declarations", () => {
         issues(declare("review-requested", approve)),
     ]).toEqual(["reviewRequested", [["invalid_format", ["name"]]]]);
     expect(declare("review", zoom)).toThrow(
-        new TypeError("action 'zoom' of 'review' calls no method"),
+        new TypeError("action 'zoom' of 'review' does not call a method"),
+    );
+});
+
+test("refuse rules over other packages' types, untracked types and missing fields", () => {
+    const edited: NotificationRuleDefinition = { object: document, when: "update", audience };
+    const created: NotificationRuleDefinition = { object: notice, when: "create", audience };
+    const moved: NotificationRuleDefinition = {
+        object: document,
+        when: { field: "folder" },
+        audience,
+    };
+    expect(() => NotificationRule.describe("documentEdited", edited, notice.package)).toThrow(
+        new TypeError("rule of 'documentEdited' follows 'document' of another package"),
+    );
+    expect(() => NotificationRule.describe("noticeCreated", created, notice.package)).toThrow(
+        new TypeError("rule of 'noticeCreated' follows 'notice', which is not tracked"),
+    );
+    expect(() => NotificationRule.describe("documentMoved", moved, document.package)).toThrow(
+        new TypeError("rule of 'documentMoved' names field 'folder', which 'document' lacks"),
     );
 });
 
 test("type declaration content", () => {
-    // take the payload's fields as the content's arguments, and only the count as the summary's
-    expectTypeOf<PayloadField<typeof mention.definition.payload>>().toEqualTypeOf<
-        "author" | "excerpt"
-    >();
+    // pass the title to the headline and the count to the summary
+    expectTypeOf<NotificationDefinition["content"]["title"]>().toEqualTypeOf<Message<"title">>();
     expectTypeOf<NotificationDefinition["summary"]>().toEqualTypeOf<Message<"count">>();
-
-    // take a string field as an action's target
-    type Approval = NotificationActionDefinition<{ id: string; count: number }>;
-    expectTypeOf<Approval["target"]>().toEqualTypeOf<"id" | undefined>();
 });
+
+/** The audience of the declarations these tests refuse. */
+const audience = { kind: "subscribers", level: "all", via: [] } as const;
+
+/** The metadata of a review notification under a name. */
+function base(name: string) {
+    return {
+        name,
+        title: t`Reviews`,
+        description: t`A review waits for you.`,
+        interruption: "active" as const,
+        content: { title: t`Review: ${argument("title")}` },
+        summary: t`${plural(argument("count"), { one: "# review", other: "# reviews" })}`,
+    };
+}
 
 /** Declare a review notification under a name with one action, deferred until called. */
 function declare(name: string, action: Action) {
     return () =>
         defineNotification(
             {
-                name,
-                title: t`Reviews`,
-                description: t`A review waits for you.`,
-                payload: schema.object({ id: schema.string() }),
-                interruption: "active",
-                content: { title: t`Review`, body: t`${argument("id")}` },
-                summary: t`${plural(argument("count"), { one: "# review", other: "# reviews" })}`,
-                actions: [{ action, target: "id" }],
+                ...base(name),
+                actions: [{ action }],
+                on: { object: document, when: { field: "reviewer" }, audience },
             },
             { package: NOTES },
         );

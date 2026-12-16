@@ -1,6 +1,5 @@
 import { type Table } from "@destack/db";
 import { notice } from "../object/notice.ts";
-import { announcement } from "../object/announcement.ts";
 import { notification } from "../object/notification.ts";
 import { subscription } from "../object/subscription.ts";
 import { summary } from "../object/summary.ts";
@@ -8,7 +7,6 @@ import { summary } from "../object/summary.ts";
 /** The tables of a space's notification types. */
 export const notificationTables: readonly Table[] = [
     notice,
-    announcement,
     subscription,
     notification,
     summary,

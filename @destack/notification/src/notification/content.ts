@@ -1,59 +1,28 @@
-import { type Localization, Message } from "@destack/locale";
+import { Message } from "@destack/locale";
 import { type Action, ActionCallDescription } from "@destack/object";
 import { DeclarationName } from "@destack/package";
-import { type JsonValue, schema } from "@destack/schema";
+import { schema } from "@destack/schema";
 
 /** The content every channel shows, rendered in its recipient's locale. */
 export const NotificationContent = schema.object({
     /** The headline. */
     title: schema.string(),
-    /** The line below the headline. */
-    subtitle: schema.string().exactOptional(),
     /** The text. */
     body: schema.string(),
 });
 /** The content every channel shows, rendered in its recipient's locale. */
 export type NotificationContent = schema.Infer<typeof NotificationContent>;
 
-/** The content a declaration writes: messages whose arguments are the payload's fields. */
-export interface NotificationContentDefinition<Names extends string = string> {
+/** The content a declaration writes: the headline, its argument the object's title. */
+export const NotificationContentDefinition = schema.object({
     /** The headline. */
-    readonly title: Message<Names>;
-    /** The line below the headline. */
-    readonly subtitle?: Message<Names>;
-    /** The text. */
-    readonly body: Message<Names>;
+    title: Message,
+});
+/** The content a declaration writes. */
+export interface NotificationContentDefinition {
+    /** The headline. */
+    readonly title: Message<"title">;
 }
-
-/** The content a declaration writes, as its build describes it. */
-export const NotificationContentDefinition = Object.assign(
-    schema.object({
-        /** The headline. */
-        title: Message,
-        /** The line below the headline. */
-        subtitle: Message.exactOptional(),
-        /** The text. */
-        body: Message,
-    }),
-    {
-        /** Render the messages in a recipient's locale, their arguments filled from a payload. */
-        render(
-            definition: NotificationContentDefinition,
-            payload: Readonly<Record<string, JsonValue>>,
-            locale: Localization,
-        ): NotificationContent {
-            const write = (message: Message) => locale.render(message, payload);
-
-            return {
-                title: write(definition.title),
-                ...(definition.subtitle === undefined
-                    ? {}
-                    : { subtitle: write(definition.subtitle) }),
-                body: write(definition.body),
-            };
-        },
-    },
-);
 
 /** The text field a notification's action asks for, as Apple's text input actions do. */
 const NotificationActionText = schema.object({
@@ -83,24 +52,14 @@ export const NotificationActionDescription = NotificationAction.extend({
     title: Message,
     /** The call it makes on the declaring package's type, the recipient's text as `text`. */
     call: ActionCallDescription,
-    /** The payload field identifying the object it calls, the source when absent. */
-    target: schema.string().min(1).exactOptional(),
 });
 /** A notification's action as its build describes it. */
 export type NotificationActionDescription = schema.Infer<typeof NotificationActionDescription>;
 
-/** The payload fields with string values, which may identify an action's target. */
-type StringField<Payload> = {
-    [Field in keyof Payload]: Payload[Field] extends string ? Field : never;
-}[keyof Payload] &
-    string;
-
 /** An action beside a notification, as its package defines it: a declared action it offers. */
-export interface NotificationActionDefinition<Payload> {
-    /** The declared action, which calls a mutating method of the declaring package. */
+export interface NotificationActionDefinition {
+    /** The declared action, which calls a mutating method of the source's type. */
     readonly action: Action;
-    /** The payload field identifying the object it calls, the source when absent. */
-    readonly target?: StringField<Payload>;
     /** The text field it asks for, given to the method as `text`. */
     readonly text?: schema.Infer<typeof NotificationActionText>;
 }
