@@ -55,7 +55,7 @@ export const Issuer = {
         return {
             name: "issuer",
             plural: "issuers",
-            title: t`${plural(argument("count"), { one: "Issuer", other: "Issuers" })}`,
+            title: t`${plural(argument("count"), { one: "issuer", other: "issuers" })}`,
             scope: space,
             fields: {},
             ...access,

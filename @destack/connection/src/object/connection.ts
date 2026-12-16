@@ -181,7 +181,7 @@ export const connection = defineObject(
     {
         name: "connection",
         plural: "connections",
-        title: t`${plural(argument("count"), { one: "Connection", other: "Connections" })}`,
+        title: t`${plural(argument("count"), { one: "connection", other: "connections" })}`,
         scope: [space, account],
         fields: {
             /** How the connection authenticates. */
