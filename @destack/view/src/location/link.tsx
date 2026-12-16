@@ -16,12 +16,18 @@ export interface LinkAttributes {
     readonly onClick: (event: MouseEvent) => void;
 }
 
+/** Link anchors to locations of a view and to objects, and open objects without an anchor. */
+export interface ViewLink<State extends schema.Object> {
+    /** Link an anchor to a location of the view or to an object. */
+    <Declared extends ScreenParameters>(
+        to: ViewDestination<State, Declared> | ObjectReference,
+    ): LinkAttributes;
+    /** Open an object: on the view's screen showing it here, else through the shell. */
+    readonly open: (object: ObjectReference, placement: FramePlacement) => void;
+}
+
 /** Link anchors to locations of a view and to objects: real addresses, moved within the page. */
-export function useLink<State extends schema.Object>(
-    view: View<State>,
-): <Declared extends ScreenParameters>(
-    to: ViewDestination<State, Declared> | ObjectReference,
-) => LinkAttributes {
+export function useLink<State extends schema.Object>(view: View<State>): ViewLink<State> {
     // read the view's moves, its host, and the shell the browser connects to it, if any
     const [, navigate] = useLocation(view);
     const mount = useMount();
@@ -40,15 +46,8 @@ export function useLink<State extends schema.Object>(
         },
     });
 
-    // link an object to the view's screen showing it, else to Home, which the shell opens it in
-    const objectLink = (object: ObjectReference): LinkAttributes => {
-        // link the view's own screen
-        const destination = view.destination(object);
-        if (destination !== undefined) {
-            return screenLink(destination);
-        }
-
-        // fail without a host around the view
+    // read the host the shell opens an object at, failing without one
+    const hostOf = (object: ObjectReference) => {
         const { host } = mount();
         if (host === null) {
             throw ViewError.of(
@@ -57,21 +56,48 @@ export function useLink<State extends schema.Object>(
             );
         }
 
+        return host;
+    };
+
+    // open an object on the view's screen here, else in Home through the shell
+    const open = (object: ObjectReference, placement: FramePlacement): void => {
+        const destination = view.destination(object);
+        // move the view's own screen here
+        if (destination !== undefined && placement === "here") {
+            navigate(destination, { history: "push" });
+        }
+        // open any other placement through Home, such as a tab beside the view
+        else {
+            present(shell, "the shell").open(object, placement);
+        }
+    };
+
+    // link an object to the view's screen showing it, else to Home, which the shell opens it in
+    const objectLink = (object: ObjectReference): LinkAttributes => {
+        // link the view's own screen
+        const destination = view.destination(object);
+        if (destination !== undefined) {
+            return screenLink(destination);
+        }
+
         // link Home's screen of the object at the host, opened by the shell where the click asks
         return {
-            href: new URL(ObjectPath.of(object), host.origin).href,
+            href: new URL(ObjectPath.of(object), hostOf(object).origin).href,
             onClick: (event: MouseEvent) => {
                 if (!event.defaultPrevented && event.button === 0) {
                     event.preventDefault();
-                    present(shell, "the shell").open(object, FramePlacement.of(event));
+                    open(object, FramePlacement.of(event));
                 }
             },
         };
     };
 
-    return <Declared extends ScreenParameters>(
+    // link either, and open objects
+    const link = <Declared extends ScreenParameters>(
         to: ViewDestination<State, Declared> | ObjectReference,
     ) => ("packageId" in to ? objectLink(to) : screenLink(to));
+
+    return Object.assign(link, { open });
 }
 
 /** Report whether a click is a plain primary click the page moves for. */
