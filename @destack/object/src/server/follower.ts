@@ -655,7 +655,7 @@ export class Follower implements Audience {
 
             // read their rows, what reads through them, and the rows within the scopes
             return Condition.union([
-                await this.#throughRows(snapshots, objects),
+                await this.#dependents(snapshots, objects),
                 await this.#scopedRows(snapshots, scopes),
             ]);
         };
@@ -742,7 +742,7 @@ export class Follower implements Audience {
     }
 
     /** Read some objects' rows and every row reading its access through them, at some snapshots. */
-    async #throughRows(
+    async #dependents(
         snapshots: readonly Snapshot[],
         objects: readonly { readonly table: Table; readonly id: string }[],
     ): Promise<Map<Table, Condition>> {
