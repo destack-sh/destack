@@ -226,6 +226,7 @@ import {
     type PresentableDefinition,
     type PresentationFieldsOf,
     type Presentation,
+    presentableTrait,
 } from "../trait/presentable.ts";
 import {
     Orderable,
@@ -5356,6 +5357,7 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             series,
             customizable,
             timed,
+            presentableTrait,
         ];
     }
 

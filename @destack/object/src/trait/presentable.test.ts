@@ -10,7 +10,7 @@ import {
 } from "../index.ts";
 import { expect, onTestFinished, test } from "@destack/test";
 import { testCallKey } from "@destack/object/test";
-import { principal, relation } from "@destack/access";
+import { permission, principal, relation } from "@destack/access";
 import { defineDatabase, TABLE } from "@destack/db";
 import { TestDatabase } from "@destack/db/test";
 import { schema } from "@destack/schema";
@@ -137,6 +137,74 @@ function declare(definition: Record<string, unknown>) {
             }),
         );
 }
+
+test("derive DESCRIBE from read", () => {
+    const card = defineObject(
+        {
+            name: "card",
+            plural: "cards",
+            title: t`${plural(argument("count"), { one: "card", other: "cards" })}`,
+            scope: space,
+            fields: { owner: field.reference(principal.user).caller(), title: field.string() },
+            access: { permissions: { read: relation("owner"), write: relation("owner") } },
+            traits: [presentable()],
+        },
+        (method) => ({ get: method.get(), list: method.list() }),
+    );
+
+    // derive DESCRIBE from the read permission
+    expect([card.permissions, card.policy.definition.permissions["describe"]]).toEqual([
+        ["read", "write", "describe", "list", "create", "delete"],
+        { kind: "permission", name: "read" },
+    ]);
+});
+
+test("refuse DESCRIBE in permissions, derivations and methods", () => {
+    const definition = {
+        name: "card",
+        plural: "cards",
+        title: t`${plural(argument("count"), { one: "card", other: "cards" })}`,
+        scope: space,
+        fields: { owner: field.reference(principal.user).caller(), title: field.string() },
+    };
+    const presented = {
+        ...definition,
+        access: { permissions: { read: relation("owner") } },
+        traits: [presentable()],
+    };
+
+    // refuse each use of DESCRIBE as the policy builds
+    expect(
+        () =>
+            defineObject({
+                ...definition,
+                access: { permissions: { read: relation("owner"), describe: relation("owner") } },
+            }).permissions,
+    ).toThrow(
+        new TypeError(
+            "object 'card' cannot declare permission 'describe': only reading derives it",
+        ),
+    );
+    expect(
+        () =>
+            defineObject({
+                ...presented,
+                access: { permissions: { read: relation("owner"), write: permission("describe") } },
+            }).permissions,
+    ).toThrow(
+        new TypeError(
+            "permission 'card.write' cannot derive from 'describe': it gives nothing beyond it",
+        ),
+    );
+    expect(
+        () =>
+            defineObject(presented, (method) => ({
+                get: { ...method.get(), permission: "describe" },
+            })).permissions,
+    ).toThrow(
+        new TypeError("method 'card.get' cannot take permission 'describe': it binds no method"),
+    );
+});
 
 test("refuse invalid presentations", () => {
     expect(

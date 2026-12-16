@@ -1,4 +1,5 @@
-import { callableTrait } from "./trait.ts";
+import { callableTrait, type TraitBehavior } from "./trait.ts";
+import { DESCRIBE, permission } from "@destack/access";
 import { IconName } from "@destack/icon/name";
 import { Hue } from "@destack/style";
 import { type SchemaRegistry, type JsonValue, schema } from "@destack/schema";
@@ -197,6 +198,40 @@ export const Presentation = Object.assign(PresentationSchema, {
 
         return typeof title === "string" && title !== "" ? title : undefined;
     },
+
+    /** Project a row onto its presentation: id, title, subtitle, icon, color, cover. */
+    describe(
+        presentation: Presentation,
+        row: Readonly<Record<string, JsonValue | undefined>>,
+    ): Record<string, JsonValue> {
+        // list the fields the presentation reads
+        const { title, subtitle, icon, color, cover } = presentation;
+        const fields = [
+            "id",
+            title,
+            subtitle,
+            icon === undefined || "fixed" in icon
+                ? undefined
+                : "field" in icon
+                  ? icon.field
+                  : icon.choice,
+            color === undefined || "conditions" in color
+                ? undefined
+                : "field" in color
+                  ? color.field
+                  : color.choice,
+            cover?.field,
+        ];
+
+        // take each listed field the row has
+        return Object.fromEntries(
+            fields.flatMap((name) => {
+                const value = name === undefined ? undefined : row[name];
+
+                return name === undefined || value === undefined ? [] : [[name, value]];
+            }),
+        );
+    },
 });
 
 /** Objects shown by title, subtitle, icon, color and cover in pickers, mentions and titles. */
@@ -387,3 +422,24 @@ export const Presentable = {
 
 /** Show objects with an icon, a cover and a color. */
 export const presentable = callableTrait("presentable", {}, true);
+
+/** The trait that derives DESCRIBE from read on presentable types. */
+export const presentableTrait: TraitBehavior<{ readonly reading: string }> = {
+    key: "presentable",
+    options: (definition) => {
+        // find the type's read permission
+        const methods = Object.values(definition.methods ?? {});
+        const reading =
+            methods.find((declared) => declared.kind === "get")?.permission ??
+            methods.find((declared) => declared.kind === "list")?.permission;
+
+        return definition.presentable === undefined || reading === undefined
+            ? undefined
+            : { reading };
+    },
+    columns: () => ({}),
+    constraints: () => [],
+    methods: () => ({}),
+    // derive DESCRIBE from the read permission
+    policy: (options) => ({ permissions: { [DESCRIBE]: permission(options.reading) } }),
+};
