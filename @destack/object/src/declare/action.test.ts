@@ -1461,10 +1461,14 @@ test("title a transition by the state it enters", () => {
         "Move to \u2068done\u2069",
     ]);
 
-    // read the entered state's title, or its stored name
-    const entered = [step.entered("finish"), step.entered("reopen"), ticket.entered("finish")];
+    // read the state each transition moves to by its title, or its stored name
+    const moved = [
+        step.transition("finish"),
+        step.transition("reopen"),
+        ticket.transition("finish"),
+    ].map((transition) => transition?.to);
     expect(
-        entered.map((title) =>
+        moved.map((title) =>
             title === undefined || typeof title === "string" ? title : localization.render(title),
         ),
     ).toEqual(["Done", "To do", "done"]);

@@ -3095,18 +3095,20 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
                     return typeof value === "string" && transition?.from.includes(value) === true;
                 });
 
-            // read the entered state
-            const entered = this.entered(name);
+            // read the state it moves to
+            const to = this.transition(name)?.to;
 
-            return entered !== undefined && isLeft ? t`Move to ${entered}` : undefined;
+            return to !== undefined && isLeft ? t`Move to ${to}` : undefined;
         }
 
         // title a custom method by its declaration, and the built-in ones by their kind
         return method.kind === "custom" ? method.title : METHOD_TITLES[method.kind];
     }
 
-    /** Read the title of the state a transition enters, or its stored name. */
-    entered(name: string): Message | string | undefined {
+    /** Read a transition's states by title, or by stored name, absent for another method. */
+    transition(
+        name: string,
+    ): { readonly from: readonly (Message | string)[]; readonly to: Message | string } | undefined {
         // find the state machine of the transition
         const machine = Object.values(this.fields).find(
             (field) => field.machine?.transitions[name] !== undefined,
@@ -3116,7 +3118,10 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
             return undefined;
         }
 
-        return machine?.states?.[transition.to]?.title ?? transition.to;
+        // title each state, else take its stored name
+        const title = (state: string) => machine?.states?.[state]?.title ?? state;
+
+        return { from: transition.from.map(title), to: title(transition.to) };
     }
 
     /** Report whether a name is one of the object's declared permissions. */
