@@ -731,19 +731,25 @@ function ActionForm(properties: {
                         </Show>
                     </FilesContext>
 
-                    {/* Create more, then cancel or answer */}
+                    {/* Create more and answer, or cancel and answer */}
                     <DialogFooter>
-                        <Show when={isCreation}>
+                        <Show
+                            when={isCreation}
+                            fallback={
+                                <DialogClose
+                                    render={(attributes) => (
+                                        <Button {...attributes} variant="outline" />
+                                    )}
+                                >
+                                    {locale().render(t.context("action")`Cancel`)}
+                                </DialogClose>
+                            }
+                        >
                             <Label xstyle={styles.more}>
                                 <Switch size="sm" checked={isMore()} onCheckedChange={setMore} />
                                 {locale().render(t.context("label")`Create more`)}
                             </Label>
                         </Show>
-                        <DialogClose
-                            render={(attributes) => <Button {...attributes} variant="outline" />}
-                        >
-                            {locale().render(t.context("action")`Cancel`)}
-                        </DialogClose>
                         <FormSubmit disabled={!isComplete()}>
                             {locale().render(action.title)}
                         </FormSubmit>
