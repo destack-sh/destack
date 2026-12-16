@@ -582,11 +582,11 @@ export class ChangeSet {
                 run.flatMap((change) => (change.before === null ? [] : [change.before])),
             );
         }
-        // update plain rows together
-        else if (operation === "update") {
+        // update multiple plain rows together
+        else if (operation === "update" && run.length > 1) {
             await ChangeSet.#update(transaction, run);
         }
-        // update a row moving its key or unique values alone, in write order
+        // update a single row or a row moving its key or unique values directly
         else {
             await ChangeSet.#set(transaction, first);
         }
