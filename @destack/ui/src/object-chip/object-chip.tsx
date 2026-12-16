@@ -75,7 +75,10 @@ const styles = style.create({
     // the object's title as text, underlined on hover, as in tables and properties
     plain: {
         color: "inherit",
-        textDecorationLine: { default: "none", [media.hover]: "underline" },
+        textDecorationLine: {
+            default: "none",
+            ":hover": { default: "none", [media.hover]: "underline" },
+        },
         textUnderlineOffset: "0.2em",
     },
     icon: {
