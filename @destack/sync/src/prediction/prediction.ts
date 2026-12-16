@@ -989,9 +989,16 @@ export class Prediction {
         readonly changes: RowChange[];
         readonly after: LogId | undefined;
     }> {
-        // run the prediction after the transaction's earlier writes
+        // run the prediction after the transaction's earlier writes, skipping log reads when unlogged
         const tables = [...this.tables.values()];
-        const before = after ?? (await transaction.log.readTransaction({ tables })).after;
+        const loggedTables = tables.filter(
+            (table) => !transaction.state.unlogged.has(table[TABLE].sqlName),
+        );
+        const before =
+            after ??
+            (loggedTables.length === 0
+                ? undefined
+                : (await transaction.log.readTransaction({ tables: loggedTables })).after);
         const { calls, result, changes } = await predict(transaction);
 
         // reuse supplied changes without advancing the log cursor, so later untracked layers reread it
@@ -1007,7 +1014,10 @@ export class Prediction {
         }
 
         // read every change it wrote, in write order
-        const logged = await transaction.log.readTransaction({ tables, after: before });
+        const logged = await transaction.log.readTransaction({
+            tables,
+            ...(before === undefined ? {} : { after: before }),
+        });
         const composed = Prediction.#composed(
             logged.changes.map((change) => ({
                 table: change.table,
@@ -1237,6 +1247,7 @@ export class Prediction {
         database: DatabaseConnection,
         id: string,
         position: LogPosition,
+        writtenTables?: readonly string[],
     ): Promise<boolean> {
         // record the position in memory for a replica's later page to settle without a write transaction
         this.#sent.delete(id);
@@ -1254,21 +1265,18 @@ export class Prediction {
 
             return true;
         }
-        const [activeLayer] = await database
-            .select({ changes: layer.changes })
-            .from(layer)
-            .where(eq(layer.key, id));
-        const written =
-            activeLayer === undefined
-                ? []
-                : [
-                      ...new Set(
-                          this.#decode(activeLayer.changes).map(
-                              (change) => change.table[TABLE].sqlName,
-                          ),
-                      ),
-                  ];
-        const tables = written.length > 0 ? written : this.#readSet(acknowledged.calls);
+        let tables: readonly string[];
+        if (writtenTables !== undefined && writtenTables.length > 0) {
+            tables = writtenTables;
+        } else {
+            const [activeLayer] = await database
+                .select({ tables: layer.tables })
+                .from(layer)
+                .where(eq(layer.key, id));
+            const written =
+                activeLayer === undefined ? [] : LayerTables.parse(JSON.parse(activeLayer.tables));
+            tables = written.length > 0 ? written : this.#readSet(acknowledged.calls);
+        }
         const reflections = await new ReplicaSet(database).reflections();
         // skip a mutation a page already confirmed
         if (!this.#executed.has(id)) {
