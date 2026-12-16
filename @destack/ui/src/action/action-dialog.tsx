@@ -1,7 +1,7 @@
 import * as style from "@destack/style";
 import { media } from "@destack/style/media.stylex";
-import { color, space, weight } from "@destack/theme/tokens.stylex";
-import { text } from "@destack/theme/text";
+import { color, space, text, weight } from "@destack/theme/tokens.stylex";
+import * as typography from "@destack/theme/text";
 import { plural, t } from "@destack/locale";
 import { Choice, type ActionInput, type ObjectType, type Presentation } from "@destack/object";
 import { present, schema, type JsonObject, type JsonValue } from "@destack/schema";
@@ -838,7 +838,7 @@ function ActionCreation(properties: ActionInputsProperties): JSX.Element {
                 <Show when={heading}>
                     {(input) => (
                         <input
-                            {...style.attrs(text.lg, styles.heading)}
+                            {...style.attrs(typography.text.xl, styles.heading)}
                             type="text"
                             autofocus
                             aria-label={input().title(locale())}
@@ -854,7 +854,7 @@ function ActionCreation(properties: ActionInputsProperties): JSX.Element {
             <For each={notes}>
                 {(input) => (
                     <textarea
-                        {...style.attrs(text.sm, styles.note)}
+                        {...style.attrs(typography.text.sm, styles.note)}
                         rows={2}
                         aria-label={input.title(locale())}
                         placeholder={input.title(locale())}
@@ -872,7 +872,9 @@ function ActionCreation(properties: ActionInputsProperties): JSX.Element {
             {/* Properties, as a sentence for a relation without a title */}
             <div
                 data-slot="action-chips"
-                {...style.attrs(isSentence ? [text.base, styles.sentence] : styles.chips)}
+                {...style.attrs(
+                    isSentence ? [typography.text.base, styles.sentence] : styles.chips,
+                )}
             >
                 <For each={chips}>
                     {(input) => (
