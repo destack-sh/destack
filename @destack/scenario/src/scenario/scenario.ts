@@ -519,7 +519,7 @@ export interface ScenarioDefinition<
 > {
     /** The declaration it plays, such as a component, a view, an object type or a machine. */
     readonly of: Of;
-    /** The camelCase point or behaviour, which reads as its title, such as `closeOnEscape`. */
+    /** The title in camelCase, such as the state `disabled` or the behaviour `closeOnEscape`. */
     readonly name: string;
     /** The scenario whose steps it continues, taking its interaction, render, layout, globals. */
     readonly from?: Scenario;

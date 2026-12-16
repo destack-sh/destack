@@ -8,9 +8,10 @@ Declare scenarios: a declaration in a state, or the steps it takes and the check
 One scenario is an example in the editor, a page in preview, and a test.
 
 1. **Scenarios**: declare a scenario with `defineScenario`, as a state or as steps with checks.
-2. **Steps**: take steps in order, and repeat, measure or refuse them with `times`, `operation` and `refuses`.
-3. **Interactions**: give a kind of world its own steps and checks with `defineInteraction`.
-4. **References**: refer to earlier results, people and parameters in a step, such as `$task` or `{count}`.
+2. **Names**: name a scenario by its state, such as `disabled`, or by what it does, such as `closeOnEscape`.
+3. **Steps**: take steps in order, and repeat, measure or refuse them with `times`, `operation` and `refuses`.
+4. **Interactions**: give a kind of world its own steps and checks with `defineInteraction`.
+5. **References**: refer to earlier results, people and parameters in a step, such as `$task` or `{count}`.
 
 For example, this is how you declare a badge with 120 unread notifications.
 
@@ -42,7 +43,7 @@ import type { Check, Interaction, PropertiesOf, Scenario } from "@destack/scenar
 interface ScenarioDefinition<Of, Step, Observation, Globals, Instance> {
     /** The declaration it shows, such as a component, a view or an object type. */
     of: Of;
-    /** The camelCase name, which reads as its title, such as `closeOnEscape`. */
+    /** The title in camelCase, such as `disabled` or `closeOnEscape`. */
     name: string;
     /** The scenario it continues, with its interaction, render, layout and globals. */
     from?: Scenario;
@@ -62,6 +63,16 @@ interface ScenarioDefinition<Of, Step, Observation, Globals, Instance> {
     then?: Check<Observation>[];
 }
 ```
+
+### Names
+
+A scenario's name is its title in camelCase: a use case or a state when it only sets properties, else a verb phrase.
+A name does not repeat its declaration or add a use case to a state, so `Combobox` has `disabled`, not `moveNoteDisabled`.
+
+| Scenario          | Name                  | Examples                                                |
+| ----------------- | --------------------- | ------------------------------------------------------- |
+| only `set` steps  | a use case or a state | `default`, `notePreview`, `disabled`, `open`, `loading` |
+| interaction steps | a verb phrase         | `closeOnEscape`, `swipeToClose`, `moveFocus`            |
 
 ### Steps
 
