@@ -12,7 +12,7 @@ export const PUBLIC_DIRECTORY = "public";
 const VIEW_CATEGORIES = ["main", "home", "command"] as const;
 
 /** The regions of a shell's workspace a view's panels sit in, around its tabs. */
-const PANEL_REGIONS = ["start", "end", "bottom"] as const;
+const PANEL_REGIONS = ["start", "end"] as const;
 
 /** Who a view serves: a signed-in person, or anyone, signed in or not. */
 const VIEW_AUDIENCES = ["person", "anyone"] as const;
