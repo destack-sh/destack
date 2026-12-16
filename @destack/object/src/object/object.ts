@@ -1726,31 +1726,30 @@ export class ObjectType<Configuration extends ObjectConfiguration = ObjectConfig
         return this.presentation.properties ?? this.shown;
     }
 
+    /** The fields the presentation draws: its title, icon, color and cover. */
+    get presented(): readonly string[] {
+        const { title, icon, color, cover } = this.presentation;
+
+        return [title, icon, color, cover].flatMap((piece) =>
+            piece === undefined
+                ? []
+                : typeof piece === "string"
+                  ? [piece]
+                  : "field" in piece
+                    ? [piece.field]
+                    : [],
+        );
+    }
+
     /** The fields shown beside the title and identifier, except hidden and empty read-only ones. */
     get shown(): readonly string[] {
         // leave out the presentation's own fields, and the numbering its identifier reads
-        const { presentation, numbering } = this;
+        const { numbering } = this;
         const numbers =
             numbering === undefined
                 ? []
                 : ["number", ...(numbering.identifier === undefined ? [] : ["identifier"])];
-        const presented = new Set([
-            ...[
-                presentation.title,
-                presentation.icon,
-                presentation.color,
-                presentation.cover,
-            ].flatMap((piece) =>
-                piece === undefined
-                    ? []
-                    : typeof piece === "string"
-                      ? [piece]
-                      : "field" in piece
-                        ? [piece.field]
-                        : [],
-            ),
-            ...numbers,
-        ]);
+        const presented = new Set([...this.presented, ...numbers]);
 
         return Object.entries(this.fields)
             .filter(
