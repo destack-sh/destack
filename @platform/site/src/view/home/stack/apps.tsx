@@ -301,7 +301,7 @@ export function Chat() {
                         </ComposerAddon>
                         <ComposerInput placeholder="Message #move-in" />
                         <ComposerAddon>
-                            <Icon icon="smile" />
+                            <Icon icon="face-slightly-smiling" />
                         </ComposerAddon>
                     </ComposerFrame>
                 </Composer>
@@ -432,7 +432,7 @@ export function Piano() {
 
                 {/* the pieces, and how far along each is */}
                 <div {...style.attrs(text.sm, styles.group)}>
-                    <Icon icon="music" />
+                    <Icon icon="eighth-notes" />
                     <b>Pieces</b>
                     <span {...style.attrs(styles.quiet)}>{pieces.length}</span>
                 </div>
