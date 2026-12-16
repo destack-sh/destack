@@ -40,7 +40,7 @@ export const announcement = defineObject(
     {
         name: "announcement",
         plural: "announcements",
-        title: t`${plural(argument("count"), { one: "Announcement", other: "Announcements" })}`,
+        title: t`${plural(argument("count"), { one: "announcement", other: "announcements" })}`,
         scope: space,
         fields: {
             /** The principal who announced it, absent for the system. */

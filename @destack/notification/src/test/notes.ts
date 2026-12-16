@@ -42,7 +42,7 @@ export const document = defineObject(
     {
         name: "document",
         plural: "documents",
-        title: t`${plural(argument("count"), { one: "Document", other: "Documents" })}`,
+        title: t`${plural(argument("count"), { one: "document", other: "documents" })}`,
         scope: space,
         fields: {
             /** The principal who created the document. */
@@ -111,7 +111,7 @@ export const journal = defineObject(
     {
         name: "journal",
         plural: "journals",
-        title: t`${plural(argument("count"), { one: "Journal", other: "Journals" })}`,
+        title: t`${plural(argument("count"), { one: "journal", other: "journals" })}`,
         scope: space,
         fields: {
             /** The principal who created the journal. */
@@ -134,7 +134,7 @@ export const draft = defineObject(
     {
         name: "draft",
         plural: "drafts",
-        title: t`${plural(argument("count"), { one: "Draft", other: "Drafts" })}`,
+        title: t`${plural(argument("count"), { one: "draft", other: "drafts" })}`,
         scope: space,
         fields: {
             /** The principal who created the draft. */

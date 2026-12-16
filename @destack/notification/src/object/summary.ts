@@ -10,7 +10,7 @@ export const summary = defineObject(
     {
         name: "summary",
         plural: "summaries",
-        title: t`${plural(argument("count"), { one: "Summary", other: "Summaries" })}`,
+        title: t`${plural(argument("count"), { one: "summary", other: "summaries" })}`,
         scope: space,
         fields: {
             /** When it goes out. */
