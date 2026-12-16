@@ -57,7 +57,7 @@ type Shown =
           readonly head: PageHead;
       };
 
-/** Why an element opens its view: first, at a new revision or trust, at a consent, or on a retry. */
+/** Why an element opens its view: first, at a new revision or trust, at consent, or on retry. */
 type FrameLoad = "start" | "revision" | "trust" | "consent" | "retry";
 
 /** An installation's view as an element opens it. */
