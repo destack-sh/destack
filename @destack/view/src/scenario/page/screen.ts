@@ -287,7 +287,7 @@ export class Screen {
 
     /** Read one observation. */
     observe(observation: Observation): JsonValue {
-        // read the focus, a name, a text, a field's value or where elements start
+        // read the focus, a name, a text, a field's value, or where elements start, end and sit
         if ("focused" in observation) {
             return focusedName();
         } else if ("name" in observation) {
@@ -302,6 +302,10 @@ export class Screen {
             return readValue(this.locate(observation.value));
         } else if ("starts" in observation) {
             return this.locateAll(observation.starts).map((element) => this.#start(element));
+        } else if ("ends" in observation) {
+            return this.locateAll(observation.ends).map((element) => this.#end(element));
+        } else if ("middles" in observation) {
+            return this.locateAll(observation.middles).map((element) => this.#middle(element));
         }
         // read an attribute or a state, whether an element shows, or how many match
         else if ("attribute" in observation) {
@@ -466,6 +470,30 @@ export class Screen {
         const padding = Number.parseFloat(computed.paddingInlineStart);
 
         return Math.round(edge + border + padding);
+    }
+
+    /** Read where an element's content ends along the line, from the screen's start. */
+    #end(element: HTMLElement): number {
+        // measure the box from the left in left-to-right text, else from the right
+        const box = element.getBoundingClientRect();
+        const screen = this.container.getBoundingClientRect();
+        const computed = getComputedStyle(element);
+        const isRightToLeft = computed.direction === "rtl";
+        const edge = isRightToLeft ? screen.right - box.left : box.right - screen.left;
+
+        // step back past its border and padding to its content
+        const border = Number.parseFloat(computed.borderInlineEndWidth);
+        const padding = Number.parseFloat(computed.paddingInlineEnd);
+
+        return Math.round(edge - border - padding);
+    }
+
+    /** Read where an element's middle sits across the line, from the screen's top. */
+    #middle(element: HTMLElement): number {
+        const box = element.getBoundingClientRect();
+        const screen = this.container.getBoundingClientRect();
+
+        return Math.round(box.top + box.height / 2 - screen.top);
     }
 
     /** Count the elements a locator matches, else its scopes when they are not exactly one. */
