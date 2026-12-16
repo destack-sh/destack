@@ -29,7 +29,7 @@ test("start a universe", async () => {
         .parse(await discovery.json());
 
     // refuse the root and any other path, which the routes of the universe's hostname serve
-    const outside = await universe.fetch(new Request(`${origin}/sign-in`));
+    const outside = await universe.fetch(new Request(`${origin}/home/sign-in`));
     const root = await universe.fetch(new Request(`${origin}/`));
     await started.simulation.idle();
     expect([discovery.status, discovered, outside.status, root.status]).toEqual([
