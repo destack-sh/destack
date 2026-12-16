@@ -1,5 +1,6 @@
 import { defineInteraction, Reference } from "@destack/scenario";
 import { type JsonObject, JsonValue, present, schema } from "@destack/schema";
+import { ObjectReference } from "@destack/sync";
 import type { ObjectType } from "../object/object.ts";
 
 /** A person by name, such as `alice`, `owner` or `member0`. */
@@ -48,17 +49,26 @@ export const CallStep = Object.assign(
             return schema.jsonObject().parse(Reference.bind(input, bound, principal));
         },
 
-        /** Read a call's output to bind, with the reference an attachment's parent takes. */
+        /** Read a call's output to bind, with its object's whole reference. */
         output(object: Pick<ObjectType, "package" | "name">, answer: unknown): JsonValue {
-            // keep an answer that is no object with an id
+            // keep an answer that is no object row, such as a grant's relationship
             const output = schema.json().parse(answer);
             const row = JsonValue.isObject(output) ? output : undefined;
             const id = row?.["id"];
-            if (row === undefined || typeof id !== "string") {
+            const scope = row?.["scope"];
+            if (row === undefined || typeof id !== "string" || typeof scope !== "string") {
                 return output;
             }
 
-            return { ...row, reference: { packageId: object.package.id, type: object.name, id } };
+            // take the whole reference, which every object input takes
+            const reference = ObjectReference.parse({
+                packageId: object.package.id,
+                type: object.name,
+                scope,
+                id,
+            });
+
+            return { ...row, reference };
         },
     },
 );
