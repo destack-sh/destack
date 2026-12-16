@@ -1583,7 +1583,6 @@ export class DeviceReplica<
     /** Search the objects of some types live, the best and newest first, all for an empty text. */
     $search(text: string, options: SearchOptions): Subscription<SearchResult> {
         // search held indexed types here, and every indexed type at the home when types are omitted
-        const isAny = options.types === undefined;
         const resolved = {
             ...options,
             types:
@@ -1593,8 +1592,10 @@ export class DeviceReplica<
 
         // build the live local/predicted subscription first
         const local = this.#localSearch(text, resolved);
+
+        // search locally only for an empty type list, a condition, or without the server
         if (
-            resolved.types.length === 0 ||
+            options.types?.length === 0 ||
             resolved.where !== undefined ||
             this.#connections.connection.value.status !== "online" ||
             this.#remote.searchStore === undefined
@@ -1603,7 +1604,7 @@ export class DeviceReplica<
         }
 
         // merge full-space server search_document hits with instant local/predicted hits
-        return this.#hybridSearch(local, text, resolved, isAny);
+        return this.#hybridSearch(local, text, options);
     }
 
     /** Run the local live search subscription with optional typo correction. */
@@ -1641,13 +1642,12 @@ export class DeviceReplica<
     #hybridSearch(
         local: Subscription<SearchResult>,
         text: string,
-        resolved: SearchOptions & { readonly types: readonly ObjectType[] },
-        isAny: boolean,
+        options: SearchOptions,
     ): Subscription<SearchResult> {
         // fire the server search in parallel, aborting cleanly on close
         const aborting = new AbortController();
         let remoteResult: SearchResult | undefined;
-        const remoteReady = this.#fetchRemoteSearch(text, resolved, isAny, aborting.signal)
+        const remoteReady = this.#fetchRemoteSearch(text, options, aborting.signal)
             .then((result) => {
                 remoteResult = result;
             })
@@ -1658,7 +1658,7 @@ export class DeviceReplica<
             read: async () => {
                 const [localValue] = await Promise.all([local.read(), remoteReady]);
 
-                return mergeSearchResults(localValue, remoteResult, resolved.limit);
+                return mergeSearchResults(localValue, remoteResult, options.limit);
             },
             latest: () => {
                 const current = local.latest();
@@ -1668,7 +1668,7 @@ export class DeviceReplica<
 
                 return {
                     ...current,
-                    value: mergeSearchResults(current.value, remoteResult, resolved.limit),
+                    value: mergeSearchResults(current.value, remoteResult, options.limit),
                 };
             },
             async *watch(signal) {
@@ -1676,7 +1676,7 @@ export class DeviceReplica<
                 for await (const next of local.watch(signal)) {
                     yield {
                         ...next,
-                        value: mergeSearchResults(next.value, remoteResult, resolved.limit),
+                        value: mergeSearchResults(next.value, remoteResult, options.limit),
                     };
                     if (remoteResult === undefined) {
                         await Promise.race([
@@ -1688,7 +1688,7 @@ export class DeviceReplica<
                         if (!signal.aborted && remoteResult !== undefined) {
                             yield {
                                 ...next,
-                                value: mergeSearchResults(next.value, remoteResult, resolved.limit),
+                                value: mergeSearchResults(next.value, remoteResult, options.limit),
                             };
                         }
                     }
@@ -1704,8 +1704,7 @@ export class DeviceReplica<
     /** Query the server's `search_document` index and resolve hits to local types. */
     async #fetchRemoteSearch(
         text: string,
-        resolved: SearchOptions & { readonly types: readonly ObjectType[] },
-        isAny: boolean,
+        options: SearchOptions,
         signal: AbortSignal,
     ): Promise<SearchResult | undefined> {
         // query the remote store when a search procedure is available
@@ -1717,24 +1716,26 @@ export class DeviceReplica<
             {
                 scope: this.$scope,
                 text,
-                ...(isAny ? {} : { types: resolved.types.map((type) => type.typeReference) }),
-                limit: resolved.limit,
-                ...(resolved.typos === undefined ? {} : { typos: resolved.typos }),
-                ...(resolved.creator === undefined ? {} : { creator: resolved.creator }),
-                ...(resolved.parent === undefined ? {} : { parent: resolved.parent }),
-                ...(resolved.updatedAfter === undefined
+                ...(options.types === undefined
                     ? {}
-                    : { updatedAfter: resolved.updatedAfter }),
-                ...(resolved.updatedBefore === undefined
+                    : { types: options.types.map((type) => type.typeReference) }),
+                limit: options.limit,
+                ...(options.typos === undefined ? {} : { typos: options.typos }),
+                ...(options.creator === undefined ? {} : { creator: options.creator }),
+                ...(options.parent === undefined ? {} : { parent: options.parent }),
+                ...(options.updatedAfter === undefined
                     ? {}
-                    : { updatedBefore: resolved.updatedBefore }),
-                ...(resolved.includeArchived === undefined
+                    : { updatedAfter: options.updatedAfter }),
+                ...(options.updatedBefore === undefined
                     ? {}
-                    : { includeArchived: resolved.includeArchived }),
-                ...(resolved.includeDeleted === undefined
+                    : { updatedBefore: options.updatedBefore }),
+                ...(options.includeArchived === undefined
                     ? {}
-                    : { includeDeleted: resolved.includeDeleted }),
-                ...(resolved.facets === undefined ? {} : { facets: resolved.facets }),
+                    : { includeArchived: options.includeArchived }),
+                ...(options.includeDeleted === undefined
+                    ? {}
+                    : { includeDeleted: options.includeDeleted }),
+                ...(options.facets === undefined ? {} : { facets: options.facets }),
             },
             signal,
         );
