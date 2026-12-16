@@ -1647,11 +1647,19 @@ export class DeviceReplica<
         // fire the server search in parallel, aborting cleanly on close
         const aborting = new AbortController();
         let remoteResult: SearchResult | undefined;
-        const remoteReady = this.#fetchRemoteSearch(text, options, aborting.signal)
-            .then((result) => {
+        const remoteReady = this.#fetchRemoteSearch(text, options, aborting.signal).then(
+            (result) => {
                 remoteResult = result;
-            })
-            .catch(() => undefined);
+            },
+            // end quietly only once closed, failing the search otherwise
+            (error: unknown) => {
+                if (!aborting.signal.aborted) {
+                    throw error;
+                }
+            },
+        );
+        // let reads and watches take a failure, leaving none unhandled without them
+        remoteReady.catch(() => undefined);
 
         return {
             ready: local.ready,
@@ -1708,11 +1716,11 @@ export class DeviceReplica<
         signal: AbortSignal,
     ): Promise<SearchResult | undefined> {
         // query the remote store when a search procedure is available
-        const searchStore = this.#remote.searchStore;
-        if (searchStore === undefined) {
+        const remote = this.#remote;
+        if (remote.searchStore === undefined) {
             return undefined;
         }
-        const encoded = await searchStore(
+        const encoded = await remote.searchStore(
             {
                 scope: this.$scope,
                 text,
@@ -3034,12 +3042,17 @@ function mergeSearchResults(
         return local;
     }
 
+    // answer the local text where it finds something, taking the remote hits only for the same text
+    const isLocal = local.hits.length > 0;
+    const text = isLocal ? local.text : remote.text;
+    const remoteHits = remote.text === text ? remote.hits : [];
+
     // deduplicate by object reference key, keeping local/predicted rows first
     const byReference = new Map<string, Hit>();
     for (const hit of local.hits) {
         byReference.set(sync.ObjectReference.key(hit.reference), hit);
     }
-    for (const hit of remote.hits) {
+    for (const hit of remoteHits) {
         const key = sync.ObjectReference.key(hit.reference);
         if (!byReference.has(key)) {
             byReference.set(key, hit);
@@ -3050,8 +3063,8 @@ function mergeSearchResults(
         .slice(0, limit);
 
     return {
-        text: local.hits.length > 0 ? local.text : remote.text,
-        isCorrected: local.hits.length > 0 ? local.isCorrected : remote.isCorrected,
+        text,
+        isCorrected: isLocal ? local.isCorrected : remote.isCorrected,
         hits: merged,
         ...(remote.facets === undefined ? {} : { facets: remote.facets }),
     };
