@@ -124,6 +124,6 @@ test("open a view", async () => {
     }).toEqual({
         printed: { code: 0, output: `${JSON.stringify({ url })}\n`, error: `Opening  ${url}\n` },
         opened: 1,
-        page: [`${start}.space.localhost`, "/start", ["token"]],
+        page: [`${start}.space.localhost`, "/home/start", ["token"]],
     });
 });
